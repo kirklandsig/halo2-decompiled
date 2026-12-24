@@ -3,10 +3,10 @@
 // offsets, each tagged in w with its offset.
 #include "convex_shape_queries.h"
 
-// The two out-of-line queries in unknown_2df0b0.cpp and unknown_2df110.cpp
+// The two out-of-line queries in havok_convex_reach.cpp and havok_shape_hit_report.cpp
 // use these receiver declarations. They call back into the concrete shape
 // through slots 12 (support vertex) and 8 (ray hit).
-class convex_2df0b0
+class c_havok_convex_reach_view
 {
 public:
 	virtual void slot_0() {}
@@ -29,12 +29,12 @@ public:
 	float reach(__m128 const *direction) const;
 };
 
-struct found_2df110
+struct s_havok_shape_cast_answer
 {
 	bool value;
 };
 
-class shape_2df110
+class c_havok_castable_shape
 {
 public:
 	virtual void slot_0() {}
@@ -45,22 +45,22 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual found_2df110 find_point(void const *query, __m128 *out) const { found_2df110 found = { false }; return found; }
+	virtual s_havok_shape_cast_answer find_point(void const *query, __m128 *out) const { s_havok_shape_cast_answer found = { false }; return found; }
 
-	void function_2df110(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
+	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
 typedef char assert_projection_radius[
-	(offsetof(convex_2df0b0, radius) == offsetof(c_convex_shape, radius)) ? 1 : -1];
+	(offsetof(c_havok_convex_reach_view, radius) == offsetof(c_convex_shape, radius)) ? 1 : -1];
 
 float c_convex_shape::reach(__m128 const *direction) const
 {
-	return ((convex_2df0b0 const *)this)->reach(direction);
+	return ((c_havok_convex_reach_view const *)this)->reach(direction);
 }
 
-void c_convex_shape::collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const
+void c_convex_shape::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
-	((shape_2df110 const *)this)->function_2df110(query, body, collector);
+	((c_havok_castable_shape const *)this)->havok_shape_report_hit(query, body, collector);
 }
 
 void c_convex_shape::get_first_vertex(__m128 *out) const

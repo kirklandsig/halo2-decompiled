@@ -2,7 +2,7 @@
 #define TRANSACTION_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_upload_file_ab;
 struct s_upload_ab

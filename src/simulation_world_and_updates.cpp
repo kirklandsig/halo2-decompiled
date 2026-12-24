@@ -1,19 +1,19 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_067E10.CPP: the simulation world (g_4cf77c) and the simulation
+/* SIMULATION_WORLD_AND_UPDATES.CPP: the simulation world (g_4cf77c) and the simulation
    globals' queries (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_123b30.h"
-#include "unknown_067e10.h"
-#include "unknown_08b110.h"
-#include "unknown_0662e0.h"
-#include "unknown_075870.h"
-#include "unknown_059ad0.h"
+#include "game_state_memory.h"
+#include "simulation_view_records.h"
+#include "simulation_event_dispatch_and_controls.h"
+#include "network_configuration_records.h"
+#include "session_channel_observer.h"
+#include "network_session_records.h"
 
-struct s_68a90_entry
+struct s_player_connection_statistics
 {
 	byte unknown00[8];
 	word values[4];
@@ -30,14 +30,15 @@ real g_45dc68 = 0.1f;
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Rates connection statistics on the quality scale; tells whether the session is one that shows them.
 // @retail 0x68a90
-bool function_68a90(s_68a90_entry *entry, long *quality)
+bool simulation_connection_get_quality(s_player_connection_statistics *entry, long *quality)
 {
 	bool result = false;
 	long minimum = g_network_configuration.valuecdc;
 	if (g_4cf770)
 	{
-		c_class_58d20 *session = ((s_simulation_world_owner *)g_4cf780)->session;
+		c_network_game_session *session = ((s_simulation_world_owner *)g_4cf780)->session;
 		if (session && session->value18 == 2)
 		{
 			s_connection_quality_members *members = 0;
@@ -91,31 +92,33 @@ bool function_68a90(s_68a90_entry *entry, long *quality)
 #pragma function(_ReadWriteBarrier)
 
 
-#define SIMULATION_WORLD ((c_class_6a600 *)g_4cf77c)
+#define SIMULATION_WORLD ((c_simulation_world_state *)g_4cf77c)
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-long function_83db0(s_simulation_world_owner *watcher);
+long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher);
 
+// Gets the number that tells the joining screen how far the simulation has come, 0 when there is none.
 // @retail 0x687e0
-long function_687e0(void)
+long simulation_get_connection_stage(void)
 {
 	long result = 0;
 	if (g_4cf770)
-		result = function_83db0((s_simulation_world_owner *)g_4cf780);
+		result = simulation_watcher_get_connection_stage((s_simulation_world_owner *)g_4cf780);
 	return result;
 }
 
-struct s_unit_state_c6ef0;
-void function_c6ef0(s_unit_state_c6ef0 *state);
+struct s_unit_control_input;
+void unit_control_state_set_defaults(s_unit_control_input *state);
 
 struct s_simulation_controller;
-void simulation_controller_initialize(s_simulation_controller *controller, c_class_6a600 *world,
+void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
 	long field_00, long field_04, long field_08, const t_player_key *key, const s_machine_address *machine);
-void function_155710(long index);
-bool function_78a10(long index, s_network_observer *observer, long *delay, real *rate, long *received_rate, long *loss_percent);
+void camera_reset_player_view(long index);
+bool network_observer_channel_get_quality(long index, s_network_observer *observer, long *delay, real *rate, long *received_rate, long *loss_percent);
 
+// Gets the delay, rate, received rate and loss measured on the channel of the view.
 // @retail 0x68800
-bool function_68800(c_simulation_view *view, long *delay, long *rate, long *received_rate, long *loss_percent)
+bool simulation_view_get_connection_statistics(c_simulation_view *view, long *delay, long *rate, long *received_rate, long *loss_percent)
 {
 	s_network_observer *observer = *(s_network_observer **)((byte *)g_4cf780 + 8);
 	bool result = false;
@@ -126,7 +129,7 @@ bool function_68800(c_simulation_view *view, long *delay, long *rate, long *rece
 	if (view && observer)
 	{
 		long local_0 = view->channel_index;
-		if (function_78a10(local_0, observer,
+		if (network_observer_channel_get_quality(local_0, observer,
 			&measured_delay, &measured_rate, &measured_received, &measured_loss))
 		{
 			*delay = measured_delay;
@@ -160,8 +163,9 @@ struct s_world_player_input
 
 // Retail calls both initializers out of line.
 #pragma inline_depth(0)
+// Sets up the world record of a player, as local or remote by the game mode and who plays it.
 // @retail 0x694c0
-void function_694c0(c_class_6a600 *world, long player_index)
+void simulation_world_add_player(c_simulation_world_state *world, long player_index)
 {
 	long index = player_index & 0xffff;
 	s_world_player_input *player = &((s_world_player_input *)g_4e8c24->data)[index];
@@ -178,14 +182,15 @@ void function_694c0(c_class_6a600 *world, long player_index)
 	default: __assume(0);
 	}
 	if (local)
-		function_155710(local_index);
+		camera_reset_player_view(local_index);
 	simulation_controller_initialize((s_simulation_controller *)&world->players[index], world,
 		index, player_index, kind, &player->key, &player->machine);
 }
 #pragma inline_depth()
 
+// Gives a unit an actor slot of the world, the first free one if none is asked for; the slot or -1.
 // @retail 0x6a690
-long function_6a690(long index, c_class_6a600 *world, long value)
+long simulation_world_add_actor(long index, c_simulation_world_state *world, long value)
 {
 	if (index == NONE)
 	{
@@ -207,15 +212,16 @@ long function_6a690(long index, c_class_6a600 *world, long value)
 		actor->actor_index = index;
 		actor->unknown04 = value;
 		actor->time = NONE;
-		function_c6ef0((s_unit_state_c6ef0 *)actor->state);
+		unit_control_state_set_defaults((s_unit_control_input *)actor->state);
 	}
 	return index;
 }
 
+// Holds the shared world of a game: its state, its views, players and actors, and its update queue.
 // @retail 0x814f0
-c_class_6a600::c_class_6a600()
+c_simulation_world_state::c_simulation_world_state()
 {
-	c_class_6a600 *world = this;
+	c_simulation_world_state *world = this;
 	s_simulation_world_player *player = world->players;
 	for (long i = 0; i < 16; i++, player++)
 	{
@@ -246,7 +252,7 @@ struct s_view_iterator
 };
 
 // @retail 0x69470
-bool world_next_view(c_class_6a600 *world, s_view_iterator *iterator, c_simulation_view **out)
+bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **out)
 {
 	bool result = false;
 
@@ -266,14 +272,16 @@ bool world_next_view(c_class_6a600 *world, s_view_iterator *iterator, c_simulati
 }
 
 
+// Tells whether this machine is the authority of the world and not a client.
 // @retail 0x67e10
-bool function_67e10(c_class_6a600 *world)
+bool simulation_world_has_authority(c_simulation_world_state *world)
 {
 	return world->state != 3 && world->state != 5;
 }
 
+// Tells whether a game is in progress and its world is connected, so that ticks may run.
 // @retail 0x68250
-bool function_68250(void)
+bool simulation_is_running(void)
 {
 	bool result = false;
 	if (g_4cf770)
@@ -286,21 +294,23 @@ bool function_68250(void)
 	return result;
 }
 
+// Tells whether there is a world that has not been halted but is not running yet.
 // @retail 0x68290
-bool function_68290(void)
+bool simulation_is_waiting_to_run(void)
 {
 	bool result = false;
 	if (g_4cf770 && !g_4cf772)
 	{
-		c_class_6a600 *world = SIMULATION_WORLD;
+		c_simulation_world_state *world = SIMULATION_WORLD;
 		if (world->state)
 			result = world->unknown18 != 4;
 	}
 	return result;
 }
 
+// Stores the control state of an actor and its time, if this machine is the authority.
 // @retail 0x690d0
-void function_690d0(c_class_6a600 *world, long actor_index, const dword *state)
+void simulation_world_set_actor_control(c_simulation_world_state *world, long actor_index, const dword *state)
 {
 	if (world->state != 3 && world->state != 5)
 	{
@@ -313,8 +323,9 @@ void function_690d0(c_class_6a600 *world, long actor_index, const dword *state)
 	}
 }
 
+// Empties the world record of a player and takes the player out of the masks of all client views.
 // @retail 0x69580
-void function_69580(c_class_6a600 *world, long player_index)
+void simulation_world_remove_player(c_simulation_world_state *world, long player_index)
 {
 	long absolute_index = player_index & 0xffff;
 	s_simulation_world_player *player = &world->players[absolute_index];
@@ -334,8 +345,9 @@ void function_69580(c_class_6a600 *world, long player_index)
 	}
 }
 
+// Marks every player as not confirmed by the clients any more.
 // @retail 0x69610
-void function_69610(c_class_6a600 *world)
+void simulation_world_unconfirm_players(c_simulation_world_state *world)
 {
 	for (short i = 0; i < 16; i++)
 	{
@@ -345,8 +357,9 @@ void function_69610(c_class_6a600 *world)
 	}
 }
 
+// Tells whether the world has the player and all clients have confirmed it.
 // @retail 0x696d0
-bool function_696d0(c_class_6a600 *world, long player_index)
+bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index)
 {
 	bool result = false;
 	s_simulation_world_player *player = &world->players[player_index & 0xffff];
@@ -355,8 +368,9 @@ bool function_696d0(c_class_6a600 *world, long player_index)
 	return result;
 }
 
+// Gets the mask of the players that all clients have confirmed.
 // @retail 0x696f0
-dword function_696f0(c_class_6a600 *world)
+dword simulation_world_get_confirmed_players(c_simulation_world_state *world)
 {
 	dword mask = 0;
 	for (long i = 0; i < 16; i++)
@@ -368,8 +382,9 @@ dword function_696f0(c_class_6a600 *world)
 	return mask;
 }
 
+// Gets the mask of the players of the world that every established client view carries.
 // @retail 0x6a480
-dword function_6a480(c_class_6a600 *world)
+dword simulation_world_get_shared_players(c_simulation_world_state *world)
 {
 	dword mask = 0;
 	for (long i = 0; i < 16; i++)
@@ -391,8 +406,9 @@ dword function_6a480(c_class_6a600 *world)
 	return mask;
 }
 
+// Empties the world records of all players.
 // @retail 0x6a600
-void c_class_6a600::function_6a600(void)
+void c_simulation_world_state::clear_players(void)
 {
 	for (long i = 0; i < 16; i++)
 	{
@@ -407,8 +423,9 @@ void c_class_6a600::function_6a600(void)
 	}
 }
 
+// Empties the actor slots of the world.
 // @retail 0x6a6f0
-void c_class_6a600::function_6a6f0(void)
+void c_simulation_world_state::clear_actors(void)
 {
 	for (long i = 0; i < 16; i++)
 	{
@@ -422,8 +439,9 @@ void c_class_6a600::function_6a6f0(void)
 	}
 }
 
+// Readies the game state to be sent to a joining machine and gets its size.
 // @retail 0x6a860
-void function_6a860(c_class_6a600 *world, long *size)
+void simulation_world_prepare_join_data(c_simulation_world_state *world, long *size)
 {
 	for (short i = 0; i < 4; i++)
 		g_46e320[i](0);
@@ -432,7 +450,7 @@ void function_6a860(c_class_6a600 *world, long *size)
 }
 
 // @retail 0x6a990
-bool world_buffer_append(c_class_6a600 *world, long size, const void *data, long offset)
+bool world_buffer_append(c_simulation_world_state *world, long size, const void *data, long offset)
 {
 	bool result = false;
 	if (world_receiving_join_data(world) && world->buffer_size == offset)
@@ -448,24 +466,24 @@ bool world_buffer_append(c_class_6a600 *world, long size, const void *data, long
 	return result;
 }
 
-/* the texture cache lends its memory (unknown_12c0d0.cpp) */
-long function_12d400(long type, long size, long user_data, long update, long release);
-void function_12bf00(void);
+/* the texture cache lends its memory (texture_cache_bitmaps.cpp) */
+long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
+void main_request_map_unload(void);
 void game_state_modules_call_before_load(dword flags);
 void game_state_modules_call_after_load(dword flags);
 
 /* decompresses the join data into the game state (not decompiled yet:
    src/stubs/lane_d.cpp) */
-bool __stdcall function_199740(byte *buffer, long size, byte *destination, long *decompressed_size);
+bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
-#include "unknown_080e10.h"
+#include "texture_cache_allocation_retry.h"
 
 // @retail 0x6a8a0
-bool world_buffer_allocate(c_class_6a600 *world)
+bool world_buffer_allocate(c_simulation_world_state *world)
 {
 	bool result = false;
 	byte *buffer;
-	buffer = (byte *)function_80e14(0x40000, 0, 0, 0, 30, 0.1f);
+	buffer = (byte *)texture_cache_borrow_with_timeout(0x40000, 0, 0, 0, 30, 0.1f);
 	world->buffer = buffer;
 	if (buffer != NULL)
 	{
@@ -475,14 +493,15 @@ bool world_buffer_allocate(c_class_6a600 *world)
 	return result;
 }
 
-static __forceinline void function_6ab11(s_allocator_globals *arg_0, s_simulation_block *arg_1)
+static __forceinline void simulation_update_block_release(s_allocator_globals *arg_0, s_simulation_block *arg_1)
 {
  arg_0->allocator->release(arg_1, NONE);
  arg_0->count--;
 }
 
+// Frees all queued updates and resets the numbers of the queue.
 // @retail 0x6ab10
-void function_6ab10(c_class_6a600 *world)
+void simulation_world_update_queue_clear(c_simulation_world_state *world)
 {
 	s_simulation_block *block = world->first_block;
 	while (block)
@@ -491,7 +510,7 @@ void function_6ab10(c_class_6a600 *world)
 		long info;
 		if (!g_4d87f8->allocator->get_info(block, &info))
 			info = NONE;
-		function_6ab11(g_4d87f8, block);
+		simulation_update_block_release(g_4d87f8, block);
 		block = next;
 	}
 	world->first_block = 0;
@@ -501,8 +520,9 @@ void function_6ab10(c_class_6a600 *world)
 	world->unknown120c = 0;
 }
 
+// Adds a copy of an update to the end of the queue; false if there is no memory for it.
 // @retail 0x6ab90
-bool function_6ab90(c_class_6a600 *world, const s_simulation_block_data *data)
+bool simulation_world_update_queue_push(c_simulation_world_state *world, const s_simulation_block_data *data)
 {
 	bool result = false;
 	s_allocator_globals *globals = g_4d87f8;
@@ -530,8 +550,9 @@ bool function_6ab90(c_class_6a600 *world, const s_simulation_block_data *data)
 	return result;
 }
 
+// Takes the oldest update out of the queue and frees its block.
 // @retail 0x6ac30
-void function_6ac30(c_class_6a600 *world, s_simulation_block_data *data)
+void simulation_world_update_queue_pop(c_simulation_world_state *world, s_simulation_block_data *data)
 {
 	s_simulation_block *block = world->first_block;
 	*data = block->data;
@@ -547,8 +568,9 @@ void function_6ac30(c_class_6a600 *world, s_simulation_block_data *data)
 	world->unknown120c++;
 }
 
+// Gets the view that a client has of the authority, or null.
 // @retail 0x6acb0
-c_simulation_view *function_6acb0(c_class_6a600 *world)
+c_simulation_view *simulation_world_get_authority_view(c_simulation_world_state *world)
 {
 	s_view_iterator iterator;
 	c_simulation_view *view = 0;
@@ -558,8 +580,9 @@ c_simulation_view *function_6acb0(c_class_6a600 *world)
 	return view;
 }
 
+// Finds the client view of the machine with the given index, or null.
 // @retail 0x6ace0
-c_simulation_view *function_6ace0(c_class_6a600 *world, long value)
+c_simulation_view *simulation_world_find_view_by_machine(c_simulation_world_state *world, long value)
 {
 	s_view_iterator iterator;
 	c_simulation_view *view;
@@ -577,8 +600,9 @@ c_simulation_view *function_6ace0(c_class_6a600 *world, long value)
 	return result;
 }
 
+// Finds the client view of the machine with the given address, or null.
 // @retail 0x6ad40
-c_simulation_view *function_6ad40(c_class_6a600 *world, const s_machine_address *address)
+c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address)
 {
 	s_view_iterator iterator;
 	c_simulation_view *view;
@@ -593,8 +617,9 @@ c_simulation_view *function_6ad40(c_class_6a600 *world, const s_machine_address 
 	return 0;
 }
 
+// Finds the view that uses the given channel, or null.
 // @retail 0x6adc0
-c_simulation_view *function_6adc0(c_class_6a600 *world, long value)
+c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_state *world, long value)
 {
 	s_view_iterator iterator;
 	c_simulation_view *view;
@@ -618,7 +643,7 @@ bool simulation_machine_is_ready(const s_machine_address *address)
 	bool result = false;
 	if (g_4cf770)
 	{
-		c_class_6a600 *world = SIMULATION_WORLD;
+		c_simulation_world_state *world = SIMULATION_WORLD;
 		if (world->state)
 		{
 			s_machine_address local_address = world->local_address;
@@ -628,7 +653,7 @@ bool simulation_machine_is_ready(const s_machine_address *address)
 			}
 			else
 			{
-				c_simulation_view *view = function_6ad40(world, address);
+				c_simulation_view *view = simulation_world_find_view_by_address(world, address);
 				if (view)
 					result = view->flag78;
 			}
@@ -641,10 +666,11 @@ bool simulation_machine_is_ready(const s_machine_address *address)
 	return result;
 }
 
+// Marks the players confirmed that match the watcher list and are known to all established clients.
 // @retail 0x6a2e0
-void function_6a2e0(c_class_6a600 *world)
+void simulation_world_confirm_players(c_simulation_world_state *world)
 {
-	dword established = function_6a480(world);
+	dword established = simulation_world_get_shared_players(world);
 	for (long i = 0; i < 16; i++)
 	{
 		s_simulation_world_player *player = &world->players[i];
@@ -669,8 +695,9 @@ static inline long world_time_get(void)
 	return GetTickCount();
 }
 
+// Puts the world in its running state, so that ticks may run, and resets its count of failed joins.
 // @retail 0x6b2a0
-void function_6b2a0(c_class_6a600 *world)
+void simulation_world_start_running(c_simulation_world_state *world)
 {
 	world->unknown30 = 0;
 	if (world->flag24)
@@ -682,7 +709,7 @@ void function_6b2a0(c_class_6a600 *world)
 		long value = world->unknown28;
 		if (world->state == 3)
 		{
-			function_6ab10(world);
+			simulation_world_update_queue_clear(world);
 			world->unknown1210 = value - 1;
 			world->unknown120c = value;
 		}
@@ -721,14 +748,15 @@ struct s_player_datum
 	byte unknown1e[0x21c - 0x1e];
 };
 
-struct s_match_450d14;
-struct s_key_450d14;
+struct s_replication_world_player;
+struct s_replication_machine_address;
 
+// Finds the player of the world that sits at the given controller of the given machine, or null.
 // @retail 0x6a3b0
-s_match_450d14 *__stdcall function_6a3b0(void *table, s_key_450d14 *key, long index)
+s_replication_world_player *__stdcall simulation_world_find_player_by_controller(void *table, s_replication_machine_address *key, long index)
 {
-	s_match_450d14 *result = 0;
-	c_class_6a600 *world = (c_class_6a600 *)table;
+	s_replication_world_player *result = 0;
+	c_simulation_world_state *world = (c_simulation_world_state *)table;
 	s_machine_address machines[16];
 	s_machine_table *machine_table = (s_machine_table *)g_4e8c20;
 	dword machine_mask = machine_table->machine_mask;
@@ -751,21 +779,22 @@ s_match_450d14 *__stdcall function_6a3b0(void *table, s_key_450d14 *key, long in
 			{
 				s_player_datum *datum = (s_player_datum *)g_4e8c24->data + (world->players[j].unknown04 & 0xffff);
 				if (datum->machine_index == machine_index && datum->controller_index == index)
-					{ result = (s_match_450d14 *)&world->players[j]; break; }
+					{ result = (s_replication_world_player *)&world->players[j]; break; }
 			}
 		}
 	}
 	return result;
 }
 
+// Stores the actions a remote machine sent for the players at its controllers, with the game time.
 // @retail 0x6a7f0
-void function_6a7f0(c_class_6a600 *world, s_key_450d14 *key, dword controller_mask, const s_simulation_player_state *states)
+void simulation_world_store_remote_actions(c_simulation_world_state *world, s_replication_machine_address *key, dword controller_mask, const s_simulation_player_state *states)
 {
 	for (long i = 0; i < 4; i++, states++)
 	{
 		if (controller_mask & (1 << i))
 		{
-			s_simulation_world_player *player = (s_simulation_world_player *)function_6a3b0(world, key, i);
+			s_simulation_world_player *player = (s_simulation_world_player *)simulation_world_find_player_by_controller(world, key, i);
 			if (player && player->unknown08 == 3)
 			{
 				player->state = *states;
@@ -775,8 +804,9 @@ void function_6a7f0(c_class_6a600 *world, s_key_450d14 *key, dword controller_ma
 	}
 }
 
+// Tells whether the simulation has been halted.
 // @retail 0x682c0
-bool function_0682c0()
+bool simulation_is_halted()
 {
 	return g_4cf770 && g_4cf772;
 }
@@ -799,8 +829,9 @@ struct s_simulation_watcher_state
 
 void simulation_watcher_update_machines(s_simulation_world_owner *watcher);
 
+// Gets the machine mask and addresses if they changed since the last call, and clears the change mark.
 // @retail 0x68350
-void function_68350(bool *valid, s_simulation_watcher_state *state)
+void simulation_take_machine_change(bool *valid, s_simulation_watcher_state *state)
 {
 	s_simulation_watcher *watcher = (s_simulation_watcher *)g_4cf780;
 	*valid = false;
@@ -815,18 +846,18 @@ void function_68350(bool *valid, s_simulation_watcher_state *state)
 }
 
 /* frees a block (not decompiled yet: src/stubs/memory.cpp) */
-void function_12d520(long a);
+void texture_cache_take_back_block(long a);
 
 // @retail 0x6aae0
-void world_buffer_dispose(c_class_6a600 *world)
+void world_buffer_dispose(c_simulation_world_state *world)
 {
-	function_12d520((long)world->buffer);
+	texture_cache_take_back_block((long)world->buffer);
 	world->buffer = 0;
 	world->buffer_size = NONE;
 }
 
 // @retail 0x6aa20
-bool world_buffer_complete(c_class_6a600 *world, long size)
+bool world_buffer_complete(c_simulation_world_state *world, long size)
 {
 	long const *size_reference = &size;
 	bool result = false;
@@ -835,19 +866,19 @@ bool world_buffer_complete(c_class_6a600 *world, long size)
 		long decompressed_size;
 		byte *destination = game_state_globals.base_address;
 		game_state_modules_call_before_load(0);
-		if (function_199740(world->buffer, *size_reference, destination, &decompressed_size) && decompressed_size == 0x3fe000)
+		if (zlib_block_decompress(world->buffer, *size_reference, destination, &decompressed_size) && decompressed_size == 0x3fe000)
 			result = true;
 		else
-			function_12bf00();
+			main_request_map_unload();
 		game_state_modules_call_after_load(0);
-		function_12d520((long)world->buffer);
+		texture_cache_take_back_block((long)world->buffer);
 		world->buffer = 0;
 		world->buffer_size = NONE;
 	}
 	return result;
 }
 
-static __forceinline void world_change_substate(c_class_6a600 *world, long substate)
+static __forceinline void world_change_substate(c_simulation_world_state *world, long substate)
 {
 	if (substate != 4)
 	{
@@ -856,7 +887,7 @@ static __forceinline void world_change_substate(c_class_6a600 *world, long subst
 		{
 			world->flag24 = false;
 			if (world->state == 3)
-				function_6ab10(world);
+				simulation_world_update_queue_clear(world);
 		}
 	}
 	switch (world->unknown18)
@@ -877,13 +908,13 @@ static __forceinline void world_change_substate(c_class_6a600 *world, long subst
 }
 
 // @retail 0x6b160
-void world_set_substate(c_class_6a600 *world, long substate)
+void world_set_substate(c_simulation_world_state *world, long substate)
 {
 	world_change_substate(world, substate);
 }
 
 // @retail 0x6b1f0
-void world_enter_substate_3(c_class_6a600 *world, long value)
+void world_enter_substate_3(c_simulation_world_state *world, long value)
 {
 	world_change_substate(world, 3);
 	world->unknown1c = world_time_get();
@@ -895,8 +926,9 @@ static inline bool world_substate_active(long substate)
 	return substate >= 4 && substate <= 6 || substate == 3;
 }
 
+// Moves the world of an authority out of its running state while the session is unsettled, in two steps.
 // @retail 0x6b310
-void function_6b310(c_class_6a600 *world)
+void simulation_world_suspend_authority(c_simulation_world_state *world)
 {
 	long substate = world->unknown18;
 	if (substate == 4)
@@ -905,21 +937,23 @@ void function_6b310(c_class_6a600 *world)
 		world_set_substate(world, 6);
 }
 
+// Moves the world of a client out of its running state while the session is unsettled.
 // @retail 0x6b350
-void function_6b350(c_class_6a600 *world)
+void simulation_world_suspend_client(c_simulation_world_state *world)
 {
 	long substate = world->unknown18;
 	if (world_substate_active(substate) && substate != 6)
 		world_set_substate(world, 6);
 }
 
+// Begins to wait for the machines of the game; a local world starts to run at once.
 // @retail 0x69c50
-void function_69c50(c_class_6a600 *world)
+void simulation_world_authority_start_joining(c_simulation_world_state *world)
 {
 	if (world->state == 1)
 	{
 		world_enter_substate_3(world, 0);
-		function_6b2a0(world);
+		simulation_world_start_running(world);
 	}
 	else
 	{
@@ -929,7 +963,7 @@ void function_69c50(c_class_6a600 *world)
 
 /* the first view onto an authority (a type 1 or 3 view); retail inlines
    0x6acb0 into the world code */
-static inline c_simulation_view *world_get_authority_view(c_class_6a600 *world)
+static inline c_simulation_view *world_get_authority_view(c_simulation_world_state *world)
 {
 	s_view_iterator iterator;
 	c_simulation_view *view = 0;
@@ -948,18 +982,19 @@ byte g_4cf778;
 byte g_4cf779;
 
 /* Reset the concrete member vtables before releasing the view storage. */
-inline c_vtable_450c94::~c_vtable_450c94() {}
-inline c_vtable_450d1c::~c_vtable_450d1c() {}
-inline c_handle_table_450cd0::~c_handle_table_450cd0() {}
-inline c_vtable_450cf4::~c_vtable_450cf4() {}
+inline c_control_replicator::~c_control_replicator() {}
+inline c_replication_event_channel::~c_replication_event_channel() {}
+inline c_replication_entity_channel::~c_replication_entity_channel() {}
+inline c_replication_packet_client::~c_replication_packet_client() {}
 
 struct s_flagged;
 extern s_flagged *g_4d87ec;
 extern s_flagged *g_4d87f0;
-void function_85880(c_simulation_view *view);
+void simulation_view_close_channel(c_simulation_view *view);
 
+// Detaches and frees every view of the world.
 // @retail 0x693a0
-void __stdcall function_693a0(c_class_6a600 *world)
+void __stdcall simulation_world_dispose_views(c_simulation_world_state *world)
 {
  c_simulation_view *view;
  s_view_iterator iterator;
@@ -971,7 +1006,7 @@ void __stdcall function_693a0(c_class_6a600 *world)
   {
    if (view->type)
    {
-    if (view->channel_index != NONE) function_85880(view);
+    if (view->channel_index != NONE) simulation_view_close_channel(view);
     if (view->world) view->detach();
     view->type = 0;
    }
@@ -995,8 +1030,9 @@ struct s_simulation_player_keys_message
 	dword keys[16][3];
 };
 
+// Tells the authority which players this client has, when they changed or when asked to in any case.
 // @retail 0x6a560
-void function_6a560(c_class_6a600 *world, bool force)
+void simulation_world_send_player_acknowledge(c_simulation_world_state *world, bool force)
 {
 	c_simulation_view *view = world_get_authority_view(world);
 	if (view && view->established())
@@ -1010,7 +1046,7 @@ void function_6a560(c_class_6a600 *world, bool force)
 }
 
 // @retail 0x6b090
-void simulation_world_view_established(c_class_6a600 *world, c_simulation_view *view, bool established)
+void simulation_world_view_established(c_simulation_world_state *world, c_simulation_view *view, bool established)
 {
 	if (established && view == world_get_authority_view(world))
 	{
@@ -1021,14 +1057,15 @@ void simulation_world_view_established(c_class_6a600 *world, c_simulation_view *
 		}
 		else
             g_4cf779 = true;
-		function_6a560(world, true);
+		simulation_world_send_player_acknowledge(world, true);
 	}
 }
 
+// Frees all views and, if the world was joining or running, puts it in its disconnected state.
 // @retail 0x6b040
-void function_6b040(c_class_6a600 *world)
+void simulation_world_disconnect(c_simulation_world_state *world)
 {
-	function_693a0(world);
+	simulation_world_dispose_views(world);
 	long substate = world->unknown18;
 	if (world_substate_active(substate) && substate != 2)
 	{
@@ -1037,32 +1074,34 @@ void function_6b040(c_class_6a600 *world)
 	}
 }
 
+// Starts to run once the view of the authority is synchronized; disconnects if that takes too long.
 // @retail 0x69f10
-void function_69f10(c_class_6a600 *world)
+void simulation_world_client_update_joining(c_simulation_world_state *world)
 {
 	c_simulation_view *view = world_get_authority_view(world);
 	if (view)
 	{
 		if (view->flag78)
 		{
-			function_6b2a0(world);
+			simulation_world_start_running(world);
 			return;
 		}
 		if (world_time_since(world->unknown1c) < g_network_configuration.valued0c)
 			return;
 	}
-	function_6b040(world);
+	simulation_world_disconnect(world);
 }
 
 // @retail 0x6b110
-void simulation_world_view_synchronized(c_class_6a600 *world, c_simulation_view *view, bool synchronized)
+void simulation_world_view_synchronized(c_simulation_world_state *world, c_simulation_view *view, bool synchronized)
 {
 	if (synchronized && view == world_get_authority_view(world) && world->unknown18 == 3)
-		function_69f10(world);
+		simulation_world_client_update_joining(world);
 }
 
+// Begins to join once there is a connected view of the authority that has not failed.
 // @retail 0x69eb0
-void function_69eb0(c_class_6a600 *world)
+void simulation_world_client_start_joining(c_simulation_world_state *world)
 {
 	c_simulation_view *view = world_get_authority_view(world);
 	if (view && view->unknown3c != NONE && view->failure_reason == 0)
@@ -1072,24 +1111,26 @@ void function_69eb0(c_class_6a600 *world)
 	}
 }
 
+// Gives up for good after too many failed joins or too long a time without running.
 // @retail 0x69f90
-void function_69f90(c_class_6a600 *world)
+void simulation_world_client_check_give_up(c_simulation_world_state *world)
 {
 	long elapsed = world_time_since(world->time34);
 	if ((world->unknown30 >= g_network_configuration.valued18 || elapsed >= g_network_configuration.valued1c) && world->unknown18 != 1)
 	{
-		function_6b040(world);
+		simulation_world_disconnect(world);
 		world_set_substate(world, 1);
 	}
 }
 
+// Disconnects the world if its view of the authority is gone or no longer established.
 // @retail 0x69fe0
-void function_69fe0(c_class_6a600 *world)
+void simulation_world_client_check_connection(c_simulation_world_state *world)
 {
 	c_simulation_view *view = world_get_authority_view(world);
 	if (view && (view->established() || world->unknown18 == 3))
 		return;
-	function_6b040(world);
+	simulation_world_disconnect(world);
 }
 
 /* the game's main update (not decompiled yet: src/stubs/lane_d.cpp) */
@@ -1097,8 +1138,9 @@ void game_loop_tick(void);
 
 long g_4cf774;
 
+// Gets how many ticks may run before the slowest client is too far behind, and marks the one that stalls.
 // @retail 0x69790
-long function_69790(c_class_6a600 *world)
+long simulation_world_ticks_until_stall(c_simulation_world_state *world)
 {
 	long result = 0x7fffffff;
 	c_simulation_view *best = 0;
@@ -1142,8 +1184,9 @@ long function_69790(c_class_6a600 *world)
 	return result;
 }
 
+// Gets how many ticks the world may run now, and whether they come from the update queue.
 // @retail 0x69300
-inline long function_69300(c_class_6a600 *world, bool *buffered)
+inline long simulation_world_get_available_ticks(c_simulation_world_state *world, bool *buffered)
 {
 	long result = 0;
 	*buffered = false;
@@ -1155,7 +1198,7 @@ inline long function_69300(c_class_6a600 *world, bool *buffered)
 		case 1:
 			break;
 		case 2:
-			result = function_69790(world);
+			result = simulation_world_ticks_until_stall(world);
 			break;
 		case 3:
 			result = world->unknown1210 - world->unknown120c + 1;
@@ -1172,43 +1215,46 @@ inline long function_69300(c_class_6a600 *world, bool *buffered)
 	return result;
 }
 
+// Turns catching up on or off; when on, runs ticks until no queued update is left.
 // @retail 0x69350
-void function_69350(c_class_6a600 *world, bool value)
+void simulation_world_set_catching_up(c_simulation_world_state *world, bool value)
 {
 	world->flag25 = value;
 	if (value)
 	{
 		bool buffered;
-		while (function_69300(world, &buffered) > 0)
+		while (simulation_world_get_available_ticks(world, &buffered) > 0)
 			game_loop_tick();
 	}
 }
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Gets how many ticks may run now, without a limit if there is no world, and whether they are queued.
 // @retail 0x680c0
-long function_680c0(bool *buffered)
+long simulation_get_available_ticks(bool *buffered)
 {
 	*buffered = false;
 	_ReadWriteBarrier();
 	long result = 0x7fffffff;
 	if (g_4cf770 && SIMULATION_WORLD->state)
-		result = function_69300(SIMULATION_WORLD, buffered);
+		result = simulation_world_get_available_ticks(SIMULATION_WORLD, buffered);
 	return result;
 }
 #pragma function(_ReadWriteBarrier)
 
-static inline void world_reset_to_substate_1(c_class_6a600 *world)
+static inline void world_reset_to_substate_1(c_simulation_world_state *world)
 {
 	if (world->unknown18 != 1)
 	{
-		function_6b040(world);
+		simulation_world_disconnect(world);
 		world_set_substate(world, 1);
 	}
 }
 
+// Halts the simulation: notes the time, disconnects the world and stops it from trying again.
 // @retail 0x68750
-void function_068750(void)
+void simulation_halt(void)
 {
 	if (SIMULATION_WORLD->state && !g_4cf772)
 	{
@@ -1218,8 +1264,9 @@ void function_068750(void)
 	}
 }
 
+// Takes the handshake of a client view one step on, or starts it again if it is out of step.
 // @retail 0x6a2a0
-void function_6a2a0(c_class_6a600 *world, c_simulation_view *view)
+void simulation_world_advance_view_handshake(c_simulation_world_state *world, c_simulation_view *view)
 {
 	if (view->state != 2)
 	{
@@ -1231,7 +1278,7 @@ void function_6a2a0(c_class_6a600 *world, c_simulation_view *view)
 }
 
 // @retail 0x69640
-bool simulation_world_player_valid(long player_index, c_class_6a600 *world, const t_player_key *key)
+bool simulation_world_player_valid(long player_index, c_simulation_world_state *world, const t_player_key *key)
 {
 	long index = player_index & 0xffff;
 	bool result = false;
@@ -1249,14 +1296,14 @@ bool simulation_world_player_valid(long player_index, c_class_6a600 *world, cons
 	return result;
 }
 
-/* the establishment message (type 0x25; unknown_085540.cpp) */
+/* the establishment message (type 0x25; simulation_remote_machine_view.cpp) */
 struct s_simulation_view_establishment
 {
 	long state;
 	long id;
 };
 
-/* c_simulation_view::set_state (unknown_085540.cpp), which retail inlines
+/* c_simulation_view::set_state (simulation_remote_machine_view.cpp), which retail inlines
    here */
 static inline void view_set_state(c_simulation_view *view, long new_state, long id)
 {
@@ -1293,7 +1340,7 @@ static inline void view_set_state(c_simulation_view *view, long new_state, long 
 
 /* the established views go back to state 2 */
 // @retail 0x69dd0
-void function_69dd0(c_class_6a600 *world)
+void simulation_world_restart_view_joins(c_simulation_world_state *world)
 {
 	s_view_iterator iterator;
 	c_simulation_view *view;
@@ -1307,7 +1354,7 @@ void function_69dd0(c_class_6a600 *world)
 }
 
 // @retail 0x698e0
-bool simulation_world_queue_block(c_class_6a600 *world, const s_simulation_block_data *data)
+bool simulation_world_queue_block(c_simulation_world_state *world, const s_simulation_block_data *data)
 {
 	bool result = false;
 	long expected = world->unknown1210 + 1;
@@ -1326,13 +1373,13 @@ invalid:
 	goto done;
 
 valid:
-	if (function_6ab90(world, data))
+	if (simulation_world_update_queue_push(world, data))
 	{
 		bool flag25 = world->flag25;
 		while (flag25 && g_4e6948 && g_4e6948->flag1120 && !(g_4cf770 && g_4cf772) && !world->flag2c)
 		{
 			bool buffered;
-			if (function_69300(world, &buffered) <= 0)
+			if (simulation_world_get_available_ticks(world, &buffered) <= 0)
 				break;
 			game_loop_tick();
 		}
@@ -1348,11 +1395,12 @@ done:
 }
 
 
+// Empties the player records and adds every player that has not left the game.
 // @retail 0x6a770
-void __stdcall function_6a770(void *pointer)
+void __stdcall simulation_world_rebuild_players(void *pointer)
 {
-	c_class_6a600 *world = (c_class_6a600 *)pointer;
-	world->function_6a600();
+	c_simulation_world_state *world = (c_simulation_world_state *)pointer;
+	world->clear_players();
 	s_record_pool_iterator iterator;
 	iterator.data = g_4e8c24;
 	iterator.index = NONE;
@@ -1361,12 +1409,12 @@ void __stdcall function_6a770(void *pointer)
 	while ((player = data_iterator_next_inlined(&iterator)) != 0)
 	{
 		if (!(player[2] & 2))
-			function_694c0(world, iterator.datum_index);
+			simulation_world_add_player(world, iterator.datum_index);
 	}
 }
 
 class c_replication_view_storage;
-long function_821c0(void **arg_f0f1ad, c_replication_view_storage **out_storage);
+long simulation_view_allocate(void **arg_f0f1ad, c_replication_view_storage **out_storage);
 
 // The caller at 0x84630 supplies four stack arguments; the last is unused here.
 // Retail body matches with the standard convention. without the marker,
@@ -1374,16 +1422,16 @@ long function_821c0(void **arg_f0f1ad, c_replication_view_storage **out_storage)
 // No absolute reference to this address exists in retail. caller 0x84630
 // pushes all four arguments; taking unused's address did not keep ret 16.
 // @retail 0x68580 standard
-void __stdcall function_68580(short type, const s_machine_address *address, long value, long unused)
+void __stdcall simulation_world_create_view(short type, const s_machine_address *address, long value, long unused)
 {
 	(void)&unused;
 	c_replication_view_storage *storage;
 	c_simulation_view *view;
-	long index = function_821c0((void **)&view, &storage);
+	long index = simulation_view_allocate((void **)&view, &storage);
 	if (index != NONE)
 	{
 		view->initialize(index, type, (s_simulation_view_data *)storage, address, value);
-		c_class_6a600 *world = SIMULATION_WORLD;
+		c_simulation_world_state *world = SIMULATION_WORLD;
 		long slot = 0;
 		c_simulation_view **local_0 = world->views;
 		do
@@ -1405,14 +1453,15 @@ void __stdcall function_68580(short type, const s_machine_address *address, long
 long simulation_watcher_find_machine(const s_simulation_world_owner *watcher, const s_machine_address *address);
 long samples_trimmed_mean(const long *samples, long count);
 
+// Measures the connection of a player again, a host by the mean of all views; true if it changed.
 // @retail 0x688c0
-bool function_688c0(long player_index, s_68a90_entry *entry)
+bool simulation_update_player_connection_statistics(long player_index, s_player_connection_statistics *entry)
 {
 	bool changed = false;
 	if (g_4cf770)
 	{
 		byte *player = (byte *)g_4e8c24->data + (player_index & 0xffff) * 0x21c;
-		s_68a90_entry previous = *entry;
+		s_player_connection_statistics previous = *entry;
 		memset(entry, 0, sizeof(*entry));
 		if (!(player[2] & 2))
 		{
@@ -1420,7 +1469,7 @@ bool function_688c0(long player_index, s_68a90_entry *entry)
 			long machine = simulation_watcher_find_machine((s_simulation_world_owner *)g_4cf780, address);
 			if (machine != NONE)
 			{
-				c_class_6a600 *world = (c_class_6a600 *)g_4cf77c;
+				c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
 				if (world->state != 3 && world->state != 5)
 				{
 				if (machine == *(long *)(world->unknown13 + 1))
@@ -1429,9 +1478,9 @@ bool function_688c0(long player_index, s_68a90_entry *entry)
 					long delay[16], rate[16], received[16], loss[16];
 					s_view_iterator iterator = {0xffffffff, 0};
 					c_simulation_view *view;
-					while (world_next_view((c_class_6a600 *)g_4cf77c, &iterator, &view))
+					while (world_next_view((c_simulation_world_state *)g_4cf77c, &iterator, &view))
 					{
-						if (function_68800(view, &delay[count], &rate[count], &received[count], &loss[count]))
+						if (simulation_view_get_connection_statistics(view, &delay[count], &rate[count], &received[count], &loss[count]))
 							count++;
 					}
 					if (count > 0)
@@ -1444,9 +1493,9 @@ bool function_688c0(long player_index, s_68a90_entry *entry)
 				}
 				else
 				{
-					c_simulation_view *view = function_6ace0(world, machine);
+					c_simulation_view *view = simulation_world_find_view_by_machine(world, machine);
 					long delay, rate, received, loss;
-					if (function_68800(view, &delay, &rate, &received, &loss))
+					if (simulation_view_get_connection_statistics(view, &delay, &rate, &received, &loss))
 					{
 						entry->values[0] = (word)delay;
 						entry->values[1] = (word)rate;
@@ -1462,24 +1511,25 @@ bool function_688c0(long player_index, s_68a90_entry *entry)
 	return changed;
 }
 
-void function_85880(c_simulation_view *view);
+void simulation_view_close_channel(c_simulation_view *view);
 
+// Fails the view and detaches it from its channel when its connection closes.
 // @retail 0x68550
-void __stdcall function_68550(c_simulation_view *view)
+void __stdcall simulation_view_connection_closed(c_simulation_view *view)
 {
  if (!view->failure_reason)
  {
   view->set_state(0, NONE);
   view->failure_reason = 1;
  }
- function_85880(view);
+ simulation_view_close_channel(view);
 }
 
 #include "bitstream.h"
 #include "network_message_types.h"
-void function_87d00(s_bitstream *stream, void *message);
-bool function_87e90(s_bitstream *stream, void *message);
-void function_847d0(s_simulation_controller *controller, s_player_action *input);
+void simulation_update_encode(s_bitstream *stream, void *message);
+bool simulation_update_decode(s_bitstream *stream, void *message);
+void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input);
 
 // An otherwise unused large local gives retail's registers: with it, destination arrives in edx
 // (`push edi; mov edi, edx; mov edx, ecx`) instead of eax, and the caller 0x869a0 matches. The array
@@ -1488,7 +1538,7 @@ void function_847d0(s_simulation_controller *controller, s_player_action *input)
 // none of 106 functions with a __chkstk prologue takes an argument in eax). The local's real type
 // and size are unknown; 0x4048 is the size of the block the decoder 0x68670 clears. See PR #1164.
 // @retail 0x685f0
-bool function_685f0(long capacity, byte *destination, void *block, long *size)
+bool simulation_update_write_to_buffer(long capacity, byte *destination, void *block, long *size)
 {
  bool result = true;
  s_bitstream stream;
@@ -1503,13 +1553,14 @@ bool function_685f0(long capacity, byte *destination, void *block, long *size)
  stream.unknown30 = 0;
  stream.unknown08 = 1;
  stream.mode = 1;
- function_87d00(&stream, block);
+ simulation_update_encode(&stream, block);
  *size = (stream.bit_position + 7) / 8;
  return result;
 }
 
+// Decodes a tick update from a buffer; false if it is not valid.
 // @retail 0x68670
-bool function_68670(void *block, byte *source, long size)
+bool simulation_update_read_from_buffer(void *block, byte *source, long size)
 {
  s_bitstream stream;
  stream.data = source;
@@ -1521,19 +1572,20 @@ bool function_68670(void *block, byte *source, long size)
  stream.bit_position = 0;
  stream.checkpoint_count = 0;
  stream.error = false;
- if (function_1959c0(&stream, 32) == 0x64656267)
+ if (bitstream_read_number(&stream, 32) == 0x64656267)
   stream.error = true;
  else
  {
   stream.bit_position = 0;
   stream.error = false;
  }
- if (function_87e90(&stream, block)) result = true;
+ if (simulation_update_decode(&stream, block)) result = true;
  return result;
 }
 
+// Hands the actions of the local players to their controllers, or sends them to the authority.
 // @retail 0x69040
-void function_69040(c_class_6a600 *world, s_player_action *actions, dword mask)
+void simulation_world_submit_local_actions(c_simulation_world_state *world, s_player_action *actions, dword mask)
 {
  if (world->state != 3)
  {
@@ -1541,9 +1593,9 @@ void function_69040(c_class_6a600 *world, s_player_action *actions, dword mask)
   {
    if (mask & (1 << i))
    {
-    s_simulation_controller *controller = (s_simulation_controller *)function_6a3b0(world,
-     (s_key_450d14 *)&world->local_address, i);
-    if (controller) function_847d0(controller, actions);
+    s_simulation_controller *controller = (s_simulation_controller *)simulation_world_find_player_by_controller(world,
+     (s_replication_machine_address *)&world->local_address, i);
+    if (controller) simulation_controller_set_action(controller, actions);
    }
   }
  }
@@ -1557,7 +1609,7 @@ void function_69040(c_class_6a600 *world, s_player_action *actions, dword mask)
 }
 
 
-bool function_862e0(c_simulation_view *view);
+bool simulation_view_start_sending_state(c_simulation_view *view);
 
 static __forceinline bool view_needs_join_buffer(short type)
 {
@@ -1572,21 +1624,22 @@ static __forceinline bool view_needs_join_buffer(short type)
 }
 
 /* whether the view already carries every player the world holds */
-static __forceinline bool view_has_world_players(c_class_6a600 *world, c_simulation_view *view)
+static __forceinline bool view_has_world_players(c_simulation_world_state *world, c_simulation_view *view)
 {
  dword current = view->player_mask;
- dword players = function_696f0(world);
+ dword players = simulation_world_get_confirmed_players(world);
  return (current & players) == players;
 }
 
 /* sets the handle table's +9 flag (its v1 and function_98120 report work only while it is set) */
-static __forceinline void handle_table_enable(c_handle_table_450cd0 *table)
+static __forceinline void handle_table_enable(c_replication_entity_channel *table)
 {
  table->unknown09 = true;
 }
 
+// Takes the join of a client view on, sending it the game state; 0 while it goes on, 1 joined, 3 failed.
 // @retail 0x6a040
-long function_6a040(c_class_6a600 *world, c_simulation_view *view)
+long simulation_world_advance_view_join(c_simulation_world_state *world, c_simulation_view *view)
 {
  long result = 0;
  long state = view->state;
@@ -1625,14 +1678,14 @@ long function_6a040(c_class_6a600 *world, c_simulation_view *view)
      if (other->buffer) count++;
     if (count >= g_network_configuration.valued08) available = false;
     long time = *(long *)world->unknown1208;
-    if ((time == NONE || function_75890(time) >= g_network_configuration.valued14) && available)
+    if ((time == NONE || network_clock_elapsed(time) >= g_network_configuration.valued14) && available)
     {
-     if (function_862e0(view))
+     if (simulation_view_start_sending_state(view))
       ready = true;
      else
      {
       long attempts = view->unknown90;
-      *(long *)world->unknown1208 = function_75870();
+      *(long *)world->unknown1208 = network_clock_now();
       if (attempts >= g_network_configuration.valued10) result = 3;
      }
     }
@@ -1642,7 +1695,7 @@ long function_6a040(c_class_6a600 *world, c_simulation_view *view)
  }
  if (view->state == 4)
  {
-  bool complete = view->function_85cb0();
+  bool complete = view->join_data_is_delivered();
   if (complete)
    complete = view_has_world_players(world, view);
   if (!complete)
@@ -1681,8 +1734,9 @@ long function_6a040(c_class_6a600 *world, c_simulation_view *view)
 }
 
 
+// Takes on the handshake or join of every client view that is not yet in the running game.
 // @retail 0x69d50
-void function_69d50(c_class_6a600 *world)
+void simulation_world_authority_update_late_joins(c_simulation_world_state *world)
 {
  if (world->state != 1)
  {
@@ -1692,15 +1746,16 @@ void function_69d50(c_class_6a600 *world)
   {
    if (!view->failure_reason && !view->flag78 && view->state != 5)
    {
-    if (view->established()) function_6a040(world, view);
-    else function_6a2a0(world, view);
+    if (view->established()) simulation_world_advance_view_join(world, view);
+    else simulation_world_advance_view_handshake(world, view);
    }
   }
  }
 }
 
+// Takes on the joins of the machines waited for; starts to run when all are in or time is up.
 // @retail 0x69c80
-void function_69c80(c_class_6a600 *world)
+void simulation_world_authority_update_joining(c_simulation_world_state *world)
 {
  dword machines = world->owner->unknown1c;
  dword attempted = 0;
@@ -1711,59 +1766,61 @@ void function_69c80(c_class_6a600 *world)
   dword bit = 1 << i;
   if ((machines & bit) && i != *(long *)((byte *)world + 0x14))
   {
-   c_simulation_view *view = function_6ace0(world, i);
+   c_simulation_view *view = simulation_world_find_view_by_machine(world, i);
    attempted |= bit;
    if (view && !view->failure_reason)
    {
     if (view->established())
     {
-     if ((world->unknown20 & bit) && function_6a040(world, view)) completed |= bit;
+     if ((world->unknown20 & bit) && simulation_world_advance_view_join(world, view)) completed |= bit;
     }
-    else function_6a2a0(world, view);
+    else simulation_world_advance_view_handshake(world, view);
    }
   }
  }
  if (!(attempted & (world->unknown20 & ~completed)) || elapsed >= g_network_configuration.valued0c)
-  function_6b2a0(world);
+  simulation_world_start_running(world);
 }
 
 
-void function_860b0(c_simulation_view *view, void *block);
+void simulation_view_send_update(c_simulation_view *view, void *block);
 
+// Sends a tick update to every synchronous client view.
 // @retail 0x69880
-void function_69880(c_class_6a600 *world, void *block)
+void simulation_world_send_update_to_views(c_simulation_world_state *world, void *block)
 {
  // Keep the retail stack argument under whole-program optimization.
  void *const *block_reference = &block;
  s_view_iterator iterator = {4, 0};
  c_simulation_view *view;
  while (world_next_view(world, &iterator, &view))
-  function_860b0(view, block);
+  simulation_view_send_update(view, block);
 }
 
+// Runs the step that fits the state of the world, as authority or client, and updates the view baselines.
 // @retail 0x68f30
-void function_68f30(c_class_6a600 *world)
+void simulation_world_update(c_simulation_world_state *world)
 {
  if (world->state != 3 && world->state != 5)
  {
   long state = world->unknown18;
   if (!(state >= 4 && state <= 6) && state != 3 && state != 1)
-   function_69c50(world);
-  if (world->unknown18 == 3) function_69c80(world);
-  if (world->unknown18 == 4) function_69d50(world);
-  if (world->unknown18 == 5) function_69dd0(world);
-  function_6a2e0(world);
+   simulation_world_authority_start_joining(world);
+  if (world->unknown18 == 3) simulation_world_authority_update_joining(world);
+  if (world->unknown18 == 4) simulation_world_authority_update_late_joins(world);
+  if (world->unknown18 == 5) simulation_world_restart_view_joins(world);
+  simulation_world_confirm_players(world);
  }
  else
  {
   long state = world->unknown18;
   if (!(state >= 4 && state <= 6) && state != 3 && state != 1)
-   function_69eb0(world);
-  if (world->unknown18 == 3) function_69f10(world);
-  if (world->unknown18 != 4 && world->unknown18 != 1) function_69f90(world);
+   simulation_world_client_start_joining(world);
+  if (world->unknown18 == 3) simulation_world_client_update_joining(world);
+  if (world->unknown18 != 4 && world->unknown18 != 1) simulation_world_client_check_give_up(world);
   state = world->unknown18;
-  if ((state >= 4 && state <= 6) || state == 3) function_69fe0(world);
-  function_6a560(world, false);
+  if ((state >= 4 && state <= 6) || state == 3) simulation_world_client_check_connection(world);
+  simulation_world_send_player_acknowledge(world, false);
  }
  s_view_iterator iterator = {0xffffffff, 0};
  c_simulation_view *view;
@@ -1771,23 +1828,23 @@ void function_68f30(c_class_6a600 *world)
 }
 
 
-void function_69a00(c_class_6a600 *world, dword mask, const byte *input);
-void function_69b50(c_class_6a600 *world, dword mask, const byte *input);
+void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input);
+void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input);
 
 /* applies an update block to the world: the whole block in state 2, its two
    masked payloads in state 4; then stores the block's first dword plus one */
 // @retail 0x684e0
-void function_684e0(byte *block)
+void simulation_distribute_tick_update(byte *block)
 {
  long state = SIMULATION_WORLD->state;
  if (state != 3 && state != 5)
  {
-  c_class_6a600 *world = SIMULATION_WORLD;
-  if (state == 2) function_69880(SIMULATION_WORLD, block);
+  c_simulation_world_state *world = SIMULATION_WORLD;
+  if (state == 2) simulation_world_send_update_to_views(SIMULATION_WORLD, block);
   else if (state == 4)
   {
-   function_69a00(SIMULATION_WORLD, *(dword *)(block + 8), block + 0xc);
-   function_69b50(world, *(dword *)(block + 0x5cc), block + 0x610);
+   simulation_world_distribute_player_controls(SIMULATION_WORLD, *(dword *)(block + 8), block + 0xc);
+   simulation_world_distribute_actor_controls(world, *(dword *)(block + 0x5cc), block + 0x610);
   }
  }
  SIMULATION_WORLD->unknown28 = *(long *)block + 1;
@@ -1795,7 +1852,7 @@ void function_684e0(byte *block)
 
 struct c_entry_table
 {
- void function_08a030();
+ void reset_entries();
 };
 
 struct s_world_disposal_state
@@ -1808,10 +1865,11 @@ struct s_world_disposal_state
  void *definitions;
 };
 
+// Disconnects the world, frees its views, players, actors and entities, and marks it unused.
 // @retail 0x68e20
-void __stdcall function_68e20(c_class_6a600 *world)
+void __stdcall simulation_world_dispose(c_simulation_world_state *world)
 {
- function_6b040(world);
+ simulation_world_disconnect(world);
  while (world->view_count > 0)
  {
   c_simulation_view *view = world->views[world->view_count - 1];
@@ -1819,7 +1877,7 @@ void __stdcall function_68e20(c_class_6a600 *world)
   {
    if (view->type)
    {
-    if (view->channel_index != NONE) function_85880(view);
+    if (view->channel_index != NONE) simulation_view_close_channel(view);
     if (view->world) view->detach();
     view->type = 0;
    }
@@ -1833,8 +1891,8 @@ void __stdcall function_68e20(c_class_6a600 *world)
    }
   }
  }
- world->function_6a600();
- world->function_6a6f0();
+ world->clear_players();
+ world->clear_actors();
  if (world->state == 4 || world->state == 5)
  {
   s_world_disposal_state *messages = (s_world_disposal_state *)((byte *)world->distribution + 0xa0ac);
@@ -1844,7 +1902,7 @@ void __stdcall function_68e20(c_class_6a600 *world)
   messages->definitions = 0;
   messages->initialized = false;
   s_world_disposal_state *entities = (s_world_disposal_state *)((byte *)world->distribution + 0x2098);
-  ((c_entry_table *)entities)->function_08a030();
+  ((c_entry_table *)entities)->reset_entries();
   *(long *)entities->owner = 0;
   entities->initialized = false;
   entities->unknown08 = 0;
@@ -1858,9 +1916,9 @@ void __stdcall function_68e20(c_class_6a600 *world)
 
 extern bool g_4ed39c;
 extern long g_4cf784;
-void function_195e90(void);
-void function_68c00(s_simulation_world_owner *owner, void *definitions,
- s_simulation_distribution *distribution, c_class_6a600 *world);
+void game_results_finish_incomplete(void);
+void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
+ s_simulation_distribution *distribution, c_simulation_world_state *world);
 
 /* an authority world (state 2 or 4) is set up again from its saved owner, distribution and address, and the
    simulation's mode follows its state. The states share one arm with no reachable default, as 0x6aee0's switch has
@@ -1868,7 +1926,7 @@ void function_68c00(s_simulation_world_owner *owner, void *definitions,
    (not 3 or 5) and that is not idle (1). Retail's `mov ecx, eax; sub ecx, 2` with no jump after it is what is left of
    that switch's first case test. */
 // @retail 0x6ae20
-bool function_6ae20(c_class_6a600 *world)
+bool simulation_world_become_client(c_simulation_world_state *world)
 {
  switch (world->state)
  {
@@ -1881,15 +1939,15 @@ bool function_6ae20(c_class_6a600 *world)
   long local = *(long *)((byte *)world + 0x14);
   s_machine_address address = world->local_address;
   byte preserve = world->unknown2f;
-  function_68e20(world);
+  simulation_world_dispose(world);
   if (g_510ca0) g_510ca0 = false;
   g_4e6948->mode = mode;
   g_4cf778 = false;
-  function_68c00(owner, (void *)g_4cf784, distribution, world);
+  simulation_world_initialize(owner, (void *)g_4cf784, distribution, world);
   world->local_address = address;
   world->unknown0c = true;
   *(long *)((byte *)world + 0x14) = local;
-  function_6a770(world);
+  simulation_world_rebuild_players(world);
   if (preserve) world->unknown2f = true;
  }
   break;
@@ -1898,19 +1956,20 @@ bool function_6ae20(c_class_6a600 *world)
  return true;
 }
 
-void function_89a20(s_handle_peers *peers);
-void function_d5560(bool skip_existing);
-void function_d5640(void);
-void function_185a30(void);
-void function_185630(void);
-void __stdcall function_162060(void *engine);
-void function_196470(void);
-void function_196780(void);
+void replication_table_take_ownership(s_handle_peers *peers);
+void object_placement_spawn_map_objects(bool skip_existing);
+void object_placement_spawn_missing_bsp_objects(void);
+void breakable_surface_release_groups(void);
+void breakable_surface_build_groups(void);
+void __stdcall game_engine_on_authority_change(void *engine);
+void game_results_rearrange_players(void);
+void game_results_mark_active_teams(void);
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Turns the world of a client into that of the authority, because this machine hosts now.
 // @retail 0x6aee0
-bool function_6aee0(c_class_6a600 *world)
+bool simulation_world_become_authority(c_simulation_world_state *world)
 {
  bool result = false;
  switch (world->state)
@@ -1923,40 +1982,40 @@ bool function_6aee0(c_class_6a600 *world)
   long local = *(long *)((byte *)world + 0x14);
   s_machine_address address = world->local_address;
   byte preserve = world->unknown2f;
-  function_68e20(world);
+  simulation_world_dispose(world);
   *(byte *)&g_4e6948->mode = 3;
   _ReadWriteBarrier();
-  function_68c00(owner, (void *)g_4cf784, distribution, world);
+  simulation_world_initialize(owner, (void *)g_4cf784, distribution, world);
   world->local_address = address;
   world->unknown0c = true;
   *(long *)((byte *)world + 0x14) = local;
-  function_6a770(world);
+  simulation_world_rebuild_players(world);
   if (preserve) world->unknown2f = true;
   g_4cf779 = false;
   world_enter_substate_3(world, 0);
-  function_6b2a0(world);
+  simulation_world_start_running(world);
   result = true;
  }
   break;
  case 5:
  {
-  function_6b040(world);
+  simulation_world_disconnect(world);
   world->state = 4;
   g_4e6948->mode = 5;
-  function_89a20((s_handle_peers *)world->distribution);
-  function_6a770(world);
-  function_d5560(true);
-  function_d5640();
-  function_185a30();
-  function_185630();
+  replication_table_take_ownership((s_handle_peers *)world->distribution);
+  simulation_world_rebuild_players(world);
+  object_placement_spawn_map_objects(true);
+  object_placement_spawn_missing_bsp_objects();
+  breakable_surface_release_groups();
+  breakable_surface_build_groups();
   void *engine = g_55e4d0[g_4e9ae8->engine_index];
-  if (engine) function_162060(engine);
+  if (engine) game_engine_on_authority_change(engine);
   if (g_55e4d0[g_4e9ae8->engine_index])
   {
    g_510ca0 = true;
    g_510ca1 = false;
-   function_196470();
-   function_196780();
+   game_results_rearrange_players();
+   game_results_mark_active_teams();
   }
   g_4cf779 = false;
   result = true;
@@ -1969,69 +2028,71 @@ bool function_6aee0(c_class_6a600 *world)
 #pragma function(_ReadWriteBarrier)
 
 byte g_4cf77a;
-void simulation_world_reset_replication(c_class_6a600 *world);
-void function_18e700(void);
+void simulation_world_reset_replication(c_simulation_world_state *world);
+void main_restart_current_map(void);
 
+// Empties the replicated state of the world and starts the current game again.
 // @retail 0x687b0
-void function_687b0(void)
+void simulation_restart_game(void)
 {
- c_class_6a600 *world = (c_class_6a600 *)g_4cf77c;
+ c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
  g_4cf77a = true;
  simulation_world_reset_replication(world);
- function_18e700();
+ main_restart_current_map();
  g_4cf779 = false;
  g_4cf77a = false;
 }
 
-bool function_83220(s_simulation_world_owner *watcher);
-bool function_138860(void);
+bool simulation_watcher_update(s_simulation_world_owner *watcher);
+bool game_decides_own_outcomes(void);
 bool game_finish_countdown_done(void);
-bool function_138840(void);
-void __stdcall function_18f1c0(long value);
+bool game_mode_uses_network(void);
+void __stdcall main_menu_request(long value);
 
+// Updates the simulation each frame: watcher and world, restart or halt when needed, end of the game.
 // @retail 0x680f0
-void function_680f0(void)
+void simulation_update(void)
 {
  if (!g_4cf770 || g_4cf772 || !g_4e6948 || !g_4e6948->flag1120) goto done;
  if (g_4cf771)
  {
-  function_068750();
+  simulation_halt();
   if (g_4cf772) goto done;
  }
  if (g_4cf779)
  {
-  function_687b0();
+  simulation_restart_game();
   if (g_4cf772) goto done;
  }
- if (!function_83220((s_simulation_world_owner *)g_4cf780)) function_068750();
+ if (!simulation_watcher_update((s_simulation_world_owner *)g_4cf780)) simulation_halt();
  if (g_4cf772) goto done;
- function_68f30((c_class_6a600 *)g_4cf77c);
+ simulation_world_update((c_simulation_world_state *)g_4cf77c);
  if (g_4cf772) goto done;
  {
-  long state = ((c_class_6a600 *)g_4cf77c)->state;
-  c_class_6a600 *world = (c_class_6a600 *)g_4cf77c;
+  long state = ((c_simulation_world_state *)g_4cf77c)->state;
+  c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
   if ((state == 3 || state == 5) && world->flag2c)
   {
-   function_068750();
+   simulation_halt();
    if (g_4cf772) goto done;
   }
  }
  {
-  bool (*query_mode)(void) = function_138860;
+  bool (*query_mode)(void) = game_decides_own_outcomes;
   bool (*query_pending)(void) = game_finish_countdown_done;
-  bool (*query_network)(void) = function_138840;
-  if (query_mode() && query_pending() && !query_network()) function_18f1c0(6);
+  bool (*query_network)(void) = game_mode_uses_network;
+  if (query_mode() && query_pending() && !query_network()) main_menu_request(6);
  }
 done:
  return;
 }
 
 
-struct s_a0c4_object;
-extern s_a0c4_object *g_4d87e8;
+struct s_simulation_distribution_dispatchers;
+extern s_simulation_distribution_dispatchers *g_4d87e8;
 void simulation_watcher_reset(s_simulation_world_owner *watcher);
-void function_83000(s_simulation_world_owner *watcher);
-void function_195a40(void);
+void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher);
+void game_results_start(void);
 
 // Retail keeps the game-options pointer load ahead of the two flag stores and the
 // mode read behind them: the flags are address-taken, so the stores may alias the
@@ -2042,8 +2103,9 @@ static __forceinline void flag_clear(byte &flag)
  flag = false;
 }
 
+// Sets up the world, the watcher and the game results for a new map.
 // @retail 0x67ee0
-void function_67ee0(void)
+void simulation_begin_map(void)
 {
  if (!g_4ed39c)
  {
@@ -2053,15 +2115,15 @@ void function_67ee0(void)
   s_simulation_distribution *distribution = 0;
   if (mode >= 4 && mode <= 5)
    distribution = (s_simulation_distribution *)g_4d87e8;
-  function_68c00((s_simulation_world_owner *)g_4cf780, (void *)g_4cf784,
-   distribution, (c_class_6a600 *)g_4cf77c);
+  simulation_world_initialize((s_simulation_world_owner *)g_4cf780, (void *)g_4cf784,
+   distribution, (c_simulation_world_state *)g_4cf77c);
   s_simulation_world_owner *watcher = (s_simulation_world_owner *)g_4cf780;
-  watcher->world = (c_class_6a600 *)g_4cf77c;
+  watcher->world = (c_simulation_world_state *)g_4cf77c;
   watcher->session = 0;
   *(long *)watcher->unknown08 = 0;
   simulation_watcher_reset(watcher);
-  function_83000((s_simulation_world_owner *)g_4cf780);
-  function_195a40();
+  simulation_watcher_initialize_machines((s_simulation_world_owner *)g_4cf780);
+  game_results_start();
   g_4cf778 = true;
  }
 }
@@ -2077,13 +2139,13 @@ struct s_player_object_motion
  vector3f angular;
 };
 struct s_z_transform_state;
-__declspec(noinline) bool function_ab9f0(const s_z_transform_state *state);
-void function_82980(long player_index, s_player_object_motion *motion);
-bool __stdcall function_84990(s_simulation_controller *controller, s_player_action *output);
-bool __stdcall function_8b660(s_simulation_world_actor *actor, long *index, s_unit_state_c6ef0 *state);
-c_simulation_view *function_6ad40(c_class_6a600 *world, const s_machine_address *address);
+__declspec(noinline) bool motion_state_is_valid(const s_z_transform_state *state);
+void simulation_player_apply_motion(long player_index, s_player_object_motion *motion);
+bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output);
+bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *index, s_unit_control_input *state);
+c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
 
-struct s_simulation_input_69110
+struct s_simulation_tick_controls
 {
  dword unknown00[2];
  dword player_mask;
@@ -2093,8 +2155,9 @@ struct s_simulation_input_69110
  dword actor_states[16][0x1f];
 };
 
+// Collects the actions of all players and the control states of all actors for a tick update.
 // @retail 0x69110
-void __stdcall function_69110(c_class_6a600 *world, s_simulation_input_69110 *input)
+void __stdcall simulation_world_collect_controls(c_simulation_world_state *world, s_simulation_tick_controls *input)
 {
  input->player_mask = 0;
  input->actor_mask = 0;
@@ -2102,7 +2165,7 @@ void __stdcall function_69110(c_class_6a600 *world, s_simulation_input_69110 *in
  for (long i = 0; i < 16; i++, player++)
  {
   if (player->player_index != NONE &&
-   function_84990((s_simulation_controller *)player, &input->field_c_10[i]))
+   simulation_controller_get_action((s_simulation_controller *)player, &input->field_c_10[i]))
    input->player_mask |= 1 << i;
  }
  const long *state_cursor = &world->players[0].unknown08;
@@ -2111,11 +2174,11 @@ void __stdcall function_69110(c_class_6a600 *world, s_simulation_input_69110 *in
   s_simulation_world_player *player = (s_simulation_world_player *)((byte *)state_cursor - 8);
   if (player->player_index != NONE && *state_cursor == 4)
   {
-   c_simulation_view *view = function_6ad40((c_class_6a600 *)player->unknown20,
+   c_simulation_view *view = simulation_world_find_view_by_address((c_simulation_world_state *)player->unknown20,
     (const s_machine_address *)player->unknown18);
    if (view)
    {
-    c_vtable_450c94 *source = (c_vtable_450c94 *)((byte *)view->data + 0x5098);
+    c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
     if (source)
     {
      dword bit = 1 << player->player_index;
@@ -2124,8 +2187,8 @@ void __stdcall function_69110(c_class_6a600 *world, s_simulation_input_69110 *in
       s_player_object_motion motion;
       memcpy(&motion, &source->data720[player->player_index], sizeof(motion));
       source->mask71c &= ~bit;
-      if (function_ab9f0((const s_z_transform_state *)&motion))
-       function_82980(player->unknown04, &motion);
+      if (motion_state_is_valid((const s_z_transform_state *)&motion))
+       simulation_player_apply_motion(player->unknown04, &motion);
      }
     }
    }
@@ -2136,15 +2199,16 @@ void __stdcall function_69110(c_class_6a600 *world, s_simulation_input_69110 *in
  for (; k < 16; k++, actor++)
  {
   if (actor->actor_index != NONE &&
-   function_8b660(actor, &input->actor_indices[k], (s_unit_state_c6ef0 *)input->actor_states[k]))
+   simulation_world_actor_get_control(actor, &input->actor_indices[k], (s_unit_control_input *)input->actor_states[k]))
    input->actor_mask |= 1 << k;
  }
 }
 
-void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
+void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
 
+// Fills in the update of the next tick from the game, or takes it from the queue on a client.
 // @retail 0x69260
-void function_69260(c_class_6a600 *world, s_simulation_block_data *block)
+void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simulation_block_data *block)
 {
 	byte *data = (byte *)block;
 	if (world->state != 3)
@@ -2154,13 +2218,13 @@ void function_69260(c_class_6a600 *world, s_simulation_block_data *block)
 		bool *valid = (bool *)(data + 0xdd0);
 		s_simulation_watcher_state *state = (s_simulation_watcher_state *)(data + 0xdd4);
 		*(dword *)(data + 0x4044) = g_4e7408->unknown0;
-		function_68350(valid, state);
-		function_83610((s_simulation_world_owner *)g_4cf780, (long *)(data + 0xe38), (s_simulation_player_update *)(data + 0xe3c));
-		bool active = function_68250();
+		simulation_take_machine_change(valid, state);
+		simulation_watcher_collect_player_updates((s_simulation_world_owner *)g_4cf780, (long *)(data + 0xe38), (s_simulation_player_update *)(data + 0xe3c));
+		bool active = simulation_is_running();
 		*(bool *)(data + 4) = active;
 		if (active)
 		{
-			function_69110(world, (s_simulation_input_69110 *)block);
+			simulation_world_collect_controls(world, (s_simulation_tick_controls *)block);
 			if (world->state != 3 && world->state != 5 && world->flag2e)
 			{
 				*(bool *)(data + 0x403c) = true;
@@ -2169,15 +2233,16 @@ void function_69260(c_class_6a600 *world, s_simulation_block_data *block)
 		}
 	}
 	else
-		function_6ac30(world, block);
+		simulation_world_update_queue_pop(world, block);
 }
 
+// Gets the update of the next tick and marks a client that has run out of step with it.
 // @retail 0x682e0
-void function_682e0(s_simulation_block_data *block)
+void simulation_get_next_tick_update(s_simulation_block_data *block)
 {
 	memset(block, 0, sizeof(*block));
-	function_69260(SIMULATION_WORLD, block);
-	c_class_6a600 *world = SIMULATION_WORLD;
+	simulation_world_fill_tick_update(SIMULATION_WORLD, block);
+	c_simulation_world_state *world = SIMULATION_WORLD;
 	if ((world->state == 3 || world->state == 5) &&
 		!((world->state == 3 || world->state == 5) && world->flag2c))
 	{
@@ -2190,30 +2255,31 @@ void function_682e0(s_simulation_block_data *block)
 
 struct s_object;
 struct s_simulation_player_identity;
-s_object *function_badc0(long object_index, dword type_mask);
-void function_c6de0(long object_index, void *control);
-void function_14c630(dword valid_mask, const s_machine_address *addresses);
-bool function_84f30(const s_simulation_player_identity *identity);
-bool function_84fb0(const s_simulation_player_update *update);
+s_object *object_try_get(long object_index, dword type_mask);
+void unit_apply_control_state(long object_index, void *control);
+void players_set_machines(dword valid_mask, const s_machine_address *addresses);
+bool simulation_player_leave_if_present(const s_simulation_player_identity *identity);
+bool simulation_player_swap_slots(const s_simulation_player_update *update);
 bool simulation_player_remove_if_left(const s_simulation_player_identity *identity);
-bool __stdcall function_85140(const s_simulation_player_update *update);
-bool __stdcall function_854c0(const s_simulation_player_update *update);
+bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update);
+bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update);
 
 #pragma inline_depth(0)
+// Applies a tick update to the game: actor controls, machines and players that join, leave or change.
 // @retail 0x683a0
-void __stdcall function_683a0(byte *block)
+void __stdcall simulation_apply_tick_update(byte *block)
 {
-	s_simulation_input_69110 *input = (s_simulation_input_69110 *)block;
+	s_simulation_tick_controls *input = (s_simulation_tick_controls *)block;
 	for (long i = 0; i < 16; i++)
 	{
 		if (input->actor_mask & (1 << i))
 		{
-			if (function_badc0(input->actor_indices[i], 3))
-				function_c6de0(input->actor_indices[i], input->actor_states[i]);
+			if (object_try_get(input->actor_indices[i], 3))
+				unit_apply_control_state(input->actor_indices[i], input->actor_states[i]);
 		}
 	}
 	if (*(bool *)(block + 0xdd0))
-		function_14c630(*(dword *)(block + 0xdd4), (const s_machine_address *)(block + 0xdd8));
+		players_set_machines(*(dword *)(block + 0xdd4), (const s_machine_address *)(block + 0xdd8));
 	for (long j = 0; j < *(long *)(block + 0xe38); j++)
 	{
 		s_simulation_player_update *update = (s_simulation_player_update *)(block + 0xe3c) + j;
@@ -2221,19 +2287,19 @@ void __stdcall function_683a0(byte *block)
 		switch (update->type)
 		{
 		case 0:
-			result = function_84f30((const s_simulation_player_identity *)update);
+			result = simulation_player_leave_if_present((const s_simulation_player_identity *)update);
 			break;
 		case 1:
-			result = function_84fb0(update);
+			result = simulation_player_swap_slots(update);
 			break;
 		case 2:
 			result = simulation_player_remove_if_left((const s_simulation_player_identity *)update);
 			break;
 		case 3:
-			result = function_85140(update);
+			result = simulation_player_add_or_rejoin(update);
 			break;
 		case 4:
-			result = function_854c0(update);
+			result = simulation_player_set_configuration(update);
 			break;
 		default:
 			result = false;
@@ -2257,15 +2323,16 @@ void __stdcall function_683a0(byte *block)
 
 bool simulation_watcher_changed(s_simulation_world_owner *watcher);
 
+// Makes, applies and sends an update when the watcher has changes but no ticks are running.
 // @retail 0x681e0
-void function_681e0(void)
+void simulation_flush_watcher_changes(void)
 {
 	s_simulation_block_data block;
 	if (g_4cf770 && g_4e6948 && g_4e6948->flag1120 && !g_4cf772 &&
 		simulation_watcher_changed((s_simulation_world_owner *)g_4cf780))
 	{
-		function_682e0(&block);
-		function_683a0((byte *)&block);
-		function_684e0((byte *)&block);
+		simulation_get_next_tick_update(&block);
+		simulation_apply_tick_update((byte *)&block);
+		simulation_distribute_tick_update((byte *)&block);
 	}
 }

@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0BAB40.CPP: reading the value of a named object function (built with
-   SSE, apart from its neighbours in unknown_0bad50.cpp) */
+/* OBJECT_FUNCTION_LOOKUP.CPP: reading the value of a named object function (built with
+   SSE, apart from its neighbours in object_regions.cpp) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "object_iterator.h"
-#include "unknown_16d180.h"
+#include "model_name_lookup.h"
 #include <string.h>
 #include "object_masks_storage.h"
 #include "partition_colliding_storage.h"
@@ -58,18 +58,19 @@ struct s_object_functions_definition_ab
     s_object_function_ab *functions;
 };
 bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
-bool function_10aac0(long object_index, long name, real *value, long *index);
-bool function_ba8c0(s_object_function_ab const *function, long object_index, real *out);
+bool object_interpolated_value_get(long object_index, long name, real *value, long *index);
+bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out);
 
+// Gets the value of an object's named function, asking its parent if need be; returns if it is on.
 // @retail 0xbab40
-bool __stdcall function_bab40(long object_index, long name, real *value)
+bool __stdcall object_find_named_value(long object_index, long name, real *value)
 {
     bool enabled = false;
     long index;
     *value = 0.0f;
     s_object_header const *headers = (s_object_header const *)g_4e0300->data;
     s_object *object = headers[object_index & 0xffff].object;
-    if ((bool)(((dword)object->flags_c0 >> 9) & 1) && function_10aac0(object_index, name, value, &index))
+    if ((bool)(((dword)object->flags_c0 >> 9) & 1) && object_interpolated_value_get(object_index, name, value, &index))
         return true;
     // found: the value came from the object itself (or there is none) and `enabled` is returned;
     // otherwise the value is a constant and `result` is returned
@@ -98,7 +99,7 @@ bool __stdcall function_bab40(long object_index, long name, real *value)
                 s_object_function_ab *function = &definition->functions[i];
                 if (function->output_name == name)
                 {
-                    enabled = function_ba8c0(function, object_index, value);
+                    enabled = object_function_evaluate(function, object_index, value);
                     found = true;
                 }
             }
@@ -106,7 +107,7 @@ bool __stdcall function_bab40(long object_index, long name, real *value)
             {
                 if (TEST_FIELD_BIT(object->flag26) && object->parent_index != NONE)
                 {
-                    enabled = function_bab40(object->parent_index, name, value);
+                    enabled = object_find_named_value(object->parent_index, name, value);
                     return enabled;
                 }
                 *value = 0.0f;

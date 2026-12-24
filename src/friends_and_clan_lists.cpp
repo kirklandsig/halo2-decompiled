@@ -1,28 +1,28 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
-/* UNKNOWN_1A2CA7.CPP: the screen that waits for an online task (vtable
+/* FRIENDS_AND_CLAN_LISTS.CPP: the screen that waits for an online task (vtable
    0x4549c0: it shows the task's title and description and calls back when
    the task finishes or is cancelled), and the friends list globals */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "data_array.h"
 #include "screen_widgets.h"
-#include "unknown_19b516.h"
-#include "unknown_19b510.h"
+#include "ui_widget_base.h"
+#include "dialog_screens.h"
 #include "online_tasks.h"
 #include "online_friends.h"
-#include "unknown_2b116a.h"
-#include "unknown_18f576.h"
+#include "settings_and_options_screens.h"
+#include "player_slot_online_status.h"
 #include "online_message_entries.h"
-#include "unknown_2312b4.h"
-#include "unknown_x8d43e5.h"
+#include "online_y_menu.h"
+#include "friends_and_clan_lists.h"
 #include "globals.h"
 
 #include "online_task_screen.h"
-#include "unknown_24b5bc.h"
+#include "player_slot_sign_in.h"
 
 /* the last friend request (0x6a2 bytes) */
 struct s_friend_request
@@ -125,18 +125,18 @@ s_online_player_data_globals g_global_4acf62 =
 	NONE, NULL, NULL, NULL, NULL, NULL, NONE, NONE, NONE, 0, NONE, NONE, NONE
 };
 
-void function_18fe9e(long gamepad_index);
-void function_190728(long index);
-void function_24bac5(void *a);
+void player_slot_send_session_record(long gamepad_index);
+void player_slot_refresh_clan(long index);
+void player_slot_on_task_close(void *a);
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 void online_get_title_name(DWORD title_id, WCHAR *name, long name_length);
-HRESULT online_task_continue(s_type_9df9da *task);
-void function_6b640(long task_index);
-bool function_6c7e0();
+HRESULT online_task_continue(s_online_operation_record *task);
+void online_task_close(long task_index);
+bool online_is_logged_on();
 dword online_result_get_error_string(dword key);
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
-c_class_1473c9 *__stdcall online_task_screen_load(s_screen_parameters *parameters);
-void function_1a3294();
+c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters);
+void clan_identity_cache_clear();
 
 /* ---- the screen ---- */
 
@@ -145,13 +145,13 @@ void online_task_screen_dispose_task(c_online_task_screen *screen)
 {
 	if (screen->task_index != NONE)
 	{
-		s_type_9df9da *task = function_6b910(screen->task_index);
+		s_online_operation_record *task = online_task_from_index(screen->task_index);
 
 		if (task)
 			screen->result = online_task_continue(task);
 		else
 			screen->result = E_FAIL;
-		function_6b640(screen->task_index);
+		online_task_close(screen->task_index);
 		screen->task_index = NONE;
 	}
 }
@@ -194,8 +194,9 @@ void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen)
 	online_task_screen_end(screen, true);
 }
 
+// Closes the wait screen after joining, making or leaving a clan, and forgets the user's old clan details.
 // @retail 0x1a2cb7
-void __stdcall function_1a2cb7(c_online_task_screen *screen)
+void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen)
 {
 	bool failed = false;
 
@@ -217,13 +218,14 @@ void __stdcall function_1a2cb7(c_online_task_screen *screen)
 	online_task_screen_finish(screen);
 	if (failed)
 		dialog_ok_show(1, online_result_get_error_string(screen->result), 4, screen->user_flags, 0, 0);
-	function_190728(screen->get_controller_index());
-	function_1a3294();
-	function_18fe9e(screen->get_controller_index());
+	player_slot_refresh_clan(screen->get_controller_index());
+	clan_identity_cache_clear();
+	player_slot_send_session_record(screen->get_controller_index());
 }
 
+// Closes the wait screen after a clan rank change or answer, and clears the lists' copy of the user's clan.
 // @retail 0x1a2d2f
-void __stdcall function_1a2d2f(c_online_task_screen *screen)
+void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen)
 {
 	bool failed = false;
 
@@ -245,16 +247,16 @@ void __stdcall function_1a2d2f(c_online_task_screen *screen)
 	online_task_screen_finish(screen);
 	if (failed)
 		dialog_ok_show(1, online_result_get_error_string(screen->result), 4, screen->user_flags, 0, 0);
-	function_1a3294();
+	clan_identity_cache_clear();
 }
 
-long function_1480ff(long screen_id);
+long ui_definition_get_screen_tag(long screen_id);
 
 /* builds the screen from its definition (the same body as
    c_session_joining_screen's, which it folds onto) */
 void c_online_task_screen::v18(void *parameters)
 {
-	volatile long definition_index = function_1480ff(screen_id);
+	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
 		0,
@@ -265,7 +267,7 @@ void c_online_task_screen::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_class_1a2c81::v1();
+	c_ui_widget::v1();
 }
 
 // @retail 0x1a2de1
@@ -275,18 +277,18 @@ screen_load_proc c_online_task_screen::get_load_proc()
 }
 
 // @retail 0x1a2de7
-c_class_1473c9 *__stdcall online_task_screen_load(s_screen_parameters *parameters)
+c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters)
 {
 	c_online_task_screen *screen = new c_online_task_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
 // @retail 0x1a2e23
 c_online_task_screen::c_online_task_screen(long a, long b, word user_flags) :
-	c_class_1473c9(0xb6, a, b, user_flags)
+	c_ui_screen(0xb6, a, b, user_flags)
 {
 	task_index = NONE;
 	finished = NULL;
@@ -299,16 +301,16 @@ c_online_task_screen::c_online_task_screen(long a, long b, word user_flags) :
 // @retail 0x1a2e7f
 c_online_task_screen::~c_online_task_screen()
 {
-	if (function_6c7e0() && task_index != NONE)
+	if (online_is_logged_on() && task_index != NONE)
 	{
-		s_type_9df9da *task = function_6b910(task_index);
+		s_online_operation_record *task = online_task_from_index(task_index);
 
 		if (task && task->type == 1)
 		{
 			long index = get_controller_index();
 
 			if (index >= 0 && index <= 3)
-				function_24bac5(player_slot_profile_get(index));
+				player_slot_on_task_close(player_slot_profile_get(index));
 		}
 	}
 	online_task_screen_dispose_task(this);
@@ -341,47 +343,47 @@ void c_online_task_screen::v3()
 	else if (!((bool)(((dword)animation.valuee >> 1) & 1)))
 	{
 		online_task_screen_dispose_task(this);
-		function_22e957(3);
+		widget_start_animation(3);
 	}
-	((c_widget *)this)->function_22e391();
+	((c_widget *)this)->widget_update_tree();
 }
 
 // @retail 0x1a2fc5
 void c_online_task_screen::set_title(long string_handle)
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 0, false);
 
 	if (text)
-		text->function_253b1a(string_handle);
+		text->widget_text_set_from_screen(string_handle);
 }
 
 // @retail 0x1a2fe4
 void c_online_task_screen::set_description(long string_handle)
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
 
 	if (text)
-		text->function_253b1a(string_handle);
+		text->widget_text_set_from_screen(string_handle);
 }
 
-void function_253c3a(long block_index, long index, c_text_widget_45a5e0 *widget);
+void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget);
 
 // @retail 0x1a3003
 void c_online_task_screen::set_title_from_block(long block_index, long index)
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 0, false);
 
 	if (text)
-		function_253c3a(block_index, index, text);
+		widget_text_show_block_string(block_index, index, text);
 }
 
 // @retail 0x1a301f
 void c_online_task_screen::set_description_from_block(long block_index, long index)
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
 
 	if (text)
-		function_253c3a(block_index, index, text);
+		widget_text_show_block_string(block_index, index, text);
 }
 
 /* ---- the friends list ---- */
@@ -401,8 +403,9 @@ bool friends_list_task_running()
 	return result;
 }
 
+// Tells whether the clan members have been listed; also true when the user has no clan.
 // @retail 0x1a325a
-bool function_1a325a()
+bool clan_members_list_is_ready()
 {
 	return g_global_4acf62.friend_request.valid ? g_global_4acf62.friend_request.unknown6a3 : true;
 }
@@ -417,8 +420,9 @@ bool friend_request_get(s_friend_request *request)
 	return g_global_4acf62.friend_request.valid;
 }
 
+// Clears the clan details of the user that the friends and clan lists keep.
 // @retail 0x1a3294
-void function_1a3294()
+void clan_identity_cache_clear()
 {
 	g_global_4acf62.friend_request.valid = false;
 	memset(&g_global_4acf62.friend_request.request, 0, sizeof(s_friend_request));
@@ -437,7 +441,7 @@ bool friends_list_contains(XUID const *xuid)
 		data_iterator.index = NONE;
 		data_iterator.datum_index = NONE;
 		data_iterator.data = g_global_4acf62.field_4_4;
-		while (function_2b2327(&iterator) && !result)
+		while (list_item_iterator_next(&iterator) && !result)
 			result = xuid_equal((XUID const *)(iterator.item + 4), xuid, false);
 	}
 	return result;
@@ -456,19 +460,20 @@ bool players_list_contains(XUID const *xuid)
 		data_iterator.index = NONE;
 		data_iterator.datum_index = NONE;
 		data_iterator.data = g_global_4acf62.field_8_2;
-		while (function_2b2327(&iterator) && !result)
+		while (list_item_iterator_next(&iterator) && !result)
 			result = xuid_equal((XUID const *)(iterator.item + 4), xuid, false);
 	}
 	return result;
 }
 
+// Tells whether the user leads the clan and no other listed member of it has the leader's rank.
 // @retail 0x1a334a
-bool function_1a334a(long index, XUID const *xuid)
+bool clan_user_is_only_leader(long index, XUID const *xuid)
 {
 	s_player_slot_blockb82 block;
 	bool result = false;
 
-	if (function_18ffc3(index, &block) && *(long *)&block.data[0x1c] == 3 && g_global_4acf62.field_8_2)
+	if (player_slot_get_online_status(index, &block) && *(long *)&block.data[0x1c] == 3 && g_global_4acf62.field_8_2)
 	{
 		s_list_item_iterator iterator;
 		/* set up through a reference, as friends_list_contains and players_list_contains do; with
@@ -479,7 +484,7 @@ bool function_1a334a(long index, XUID const *xuid)
 		data_iterator.index = NONE;
 		data_iterator.datum_index = NONE;
 		data_iterator.data = g_global_4acf62.field_8_2;
-		while (function_2b2327(&iterator))
+		while (list_item_iterator_next(&iterator))
 		{
 			byte *player = iterator.item;
 
@@ -544,32 +549,32 @@ void friends_list_reset(bool dispose)
 	}
 	if (g_global_4acf62.presence_task_index != NONE)
 	{
-		function_6b640(g_global_4acf62.presence_task_index);
+		online_task_close(g_global_4acf62.presence_task_index);
 		g_global_4acf62.presence_task_index = NONE;
 	}
 	if (g_global_4acf62.friends_task_index != NONE)
 	{
-		function_6b640(g_global_4acf62.friends_task_index);
+		online_task_close(g_global_4acf62.friends_task_index);
 		g_global_4acf62.friends_task_index = NONE;
 	}
 	if (g_global_4acf62.clan_members_task_index != NONE)
 	{
-		function_6b640(g_global_4acf62.clan_members_task_index);
+		online_task_close(g_global_4acf62.clan_members_task_index);
 		g_global_4acf62.clan_members_task_index = NONE;
 	}
 	if (g_global_4acf62.task_index_e0 != NONE)
 	{
-		function_6b640(g_global_4acf62.task_index_e0);
+		online_task_close(g_global_4acf62.task_index_e0);
 		g_global_4acf62.task_index_e0 = NONE;
 	}
 	if (g_global_4acf62.task_index_e4 != NONE)
 	{
-		function_6b640(g_global_4acf62.task_index_e4);
+		online_task_close(g_global_4acf62.task_index_e4);
 		g_global_4acf62.task_index_e4 = NONE;
 	}
 	if (g_global_4acf62.task_index_e8 != NONE)
 	{
-		function_6b640(g_global_4acf62.task_index_e8);
+		online_task_close(g_global_4acf62.task_index_e8);
 		g_global_4acf62.task_index_e8 = NONE;
 	}
 	memset(&g_global_4acf62.xuid_ec, 0, sizeof(g_global_4acf62.xuid_ec));
@@ -609,7 +614,7 @@ bool friend_details_get(XUID const *xuid, s_friend_details *details)
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.iterator.data = g_global_4acf62.field_10_3;
-		while (function_2b2327(&iterator))
+		while (list_item_iterator_next(&iterator))
 		{
 			XUID entry_xuid;
 
@@ -638,7 +643,7 @@ bool friend_name_get(XUID const *xuid, word *name)
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.iterator.data = g_global_4acf62.field_14;
-		while (function_2b2327(&iterator))
+		while (list_item_iterator_next(&iterator))
 		{
 			XUID entry_xuid;
 
@@ -690,7 +695,7 @@ void friends_player_set(s_friend_player *player, s_online_player const *source, 
 
 /* the text of a friend's state */
 // @retail 0x1a4714
-void function_1a4714(long state, word *buffer)
+void clan_rank_get_name(long state, word *buffer)
 {
 	long string_handle = 0;
 
@@ -709,7 +714,7 @@ void function_1a4714(long state, word *buffer)
 		string_handle = 0x90002c9;
 		break;
 	}
-	function_23620d(string_handle, buffer);
+	ui_definition_get_string(string_handle, buffer);
 }
 
 DWORD online_friend_flags_get_state(dword flags);
@@ -749,7 +754,7 @@ void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player,
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.iterator.data = g_global_4acf62.field_4_4;
-		while (function_2b2327(&iterator) && !*arg_a721be)
+		while (list_item_iterator_next(&iterator) && !*arg_a721be)
 		{
 			s_friend_player *player = (s_friend_player *)iterator.item;
 
@@ -773,7 +778,7 @@ void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player,
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.iterator.data = g_global_4acf62.field_8_2;
-		while (function_2b2327(&iterator) && !*is_player)
+		while (list_item_iterator_next(&iterator) && !*is_player)
 		{
 			s_friend_player *player = (s_friend_player *)iterator.item;
 
@@ -808,7 +813,7 @@ void friends_lists_request_presence()
 	bool submit;
 
 	if (g_global_4acf62.presence_task_index != NONE)
-		function_6b640(g_global_4acf62.presence_task_index);
+		online_task_close(g_global_4acf62.presence_task_index);
 	g_global_4acf62.presence_task_index = online_presence_task_new(g_global_4acf62.controller_index);
 	if (g_global_4acf62.presence_task_index == NONE)
 		return;
@@ -826,7 +831,7 @@ void friends_lists_request_presence()
 			iterator.iterator.data = g_global_4acf62.field_4_4;
 			iterator.iterator.index = NONE;
 			iterator.iterator.datum_index = NONE;
-			while (function_2b2327(&iterator) && user_count < NUMBEROF(users))
+			while (list_item_iterator_next(&iterator) && user_count < NUMBEROF(users))
 			{
 				s_friend_player *player = (s_friend_player *)iterator.item;
 
@@ -844,7 +849,7 @@ void friends_lists_request_presence()
 			iterator.iterator.index = NONE;
 			iterator.iterator.datum_index = NONE;
 			iterator.iterator.data = g_global_4acf62.field_4_4;
-			if (function_2b2327(&iterator))
+			if (list_item_iterator_next(&iterator))
 			{
 				s_friend_player *player;
 
@@ -854,7 +859,7 @@ void friends_lists_request_presence()
 					if (player->xuid.qwUserID)
 						break;
 				}
-				while (function_2b2327(&iterator));
+				while (list_item_iterator_next(&iterator));
 				g_global_4acf62.xuid_ec = player->xuid;
 			}
 		}
@@ -870,7 +875,7 @@ void friends_lists_request_presence()
 			iterator.iterator.data = g_global_4acf62.field_8_2;
 			iterator.iterator.index = NONE;
 			iterator.iterator.datum_index = NONE;
-			while (function_2b2327(&iterator) && user_count < NUMBEROF(users))
+			while (list_item_iterator_next(&iterator) && user_count < NUMBEROF(users))
 			{
 				s_friend_player *player = (s_friend_player *)iterator.item;
 
@@ -888,7 +893,7 @@ void friends_lists_request_presence()
 			iterator.iterator.index = NONE;
 			iterator.iterator.datum_index = NONE;
 			iterator.iterator.data = g_global_4acf62.field_8_2;
-			if (function_2b2327(&iterator))
+			if (list_item_iterator_next(&iterator))
 			{
 				s_friend_player *player;
 
@@ -898,7 +903,7 @@ void friends_lists_request_presence()
 					if (player->xuid.qwUserID)
 						break;
 				}
-				while (function_2b2327(&iterator));
+				while (list_item_iterator_next(&iterator));
 				g_global_4acf62.xuid_f8 = player->xuid;
 			}
 		}
@@ -910,7 +915,7 @@ void friends_lists_request_presence()
 struct s_named_entry;
 
 void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
-const char *function_08ebc0(s_named_entry *entry);
+const char *online_message_get_sender(s_named_entry *entry);
 void ascii_string_to_unicode(const char *source, word *destination, long maximum_count);
 void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
 
@@ -958,7 +963,7 @@ long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 				((s_friend_player_reference *)(g_global_4acf62.clan_member_reference_data->data + (reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
 				memset(&local_446bcb, 0, sizeof(local_446bcb));
 				local_446bcb.xuid = *message_entry_get_xuid(message);
-				string_copy(local_446bcb.gamertag, function_08ebc0((s_named_entry *)message), 16);
+				string_copy(local_446bcb.gamertag, online_message_get_sender((s_named_entry *)message), 16);
 				local_446bcb.flags = 1;
 				friends_player_set(player, &local_446bcb, added_count);
 				if (friend_name_get((XUID const *)&player->details, name))
@@ -1068,7 +1073,7 @@ void friends_list_update()
 	}
 	else if (status != 0)
 	{
-		function_6b640(g_global_4acf62.friends_task_index);
+		online_task_close(g_global_4acf62.friends_task_index);
 		g_global_4acf62.friends_task_index = NONE;
 	}
 }
@@ -1077,7 +1082,7 @@ struct s_player_identity;
 bool player_slot_get_identity(long index, s_player_identity *identity);
 long online_friends_enumerate(DWORD controller_index);
 long online_team_members_enumerate(long controller_index, XUID const *team);
-long function_75870(void);
+long network_clock_now(void);
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
@@ -1087,7 +1092,7 @@ extern dword g_54d5b8;
 /* creates the lists of the controller's friends and team members and starts
    the tasks that fill them */
 // @retail 0x1a303b
-void function_1a303b(long controller_index)
+void friends_lists_create(long controller_index)
 {
 	s_recent_player player;
 	long iterator;
@@ -1098,7 +1103,7 @@ void function_1a303b(long controller_index)
 	{
 		g_global_4acf62.field_4_4 = user_interface_data_new("friends list", 0x65, sizeof(s_friend));
 		if (g_global_4acf62.field_4_4)
-			function_16b790(g_global_4acf62.field_4_4);
+			record_pool_activate(g_global_4acf62.field_4_4);
 	}
 
 	long last_index = record_pool_allocate(g_global_4acf62.field_4_4);
@@ -1112,13 +1117,13 @@ void function_1a303b(long controller_index)
 	{
 		g_global_4acf62.field_8_2 = user_interface_data_new("clan members list", 0x79, sizeof(s_friend_player));
 		if (g_global_4acf62.field_8_2)
-			function_16b790(g_global_4acf62.field_8_2);
+			record_pool_activate(g_global_4acf62.field_8_2);
 	}
 	if (!g_global_4acf62.clan_member_reference_data)
 	{
 		g_global_4acf62.clan_member_reference_data = user_interface_data_new("clan members list", 0x79, sizeof(s_friend_player_reference));
 		if (g_global_4acf62.clan_member_reference_data)
-			function_16b790(g_global_4acf62.clan_member_reference_data);
+			record_pool_activate(g_global_4acf62.clan_member_reference_data);
 	}
 	if (g_global_4acf62.field_8_2 && g_global_4acf62.clan_member_reference_data)
 		friends_player_new();
@@ -1126,19 +1131,19 @@ void function_1a303b(long controller_index)
 	{
 		g_global_4acf62.field_10_3 = user_interface_data_new("player xuid - clan xuid mapping", 300, 0x18);
 		if (g_global_4acf62.field_10_3)
-			function_16b790(g_global_4acf62.field_10_3);
+			record_pool_activate(g_global_4acf62.field_10_3);
 	}
 	if (!g_global_4acf62.field_14)
 	{
 		g_global_4acf62.field_14 = user_interface_data_new("clan display data", 300, 0x28);
 		if (g_global_4acf62.field_14)
-			function_16b790(g_global_4acf62.field_14);
+			record_pool_activate(g_global_4acf62.field_14);
 	}
 	g_global_4acf62.presence_task_index = online_presence_task_new(controller_index);
 	g_global_4acf62.friends_task_index = online_friends_enumerate(controller_index);
 	if (g_global_4acf62.friend_request.valid)
 	{
-		g_global_4acf62.clan_members_time = function_75870();
+		g_global_4acf62.clan_members_time = network_clock_now();
 		g_global_4acf62.clan_members_task_index = online_team_members_enumerate(controller_index, (XUID const *)&g_global_4acf62.friend_request.request);
 	}
 	else
@@ -1161,7 +1166,7 @@ void function_1a303b(long controller_index)
 }
 
 typedef bool (__stdcall *t_compare_function)(const void *, const void *, const void *);
-void function_13da70(void *elements, unsigned long count, unsigned long element_size, t_compare_function compare, const void *context);
+void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_compare_function compare, const void *context);
 
 static inline s_friend_player *clan_member_reference_get_player(void const *reference)
 {
@@ -1281,7 +1286,7 @@ void clan_members_sort()
 			if (datum)
 				salts[i] = *datum;
 		}
-		function_13da70(references->data, references->high_water_index - 1, sizeof(s_friend_player_reference), clan_member_compare, NULL);
+		array_quicksort(references->data, references->high_water_index - 1, sizeof(s_friend_player_reference), clan_member_compare, NULL);
 		for (i = 0; i < g_global_4acf62.clan_member_reference_data->high_water_index - 1; i++)
 		{
 			word *datum = (word *)datum_get_absolute(g_global_4acf62.clan_member_reference_data, i);
@@ -1292,9 +1297,9 @@ void clan_members_sort()
 	}
 }
 
-void function_18ff47(long player, dword *out);
+void player_slot_get_online_user(long player, dword *out);
 bool player_slot_live_tasks_pending(long index);
-long function_75890(long time);
+long network_clock_elapsed(long time);
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 void online_team_member_get_details(long task_index, XUID const *arg_9da427, XONLINE_TEAM_MEMBER *member);
 
@@ -1323,7 +1328,7 @@ void clan_members_update()
 			DWORD member_count = NUMBEROF(members);
 			long added_count;
 
-			function_18ff47(g_global_4acf62.controller_index, (dword *)&user);
+			player_slot_get_online_user(g_global_4acf62.controller_index, (dword *)&user);
 			online_team_members_enumerate_get_results(g_global_4acf62.clan_members_task_index, &member_count, members);
 			record_pool_release_all(g_global_4acf62.field_8_2);
 			record_pool_release_all(g_global_4acf62.clan_member_reference_data);
@@ -1356,7 +1361,7 @@ void clan_members_update()
 							format.text[0] = 0;
 							*(XUID *)&player->details = *(XUID *)&request;
 							ascii_string_to_unicode(player->gamertag, gamertag, NUMBEROF(gamertag));
-							function_1a4714(player->state, state);
+							clan_rank_get_name(player->state, state);
 							format.load(0x280006be);
 							unicode_string_snprintf(player->name, NUMBEROF(player->name), format.text, gamertag, state);
 						}
@@ -1373,13 +1378,13 @@ void clan_members_update()
 			clan_members_sort();
 			if (status == 2)
 			{
-				function_6b640(g_global_4acf62.clan_members_task_index);
+				online_task_close(g_global_4acf62.clan_members_task_index);
 				g_global_4acf62.clan_members_task_index = NONE;
 			}
 		}
 		else if (status != 0)
 		{
-			function_6b640(g_global_4acf62.clan_members_task_index);
+			online_task_close(g_global_4acf62.clan_members_task_index);
 			g_global_4acf62.clan_members_task_index = NONE;
 		}
 	}
@@ -1390,7 +1395,7 @@ void clan_members_update()
 			g_global_4acf62.friend_request.valid = player_slot_get_identity(g_global_4acf62.controller_index, (s_player_identity *)&g_global_4acf62.friend_request.request);
 			if (g_global_4acf62.friend_request.valid)
 			{
-				g_global_4acf62.clan_members_time = function_75870();
+				g_global_4acf62.clan_members_time = network_clock_now();
 				g_global_4acf62.clan_members_task_index = online_team_members_enumerate(g_global_4acf62.controller_index, (XUID const *)&g_global_4acf62.friend_request.request);
 			}
 			else
@@ -1408,12 +1413,12 @@ void clan_members_update()
 		long timeout = g_4cf76c * 1000;
 
 		if (!player_slot_live_tasks_pending(g_global_4acf62.controller_index) &&
-			function_75890(g_global_4acf62.clan_members_time) > timeout)
+			network_clock_elapsed(g_global_4acf62.clan_members_time) > timeout)
 		{
 			g_global_4acf62.friend_request.valid = player_slot_get_identity(g_global_4acf62.controller_index, (s_player_identity *)&g_global_4acf62.friend_request.request);
 			if (g_global_4acf62.friend_request.valid)
 			{
-				g_global_4acf62.clan_members_time = function_75870();
+				g_global_4acf62.clan_members_time = network_clock_now();
 				g_global_4acf62.clan_members_task_index = online_team_members_enumerate(g_global_4acf62.controller_index, (XUID const *)&g_global_4acf62.friend_request.request);
 			}
 		}
@@ -1443,7 +1448,7 @@ void friends_lists_update_presence()
 		long clan_count = g_global_4acf62.field_8_2 ? g_global_4acf62.field_8_2->actual_count : 0;
 		long i;
 
-		function_18ff47(g_global_4acf62.controller_index, (dword *)&user);
+		player_slot_get_online_user(g_global_4acf62.controller_index, (dword *)&user);
 		if (friend_count > 0)
 			online_presence_get_latest(g_global_4acf62.presence_task_index, 'frnd', friend_count, friend_presences);
 		if (clan_count > 0)
@@ -1469,7 +1474,7 @@ void friends_lists_update_presence()
 			iterator.iterator.index = NONE;
 			iterator.iterator.datum_index = NONE;
 			iterator.iterator.data = g_global_4acf62.field_4_4;
-			while (function_2b2327(&iterator))
+			while (list_item_iterator_next(&iterator))
 			{
 				s_friend *friend_ = (s_friend *)iterator.item;
 
@@ -1498,7 +1503,7 @@ void friends_lists_update_presence()
 			local_51cbf5.iterator.index = NONE;
 			local_51cbf5.iterator.datum_index = NONE;
 			local_51cbf5.iterator.data = g_global_4acf62.field_8_2;
-			while (function_2b2327(&local_51cbf5))
+			while (list_item_iterator_next(&local_51cbf5))
 			{
 				s_friend_player *player = (s_friend_player *)local_51cbf5.item;
 
@@ -1528,7 +1533,7 @@ void friends_lists_update_presence()
 						iterator.iterator.index = NONE;
 						iterator.iterator.datum_index = NONE;
 						iterator.iterator.data = g_global_4acf62.field_4_4;
-						while (function_2b2327(&iterator))
+						while (list_item_iterator_next(&iterator))
 						{
 							s_friend *friend_ = (s_friend *)iterator.item;
 
@@ -1550,7 +1555,7 @@ void friends_lists_update_presence()
 	}
 	else if (status != 0)
 	{
-		function_6b640(g_global_4acf62.presence_task_index);
+		online_task_close(g_global_4acf62.presence_task_index);
 		g_global_4acf62.presence_task_index = NONE;
 	}
 }
@@ -1558,7 +1563,7 @@ void friends_lists_update_presence()
 /* updates the friends and team members lists while the controller is signed
    in to Xbox Live */
 // @retail 0x1a31ff
-void function_1a31ff()
+void friends_lists_update()
 {
 	long controller_index = g_global_4acf62.controller_index;
 

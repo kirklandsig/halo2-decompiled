@@ -1,28 +1,28 @@
 // @flags /O2 /Gr /arch:SSE
 #include "squads.h"
-#include "unknown_272b70.h"
-#include "unknown_20fe20.h"
-#include "unknown_2551c0.h"
+#include "ai_script_commands.h"
+#include "path_point_positions.h"
+#include "ai_object_iterators.h"
 #include "globals.h"
 
 struct s_location;
-bool function_1e13f0(long arg_0);
+bool actor_can_activate(long arg_0);
 bool actor_update_bsp_locations(long arg_0);
-void function_1e22d0(long arg_0, bool arg_1);
-void function_203fb0(long arg_0);
-void function_203d70(long arg_0, short arg_1, bool arg_2);
-void function_203ed0(long arg_0, bool arg_1);
-void function_2011f0(long arg_0);
-void function_cc590(long arg_0);
-void function_b9a90(long arg_0);
-void function_b7360(long arg_0);
-void __stdcall function_b8540(long arg_0);
-bool function_a7670(long object_index);
+void actor_release_position_claims(long arg_0, bool arg_1);
+void actor_remove_from_unassigned_list(long arg_0);
+void squad_add_actor(long arg_0, short arg_1, bool arg_2);
+void squad_remove_actor(long arg_0, bool arg_1);
+void squad_initialize_orders_and_activity(long arg_0);
+void unit_push_off_parent(long arg_0);
+void object_detach_from_parent(long arg_0);
+void object_wake_with_parents(long arg_0);
+void __stdcall object_request_deletion(long arg_0);
+bool simulation_object_is_client_copy(long object_index);
 void object_dispatch_moved(long arg_0, long arg_1, long arg_2, long arg_3);
-bool __stdcall function_b7430(long arg_0, point3f const *arg_1, vector3f const *arg_2, vector3f const *arg_3,
+bool __stdcall object_set_placement(long arg_0, point3f const *arg_1, vector3f const *arg_2, vector3f const *arg_3,
     s_location const *arg_4, bool arg_5, bool arg_6, bool arg_7, bool arg_8);
 
-struct s_275381
+struct s_actor_relocation_view
 {
     byte field_0[0xa];
     bool field_a;
@@ -38,23 +38,23 @@ struct s_275381
     point3f field_238;
     byte field_244[0x888-0x244];
 };
-struct s_275382
+struct s_squad_start_point
 {
     byte field_0[4];
-    s_type_c3b527 field_4;
+    s_path_node_position field_4;
     byte field_14[0x64-0x14];
 };
-struct s_275383
+struct s_squad_starting_location_table
 {
     byte field_0[0x48];
     long field_48;
-    s_275382 *field_4c;
+    s_squad_start_point *field_4c;
     byte field_50[0x74-0x50];
 };
-struct s_275384 { byte field_0[0x164]; s_275383 *field_164; };
+struct s_scenario_relocation_view { byte field_0[0x164]; s_squad_starting_location_table *field_164; };
 
 /* the squared distance between two points */
-__forceinline real function_275388(point3f const *arg_0, point3f const *arg_1)
+__forceinline real point3d_distance_squared(point3f const *arg_0, point3f const *arg_1)
 {
     real local_0 = arg_0->x - arg_1->x;
     real local_1 = arg_0->y - arg_1->y;
@@ -62,11 +62,11 @@ __forceinline real function_275388(point3f const *arg_0, point3f const *arg_1)
     return local_2*local_2 + local_1*local_1 + local_0*local_0;
 }
 /* the point copy 0x210850 makes, which retail inlines at this call site */
-__forceinline void function_275384(s_type_c3b527 const *arg_0, point3f *arg_1)
+__forceinline void squad_start_get_world_position(s_path_node_position const *arg_0, point3f *arg_1)
 {
     if (arg_0->output_index != NONE)
     {
-        if (!function_2104b0(arg_0->output_index, &arg_0->point, arg_1))
+        if (!path_node_point_to_world(arg_0->output_index, &arg_0->point, arg_1))
             *arg_1 = arg_0->point;
     }
     else
@@ -76,13 +76,13 @@ __forceinline void function_275384(s_type_c3b527 const *arg_0, point3f *arg_1)
 }
 
 
-void function_b75a0(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
+void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool unknown);
 
 // matches: the point copy keeps 0x210850's two-store shape, with the point's
 // own copy in the else branch, the way retail inlines that helper here.
 // @retail 0x275380
-void function_275380(long arg_0)
+void ai_relocate_disabled_units(long arg_0)
 {
     if (ai_index_get_type(arg_0) == _ai_index_type_squad || ai_index_get_type(arg_0) == _ai_index_type_squad_group)
     {
@@ -90,7 +90,7 @@ void function_275380(long arg_0)
         ai_squad_iterator_new_inline(&local_0, arg_0);
         while (ai_squad_iterator_next(&local_0))
         {
-            s_275383 *local_1 = &((s_275384 *)g_4e0350)->field_164[local_0.squad_index & 0xffff];
+            s_squad_starting_location_table *local_1 = &((s_scenario_relocation_view *)g_4e0350)->field_164[local_0.squad_index & 0xffff];
             if (local_1->field_48 > 0)
             {
                 long local_2 = 0;
@@ -99,26 +99,26 @@ void function_275380(long arg_0)
                 long local_5[256];
                 s_squad_actor_iterator local_20;
                 squad_actors_begin(&local_20, local_0.squad_index);
-                s_275381 *local_8;
-                while ((local_8 = (s_275381 *)squad_actors_next(&local_20)) != NULL)
+                s_actor_relocation_view *local_8;
+                while ((local_8 = (s_actor_relocation_view *)squad_actors_next(&local_20)) != NULL)
                 {
                     long local_7 = local_20.actor_index;
-                    if (!function_1e13f0(local_7) && local_8->field_18 != NONE)
+                    if (!actor_can_activate(local_7) && local_8->field_18 != NONE)
                         local_5[local_2++] = local_7;
                 }
                 long local_6 = g_4f55d0->unknown14;
                 while (local_6 != NONE)
                 {
                     long local_7 = local_6;
-                    s_275381 *local_8 = (s_275381 *)actor_datum_get(local_7);
-                    if (!function_1e13f0(local_7) && local_8->field_18 != NONE && local_8->field_34 == local_0.squad_index)
+                    s_actor_relocation_view *local_8 = (s_actor_relocation_view *)actor_datum_get(local_7);
+                    if (!actor_can_activate(local_7) && local_8->field_18 != NONE && local_8->field_34 == local_0.squad_index)
                         local_5[local_2++] = local_7;
                     local_6 = local_8->field_20;
                 }
                 for (short local_7 = 0; local_7 < local_2; local_7++)
                 {
                     long local_8 = local_5[local_7];
-                    s_275381 *local_9 = (s_275381 *)actor_datum_get(local_8);
+                    s_actor_relocation_view *local_9 = (s_actor_relocation_view *)actor_datum_get(local_8);
                     short local_10 = 0;
                     short local_11;
                     do
@@ -129,18 +129,18 @@ void function_275380(long arg_0)
                         {
                             if (!(local_4[local_13 >> 5] & (1UL << (local_13 & 31))))
                             {
-                                s_type_c3b527 const *local_14 = &local_1->field_4c[local_13].field_4;
+                                s_path_node_position const *local_14 = &local_1->field_4c[local_13].field_4;
                                 real local_19;
                                 if (local_14->output_index == NONE)
                                 {
-                                    local_19 = function_275388(&local_9->field_238, &local_14->point);
+                                    local_19 = point3d_distance_squared(&local_9->field_238, &local_14->point);
                                 }
                                 else
                                 {
                                     point3f local_15;
-                                    if (!function_2104b0(local_14->output_index, &local_14->point, &local_15))
+                                    if (!path_node_point_to_world(local_14->output_index, &local_14->point, &local_15))
                                         local_15 = local_14->point;
-                                    local_19 = function_275388(&local_9->field_238, &local_15);
+                                    local_19 = point3d_distance_squared(&local_9->field_238, &local_15);
                                 }
                                 if (local_12 > local_19)
                                 {
@@ -156,41 +156,41 @@ void function_275380(long arg_0)
                     if (local_11 != NONE)
                     {
                         point3f local_12;
-                        function_275384(&local_1->field_4c[local_11].field_4,&local_12);
+                        squad_start_get_world_position(&local_1->field_4c[local_11].field_4,&local_12);
                         s_handler_object_view *local_13 = handler_object_get(local_9->field_18);
                         if (*(long *)((byte *)local_13 + 0x14) != NONE)
                         {
-                            if ((1UL << local_13->type) & 3) function_cc590(local_9->field_18);
-                            else function_b9a90(local_9->field_18);
+                            if ((1UL << local_13->type) & 3) unit_push_off_parent(local_9->field_18);
+                            else object_detach_from_parent(local_9->field_18);
                         }
-                        function_b75a0(local_9->field_18, &local_12, NULL, NULL, NULL, false);
+                        object_set_position_and_axes(local_9->field_18, &local_12, NULL, NULL, NULL, false);
                         local_4[local_11 >> 5] |= 1UL << (local_11 & 31);
                         local_3++;
                         if (actor_update_bsp_locations(local_8))
                         {
                             if (local_9->field_34 == local_0.squad_index)
                             {
-                                function_203fb0(local_8);
-                                function_203d70(local_8,(short)local_0.squad_index,true);
+                                actor_remove_from_unassigned_list(local_8);
+                                squad_add_actor(local_8,(short)local_0.squad_index,true);
                             }
                         }
                         else if (local_9->field_30 == local_0.squad_index)
                         {
                             local_9->field_34 = local_0.squad_index;
-                            function_203ed0(local_8,false);
+                            squad_remove_actor(local_8,false);
                             if (g_4f55d0->active)
                             {
-                                s_275381 *local_16 = (s_275381 *)actor_datum_get(local_8);
+                                s_actor_relocation_view *local_16 = (s_actor_relocation_view *)actor_datum_get(local_8);
                                 local_16->field_20 = g_4f55d0->unknown14;
                                 g_4f55d0->unknown14 = local_8;
                                 local_16->field_a = true;
                                 local_16->field_14 = g_510c54->game_time;
-                                function_1e22d0(local_8,false);
+                                actor_release_position_claims(local_8,false);
                             }
                         }
                     }
                 }
-                if (local_3 > 0) function_2011f0(local_0.squad_index);
+                if (local_3 > 0) squad_initialize_orders_and_activity(local_0.squad_index);
             }
         }
     }

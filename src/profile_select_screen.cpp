@@ -1,17 +1,17 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "screen_widgets.h"
 #include "data_array.h"
-#include "unknown_24b5bc.h"
-#include "unknown_19b510.h"
-#include "unknown_19b516.h"
-#include "unknown_2b116a.h"
+#include "player_slot_sign_in.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
+#include "settings_and_options_screens.h"
 #include "loop_allocator.h"
 #include <wchar.h>
 #include <string.h>
 
 // @flags /O1 /Oi /Gr
 
-struct s_entry_24a64d
+struct s_profile_list_cached_entry
 {
 	long index;
 	byte field_04[8];
@@ -23,22 +23,24 @@ struct s_entry_24a64d
 };
 
 short player_slot_count_active(void);
-bool function_148c3e(long controller, long type);
+bool profile_edit_prompt_new_name(long controller, long type);
 
+// Chooses a profile creation mode from the list mode and active players, then prompts for a name.
 // @retail 0x24a2e7
-bool c_list_24a64d::function_24a2e7(long controller)
+bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller)
 {
 	long type = 0;
 	if (!field_89)
 		type = player_slot_count_active() ? 2 : 1;
-	return function_148c3e(controller, type);
+	return profile_edit_prompt_new_name(controller, type);
 }
 
+// Finds the cached player appearance by profile file index, or returns null if absent.
 // @retail 0x24a64d
-void *c_list_24a64d::function_24a64d(long index)
+void *c_profile_selection_list_base::profile_list_get_appearance(long index)
 {
 	long count;
-	s_entry_24a64d *entries = (s_entry_24a64d *)get_items(&count);
+	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
 	void *result = 0;
 	for (long i = 0; i < count; ++i)
 	{
@@ -51,21 +53,22 @@ void *c_list_24a64d::function_24a64d(long index)
 	return result;
 }
 
-struct s_datum_24a763
+struct s_profile_list_datum
 {
 	long field_00;
 	long index;
 };
 
+// Finds the cached profile for the focused row or returns null if no saved profile is selected.
 // @retail 0x24a763
-s_entry_24a64d *function_24a763(c_list_24a64d *list)
+s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_list_base *list)
 {
-	s_entry_24a64d *result = 0;
-	s_datum_24a763 *datum = (s_datum_24a763 *)record_pool_lookup(list->data, list->get_focused_datum());
+	s_profile_list_cached_entry *result = 0;
+	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(list->data, list->get_focused_datum());
 	if (datum && datum->index != NONE)
 	{
 		long count;
-		s_entry_24a64d *entries = (s_entry_24a64d *)list->get_items(&count);
+		s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)list->get_items(&count);
 		for (long i = 0; i < count; ++i)
 		{
 			if (entries[i].index == datum->index)
@@ -79,55 +82,57 @@ s_entry_24a64d *function_24a763(c_list_24a64d *list)
 }
 
 bool network_session_manager_session_unready(void);
-void function_253c3a(long block_index, long index, c_text_widget_45a5e0 *widget);
+void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget);
 
 // @retail 0x24a7bf
 void c_profile_mode_screen::v19()
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, 1, true);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 1, true);
 	long index;
 	if (network_session_manager_session_unready())
 		index = 1;
 	else
 		index = 0;
-	function_253c3a(0, index, text);
-	c_class_1473c9::v19();
+	widget_text_show_block_string(0, index, text);
+	c_ui_screen::v19();
 }
 
+// Checks whether the new profile item has focus and keeps the last result if no item has focus.
 // @retail 0x24a855
-bool c_screen_45b0b8::function_24a855()
+bool c_profile_select_screen::profile_select_is_new_entry()
 {
-	s_datum_24a763 *datum = (s_datum_24a763 *)record_pool_lookup(profile_choices.data, profile_choices.get_focused_datum());
+	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(profile_choices.data, profile_choices.get_focused_datum());
 	if (datum)
 		return value19b4 = datum->index == NONE;
 	return value19b4;
 }
 
+// Caches and returns the focused profile entry, falling back to the cached copy when focus is absent.
 // @retail 0x24a828
-s_entry_24a64d *c_screen_45b0b8::function_24a828()
+s_profile_list_cached_entry *c_profile_select_screen::profile_select_get_current_entry()
 {
-	s_entry_24a64d *result = function_24a763(&profile_choices);
+	s_profile_list_cached_entry *result = profile_list_get_focused_entry(&profile_choices);
 	if (result)
-		*(s_entry_24a64d *)&selected = *result;
+		*(s_profile_list_cached_entry *)&selected = *result;
 	else
-		result = (s_entry_24a64d *)&selected;
+		result = (s_profile_list_cached_entry *)&selected;
 	return result;
 }
 
 void unicode_string_copy(word *destination, word const *source, long maximum_count);
 void ascii_string_to_unicode(char const *source, word *destination, long maximum_count);
 
-bool function_24aae8();
-void function_22f042(s_widget_item *items, c_class_1a2c81 *widget, long count);
+bool online_can_sign_in_automatically();
+void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 // @retail 0x24a09b
-void c_list_24a64d::v20(c_class_1a2c81 *item, long)
+void c_profile_selection_list_base::v20(c_ui_widget *item, long)
 {
-	long datum_index = ((c_class_14750b *)item)->value70;
+	long datum_index = ((c_ui_list_entry *)item)->value70;
 	if (datum_index != NONE)
 	{
-		c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)item->find_child(6, 0, false);
-		s_datum_24a763 *datum = &((s_datum_24a763 *)data->data)[datum_index & 0xffff];
+		c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
+		s_profile_list_datum *datum = &((s_profile_list_datum *)data->data)[datum_index & 0xffff];
 		if (text)
 		{
 			s_widget_item layout;
@@ -135,13 +140,13 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 			{
 				layout.value5e = true;
 				layout.flags = 0x20;
-				text->function_253b1a(0x12000195);
+				text->widget_text_set_from_screen(0x12000195);
 				text->value6e = true;
 			}
 			else
 			{
-				void const *appearance = function_24a64d(datum->index);
-				layout.value4 = (long)function_24a691(datum->index, function_24aae8());
+				void const *appearance = profile_list_get_appearance(datum->index);
+				layout.value4 = (long)profile_list_get_display_name(datum->index, online_can_sign_in_automatically());
 				layout.flags |= 1;
 				if (appearance)
 				{
@@ -150,17 +155,17 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 				}
 				text->value6e = false;
 			}
-			function_22f042(&layout, item, 1);
+			widget_populate_item_groups(&layout, item, 1);
 		}
 	}
 }
 
 // Builds the display name for a profile entry, optionally appending its tag in parentheses.
 // @retail 0x24a691
-word const *c_list_24a64d::function_24a691(long index, bool append)
+word const *c_profile_selection_list_base::profile_list_get_display_name(long index, bool append)
 {
 	long count;
-	s_entry_24a64d *entries = (s_entry_24a64d *)get_items(&count);
+	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
 	word const *result = (word const *)L"";
 	for (long i = 0; i < count; ++i)
 	{
@@ -186,25 +191,25 @@ word const *c_list_24a64d::function_24a691(long index, bool append)
 	return result;
 }
 
-void function_1630b0(long *values, long value);
+void array_fill_sixteen_longs(long *values, long value);
 bool player_profile_load(long file_index, s_player_profile_settings *settings);
-word *function_215b50(long file_index, word *name);
+word *saved_game_copy_file_title(long file_index, word *name);
 
 // @retail 0x24a52b
-void c_list_24a64d::v24()
+void c_profile_selection_list_base::v24()
 {
 	long count;
-	s_entry_24a64d *entries = (s_entry_24a64d *)get_items(&count);
+	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
 	long capacity = count;
 	long indices[16];
-	function_1630b0(indices, NONE);
+	array_fill_sixteen_longs(indices, NONE);
 	long i = 0;
-	for (c_class_1a2c81 *item = child; item && i < 16; item = item->next, ++i)
+	for (c_ui_widget *item = child; item && i < 16; item = item->next, ++i)
 	{
-		long datum_index = ((c_class_14750b *)item)->value70;
+		long datum_index = ((c_ui_list_entry *)item)->value70;
 		if (datum_index != NONE)
 		{
-			s_datum_24a763 *datum = (s_datum_24a763 *)record_pool_lookup(data, datum_index);
+			s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, datum_index);
 			if (datum)
 				indices[i] = datum->index;
 		}
@@ -235,7 +240,7 @@ void c_list_24a64d::v24()
 					break;
 			if (j >= 0 && j < capacity)
 			{
-				s_entry_24a64d *entry = entries + j;
+				s_profile_list_cached_entry *entry = entries + j;
 				entry->index = index;
 				s_player_profile_settings *settings = (s_player_profile_settings *)((byte *)entry + 4);
 				if (index == g_54e5d0.profile_index)
@@ -243,49 +248,51 @@ void c_list_24a64d::v24()
 				else if (!player_profile_load(index, settings))
 				{
 					memset(settings, 0, sizeof(*settings));
-					function_215b50(entry->index, entry->field_0c);
+					saved_game_copy_file_title(entry->index, entry->field_0c);
 				}
 			}
 		}
 	}
 }
 
+// Lists saved profiles and lets a controller select one for sign-in or editing.
 // @retail 0x249f0d abstract
-c_list_24a64d::c_list_24a64d(word arg_0) :
+c_profile_selection_list_base::c_profile_selection_list_base(word arg_0) :
 	c_list_widget_with_items(arg_0),
 	field_88(0),
 	field_89(false),
 	field_8a(false),
 	field_8c(NONE),
-	field_90(this, (list_item_method)&c_list_24a64d::function_24a30e)
+	field_90(this, (list_item_method)&c_profile_selection_list_base::profile_list_on_selection)
 {
 	data = user_interface_data_new("player profile list", 0x1001, 8);
-	function_16b790(data);
+	record_pool_activate(data);
 	delegate_register(&item_handlers, &field_90);
 }
 
-void function_24c166(c_class_1474e8 *arg_0);
-void __stdcall function_215900(long arg_0, long arg_1, word *arg_2, long *arg_3, bool arg_4);
+void list_detach_children(c_ui_item_list *arg_0);
+void __stdcall saved_game_list_by_type(long arg_0, long arg_1, word *arg_2, long *arg_3, bool arg_4);
 bool player_slot_profile_in_use(long arg_0);
 
+// Lists eligible saved profiles, adds the new profile option when allowed and clears the preview cache.
 // @retail 0x24a190
-void function_24a190(void *arg_0)
+void profile_list_rebuild(void *arg_0)
 {
-	c_list_24a64d *local_0 = (c_list_24a64d *)arg_0;
+	c_profile_selection_list_base *local_0 = (c_profile_selection_list_base *)arg_0;
 	record_pool_release_all(local_0->data);
-	function_24c166(local_0);
+	list_detach_children(local_0);
 	bool local_1 = !local_0->field_89;
 	word local_2 = 0x1000;
 	long local_3[0x1000];
 	long local_4 = 0;
 	long local_5 = 0;
-	c_class_14750b *local_6 = (c_class_14750b *)local_0->get_item_data();
+	c_ui_list_entry *local_6 = (c_ui_list_entry *)local_0->get_item_data();
 	long local_7 = local_0->get_item_count();
-	function_215900(local_0->get_controller_index(), 0, &local_2, local_3, local_1);
+	saved_game_list_by_type(local_0->get_controller_index(), 0, &local_2, local_3, local_1);
 	if (!network_session_manager_session_unready())
 	{
 		long local_8 = record_pool_allocate(local_0->data);
-		((s_datum_24a763 *)local_0->data->data)[local_8 & 0xffff].index = NONE;
+		((s_profile_list_datum *)local_0->data->data)[local_8 & 0xffff].index = NONE;
 		if (local_7 > 0)
 			local_0->add_child(&local_6[0]);
 		local_4 = 1;
@@ -295,7 +302,7 @@ void function_24a190(void *arg_0)
 		if (local_0->field_89 || !player_slot_profile_in_use(local_3[local_5]))
 		{
 			long local_8 = record_pool_allocate(local_0->data);
-			((s_datum_24a763 *)local_0->data->data)[local_8 & 0xffff].index = local_3[local_5];
+			((s_profile_list_datum *)local_0->data->data)[local_8 & 0xffff].index = local_3[local_5];
 			if (local_4 < local_7)
 				local_0->add_child(&local_6[local_4]);
 			++local_4;
@@ -303,36 +310,37 @@ void function_24a190(void *arg_0)
 	}
 	{
 		long local_11;
-		s_entry_24a64d *local_9 = (s_entry_24a64d *)local_0->get_items(&local_11);
+		s_profile_list_cached_entry *local_9 = (s_profile_list_cached_entry *)local_0->get_items(&local_11);
 		for (long local_10 = 0; local_10 < local_11; ++local_10)
 		{
 			local_9[local_10].index = NONE;
 			memset((byte *)&local_9[local_10] + 4, 0, 0x1e0);
 		}
 	}
-	function_24c0c4((c_widget *)local_0);
+	list_assign_initial_records((c_widget *)local_0);
 }
 
 extern long g_470a60;
-bool function_8d7c0();
-void function_120df0(long arg_0, wchar_t const *arg_1);
-bool __stdcall function_24ab0c(long arg_0, XONLINE_USER *arg_1, char const *arg_2);
+bool transport_is_started();
+void global_preferences_set_profile_name(long arg_0, wchar_t const *arg_1);
+bool __stdcall online_find_automatic_signin_user(long arg_0, XONLINE_USER *arg_1, char const *arg_2);
 bool online_user_requires_passcode(XONLINE_USER const *arg_0);
-c_class_1473c9 *__stdcall function_2baa9b(s_screen_parameters *arg_0);
-c_class_1473c9 *__stdcall function_2ba45b(s_screen_parameters *arg_0);
-c_class_1473c9 *__stdcall function_24b4a9(s_screen_parameters *arg_0);
-bool __stdcall function_24aad1(long arg_0);
+c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *arg_0);
+c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *arg_0);
+c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *arg_0);
+bool __stdcall dialog_callback_delete_unreadable_profile(long arg_0);
 
+// Starts profile creation, editing or sign-in for the chosen item and offers to delete an unreadable save.
 // @retail 0x24a30e
-void c_list_24a64d::function_24a30e(s_controller_reference **arg_0, long *arg_1)
+void c_profile_selection_list_base::profile_list_on_selection(s_controller_reference **arg_0, long *arg_1)
 {
-	s_datum_24a763 *local_0 = (s_datum_24a763 *)record_pool_lookup(data, *arg_1);
+	s_profile_list_datum *local_0 = (s_profile_list_datum *)record_pool_lookup(data, *arg_1);
 	if (local_0)
 	{
 		if (local_0->index == NONE)
 		{
-			if (function_24a2e7((*arg_0)->controller_index) && !field_89)
-				function_14800c(v11(), v12());
+			if (profile_list_prompt_new_name((*arg_0)->controller_index) && !field_89)
+				window_manager_go_back(v11(), v12());
 		}
 		else
 		{
@@ -344,8 +352,8 @@ void c_list_24a64d::function_24a30e(s_controller_reference **arg_0, long *arg_1)
 					s_screen_parameters local_2;
 					local_2.field_c = 0;
 					profile_edit_begin((*arg_0)->controller_index, &local_1, local_0->index);
-					function_149f49((s_message *)&local_2, 0, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)function_2baa9b);
-					c_class_1473c9 *local_3 = local_2.load(&local_2);
+					screen_parameters_initialize((s_message *)&local_2, 0, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)actions_screen_load_profile);
+					c_ui_screen *local_3 = local_2.load(&local_2);
 					if (local_3)
 					{
 						*(long *)((byte *)local_3 + 0x614) = 0;
@@ -357,13 +365,13 @@ void c_list_24a64d::function_24a30e(s_controller_reference **arg_0, long *arg_1)
 					s_player_slot_profile *local_4 = player_slot_profile_get((*arg_0)->controller_index);
 					local_4->initialize((*arg_0)->controller_index);
 					local_4->set_profile_index(local_0->index);
-					function_120df0((*arg_0)->controller_index, (wchar_t const *)local_1.name);
+					global_preferences_set_profile_name((*arg_0)->controller_index, (wchar_t const *)local_1.name);
 					if (field_88)
 					{
-						if (function_8d7c0())
+						if (transport_is_started())
 						{
 							XONLINE_USER local_5 = {0};
-							if (function_24ab0c((*arg_0)->controller_index, &local_5, (char const *)&local_1 + 0x48))
+							if (online_find_automatic_signin_user((*arg_0)->controller_index, &local_5, (char const *)&local_1 + 0x48))
 							{
 								local_4->user = local_5;
 							}
@@ -371,7 +379,7 @@ void c_list_24a64d::function_24a30e(s_controller_reference **arg_0, long *arg_1)
 							{
 								s_screen_parameters local_6;
 								local_6.field_c = 0;
-								function_149f49((s_message *)&local_6, 6, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)function_24b4a9);
+								screen_parameters_initialize((s_message *)&local_6, 6, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)online_open_account_picker);
 								local_6.load(&local_6);
 								return;
 							}
@@ -379,49 +387,50 @@ void c_list_24a64d::function_24a30e(s_controller_reference **arg_0, long *arg_1)
 							{
 								s_screen_parameters local_6;
 								local_6.field_c = 0;
-								function_149f49((s_message *)&local_6, 6, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)function_2ba45b);
+								screen_parameters_initialize((s_message *)&local_6, 6, 0, 1 << (*arg_0)->controller_index, 3, 4, (long)passcode_screen_load);
 								local_6.load(&local_6);
 								return;
 							}
 						}
 						else
 						{
-							function_14800c(v11(), v12());
+							window_manager_go_back(v11(), v12());
 							return;
 						}
 					}
 					local_4->sign_in(0);
-					function_14800c(v11(), v12());
+					window_manager_go_back(v11(), v12());
 				}
 			}
 			else
 			{
 				g_470a60 = local_0->index;
 				field_8a = true;
-				dialog_choice_show(1, 0x77, 4, 1 << (*arg_0)->controller_index, function_24aad1, 0, 0);
+				dialog_choice_show(1, 0x77, 4, 1 << (*arg_0)->controller_index, dialog_callback_delete_unreadable_profile, 0, 0);
 			}
 		}
 	}
 }
 
-void function_120e20(long *arg_1, long arg_0);
+void global_preferences_get_profile_index(long *arg_1, long arg_0);
 
+// Selects the saved profile remembered for this controller if it appears in the list.
 // @retail 0x249fcc
-void function_249fcc(c_list_24a64d *arg_0)
+void profile_list_focus_preferred(c_profile_selection_list_base *arg_0)
 {
 	long local_1;
-	c_list_24a64d *local_0 = arg_0;
-	function_120e20(&local_1, local_0->get_controller_index());
+	c_profile_selection_list_base *local_0 = arg_0;
+	global_preferences_get_profile_index(&local_1, local_0->get_controller_index());
 	if (NONE != (long)local_1)
 	{
 		s_list_item_iterator local_2;
 		local_2.iterator.data = local_0->data;
 		local_2.iterator.index = NONE;
 		local_2.iterator.datum_index = NONE;
-		while (function_2b2327(&local_2))
+		while (list_item_iterator_next(&local_2))
 		{
 			byte *local_3 = local_2.item;
-			if (((s_datum_24a763 *)local_3)->index == local_1)
+			if (((s_profile_list_datum *)local_3)->index == local_1)
 			{
 				local_0->select_datum(local_2.iterator.datum_index);
 				break;
@@ -431,23 +440,24 @@ void function_249fcc(c_list_24a64d *arg_0)
 }
 
 // @retail 0x24a80d
-void c_screen_45b0b8::v25(s_screen_focus *arg_0)
+void c_profile_select_screen::v25(s_screen_focus *arg_0)
 {
-	c_class_1473c9::v25(arg_0);
-	function_249fcc(&profile_choices);
+	c_ui_screen::v25(arg_0);
+	profile_list_focus_preferred(&profile_choices);
 }
 
-void function_2b10a3(c_class_2b0b5e *widget, dword const *appearance, long type);
+void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
 
+// Shows the selected profile colors and emblem on its model and hides the model for the new profile row.
 // @retail 0x24a7ec
-void function_24a7ec(dword const *arg_0, c_class_2b0b5e *arg_1, long arg_2, bool arg_3)
+void profile_select_update_model(dword const *arg_0, c_ui_model_view *arg_1, long arg_2, bool arg_3)
 {
 	if (arg_1)
 	{
 		if (arg_3)
 			arg_1->value6e = false;
 		else
-			function_2b10a3(arg_1, arg_0, arg_2);
+			model_widget_show_player(arg_1, arg_0, arg_2);
 	}
 }
 
@@ -455,18 +465,18 @@ struct s_player_profile;
 struct s_entry_b;
 struct s_localized_name;
 void player_profile_get_highest_key(s_player_profile *arg_0, long *arg_1, long *arg_2);
-long function_19c4e0(long arg_0);
-long function_19c440(long arg_0, long arg_1);
-s_entry_b *function_19c1f0(long arg_0);
+long level_last_campaign_map(long arg_0);
+long level_next_campaign_map(long arg_0, long arg_1);
+s_entry_b *level_find_campaign_definition(long arg_0);
 wchar_t *localized_name_get(s_localized_name *arg_0);
-s_text_block *function_253c06(c_class_1a2c81 *arg_0);
+s_text_block *widget_text_get_definition(c_ui_widget *arg_0);
 
 // @retail 0x24a886
-void c_screen_45b0b8::v3()
+void c_profile_select_screen::v3()
 {
-	c_class_1a2c81::v3();
-	bool local_0 = function_24a855();
-	s_entry_24a64d *local_1 = function_24a828();
+	c_ui_widget::v3();
+	bool local_0 = profile_select_is_new_entry();
+	s_profile_list_cached_entry *local_1 = profile_select_get_current_entry();
 	dword local_2[4];
 	memcpy(local_2, local_1->field_11c, sizeof(local_2));
 	s_widget_item local_3;
@@ -481,9 +491,9 @@ void c_screen_45b0b8::v3()
 		memcpy(local_3.value48, local_2, sizeof(local_2));
 		local_3.flags = 3;
 	}
-	function_22f042(&local_3, this, 1);
+	widget_populate_item_groups(&local_3, this, 1);
 	set_child_value6e(6, 3, false);
-	c_text_widget_45a5e0 *local_4 = (c_text_widget_45a5e0 *)find_child(6, 4, false);
+	c_label_widget_base *local_4 = (c_label_widget_base *)find_child(6, 4, false);
 	if (local_4)
 	{
 		long local_5 = 0x7000001;
@@ -498,10 +508,10 @@ void c_screen_45b0b8::v3()
 			default: local_5 = 0; break;
 			}
 		}
-		local_4->function_253b1a(local_5);
+		local_4->widget_text_set_from_screen(local_5);
 		local_4->value6e = true;
 	}
-	local_4 = (c_text_widget_45a5e0 *)find_child(6, 5, false);
+	local_4 = (c_label_widget_base *)find_child(6, 5, false);
 	if (local_4)
 	{
 		long local_5 = 0x7000001;
@@ -516,34 +526,34 @@ void c_screen_45b0b8::v3()
 			default: local_5 = 0; break;
 			}
 		}
-		local_4->function_253b1a(local_5);
+		local_4->widget_text_set_from_screen(local_5);
 		local_4->value6e = true;
 	}
-	local_4 = (c_text_widget_45a5e0 *)find_child(6, 6, false);
+	local_4 = (c_label_widget_base *)find_child(6, 6, false);
 	if (local_4)
 	{
 		if (!local_0)
 		{
 			long local_5, local_6;
 			player_profile_get_highest_key((s_player_profile *)((byte *)local_1 + 4), &local_5, &local_6);
-			if (local_5 != function_19c4e0(1))
-				local_5 = function_19c440(1, local_5);
+			if (local_5 != level_last_campaign_map(1))
+				local_5 = level_next_campaign_map(1, local_5);
 			if (local_5 != NONE)
 			{
-				s_entry_b *local_7 = function_19c1f0(local_5);
+				s_entry_b *local_7 = level_find_campaign_definition(local_5);
 				if (local_7)
 				{
 					word *local_8 = (word *)localized_name_get((s_localized_name *)local_7);
-					local_4->function_22f52e()->set_text(local_8);
+					local_4->widget_get_text_buffer()->set_text(local_8);
 					goto local_9;
 				}
 			}
 		}
-		long local_10 = function_253c06(local_4)->string_handle;
-		local_4->function_253b1a(local_10);
+		long local_10 = widget_text_get_definition(local_4)->string_handle;
+		local_4->widget_text_set_from_screen(local_10);
 	}
 local_9:
-	local_4 = (c_text_widget_45a5e0 *)find_child(6, 7, false);
+	local_4 = (c_label_widget_base *)find_child(6, 7, false);
 	if (local_4)
 	{
 		long local_5 = 0x60000b8;
@@ -559,9 +569,9 @@ local_9:
 			case 3: local_5 = 0x9000290; break;
 			}
 		}
-		local_4->function_253b1a(local_5);
+		local_4->widget_text_set_from_screen(local_5);
 	}
 	set_child_value6e(8, 6, local_0);
-	function_24a7ec(local_2, (c_class_2b0b5e *)find_child(7, 0, false), 0, local_0);
-	function_24a7ec(local_2, (c_class_2b0b5e *)find_child(7, 1, false), 1, local_0);
+	profile_select_update_model(local_2, (c_ui_model_view *)find_child(7, 0, false), 0, local_0);
+	profile_select_update_model(local_2, (c_ui_model_view *)find_child(7, 1, false), 1, local_0);
 }

@@ -4,7 +4,7 @@
 
 #include "child_shape_2dbfc0.h"
 
-struct target_2dbef0
+struct c_havok_vertex_list_shape
 {
     virtual void v0() = 0;
     virtual void v1() = 0;
@@ -21,13 +21,13 @@ struct target_2dbef0
 };
 
 // @retail 0x2dbef0
-long c_2dbfc0::get_descriptor()
+long c_havok_swept_shape::get_descriptor()
 {
-    return ((target_2dbef0 *)child)->forwarded_a();
+    return ((c_havok_vertex_list_shape *)child)->forwarded_a();
 }
 
 // @retail 0x2dbf00
-long c_2dbfc0::get_vertices()
+long c_havok_swept_shape::get_vertices()
 {
-    return ((target_2dbef0 *)child)->forwarded_b();
+    return ((c_havok_vertex_list_shape *)child)->forwarded_b();
 }

@@ -2,17 +2,17 @@
 #define CONSTRAINT_BUILDERS_314220_H
 #include "constraint_helpers_314090.h"
 #include "solver_rows_31e7b0.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
-struct s_ops_cursors_31e740 { __m128 *term; unsigned char *ops; };
-struct s_ops_input_31e770 { long body_a, body_b; };
-struct s_ops_output_31f5e0 { void *term; unsigned long *ops; };
-struct s_ops_pair_31f5e0 { unsigned long a, b; };
-typedef void (__cdecl *solver_callback_320290)();
-void __cdecl function_31e770(s_ops_input_31e770 const *, s_ops_cursors_31e740 *, long, long);
-void __cdecl function_31e740(float, __m128 const *, s_ops_cursors_31e740 const *, long);
-void __cdecl function_31f5e0(s_ops_pair_31f5e0 const *, s_ops_output_31f5e0 *);
-void *__cdecl function_320290(solver_callback_320290, long, void const *, s_ops_output_31f5e0 *);
+struct s_havok_joint_operation_cursors { __m128 *term; unsigned char *ops; };
+struct s_havok_joint_solver_pair { long body_a, body_b; };
+struct s_havok_contact_operation_cursors { void *term; unsigned long *ops; };
+struct s_havok_contact_modifier_pair { unsigned long a, b; };
+typedef void (__cdecl *t_havok_solver_callback)();
+void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *, s_havok_joint_operation_cursors *, long, long);
+void __cdecl havok_solver_set_spring_error(float, __m128 const *, s_havok_joint_operation_cursors const *, long);
+void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *, s_havok_contact_operation_cursors *);
+void *__cdecl havok_solver_append_callback(t_havok_solver_callback, long, void const *, s_havok_contact_operation_cursors *);
 
 struct c_query_transform { __m128 axes[3], position; };
 struct c_transformed_point
@@ -20,19 +20,19 @@ struct c_transformed_point
 	__m128 value;
 	void transform(void const *matrix, __m128 const *point);
 };
-struct vector_2da6e0
+struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(c_query_transform const *matrix, __m128 const *direction);
 };
-struct s_2da8c0
+struct s_havok_rotation_matrix
 {
 	hkRotation field_0;
-	void function_2da8c0(hkRotation const *, hkRotation const *);
+	void havok_rotation_multiply(hkRotation const *, hkRotation const *);
 };
 
 // Entity +0x3c points to its motion; the world transform is at motion +0x80.
-struct constraint_body_314220
+struct s_havok_constraint_body_view
 {
 	unsigned char unknown00[0x3c];
 	unsigned char *motion;
@@ -43,6 +43,6 @@ struct constraint_body_314220
 };
 static __forceinline c_query_transform const *constraint_transform_314220(void const *body)
 {
-	return ((constraint_body_314220 const *)body)->transform();
+	return ((s_havok_constraint_body_view const *)body)->transform();
 }
 #endif

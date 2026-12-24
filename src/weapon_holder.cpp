@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
@@ -115,8 +115,9 @@ struct s_object_tag
 #define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xffff])
 #define OBJECT_TAG(object) ((s_object_tag *)g_4e3b44[(object)->tag_index & 0xffff].data)
 
+// Tells whether the weapon is in the idle state with both triggers idle.
 // @retail 0x101e80
-long function_101e80(long object_index)
+long weapon_is_idle(long object_index)
 {
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	if (object->slots[0].state || object->slots[1].state || object->field_178)
@@ -124,8 +125,9 @@ long function_101e80(long object_index)
 	return true;
 }
 
+// Gets the object that shows the weapon: itself, or its parent when it is hidden or has no model.
 // @retail 0x101ec0
-long function_101ec0(long object_index)
+long weapon_get_visible_object(long object_index)
 {
 	s_object_header *header = OBJECT_HEADER(object_index);
 	byte flags = header->flags;
@@ -141,8 +143,9 @@ long function_101ec0(long object_index)
 	return object_index;
 }
 
+// Gets the unit that has the weapon in its inventory, or -1.
 // @retail 0x101f20
-long function_101f20(long object_index)
+long weapon_get_inventory_owner(long object_index)
 {
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	long result = NONE;
@@ -152,8 +155,9 @@ long function_101f20(long object_index)
 	return result;
 }
 
+// Gets the slot of the weapon in the inventory of its holder, or -1.
 // @retail 0x101f50
-long function_101f50(long object_index)
+long weapon_get_inventory_slot(long object_index)
 {
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	long child_index = NONE;
@@ -180,10 +184,11 @@ long function_101f50(long object_index)
 	return result;
 }
 
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
+// Gets the unit that controls the weapon: the one controlling its parent, or the parent itself, or -1.
 // @retail 0x101fb0
-long function_101fb0(long object_index)
+long weapon_find_operating_unit(long object_index)
 {
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	long parent_index = object->parent_index;
@@ -191,7 +196,7 @@ long function_101fb0(long object_index)
 
 	if (parent_index != NONE)
 	{
-		s_object *parent = function_badc0(parent_index, 3);
+		s_object *parent = object_try_get(parent_index, 3);
 		if (parent)
 		{
 			s_object_tag *tag = OBJECT_TAG(parent);
@@ -228,8 +233,9 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 	return object;
 }
 
+// Tells whether the next shot of a barrel is due, and whether its burst may end or must stop.
 // @retail 0x102100
-bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
+bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a, bool *out_b)
 {
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	s_object_link *link = &object->links[link_index];
@@ -323,8 +329,9 @@ bool function_102100(short link_index, long object_index, bool *out_a, bool *out
 	return result;
 }
 
+// Gets how far a trigger is charged, from 0 to 1.
 // @retail 0x102070
-real function_102070(long object_index, short slot_index)
+real weapon_trigger_get_charge_fraction(long object_index, short slot_index)
 {
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	s_object_tag *tag = OBJECT_TAG(object);

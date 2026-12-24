@@ -3,48 +3,51 @@
 // counts silenced source locations and switches report ids off.
 #include "error_handler_2d8030.h"
 
+// Shows a report of level two, unless its id or its place in the source is silenced.
 // @retail 0x2d8030
-void error_handler_2d8030::report_2d8030(char const *title, long id, char const *message, char const *file, long line)
+void c_havok_default_error_handler::report_2d8030(char const *title, long id, char const *message, char const *file, long line)
 {
 	if (!is_silenced(file, line, id).value)
 	{
-		show(2, title, id, message, file, line, flag_2d8e70(true));
+		show(2, title, id, message, file, line, s_havok_boolean_flag(true));
 	}
 }
 
 // @retail 0x2d81f0
-flag_2d8e70 error_handler_2d8030::is_silenced(char const *file, long line, long id)
+s_havok_boolean_flag c_havok_default_error_handler::is_silenced(char const *file, long line, long id)
 {
-	location_2d8280 location;
+	s_havok_source_location location;
 	location.file = file_name(file);
 	location.line = line;
 	if (counts.find(location) != 0 || silenced.find(id) != 0)
 	{
-		return flag_2d8e70(true);
+		return s_havok_boolean_flag(true);
 	}
-	return flag_2d8e70(false);
+	return s_havok_boolean_flag(false);
 }
 
+// Shows an error, unless its id or its place in the source is silenced.
 // @retail 0x2d82e0
-void error_handler_2d8030::report_2d82e0(char const *title, long id, char const *message, char const *file, long line)
+void c_havok_default_error_handler::havok_error_handler_report_error(char const *title, long id, char const *message, char const *file, long line)
 {
 	if (!is_silenced(file, line, id).value)
 	{
-		show(0, title, id, message, file, line, flag_2d8e70(true));
+		show(0, title, id, message, file, line, s_havok_boolean_flag(true));
 	}
 }
 
+// Shows a report of level three, unless its id or its place in the source is silenced.
 // @retail 0x2d8330
-void error_handler_2d8030::report_2d8330(char const *title, long id, char const *message, char const *file, long line)
+void c_havok_default_error_handler::report_2d8330(char const *title, long id, char const *message, char const *file, long line)
 {
 	if (!is_silenced(file, line, id).value)
 	{
-		show(3, title, id, message, file, line, flag_2d8e70(false));
+		show(3, title, id, message, file, line, s_havok_boolean_flag(false));
 	}
 }
 
 // @retail 0x2d8380
-void error_handler_2d8030::set_enabled(long id, bool enabled)
+void c_havok_default_error_handler::set_enabled(long id, bool enabled)
 {
 	if (enabled)
 	{
@@ -62,9 +65,9 @@ void error_handler_2d8030::set_enabled(long id, bool enabled)
 	}
 }
 // @retail 0x2d8640
-void error_handler_2d8030::count_location(char const *file, long line)
+void c_havok_default_error_handler::count_location(char const *file, long line)
 {
-	location_2d8280 location;
+	s_havok_source_location location;
 	location.file = file_name(file);
 	location.line = line;
 	if (counts.find(location) == 0)
@@ -78,9 +81,9 @@ void error_handler_2d8030::count_location(char const *file, long line)
 }
 
 // @retail 0x2d86a0
-void error_handler_2d8030::uncount_location(char const *file, long line)
+void c_havok_default_error_handler::uncount_location(char const *file, long line)
 {
-	location_2d8280 location;
+	s_havok_source_location location;
 	location.file = file_name(file);
 	location.line = line;
 	if (counts.find(location) != 0)
@@ -95,9 +98,9 @@ void error_handler_2d8030::uncount_location(char const *file, long line)
 
 // slots 7 and 8 of retail's table are 0x2d8640 again, and slots 10 and 11 are
 // 0x2d86a0 again: members with the same bodies, folded by the linker.
-void error_handler_2d8030::count_location_7(char const *file, long line)
+void c_havok_default_error_handler::count_location_7(char const *file, long line)
 {
-	location_2d8280 location;
+	s_havok_source_location location;
 	location.file = file_name(file);
 	location.line = line;
 	if (counts.find(location) == 0)
@@ -110,9 +113,9 @@ void error_handler_2d8030::count_location_7(char const *file, long line)
 	}
 }
 
-void error_handler_2d8030::count_location_8(char const *file, long line)
+void c_havok_default_error_handler::count_location_8(char const *file, long line)
 {
-	location_2d8280 location;
+	s_havok_source_location location;
 	location.file = file_name(file);
 	location.line = line;
 	if (counts.find(location) == 0)
@@ -125,9 +128,9 @@ void error_handler_2d8030::count_location_8(char const *file, long line)
 	}
 }
 
-void error_handler_2d8030::uncount_location_10(char const *file, long line)
+void c_havok_default_error_handler::uncount_location_10(char const *file, long line)
 {
-	location_2d8280 location;
+	s_havok_source_location location;
 	location.file = file_name(file);
 	location.line = line;
 	if (counts.find(location) != 0)
@@ -140,9 +143,9 @@ void error_handler_2d8030::uncount_location_10(char const *file, long line)
 	}
 }
 
-void error_handler_2d8030::uncount_location_11(char const *file, long line)
+void c_havok_default_error_handler::uncount_location_11(char const *file, long line)
 {
-	location_2d8280 location;
+	s_havok_source_location location;
 	location.file = file_name(file);
 	location.line = line;
 	if (counts.find(location) != 0)

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* UNKNOWN_139030.CPP */
+/* LOCAL_TIME.CPP */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 
@@ -15,8 +15,9 @@ struct s_local_time
 	long second;
 };
 
+// Gets the local year, month, day, hour, minute and second.
 // @retail 0x139030
-void function_139030(s_local_time *time)
+void local_time_get(s_local_time *time)
 {
 	SYSTEMTIME st;
 

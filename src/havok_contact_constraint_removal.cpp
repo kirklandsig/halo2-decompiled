@@ -4,22 +4,24 @@
 // Havok (third-party physics library): a function that gives back the object
 // it is passed (the constructor at 0x31bc60 calls it, and game code).
 
+// Returns the supplied object pointer without changing the object during initialization.
 // @retail 0x31bc70
-void *__fastcall function_31bc70(void *arg_0)
+void *__fastcall havok_noop_constructor(void *arg_0)
 {
 	return arg_0;
 }
 
+// Reports that a pair agent treats its two shapes alike by setting the result to true.
 // @retail 0x31bc80
-void __stdcall query_31bc80::function_31bc80(bool *result)
+void __stdcall c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(bool *result)
 {
 	*result = true;
 }
 
 // sizes that start at zero
-struct zeroed_sizes_31bc90 : lane_b_constraint_sizes
+struct s_havok_contact_size_reduction : lane_b_constraint_sizes
 {
-	zeroed_sizes_31bc90()
+	s_havok_contact_size_reduction()
 	{
 		total = 0;
 		term_bytes = 0;
@@ -34,7 +36,7 @@ void lane_b_contact_constraint_prefix::remove(unsigned short id)
 	long removed_index = ids.data[id];
 	ids.data[id] = 0xff;
 	long new_count = property_count;
-	zeroed_sizes_31bc90 sizes;
+	s_havok_contact_size_reduction sizes;
 	if (new_count == 2)
 	{
 		sizes.op_bytes = 4;

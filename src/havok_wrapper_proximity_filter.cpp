@@ -5,21 +5,22 @@
 #include "bounded_2e9530.h"
 #include "child_refresh_2e9210.h"
 
+// Finds closest points against the child of the second shape and forwards them to the collector.
 // @retail 0x2fabf0
-void __cdecl function_2fabf0(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, void *collector)
+void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector)
 {
-	body_2ea940 child(b, b->placement, (wrapper_2f9950 const *)b->shape);
-	function_2ea940(a, &child, input, collector);
+	s_havok_child_query_body child(b, b->placement, (s_havok_child_shape_wrapper const *)b->shape);
+	havok_tree_query_closest_points(a, &child, input, collector);
 }
 
 // the same as 0x2f9e40 with the two sides the other way round
 // @retail 0x2fac30
-void bounded_2e9530::function_2fac30(typed_2e9210 **other, description_2e9210 const *description, context_2e9210 const *context)
+void c_havok_bounded_pair_agent::havok_welder_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context)
 {
-	description_2e9210 wrapped;
+	s_havok_tree_body_view wrapped;
 	wrapped.field_8 = description->field_8;
 	wrapped.parent = description;
-	wrapped.shape = (wrapper_2e9210 const *)description->shape->inner;
+	wrapped.shape = (s_havok_tree_collection_wrapper const *)description->shape->inner;
 	wrapped.field_4 = description->field_4;
-	function_2e9210(other, &wrapped, context);
+	havok_tree_agent_update_filter(other, &wrapped, context);
 }

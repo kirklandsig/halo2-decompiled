@@ -1,42 +1,43 @@
 // @flags /O2 /Gr
-/* UNKNOWN_08E090.CPP: opening and closing the network link and the
+/* NETWORK_FRAME.CPP: opening and closing the network link and the
    observer's activity with the network (lane D). Nothing in retail calls
    these or holds their addresses. */
 
-#include "unknown_11c920.h"
-#include "unknown_075870.h"
+#include "base_definitions.h"
+#include "session_channel_observer.h"
 
-class c_class_93590;
+class c_packet_link;
 
-/* unknown_0820f0.cpp */
+/* link_connection.cpp */
 extern bool g_4d8ba0;
 
 /* the link and the observer of the network */
-c_class_93590 *g_510560;
+c_packet_link *g_510560;
 s_network_observer *g_510570;
 
-/* unknown_092870.cpp */
-bool network_link_open(c_class_93590 *link);
-void network_link_close(c_class_93590 *link);
-void network_link_close_connections(c_class_93590 *link);
+/* link_endpoints_and_routes.cpp */
+bool network_link_open(c_packet_link *link);
+void network_link_close(c_packet_link *link);
+void network_link_close_connections(c_packet_link *link);
 
 /* 0x8e090 and 0x8e0b0 keep the standard convention (ret 4, the argument
    unused): no data or code in retail holds their addresses and nothing calls
    them. Their bodies match byte for byte with the standard marker; without
    it LTCG drops the unused argument (plain ret). */
 // @retail 0x8e090 standard
-void __stdcall function_08e090(long unused)
+void __stdcall network_link_on_transport_startup(long unused)
 {
 	if (g_4d8ba0)
 	{
-		c_class_93590 *link = g_510560;
+		c_packet_link *link = g_510560;
 		if (link)
 			network_link_open(link);
 	}
 }
 
+// Closes the connections and the link and stops the observer when the transport shuts down.
 // @retail 0x8e0b0 standard
-void __stdcall function_08e0b0(long unused)
+void __stdcall network_link_on_transport_shutdown(long unused)
 {
 	if (g_4d8ba0)
 	{
@@ -52,32 +53,33 @@ void __stdcall function_08e0b0(long unused)
 
 #include <xtl.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_067e10.h"
+#include "network_session_records.h"
+#include "simulation_view_records.h"
 
 struct s_network_message_gateway;
 struct c_entry_table;
 s_network_message_gateway *g_510568;
-c_class_58d20 *g_510574;
-void function_5a090(c_class_58d20 *session);
+c_network_game_session *g_510574;
+void network_session_run_state(c_network_game_session *session);
 void network_observer_update(s_network_observer *observer);
 void entry_table_flush_updates(c_entry_table *table);
-void network_link_update_connections(c_class_93590 *link);
+void network_link_update_connections(c_packet_link *link);
 void network_message_gateway_send_pending_messages(s_network_message_gateway *gateway);
 
+// Updates the sessions, observer and connections after the game has run, and sends what is waiting.
 // @retail 0x8dfc0
-void function_8dfc0(void)
+void network_send_frame_updates(void)
 {
  if (g_4d8ba0)
  {
   g_510548 = true;
   g_51054c = GetTickCount();
   for (long offset = 0; offset < 3 * 0x78b8; offset += 0x78b8)
-   function_5a090((c_class_58d20 *)((byte *)g_510574 + offset));
+   network_session_run_state((c_network_game_session *)((byte *)g_510574 + offset));
   network_observer_update(g_510570);
   if (!g_4cf772)
   {
-   c_class_6a600 *world = (c_class_6a600 *)g_4cf77c;
+   c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
    long state = world->state;
    if (state && g_4e6948 && g_4e6948->flag1120 && (state == 4 || state == 5) && state != 3 && state != 5)
     entry_table_flush_updates((c_entry_table *)&world->distribution->field_2098);
@@ -91,37 +93,38 @@ void function_8dfc0(void)
 
 
 void transport_update(void);
-void function_7f070(void);
-void function_b2ea0(void);
-void function_b3200(void);
+void bandwidth_estimate_update(void);
+void system_link_search_update(void);
+void online_search_update(void);
 void network_session_interface_update(void);
-void function_6b4a0(void);
-void function_53610(void);
-void function_074aa0(void);
-void function_755d0(void);
-void function_80390(void);
-void function_8e240(void);
-void function_b3de0(void);
+void online_tasks_update(void);
+void voice_run_frame(void);
+void matchmaking_statistics_update(void);
+void online_round_update(void);
+void player_configuration_cache_update(void);
+void pending_messages_start_transfers(void);
+void online_result_upload_update(void);
 
+// Updates the transport, searches, online tasks, voice and other network services for a frame.
 // @retail 0x8df50
-void function_8df50(void)
+void network_update_services(void)
 {
  transport_update();
  if (g_4d8ba0)
  {
   g_510548 = true;
   g_51054c = GetTickCount();
-  function_7f070();
-  function_b2ea0();
-  function_b3200();
+  bandwidth_estimate_update();
+  system_link_search_update();
+  online_search_update();
   network_session_interface_update();
-  function_6b4a0();
-  function_53610();
-  function_074aa0();
-  function_755d0();
-  function_80390();
-  function_8e240();
-  function_b3de0();
+  online_tasks_update();
+  voice_run_frame();
+  matchmaking_statistics_update();
+  online_round_update();
+  player_configuration_cache_update();
+  pending_messages_start_transfers();
+  online_result_upload_update();
   g_510548 = false;
   g_51054c = GetTickCount();
  }

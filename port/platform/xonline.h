@@ -65,14 +65,14 @@ typedef struct port_xonline_user
 	XUID xuid;                                /* +0 */
 	char szGamertag[XONLINE_GAMERTAG_SIZE];   /* +0xc */
 	DWORD dwUserOptions;                      /* +0x1c, online_user_requires_passcode 0x6c830 */
-	BYTE passcode[4];                         /* +0x20, c_screen_45c388::v10 0x2ba531 compares it as a dword */
+	BYTE passcode[4];                         /* +0x20, c_passcode_screen::v10 0x2ba531 compares it as a dword */
 	BYTE port_unused24[0x6c - 0x24];
 	HRESULT hr;                               /* +0x6c, online_mutelists_refresh 0x6c170 */
 } XONLINE_USER;
 
 #define XONLINE_USER_OPTION_REQUIRE_PASSCODE 0x01   /* 0x6c830: test byte [ecx+0x1c], 1 */
 
-/* the buttons of a pass code, as function_6c850 0x6c850 maps the game's */
+/* the buttons of a pass code, as online_passcode_from_button 0x6c850 maps the game's */
 #define XONLINE_PASSCODE_DPAD_UP 1
 #define XONLINE_PASSCODE_DPAD_DOWN 2
 #define XONLINE_PASSCODE_DPAD_LEFT 3
@@ -91,7 +91,7 @@ typedef XONLINETASK_HANDLE *PXONLINETASK_HANDLE;
 
 /* what XOnlineTaskContinue returns while a task lives (online_task_update
    0x6c450: 0 and 0x1500f2 keep it running, 0x1500f1 has results; the
-   game's own task result handler function_6c4a0 0x6c4a0 treats 0x1500f0
+   game's own task result handler online_file_task_finished 0x6c4a0 treats 0x1500f0
    like S_OK as a finished task's result) */
 #define XONLINETASK_S_RUNNING ((HRESULT)0x00000000)
 #define XONLINETASK_S_SUCCESS ((HRESULT)0x001500f0)
@@ -100,7 +100,7 @@ typedef XONLINETASK_HANDLE *PXONLINETASK_HANDLE;
 
 /* ---- sign-in ---------------------------------------------------------- */
 
-/* the start-up parameters: empty; function_8d840 passes a zeroed dword */
+/* the start-up parameters: empty; transport_start_network_libraries passes a zeroed dword */
 typedef struct port_xonline_startup_params XONLINE_STARTUP_PARAMS;
 
 /* what the sign-in task ends with (online_task_get_logon_status 0x6cd50) */
@@ -115,7 +115,7 @@ typedef struct port_xonline_startup_params XONLINE_STARTUP_PARAMS;
 #define XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT ((HRESULT)0x80151200)
 
 /* the saved sign-in a launched program takes over: 0x204 bytes, which
-   function_22387b 0x22387b copies whole */
+   xbox_launch_content_downloader 0x22387b copies whole */
 typedef struct port_xonline_logon_state
 {
 	BYTE port_unused00[0x204];
@@ -123,7 +123,7 @@ typedef struct port_xonline_logon_state
 
 /* the launch data the downloader is started with: 0xc00 bytes (the size
    of the launch data), zeroed from a first dword; the sign-in state at
-   +0x10 (function_22387b 0x22387b) */
+   +0x10 (xbox_launch_content_downloader 0x22387b) */
 typedef struct port_ld_downloader
 {
 	DWORD port_unused00;
@@ -152,7 +152,7 @@ typedef struct port_xonline_service_info
 /* a friend: 0x56 bytes, byte-packed (online_friends_answer_request 0x8ce40
    copies 0x15 dwords and a word; online_friend_copy 0x8cec0 reads the
    state at +0x1c, the session at +0x28 and the title at +0x30;
-   function_8d230 reads the state data's size at +0x34 and the data from
+   online_friend_get_presence_status reads the state data's size at +0x34 and the data from
    +0x35; handle_start 0x22f3b5 writes the invitation time at +0x20) */
 #pragma pack(push, 1)
 typedef struct port_xonline_friend
@@ -267,7 +267,7 @@ typedef struct port_xonline_presence
 #define XONLINE_PRESENCE_FLAG_RECEIVEDREQUEST 0x80000000
 
 /* a notification: byte-packed, the type at +0, the message at +1 and its
-   flags at +5 (function_6d080 0x6d080; its frame leaves 0xc bytes) */
+   flags at +5 (online_notification_receive 0x6d080; its frame leaves 0xc bytes) */
 #pragma pack(push, 1)
 typedef struct port_xonline_notification_ex_info
 {
@@ -313,7 +313,7 @@ typedef struct port_xonline_msg_summary
 /* a clan's description: the name (16 characters), description, motto and
    address (256 each) from +0 (update_title 0x237a74 at 0x3730, 0x3750,
    0x3950 and 0x3b50 of its screen); the screen (0x3db8 bytes,
-   function_23784f) ends 0x688 bytes after it */
+   virtual_keyboard_screen_load) ends 0x688 bytes after it */
 typedef struct port_xonline_team_properties
 {
 	WCHAR wszTeamName[16];
@@ -327,7 +327,7 @@ typedef struct port_xonline_team_properties
    clears 0x1a8 dwords and a word; the window manager's g_54d598 holds one
    at +0x754 and a member right after it at +0xdf6; s_player_slot_view's
    copy runs from +0x4e0 to +0xb82), its description at +0xc
-   (function_8bf70 0x8bf70) */
+   (presence_name_cache_update 0x8bf70) */
 typedef struct port_xonline_team
 {
 	BYTE port_unused00[0xc];
@@ -349,7 +349,7 @@ typedef struct port_xonline_team_member_properties
 
 /* a clan member: 0x92 bytes, 2-byte aligned (online_team_member_get_details
    0xac250 clears 0x24 dwords and a word; g_54d598 holds one at +0xdf6, and
-   the slot view in unknown_18f62b.cpp, whose size the game asserts, one
+   the slot view in player_slots_update.cpp, whose size the game asserts, one
    at +0xb82 with a long right after it at +0xc14), its id at +0, name at
    +0xc and standing at +0x1c (online_team_member_set_rank) */
 #pragma pack(push, 2)
@@ -380,7 +380,7 @@ typedef struct _XONLINE_ATTRIBUTE_SPEC
 /* the attributes the game passes are its own s_entry_pair array, cast */
 typedef struct port_xonline_attribute *PXONLINE_ATTRIBUTE;
 
-/* a search result (function_8fb30 0x8fb30): the session at +4, the host
+/* a search result (online_match_search_get_results 0x8fb30): the session at +4, the host
    at +0xc, its key at +0x30, the open and filled slots from +0x40 and the
    attribute count at +0x50; the attributes follow */
 typedef struct port_xonline_match_searchresult
@@ -399,7 +399,7 @@ typedef struct port_xonline_match_searchresult
 /* ---- statistics and arbitration ---------------------------------------- */
 
 /* one statistic: 0x10 bytes (s_query_batch holds 224 in 0xe00), its id at
-   +0, its type at +4 and its value at +8 (function_73e00 0x73e00) */
+   +0, its type at +4 and its value at +8 (online_statistics_batch_add_player 0x73e00) */
 typedef struct port_xonline_stat
 {
 	WORD wID;
@@ -411,7 +411,7 @@ typedef struct port_xonline_stat
 	};
 } XONLINE_STAT;
 
-#define XONLINE_STAT_LONG 1          /* function_73e00 */
+#define XONLINE_STAT_LONG 1          /* online_statistics_batch_add_player */
 #define XONLINE_STAT_LONGLONG 2
 
 /* a statistics request: 0x18 bytes, the user first. The game passes its
@@ -425,7 +425,7 @@ typedef struct port_xonline_stat_spec
 	void *port_unused14;
 } XONLINE_STAT_SPEC;
 
-/* a statistics procedure: 0x88 bytes (function_73e00 steps by 0x88), its
+/* a statistics procedure: 0x88 bytes (online_statistics_batch_add_player steps by 0x88), its
    id at +0 and its arguments from +8. The gaps are written out: a host's C
    aligns the 64-bit integer inside to 4 bytes, and would otherwise close
    them. */
@@ -455,7 +455,7 @@ typedef struct port_xonline_stat_proc
 	};
 } XONLINE_STAT_PROC;
 
-/* procedure ids and comparisons (function_73e00) */
+/* procedure ids and comparisons (online_statistics_batch_add_player) */
 #define XONLINE_STAT_PROCID_UPDATE_REPLACE 0x8001
 #define XONLINE_STAT_PROCID_UPDATE_INCREMENT 0x8003
 #define XONLINE_STAT_PROCID_CONDITIONAL 0x8007
@@ -506,17 +506,17 @@ typedef struct port_xonline_feedback_params
    XOnlineQuerySearch in online_result_cache.cpp says the same).
 
    Natively so far (port/online/online_native.cpp): XOnlineStartup
-   returns S_OK, so function_8d840 0x8d840 starts the transport when the
+   returns S_OK, so transport_start_network_libraries 0x8d840 starts the transport when the
    link is up, and XOnlineCleanup S_OK. The accounts and
    sign-in are native too (XOnlineGetUsers, XOnlineLogon,
    XOnlineLogonTaskGetResults, XOnlineTaskContinue, XOnlineTaskClose):
    the machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
    port/online/online_host.h), and with none every answer is the offline
-   one below. A sign-in with one of them gets a task (function_6c8b0
+   one below. A sign-in with one of them gets a task (online_logon_add_user
    keeps it as g_467214) that runs for a second, XONLINETASK_S_RUNNING
    from both calls (online_task_get_logon_status 0x6cd50: status 0, the
    online task screen waits), and then ends with
-   XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE (status 4): function_6c2a0
+   XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE (status 4): online_logon_task_update
    0x6c2a0 marks it failed and the profile's sign_in_failed 0x24ba33
    runs, as when a console cannot reach the service. Status 1 (connected)
    is never given, so nobody is signed in and the rest stays as it is
@@ -525,7 +525,7 @@ typedef struct port_xonline_feedback_params
    After start-up with the transport up, the game makes these calls, each
    answered offline (port/online/online_service_test.cpp checks them
    through the game's own code, and online_offline.cpp names each answer's
-   readers): its frames make none (function_6b4a0 0x6b4a0 updates the
+   readers): its frames make none (online_tasks_update 0x6b4a0 updates the
    online tasks only with a sign-in task); sign-in calls XOnlineLogon once
    per attempt and gets no task; the screens call XOnlineGetUsers,
    XOnlineGetLogonUsers, XOnlineFriendsGetAcceptedGameInvite,
@@ -534,26 +534,26 @@ typedef struct port_xonline_feedback_params
    test and is not reached.
 
    Offline, from the callers. The transport never starts (xtl_net.h,
-   XNetGetEthernetLinkStatus), so sign-in never starts (function_6c8b0
+   XNetGetEthernetLinkStatus), so sign-in never starts (online_logon_add_user
    0x6c8b0 needs the transport), the sign-in task g_467214 stays NONE and
    online_logon_connected() is false.
    - Every task-starting call (one taking a PXONLINETASK_HANDLE) is behind
-     that test: online_task_new_if_logged_on 0x6b730, or function_925c2's
+     that test: online_task_new_if_logged_on 0x6b730, or online_task_allocate_if_logged_on's
      own test for statistics and arbitration. If one is reached anyway, it
      returns a negative HRESULT: the game frees the task slot
-     (function_6b640 0x6b640) and treats the service as unavailable.
+     (online_task_close 0x6b640) and treats the service as unavailable.
      XOnlineTaskContinue and XOnlineTaskClose only see tasks that started.
    - Also behind that test: XOnlineMessageEnumerate, XOnlineMessageDelete,
      the message details and attachment results, XOnlineMutelistAdd and
      XOnlineMutelistRemove, XOnlineNotificationSetState,
      XOnlineGetNotificationEx (FALSE if reached), XOnlineGetNatType (0),
-     XOnlineArbitrationCreateRoundID (function_73ae0 0x73ae0), and the
+     XOnlineArbitrationCreateRoundID (online_round_create_id 0x73ae0), and the
      result calls of presence, clans, statistics, storage and matchmaking,
      which take a task that started. XOnlineMessageDestroy is called only
      for a message XOnlineMessageCreate made (online_message_block_reset
      0x8eee0), so a failing XOnlineMessageCreate leaves nothing to destroy.
      XOnlineFriendsJoinGame needs a friend from the signed-in friends list
-     (function_2395dc 0x2395dc), and its result is not read.
+     (online_friend_join_game 0x2395dc), and its result is not read.
    - Reached offline, without sign-in:
      XOnlineGetUsers (online_get_users 0x6c800, from the gamertag select
      screens): S_OK with a count of 0, or a failure, which the game also
@@ -562,16 +562,16 @@ typedef struct port_xonline_feedback_params
      leaves the four users cleared).
      XOnlineFriendsGetAcceptedGameInvite: a failure (no invitation).
      XOnlineStorageCreateServerPath: called before the sign-in test in the
-     storage helpers (function_b4120 0xb4120); a negative HRESULT makes the
+     storage helpers (online_storage_build_server_path 0xb4120); a negative HRESULT makes the
      helper return its error 1 without starting a task.
      XOnlineFriendsGetTitleName: a failure; online_get_title_name 0x6b590
      then shows "?".
-     XOnlineSaveLogonState: a failure; function_22387b 0x22387b then starts
+     XOnlineSaveLogonState: a failure; xbox_launch_content_downloader 0x22387b then starts
      the downloader without a saved sign-in.
      XOnlineTitleIdIsSameTitle: TRUE only for the game's own title id.
      Every caller asks about a friend's, a presence record's or a
      message's title (online_friend_state_get_flags 0x8cf00,
-     function_8d230 0x8d230, online_presence_get_flags 0x8c280,
+     online_friend_get_presence_status 0x8d230, online_presence_get_flags 0x8c280,
      online_title_is_this_title 0x8c540), and offline there is none, so
      the stand-in answers FALSE. */
 #ifdef __cplusplus

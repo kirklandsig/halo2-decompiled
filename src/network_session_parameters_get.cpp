@@ -1,9 +1,9 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
-#include "unknown_059ad0.h"
+#include "base_definitions.h"
+#include "network_session_records.h"
 
 // @retail 0x5b040
-byte c_class_58d20::get_value_49c4()
+byte c_network_game_session::get_value_49c4()
 {
 	byte result = 0;
 
@@ -16,7 +16,7 @@ byte c_class_58d20::get_value_49c4()
 }
 
 // @retail 0x5b060
-long c_class_58d20::get_value_49c8()
+long c_network_game_session::get_value_49c8()
 {
 	long result = NONE;
 
@@ -29,7 +29,7 @@ long c_class_58d20::get_value_49c8()
 }
 
 // @retail 0x5b0b0
-long c_class_58d20::get_value_5e20()
+long c_network_game_session::get_value_5e20()
 {
 	long result = NONE;
 
@@ -42,7 +42,7 @@ long c_class_58d20::get_value_5e20()
 }
 
 // @retail 0x5b0d0
-bool c_class_58d20::get_values_4d08(long *a, long *b, byte **c)
+bool c_network_game_session::get_values_4d08(long *a, long *b, byte **c)
 {
 	bool result = false;
 
@@ -63,7 +63,7 @@ bool c_class_58d20::get_values_4d08(long *a, long *b, byte **c)
 /* an 8-byte struct result is not kept by the stand-in caller (the call is
    dropped and the function folded away), so the pair is returned as an __int64 */
 // @retail 0x5b120
-__int64 c_class_58d20::get_values_4da0()
+__int64 c_network_game_session::get_values_4da0()
 {
 	__int64 values = NONE;
 

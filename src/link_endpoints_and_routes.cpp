@@ -1,15 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_092870.CPP: the network link: its transport endpoints, its routes to
+/* LINK_ENDPOINTS_AND_ROUTES.CPP: the network link: its transport endpoints, its routes to
    the connections, its traffic statistics, and the packets it sends and
    receives */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0820f0.h"
+#include "link_connection.h"
 #include "bitstream.h"
-#include "unknown_092870.h"
-#include "unknown_092870_2.h"
-#include "unknown_0b4da0.h"
+#include "link_endpoints_and_routes.h"
+#include "network_traffic_samples.h"
+#include "network_socket.h"
 #include <xtl.h>
 #include <string.h>
 
@@ -51,7 +51,7 @@ struct s_link_route
 	long kind;
 	bool pending;
 	byte unknown09[3];
-	s_type_99af70 address;
+	s_network_address_and_port address;
 };
 
 struct s_link_packet
@@ -59,7 +59,7 @@ struct s_link_packet
 	long type;
 	bool unknown04;
 	byte unknown05[3];
-	s_type_99af70 address;
+	s_network_address_and_port address;
 	long payload_size;
 	byte payload[0x600];
 	long extra_size;
@@ -68,24 +68,24 @@ struct s_link_packet
 
 /* what the link hands the out-of-band packets it receives to (the message
    gateway) */
-class c_type_96c0b1
+class c_out_of_band_packet_consumer
 {
 public:
-	virtual void function_x102dd8(s_type_99af70 const *address, s_bitstream *packet) {}
+	virtual void take_unconnected_packet(s_network_address_and_port const *address, s_bitstream *packet) {}
 };
 
-class c_class_93590
+class c_packet_link
 {
 public:
-	c_class_93590();
-	void function_93590(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const;
-	bool function_93610(long size, byte const *buffer, s_link_packet *packet) const;
+	c_packet_link();
+	void flatten_link_packet(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const;
+	bool split_link_packet(long size, byte const *buffer, s_link_packet *packet) const;
 
 	bool m_initialized;
 	long m_sequence;
 	bool m_open;
 	s_transport_endpoint *m_endpoints[4];
-	c_type_96c0b1 *m_out_of_band_consumer;
+	c_out_of_band_packet_consumer *m_out_of_band_consumer;
 	long m_route_count;
 	s_link_route m_routes[MAXIMUM_LINK_ROUTES];
 	long m_unknown224;
@@ -95,8 +95,9 @@ public:
 	s_network_statistics m_wire_received;
 };
 
+// Holds the four endpoints of the network, the routes to the connections and the traffic counts.
 // @retail 0x81310
-c_class_93590::c_class_93590()
+c_packet_link::c_packet_link()
 {
 	m_initialized = false;
 	m_sequence = 0;
@@ -193,11 +194,11 @@ bool network_link_open_endpoint(long type, word port, bool broadcast, s_transpor
 	bool success;
 	if (endpoint)
 	{
-		s_type_99af70 address;
+		s_network_address_and_port address;
 		address.address_length = k_ipv4_address_length;
 		address.ipv4_address = 0;
 		address.port = port;
-		success = function_b4ed0(endpoint, &address) && transport_endpoint_set_nonblocking(endpoint);
+		success = transport_endpoint_open_at_local_address(endpoint, &address) && transport_endpoint_set_nonblocking(endpoint);
 		if (broadcast)
 			success = success && transport_endpoint_set_option(endpoint, 2, true);
 	}
@@ -217,7 +218,7 @@ bool network_link_open_endpoint(long type, word port, bool broadcast, s_transpor
 }
 
 // @retail 0x92c70
-void network_link_close(c_class_93590 *link)
+void network_link_close(c_packet_link *link)
 {
 	for (long i = 0; i < 4; i++)
 	{
@@ -233,7 +234,7 @@ void network_link_close(c_class_93590 *link)
 }
 
 // @retail 0x92bf0
-bool network_link_open(c_class_93590 *link)
+bool network_link_open(c_packet_link *link)
 {
 	if (network_link_open_endpoint(3, 1000, false, &link->m_endpoints[0]) &&
 		network_link_open_endpoint(2, 1001, true, &link->m_endpoints[3]) &&
@@ -248,7 +249,7 @@ bool network_link_open(c_class_93590 *link)
 }
 
 // @retail 0x92a90
-bool network_link_initialize(c_class_93590 *link)
+bool network_link_initialize(c_packet_link *link)
 {
 	network_statistics_initialize(&link->m_payload_sent, 2000);
 	network_statistics_initialize(&link->m_payload_received, 2000);
@@ -260,14 +261,14 @@ bool network_link_initialize(c_class_93590 *link)
 }
 
 /* whether two addresses are the same */
-static inline bool link_address_match(s_type_99af70 const *a, s_type_99af70 const *b)
+static inline bool link_address_match(s_network_address_and_port const *a, s_network_address_and_port const *b)
 {
 	short length = a->address_length > b->address_length ? b->address_length : a->address_length;
 	return a->address_length > 0 && a->address_length == b->address_length && memcmp(a, b, length) == 0;
 }
 
 // @retail 0x92e50
-long network_link_find_route(c_class_93590 *link, long kind, s_type_99af70 const *address)
+long network_link_find_route(c_packet_link *link, long kind, s_network_address_and_port const *address)
 {
 	long result = NONE;
 	for (long i = 0; i < link->m_route_count; i++)
@@ -300,7 +301,7 @@ long network_link_find_route(c_class_93590 *link, long kind, s_type_99af70 const
 }
 
 // @retail 0x92ef0
-inline long network_link_find_connection(c_class_93590 *link, long kind, s_type_99af70 const *address)
+inline long network_link_find_connection(c_packet_link *link, long kind, s_network_address_and_port const *address)
 {
 	long result = NONE;
 	long index = network_link_find_route(link, kind, address);
@@ -310,7 +311,7 @@ inline long network_link_find_connection(c_class_93590 *link, long kind, s_type_
 }
 
 // @retail 0x92d10
-bool network_link_add_route(c_class_93590 *link, long connection_index, long kind, s_type_99af70 const *address)
+bool network_link_add_route(c_packet_link *link, long connection_index, long kind, s_network_address_and_port const *address)
 {
 	bool result = true;
 	s_link_connection *connection = link_connection_get(connection_index);
@@ -348,7 +349,7 @@ bool network_link_add_route(c_class_93590 *link, long connection_index, long kin
 }
 
 // @retail 0x92f10
-void network_link_close_connections(c_class_93590 *link)
+void network_link_close_connections(c_packet_link *link)
 {
 	for (long i = 0; i < link->m_route_count; i++)
 		link_connection_close(link_connection_get(link->m_routes[i].connection_index), 1);
@@ -361,7 +362,7 @@ void __stdcall link_connection_update(s_link_connection *connection);
 
 /* updates the routes' connections and closes those whose route was dropped */
 // @retail 0x93090
-void network_link_update_connections(c_class_93590 *link)
+void network_link_update_connections(c_packet_link *link)
 {
 	for (long i = 0; i < link->m_route_count; i++)
 	{
@@ -377,8 +378,9 @@ void network_link_update_connections(c_class_93590 *link)
 	}
 }
 
+// Writes a packet as sent: the payload size, the payload and the extra data, or the payload alone.
 // @retail 0x93590
-void c_class_93590::function_93590(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const
+void c_packet_link::flatten_link_packet(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const
 {
 	if (packet->type != 3)
 	{
@@ -394,8 +396,9 @@ void c_class_93590::function_93590(s_link_packet const *packet, long *size, byte
 	}
 }
 
+// Splits received bytes into payload and extra data; false if the sizes do not fit.
 // @retail 0x93610
-bool c_class_93590::function_93610(long size, byte const *buffer, s_link_packet *packet) const
+bool c_packet_link::split_link_packet(long size, byte const *buffer, s_link_packet *packet) const
 {
 	bool result = true;
 	if (packet->type != 3)
@@ -465,7 +468,7 @@ long network_link_packet_size(s_link_packet const *packet)
 	return transport_protocol_overhead(protocol) + packet->extra_size + payload_size;
 }
 
-static inline bool function_x31493c(s_type_99af70 const *address)
+static inline bool link_address_is_loopback(s_network_address_and_port const *address)
 {
 	bool result = false;
 	if (address->address_length == k_ipv4_address_length)
@@ -474,9 +477,9 @@ static inline bool function_x31493c(s_type_99af70 const *address)
 }
 
 // @retail 0x93730
-void network_link_send_to(c_class_93590 *link, long endpoint_index, s_type_99af70 const *address, long size, byte const *buffer)
+void network_link_send_to(c_packet_link *link, long endpoint_index, s_network_address_and_port const *address, long size, byte const *buffer)
 {
-	s_type_99af70 send_address = *address;
+	s_network_address_and_port send_address = *address;
 	switch (endpoint_index)
 	{
 	case 0:
@@ -497,7 +500,7 @@ void network_link_send_to(c_class_93590 *link, long endpoint_index, s_type_99af7
 	s_transport_endpoint *endpoint = link->m_endpoints[endpoint_index];
 	if (endpoint)
 	{
-		long written = function_b5110(endpoint, buffer, (short)size, &send_address);
+		long written = transport_endpoint_send_to(endpoint, buffer, (short)size, &send_address);
 		if (written != size && written == -1)
 		{
 			long route_index = network_link_find_route(link, endpoint_index, address);
@@ -508,12 +511,12 @@ void network_link_send_to(c_class_93590 *link, long endpoint_index, s_type_99af7
 }
 
 // @retail 0x932f0
-void network_link_send_packet(c_class_93590 *link, s_link_packet const *packet)
+void network_link_send_packet(c_packet_link *link, s_link_packet const *packet)
 {
 	long size;
 	byte buffer[0x1000];
-	link->function_93590(packet, &size, buffer, sizeof(buffer));
-	if (!function_x31493c(&packet->address))
+	link->flatten_link_packet(packet, &size, buffer, sizeof(buffer));
+	if (!link_address_is_loopback(&packet->address))
 	{
 		network_statistics_add(&link->m_payload_sent, packet->payload_size);
 		network_statistics_add(&link->m_wire_sent, network_link_packet_size(packet));
@@ -532,7 +535,7 @@ static inline bool network_link_packet_set_payload(s_link_packet *packet, s_bits
 }
 
 // @retail 0x93100
-void network_link_send_out_of_band(c_class_93590 *link, s_bitstream const *stream, s_type_99af70 const *address, long *size_out)
+void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out)
 {
 	long result = 0;
 	s_link_packet packet;
@@ -549,7 +552,7 @@ void network_link_send_out_of_band(c_class_93590 *link, s_bitstream const *strea
 }
 
 // @retail 0x931a0
-void network_link_send_connection_packet(c_class_93590 *link, long connection_index, s_bitstream const *stream, long extra_size, void const *extra, long *size_out)
+void network_link_send_connection_packet(c_packet_link *link, long connection_index, s_bitstream const *stream, long extra_size, void const *extra, long *size_out)
 {
 	long result = 0;
 	s_link_connection *connection = link_connection_get(connection_index);
@@ -558,7 +561,7 @@ void network_link_send_connection_packet(c_class_93590 *link, long connection_in
 	if (connection->state != 0 && connection->state != 1)
 	{
 		packet.address = connection->address;
-		if (function_x31493c(&packet.address))
+		if (link_address_is_loopback(&packet.address))
 		{
 			if (connection->state > 2 && (connection->flags & 0x40))
 				packet.type = 1;
@@ -592,9 +595,9 @@ done:
 		*size_out = result;
 }
 
-/* src/unknown_0820f0.cpp (lane D) */
+/* src/link_connection.cpp (lane D) */
 bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
-void __stdcall function_054810(void const *data, long size);
+void __stdcall voice_receive_packet(void const *data, long size);
 
 /* a stream over data that is read */
 static inline void stream_set_data(s_bitstream *stream, void const *data, long size)
@@ -609,10 +612,10 @@ static inline void stream_set_data(s_bitstream *stream, void const *data, long s
 }
 
 // @retail 0x933f0
-void network_link_receive_packet(c_class_93590 *link, s_link_packet const *packet)
+void network_link_receive_packet(c_packet_link *link, s_link_packet const *packet)
 {
 	long packet_size = network_link_packet_size(packet);
-	if (!function_x31493c(&packet->address))
+	if (!link_address_is_loopback(&packet->address))
 	{
 		network_statistics_add(&link->m_payload_received, packet->payload_size);
 		network_statistics_add(&link->m_wire_received, packet_size);
@@ -622,7 +625,7 @@ void network_link_receive_packet(c_class_93590 *link, s_link_packet const *packe
 		s_bitstream stream;
 		stream_set_data(&stream, packet->payload, packet->payload_size);
 		if (link->m_out_of_band_consumer)
-			link->m_out_of_band_consumer->function_x102dd8(&packet->address, &stream);
+			link->m_out_of_band_consumer->take_unconnected_packet(&packet->address, &stream);
 	}
 	else
 	{
@@ -641,7 +644,7 @@ void network_link_receive_packet(c_class_93590 *link, s_link_packet const *packe
 				}
 				if (packet->extra_size > 0)
 				{
-					function_054810(packet->extra, packet->extra_size);
+					voice_receive_packet(packet->extra, packet->extra_size);
 					link_connection_reset_timer(connection, 5);
 				}
 			}
@@ -650,7 +653,7 @@ void network_link_receive_packet(c_class_93590 *link, s_link_packet const *packe
 }
 
 // @retail 0x92f80
-void network_link_receive(c_class_93590 *link)
+void network_link_receive(c_packet_link *link)
 {
 	bool received;
 	do
@@ -658,7 +661,7 @@ void network_link_receive(c_class_93590 *link)
 		received = false;
 		struct
 		{
-			s_type_99af70 address;
+			s_network_address_and_port address;
 			long endpoint_index;
 			long size;
 		} incoming;
@@ -668,8 +671,8 @@ void network_link_receive(c_class_93590 *link)
 			s_transport_endpoint *endpoint = link->m_endpoints[i];
 			if (endpoint)
 			{
-				long read = function_b5060(endpoint, buffer, sizeof(buffer), &incoming.address);
-				if (read > 0 && function_7af40(&incoming.address))
+				long read = transport_endpoint_receive_from(endpoint, buffer, sizeof(buffer), &incoming.address);
+				if (read > 0 && transport_address_is_set(&incoming.address))
 				{
 					incoming.size = read;
 					incoming.endpoint_index = i;
@@ -683,7 +686,7 @@ void network_link_receive(c_class_93590 *link)
 			memset(&packet, 0, sizeof(packet));
 			packet.type = incoming.endpoint_index;
 			packet.address = incoming.address;
-			if (link->function_93610(incoming.size, buffer, &packet))
+			if (link->split_link_packet(incoming.size, buffer, &packet))
 				network_link_receive_packet(link, &packet);
 		}
 	} while (received);

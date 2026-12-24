@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "path.h"
 #include "globals.h"
-#include "unknown_20fe20.h"
-#include "unknown_0259a0.h"
+#include "path_point_positions.h"
+#include "actor_shared_records.h"
 #include "vector_products.h"
 #include "dot_product_jki.h"
 #include <float.h>
@@ -12,10 +12,10 @@
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
-real function_30bf0(vector3f *v);
+real vector3f_normalize_get_length(vector3f *v);
 
-bool function_26c4e0(s_pathfinding_data *pathfinding, s_type_c3b527 const *start, long start_node_index,
-	s_type_c3b527 const *end, long end_node_index, long flags, s_path_trace_result *result);
+bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long start_node_index,
+	s_path_node_position const *end, long end_node_index, long flags, s_path_trace_result *result);
 
 /* Local views of fields not yet named in path.h. */
 struct s_path_input_view
@@ -24,7 +24,7 @@ struct s_path_input_view
 	bool unknown04;
 	byte unknown05[0xb];
 	bool start_valid;
-	s_type_c3b527 start;
+	s_path_node_position start;
 	long start_node_index;
 	bool attractor_valid;
 	point3f attractor_point;
@@ -42,7 +42,7 @@ struct s_path_destination_view
 {
 	byte unknown00[0x54];
 	bool destination_valid;
-	s_type_c3b527 destination;
+	s_path_node_position destination;
 	long destination_node_index;
 	real destination_radius;
 };
@@ -56,7 +56,7 @@ struct s_path_link_target
 	long index;
 };
 
-/* The existing s_type_136112 view begins at the heap-index field. This view
+/* The existing s_path_node_heap_view view begins at the heap-index field. This view
    begins at the actual node's start and exposes the hash key at +8. */
 struct s_path_node_key_view
 {
@@ -69,7 +69,7 @@ struct s_path_node_key_view
 	bool flag0e;
 	byte unknown0f;
 	s_path_link_target target;
-	s_type_c3b527 entry_point;
+	s_path_node_position entry_point;
 	real entry_distance;
 	real attractor_distance;
 	real path_distance;
@@ -110,7 +110,7 @@ struct s_path_link_view
 	short flags;
 	short unknown06;
 	s_path_link_target target;
-	s_type_c3b527 point;
+	s_path_node_position point;
 	vector3f vector;
 	bool unknown2c;
 	bool unknown2d;
@@ -124,7 +124,7 @@ struct s_path_closest_view
 	short unknown92;
 	real distance;
 	real estimated_distance;
-	s_type_c3b527 point;
+	s_path_node_position point;
 };
 
 struct s_path_edge_view
@@ -171,16 +171,16 @@ struct s_path_step_view
 	long node_index;
 	short link_index;
 	short unknown0a;
-	s_type_c3b527 point;
+	s_path_node_position point;
 };
 
 struct s_path_result_view
 {
 	bool valid;
-	s_type_c3b527 destination;
+	s_path_node_position destination;
 	long destination_node_index;
 	real destination_distance;
-	s_type_c3b527 start;
+	s_path_node_position start;
 	bool complete;
 	signed char step_count;
 	byte step_index;
@@ -191,34 +191,35 @@ struct s_path_result_view
 	s_path_location_view location;
 };
 
-bool function_26f3f0(long actor_index, s_type_c3b527 const *entry, s_type_f17a25 *state,
-	s_pathfinding_data *pathfinding, long surface_index, s_type_c3b527 const *parent_point, long parent_node_index,
-	long *parent_node_index_out, s_type_c3b527 *out, long *out_node_index);
-void __stdcall function_2c2060(s_type_f17a25 *state, short count, s_path_step_view const *steps,
+bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
+	s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point, long parent_node_index,
+	long *parent_node_index_out, s_path_node_position *out, long *out_node_index);
+void __stdcall path_smooth_steps(s_path_search_state *state, short count, s_path_step_view const *steps,
 	short *out_count, s_path_step_view *out, bool *complete);
-bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
+bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
 	s_path_step_view const *steps, bool avoid, short *out_count,
 	s_path_step_view *out, bool *complete, long *object_index, long *type, bool *flag);
-bool function_1a8220(long index, short a, short b, long unknown, short c, short d, short e);
+bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
-bool function_26f150(short type, point3f const *start, point3f const *alternate_start,
+bool path_is_jump_feasible(short type, point3f const *start, point3f const *alternate_start,
 	point3f const *end, point3f const *alternate_end);
 
-PRIVATE short function_272020(s_pathfinding_data const *pathfinding,
-	s_path_node_key_view const *node, s_path_link_view *links, s_type_f17a25 const *state);
-PRIVATE bool function_271630(s_type_f17a25 *state);
-PRIVATE void function_271ef0(s_type_f17a25 *state, short index);
-PRIVATE real function_272810(s_type_f17a25 const *state, s_type_c3b527 const *start,
+PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
+	s_path_node_key_view const *node, s_path_link_view *links, s_path_search_state const *state);
+PRIVATE bool path_expand_open_nodes(s_path_search_state *state);
+PRIVATE void path_heap_sift_down(s_path_search_state *state, short index);
+PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out);
 
-PRIVATE void function_271e50(s_type_f17a25 *state, short index);
-PRIVATE void function_271fd0(s_type_f17a25 *state, short node_index, short cost);
-short function_272700(s_type_f17a25 *state, long node_index);
-PRIVATE __declspec(noinline) void function_272740(point3f const *attractor,
+PRIVATE void path_heap_sift_up(s_path_search_state *state, short index);
+PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost);
+short path_find_search_node(s_path_search_state *state, long node_index);
+PRIVATE __declspec(noinline) void path_attractor_sample_segment(point3f const *attractor,
 	point3f const *start, point3f const *end, point3f *out);
 
+// Sets the starting point and sector and marks the start as valid.
 // @retail 0x270590
-void function_270590(s_path_source *source, s_type_c3b527 const *point, long node_index)
+void path_source_assign_origin(s_path_source *source, s_path_node_position const *point, long node_index)
 {
 	s_path_input_view *input = (s_path_input_view *)source;
 	input->start_valid = true;
@@ -226,8 +227,9 @@ void function_270590(s_path_source *source, s_type_c3b527 const *point, long nod
 	input->start_node_index = node_index;
 }
 
+// Sets the attractor point, radius, object, weight and option flag for the search.
 // @retail 0x2705c0
-void function_2705c0(s_path_source *source, point3f const *point,
+void path_source_configure_influence(s_path_source *source, point3f const *point,
 	real radius, long object_index, real weight, bool unknown)
 {
 	s_path_input_view *input = (s_path_input_view *)source;
@@ -242,7 +244,7 @@ void function_2705c0(s_path_source *source, point3f const *point,
 // whether the location holds an active entry for the node: retail's one caller (0x26c590) sets up
 // the location (edx) before the node (ebx), so the node is declared first
 // @retail 0x270600
-PRIVATE bool function_270600(long node_index, s_path_location const *location)
+PRIVATE bool path_location_has_blocked_edge(long node_index, s_path_location const *location)
 {
 	s_path_location_view const *view = (s_path_location_view const *)location;
 	bool result = false;
@@ -258,11 +260,12 @@ PRIVATE bool function_270600(long node_index, s_path_location const *location)
 	return result;
 }
 
+// Traces back along the route to the earliest unobstructed waypoint and reports whether it is the start.
 // @retail 0x270640
-PRIVATE bool function_270640(s_type_f17a25 *state, s_type_c3b527 const *point,
-	long node_index, bool *arg_c793c4, s_type_c3b527 *out)
+PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_position const *point,
+	long node_index, bool *arg_c793c4, s_path_node_position *out)
 {
-	short index = function_272700(state, node_index);
+	short index = path_find_search_node(state, node_index);
 	bool result = false;
 	if (index != NONE)
 	{
@@ -276,7 +279,7 @@ PRIVATE bool function_270640(s_type_f17a25 *state, s_type_c3b527 const *point,
 				break;
 			}
 			s_path_trace_result trace;
-			if (function_26c4e0((s_pathfinding_data *)state->pathfinding, point, node_index,
+			if (path_trace_horizontal_segment((s_pathfinding_data *)state->pathfinding, point, node_index,
 				&parent->entry_point, parent->node_index, 0, &trace))
 			{
 				break;
@@ -298,29 +301,30 @@ PRIVATE bool function_270640(s_type_f17a25 *state, s_type_c3b527 const *point,
 	return result;
 }
 
+// Estimates travel distance to a target and optionally returns attractor distance and initial direction.
 // @retail 0x270750
-bool function_270750(byte *buffer, long unknown, s_actor_point_target const *target,
+bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target const *target,
 	real *distance, long a, long b)
 {
-	s_type_f17a25 *state = (s_type_f17a25 *)buffer;
+	s_path_search_state *state = (s_path_search_state *)buffer;
 	s_path_input_view *input = (s_path_input_view *)&state->source;
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	real *attractor_distance = (real *)a;
 	vector3f *direction = (vector3f *)b;
 	bool result = false;
-	short index = function_272700(state, unknown);
+	short index = path_find_search_node(state, unknown);
 	if (index != NONE)
 	{
 		s_path_node_key_view *node = &lookup->nodes[index];
-		real path_distance = function_210970(&node->entry_point, target) + node->path_distance;
+		real path_distance = path_point_distance(&node->entry_point, target) + node->path_distance;
 		real closest_distance;
 		if (input->attractor_valid)
 		{
 			point3f start_point, end_point, closest;
-			function_210850(&node->entry_point, &start_point);
-			function_210850(target, &end_point);
+			path_point_get_world_position(&node->entry_point, &start_point);
+			path_point_get_world_position(target, &end_point);
 			point3f const *attractor = &input->attractor_point;
-			function_272740(attractor, &start_point, &end_point, &closest);
+			path_attractor_sample_segment(attractor, &start_point, &end_point, &closest);
 			vector3f delta;
 			vector3d_from_points3d(attractor, &closest, &delta);
 			closest_distance = (real)sqrt(delta.j * delta.j + delta.i * delta.i + delta.k * delta.k);
@@ -357,9 +361,9 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 				current = node->child;
 				accumulated += node->entry_distance;
 			}
-			s_type_c3b527 const *end = current == NONE ? target : &node->entry_point;
-			function_210be0(&input->start, end, direction);
-			function_30bf0(direction);
+			s_path_node_position const *end = current == NONE ? target : &node->entry_point;
+			path_point_vector_between(&input->start, end, direction);
+			vector3f_normalize_get_length(direction);
 		}
 	}
 	else
@@ -381,7 +385,7 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // surface flag back from it, so both are flags set by tests. The count of steps to clear and the scan's index are one
 // short: as two variables the scan's back edge reloads its index and the step array in the other order.
 // @retail 0x270d90
-PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
+PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
 	s_path_step_view *steps, bool *complete_out, short *link_count_out,
 	s_path_location_entry_view *links, short maximum_links)
@@ -449,7 +453,7 @@ PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 				s_path_node_key_view *parent = &lookup->nodes[node->parent];
 				steps[node->depth - 1].type = node->target.type;
 				steps[node->depth - 1].link_index = (short)node->target.index;
-				function_26f3f0(actor_index, &node->entry_point, state, (s_pathfinding_data *)state->pathfinding,
+				path_build_transition_endpoints(actor_index, &node->entry_point, state, (s_pathfinding_data *)state->pathfinding,
 					node->target.index, &parent->entry_point, parent->node_index, &parent->node_index,
 					&steps[node->depth - 1].point, &steps[node->depth - 1].node_index);
 			}
@@ -469,9 +473,9 @@ PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 		long edge_index = edge_indices[index];
 		if (edge_index >= 0 && edge_index < ((s_path_links_data_view const *)state->pathfinding)->edge_count && edge_index != 0xffff)
 		{
-			s_type_c3b527 const *previous_point = index > 0 ? &steps[index - 1].point : &input->start;
+			s_path_node_position const *previous_point = index > 0 ? &steps[index - 1].point : &input->start;
 			s_path_edge_view const *edge = &((s_path_links_data_view const *)state->pathfinding)->edges[edge_index];
-			s_type_c3b527 *point = &steps[index].point;
+			s_path_node_position *point = &steps[index].point;
 			/* Retail widens these unsigned words before comparing against NONE. */
 			if ((long)edge->vertices[0] != NONE && (long)edge->vertices[1] != NONE)
 			{
@@ -481,7 +485,7 @@ PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 				vector3d_from_points3d(a, b, &edge_vector);
 				vector3f offset;
 				vector3d_from_points3d(a, &previous_point->point, &offset);
-				real length = function_30bf0(&edge_vector);
+				real length = vector3f_normalize_get_length(&edge_vector);
 				if (length > margin * 2.0f)
 				{
 					real projection = dot3f(&offset, &edge_vector);
@@ -493,7 +497,7 @@ PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 				}
 			}
 			real distance;
-			s_type_c3b527 const *origin = &input->start;
+			s_path_node_position const *origin = &input->start;
 			if (origin->output_index == point->output_index)
 			{
 				vector3f v;
@@ -505,7 +509,7 @@ PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 				point3f start, end;
 				if (origin->output_index != NONE)
 				{
-					if (!function_2104b0(origin->output_index, &origin->point, &start))
+					if (!path_node_point_to_world(origin->output_index, &origin->point, &start))
 						start = origin->point;
 				}
 				else
@@ -514,7 +518,7 @@ PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 				}
 				if (point->output_index != NONE)
 				{
-					if (!function_2104b0(point->output_index, &point->point, &end))
+					if (!path_node_point_to_world(point->output_index, &point->point, &end))
 						end = point->point;
 				}
 				else
@@ -539,8 +543,9 @@ PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	return count;
 }
 
+// Builds a smoothed route to the goal or a nearby point and stores up to four steps for the actor.
 // @retail 0x270930
-bool function_270930(long actor_index, s_type_f17a25 *state, s_path_result_view *result)
+bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_path_result_view *result)
 {
 	byte *actor = NULL;
 	if (actor_index != NONE)
@@ -554,7 +559,7 @@ bool function_270930(long actor_index, s_type_f17a25 *state, s_path_result_view 
 	result->unknowna6 = false;
 	if (destination->destination_valid)
 	{
-		short index = function_272700(state, destination->destination_node_index);
+		short index = path_find_search_node(state, destination->destination_node_index);
 		if (index != NONE)
 		{
 			memcpy(&result->destination, &destination->destination, 24);
@@ -573,9 +578,9 @@ bool function_270930(long actor_index, s_type_f17a25 *state, s_path_result_view 
 			s_path_location_entry_view links[10];
 			short smoothed_count = 0, final_count = 0, link_count = 0;
 			bool complete = true, success = true;
-			short raw_count = function_270d90(actor_index, state, result, index, 40,
+			short raw_count = path_reconstruct_steps(actor_index, state, result, index, 40,
 				local_0af630, &complete, &link_count, links, 10);
-			function_2c2060(state, raw_count, local_0af630, &smoothed_count, name_b343c4, &complete);
+			path_smooth_steps(state, raw_count, local_0af630, &smoothed_count, name_b343c4, &complete);
 			if (actor && actor[0x478])
 			{
 				final_count = smoothed_count > 4 ? 4 : smoothed_count;
@@ -587,7 +592,7 @@ bool function_270930(long actor_index, s_type_f17a25 *state, s_path_result_view 
 				bool avoid = state->unknownac;
 				if (!avoid && result->location.flags > 0)
 					avoid = (result->location.flags / (1 << (byte)result->location.count)) % 2 == 1;
-				success = function_2c41b0(actor_index, state, smoothed_count, name_b343c4, avoid,
+				success = avoidance_build_path_steps(actor_index, state, smoothed_count, name_b343c4, avoid,
 					&final_count, final_steps, &complete, &object_index, &type, &result->unknowna6);
 				if (success)
 				{
@@ -599,7 +604,7 @@ bool function_270930(long actor_index, s_type_f17a25 *state, s_path_result_view 
 						long ticks;
 						__asm { fld duration }
 						__asm { fistp ticks }
-						function_1a8220(actor_index, 9, (short)ticks, 3, 1, 42, 3);
+						actor_behavior_queue_request(actor_index, 9, (short)ticks, 3, 1, 42, 3);
 					}
 				}
 				else
@@ -639,7 +644,7 @@ bool function_270930(long actor_index, s_type_f17a25 *state, s_path_result_view 
 						result->destination = input->start;
 						result->destination_node_index = input->start_node_index;
 					}
-					result->destination_distance = function_210970(&result->destination, &destination->destination);
+					result->destination_distance = path_point_distance(&result->destination, &destination->destination);
 					return result->valid;
 				}
 			}
@@ -650,8 +655,9 @@ bool function_270930(long actor_index, s_type_f17a25 *state, s_path_result_view 
 	return result->valid;
 }
 
+// Sets the destination point, sector and acceptance radius for the search.
 // @retail 0x2713c0
-void function_2713c0(s_type_f17a25 *state, s_type_c3b527 const *point,
+void path_set_destination(s_path_search_state *state, s_path_node_position const *point,
 	long node_index, real radius)
 {
 	s_path_destination_view *destination = (s_path_destination_view *)state;
@@ -661,8 +667,9 @@ void function_2713c0(s_type_f17a25 *state, s_type_c3b527 const *point,
 	destination->destination_radius = radius;
 }
 
+// Validates the starting sector and point, then inserts the root node with its estimated cost.
 // @retail 0x2713f0
-PRIVATE bool function_2713f0(s_type_f17a25 *state)
+PRIVATE bool path_search_seed(s_path_search_state *state)
 {
 	s_path_input_view *input = (s_path_input_view *)&state->source;
 	s_path_destination_view *destination = (s_path_destination_view *)state;
@@ -679,7 +686,7 @@ PRIVATE bool function_2713f0(s_type_f17a25 *state)
 		long quantized;
 		if (destination->destination_valid)
 		{
-			distance = function_210970(&input->start, &destination->destination);
+			distance = path_point_distance(&input->start, &destination->destination);
 			quantized = (long)(distance * 10.0f);
 		}
 		else
@@ -713,21 +720,22 @@ PRIVATE bool function_2713f0(s_type_f17a25 *state)
 			{
 				state->unknown90 = index;
 				*(real *)((byte *)state + 0x94) = distance;
-				*(s_type_c3b527 *)((byte *)state + 0x9c) = input->start;
+				*(s_path_node_position *)((byte *)state + 0x9c) = input->start;
 				*(real *)((byte *)state + 0x98) = distance;
 			}
 			lookup->hash_table[(node->node_index & 511) * 8] = index;
-			function_271fd0(state, index, (short)quantized);
+			path_heap_push(state, index, (short)quantized);
 			result = true;
 		}
 	}
 	return result;
 }
 
+// Resets and runs the path search, advancing the exclusion mask if the search fails.
 // @retail 0x2715a0
-bool function_2715a0(byte *buffer)
+bool path_search_run(byte *buffer)
 {
-	s_type_f17a25 *state = (s_type_f17a25 *)buffer;
+	s_path_search_state *state = (s_path_search_state *)buffer;
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	s_path_closest_view *closest = (s_path_closest_view *)state;
 	bool result = false;
@@ -737,9 +745,9 @@ bool function_2715a0(byte *buffer)
 	closest->node_index = NONE;
 	closest->distance = FLT_MAX;
 	closest->estimated_distance = FLT_MAX;
-	if (function_2713f0(state))
+	if (path_search_seed(state))
 	{
-		result = function_271630(state);
+		result = path_expand_open_nodes(state);
 	}
 	if (!result)
 	{
@@ -760,7 +768,7 @@ bool function_2715a0(byte *buffer)
 }
 
 /* takes the cheapest node off the open heap; NONE when the heap is empty */
-static __forceinline short path_heap_pop(s_type_f17a25 *state)
+static __forceinline short path_heap_pop(s_path_search_state *state)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	if (state->heap_count <= 1)
@@ -772,7 +780,7 @@ static __forceinline short path_heap_pop(s_type_f17a25 *state)
 	if (--state->heap_count > 1)
 	{
 		state->heap[1] = state->heap[state->heap_count];
-		function_271ef0(state, 1);
+		path_heap_sift_down(state, 1);
 	}
 	return index;
 }
@@ -804,7 +812,7 @@ static __forceinline bool path_node_matches_link(s_path_node_key_view const *can
 
 /* the node to update for a link: the matching node when the new cost is lower and it is still in the
    heap, or a new node when none matches; NONE when the match is no better or the table is full */
-static __forceinline short path_link_child_node(s_type_f17a25 *state, s_path_link_view const *link, long quantized)
+static __forceinline short path_link_child_node(s_path_search_state *state, s_path_link_view const *link, long quantized)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	short result = NONE;
@@ -840,7 +848,7 @@ static __forceinline short path_link_child_node(s_type_f17a25 *state, s_path_lin
    squared length bound by a const reference (rounded before the 0x210be0 call), the link target copied as
    one record, and each closest update storing its index and distance before the point, as 0x2713f0 does. */
 // @retail 0x271630
-PRIVATE bool function_271630(s_type_f17a25 *state)
+PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 {
 	s_path_input_view *input = (s_path_input_view *)&state->source;
 	s_path_destination_view *destination = (s_path_destination_view *)state;
@@ -870,7 +878,7 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 				break;
 			}
 		}
-		short count = function_272020((s_pathfinding_data *)state->pathfinding, node, links, state);
+		short count = path_collect_outgoing_links((s_pathfinding_data *)state->pathfinding, node, links, state);
 		for (short i = 0; i < count; ++i)
 		{
 			s_path_link_view *link = &links[i];
@@ -897,7 +905,7 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 				}
 			}
 			if (blocked || (!input->unknown04 && (link->flags & 2) &&
-				function_1fa6b0((s_pathfinding_data *)state->pathfinding,
+				pathfinding_sector_has_broken_surface((s_pathfinding_data *)state->pathfinding,
 					&((s_pathfinding_data *)state->pathfinding)->nodes[link->node_index])))
 			{
 				continue;
@@ -908,7 +916,7 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 			{
 				continue;
 			}
-			s_type_c3b527 point;
+			s_path_node_position point;
 			vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, 0.5f, (vector3f *)&point.point);
 			point.output_index = link->point.output_index;
 			if (destination->destination_valid && length_squared > 16.0f &&
@@ -916,7 +924,7 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 			{
 				real const &length = (real)sqrt(length_squared);
 				vector3f to_destination;
-				function_210be0(&link->point, &destination->destination, &to_destination);
+				path_point_vector_between(&link->point, &destination->destination, &to_destination);
 				real t = dot3f(&link->vector, &to_destination) / length_sq3f(&link->vector);
 				real margin = radius / length;
 				if (margin > t)
@@ -929,14 +937,14 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 				}
 				vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, t, (vector3f *)&point.point);
 			}
-			real distance = function_210970(&node->entry_point, &point);
+			real distance = path_point_distance(&node->entry_point, &point);
 			real entry_distance = distance;
 			real path_distance = distance + node->path_distance;
 			real attractor_distance;
 			real entry_cost;
 			if (input->attractor_valid)
 			{
-				real weight = function_272810(state, &node->entry_point, &point.point, &attractor_distance);
+				real weight = path_segment_cost_modifier(state, &node->entry_point, &point.point, &attractor_distance);
 				entry_cost = (weight + 1.0f) * entry_distance;
 				attractor_distance = node->attractor_distance > attractor_distance ?
 					attractor_distance : node->attractor_distance;
@@ -960,7 +968,7 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 			real destination_distance;
 			if (destination->destination_valid)
 			{
-				destination_distance = function_210970(&point, &destination->destination);
+				destination_distance = path_point_distance(&point, &destination->destination);
 				estimated_distance = destination_distance + cost;
 			}
 			long quantized = (long)(estimated_distance * 10.0f);
@@ -1009,16 +1017,16 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 			}
 			if (child->heap_index == NONE)
 			{
-				function_271fd0(state, next, (short)quantized);
+				path_heap_push(state, next, (short)quantized);
 			}
 			else
 			{
 				state->heap[child->heap_index].cost = (short)quantized;
-				function_271e50(state, child->heap_index);
+				path_heap_sift_up(state, child->heap_index);
 			}
 			if (destination->destination_valid)
 			{
-				s_type_c3b527 entry_point = child->entry_point;
+				s_path_node_position entry_point = child->entry_point;
 				if (destination->destination_radius > 0.0f && closest->distance > destination_distance)
 				{
 					closest->node_index = next;
@@ -1040,8 +1048,9 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 	return result;
 }
 
+// Inserts a search node and its cost into the open heap if space remains.
 // @retail 0x271fd0
-PRIVATE void function_271fd0(s_type_f17a25 *state, short node_index, short cost)
+PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost)
 {
 	short index = state->heap_count;
 	if (index < 1024)
@@ -1049,7 +1058,7 @@ PRIVATE void function_271fd0(s_type_f17a25 *state, short node_index, short cost)
 		state->heap_count = index + 1;
 		state->heap[index].node = node_index;
 		state->heap[index].cost = cost;
-		function_271e50(state, index);
+		path_heap_sift_up(state, index);
 	}
 }
 
@@ -1059,8 +1068,8 @@ PRIVATE void function_271fd0(s_type_f17a25 *state, short node_index, short cost)
    Link type stores write the low short; the upper short stays untouched. */
 // fills links with the moves out of a node: its surface links, then its edge ring
 // @retail 0x272020
-PRIVATE short function_272020(s_pathfinding_data const *pathfinding,
-	s_path_node_key_view const *node, s_path_link_view *links, s_type_f17a25 const *state)
+PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
+	s_path_node_key_view const *node, s_path_link_view *links, s_path_search_state const *state)
 {
 	short count = 0;
 	s_pathfinding_node const *nodes = pathfinding->nodes;
@@ -1139,13 +1148,13 @@ PRIVATE short function_272020(s_pathfinding_data const *pathfinding,
 						point3f const *from_vertex = &pathfinding->vertices[surface->unknown04];
 						point3f const *end_vertex = &pathfinding->vertices[surface->unknown08];
 						point3f start, end;
-						function_2104b0(surface->unknown10, from_vertex, &start);
-						function_2104b0(surface->unknown12, end_vertex, &end);
+						path_node_point_to_world(surface->unknown10, from_vertex, &start);
+						path_node_point_to_world(surface->unknown12, end_vertex, &end);
 						bool traversable = false;
 						for (short type = 0; type < 6; ++type)
 						{
 							long bit = 1 << type;
-							if ((state->settings.unknown08 & bit) && function_26f150(type, &start, NULL, &end, NULL))
+							if ((state->settings.unknown08 & bit) && path_is_jump_feasible(type, &start, NULL, &end, NULL))
 							{
 								traversable = true;
 								break;
@@ -1289,8 +1298,9 @@ PRIVATE short function_272020(s_pathfinding_data const *pathfinding,
 	return count;
 }
 
+// Returns the search node index for a sector, or -1 if the sector has no entry.
 // @retail 0x272700
-short function_272700(s_type_f17a25 *state, long node_index)
+short path_find_search_node(s_path_search_state *state, long node_index)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	short hash_index = (node_index & 511) * 8;
@@ -1313,8 +1323,9 @@ static inline real squared_length_ijk(vector3f const *v)
 	return sum;
 }
 
+// Selects a point along the segment using the attractor offset, using the end for out-of-range projections.
 // @retail 0x272740
-PRIVATE void function_272740(point3f const *attractor,
+PRIVATE void path_attractor_sample_segment(point3f const *attractor,
 	point3f const *start, point3f const *end, point3f *out)
 {
 	vector3f delta;
@@ -1351,8 +1362,9 @@ static inline real squared_length_kij(vector3f const *v)
 	return sum;
 }
 
+// Returns the segment weight and distance inside the attractor radius, or zero weight outside it.
 // @retail 0x272810
-PRIVATE real function_272810(s_type_f17a25 const *state, s_type_c3b527 const *start,
+PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out)
 {
 	s_path_input_view const *input = (s_path_input_view const *)&state->source;
@@ -1360,8 +1372,8 @@ PRIVATE real function_272810(s_type_f17a25 const *state, s_type_c3b527 const *st
 	real distance = FLT_MAX;
 	point3f local_end;
 	point3f local_attractor;
-	function_210690(start->output_index, end, &local_end);
-	function_210690(start->output_index, &input->attractor_point, &local_attractor);
+	path_node_point_from_world(start->output_index, end, &local_end);
+	path_node_point_from_world(start->output_index, &input->attractor_point, &local_attractor);
 	vector3f delta;
 	vector3d_from_points3d(&start->point, &local_end, &delta);
 	real length_squared = squared_length_kij(&delta);

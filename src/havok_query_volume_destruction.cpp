@@ -4,14 +4,15 @@
 #include "listened_object_315950.h"
 #include "placed_shape_312800.h"
 
+// Notifies the remaining listeners in reverse order when a query volume is destroyed.
 // @retail 0x315950
-class_315950::~class_315950()
+c_havok_observed_query_volume::~c_havok_observed_query_volume()
 {
 	// The count is read once into a named local; the index starts one below it.
 	int const size = listeners.size;
 	for (int i = size - 1; i >= 0; i--)
 	{
-		listener_315950 *listener = listeners.data[i];
+		c_havok_volume_destruction_listener *listener = listeners.data[i];
 		if (listener)
 		{
 			listener->object_destroyed(this);
@@ -19,36 +20,36 @@ class_315950::~class_315950()
 	}
 }
 
-struct object_480af0;
-object_480af0 *__cdecl function_315b70();
+struct s_havok_volume_class;
+s_havok_volume_class *__cdecl havok_query_volume_get_class();
 
-void *class_315950::v3()
+void *c_havok_observed_query_volume::v3()
 {
-	return function_315b70();
+	return havok_query_volume_get_class();
 }
 
 #if GAME_BUILD // the slot listened_object_315950.h declares for the whole game
-void function_175f40();
+void callback_empty();
 
-void class_315950::slot_9()
+void c_havok_observed_query_volume::slot_9()
 {
-	function_175f40();
+	callback_empty();
 }
 #endif
 
 // The last registered listener receives the first notification. Member
 // destruction then returns the two arrays, followed by the held shape.
-overlapped_312800::~overlapped_312800()
+c_havok_overlap_volume::~c_havok_overlap_volume()
 {
 	int const count = field_48.size;
 	for (int i = count - 1; i >= 0; --i)
 	{
-		listener_315950 *listener = field_48.data[i];
+		c_havok_volume_destruction_listener *listener = field_48.data[i];
 		if (listener)
 			listener->object_destroyed(this);
 	}
 }
 
-placed_shape_312800::~placed_shape_312800()
+c_havok_placed_query_shape::~c_havok_placed_query_shape()
 {
 }

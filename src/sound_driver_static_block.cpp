@@ -1,35 +1,37 @@
 // @flags /O2 /Ob1 /Gr
 #include "pool_storage.h"
-/* UNKNOWN_12C040.CPP: the block the 0x82 allocator (XMemAlloc,
-   unknown_012280.cpp) hands out: 0xcc bytes taken from the static memory pool
+/* SOUND_DRIVER_STATIC_BLOCK.CPP: the block the 0x82 allocator (XMemAlloc,
+   xmemalloc_overrides.cpp) hands out: 0xcc bytes taken from the static memory pool
    at startup, handed out whole to the one object of type 1 that asks */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "crc.h"
 #include <xtl.h>
 #include <string.h>
 
-/* the static memory pool (defined with the sound code, unknown_221490.cpp) */
+/* the static memory pool (defined with the sound code, sound_driver_voices_and_fades.cpp) */
 
-/* unknown_012280.cpp */
+/* xmemalloc_overrides.cpp */
 extern void *g_510c3c;
 extern bool g_510c40;
 
+// Takes a small aligned block from the static memory pool and marks it free.
 // @retail 0x12c040
-void function_12c040(void)
+void sound_driver_static_block_initialize(void)
 {
 	byte *top = (byte *)(g_510804_pool_size + g_510800_pool_base);
 	byte *memory = (byte *)(((dword)top + 15) & ~15);
 	long aligned_size = (memory - top) + 0xcc;
 
 	g_510804_pool_size += aligned_size;
-	function_163ba0(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
+	crc32_add_bytes(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
 	g_510c3c = memory;
 	g_510c40 = false;
 }
 
+// Hands out the static block for the first object type and uses the default allocator for all others.
 // @retail 0x12c090
-LPVOID WINAPI function_12c090(SIZE_T dwSize, DWORD dwAllocAttributes)
+LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T dwSize, DWORD dwAllocAttributes)
 {
 	XALLOC_ATTRIBUTES *attributes = (XALLOC_ATTRIBUTES *)&dwAllocAttributes;
 

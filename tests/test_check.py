@@ -222,7 +222,7 @@ def test_call_elsewhere_inside_retail_is_a_difference():
 def test_parse_addresses_rejects_non_hex():
     assert parse_addresses(['163ba0', '0x259d0']) == {0x163ba0, 0x259d0}
     with pytest.raises(SystemExit) as e:
-        parse_addresses(['function_163ba0'])
+        parse_addresses(['crc32_add_bytes'])
     assert 'not a hexadecimal' in str(e.value)
 
 
@@ -261,11 +261,11 @@ def test_filtered_run_merges_into_the_report(tmp_path):
 IDENT_MAP = """ Preferred load address is 00400000
  0001:00000000 00000300H .text                   CODE
  0001:00000000       ?caller@@YAXXZ             00401000 f   a.obj
- 0001:00000100       ?function_163ba0@@YIXPAK@Z 00401100 f   a.obj
+ 0001:00000100       ?crc32_add_bytes@@YIXPAK@Z 00401100 f   a.obj
  0001:00000200       _strncmp                   00401200 f   libcmt:strncmp.obj
 """
 CALL_START = 0x401000
-CALLEE = Marked('src/a.cpp', 0x2100, 'function_163ba0', 'void', ['unsigned long *'])
+CALLEE = Marked('src/a.cpp', 0x2100, 'crc32_add_bytes', 'void', ['unsigned long *'])
 
 
 def call_to(base, target):
@@ -476,7 +476,7 @@ TARGET_MAP = """ Preferred load address is 00400000
  0001:00000000 00000300H .text                   CODE
  0002:00000000 00000100H .data                   DATA
  0001:00000000       ?caller@@YAXXZ             00401000 f   a.obj
- 0001:00000100       ?function_163ba0@@YIXPAK@Z 00401100 f   a.obj
+ 0001:00000100       ?crc32_add_bytes@@YIXPAK@Z 00401100 f   a.obj
  0001:00000200       ?helper@@YIXXZ             00401200 f   a.obj
  0001:00000280       _strncmp                   00401280 f   libcmt:strncmp.obj
  0002:00000000       ?g_4e0300@@3PAJA           00402000     a.obj
@@ -513,12 +513,12 @@ def targets(text=TARGET_MAP, rows=None):
 
 
 @pytest.mark.parametrize('mine, value, result', [
-    (0x401100, 0x2100, ('verified', None, 'function_163ba0', 0x2100)),
-    (0x401104, 0x2104, ('verified', None, 'function_163ba0+0x4', 0x2104)),
-    (0x401100, 0x2200, ('differs', None, 'function_163ba0', 0x2100)),
+    (0x401100, 0x2100, ('verified', None, 'crc32_add_bytes', 0x2100)),
+    (0x401104, 0x2104, ('verified', None, 'crc32_add_bytes+0x4', 0x2104)),
+    (0x401100, 0x2200, ('differs', None, 'crc32_add_bytes', 0x2100)),
 ])
 def test_a_marked_functions_address_must_be_its_markers(mine, value, result):
-    # push offset function_163ba0, as a callback
+    # push offset crc32_add_bytes, as a callback
     assert targets().absolute(mine, value)[:4] == result
 
 

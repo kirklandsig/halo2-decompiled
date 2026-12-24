@@ -1,8 +1,8 @@
 #pragma once
 /* the game variant as the variant menus and the session pass it, its
-   defaults and its checks (unknown_19d220.cpp, lane H) */
+   defaults and its checks (game_variant_validation.cpp, lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 #include <string.h>
 #include <wchar.h>
@@ -107,10 +107,10 @@ struct s_game_variant
 	};
 };
 
-s_game_variant *__stdcall function_19d220(s_game_variant *variant, long type);
-bool function_19d620(s_game_variant *variant);
+s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long type);
+bool game_variant_is_valid(s_game_variant *variant);
 
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 /* the multiplayer globals tag the globals tag refers to: its first block
    element holds the string list of the default variant names */
@@ -128,7 +128,7 @@ struct s_multiplayer_globals
 
 /* fills a variant with the defaults of a variant type (0 slayer, 1 oddball,
    2 juggernaut, 3 king of the hill, 4 capture the flag, 5 assault,
-   6 territories): the body of function_19d220, which function_212c20
+   6 territories): the body of game_variant_initialize_defaults, which game_variant_find_by_name
    inlines for slayer */
 __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *variant, long type)
 {
@@ -176,7 +176,7 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 
 		if (elements->string_list_tag_index != NONE)
 		{
-			function_1a0180(elements->string_list_tag_index, string_handle, name);
+			localized_text_copy(elements->string_list_tag_index, string_handle, name);
 		}
 	}
 	wcsncpy(result.name, name, 0x1f);

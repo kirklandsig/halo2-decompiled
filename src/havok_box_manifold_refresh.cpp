@@ -10,14 +10,14 @@ struct c_query_transform
 	__m128 position;
 };
 
-struct vector_2da6e0
+struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-struct s_308180_entry
+struct s_havok_box_manifold_entry
 {
 	unsigned short point_slot;
 	unsigned short second;
@@ -26,12 +26,12 @@ struct s_308180_entry
 
 // a contact manifold: its normal in world space and in the second body's
 // frame, and up to eight entries naming its points
-class class_308180
+class c_havok_box_contact_manifold
 {
 public:
 	__m128 normal;
-	vector_2da6e0 local_normal;
-	s_308180_entry entries[8];
+	s_havok_turned_direction local_normal;
+	s_havok_box_manifold_entry entries[8];
 	long field_50;
 	int count;
 	bool changed;
@@ -41,11 +41,11 @@ public:
 };
 
 // a vector copied as a whole
-struct vector_307530
+struct s_havok_contact_vector
 {
 	__m128 value;
 
-	vector_307530 &operator=(vector_307530 const &other)
+	s_havok_contact_vector &operator=(s_havok_contact_vector const &other)
 	{
 		value = other.value;
 		return *this;
@@ -53,21 +53,21 @@ struct vector_307530
 };
 
 // a contact point: its position, its normal and an id
-struct contact_point_307530
+struct s_havok_box_contact_point
 {
-	vector_307530 position;
-	vector_307530 normal;
+	s_havok_contact_vector position;
+	s_havok_contact_vector normal;
 	unsigned short id;
 	char unknown22[0xe];
 };
 
-struct contact_points_307530
+struct s_havok_box_contact_buffer
 {
-	contact_point_307530 *data;
+	s_havok_box_contact_point *data;
 	int size;
 };
 
-class point_listener_307530
+class c_havok_box_contact_listener
 {
 public:
 	virtual void slot_0() {}
@@ -75,25 +75,26 @@ public:
 	virtual void point_removed(unsigned short point_id) {}
 };
 
-class class_307530
+class c_havok_box_manifold_refresher
 {
 public:
 	long pair_first;
 	long pair_second;
 	char unknown8[4];
-	point_listener_307530 *listener;
-	contact_points_307530 **points;
+	c_havok_box_contact_listener *listener;
+	s_havok_box_contact_buffer **points;
 	c_query_transform const *transform;
 	char unknown18[0x58];
 	c_query_transform second_transform;
 
-	void function_307530(class_308180 *contacts);
+	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts);
 };
 
+// Drops contacts that diverge from the manifold normal and refreshes its direction in the second frame.
 // @retail 0x307530
-void class_307530::function_307530(class_308180 *contacts)
+void c_havok_box_manifold_refresher::havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts)
 {
-	vector_2da6e0 manifold_normal;
+	s_havok_turned_direction manifold_normal;
 	manifold_normal.rotate(transform, &contacts->normal);
 	int const first_point = (*points)->size - contacts->count;
 	int point_index = first_point;

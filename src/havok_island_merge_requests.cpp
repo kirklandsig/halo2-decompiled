@@ -3,25 +3,26 @@
 // list.
 #include "growable_array_2d91d0.h"
 
-struct pair_30d160
+struct s_havok_island_merge_pair
 {
 	long first;
 	long second;
 };
 
-ELEMENTS_2D91D0(pairs_30d160, pair_30d160);
+ELEMENTS_2D91D0(s_havok_island_merge_requests, s_havok_island_merge_pair);
 
-class class_30d160
+class c_havok_island_merge_queue
 {
 public:
 	char unknown0[0x20];
-	pairs_30d160 pairs;
+	s_havok_island_merge_requests pairs;
 
-	void function_30d160(long first, long second);
+	void havok_world_queue_island_merge(long first, long second);
 };
 
+// Queues two connected bodies so the world can merge their simulation islands.
 // @retail 0x30d160
-void class_30d160::function_30d160(long first, long second)
+void c_havok_island_merge_queue::havok_world_queue_island_merge(long first, long second)
 {
 	pairs.resize(pairs.size + 1);
 	pairs.data[pairs.size - 1].first = first;

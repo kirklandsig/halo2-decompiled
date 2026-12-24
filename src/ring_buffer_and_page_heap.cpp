@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_1a1940.h"
+#include "base_definitions.h"
+#include "ring_buffer_and_page_heap.h"
 #include <string.h>
 
 // @flags /O2 /Ob1 /arch:SSE /Gr

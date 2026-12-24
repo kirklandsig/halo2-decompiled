@@ -1,10 +1,11 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "main_globals.h"
-void function_123f60(dword arg_0);
+void game_state_restore_last_save(dword arg_0);
 
+// Returns the game to its last checkpoint and drops a waiting change of structure bsp.
 // @retail 0x12ba30
-void function_12ba30(void)
+void main_perform_revert(void)
 {
 	dword local_0 = main_globals.unknown74 != 0;
 	if (main_globals.unknown75) local_0 |= 2;
@@ -14,7 +15,7 @@ void function_12ba30(void)
 		main_globals.switch_structure_bsp = false;
 		main_globals.field_0_3 = NONE;
 	}
-	function_123f60(local_0);
+	game_state_restore_last_save(local_0);
 	main_globals.unknown74 = false;
 	main_globals.unknown75 = false;
 	main_globals.unknown6f = false;

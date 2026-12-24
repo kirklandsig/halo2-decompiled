@@ -1,14 +1,14 @@
-/* UNKNOWN_21E230.H: DirectSound mix bin and filter helpers
-   (src/unknown_21e230.cpp) */
+/* SOUND_MIXBINS.H: DirectSound mix bin and filter helpers
+   (src/sound_mixbins.cpp) */
 
-#ifndef UNKNOWN_21E230_H
-#define UNKNOWN_21E230_H
+#ifndef SOUND_MIXBINS_H
+#define SOUND_MIXBINS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 
 /* mix bin volume pairs and the DSMIXBINS naming them (also used by
-   unknown_221490.cpp) */
+   sound_driver_voices_and_fades.cpp) */
 struct s_mixbin_list;
 struct s_mixbin_settings
 {
@@ -65,8 +65,8 @@ extern s_decibels const g_44f70c;
 extern s_decibels const g_44f710;
 
 /* a sound class's volume fade toward a target level, 16 bytes
-   (g_502118, src/unknown_221490.cpp); the flags word at 0xc holds the fade
-   flag in bit 0: set_fade_flag writes that bit by name, function_127010 reads
+   (g_502118, src/sound_driver_voices_and_fades.cpp); the flags word at 0xc holds the fade
+   flag in bit 0: set_fade_flag writes that bit by name, sound_class_apply_ducking reads
    the flags byte (retail does byte operations on both) */
 struct s_sound_class_fade
 {
@@ -87,12 +87,12 @@ struct s_sound_class_fade
 
 extern s_sound_class_fade *g_502118;
 
-real function_12aff0(real a, real b, real c, bool flag);
+real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
 /* decibels (-64 to 0) to a DirectSound volume (-6400 to 0) */
 inline long sound_decibels_to_volume(s_decibels decibels)
 {
-	real fraction = function_12aff0(-64.0f, 0.0f, decibels.value, true);
+	real fraction = real_inverse_lerp_clamped(-64.0f, 0.0f, decibels.value, true);
 
 	return (long)(fraction * 6400.0f - 6400.0f);
 }

@@ -1,18 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1FA590.CPP: lookups in the structure's 2d trees and surfaces, and
+/* PATHFINDING_SURFACES.CPP: lookups in the structure's 2d trees and surfaces, and
    the surface a contact lies on */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_1fa590.h"
+#include "real_math_types.h"
+#include "pathfinding_surfaces.h"
 #include <math.h>
 #include "slot_handler.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/unknown_1eb8a0.cpp */
-void function_11d180(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/biped_lunge_and_ragdoll.cpp */
+void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
 struct s_motion_adjustment
 {
@@ -33,13 +33,14 @@ struct s_motion_adjustment_result
 	vector3f velocity;
 };
 
+// Converts the flight command to world space and moves the current velocity toward it at a limited rate.
 // @retail 0x1fa810
-void __stdcall function_1fa810(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *state)
+void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *state)
 {
 	vector3f left;
 	vector3f up;
 	vector3f forward;
-	function_11d180(&state->forward, g_4687b0, &forward, &left, &up);
+	axes_from_forward_and_up(&state->forward, g_4687b0, &forward, &left, &up);
 	vector3f target;
 	vector3f_scale(&state->target, state->scale, &target);
 	vector3f desired;
@@ -87,7 +88,7 @@ struct s_tree2d
 
 /* the leaf of the tree the point is in, or NONE */
 // @retail 0x1fa590
-long function_1fa590(long index, point2f const *point, s_tree2d const *tree)
+long pathfinding_find_sector_leaf(long index, point2f const *point, s_tree2d const *tree)
 {
 	while (index != NONE)
 	{
@@ -110,8 +111,9 @@ long function_1fa590(long index, point2f const *point, s_tree2d const *tree)
 	return NONE;
 }
 
+// Returns the tree root slot for a valid structure surface when no object is specified.
 // @retail 0x1fa5e0
-long *function_1fa5e0(s_tree2d const *tree, long index, long unknown)
+long *pathfinding_get_surface_root(s_tree2d const *tree, long index, long unknown)
 {
 	long *result = 0;
 
@@ -122,7 +124,7 @@ long *function_1fa5e0(s_tree2d const *tree, long index, long unknown)
 
 /* the unit vector of the first axis direction set in the flags */
 // @retail 0x1fa600
-inline void function_1fa600(vector3f *vector, long flags)
+inline void pathfinding_get_sector_up(vector3f *vector, long flags)
 {
 	if (flags & 0x10)
 	{
@@ -176,7 +178,7 @@ struct s_structure_view
 	s_surface_flags *flags;
 };
 
-struct s_4e0348_view
+struct s_structure_pathfinding_view
 {
 	byte unknown00[0x18];
 	s_structure_view *structure;
@@ -185,10 +187,11 @@ struct s_4e0348_view
 	long first;
 };
 
-byte *function_183fc0(long index);
+byte *breakable_surface_intact_mask(long index);
 
+// Checks whether the breakable surface supporting a path sector has been destroyed.
 // @retail 0x1fa6b0
-bool function_1fa6b0(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node)
+bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node)
 {
 	bool result = false;
 	long index;
@@ -199,12 +202,12 @@ bool function_1fa6b0(s_pathfinding_data const *pathfinding, s_pathfinding_node c
 
 		if (record->type == 7)
 		{
-			s_surface_flags *flags = &((s_4e0348_view *)g_4e0348)->structure->flags[record->index];
+			s_surface_flags *flags = &((s_structure_pathfinding_view *)g_4e0348)->structure->flags[record->index];
 
 			if (flags->flags & 8)
 			{
 				dword bit = flags->bit;
-				dword *bits = (dword *)function_183fc0(record->object_index);
+				dword *bits = (dword *)breakable_surface_intact_mask(record->object_index);
 
 				result = (bits[bit >> 5] & (1 << (bit & 31))) == 0;
 			}
@@ -215,8 +218,9 @@ bool function_1fa6b0(s_pathfinding_data const *pathfinding, s_pathfinding_node c
 	return result;
 }
 
+// Returns the next edge from the surface chain or edge ring and sets its direction and starting vertex.
 // @retail 0x1fa720
-s_pathfinding_edge *function_1fa720(s_edge_iterator *iterator)
+s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator)
 {
 	s_pathfinding_edge *edge = 0;
 
@@ -258,10 +262,11 @@ found:
 	return edge;
 }
 
+// Returns the first pathfinding block of the current structure or null if none exists.
 // @retail 0x1fa7f0
-long function_1fa7f0(void)
+long pathfinding_get_current_block(void)
 {
-	s_4e0348_view *globals = (s_4e0348_view *)g_4e0348;
+	s_structure_pathfinding_view *globals = (s_structure_pathfinding_view *)g_4e0348;
 	long result = 0;
 
 	if (globals->count > 0)
@@ -282,8 +287,9 @@ struct s_contact_result
 	long orientation;
 };
 
+// Chooses a flight animation direction from the stronger horizontal control axis or idle for no input.
 // @retail 0x1faeb0
-void function_1faeb0(s_contact const *contact, s_contact_result *result)
+void character_physics_select_flight_direction(s_contact const *contact, s_contact_result *result)
 {
 	result->orientation = 1;
 	if (fabs(contact->normal.i) < fabs(contact->normal.j))
@@ -303,14 +309,15 @@ void function_1faeb0(s_contact const *contact, s_contact_result *result)
 }
 
 /* a timer of 1.5 seconds and a zero vector */
-struct s_1faf30_timer
+struct s_character_flight_recovery
 {
 	long ticks;
 	vector3f vector;
 };
 
+// Gives a flying character 1.5 seconds to right itself after a fall and clears its angular velocity.
 // @retail 0x1faf30
-void function_1faf30(s_1faf30_timer *timer)
+void character_physics_start_flight_recovery(s_character_flight_recovery *timer)
 {
 	timer->ticks = real_to_long((real)g_510c54->field_2_3 * 1.5f);
 	timer->vector = *g_4687a4;
@@ -349,12 +356,13 @@ struct s_bsp3d;
 struct s_slot_entry_list;
 extern s_slot_entry_list *g_4e0340;
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
-short function_120850(vector3f const *v);
-real *function_120810(real const *point, short axis, byte side, real *out);
-short function_296230(long object_index);
+short vector3f_get_dominant_axis(vector3f const *v);
+real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
+short path_get_object_owner_index(long object_index);
 
+// Maps a hit on a structure, instance or object to its pathfinding sector, or returns -1.
 // @retail 0x1fa3a0
-long function_1fa3a0(long structure_index, long surface_index, long object_index,
+long pathfinding_find_contact_sector(long structure_index, long surface_index, long object_index,
     long node_index, point3f const *point)
 {
     long const *node_reference = &node_index;
@@ -371,7 +379,7 @@ long function_1fa3a0(long structure_index, long surface_index, long object_index
         {
         case 4:
             {
-                short owner_index = function_296230(object_index);
+                short owner_index = path_get_object_owner_index(object_index);
                 if (owner_index >= 0 && owner_index < table->owner_count)
                 {
                     s_contact_surface_owner *owner = &table->owners[owner_index];
@@ -421,19 +429,19 @@ long function_1fa3a0(long structure_index, long surface_index, long object_index
                 s_slot_entry_list *bsp = g_4e0340;
                 if (bsp && surface_index != NONE)
                 {
-                    long *leaf = function_1fa5e0((s_tree2d *)table, surface_index, object_index);
+                    long *leaf = pathfinding_get_surface_root((s_tree2d *)table, surface_index, object_index);
                     if (leaf)
                     {
                         byte *surfaces = *(byte **)((byte *)bsp + 0x2c);
                         plane3f plane;
-                        short axis = function_120850((vector3f *)bsp3d_get_plane((s_bsp3d *)bsp,
+                        short axis = vector3f_get_dominant_axis((vector3f *)bsp3d_get_plane((s_bsp3d *)bsp,
                             *(short *)(surfaces + surface_index * 8), &plane));
                         byte side = ((real *)&plane)[axis] > 0.0f;
                         point2f projected;
-                        function_120810((real const *)point, axis, side, (real *)&projected);
+                        point3f_project_along_axis((real const *)point, axis, side, (real *)&projected);
                         long value = *leaf;
                         long const &kept = value;
-                        result = function_1fa590(kept, &projected, (s_tree2d *)table);
+                        result = pathfinding_find_sector_leaf(kept, &projected, (s_tree2d *)table);
                     }
                 }
             }
@@ -445,8 +453,8 @@ long function_1fa3a0(long structure_index, long surface_index, long object_index
 
 extern real const g_45e638;
 real g_557c70 = g_45e638;
-real function_30bf0(vector3f *v);
-void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
+real vector3f_normalize_get_length(vector3f *v);
+void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);
 
 /* facing comes third, after the settings: 0xe01d0 forms the facing address before it pushes the settings, and 0x1197b0
@@ -454,7 +462,7 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
    gives in both. The operand orders below are retail's with two named values ahead of the test (speed_squared,
    limit_squared), forward.i read through the forward pointer and the up pointer the older symbol */
 // @retail 0x1faf80
-bool function_1faf80(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
+bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
     real threshold, real *turn)
 {
     s_slot_object_view *object = object_get(object_index);
@@ -475,7 +483,7 @@ bool function_1faf80(long object_index, void const *settings_pointer, vector3f *
         if (vertical != 0.0f)
         {
             desired.k += vertical;
-            if (function_30bf0(&desired) == 0.0f)
+            if (vector3f_normalize_get_length(&desired) == 0.0f)
                 desired = *facing;
         }
     }
@@ -509,12 +517,13 @@ bool function_1faf80(long object_index, void const *settings_pointer, vector3f *
     if (settings[9] == 0.0f)
         *forward = desired;
     else
-        function_c7840(NULL, forward, &desired, g_510c54->rate, (vector3f *)object->unknown094, limits, settings[8], settings[9]);
+        unit_turn_direction_within_limits(NULL, forward, &desired, g_510c54->rate, (vector3f *)object->unknown094, limits, settings[8], settings[9]);
     return true;
 }
 
+// Rotates a flying character upright during recovery or sets its up vector from the bank angle.
 // @retail 0x1faa20
-void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks)
+void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks)
 {
     if (*ticks > 0)
     {
@@ -524,10 +533,10 @@ void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *t
         byte *settings = *(byte **)(state + 8);
         real limits[4] = { -3.1415927410125732f, 3.1415927410125732f, -3.1415927410125732f, 3.1415927410125732f };
         vector3f *velocity = (vector3f *)(ticks + 1);
-        function_c7840(NULL, up, global_up, g_510c54->rate, velocity, limits,
+        unit_turn_direction_within_limits(NULL, up, global_up, g_510c54->rate, velocity, limits,
             *(real *)(settings + 0x88), *(real *)(settings + 0x8c));
         vector3f axis = *velocity;
-        real length = function_30bf0(&axis);
+        real length = vector3f_normalize_get_length(&axis);
         real angle = length * g_510c54->rate;
         real cosine = (real)cos(angle);
         real sine = (real)sin(angle);
@@ -537,7 +546,7 @@ void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *t
         forward->i -= offset.i;
         forward->j -= offset.j;
         forward->k -= offset.k;
-        if (function_30bf0(forward) == 0.0f)
+        if (vector3f_normalize_get_length(forward) == 0.0f)
         {
             *up = *g_4687b0;
             *forward = *g_4687a8;
@@ -551,7 +560,7 @@ void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *t
         cross3f(forward, g_4687b0, &axis);
         vector3f base;
         cross3f(&axis, forward, &base);
-        if (function_30bf0(&base) == 0.0f)
+        if (vector3f_normalize_get_length(&base) == 0.0f)
         {
             base = *g_4687a8;
             axis = *g_4687ac;
@@ -559,16 +568,16 @@ void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *t
         real cosine = (real)cos(*(real const *)(state + 0x28));
         real sine = (real)sin(*(real const *)(state + 0x28));
         vector3f_scale(&base, cosine, &base);
-        function_30bf0(&axis);
+        vector3f_normalize_get_length(&axis);
         up->i = axis.i * sine + base.i;
         up->j = axis.j * sine + base.j;
         up->k = axis.k * sine + base.k;
-        function_30bf0(forward);
+        vector3f_normalize_get_length(forward);
         vector3f offset;
         vector3f_scale(forward, dot3f(up, forward), &offset);
         up->i -= offset.i;
         up->j -= offset.j;
         up->k -= offset.k;
-        function_30bf0(up);
+        vector3f_normalize_get_length(up);
     }
 }

@@ -1,8 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_11cc90.h"
+#include "vector_magnitudes.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "vector2f_products.h"
@@ -13,7 +13,7 @@
 
 real g_47ffd0 = 0.5f;
 
-struct s_29bab0
+struct s_actor_flight_settings
 {
 	byte field_0[0x14];
 	real field_14;
@@ -29,32 +29,32 @@ struct s_29bab0
 	real field_68;
 	real field_6c;
 };
-long function_1f5f30(long arg_0);
-bool function_1f9760(long arg_0, long arg_1, point3f const *arg_2, real arg_3,
+long actor_choose_animation_mode(long arg_0);
+bool actor_has_reached_waypoint(long arg_0, long arg_1, point3f const *arg_2, real arg_3,
 	bool *arg_4, bool *arg_5, vector3f *arg_6);
-real function_1f9e70(long arg_0, long arg_1, point2f const *arg_2,
+real actor_get_path_speed_scale(long arg_0, long arg_1, point2f const *arg_2,
 	vector2f const *arg_3, vector2f const *arg_4, vector2f const *arg_5,
 	vector2f const *arg_6, real arg_7, bool arg_8);
-point3f *function_b9dd0(long arg_0, point3f *arg_1);
-real function_30bf0(vector3f *arg_0);
+point3f *object_get_world_position(long arg_0, point3f *arg_1);
+real vector3f_normalize_get_length(vector3f *arg_0);
 real normalize2d(point2f *arg_0);
-bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
+bool __stdcall actor_flight_avoid_obstacles(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6);
-void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
+void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f const *arg_3, real arg_4, vector3f *arg_5);
-void function_29b990(long arg_0, long arg_1, vector3f const *arg_2,
+void actor_flight_choose_facing(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f const *arg_3, vector3f *arg_4);
-void __stdcall function_1f8510(bool arg_0, vector3f const *arg_1, vector3f const *arg_2, vector3f *arg_3);
-void __stdcall function_1f3e40(long arg_0, vector3f const *arg_1, vector3f *arg_2);
-bool __stdcall function_110ab0(long arg_0);
-void function_ba1d0(long arg_0, vector3f *arg_1, vector3f *arg_2);
-void function_1e4290(long arg_0, bool arg_1);
+void __stdcall actor_get_local_movement_direction(bool arg_0, vector3f const *arg_1, vector3f const *arg_2, vector3f *arg_3);
+void __stdcall actor_transform_movement_input(long arg_0, vector3f const *arg_1, vector3f *arg_2);
+bool __stdcall unit_animation_blocks_new_action(long arg_0);
+void object_root_read_velocities(long arg_0, vector3f *arg_1, vector3f *arg_2);
+void actor_set_boost(long arg_0, bool arg_1);
 
-PRIVATE __forceinline real function_29bab2(real arg_0, real arg_1, real arg_2)
+PRIVATE __forceinline real actor_flight_clamp(real arg_0, real arg_1, real arg_2)
 {
 	return arg_1 > arg_0 ? arg_1 : arg_0 > arg_2 ? arg_2 : arg_0;
 }
-PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 const *arg_2)
+PRIVATE __forceinline real actor_flight_correct_throttle(real arg_0, real arg_1, s_actor_flight_settings const *arg_2)
 {
 	long local_0 = arg_1 < 0.0f ? -1 : 1;
 	return (real)(sqrt(fabs((double)arg_1)) * local_0 * arg_2->field_6c + arg_0);
@@ -71,13 +71,13 @@ static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *di
 
 // Update the steering direction and velocity for this actor.
 // @retail 0x29bab0
-void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
+void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
 {
 	s_actor_view *actor = actor_get(arg_0);
 	s_slot_object_view *object = object_get(arg_1);
 	long tag_index = object->tag_index;
-	s_29bab0 const *definition = (s_29bab0 const *)function_1e5450(arg_0, tag_index);
+	s_actor_flight_settings const *definition = (s_actor_flight_settings const *)actor_get_character_vehicle_entry(arg_0, tag_index);
 	bool local_3 = false;
 	actor->unknown6d1 = false;
 	if (!arg_8)
@@ -87,13 +87,13 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 		*(vector3f *)((byte *)actor + 0x678) = *(vector3f *)((byte *)actor + 0x66c);
 	}
 	if (actor->unknown26c == NONE)
-		actor->unknown7fc = function_1f5f30(arg_0);
+		actor->unknown7fc = actor_choose_animation_mode(arg_0);
 	vector3f const *forward = &actor->unknown290;
 	vector3f local_5 = *forward;
 	vector3f local_6 = *g_4687a4;
 	vector3f local_7 = *g_4687a4;
 	point3f position;
-	function_b9dd0(arg_1, &position);
+	object_get_world_position(arg_1, &position);
 	vector3f direction = *arg_2;
 	real distance = normalize3d(&direction);
 	if (!definition)
@@ -102,22 +102,22 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	{
 		*(bool *)((byte *)actor + 0x655) = true;
 		*(bool *)((byte *)actor + 0x654) = false;
-		function_29b990(arg_0, arg_1, forward, NULL, &local_5);
+		actor_flight_choose_facing(arg_0, arg_1, forward, NULL, &local_5);
 	}
 	else
 	{
 		bool local_11;
 		vector3f local_13;
-		if (function_1f9760(arg_0, arg_1, &position, distance, &local_3, &local_11, &local_13))
+		if (actor_has_reached_waypoint(arg_0, arg_1, &position, distance, &local_3, &local_11, &local_13))
 		{
 			*(bool *)((byte *)actor + 0x655) = true;
 			*(bool *)((byte *)actor + 0x654) = false;
 			*arg_7 = true;
-			function_29b990(arg_0, arg_1, forward, NULL, &local_5);
+			actor_flight_choose_facing(arg_0, arg_1, forward, NULL, &local_5);
 		}
 		else
 		{
-			function_26c180(arg_0);
+			actor_update_path_location(arg_0);
 			vector3f target;
 			vector3f_add((vector3f const *)&position, arg_2, &target);
 			vector2f planar_direction = *(vector2f const *)arg_2;
@@ -176,7 +176,7 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 			real local_23;
 			if (!(definition->field_44 > planar_distance) && can_turn && !actor->unknown4d5 && !*(bool *)((byte *)actor + 0x5d1))
 			{
-				bool local_24 = function_2922b0(arg_0, arg_1, &local_5, &local_7, &local_20, &local_23, true);
+				bool local_24 = actor_flight_avoid_obstacles(arg_0, arg_1, &local_5, &local_7, &local_20, &local_23, true);
 				*(bool *)((byte *)actor + 0x655) = false;
 				if (!local_24)
 				{
@@ -191,18 +191,18 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 						real local_25 = 1.0f - MIN(1.0f, (definition->field_1c - planar_distance) / (definition->field_1c - half_range));
 						local_5.k *= local_25;
 					}
-					if (function_30bf0(&local_5) > 0.0f && fabs((double)local_5.k) > g_47ffd0)
+					if (vector3f_normalize_get_length(&local_5) > 0.0f && fabs((double)local_5.k) > g_47ffd0)
 					{
 						real local_25 = (real)sqrt(1.0f - g_47ffd0 * g_47ffd0);
 						if (normalize2d((point2f *)&local_5) > 0.0f)
 						{
 							local_5.i *= local_25;
 							local_5.j *= local_25;
-							local_5.k = function_29bab2(local_5.k, -g_47ffd0, g_47ffd0);
+							local_5.k = actor_flight_clamp(local_5.k, -g_47ffd0, g_47ffd0);
 						}
 					}
 				}
-				if (function_30bf0(&local_5) == 0.0f) local_5 = *forward;
+				if (vector3f_normalize_get_length(&local_5) == 0.0f) local_5 = *forward;
 			}
 			else
 			{
@@ -210,7 +210,7 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 				*(bool *)((byte *)actor + 0x655) = false;
 				*(bool *)((byte *)actor + 0x654) = true;
 				if (local_19 > planar_distance) local_5 = *forward;
-				function_2922b0(arg_0, arg_1, &local_5, &local_7, &local_20, &local_23, false);
+				actor_flight_avoid_obstacles(arg_0, arg_1, &local_5, &local_7, &local_20, &local_23, false);
 			}
 			real local_24 = 0.0f;
 			if (local_22 == 2)
@@ -228,16 +228,16 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 					local_24 *= local_26;
 					local_24 *= 4.0f;
 				}
-				local_24 = function_29bab2(local_24, 0.05f, 1.0f);
+				local_24 = actor_flight_clamp(local_24, 0.05f, 1.0f);
 				if (!(local_24 > local_23)) local_24 = local_23;
 			}
 			else if (local_22 == 1) local_24 = 1.0f;
 			vector3f const *up = (vector3f const *)object->unknown07c;
 			vector3f local_25 = local_5;
 			if (local_22 == 3)
-				function_29b990(arg_0, arg_1, forward, &local_5, &local_5);
+				actor_flight_choose_facing(arg_0, arg_1, forward, &local_5, &local_5);
 			else
-				function_29b2e0(arg_0, arg_1, forward, &local_5, local_24, &local_5);
+				actor_flight_turn_toward(arg_0, arg_1, forward, &local_5, local_24, &local_5);
 			*(real *)((byte *)actor + 0x668) = local_24;
 			if (local_22 == 1)
 			{
@@ -249,9 +249,9 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 				real local_27 = definition->field_50;
 				vector2f local_26 = *(vector2f const *)&local_25;
 				normalize2d((point2f *)&local_26);
-				local_27 *= function_1f9e70(arg_0, arg_1, (point2f const *)&position, &planar_direction, &local_26,
+				local_27 *= actor_get_path_speed_scale(arg_0, arg_1, (point2f const *)&position, &planar_direction, &local_26,
 					&planar_forward, NULL, distance, local_22 != 2);
-				function_1f8510(true, &direction, forward, &local_6);
+				actor_get_local_movement_direction(true, &direction, forward, &local_6);
 				if (local_22 == 2)
 				{
 					*(bool *)((byte *)actor + 0x654) = false;
@@ -289,28 +289,28 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 					real forward_delta = local_6.i - inverse_time * frame_velocity.i;
 					real side_delta = local_6.j - inverse_time * frame_velocity.j;
 					real up_delta = local_6.k - inverse_time * frame_velocity.k;
-					local_6.i = function_29bab3(local_6.i, forward_delta, definition);
-					local_6.j = function_29bab3(local_6.j, side_delta, definition);
-					local_6.k = function_29bab3(local_6.k, up_delta, definition);
+					local_6.i = actor_flight_correct_throttle(local_6.i, forward_delta, definition);
+					local_6.j = actor_flight_correct_throttle(local_6.j, side_delta, definition);
+					local_6.k = actor_flight_correct_throttle(local_6.k, up_delta, definition);
 				}
 				local_6.i += local_7.i;
 				local_6.j += local_7.j;
 				local_6.k += local_7.k;
-				function_1f3e40(arg_1, &local_5, &local_6);
+				actor_transform_movement_input(arg_1, &local_5, &local_6);
 				vector3f previous;
 				vector3f_scale(&local_6, 1.0f - definition->field_64, &local_6);
 				vector3f_scale((vector3f const *)((byte *)actor + 0x678), definition->field_64, &previous);
 				vector3f_add(&previous, &local_6, &local_6);
-				local_6.i = function_29bab2(local_6.i, -1.0f, 1.0f);
-				local_6.j = function_29bab2(local_6.j, -1.0f, 1.0f);
-				local_6.k = function_29bab2(local_6.k, -1.0f, 1.0f);
+				local_6.i = actor_flight_clamp(local_6.i, -1.0f, 1.0f);
+				local_6.j = actor_flight_clamp(local_6.j, -1.0f, 1.0f);
+				local_6.k = actor_flight_clamp(local_6.k, -1.0f, 1.0f);
 			}
-			if (actor->unknown482 && actor->unknown5d0 && !function_110ab0(arg_1) && distance > 0.0f && (local_22 == 2 || local_22 == 3))
+			if (actor->unknown482 && actor->unknown5d0 && !unit_animation_blocks_new_action(arg_1) && distance > 0.0f && (local_22 == 2 || local_22 == 3))
 			{
 				vector3f velocity;
-				function_ba1d0(actor->unknown018, &velocity, NULL);
-				if (function_30bf0(&velocity) > 0.0f && vectors_closely_aligned(&velocity, &direction))
-					function_1e4290(arg_0, true);
+				object_root_read_velocities(actor->unknown018, &velocity, NULL);
+				if (vector3f_normalize_get_length(&velocity) > 0.0f && vectors_closely_aligned(&velocity, &direction))
+					actor_set_boost(arg_0, true);
 			}
 			actor->unknown656 = local_22;
 		}

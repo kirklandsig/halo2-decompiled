@@ -1,10 +1,10 @@
-/* PENDING_MESSAGES.H: the pending messages (unknown_08e1e0.cpp) and the
-   requests that queue them (unknown_080f30.cpp) */
+/* PENDING_MESSAGES.H: the pending messages (pending_message_queue.cpp) and the
+   requests that queue them (pending_message_requests.cpp) */
 
 #ifndef PENDING_MESSAGES_H
 #define PENDING_MESSAGES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* three values a request carries with it */
 struct s_pending_message_values

@@ -11,7 +11,7 @@
    its pixels are) it keeps an image of the same size off screen. A clear
    is done on the image, within the viewport rectangle the target layer
    gives. The pixels the game writes into the target's memory itself
-   (function_13d80 writes into the back buffer every frame) are copied
+   (screen_overlay_draw writes into the back buffer every frame) are copied
    into the image before the backend works on it again and when the frame
    is presented; the image's pixels are copied back into the memory before
    the game reads or writes it (a lock, the pixel finder). The image can
@@ -345,7 +345,7 @@ struct port_vulkan_image
 	int used;
 	int depth;                           /* the depth and stencil buffer */
 	int swizzled;                        /* round 348: a swizzled colour target: the memory holds the pixels in
-	                                        function_358d0's order, the image, the buffer and the kept copy in
+	                                        bitmap_get_swizzled_offsets's order, the image, the buffer and the kept copy in
 	                                        rows of pitch (width * 4) */
 	DWORD physical, width, height, pitch;
 	VkImage image;
@@ -1872,7 +1872,7 @@ void port_vulkan_queries_look(void)
 /* round 372: the counts of one test, with no longer a wait than they need.
    Before, a count not read yet had the host device finish everything it
    was given, the frame being recorded with it (port_vk_flush), though the
-   game reads a count two frames after its test (function_020770) and the
+   game reads a count two frames after its test (visibility_slots_read_results) and the
    device's own frames are never more than two submissions apart: by then
    the test's commands are finished, and only their results had not been
    taken. So first what is finished is read; then, if one of the test's
@@ -2594,7 +2594,7 @@ static unsigned char const *port_vk_memory_rows(struct port_vulkan_image const *
 }
 
 /* round 348: rows of a swizzled target (width * 4 bytes each) to its
-   memory, in function_358d0's order */
+   memory, in bitmap_get_swizzled_offsets's order */
 static void port_vk_rows_to_memory(struct port_vulkan_image const *image, unsigned char const *rows)
 {
 	DWORD *memory = (DWORD *)port_video_pointer(image->physical);
@@ -2791,7 +2791,7 @@ static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows
 }
 
 /* the image's pixels to the memory: in its rows, or (round 348) a
-   swizzled target's in function_358d0's order */
+   swizzled target's in bitmap_get_swizzled_offsets's order */
 static int port_vk_download_memory(struct port_vulkan_image *image)
 {
 	int done = 0;
@@ -4264,7 +4264,7 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
    1 where the draw goes through it: the stipple on (D3DRS_STIPPLEENABLE)
    and a hole in the pattern. The game keeps it on for the whole of its
    objects' draws, nearly all of them under the pattern with no hole
-   (function_1c290 of an opacity of 1), which are drawn as without it. The
+   (opacity_mask_for_value of an opacity of 1), which are drawn as without it. The
    pattern is read when the draw is made, as the software path reads it
    (graphics_raster.c, lane 2's round 259, whose rule it is) */
 static int port_vk_stipple_of(DWORD rows[32])
@@ -7007,7 +7007,7 @@ static VkSampler port_vk_sampler_of(struct port_sampler const *s, uint32_t forma
 
 /* ---- the blend, the depth and the stencil state ---- */
 
-/* a blend factor (the public OpenGL numbers function_142f0's tables hold,
+/* a blend factor (the public OpenGL numbers render_state_set_blend_mode's tables hold,
    as graphics_pixel.c's port_factor reads them; any other is one) */
 static uint32_t port_vk_blend_factor(DWORD factor)
 {
@@ -10458,7 +10458,7 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 		((mask & 0xff000000u) ? 8u : 0);
 	/* round 346: a draw that writes no colour but tests the depth or the
 	   stencil (the light passes' casters, whose colour target lies over
-	   their depth buffer: render mode 10, function_0495e0 with the colour
+	   their depth buffer: render mode 10, shadow_map_states_begin with the colour
 	   writes off) is drawn in the depth buffer's pass alone, with no
 	   colour image: its colour target is not touched, so it may lie over
 	   the depth buffer. What it leaves is its depths and stencils (and the
@@ -11376,18 +11376,18 @@ void port_vulkan_forget(DWORD physical)
 /* The game says when part of its physical memory gets a new user: right
    after it hands the memory on it calls the platform's page-protection
    call (port/runtime/host_memory.h lists the callers): the texture
-   cache's lend of a block (function_12d2f0, unknown_12c0d0.cpp:
-   PAGE_READWRITE) and its taking back (function_12d520: PAGE_READWRITE |
+   cache's lend of a block (texture_cache_borrow_memory, texture_cache_bitmaps.cpp:
+   PAGE_READWRITE) and its taking back (texture_cache_take_back_block: PAGE_READWRITE |
    PAGE_WRITECOMBINE), a render surface made in memory the cache lent
-   (function_1dc40, unknown_01dcc0.cpp) or above it (function_1db10), a
+   (render_target_create_temporary, render_targets.cpp) or above it (render_target_create_permanent), a
    block of a map's physical memory (physical_memory_malloc_low,
-   unknown_122870.cpp), the game state's memory (game_state_lifecycle.cpp,
-   unknown_03d380.cpp) and the movie player's (unknown_01e930.cpp: its
+   map_tags_and_load_progress.cpp), the game state's memory (game_state_lifecycle.cpp,
+   game_state_module_callbacks.cpp) and the movie player's (movie_player.cpp: its
    whole block PAGE_READONLY when a movie starts). Every image over any of
    that memory goes, its pixels not copied back: the memory's new user
    writes it next, and an image written back later would overwrite that.
    Stop 13 (port/link/README.md) was such a write: render surface 18
-   (function_1dc40(18, 640, 480)) is memory the cache lends; the cache took
+   (render_target_create_temporary(18, 640, 480)) is memory the cache lends; the cache took
    it back at a map switch, its image stayed, and in the next level's
    first frames the image (mostly zero bytes) was written back over the
    new level's tag block when a texture inside that memory was read

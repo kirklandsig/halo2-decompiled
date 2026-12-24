@@ -6,7 +6,7 @@
 #include "timer_mark_2ebc80.h"
 
 // the step as the islands see it
-struct step_316a20
+struct s_havok_island_step_input
 {
 	char unknown0[0x10];
 	char field_10[0x10];
@@ -14,7 +14,7 @@ struct step_316a20
 	char field_50[0x10];
 };
 
-class step_listener_316a20
+class c_havok_island_step_listener
 {
 public:
 	virtual void slot_0() {}
@@ -28,7 +28,7 @@ public:
 
 // what each island holds at 0x3c: integrated (slot 2), then told of the step
 // (slot 1)
-class integrated_316a20
+class c_havok_integrated_motion
 {
 public:
 	virtual void slot_0() {}
@@ -36,53 +36,54 @@ public:
 	virtual void slot_2(void *step, void *world_info) {}
 };
 
-struct island_316a20
+struct s_havok_integrated_entity
 {
 	char unknown0[0x3c];
-	integrated_316a20 *integrated;
+	c_havok_integrated_motion *integrated;
 };
 
-struct world_316a20
+struct s_havok_integration_world
 {
 	char unknown0[0xe0];
 	char field_e0[0x10];
 };
 
 // the step's listeners
-struct step_listeners_316a20
+struct s_havok_island_step_listeners
 {
-	step_listener_316a20 **data;
+	c_havok_island_step_listener **data;
 	long size;
 	long capacity_and_flags;
 
-	step_listener_316a20 **begin() { return data; }
-	step_listener_316a20 **end() { return data + size; }
+	c_havok_island_step_listener **begin() { return data; }
+	c_havok_island_step_listener **end() { return data + size; }
 };
 
-void __cdecl function_31c100(void *step_10, void *step_20, void *step_50, void *world_info,
+void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *step_50, void *world_info,
 	void *simulation, void *islands, long island_count, long field_58, long field_5c);
 
-class simulation_316a20
+class c_havok_island_integrator
 {
 public:
 	char unknown0[0x20];
-	world_316a20 *world;
+	s_havok_integration_world *world;
 	char unknown24[0x3c - 0x24];
-	island_316a20 **islands;
+	s_havok_integrated_entity **islands;
 	long island_count;
 	char unknown44[0x4c - 0x44];
-	step_listeners_316a20 listeners;
+	s_havok_island_step_listeners listeners;
 	long field_58;
 	long field_5c;
 
-	void function_316a20(step_316a20 *step);
+	void havok_island_integrate(s_havok_island_step_input *step);
 };
 
+// Runs the actions of an island, then moves its bodies directly or through the constraint solver.
 // @retail 0x316a20
-void simulation_316a20::function_316a20(step_316a20 *step)
+void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input *step)
 {
-	step_listener_316a20 **listener = listeners.begin();
-	step_listener_316a20 **end = listeners.end();
+	c_havok_island_step_listener **listener = listeners.begin();
+	c_havok_island_step_listener **end = listeners.end();
 	for (; listener != end; listener++)
 	{
 		(*listener)->slot_5(step->field_10);
@@ -92,7 +93,7 @@ void simulation_316a20::function_316a20(step_316a20 *step)
 		timer_add_2ebc80("TtIntegrate");
 		for (int i = island_count - 1; i >= 0; i--)
 		{
-			integrated_316a20 *integrated = islands[i]->integrated;
+			c_havok_integrated_motion *integrated = islands[i]->integrated;
 			integrated->slot_2(step->field_10, world->field_e0);
 			integrated->slot_1(step->field_10);
 		}
@@ -100,7 +101,7 @@ void simulation_316a20::function_316a20(step_316a20 *step)
 	}
 	else
 	{
-		function_31c100(step->field_10, step->field_20, step->field_50, world->field_e0, this, islands,
+		havok_island_solve_constraints(step->field_10, step->field_20, step->field_50, world->field_e0, this, islands,
 			island_count, field_58, field_5c);
 	}
 }

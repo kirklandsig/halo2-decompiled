@@ -7,16 +7,16 @@ walk, the buttons one at a time, the trigger) and reads from the running game wh
 came of it. The readings are held to what the game's own code makes of the
 signed-in profile, so a setting that is kept but does nothing shows as WRONG:
 
-    look speed      function_190c34's two tables of ten speeds (degrees a second),
+    look speed      player_slot_apply_gamepad_settings's two tables of ten speeds (degrees a second),
                     and the angle the view really turns in a second at its fastest
-    look inversion  the sign of the view's pitch as the stick goes up (function_217c40)
-    stick layout    which of moving and looking each stick axis drives (function_217c40)
-    button layout   which of the game's sixteen actions each button is (function_190c34)
+    look inversion  the sign of the view's pitch as the stick goes up (input_apply_layouts)
+    stick layout    which of moving and looking each stick axis drives (input_apply_layouts)
+    button layout   which of the game's sixteen actions each button is (player_slot_apply_gamepad_settings)
     auto level      whether the pitch goes back while the player walks, and the
-                    game's own flag for it (function_186ab0)
-    vibration       the motor speeds the game asks for while it fires (function_124a40)
-    voice           the voice output kept for the port (function_54fc0)
-    subtitles       what function_13cbf0 answers for the profile
+                    game's own flag for it (player_control_build_action)
+    vibration       the motor speeds the game asks for while it fires (input_set_gamepad_rumble)
+    voice           the voice output kept for the port (voice_set_port_state)
+    subtitles       what cutscene_subtitles_are_wanted answers for the profile
     looks           the player's own model, colours and emblem in the level
     variant         the running game's variant against the session's, byte for byte
 
@@ -29,7 +29,7 @@ a later one on the same saves. {variant places NAME} watches the places a map
 has for vehicles and weapon stations: what stands at each must be what the
 running variant's setting for that kind of place asks (function_15a4d0 and
 the choosers it calls), and an empty one's wait for the next must be as long
-as its setting makes it (function_15ae70).
+as its setting makes it (game_engine_update_map_items).
 
 The game knows values that no menu offers. {variant puts SETTING-VALUE} (the
 setting's number in hexadecimal) is the one step here that writes: it puts the
@@ -70,9 +70,9 @@ SLOT_SIZE, PROFILE, PROFILE_SIZE = 0xc70, 0x18, 0x1e0
 FLAGS_AT, BUTTONS_AT, STICKS_AT, SPEED_AT = 0xfc, 0x100, 0x101, 0x102
 LOOKS_AT, LOOKS_SIZE = 0x118, 8                         # four colours, model, two emblem parts, emblem flag
 MASK_AT, OUTPUT_AT, OFFLINE_AT, SUBTITLES_AT = 0x148, 0x14c, 0x150, 0x151
-# the gamepad preferences (s_gamepad_preferences) and the mapped input after the four of them (s_217c40)
+# the gamepad preferences (s_gamepad_preferences) and the mapped input after the four of them (s_mapped_gamepad_state)
 PREFERENCES_SIZE, MAPPED, MAPPED_SIZE = 0x1c, 0x70, 0x50
-# the player control globals (s_unknown_185ab0): an entry a local player
+# the player control globals (s_player_control_globals_view): an entry a local player
 CONTROL_FIRST, CONTROL_SIZE = 0x14, 0x94
 CONTROL_UNIT, CONTROL_ANGLES, CONTROL_LEVELS = 0x0, 0x10, 0x30
 RUMBLE_AT = 0x19c                                       # s_input_globals::rumble, two words a gamepad
@@ -106,12 +106,12 @@ NOTHING, ANY = "nothing", "any"
 _LIGHT, _HEAVY = {1: 0, 2: 0, 3: 1, 4: 6, 5: 5, 6: ANY, 7: NOTHING}, {1: 2, 2: 3, 3: ANY, 4: NOTHING}
 _STATION = {1: 7, 2: 9, 3: 8, 4: 10, 5: ANY, 6: NOTHING}
 CHOICES = {1: _LIGHT, 2: _LIGHT, 3: _HEAVY, 4: {1: 4, 2: 4, 3: ANY, 4: NOTHING}, 5: _HEAVY, 6: _STATION, 7: _STATION}
-# the look control of the map's globals (function_185be0): the stick's curve
+# the look control of the map's globals (player_control_read_gamepad): the stick's curve
 # (its places and where they are) and, across and up, how long a turn at full
 # stick is held until it is at its fastest, and how much faster it is then
 MAP_LOOK, LOOK_CURVE, LOOK_HOLDS = 0xf4, 0x74, (0x4c, 0x54)
 
-# function_190c34: the ten speeds, degrees a second
+# player_slot_apply_gamepad_settings: the ten speeds, degrees a second
 SPEEDS_ACROSS = tuple(80.0 + 20.0 * i for i in range(10))
 SPEEDS_UP = tuple(40.0 + 10.0 * i for i in range(10))
 # input_preferences_set_defaults: the button each of the sixteen actions reads, and what the layouts change
@@ -123,11 +123,11 @@ BUTTONS = ("a-button", "b-button", "x-button", "y-button", "black-button", "whit
            "left-thumb", "right-thumb")
 TRIED = BUTTONS[:8] + BUTTONS[14:]
 FIRE = 7                                                # the action that fires the weapon
-# function_217c40's switch: what (left x, left y, right x, right y) drive for each stick layout
+# input_apply_layouts's switch: what (left x, left y, right x, right y) drive for each stick layout
 AXES = (("side", "ahead", "turn", "look"), ("turn", "look", "side", "ahead"),
         ("turn", "ahead", "side", "look"), ("side", "look", "turn", "ahead"))
 AXIS_STEPS = (("left", 1, 0), ("left", 0, 1), ("right", 1, 0), ("right", 0, 1))
-# function_2373be's table: where each setting a menu offers is in the variant:
+# game_variant_set_setting's table: where each setting a menu offers is in the variant:
 # "bit" (of a long), "long", "word" or "byte". A type's own settings share
 # the words from +0xf0, so a setting is looked at for its own type only
 FIELDS = dict([(i, ("long", 0x50)) for i in range(1, 10)] + [(0x4b + i, ("byte", 0xcc + i)) for i in range(9)] + [
@@ -202,7 +202,7 @@ def read_profile(raw):
 
 
 def wanted_preferences(profile):
-    """The gamepad preferences function_190c34 makes of a profile."""
+    """The gamepad preferences player_slot_apply_gamepad_settings makes of a profile."""
     row = min(max(profile["speed"], 1), 10) - 1
     actions = list(ACTIONS)
     for action, button in LAYOUTS[profile["buttons"] if profile["buttons"] < 4 else 0].items():
@@ -237,7 +237,7 @@ def speed(path, which, likely):
     new view, went at the end of its way, in degrees a second: over the last
     half of the way it went, and not the last tenth, where the pitch comes to
     its limit. The seconds are real ones: the game turns the view by a frame's
-    real time, however few ticks it runs for it (function_12b450's loop; two
+    real time, however few ticks it runs for it (main_loop_run_frame's loop; two
     at most in a split screen game). A slow frame can turn it by half a circle
     or more: of the angles that end there, the one nearest to the LIKELY speed
     counts (0: the angle never goes round), each way round tried in turn."""
@@ -583,9 +583,9 @@ class Probe:
         seen and the level's tick at which it ran out: something stands there
         then, or, where neither the map nor the variant names a thing for the
         place, the game places nothing and begins the wait again
-        (function_15aad0). The watch lasts as long as the longest wait can be,
+        (game_engine_create_map_item). The watch lasts as long as the longest wait can be,
         or until every wait has run out. The game begins each place's wait at 1
-        (function_15ad30) and counts it down only for the places its game type
+        (game_engine_restart_map_items) and counts it down only for the places its game type
         uses, so one that stays at 1 is not the game's."""
         options = word(self.mem, self.at(OPTIONS))
         raw = block(self.mem, options and options + VARIANT_AT, VARIANT_SIZE)
@@ -694,13 +694,13 @@ def values_of(text):
 
 def waited(seconds, respawn):
     """The seconds until the next vehicle, of a place whose map gives it
-    SECONDS, with setting 0x4b at RESPAWN (function_15ae70); -1 is never."""
+    SECONDS, with setting 0x4b at RESPAWN (game_engine_update_map_items); -1 is never."""
     return {1: -1, 2: seconds >> 1, 3: seconds << 1}.get(respawn, seconds)
 
 
 def wait_right(asks, seen, tick):
     """Whether SEEN, the longest wait of an empty place, is what a wait of ASKS
-    seconds shows (function_15ae70 takes the first second off as it sets it):
+    seconds shows (game_engine_update_map_items takes the first second off as it sets it):
     a whole one that began in the watch, or what is left at the game's TICK of
     the one the level began with."""
     if asks < 0:

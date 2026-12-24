@@ -1,40 +1,40 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_225F80.CPP: the checkpoint sequence the scripts start (g_4701ec:
+/* CHECKPOINT_SEQUENCE.CPP: the checkpoint sequence the scripts start (g_4701ec:
    when the game may save, retried for a while) and the lifecycle callbacks
    of entry 66 (g_51ebf8, the time of the last attempt) */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "globals.h"
 #include "slot_handler.h"
 
 long *g_51ebf8;
 
-/* the state at g_510c50 (unknown_13bf00.cpp) as seen here */
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+/* the state at g_510c50 (cutscene_state.cpp) as seen here */
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 
-struct s_unknown_225f80_13bf00_view
+struct s_checkpoint_cutscene_view
 {
 	byte unknown00[5];
 	bool active;
 };
 
 /* g_4e8c20 as seen here: a flag at +5 */
-struct s_unknown_225f80_index_view
+struct s_checkpoint_players_globals_view
 {
 	byte unknown00[5];
 	bool flag5;
 };
 
 /* the players (g_4e8c24) as seen here: the unit */
-struct s_unknown_225f80_player
+struct s_checkpoint_player_view
 {
 	byte unknown00[0x2c];
 	long unit_index;
 };
 
-struct s_unknown_225f80_unit
+struct s_checkpoint_unit_view
 {
 	byte unknown000[0xec];
 	real vitality;
@@ -43,7 +43,7 @@ struct s_unknown_225f80_unit
 };
 
 /* the actors (g_4f55f0) as seen here */
-struct s_unknown_225f80_actor
+struct s_checkpoint_actor_view
 {
 	byte unknown000[0x18];
 	long unknown18;
@@ -52,17 +52,17 @@ struct s_unknown_225f80_actor
 
 /* whether the game is in a state that blocks a checkpoint: each fills in
    the object responsible */
-bool __stdcall function_fa9a0(long *value);
-bool __stdcall function_10ca00(long *value);
-bool function_1778d0(void);
-bool __stdcall function_cc170(long *value);
-bool function_1ca630(long *unit_index); /* lane C's, ai.cpp */
-bool __stdcall function_14df40(long *value);
-bool __stdcall function_14deb0(long *value);
-bool __stdcall function_f7a60(long *value);
-bool __stdcall function_f7ca0(long *value);
-long function_1ca2d0(bool unknown); /* lane C's, ai.cpp */
-void function_12b790(void);
+bool __stdcall projectile_find_first(long *value);
+bool __stdcall items_find_detonating(long *value);
+bool effects_any_near_player(void);
+bool __stdcall units_find_attacking_or_dying(long *value);
+bool ai_has_checkpoint_threat(long *unit_index); /* lane C's, ai.cpp */
+bool __stdcall players_find_ungrounded_unit(long *value);
+bool __stdcall players_find_shield_depleted_unit(long *value);
+bool __stdcall vehicle_find_moving_near_player(long *value);
+bool __stdcall vehicle_find_wreck_pending_damage(long *value);
+long ai_find_actor_threatening_player(bool unknown); /* lane C's, ai.cpp */
+void main_request_checkpoint_save(void);
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
@@ -77,60 +77,65 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-long function_146650(void);
+long game_time_clock_tick_count(void);
 
-PRIVATE inline bool unknown_225f80_attempt_expired(void)
+PRIVATE inline bool checkpoint_cooldown_is_over(void)
 {
-	if (*g_51ebf8 == NONE || function_146650() > *g_51ebf8 + game_seconds_to_ticks_round(10.0f))
+	if (*g_51ebf8 == NONE || game_time_clock_tick_count() > *g_51ebf8 + game_seconds_to_ticks_round(10.0f))
 		return true;
 	return false;
 }
 
+// Allocates game state space for the tick of the last checkpoint request.
 // @retail 0x225f80
-void function_225f80(void)
+void checkpoint_sequence_allocate(void)
 {
-	g_51ebf8 = (long *)function_123d40("unknown", "unknown", sizeof(long));
+	g_51ebf8 = (long *)game_state_reserve_block("unknown", "unknown", sizeof(long));
 }
 
+// Clears the last save time and cancels any pending checkpoint at the start of a map.
 // @retail 0x225fc0
-void function_225fc0(void)
+void checkpoint_sequence_reset(void)
 {
 	*g_51ebf8 = NONE;
 	g_4701ec.stage = 0;
 }
 
+// Checks that no projectile, detonation, nearby effect, unit action or enemy threat blocks a checkpoint.
 // @retail 0x225fe0
-bool function_225fe0(void)
+bool checkpoint_is_combat_clear(void)
 {
 	long value;
 
-	if (function_fa9a0(&value) || function_10ca00(&value) || function_1778d0() || function_cc170(&value) ||
-		function_1ca630(&value))
+	if (projectile_find_first(&value) || items_find_detonating(&value) || effects_any_near_player() || units_find_attacking_or_dying(&value) ||
+		ai_has_checkpoint_threat(&value))
 	{
 		return false;
 	}
 	return true;
 }
 
+// Reports whether a checkpoint was requested within the last ten game seconds.
 // @retail 0x226270
-bool function_226270(void)
+bool checkpoint_cooldown_is_active(void)
 {
-	return !unknown_225f80_attempt_expired();
+	return !checkpoint_cooldown_is_over();
 }
 
+// Raises each player unit below full vitality to full before requesting a save.
 // @retail 0x2262d0
-void function_2262d0(void)
+void checkpoint_restore_player_vitality(void)
 {
 	s_record_pool_iterator iterator;
-	s_unknown_225f80_player *player;
+	s_checkpoint_player_view *player;
 
 	iterator.data = g_4e8c24;
 	iterator.index = NONE;
-	while ((player = (s_unknown_225f80_player *)data_iterator_next_inlined(&iterator)) != NULL)
+	while ((player = (s_checkpoint_player_view *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
 		if (player->unit_index != NONE)
 		{
-			s_unknown_225f80_unit *unit = unit_try_and_get(player->unit_index);
+			s_checkpoint_unit_view *unit = unit_try_and_get(player->unit_index);
 
 			if (unit && 1.0f > unit->vitality)
 			{
@@ -141,53 +146,55 @@ void function_2262d0(void)
 	}
 }
 
+// Checks the save interval, threats, player and vehicle states and records a blocking object when available.
 // @retail 0x226190
-bool function_226190(void)
+bool checkpoint_can_save(void)
 {
 	bool result = true;
 
 	g_4701ec.unknown10 = NONE;
-	if (function_226270())
+	if (checkpoint_cooldown_is_active())
 	{
 		result = false;
 	}
 	else
 	{
-		long actor_index = function_1ca2d0(false);
+		long actor_index = ai_find_actor_threatening_player(false);
 
 		if (actor_index != NONE)
 		{
-			g_4701ec.unknown10 = ((s_unknown_225f80_actor *)g_4f55f0->data)[actor_index & 0xffff].unknown18;
+			g_4701ec.unknown10 = ((s_checkpoint_actor_view *)g_4f55f0->data)[actor_index & 0xffff].unknown18;
 			result = false;
 		}
-		else if (function_fa9a0(&g_4701ec.unknown10))
+		else if (projectile_find_first(&g_4701ec.unknown10))
 			result = false;
-		else if (function_10ca00(&g_4701ec.unknown10))
+		else if (items_find_detonating(&g_4701ec.unknown10))
 			result = false;
-		else if (function_1778d0())
+		else if (effects_any_near_player())
 			result = false;
-		else if (function_cc170(&g_4701ec.unknown10))
+		else if (units_find_attacking_or_dying(&g_4701ec.unknown10))
 			result = false;
-		else if (function_14df40(&g_4701ec.unknown10))
+		else if (players_find_ungrounded_unit(&g_4701ec.unknown10))
 			result = false;
-		else if (function_14deb0(&g_4701ec.unknown10))
+		else if (players_find_shield_depleted_unit(&g_4701ec.unknown10))
 			result = false;
-		else if (((s_unknown_225f80_index_view *)g_4e8c20)->flag5)
+		else if (((s_checkpoint_players_globals_view *)g_4e8c20)->flag5)
 			result = false;
 		else if (g_4e6948->flag1121)
 			result = false;
-		else if (function_f7a60(&g_4701ec.unknown10))
+		else if (vehicle_find_moving_near_player(&g_4701ec.unknown10))
 			result = false;
-		else if (function_f7ca0(&g_4701ec.unknown10))
+		else if (vehicle_find_wreck_pending_damage(&g_4701ec.unknown10))
 			result = false;
 	}
 	return result;
 }
 
+// Advances a pending checkpoint, saving on demand or after three safe checks and timing out limited retries.
 // @retail 0x226050
-void function_226050(void)
+void checkpoint_sequence_update(void)
 {
-	s_unknown_225f80_13bf00_view *state = (s_unknown_225f80_13bf00_view *)g_510c50;
+	s_checkpoint_cutscene_view *state = (s_checkpoint_cutscene_view *)g_510c50;
 
 	if (state && state->active)
 	{
@@ -200,7 +207,7 @@ void function_226050(void)
 			else
 			{
 				g_4701ec.stage = 0;
-				function_12b790();
+				main_request_checkpoint_save();
 			}
 		}
 	}
@@ -228,7 +235,7 @@ void function_226050(void)
 			}
 			else
 			{
-				if (function_226190())
+				if (checkpoint_can_save())
 				{
 					if (++g_4701ec.unknownc >= 3)
 						save = true;
@@ -244,8 +251,8 @@ void function_226050(void)
 		if (save)
 		{
 			g_4701ec.stage = 0;
-			function_2262d0();
-			function_12b790();
+			checkpoint_restore_player_vitality();
+			main_request_checkpoint_save();
 			*g_51ebf8 = g_510c54->game_time;
 			return;
 		}

@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_291EA0.CPP: the ai dialogue vocalizations an actor or an object
+/* AI_DIALOGUE_PLAYBACK.CPP: the ai dialogue vocalizations an actor or an object
    speaks (outside functions lane A's script functions need) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "squads.h"
-#include "unknown_272b70.h"
-#include "unknown_29f5b0.h"
+#include "ai_script_commands.h"
+#include "hs_game_evaluators.h"
 
 /* a variant of a vocalization, by the speaker's dialogue definition
    (0x10 bytes) */
@@ -72,16 +72,16 @@ struct s_dialogue_definition_view
 	long name;
 };
 
-struct s_unit_291ea0
+struct s_ai_dialogue_speaker_unit
 {
 	byte unknown000[0x342];
 	short dialogue_offset;
 };
 
-struct s_object_header_291ea0
+struct s_ai_dialogue_object_header
 {
 	byte unknown00[8];
-	s_unit_291ea0 *object;
+	s_ai_dialogue_speaker_unit *object;
 };
 
 inline void dialogue_name_override(long *name, long value)
@@ -94,7 +94,7 @@ inline void dialogue_name_override(long *name, long value)
 
 /* plays the actor's variant of a vocalization; returns whether it found one */
 // @retail 0x291ea0
-bool function_291ea0(long arg_80f1d4, long actor_index, long script_index, real *duration)
+bool ai_dialogue_play_actor_line(long arg_80f1d4, long actor_index, long script_index, real *duration)
 {
 	s_scenario_ai_dialogue_view *scenario = (s_scenario_ai_dialogue_view *)g_4e0350;
 	bool result = false;
@@ -133,7 +133,7 @@ bool function_291ea0(long arg_80f1d4, long actor_index, long script_index, real 
 						if (name == NONE || name == 0)
 							name = default_name;
 
-						s_unit_291ea0 *unit = ((s_object_header_291ea0 *)g_4e0300->data)[actor->unit_index & 0xffff].object;
+						s_ai_dialogue_speaker_unit *unit = ((s_ai_dialogue_object_header *)g_4e0300->data)[actor->unit_index & 0xffff].object;
 						s_unit_dialogue_view *dialogue = (s_unit_dialogue_view *)((byte *)unit + unit->dialogue_offset);
 						if (dialogue->dialogue_definition_index == NONE)
 							break;
@@ -154,7 +154,7 @@ bool function_291ea0(long arg_80f1d4, long actor_index, long script_index, real 
 								dialogue_name_override(&name, variant->name);
 								dialogue_name_override(&name, variant->name);
 
-								real seconds = function_2760a0(actor_index, script_index, name, variant->sound_index, 1.0f, 1.0f);
+								real seconds = ai_play_sound_and_wait(actor_index, script_index, name, variant->sound_index, 1.0f, 1.0f);
 								if (duration)
 									*duration = seconds;
 								result = true;
@@ -172,7 +172,7 @@ bool function_291ea0(long arg_80f1d4, long actor_index, long script_index, real 
 
 /* plays a vocalization on an object; returns whether it found one */
 // @retail 0x292080
-bool function_292080(long object_index, long arg_80f1d4, real *duration)
+bool ai_dialogue_play_object_line(long object_index, long arg_80f1d4, real *duration)
 {
 	s_scenario_ai_dialogue_view *scenario = (s_scenario_ai_dialogue_view *)g_4e0350;
 	bool result = false;
@@ -196,7 +196,7 @@ bool function_292080(long object_index, long arg_80f1d4, real *duration)
 						s_vocalization_variant *variant = &vocalization->variants[0];
 						if (variant->name != 0 && variant->name != NONE)
 							name = variant->name;
-						function_189cd0(variant->sound_index, object_index, 1.0f, g_444ae0, g_444ae0, name, (long)duration);
+						sound_impulse_slot_play_permutation(variant->sound_index, object_index, 1.0f, g_444ae0, g_444ae0, name, (long)duration);
 						result = true;
 					}
 					break;

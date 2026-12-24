@@ -11,16 +11,16 @@
 
 // the closest point on the first segment, the offset from the closest point
 // on the second, and the square of that offset's length (0x308590)
-struct closest_points_308590
+struct s_havok_segment_closest_points
 {
 	__m128 first_point;
 	__m128 offset;
 	float distance_squared;
 };
 
-int __cdecl function_308590(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, closest_points_308590 *result);
+int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
-struct triangle_303360
+struct s_havok_oriented_triangle
 {
 	__m128 vertices[3];
 	__m128 field_30;
@@ -28,7 +28,7 @@ struct triangle_303360
 	__m128 field_50;
 };
 
-class class_303360
+class c_havok_convex_feature_reducer
 {
 public:
 	// the corners of each side's feature, and their count
@@ -41,19 +41,20 @@ public:
 	__m128 field_d0;
 	__m128 sources_b[3];
 
-	int function_303360(__m128 const *point, triangle_303360 *triangle, int orient);
-	void function_303b80();
+	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
+	void havok_convex_reduce_feature_pair();
 };
 
+// Keeps a vertex projecting inside the opposite face or reduces the features to their closest edges.
 // @retail 0x303b80
-void class_303360::function_303b80()
+void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 {
 	int i;
 	if (count_b == 3)
 	{
 		for (i = 0; i < count_a; i++)
 		{
-			if (function_303360(&corners_a[i], (triangle_303360 *)corners_b, 0) == 7)
+			if (havok_convex_test_triangle_edges(&corners_a[i], (s_havok_oriented_triangle *)corners_b, 0) == 7)
 			{
 				corners_a[0] = corners_a[i];
 				count_a = 1;
@@ -65,7 +66,7 @@ void class_303360::function_303b80()
 	{
 		for (i = 0; i < count_b; i++)
 		{
-			if (function_303360(&corners_b[i], (triangle_303360 *)corners_a, 0) == 7)
+			if (havok_convex_test_triangle_edges(&corners_b[i], (s_havok_oriented_triangle *)corners_a, 0) == 7)
 			{
 				_mm_store_ps(sources_b[0].m128_f32, sources_b[i]);
 				corners_b[0] = corners_b[i];
@@ -85,8 +86,8 @@ void class_303360::function_303b80()
 		{
 			__m128 const direction_a = _mm_sub_ps(corners_a[g_4136b0[a + 2]], corners_a[a]);
 			__m128 const direction_b = _mm_sub_ps(corners_b[g_4136b0[b + 2]], corners_b[b]);
-			closest_points_308590 closest;
-			function_308590(&corners_a[a], &direction_a, &corners_b[b], &direction_b, &closest);
+			s_havok_segment_closest_points closest;
+			havok_segments_find_closest_points(&corners_a[a], &direction_a, &corners_b[b], &direction_b, &closest);
 			if (closest.distance_squared < best)
 			{
 				best = closest.distance_squared;

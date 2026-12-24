@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_11C380.CPP: the scenario's trigger volumes, as boxes placed in the
+/* TRIGGER_VOLUMES.CPP: the scenario's trigger volumes, as boxes placed in the
    world or on an object's node (outside functions lane A's script functions
    need) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "object_queries.h"
 
 /* a trigger volume of the scenario (0x44 bytes) */
@@ -23,14 +23,14 @@ struct s_trigger_volume
 	byte unknown40[0x44 - 0x40];
 };
 
-struct s_scenario_trigger_volumes_11c380
+struct s_trigger_volume_list_view
 {
 	byte unknown000[0x108];
 	long trigger_volume_count;
 	s_trigger_volume *trigger_volumes;
 };
 
-struct s_object_11c380
+struct s_trigger_volume_object_view
 {
 	long definition_index;
 	byte unknown004[0x30 - 4];
@@ -39,60 +39,60 @@ struct s_object_11c380
 	short node_matrices_offset;
 };
 
-struct s_object_header_11c380
+struct s_trigger_volume_object_header
 {
 	byte unknown00[8];
-	s_object_11c380 *object;
+	s_trigger_volume_object_view *object;
 };
 
-struct s_object_definition_11c380
+struct s_trigger_volume_object_definition_view
 {
 	byte unknown00[0x38];
 	long model_index;
 };
 
-#define OBJECT_GET_11C380(index) (((s_object_header_11c380 *)g_4e0300->data)[(index) & 0xffff].object)
+#define OBJECT_GET_11C380(index) (((s_trigger_volume_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 
-long function_bb760(short index);
+long object_from_scenario_name(short index);
 long render_model_find_named_entry(long render_model_index, long name);
-void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
 /* the matrix of a trigger volume: placed in the world, or on a node of the
    object it names */
 // @retail 0x11c380
-bool function_11c380(long trigger_volume_index, transform4x3f *matrix)
+bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 {
-	s_trigger_volume *trigger_volume = &((s_scenario_trigger_volumes_11c380 *)g_4e0350)->trigger_volumes[trigger_volume_index];
+	s_trigger_volume *trigger_volume = &((s_trigger_volume_list_view *)g_4e0350)->trigger_volumes[trigger_volume_index];
 	bool result = false;
 
 	if (trigger_volume->object_name_index != NONE)
 	{
-		long object_index = function_bb760(trigger_volume->object_name_index);
+		long object_index = object_from_scenario_name(trigger_volume->object_name_index);
 		if (object_index != NONE)
 		{
-			s_object_11c380 *object = OBJECT_GET_11C380(object_index);
-			s_object_definition_11c380 *definition = (s_object_definition_11c380 *)g_4e3b44[object->definition_index & 0xffff].bytes;
+			s_trigger_volume_object_view *object = OBJECT_GET_11C380(object_index);
+			s_trigger_volume_object_definition_view *definition = (s_trigger_volume_object_definition_view *)g_4e3b44[object->definition_index & 0xffff].bytes;
 			long node_index = render_model_find_named_entry(definition->model_index, trigger_volume->node_name);
 			if (node_index != NONE)
 			{
-				function_1420f0(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);
+				matrix4x3_from_position_and_axes(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);
 				object = OBJECT_GET_11C380(object_index);
 				transform4x3f *field_50 = (transform4x3f *)((byte *)object + object->node_matrices_offset);
-				function_142a60(&field_50[(short)node_index], matrix, matrix);
+				matrix4x3_concatenate(&field_50[(short)node_index], matrix, matrix);
 				result = true;
 			}
 		}
 	}
 	else
 	{
-		function_1420f0(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);
+		matrix4x3_from_position_and_axes(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);
 		result = true;
 	}
 	return result;
 }
 
-PRIVATE __forceinline vector3f *function_11c471(real arg_0, vector3f const *arg_1, vector3f *arg_2)
+PRIVATE __forceinline vector3f *trigger_volume_scale_extents(real arg_0, vector3f const *arg_1, vector3f *arg_2)
 {
 	arg_2->i = arg_0 * arg_1->i;
 	arg_2->j = arg_0 * arg_1->j;
@@ -101,16 +101,16 @@ PRIVATE __forceinline vector3f *function_11c471(real arg_0, vector3f const *arg_
 }
 
 /* whether a point is inside a trigger volume: the point is brought into the
-   volume's space as function_142700 does, inline */
+   volume's space as matrix4x3_unapply_point does, inline */
 // @retail 0x11c470
-bool function_11c470(long trigger_volume_index, point3f const *point)
+bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point)
 {
 	transform4x3f matrix;
 	bool result = false;
 
-	if (function_11c380(trigger_volume_index, &matrix))
+	if (trigger_volume_get_matrix(trigger_volume_index, &matrix))
 	{
-		s_trigger_volume *trigger_volume = &((s_scenario_trigger_volumes_11c380 *)g_4e0350)->trigger_volumes[trigger_volume_index];
+		s_trigger_volume *trigger_volume = &((s_trigger_volume_list_view *)g_4e0350)->trigger_volumes[trigger_volume_index];
 		if (matrix.scale != 0.0f)
 		{
 			real x = point->x - matrix.position.x;
@@ -135,21 +135,22 @@ bool function_11c470(long trigger_volume_index, point3f const *point)
 	return result;
 }
 
-long function_1ded60(void);
+long object_list_create(void);
+// Tells whether the center of an object is inside a trigger volume.
 // @retail 0x11c5b0
-bool function_11c5b0(long object_index, long trigger_volume_index)
+bool trigger_volume_contains_object(long object_index, long trigger_volume_index)
 {
 	bool result = false;
-	if (object_index != NONE && function_11c470(trigger_volume_index, &OBJECT_GET_11C380(object_index)->center))
+	if (object_index != NONE && trigger_volume_contains_point(trigger_volume_index, &OBJECT_GET_11C380(object_index)->center))
 		result = true;
 	return result;
 }
 
-void function_1dedb0(long list_index, long object_index);
-void function_11bed0(s_location *location, point3f const *point);
-short __stdcall function_bb050(long a, unsigned long type_mask, void const *location, point3f const *position, float radius, long *objects, short maximum_count);
+void object_list_prepend(long list_index, long object_index);
+void location_find_for_position(s_location *location, point3f const *point);
+short __stdcall objects_search_by_radius(long a, unsigned long type_mask, void const *location, point3f const *position, float radius, long *objects, short maximum_count);
 
-/* unknown_0259d0's inline point transform */
+/* random_real_between's inline point transform */
 static inline point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -174,31 +175,31 @@ static inline point3f *transform4x3f_apply_point(transform4x3f const *matrix, po
 /* a new object list of the objects (of the types of a mask) inside a trigger
    volume */
 // @retail 0x11c5f0
-long function_11c5f0(long trigger_volume_index, long type_mask)
+long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 {
-	long list_index = function_1ded60();
+	long list_index = object_list_create();
 	transform4x3f matrix;
 
-	if (function_11c380(trigger_volume_index, &matrix))
+	if (trigger_volume_get_matrix(trigger_volume_index, &matrix))
 	{
-		s_trigger_volume *trigger_volume = &((s_scenario_trigger_volumes_11c380 *)g_4e0350)->trigger_volumes[trigger_volume_index];
+		s_trigger_volume *trigger_volume = &((s_trigger_volume_list_view *)g_4e0350)->trigger_volumes[trigger_volume_index];
 		point3f center;
 		s_location location;
 
-		function_11c471(0.5f, &trigger_volume->extents, (vector3f *)&center);
+		trigger_volume_scale_extents(0.5f, &trigger_volume->extents, (vector3f *)&center);
 		transform4x3f_apply_point(&matrix, &center, &center);
-		function_11bed0(&location, &center);
+		location_find_for_position(&location, &center);
 		if (location.cluster_index != NONE)
 		{
 			long objects[128];
-			long count = function_bb050(0, type_mask, &location, &center, trigger_volume->radius, objects, 128);
+			long count = objects_search_by_radius(0, type_mask, &location, &center, trigger_volume->radius, objects, 128);
 			for (long i = 0; i < count; i++)
 			{
 				long object_index = objects[i];
 				if (object_index != NONE &&
-					function_11c470(trigger_volume_index, &OBJECT_GET_11C380(object_index)->center))
+					trigger_volume_contains_point(trigger_volume_index, &OBJECT_GET_11C380(object_index)->center))
 				{
-					function_1dedb0(list_index, object_index);
+					object_list_prepend(list_index, object_index);
 				}
 			}
 		}

@@ -6,14 +6,14 @@
 #include "physics_part_tables.h"
 #include "sphere_2deda0.h"
 
-/* as unknown_2decd0.cpp has it */
-struct descriptor_2decd0
+/* as havok_sphere_vertices.cpp has it */
+struct s_havok_sphere_vertex_layout
 {
 	long kind;
 	bool flag;
 	long stride;
 
-	descriptor_2decd0(long kind_, long stride_, bool flag_)
+	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
 	{
 		kind = kind_;
 		stride = stride_;
@@ -22,17 +22,17 @@ struct descriptor_2decd0
 };
 #endif
 
-class radius_only_2deff0 : public radius_shape_2de750
+class c_havok_allocated_sphere : public c_havok_rounded_shape_base
 {
 public:
 	REFERENCED_NEW_2D88A0(0x22)
 
-	radius_only_2deff0(radius_info_2de750 const &info);
+	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
 #if GAME_BUILD
 	/* The physics calls a shape through its table, so the whole game needs retail's 16 slots (0x455418): the
 	   destructor and the tag sphere's fifteen (c_part_a, table 0x4554c0). verified at 0x455418 */
 	/* 0x244930: a sphere that was given a name gives it up, and the block's size loses the name's bit */
-	virtual ~radius_only_2deff0()
+	virtual ~c_havok_allocated_sphere()
 	{
 		if (memory_size & 0x8000)
 		{
@@ -45,20 +45,20 @@ public:
 	virtual void *v3() { return part()->c_part_a::v3(); }
 	virtual void v4(dword value) { part()->c_part_registry::v4(value); }
 	virtual long shape_kind() const { return part()->c_part_a::shape_kind(); }
-	virtual void get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const
+	virtual void get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 	{
 		part()->c_part_a::get_bounds(transform, tolerance, out);
 	}
 	virtual float reach(__m128 const *direction) const { return part()->c_radius_part::reach(direction); }
-	virtual answer_2deda0 cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const
+	virtual s_havok_sphere_cast_answer cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 	{
 		return part()->c_part_a::cast_ray(segment, hit);
 	}
-	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 	{
 		part()->c_radius_part::collect_hit(query, body, collector);
 	}
-	virtual descriptor_2decd0 get_descriptor() const { return part()->c_part_a::get_descriptor(); }
+	virtual s_havok_sphere_vertex_layout get_descriptor() const { return part()->c_part_a::get_descriptor(); }
 	virtual __m128 *get_vertices(__m128 *out) const { return part()->c_part_a::get_vertices(out); }
 	virtual void get_support(__m128 const *direction, __m128 *out) const { part()->c_part_a::get_support(direction, out); }
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const
@@ -71,14 +71,15 @@ public:
 private:
 	c_part_a *part() const
 	{
-		typedef char assert_same_places[offsetof(radius_only_2deff0, radius) == offsetof(c_part_a, radius) &&
-			sizeof(radius_only_2deff0) == sizeof(c_part_a) ? 1 : -1];
+		typedef char assert_same_places[offsetof(c_havok_allocated_sphere, radius) == offsetof(c_part_a, radius) &&
+			sizeof(c_havok_allocated_sphere) == sizeof(c_part_a) ? 1 : -1];
 		return (c_part_a *)(void *)this;
 	}
 #endif
 };
 
+// Represents a sphere on the heap, built from a description.
 // @retail 0x2deff0
-radius_only_2deff0::radius_only_2deff0(radius_info_2de750 const &info) : radius_shape_2de750(info)
+c_havok_allocated_sphere::c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info) : c_havok_rounded_shape_base(info)
 {
 }

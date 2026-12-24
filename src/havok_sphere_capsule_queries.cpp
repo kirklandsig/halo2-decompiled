@@ -12,16 +12,16 @@
 #include <math.h>
 
 // the point of a segment nearest a point (0x308830)
-long __cdecl function_308830(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
+long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 
-struct sphere_2f09b0
+struct s_havok_sphere_capsule_sphere
 {
 	char unknown0[0xc];
 	float radius;
 };
 
 // a capsule: its radius and the two ends of its segment
-struct capsule_2f09b0
+struct s_havok_sphere_capsule_capsule
 {
 	char unknown0[0xc];
 	float radius;
@@ -29,31 +29,31 @@ struct capsule_2f09b0
 };
 
 // three axes and a position
-struct transform_2f09b0
+struct s_havok_sphere_capsule_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-struct motion_2f09b0
+struct s_havok_sphere_capsule_motion
 {
 	char unknown0[0x20];
-	transform_2f09b0 transform;
+	s_havok_sphere_capsule_transform transform;
 };
 
-struct body_2f09b0
+struct s_havok_sphere_capsule_body
 {
 	void const *shape;
 	long key;
-	motion_2f09b0 const *motion;
+	s_havok_sphere_capsule_motion const *motion;
 };
 
 // a point placed by a transform
-struct point_2f09b0
+struct s_havok_sphere_capsule_world_point
 {
 	__m128 value;
 
-	void set_transformed(transform_2f09b0 const *transform, __m128 const *point)
+	void set_transformed(s_havok_sphere_capsule_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
 		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
@@ -63,7 +63,7 @@ struct point_2f09b0
 	}
 };
 
-struct input_2f0450
+struct s_havok_sphere_capsule_input
 {
 	long field_0;
 	long field_4;
@@ -72,24 +72,24 @@ struct input_2f0450
 
 // a contact: its point, with the separation in the fourth lane, its normal,
 // and the two sides
-struct contact_2f0450
+struct s_havok_sphere_capsule_contact
 {
 	__m128 point;
 	__m128 normal;
-	body_2f09b0 const *a;
-	body_2f09b0 const *b;
+	s_havok_sphere_capsule_body const *a;
+	s_havok_sphere_capsule_body const *b;
 };
 
-class contact_collector_2f0450
+class c_havok_sphere_capsule_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_contact(contact_2f0450 const *contact) {}
+	virtual void add_contact(s_havok_sphere_capsule_contact const *contact) {}
 };
 
 // one over the square root of the low term, refined by a Newton step, in
 // all four terms
-__forceinline __m128 inverse_sqrt_2f0450(__m128 const &value)
+__forceinline __m128 havok_sphere_capsule_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
@@ -98,7 +98,7 @@ __forceinline __m128 inverse_sqrt_2f0450(__m128 const &value)
 }
 
 // a vector of four copies of a float
-inline __m128 splat_2f0450(float value)
+inline __m128 havok_sphere_capsule_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -107,7 +107,7 @@ inline __m128 splat_2f0450(float value)
 // a contact kept by its owner: its point, with the distance in the fourth
 // lane, its normal, and its id
 // a vector, which can be normalized in place
-struct vector_2f0100
+struct s_havok_sphere_capsule_normal
 {
 	__m128 value;
 
@@ -115,26 +115,26 @@ struct vector_2f0100
 	{
 		__m128 const squared = _mm_mul_ps(value, value);
 		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa), _mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared));
-		value = _mm_mul_ps(inverse_sqrt_2f0450(length_squared), value);
+		value = _mm_mul_ps(havok_sphere_capsule_inverse_sqrt(length_squared), value);
 	}
 };
 
-struct kept_contact_2f0100
+struct s_havok_sphere_capsule_kept_contact
 {
 	union
 	{
 		__m128 position;
 		float position_and_distance[4];
 	};
-	vector_2f0100 normal;
+	s_havok_sphere_capsule_normal normal;
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(kept_contacts_2f0100, kept_contact_2f0100);
+ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_capsule_kept_contacts, s_havok_sphere_capsule_kept_contact);
 
-struct results_2f0100
+struct s_havok_sphere_capsule_results
 {
-	kept_contacts_2f0100 *contacts;
+	s_havok_sphere_capsule_kept_contacts *contacts;
 };
 
 
@@ -145,21 +145,21 @@ struct results_2f0100
 // tolerance; when the centre lies on the segment, the normal is one at right
 // angles to it
 // @retail 0x2f0100
-void indexed_2f00a0::process_contacts(void const *a_, void const *b_, void const *input_, hit_collector_2f88a0 *collector)
+void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_swapped_contact_collector *collector)
 {
 	timer_add_2ebc80("TtSphereCapsule");
-	body_2f09b0 const *a = (body_2f09b0 const *)a_;
-	body_2f09b0 const *b = (body_2f09b0 const *)b_;
-	input_2f0450 const *input = (input_2f0450 const *)input_;
-	results_2f0100 *results = (results_2f0100 *)collector;
-	kept_contact_2f0100 *contact = &results->contacts->next_slot();
-	sphere_2f09b0 const *sphere = (sphere_2f09b0 const *)a->shape;
-	capsule_2f09b0 const *capsule = (capsule_2f09b0 const *)b->shape;
+	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)a_;
+	s_havok_sphere_capsule_body const *b = (s_havok_sphere_capsule_body const *)b_;
+	s_havok_sphere_capsule_input const *input = (s_havok_sphere_capsule_input const *)input_;
+	s_havok_sphere_capsule_results *results = (s_havok_sphere_capsule_results *)collector;
+	s_havok_sphere_capsule_kept_contact *contact = &results->contacts->next_slot();
+	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
+	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
-	point_2f09b0 ends[2];
+	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
-	transform_2f09b0 const *transform = &b->motion->transform;
-	point_2f09b0 *end = ends;
+	s_havok_sphere_capsule_transform const *transform = &b->motion->transform;
+	s_havok_sphere_capsule_world_point *end = ends;
 	for (int count = 2; count != 0; count--)
 	{
 		end->set_transformed(transform, vertex);
@@ -167,7 +167,7 @@ void indexed_2f00a0::process_contacts(void const *a_, void const *b_, void const
 		vertex++;
 	}
 	__m128 nearest;
-	function_308830(*centre, ends[0].value, ends[1].value, nearest);
+	havok_segment_find_closest_point(*centre, ends[0].value, ends[1].value, nearest);
 	float const radius = sphere->radius + capsule->radius;
 	__m128 const offset = _mm_sub_ps(*centre, nearest);
 	float const limit = radius + input->tolerance;
@@ -211,7 +211,7 @@ void indexed_2f00a0::process_contacts(void const *a_, void const *b_, void const
 			normal[second] = negated;
 		}
 		contact->normal.scale_to_unit_length();
-		contact->position = _mm_add_ps(*centre, _mm_mul_ps(splat_2f0450(capsule->radius - distance), contact->normal.value));
+		contact->position = _mm_add_ps(*centre, _mm_mul_ps(havok_sphere_capsule_splat(capsule->radius - distance), contact->normal.value));
 		contact->position_and_distance[3] = distance - radius;
 		if (id == 0xffff)
 		{
@@ -242,22 +242,22 @@ void indexed_2f00a0::process_contacts(void const *a_, void const *b_, void const
 // the contact of a sphere with a capsule, passed on when they are within the
 // tolerance; when the centre lies on the segment, the normal is one at right
 // angles to it
-__forceinline void sphere_capsule_contact_2f0450(void const *a_, void const *b_, void const *input_, void *collector_)
+__forceinline void havok_sphere_capsule_report_contact(void const *a_, void const *b_, void const *input_, void *collector_)
 {
-	body_2f09b0 const *a = (body_2f09b0 const *)a_;
-	body_2f09b0 const *b = (body_2f09b0 const *)b_;
-	input_2f0450 const *input = (input_2f0450 const *)input_;
+	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)a_;
+	s_havok_sphere_capsule_body const *b = (s_havok_sphere_capsule_body const *)b_;
+	s_havok_sphere_capsule_input const *input = (s_havok_sphere_capsule_input const *)input_;
 	timer_add_2ebc80("TtSphereCapsule");
-	sphere_2f09b0 const *sphere = (sphere_2f09b0 const *)a->shape;
-	capsule_2f09b0 const *capsule = (capsule_2f09b0 const *)b->shape;
+	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
+	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
-	contact_2f0450 contact;
+	s_havok_sphere_capsule_contact contact;
 	contact.a = a;
 	contact.b = b;
-	point_2f09b0 ends[2];
+	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
-	transform_2f09b0 const *transform = &b->motion->transform;
-	point_2f09b0 *end = ends;
+	s_havok_sphere_capsule_transform const *transform = &b->motion->transform;
+	s_havok_sphere_capsule_world_point *end = ends;
 	for (int count = 2; count != 0; count--)
 	{
 		end->set_transformed(transform, vertex);
@@ -265,7 +265,7 @@ __forceinline void sphere_capsule_contact_2f0450(void const *a_, void const *b_,
 		vertex++;
 	}
 	__m128 nearest;
-	function_308830(*centre, ends[0].value, ends[1].value, nearest);
+	havok_segment_find_closest_point(*centre, ends[0].value, ends[1].value, nearest);
 	float const radius = sphere->radius + capsule->radius;
 	__m128 const offset = _mm_sub_ps(*centre, nearest);
 	float const limit = radius + input->tolerance;
@@ -311,10 +311,10 @@ __forceinline void sphere_capsule_contact_2f0450(void const *a_, void const *b_,
 		}
 		__m128 const squared = _mm_mul_ps(direction, direction);
 		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa), _mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared));
-		contact.normal = _mm_mul_ps(inverse_sqrt_2f0450(length_squared), direction);
-		contact.point = _mm_add_ps(*centre, _mm_mul_ps(splat_2f0450(capsule->radius - distance), contact.normal));
+		contact.normal = _mm_mul_ps(havok_sphere_capsule_inverse_sqrt(length_squared), direction);
+		contact.point = _mm_add_ps(*centre, _mm_mul_ps(havok_sphere_capsule_splat(capsule->radius - distance), contact.normal));
 		contact.point.m128_f32[3] = distance - radius;
-		((contact_collector_2f0450 *)collector_)->add_contact(&contact);
+		((c_havok_sphere_capsule_collector *)collector_)->add_contact(&contact);
 	}
 	timer_add_2ebc80("Et");
 }
@@ -322,28 +322,29 @@ __forceinline void sphere_capsule_contact_2f0450(void const *a_, void const *b_,
 
 
 // @retail 0x2f0450
-void indexed_2f00a0::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_sphere_capsule_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	sphere_capsule_contact_2f0450(a, b, input, collector);
+	havok_sphere_capsule_report_contact(a, b, input, collector);
 }
 
 // the same as a function
 // @retail 0x2f0700
-void __cdecl function_2f0700(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	sphere_capsule_contact_2f0450(a, b, input, collector);
+	havok_sphere_capsule_report_contact(a, b, input, collector);
 }
+// Reports a sphere whose center is closer to the segment of a capsule than the sum of their radii.
 // @retail 0x2f09b0
-void __cdecl function_2f09b0(body_2f09b0 const *a, body_2f09b0 const *b, void const *input, collector_2f09b0 *collector)
+void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, collector_2f09b0 *collector)
 {
 	timer_add_2ebc80("TtSphereCapsule");
-	sphere_2f09b0 const *sphere = (sphere_2f09b0 const *)a->shape;
-	capsule_2f09b0 const *capsule = (capsule_2f09b0 const *)b->shape;
+	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
+	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
-	point_2f09b0 ends[2];
+	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
-	transform_2f09b0 const *transform = &b->motion->transform;
-	point_2f09b0 *end = ends;
+	s_havok_sphere_capsule_transform const *transform = &b->motion->transform;
+	s_havok_sphere_capsule_world_point *end = ends;
 	for (int count = 2; count != 0; count--)
 	{
 		end->set_transformed(transform, vertex);
@@ -351,7 +352,7 @@ void __cdecl function_2f09b0(body_2f09b0 const *a, body_2f09b0 const *b, void co
 		vertex++;
 	}
 	__m128 nearest;
-	function_308830(*centre, ends[0].value, ends[1].value, nearest);
+	havok_segment_find_closest_point(*centre, ends[0].value, ends[1].value, nearest);
 	float const radius = capsule->radius + sphere->radius;
 	__m128 const offset = _mm_sub_ps(nearest, *centre);
 	__m128 const squares = _mm_mul_ps(offset, offset);

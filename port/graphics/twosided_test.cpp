@@ -1,7 +1,7 @@
 /* port/graphics/twosided_test.cpp: D3DRS_TWOSIDEDLIGHTING. The game turns it
-   on for one kind of draw, the small plants (function_4e260), whose vertex
+   on for one kind of draw, the small plants (placement_draw_models), whose vertex
    program writes a colour for each side of a leaf: output 3 the front's,
-   output 7 the back's. With D3DRS_FRONTFACE 0x900 (the value function_1bbf0
+   output 7 the back's. With D3DRS_FRONTFACE 0x900 (the value shader_pass_set
    keeps) a triangle that turns clockwise on the screen is a front, with
    0x901 one that turns the other way. The models and their light directions
    agree: their triangles turn with their normals, so the side the normal

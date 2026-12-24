@@ -1,24 +1,25 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 struct s_weapon_activity_result;
 struct s_player_action;
 struct s_object_relevance_result;
 struct s_object_relevance_source;
 void player_action_initialize(s_player_action *action);
-void function_82b30(const s_object_relevance_result *source, s_object_relevance_source *result);
+void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result);
 
 #pragma inline_depth(0)
-static __forceinline void function_825e1(s_player_action *arg_0)
+static __forceinline void player_action_reset_before_unpack(s_player_action *arg_0)
 {
  player_action_initialize(arg_0);
 }
 #pragma inline_depth(8)
+// Turns a received control into the action of a player.
 // @retail 0x825e0
-void function_825e0(const s_weapon_activity_result *input, s_player_action *action)
+void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action)
 {
  const byte *source = (const byte *)input;
  byte *result = (byte *)action;
- function_825e1(action);
+ player_action_reset_before_unpack(action);
  *(long *)(result + 4) = *(const long *)source;
  *(long *)(result + 8) = *(const long *)(source + 4);
  *(long *)(result + 0xc) = *(const long *)(source + 8);
@@ -33,7 +34,7 @@ void function_825e0(const s_weapon_activity_result *input, s_player_action *acti
  if (source[0x19]) *(dword *)result |= 0x80000; else *(dword *)result &= ~0x80000;
  if (source[0x1a]) *(dword *)result |= 0x800000; else *(dword *)result &= ~0x800000;
  if (source[0x1b]) *(dword *)result |= 0x1000000; else *(dword *)result &= ~0x1000000;
- function_82b30((const s_object_relevance_result *)(source + 0x20), (s_object_relevance_source *)(result + 0x34));
+ simulation_aim_target_to_object((const s_object_relevance_result *)(source + 0x20), (s_object_relevance_source *)(result + 0x34));
  if (source[0x30]) *(dword *)result |= 0x40000000; else *(dword *)result &= ~0x40000000;
  if (source[0x31]) *(dword *)result |= 0x80000000; else *(dword *)result &= ~0x80000000;
  result[0x58] = source[0x32];

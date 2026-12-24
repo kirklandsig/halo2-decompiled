@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* UNKNOWN_16EFB0.CPP: a lifecycle callback (entry 36, initialize) */
+/* CAMERA_OBSERVER_INITIALIZE.CPP: a lifecycle callback (entry 36, initialize) */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "globals.h"
 
+// Allocates the record of the structure and the cluster of each local camera in the game state.
 // @retail 0x16efb0
-void function_16efb0(void)
+void camera_observer_initialize(void)
 {
-	g_510c70 = (long *)function_123d40("unknown", "unknown", 0x14);
+	g_510c70 = (long *)game_state_reserve_block("unknown", "unknown", 0x14);
 }

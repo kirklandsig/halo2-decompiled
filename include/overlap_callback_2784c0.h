@@ -4,47 +4,47 @@
 #include "globals.h"
 #include "havok_reference.h"
 
-struct s_2789f1;
-struct s_278a70_event;
-class c_2784c4;
-class c_library_30c470;
+struct s_havok_boundary_overlap_event;
+struct s_havok_overlap_removal_event;
+class c_havok_boundary_world_view;
+class c_havok_world_listener_list;
 
-class c_interface_2777f0
+class c_havok_world_removal_listener
 {
 public:
-	virtual ~c_interface_2777f0() {}
+	virtual ~c_havok_world_removal_listener() {}
 	virtual void slot4(void *context) = 0;
 };
 
-typedef c_interface_2777f0 c_2784c2;
+typedef c_havok_world_removal_listener c_2784c2;
 
-class c_2784c3
+class c_havok_overlap_callbacks
 {
 public:
-	virtual void function_2789f0(s_2789f1 *event) = 0;
-	virtual void slot2(s_278a70_event *event) = 0;
+	virtual void havok_boundary_on_overlap(s_havok_boundary_overlap_event *event) = 0;
+	virtual void slot2(s_havok_overlap_removal_event *event) = 0;
 };
 
-class c_2784c1 : public c_havok_reference_counted
+class c_havok_overlap_listener_base : public c_havok_reference_counted
 {
 public:
-	c_2784c1() { reference_count = 1; }
+	c_havok_overlap_listener_base() { reference_count = 1; }
 };
 
 // The world-removal listener is at +8, and the overlap listener is at +0xc.
-class c_2784c0 : public c_2784c1, public c_interface_2777f0, public c_2784c3
+class c_havok_overlap_listener : public c_havok_overlap_listener_base, public c_havok_world_removal_listener, public c_havok_overlap_callbacks
 {
 public:
-	c_2784c0(c_2784c4 *world);
+	c_havok_overlap_listener(c_havok_boundary_world_view *world);
 	virtual void slot4(void *context);
-	virtual void function_2789f0(s_2789f1 *event);
-	virtual void slot2(s_278a70_event *event);
+	virtual void havok_boundary_on_overlap(s_havok_boundary_overlap_event *event);
+	virtual void slot2(s_havok_overlap_removal_event *event);
 
-	union { c_2784c4 *field_10; c_library_30c470 *library; };
+	union { c_havok_boundary_world_view *field_10; c_havok_world_listener_list *library; };
 
 	static void operator delete(void *block)
 	{
-		g_480118->allocate((long)block, ((c_2784c0 *)block)->allocation_size, 0x10);
+		g_480118->allocate((long)block, ((c_havok_overlap_listener *)block)->allocation_size, 0x10);
 	}
 };
 

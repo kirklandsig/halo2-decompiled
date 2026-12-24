@@ -1,14 +1,15 @@
 // @flags /O2 /Gr
-/* UNKNOWN_16F3A0.CPP: the state of a local player. Decompiled by lane R for
+/* CAMERA_OBSERVER_VIEW.CPP: the state of a local player. Decompiled by lane R for
    the effects (0x176210). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-__declspec(noinline) s_player_state *function_16f3a0(long index);
+__declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
 
+// Returns the current view of a local player, or 0 if there is no player or no structure is loaded.
 // @retail 0x16f3a0
-s_player_state *function_16f3a0(long index)
+s_player_state *camera_observer_player_get_view_state(long index)
 {
 	s_player_state *result = 0;
 

@@ -1,20 +1,20 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 #include "object_tag_definitions.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-long __stdcall function_a9f70(long object_index, long mode, point3f const *position);
-void function_aa260(long selection, long object_index, vector3f const *linear, long mode,
+long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position);
+void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular);
-bool function_a76b0(long index, long which);
-void function_dc0a0(long index);
-void function_b7680(long index, real scale, real seconds);
-void function_bf830(long index, real shield, short value);
-void function_bf890(long index, byte const *states);
-void __stdcall function_dbc80(long index, short first, short second);
-void function_ba690(long object_index, long *state_count, byte **states, long *a, long *b);
+bool simulation_unit_is_local_on_client(long index, long which);
+void damage_force_object_death(long index);
+void object_change_scale(long index, real scale, real seconds);
+void object_set_shield_vitality(long index, real shield, short value);
+void object_set_region_states(long index, byte const *states);
+void __stdcall damage_apply_constraint_changes(long index, short first, short second);
+void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
 PRIVATE byte *update_object_0a6430(long index)
 {
@@ -27,11 +27,11 @@ PRIVATE byte *update_object_0a6430(long index)
 // read through definition->model_tag_index at both uses. With the count set to 0 before the object lookup, the pool
 // loads before the index into ECX (+1 byte).
 // @retail 0xa6430
-void function_a6430(c_object_type_definition const *definition, long mask, long object_index, long state_address)
+void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index, long state_address)
 {
 	byte *state = (byte *)state_address;
 	if ((mask & 1) && state[0x4d])
-		function_dc0a0(object_index);
+		damage_force_object_death(object_index);
 	if ((mask & 2) || (mask & 0x34))
 	{
 		byte *header = g_4e0300->data + (object_index & 0xffff) * 12;
@@ -56,13 +56,13 @@ void function_a6430(c_object_type_definition const *definition, long mask, long 
 			}
 			if (mask & 0x10) linear = (vector3f const *)(state + 0x28);
 			if (mask & 0x20) angular = (vector3f const *)(state + 0x34);
-			long mode = function_a76b0(object_index, 0) ? 1 : 0;
-			long selection = function_a9f70(object_index, mode, position);
-			function_aa260(selection, object_index, linear, mode, position, forward, up, angular);
+			long mode = simulation_unit_is_local_on_client(object_index, 0) ? 1 : 0;
+			long selection = simulation_object_choose_correction(object_index, mode, position);
+			simulation_object_correct_motion(selection, object_index, linear, mode, position, forward, up, angular);
 		}
 	}
 	if (mask & 8)
-		function_b7680(object_index, *(real *)(state + 0x24), 0.0f);
+		object_change_scale(object_index, *(real *)(state + 0x24), 0.0f);
 	if (mask & 0x40)
 	{
 		short value = state[0x44] == 0;
@@ -71,14 +71,14 @@ void function_a6430(c_object_type_definition const *definition, long mask, long 
 		*(short *)(object + 0x106) = value;
 	}
 	if (mask & 0x80)
-		function_bf830(object_index, *(real *)(state + 0x48), state[0x4c] == 0);
+		object_set_shield_vitality(object_index, *(real *)(state + 0x48), state[0x4c] == 0);
 	if (mask & 0x100)
 	{
 		long region_count;
-		function_ba690(object_index, &region_count, NULL, NULL, NULL);
+		object_get_region_arrays(object_index, &region_count, NULL, NULL, NULL);
 		long const &expected = state[0x50];
 		if (region_count == expected)
-			function_bf890(object_index, state + 0x51);
+			object_set_region_states(object_index, state + 0x51);
 	}
 	if (mask & 0x200)
 	{
@@ -97,8 +97,8 @@ void function_a6430(c_object_type_definition const *definition, long mask, long 
 			if (first || *(word *)(state + 0x64))
 			{
 				word second = *(word *)(state + 0x64);
-				function_dbc80(object_index, first, second);
-				function_b9b90(object_index, false);
+				damage_apply_constraint_changes(object_index, first, second);
+				object_set_physics_at_rest(object_index, false);
 			}
 		}
 	}

@@ -1,10 +1,10 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1523c0.h"
+#include "multiplayer_mode_classes.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-struct s_24de80
+struct s_replicated_player_state
 {
 	byte field_0;
 	byte field_1[3];
@@ -23,7 +23,7 @@ struct s_24de80
 	word field_26[8];
 };
 
-struct s_24de81
+struct s_player_update_source
 {
 	short field_0;
 	word field_2_0 : 1;
@@ -43,17 +43,17 @@ struct s_24de81
 	long field_1b0;
 };
 
-struct s_68a90_entry;
-bool function_688c0(long player_index, s_68a90_entry *entry);
+struct s_player_connection_statistics;
+bool simulation_update_player_connection_statistics(long player_index, s_player_connection_statistics *entry);
 
 // @retail 0x24de80
-void c_game_engine::v18(short arg_0, dword *arg_1, long arg_2, s_24de80 *arg_3)
+void c_game_engine::v18(short arg_0, dword *arg_1, long arg_2, s_replicated_player_state *arg_3)
 {
 	long local_0 = arg_0;
-	s_24de81 *local_1 = 0;
+	s_player_update_source *local_1 = 0;
 	if (local_0 != NONE && local_0 >= 0 && local_0 < g_4e8c24->high_water_index)
 	{
-		s_24de81 *local_2 = (s_24de81 *)(g_4e8c24->data + g_4e8c24->size * local_0);
+		s_player_update_source *local_2 = (s_player_update_source *)(g_4e8c24->data + g_4e8c24->size * local_0);
 		if (local_2->field_0 != 0)
 			local_1 = local_2;
 	}
@@ -91,7 +91,7 @@ void c_game_engine::v18(short arg_0, dword *arg_1, long arg_2, s_24de80 *arg_3)
 		}
 		if (*arg_1 & 0x10)
 		{
-			if (function_688c0(local_4, (s_68a90_entry *)arg_3->field_26))
+			if (simulation_update_player_connection_statistics(local_4, (s_player_connection_statistics *)arg_3->field_26))
 			{
 				long *local_13 = &g_4e9ae8->l6dc[local_0 * 4];
 				for (long local_12 = 0; local_12 < 4; ++local_12)

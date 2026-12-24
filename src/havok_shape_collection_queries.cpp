@@ -7,22 +7,22 @@
 
 // one side of a query: a shape, the key of the part concerned, a value
 // passed on to parts, and the side it is a part of
-struct body_2fbe90
+struct s_havok_collection_ray_body
 {
 	void const *shape;
 	long key;
 	long field_8;
-	body_2fbe90 const *parent;
+	s_havok_collection_ray_body const *parent;
 };
 
 // the box around every part's box: the first part's box, then every part's
 // box merged in (zero when there are no parts)
 // @retail 0x2fbcc0
-void container_2fbcc0::get_bounds(__m128 const *transform, float tolerance, bounds_2fbcc0 *out) const
+void c_havok_shape_collection::get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
 	timer_add_2ebc80("TthkShapeCollection::getAabb");
 	__declspec(align(16)) char buffer[0x100];
-	bounds_2fbcc0 bounds;
+	s_havok_shape_collection_bounds bounds;
 	out->lower = _mm_setzero_ps();
 	out->upper = _mm_setzero_ps();
 	long key = first_key();
@@ -43,7 +43,7 @@ void container_2fbcc0::get_bounds(__m128 const *transform, float tolerance, boun
 
 // the largest reach of any part
 // @retail 0x2fbdc0
-float container_2fbcc0::function_2fbdc0(__m128 const *direction) const
+float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 const *direction) const
 {
 	timer_add_2ebc80("TthkShapeCollection::getMaximumProjection");
 	__declspec(align(16)) char buffer[0x100];
@@ -60,16 +60,16 @@ float container_2fbcc0::function_2fbdc0(__m128 const *direction) const
 // a ray cast against every part (or every part a filter on the ray
 // accepts), each described as a part of the body, hits going to a collector
 // @retail 0x2fbe90
-void container_2fbcc0::function_2fbe90(ray_2fbe90 const *ray, body_2fbe90 const *body, void *collector) const
+void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body, void *collector) const
 {
 	timer_add_2ebc80("TthkShapeCollection::castRay");
 	__declspec(align(16)) char buffer[0x100];
-	body_2fbe90 part_body;
+	s_havok_collection_ray_body part_body;
 	if (ray->filter == 0)
 	{
 		for (long key = first_key(); key != -1; key = next_key(key))
 		{
-			part_2fbcc0 const *shape = part(key, buffer);
+			c_havok_collection_child_shape const *shape = part(key, buffer);
 			part_body.parent = body;
 			part_body.field_8 = body->field_8;
 			part_body.shape = shape;
@@ -83,7 +83,7 @@ void container_2fbcc0::function_2fbe90(ray_2fbe90 const *ray, body_2fbe90 const 
 		{
 			if (ray->filter->accepts(ray, this, key).value)
 			{
-				part_2fbcc0 const *shape = part(key, buffer);
+				c_havok_collection_child_shape const *shape = part(key, buffer);
 				part_body.parent = body;
 				part_body.field_8 = body->field_8;
 				part_body.shape = shape;

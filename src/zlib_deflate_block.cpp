@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* UNKNOWN_2CB510.CPP: the deflate side of the zlib 1.1.4 copy the game links
+/* ZLIB_DEFLATE_BLOCK.CPP: the deflate side of the zlib 1.1.4 copy the game links
    (built with the game's link-time code generation, so it takes its arguments
    in registers): packing a whole block with caller-supplied allocators, and
    ending a deflate stream. zlib is (C) 1995-2002 Jean-loup Gailly and Mark
    Adler, under the zlib license; these bodies are rebuilt from the game's
    binary */
 
-#include "unknown_2cb5b0.h"
+#include "zlib_inflate_streams.h"
 
 /* the private state of a deflate stream, as far as it is read here */
 struct s_deflate_state
@@ -52,12 +52,12 @@ typedef char assert_deflate_stream_size[(sizeof(s_deflate_stream) == 0x38) ? 1 :
 long __stdcall function_2cb640(s_deflate_stream *stream, long level, long method, long window_bits, long memory_level,
 	long strategy, char const *version, long stream_size);
 long __stdcall function_2cb960(s_deflate_stream *stream, long flush);
-long function_2cbbf0(s_deflate_stream *stream);
+long zlib_deflate_stream_free(s_deflate_stream *stream);
 
 /* packs source_size bytes of source into destination at the given level;
    destination_size holds the room on entry and the packed size on return */
 // @retail 0x2cb510
-long __stdcall function_2cb510(byte *destination, long *destination_size, byte const *source, long source_size,
+long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte const *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque)
 {
 	s_deflate_stream stream;
@@ -76,17 +76,17 @@ long __stdcall function_2cb510(byte *destination, long *destination_size, byte c
 	error = function_2cb960(&stream, 4);
 	if (error != 1)
 	{
-		function_2cbbf0(&stream);
+		zlib_deflate_stream_free(&stream);
 		return error == 0 ? -5 : error;
 	}
 	*destination_size = stream.total_output;
-	error = function_2cbbf0(&stream);
+	error = zlib_deflate_stream_free(&stream);
 	return error;
 }
 
 /* frees a deflate stream's state; -3 when it was ended mid-stream */
 // @retail 0x2cbbf0
-long function_2cbbf0(s_deflate_stream *stream)
+long zlib_deflate_stream_free(s_deflate_stream *stream)
 {
 	long status;
 

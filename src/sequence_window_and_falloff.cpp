@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_1A4840.CPP: the out-of-line sequence window advance, and a
+/* SEQUENCE_WINDOW_AND_FALLOFF.CPP: the out-of-line sequence window advance, and a
    two-term falloff */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* a window over a range of sequence numbers (network_streams.cpp, which
    inlines the other window operations) */
@@ -18,8 +18,9 @@ struct s_sequence_window
 	long count;
 };
 
+// Moves the start of a sequence window forward to a number and drops the entries before it.
 // @retail 0x1a4840
-void sequence_window_advance_1a4840(s_sequence_window *window, long sequence)
+void sequence_window_advance_to(s_sequence_window *window, long sequence)
 {
 	long advance = sequence - window->oldest;
 
@@ -46,8 +47,9 @@ static inline real falloff(real value, real maximum)
 	return (maximum - value) / (maximum - minimum);
 }
 
+// Multiplies two weights that are 1 up to half of their maximum and fall evenly to 0 at the maximum.
 // @retail 0x1a4870
-inline real function_1a4870(real distance, real maximum_distance, real angle, real maximum_angle)
+inline real aim_assist_get_falloff(real distance, real maximum_distance, real angle, real maximum_angle)
 {
 	real distance_scale = falloff(distance, maximum_distance);
 

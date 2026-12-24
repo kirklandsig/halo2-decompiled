@@ -1,13 +1,13 @@
-/* UNKNOWN_2420A0.H: the table at g_51ec80 and the types around it, shared by
-   the functions of src/unknown_2420a0.cpp (the capture the flag and assault
+/* GAME_ENGINE_MARKERS.H: the table at g_51ec80 and the types around it, shared by
+   the functions of src/ctf_assault.cpp (the capture the flag and assault
    engine, whose vtable is at 0x459d18) */
 
-#ifndef UNKNOWN_2420A0_H
-#define UNKNOWN_2420A0_H
+#ifndef GAME_ENGINE_MARKERS_H
+#define GAME_ENGINE_MARKERS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_1523c0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "multiplayer_mode_classes.h"
 
 struct s_long_triple
 {

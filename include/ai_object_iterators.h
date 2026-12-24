@@ -1,10 +1,10 @@
-/* UNKNOWN_2551C0.H: what the slot handlers of 0x2551c0..0x257cb0 (lane I)
+/* AI_OBJECT_ITERATORS.H: what the slot handlers of 0x2551c0..0x257cb0 (lane I)
    share: their view of the objects and the data array they read */
 
-#ifndef UNKNOWN_2551C0_H
-#define UNKNOWN_2551C0_H
+#ifndef AI_OBJECT_ITERATORS_H
+#define AI_OBJECT_ITERATORS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 
 /* g_5044c8: the ai's per-actor perception data (0x34 byte elements, from

@@ -4,8 +4,9 @@
 #include <string.h>
 #include "string_helpers_2d8c90.h"
 
+// Copies a block of bytes that may overlap its destination.
 // @retail 0x2d8dd0
-void __cdecl function_2d8dd0(void *destination, void const *source, unsigned int count)
+void __cdecl havok_memory_move_bytes(void *destination, void const *source, unsigned int count)
 {
 	memmove(destination, source, count);
 }

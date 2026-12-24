@@ -9,25 +9,25 @@ extern "C" void __stdcall OutputDebugStringA(char const *text);
 void __cdecl release_stream_storage_2d7860(void *object)
 {
 	g_memory_2d88a0->release_block(object,
-		((reference_base_318970 *)object)->memory_size, 0x15);
+		((c_havok_reference_base *)object)->memory_size, 0x15);
 }
 
 // Seven slots observed in the debug stream's retail table at 0x411d3c.
-class debug_writer_2d7c00 : public reference_base_318970
+class c_havok_debug_writer : public c_havok_reference_base
 {
 public:
 	static void *operator new(unsigned int size)
 	{
-		debug_writer_2d7c00 *object = (debug_writer_2d7c00 *)g_memory_2d88a0->allocate_block(size, 0x15);
+		c_havok_debug_writer *object = (c_havok_debug_writer *)g_memory_2d88a0->allocate_block(size, 0x15);
 		object->memory_size = (unsigned short)size;
 		return object;
 	}
 	static void operator delete(void *object)
 	{
 		g_memory_2d88a0->release_block(object,
-			((debug_writer_2d7c00 *)object)->memory_size, 0x15);
+			((c_havok_debug_writer *)object)->memory_size, 0x15);
 	}
-	virtual bool_2d9e00 status() { return true; }
+	virtual s_havok_stream_status status() { return true; }
 	virtual int write(void const *data, int count);
 	virtual void flush() {}
 	virtual void query(bool *result) { *result = false; }
@@ -35,25 +35,25 @@ public:
 	virtual long tell() { return -1; }
 };
 
-// @retail 0x2d7720 deleting debug_writer_2d7c00
+// @retail 0x2d7720 deleting c_havok_debug_writer
 
 #include "service_streams_2d8780.h"
 
 // @retail 0x2d76f0
-debug_writer_2d7c00 *debug_stream_factory_2d76f0::open(long stream_id)
+c_havok_debug_writer *c_havok_file_stream_factory::open(long stream_id)
 {
-	return new debug_writer_2d7c00;
+	return new c_havok_debug_writer;
 }
 
-struct debug_text_buffer_2d7c00
+struct s_havok_debug_text_buffer
 {
 	char *data;
 	long capacity_and_flags;
-	debug_text_buffer_2d7c00(long size) : capacity_and_flags(size)
+	s_havok_debug_text_buffer(long size) : capacity_and_flags(size)
 	{
 		data = (char *)g_memory_2d88a0->allocate_block(size, 0x12);
 	}
-	~debug_text_buffer_2d7c00()
+	~s_havok_debug_text_buffer()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 			g_memory_2d88a0->release_block(data, capacity_and_flags & 0x7fffffff, 0x12);
@@ -61,7 +61,7 @@ struct debug_text_buffer_2d7c00
 };
 
 // @retail 0x2d7c00
-int debug_writer_2d7c00::write(void const *data, int count)
+int c_havok_debug_writer::write(void const *data, int count)
 {
 	if (count)
 	{
@@ -73,7 +73,7 @@ int debug_writer_2d7c00::write(void const *data, int count)
 		}
 		else
 		{
-			debug_text_buffer_2d7c00 buffer(count + 1);
+			s_havok_debug_text_buffer buffer(count + 1);
 			for (int i = 0; i < count; ++i)
 				buffer.data[i] = text[i];
 			buffer.data[count] = 0;

@@ -1,15 +1,16 @@
 // @flags /O2 /Gr
-/* UNKNOWN_12B400.CPP: the physical memory map: the game's physical
+/* PHYSICAL_MEMORY_STAGES.CPP: the physical memory map: the game's physical
    memory, from 0x61000 to 0x3145000, and the stack of stages that carve
    it up (g_global_f9ae07, globals.h) */
 
-#include "unknown_11c920.h"
-#include "unknown_12b400.h"
+#include "base_definitions.h"
+#include "physical_memory_stages.h"
 #include <xtl.h>
 #include <string.h>
 
+// Reserves the physical memory of the game and starts its first stage with all of it free.
 // @retail 0x12b400
-void function_12b400(void)
+void physical_memory_reserve_game_range(void)
 {
 	memset(&g_global_f9ae07, 0, sizeof(g_global_f9ae07));
 	g_global_f9ae07.field_0 = 0;

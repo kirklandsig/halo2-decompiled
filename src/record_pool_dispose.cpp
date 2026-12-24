@@ -1,9 +1,9 @@
 // @flags /O2 /Gr
-/* UNKNOWN_16B5D0.CPP: data_dispose, apart from the rest of the data array code
-   (unknown_16b570.cpp is built /Ob1) because retail inlines it into its
+/* RECORD_POOL_DISPOSE.CPP: data_dispose, apart from the rest of the data array code
+   (record_pool.cpp is built /Ob1) because retail inlines it into its
    callers, and LTCG does not inline a function out of an /Ob1 file */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include <string.h>
 

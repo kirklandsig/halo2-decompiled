@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_218C60.CPP: sound definition queries: a permutation's sample
-   count, a sound's maximum distance, and its gain bounds (unknown_218ac0.cpp) */
+/* SOUND_DEFINITION_BOUNDS.CPP: sound definition queries: a permutation's sample
+   count, a sound's maximum distance, and its gain bounds (sound_permutation_timing.cpp) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_221810.h"
+#include "sound_class_definitions.h"
 
 /* a sound tag's definition, as these functions read it */
 struct s_sound_definition_view
@@ -62,7 +62,7 @@ struct s_sound_globals_playback_view
 	s_sound_playback_gain_view *playback_parameters;
 };
 
-/* a promotion's distances (function_221810) */
+/* a promotion's distances (sound_class_by_index) */
 struct s_sound_promotion_view
 {
 	byte unknown00[0x18];
@@ -78,8 +78,9 @@ static inline s_sound_definition_view *sound_definition_get(long definition_inde
 	return (s_sound_definition_view *)g_4e3b44[definition_index & 0xffff].bytes;
 }
 
+// Returns the stored sample count for a permutation within a pitch range.
 // @retail 0x218c60
-real function_218c60(long definition_index, long pitch_range_index, long permutation_index)
+real sound_permutation_sample_count(long definition_index, long pitch_range_index, long permutation_index)
 {
 	s_sound_definition_view *definition = sound_definition_get(definition_index);
 	s_sound_pitch_range_view *arg_58ecd0 = &((s_sound_globals_view *)g_51ebd4)->pitch_ranges[definition->first_pitch_range_index + pitch_range_index];
@@ -88,13 +89,14 @@ real function_218c60(long definition_index, long pitch_range_index, long permuta
 }
 
 #pragma inline_depth(0)
+// Returns the maximum distance from the sound class or the sound definition parameters.
 // @retail 0x218d30
-real function_218d30(long definition_index)
+real sound_definition_get_audible_radius(long definition_index)
 {
 	s_sound_definition_view *definition = (s_sound_definition_view *)g_4e3b44[definition_index & 0xffff].bytes;
 	if (definition->flags & 0x800)
 	{
-		return ((s_sound_promotion_view *)function_221810(definition->promotion_index))->maximum_distance;
+		return ((s_sound_promotion_view *)sound_class_by_index(definition->promotion_index))->maximum_distance;
 	}
 	return ((s_sound_globals_view *)g_51ebd4)->classes[definition->class_index].maximum_distance;
 }

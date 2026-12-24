@@ -1,9 +1,9 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 // @flags /O2 /arch:SSE /Gr
 
 struct s_sphere_frustum;
-long function_181800(s_sphere_frustum const *frustum, point3f const *center, real radius);
+long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *center, real radius);
 
 struct s_frustum_section_ranges
 {
@@ -18,8 +18,9 @@ struct s_frustum_set_view
 	byte unknown2[0x1974 - 2];
 };
 
+// Tells whether a sphere touches any frustum of a section, and whether one of them holds it wholly.
 // @retail 0x165010
-bool function_165010(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained)
+bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained)
 {
 	bool result = false;
 	s_frustum_section_ranges const *section = (s_frustum_section_ranges const *)((byte const *)set + 0xa6e) + section_index;
@@ -34,7 +35,7 @@ bool function_165010(s_frustum_set_view const *set, long section_index, point3f 
 		{
 			long frustum_index = section->first_indices[group] + i;
 			s_sphere_frustum const *frustum = (s_sphere_frustum const *)((byte const *)set + 0x1974 + frustum_index * 0x108);
-			long classification = function_181800(frustum, center, radius);
+			long classification = frustum_classify_sphere(frustum, center, radius);
 
 			if (classification)
 			{

@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_136490.CPP: bitmap sizes */
+/* BITMAP_PIXELS.CPP: bitmap sizes */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_13eeb0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "font_prediction_argument.h"
 #include <xtl.h>
 #include <string.h>
 
-struct s_type_7ba8e9
+struct s_bitmap_element
 {
 	dword signature;
 	short width;
@@ -37,8 +37,9 @@ extern short const g_453550[_enum_value_e13d3d] = { 8, 8, 8, 16, 0, 0, 16, 0, 16
 struct s_bitmap_data;
 void texture_cache_bitmap_unload(s_bitmap_data *bitmap);
 
+// Releases the texture of a bitmap and, if it was created at run time, frees its pixels and itself.
 // @retail 0x1359d0
-void function_1359d0(s_type_7ba8e9 *bitmap)
+void bitmap_release_texture_and_memory(s_bitmap_element *bitmap)
 {
 	if (bitmap)
 	{
@@ -62,8 +63,9 @@ void function_1359d0(s_type_7ba8e9 *bitmap)
 	}
 }
 
+// Gets the number of bits per pixel of a bitmap format, or 0 if there is no format.
 // @retail 0x1358c0
-short function_1358c0(short format)
+short bitmap_format_bit_count(short format)
 {
 	long bits = 0;
 	if (format != NONE)
@@ -73,13 +75,14 @@ short function_1358c0(short format)
 	return bits;
 }
 
-static inline short function_x48d32c(short format)
+static inline short bitmap_format_bit_depth(short format)
 {
-	return function_1358c0(format);
+	return bitmap_format_bit_count(format);
 }
 
+// Counts the pixels of one mipmap level of a bitmap, padded to whole blocks and with all faces of a cube.
 // @retail 0x1364e0
-long function_1364e0(s_type_7ba8e9 const *bitmap, short mipmap_index)
+long bitmap_level_count_pixels(s_bitmap_element const *bitmap, short mipmap_index)
 {
 	short depth = 0;
 	short width = bitmap->width >> mipmap_index > 1 ? bitmap->width >> mipmap_index : 1;
@@ -101,31 +104,33 @@ long function_1364e0(s_type_7ba8e9 const *bitmap, short mipmap_index)
 	return pixels;
 }
 
+// Computes the number of bytes that all mipmap levels of a bitmap take.
 // @retail 0x136490
-long function_136490(s_type_7ba8e9 const *bitmap)
+long bitmap_count_bytes_all_levels(s_bitmap_element const *bitmap)
 {
 	long pixels = 0;
 	for (short mipmap_index = 0; mipmap_index <= bitmap->mipmap_count; mipmap_index++)
 	{
-		pixels += function_1364e0(bitmap, mipmap_index);
+		pixels += bitmap_level_count_pixels(bitmap, mipmap_index);
 	}
-	short bits = function_x48d32c(bitmap->format);
+	short bits = bitmap_format_bit_depth(bitmap->format);
 	return bits * pixels / 8;
 }
 
+// Computes the number of bytes in one row of pixels of a mipmap level.
 // @retail 0x1365a0
-long function_1365a0(s_type_7ba8e9 const *bitmap, short mipmap_index)
+long bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index)
 {
 	short width = bitmap->width >> mipmap_index > 1 ? bitmap->width >> mipmap_index : 1;
 	if (bitmap->flags & 2)
 	{
 		width += -width & 3;
 	}
-	short bits = function_x48d32c(bitmap->format);
+	short bits = bitmap_format_bit_depth(bitmap->format);
 	return bits * width / 8;
 }
 
-PRIVATE __forceinline short function_136601(short arg_1, long arg_2)
+PRIVATE __forceinline short bitmap_format_lookup_bits(short arg_1, long arg_2)
 {
 	long local_1 = 0;
 	if (arg_1 != NONE)
@@ -133,8 +138,9 @@ PRIVATE __forceinline short function_136601(short arg_1, long arg_2)
 	return local_1;
 }
 
+// Computes the bytes of one mipmap level from size, format and the alignment of its rows.
 // @retail 0x136600
-long function_136600(short width, short height, short mipmap_index, short depth, short format, short alignment)
+long bitmap_compute_mipmap_size(short width, short height, short mipmap_index, short depth, short format, short alignment)
 {
 	short mipmap_width = width >> mipmap_index > 1 ? width >> mipmap_index : 1;
 	short mipmap_height = height >> mipmap_index > 1 ? height >> mipmap_index : 1;
@@ -145,7 +151,7 @@ long function_136600(short width, short height, short mipmap_index, short depth,
 		mipmap_width += -mipmap_width & 3;
 		mipmap_height += -mipmap_height & 3;
 	}
-	short row_size = function_136601(format, local_3) * mipmap_width / 8;
+	short row_size = bitmap_format_lookup_bits(format, local_3) * mipmap_width / 8;
 	if (alignment > 0)
 	{
 		row_size = (row_size + alignment - 1) & ~(alignment - 1);
@@ -153,23 +159,25 @@ long function_136600(short width, short height, short mipmap_index, short depth,
 	return row_size * mipmap_depth * mipmap_height;
 }
 
-__declspec(noinline) long function_1366d0(short width, short height, short depth, short format, short alignment, long mipmap_count);
+__declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count);
 
+// Computes the bytes of all mipmap levels from size, format and the alignment of the rows.
 // @retail 0x1366d0
-long function_1366d0(short width, short height, short depth, short format, short alignment, long mipmap_count)
+long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count)
 {
 	long total = 0;
 	for (short mipmap_index = 0; mipmap_index <= (short)mipmap_count; mipmap_index++)
 	{
-		total += function_136600(width, height, mipmap_index, depth, format, alignment);
+		total += bitmap_compute_mipmap_size(width, height, mipmap_index, depth, format, alignment);
 	}
 	return total;
 }
 
+// Allocates a flat bitmap of the given size and format and, unless told not to, memory for its pixels.
 // @retail 0x1358e0
-s_type_7ba8e9 *function_1358e0(short width, short height, short mipmap_count, short format, word flags)
+s_bitmap_element *bitmap_allocate_at_run_time(short width, short height, short mipmap_count, short format, word flags)
 {
-	s_type_7ba8e9 *bitmap = (s_type_7ba8e9 *)VirtualAlloc(NULL, sizeof(s_type_7ba8e9), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
+	s_bitmap_element *bitmap = (s_bitmap_element *)VirtualAlloc(NULL, sizeof(s_bitmap_element), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!bitmap)
 	{
 		GetLastError();
@@ -200,7 +208,7 @@ s_type_7ba8e9 *function_1358e0(short width, short height, short mipmap_count, sh
 		bitmap->base_address = NULL;
 		if (!(flags & 0x800))
 		{
-			long size = function_136490(bitmap);
+			long size = bitmap_count_bytes_all_levels(bitmap);
 			void *base_address = VirtualAlloc(NULL, size, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 			if (!base_address)
 			{
@@ -214,13 +222,13 @@ s_type_7ba8e9 *function_1358e0(short width, short height, short mipmap_count, sh
 
 /* the address of a pixel of a 2d texture's mipmap */
 // @retail 0x135a30
-void *function_135a30(s_type_7ba8e9 const *bitmap, short mipmap_index, short x, short y)
+void *bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short x, short y)
 {
 	short width = bitmap->width;
 	long offset = 0;
 	short minimum = (bitmap->flags & 2) ? 4 : 1;
 	short height = bitmap->height;
-	long bits = function_x48d32c(bitmap->format);
+	long bits = bitmap_format_bit_depth(bitmap->format);
 
 	for (short i = 0; i < mipmap_index; i++)
 	{
@@ -234,14 +242,14 @@ void *function_135a30(s_type_7ba8e9 const *bitmap, short mipmap_index, short x, 
 
 /* the address of a pixel of a 3d texture's mipmap */
 // @retail 0x135af0
-void *function_135af0(s_type_7ba8e9 const *bitmap, short x, short y, short z, short mipmap_index)
+void *bitmap_pixel_address_volume(s_bitmap_element const *bitmap, short x, short y, short z, short mipmap_index)
 {
 	short width = bitmap->width;
 	short minimum = (bitmap->flags & 2) ? 4 : 1;
 	short height = bitmap->height;
 	short depth = bitmap->depth;
 	long offset = 0;
-	long bits = function_x48d32c(bitmap->format);
+	long bits = bitmap_format_bit_depth(bitmap->format);
 
 	for (short i = 0; i < mipmap_index; i++)
 	{
@@ -256,12 +264,12 @@ void *function_135af0(s_type_7ba8e9 const *bitmap, short x, short y, short z, sh
 
 /* the address of a pixel of a cube map face's mipmap */
 // @retail 0x135c00
-void *function_135c00(s_type_7ba8e9 const *bitmap, short x, short y, short face, short mipmap_index)
+void *bitmap_pixel_address_cube(s_bitmap_element const *bitmap, short x, short y, short face, short mipmap_index)
 {
 	long offset = 0;
 	short minimum = (bitmap->flags & 2) ? 4 : 1;
 	short size = bitmap->width;
-	long bits = function_x48d32c(bitmap->format);
+	long bits = bitmap_format_bit_depth(bitmap->format);
 
 	for (short i = 0; i < mipmap_index; i++)
 	{
@@ -311,7 +319,7 @@ dword g_468848[256] =
 
 dword __cdecl pack_color4f(color4f const *color);
 dword __cdecl pack_color3f(color3f const *color);
-inline real function_135880(word value);
+inline real real_from_half_float(word value);
 
 static __forceinline real bitmap_display_component(real value)
 {
@@ -319,8 +327,9 @@ static __forceinline real bitmap_display_component(real value)
 	return value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 }
 
+// Reads an uncompressed pixel of any format and converts it to 32 bit alpha, red, green and blue.
 // @retail 0x135ca0
-dword function_135ca0(void const *pixels, short format, long index)
+dword bitmap_decode_pixel(void const *pixels, short format, long index)
 {
 	switch (format)
 	{
@@ -409,9 +418,9 @@ dword function_135ca0(void const *pixels, short format, long index)
 			s_half_color color = ((s_half_color const *)pixels)[index];
 			color4f converted;
 			converted.alpha = 1.0f;
-			converted.red = bitmap_display_component(function_135880(color.red));
-			converted.green = bitmap_display_component(function_135880(color.green));
-			converted.blue = bitmap_display_component(function_135880(color.blue));
+			converted.red = bitmap_display_component(real_from_half_float(color.red));
+			converted.green = bitmap_display_component(real_from_half_float(color.green));
+			converted.blue = bitmap_display_component(real_from_half_float(color.blue));
 			return pack_color4f(&converted);
 		}
 	case 22:
@@ -426,18 +435,19 @@ dword function_135ca0(void const *pixels, short format, long index)
 	}
 }
 
-#include "unknown_223b60.h"
+#include "timing_counters_and_fixups.h"
 struct S3TCBlockRGB;
 struct S3TCBlockRGBA_explicit;
 struct S3TCBlockRGBA_interpolated;
-void function_223ed0(S3TCBlockRGB const *block, S3TC_COLOR *out, short x, short y);
+void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *out, short x, short y);
 void DecodeBlockRGBA_explicit__single_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *out, short x, short y);
 void DecodeBlockRGBA_interpolated__single_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *out, short x, short y);
-void function_358d0(short width, short x, short y, short height, dword *out);
+void bitmap_get_swizzled_offsets(short width, short x, short y, short height, dword *out);
 bool g_55e72c;
 
+// Reads the color of a pixel of a compressed, swizzled or linear mipmap level.
 // @retail 0x136140
-dword __fastcall function_136140(void const *base, long size, void const *pixels, short x, word unsigned_y, word unsigned_width, short height, short format, word flags)
+dword __fastcall bitmap_read_pixel(void const *base, long size, void const *pixels, short x, word unsigned_y, word unsigned_width, short height, short format, word flags)
 {
 	short y = unsigned_y;
 	short width = unsigned_width;
@@ -460,7 +470,7 @@ dword __fastcall function_136140(void const *base, long size, void const *pixels
 		dword result;
 		switch (format)
 		{
-		case 14: function_223ed0((S3TCBlockRGB const *)block, (S3TC_COLOR *)&result, x, y); break;
+		case 14: s3tc_decode_dxt1_pixel((S3TCBlockRGB const *)block, (S3TC_COLOR *)&result, x, y); break;
 		case 15: DecodeBlockRGBA_explicit__single_pixel((S3TCBlockRGBA_explicit const *)block, (S3TC_COLOR *)&result, x, y); break;
 		case 16: DecodeBlockRGBA_interpolated__single_pixel((S3TCBlockRGBA_interpolated const *)block, (S3TC_COLOR *)&result, x, y); break;
 		default: return 0;
@@ -471,12 +481,12 @@ dword __fastcall function_136140(void const *base, long size, void const *pixels
 	if (flags & 8)
 	{
 		dword offsets[2];
-		function_358d0(width, x, y, height, offsets);
+		bitmap_get_swizzled_offsets(width, x, y, height, offsets);
 		index = offsets[0] | offsets[1];
 	}
 	else
 		index = y * width + x;
-	return function_135ca0(pixels, format, index);
+	return bitmap_decode_pixel(pixels, format, index);
 }
 
 __forceinline long bitmap_round(real value)
@@ -487,8 +497,9 @@ __forceinline long bitmap_round(real value)
 	return result;
 }
 
+// Gets the color of a bitmap at texture coordinates that wrap, from the level a detail value picks.
 // @retail 0x1362b0
-dword function_1362b0(s_type_7ba8e9 const *bitmap, point2f const *uv, real detail)
+dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail)
 {
 	if (bitmap->base_address)
 	{
@@ -516,11 +527,11 @@ dword function_1362b0(s_type_7ba8e9 const *bitmap, point2f const *uv, real detai
 		void *pixels;
 		switch (bitmap->type)
 		{
-		case 0: pixels = function_135a30(bitmap, mipmap, 0, 0); break;
-		case 1: pixels = function_135af0(bitmap, 0, 0, 0, mipmap); break;
-		default: pixels = function_135c00(bitmap, 0, 0, 0, mipmap); break;
+		case 0: pixels = bitmap_locate_pixel(bitmap, mipmap, 0, 0); break;
+		case 1: pixels = bitmap_pixel_address_volume(bitmap, 0, 0, 0, mipmap); break;
+		default: pixels = bitmap_pixel_address_cube(bitmap, 0, 0, 0, mipmap); break;
 		}
-		return function_136140(bitmap->base_address, *(long *)((byte *)bitmap + 0x34), pixels, x, y, width, height, bitmap->format, bitmap->flags);
+		return bitmap_read_pixel(bitmap->base_address, *(long *)((byte *)bitmap + 0x34), pixels, x, y, width, height, bitmap->format, bitmap->flags);
 	}
 	return 0xffffffff;
 }

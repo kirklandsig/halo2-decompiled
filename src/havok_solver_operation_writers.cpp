@@ -1,32 +1,32 @@
 // @flags /O2 /GL-
 // Term cursors and the word records written to the solver op stream.
 #include <xmmintrin.h>
-struct s_linear_term_31c530
+struct s_havok_solver_linear_term
 {
 	__m128 linear, angular_a, angular_b;
-	s_linear_term_31c530 *offset(long index);
+	s_havok_solver_linear_term *offset(long index);
 };
-struct s_angular_term_31c520
+struct s_havok_solver_angular_term
 {
 	__m128 a, b;
 };
-struct s_angular_cursor_31c520 : s_angular_term_31c520
+struct s_havok_angular_term_cursor : s_havok_solver_angular_term
 {
-	s_angular_cursor_31c520 *offset(long index);
+	s_havok_angular_term_cursor *offset(long index);
 };
-struct s_ops_output_31f5e0
+struct s_havok_contact_operation_cursors
 {
 	void *term;
 	unsigned long *ops;
 };
-struct s_ops_pair_31f5e0 { unsigned long a, b; };
-typedef void (__cdecl *solver_callback_320290)();
-struct s_ops_cursors_31e740
+struct s_havok_contact_modifier_pair { unsigned long a, b; };
+typedef void (__cdecl *t_havok_solver_callback)();
+struct s_havok_joint_operation_cursors
 {
 	__m128 *term;
 	unsigned char *ops;
 };
-struct s_ops_header_31e770
+struct s_havok_joint_operation_header
 {
 	unsigned long opcode;
 	__m128 *term;
@@ -35,25 +35,26 @@ struct s_ops_header_31e770
 	long body_b;
 	long body_b_offset;
 };
-struct s_ops_input_31e770 { long body_a, body_b; };
-typedef char assert_angular_term_31c520[sizeof(s_angular_term_31c520) == 32 ? 1 : -1];
-typedef char assert_linear_term_31c530[sizeof(s_linear_term_31c530) == 48 ? 1 : -1];
-typedef char assert_ops_header_31e770[sizeof(s_ops_header_31e770) == 24 ? 1 : -1];
+struct s_havok_joint_solver_pair { long body_a, body_b; };
+typedef char assert_angular_term_31c520[sizeof(s_havok_solver_angular_term) == 32 ? 1 : -1];
+typedef char assert_linear_term_31c530[sizeof(s_havok_solver_linear_term) == 48 ? 1 : -1];
+typedef char assert_ops_header_31e770[sizeof(s_havok_joint_operation_header) == 24 ? 1 : -1];
 
 // @retail 0x31c520
-s_angular_cursor_31c520 *s_angular_cursor_31c520::offset(long index)
+s_havok_angular_term_cursor *s_havok_angular_term_cursor::offset(long index)
 {
 	return this + index;
 }
 // @retail 0x31c530
-s_linear_term_31c530 *s_linear_term_31c530::offset(long index)
+s_havok_solver_linear_term *s_havok_solver_linear_term::offset(long index)
 {
 	return this + index;
 }
+// Starts a contact modifier with both bodies and the current terms but no result destination.
 // @retail 0x31f5e0
-void __cdecl function_31f5e0(s_ops_pair_31f5e0 const *pair, s_ops_output_31f5e0 *output)
+void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *pair, s_havok_contact_operation_cursors *output)
 {
-	s_ops_pair_31f5e0 values = *pair;
+	s_havok_contact_modifier_pair values = *pair;
 	unsigned long *ops = output->ops;
 	void *term = output->term;
 	ops[3] = values.a;
@@ -64,9 +65,10 @@ void __cdecl function_31f5e0(s_ops_pair_31f5e0 const *pair, s_ops_output_31f5e0 
 	ops[5] = 0;
 	output->ops = ops + 6;
 }
+// Appends a callback operation and returns the space reserved for its arguments.
 // @retail 0x320290
-void *__cdecl function_320290(solver_callback_320290 callback, long bytes,
-	void const *input, s_ops_output_31f5e0 *output)
+void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long bytes,
+	void const *input, s_havok_contact_operation_cursors *output)
 {
 	unsigned long *ops = output->ops;
 	ops[0] = ((bytes + 8) << 8) | 0x2000e;
@@ -75,15 +77,17 @@ void *__cdecl function_320290(solver_callback_320290 callback, long bytes,
 	output->ops = (unsigned long *)(payload + bytes);
 	return payload;
 }
+// Scales the spring length error and writes it into an earlier linear constraint row.
 // @retail 0x31e740
-void __cdecl function_31e740(float factor, __m128 const *value, s_ops_cursors_31e740 const *output, long index)
+void __cdecl havok_solver_set_spring_error(float factor, __m128 const *value, s_havok_joint_operation_cursors const *output, long index)
 {
 	(output->term - index * 3)->m128_f32[3] = factor * value->m128_f32[3];
 }
+// Writes a joint header with the current terms, both bodies, the result buffer and its stride.
 // @retail 0x31e770
-void __cdecl function_31e770(s_ops_input_31e770 const *input, s_ops_cursors_31e740 *output, long result_offset, long body_b_offset)
+void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input, s_havok_joint_operation_cursors *output, long result_offset, long body_b_offset)
 {
-	s_ops_header_31e770 *ops = (s_ops_header_31e770 *)output->ops;
+	s_havok_joint_operation_header *ops = (s_havok_joint_operation_header *)output->ops;
 	__m128 *term = output->term;
 	long a = input->body_a;
 	long b = input->body_b;

@@ -1,46 +1,46 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_146A20.CPP: the memory Havok allocates from. One block of virtual
+/* HAVOK_MEMORY_POOLS.CPP: the memory Havok allocates from. One block of virtual
    memory (g_479888) holds the allocators, built in place: a fixed buffer, a
    Havok pool, and two fixed buffers made when the pool runs short, one in
    the ai's scratch buffers (g_47989c) and one in physical memory
    (g_4798a0). The game's own c_havok_abstract_allocator (vtable 0x45378c, 0x147110 and on)
    allocates from them. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_146a20.h"
+#include "havok_memory_pools.h"
 #include "game_havok_memory.h"
 #include "physical_memory.h"
-#include "unknown_223b60.h"
+#include "timing_counters_and_fixups.h"
 /* retail has the texture cache's update in place in 0x146e30's retry loop */
 #include "texture_cache_update.h"
 #define PHYSICAL_MEMORY_UPDATE texture_cache_update_inlined
-#include "unknown_080e10.h"
+#include "texture_cache_allocation_retry.h"
 #include <xtl.h>
 #include <new.h>
 
-/* the texture cache's physical memory (unknown_12c0d0.cpp) */
+/* the texture cache's physical memory (texture_cache_bitmaps.cpp) */
 extern s_physical_object *g_4e6464;
 
-long __stdcall function_12d2f0(long a, long b, long c, long d);
-void function_12c600(void);
-void function_12d520(long a);
+long __stdcall texture_cache_borrow_memory(long a, long b, long c, long d);
+void texture_cache_update_frame(void);
+void texture_cache_take_back_block(long a);
 double timing_ticks_to_seconds(__int64 ticks);
 
-/* the havok system (unknown_1c25a0.cpp and later) */
-void function_1c27a0(void);
-void function_1c2690(void);
-void __stdcall function_1c4590(long unknown);
-bool function_1c4040(long attempt, bool active, bool any_object, bool even_if_unknown, long excluded_component_index);
+/* the havok system (havok_world.cpp and later) */
+void havok_stop_structure_simulation(void);
+void havok_start_structure_simulation(void);
+void __stdcall havok_report_statistics(long unknown);
+bool havok_evict_object(long attempt, bool active, bool any_object, bool even_if_unknown, long excluded_component_index);
 
-/* the block the allocators live in (unknown_1c25a0.cpp) */
+/* the block the allocators live in (havok_world.cpp) */
 extern void *g_479888;
 
 /* the ai's scratch buffers (ai.cpp) */
 extern byte *g_510c44;
 extern bool g_510c48;
 
-/* the fixed buffer in physical memory (unknown_147090.cpp) */
+/* the fixed buffer in physical memory (havok_overflow_usage.cpp) */
 extern c_havok_fixed_memory *g_4798a0;
 
 #define HAVOK_SCRATCH_MEMORY_SIZE 0x452e8
@@ -54,10 +54,10 @@ static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocato
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-void function_146b80(void);
-void function_146da0(void);
-void function_146de0(void);
-long function_146fd0(void);
+void havok_scratch_pool_initialize(void);
+void havok_memory_rebuild_simulation(void);
+void havok_overflow_pools_dispose(void);
+long havok_memory_get_pressure(void);
 
 bool g_479880;
 long g_479884 = NONE;
@@ -69,7 +69,7 @@ c_havok_abstract_allocator *g_479898;
 // The singleton installs its first stack page before the service walker runs.
 c_game_havok_memory::c_game_havok_memory()
 {
-	function_2d6fc0(stack_storage, sizeof(stack_storage));
+	havok_allocator_set_stack_buffer(stack_storage, sizeof(stack_storage));
 }
 
 c_game_havok_memory g_4798b0;
@@ -83,7 +83,7 @@ bool g_47f05b;
 // Matches retail. The start-up allocator's memory lies right behind its header and is built in place there; that is why
 // this construction alone keeps the abstract allocator's table store (0x146a49).
 // @retail 0x146a20
-void function_146a20(void)
+void havok_memory_pools_initialize(void)
 {
 	g_479884 = NONE;
 	g_479890 = 1;
@@ -94,17 +94,18 @@ void function_146a20(void)
 }
 
 
+// Releases any overflow pools, destroys both main allocators and marks Havok memory inactive.
 // @retail 0x146ac0
-void function_146ac0(void)
+void havok_memory_pools_dispose(void)
 {
 	if (g_47989c)
 	{
-		function_146de0();
+		havok_overflow_pools_dispose();
 	}
 	if (g_4798a0)
 	{
 		havok_allocator_dispose((c_havok_abstract_allocator **)&g_4798a0);
-		function_12d520(g_47988c);
+		texture_cache_take_back_block(g_47988c);
 		g_47988c = 0;
 	}
 	havok_allocator_dispose(&g_479894);
@@ -136,14 +137,16 @@ static void virtual_memory_allocate_aligned(void **block_out, long size)
 	*block_out = result;
 }
 
+// Allocates a page-aligned block of virtual memory for the Havok allocators.
 // @retail 0x146b30
-void function_146b30(void)
+void havok_memory_allocate_block(void)
 {
 	virtual_memory_allocate_aligned(&g_479888, 0x105470);
 }
 
+// Reserves the AI scratch buffer and builds a fixed overflow pool on its aligned portion.
 // @retail 0x146b80
-void function_146b80(void)
+void havok_scratch_pool_initialize(void)
 {
 	byte *buffer = g_510c44;
 	long size = HAVOK_SCRATCH_MEMORY_SIZE;
@@ -159,14 +162,14 @@ void function_146b80(void)
 	g_47989c = new ((byte *)g_479888 + 0x105410) c_havok_fixed_memory(buffer, size);
 }
 
-// Matches only while function_1c4040 keeps retail's link-time convention (AL for the active flag; see the comment
-// above it in src/unknown_1c25a0.cpp).
+// Matches only while havok_evict_object keeps retail's link-time convention (AL for the active flag; see the comment
+// above it in src/havok_world.cpp).
 // @retail 0x146bf0
-void function_146bf0(void)
+void havok_memory_relieve_pressure(void)
 {
 	if (!g_47f05b)
 	{
-		long level = function_146fd0();
+		long level = havok_memory_get_pressure();
 		long last_time = g_479884;
 		long attempt;
 
@@ -178,10 +181,10 @@ void function_146bf0(void)
 
 			if (level >= 3)
 			{
-				function_1c4590(1);
+				havok_report_statistics(1);
 				last_time = g_479884;
 			}
-			level = function_146fd0();
+			level = havok_memory_get_pressure();
 			for (pass = 0; pass < 3 && level >= 2; pass++)
 			{
 				bool active = pass == 2;
@@ -192,19 +195,19 @@ void function_146bf0(void)
 				{
 					bool recent = last_time != NONE && g_510c54->game_time - last_time < 10;
 
-					if (!function_1c4040(attempt, active, any_object, recent, NONE))
+					if (!havok_evict_object(attempt, active, any_object, recent, NONE))
 					{
 						if (!attempt && !recent)
 						{
-							function_146da0();
-							level = function_146fd0();
+							havok_memory_rebuild_simulation();
+							level = havok_memory_get_pressure();
 							g_479884 = last_time = g_510c54->game_time;
 							break;
 						}
 						last_time = g_479884;
 						break;
 					}
-					level = function_146fd0();
+					level = havok_memory_get_pressure();
 					if (level < 2)
 					{
 						last_time = g_479884;
@@ -213,8 +216,8 @@ void function_146bf0(void)
 					tries++;
 					if (++count % 8 == 0)
 					{
-						function_146da0();
-						level = function_146fd0();
+						havok_memory_rebuild_simulation();
+						level = havok_memory_get_pressure();
 						g_479884 = last_time = g_510c54->game_time;
 					}
 					else
@@ -229,23 +232,25 @@ void function_146bf0(void)
 	}
 }
 
+// Shuts down and restarts Havok, restoring the scratch pool if needed.
 // @retail 0x146da0
-void function_146da0(void)
+void havok_memory_rebuild_simulation(void)
 {
 	bool scratch = g_47989c != NULL;
 
-	function_1c27a0();
+	havok_stop_structure_simulation();
 	g_47f05a = true;
-	function_1c2690();
+	havok_start_structure_simulation();
 	g_47f05a = false;
 	if (scratch && !g_47989c)
 	{
-		function_146b80();
+		havok_scratch_pool_initialize();
 	}
 }
 
+// Destroys the overflow allocators and returns the AI scratch buffer and physical memory.
 // @retail 0x146de0
-void function_146de0(void)
+void havok_overflow_pools_dispose(void)
 {
 	if (g_47989c)
 	{
@@ -255,13 +260,14 @@ void function_146de0(void)
 	if (g_4798a0)
 	{
 		havok_allocator_dispose((c_havok_abstract_allocator **)&g_4798a0);
-		function_12d520(g_47988c);
+		texture_cache_take_back_block(g_47988c);
 		g_47988c = 0;
 	}
 }
 
+// Returns the physical overflow allocator, trying smaller blocks as needed to create it.
 // @retail 0x146e30
-c_havok_abstract_allocator *function_146e30(void)
+c_havok_abstract_allocator *havok_physical_pool_get(void)
 {
 	if (!g_4798a0)
 	{
@@ -270,20 +276,21 @@ c_havok_abstract_allocator *function_146e30(void)
 
 		do
 		{
-			block = (byte *)function_80e14(size, 0, 0, 0, 90, 1.0f);
+			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, 90, 1.0f);
 			g_47988c = (long)block;
 		}
 		while (!block && ((size >>= 1) >= 0x100000));
 
 		long padding = (((long)block + 0xf) & ~0xf) - (long)block;
 		g_4798a0 = new ((byte *)g_479888 + 0x105440) c_havok_fixed_memory(block, size - padding);
-		function_1c4590(1);
+		havok_report_statistics(1);
 	}
 	return g_4798a0;
 }
 
+// Rates memory pressure from zero to three using page count, pool usage and overflow allocations.
 // @retail 0x146fd0
-long function_146fd0(void)
+long havok_memory_get_pressure(void)
 {
 	long physical_level = 0;
 	long pool_level;

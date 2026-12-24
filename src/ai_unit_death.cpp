@@ -1,11 +1,11 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_1fb7e0.h"
+#include "ai_dialogue_requests.h"
 #include "globals.h"
 #include <string.h>
 // @flags /O2 /arch:SSE /Gr
 
-struct s_1c95d0
+struct s_ai_death_event_unit
 {
  byte field_0[0x12c];
  long field_12c;
@@ -14,48 +14,48 @@ struct s_1c95d0
  byte field_13a[2];
  long field_13c;
 };
-struct s_1c95d1
+struct s_ai_death_event_clump
 {
  byte field_0[0x26];
  short field_26;
  byte field_28[0x50 - 0x28];
 };
-struct s_1c95d2
+struct s_ai_damage_prop
 {
  byte field_0[0x2c];
  real field_2c;
  byte field_30[0xc4 - 0x30];
 };
-long function_1c9580(long object_index, bool a);
-bool function_1df5d0(short team_a, short team_b);
-void function_20ff50(long object_index);
-void __stdcall function_210180(long value);
-void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bool filter, s_1fbac0_event *event);
-long function_26b230(long clump_index, long prop_index);
+long ai_resolve_damage_source(long object_index, bool a);
+bool game_has_team_alliance(short team_a, short team_b);
+void vocalization_queue_remove_speaker(long object_index);
+void __stdcall vocalization_on_player_death(long value);
+void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
+long clump_find_object_prop(long clump_index, long prop_index);
 extern s_record_pool *g_502420;
 /* reports an event from arg_1's responsible unit to the object's actor */
 // @retail 0x1c95d0
-void function_1c95d0(long arg_0, long arg_1, short arg_2, real arg_3)
+void ai_on_unit_killed(long arg_0, long arg_1, short arg_2, real arg_3)
 {
  if (g_4f55d0->active)
  {
-  s_1c95d0 *local_0 = (s_1c95d0 *)object_get(arg_0);
+  s_ai_death_event_unit *local_0 = (s_ai_death_event_unit *)object_get(arg_0);
   if (local_0->field_12c != NONE || local_0->field_13c != NONE)
   {
-   long local_1 = function_1c9580(arg_1, arg_2 != 9);
+   long local_1 = ai_resolve_damage_source(arg_1, arg_2 != 9);
    bool local_2 = false;
-   s_1fb7e0_data local_3;
+   s_ai_event_payload local_3;
    if (local_0->field_12c != NONE && local_1 != NONE)
    {
     s_actor_view *local_4 = actor_get(local_0->field_12c);
-    s_1c95d0 *local_5 = (s_1c95d0 *)object_get(local_1);
+    s_ai_death_event_unit *local_5 = (s_ai_death_event_unit *)object_get(local_1);
     if (local_0->field_138 != local_5->field_138 &&
-        function_1df5d0(local_0->field_138, local_5->field_138))
+        game_has_team_alliance(local_0->field_138, local_5->field_138))
     {
      bool local_6 = false;
      bool local_7 = true;
      if (local_4->unknown07c != NONE)
-      local_6 = ((s_1c95d1 *)g_502420->data)[local_4->unknown07c & 0xffff].field_26 < 3;
+      local_6 = ((s_ai_death_event_clump *)g_502420->data)[local_4->unknown07c & 0xffff].field_26 < 3;
      switch (arg_2)
      {
      case 3:
@@ -80,27 +80,27 @@ void function_1c95d0(long arg_0, long arg_1, short arg_2, real arg_3)
      }
     }
    }
-   function_20ff50(arg_0);
+   vocalization_queue_remove_speaker(arg_0);
    if (local_0->field_13c != NONE)
-    function_210180(arg_0);
-   function_20ba60(0, arg_0, local_1, NONE, arg_2, local_2 ? &local_3 : NULL);
+    vocalization_on_player_death(arg_0);
+   vocalization_request(0, arg_0, local_1, NONE, arg_2, local_2 ? &local_3 : NULL);
    if (local_0->field_12c != NONE)
    {
     long actor_index = local_0->field_12c;
-    s_1fb7e0_data local_12 = { 6, NONE };
+    s_ai_event_payload local_12 = { 6, NONE };
     s_actor_view *local_4 = actor_get(actor_index);
-    s_1fbac0_event local_8;
+    s_ai_unit_event local_8;
     local_8.unknown00 = 0;
     local_8.unknown02 = 1;
     local_8.data = local_12;
-    function_1fbac0(actor_index, arg_0, true, 1, &local_8);
+    ai_event_dispatch(actor_index, arg_0, true, 1, &local_8);
     long local_9 = local_4->unknown07c;
     if (local_9 != NONE)
     {
-     long local_10 = function_26b230(local_9, local_1);
+     long local_10 = clump_find_object_prop(local_9, local_1);
      if (local_10 != NONE)
      {
-      s_1c95d2 *local_11 = &((s_1c95d2 *)g_50241c->data)[local_10 & 0xffff];
+      s_ai_damage_prop *local_11 = &((s_ai_damage_prop *)g_50241c->data)[local_10 & 0xffff];
       local_11->field_2c += arg_3 > 1.0f ? 1.0f : arg_3;
      }
     }

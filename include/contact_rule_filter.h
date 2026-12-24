@@ -4,12 +4,12 @@
 #include "havok_reference.h"
 
 // The game filter keeps the four query subobjects and the collision masks of its base.
-class c_1c2d40 : public c_2dfbf0
+class c_havok_bsp_collision_filter : public c_havok_collision_group_filter
 {
 public:
  virtual void *v3();
- virtual hkBool function_2dfa20(kinds_2dfa20 const *const *, chain_2dfa20 const *, long,
-  keyed_2df8f0 const *, long);
+ virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *, s_havok_filtered_shape_chain const *, long,
+  c_havok_filtered_collection const *, long);
  static void *operator new(size_t size);
  static void operator delete(void *arg_0)
  {

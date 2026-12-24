@@ -4,10 +4,10 @@
 /* PLAYER_PROFILE_STORAGE.H: a player profile as player_profile_storage.cpp reads and writes
    it, the 0x1e0 bytes saved in a profile's saved game file */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
-/* the profile's appearance (0x10 bytes), which function_153750 checks */
+/* the profile's appearance (0x10 bytes), which player_appearance_is_valid checks */
 struct s_player_profile_appearance
 {
 	char colors[4];          /* indices into the scenario's color table */

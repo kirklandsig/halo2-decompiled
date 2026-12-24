@@ -7,10 +7,10 @@
    which keeps them in an image of its own, and with the backend's check
    on as well (HALO2_PORT_GRAPHICS_CHECK=1), which keeps both and compares
    them at every presented frame.
-   The test makes every frame as the game's own code does (function_14bc0:
-   the target and the viewport; function_14b60 and function_14ac0: the
-   clear; function_13d80: grey pixels into a rectangle of the back buffer
-   through the 0xf0000000 view; function_13f10: the presentation), keeps
+   The test makes every frame as the game's own code does (surface_select_with_viewport:
+   the target and the viewport; render_target_clear and render_target_clear_full_screen: the
+   clear; screen_overlay_draw: grey pixels into a rectangle of the back buffer
+   through the 0xf0000000 view; back_buffer_swap: the presentation), keeps
    its own copy of what the frame must hold, and compares byte for byte:
    the memory the game locks, and the pixels the backend holds.
    Since round 349 the device flips as the console does: after the Swap
@@ -49,7 +49,7 @@ static DWORD *g_depth_expected;
 
 static D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
 {
-	/* function_128c0's block at the game's display size, presenting at once */
+	/* render_device_configure's block at the game's display size, presenting at once */
 	D3DPRESENT_PARAMETERS parameters;
 	unsigned char *bytes = (unsigned char *)&parameters;
 	for (unsigned i = 0; i < sizeof(parameters); i++)
@@ -110,14 +110,14 @@ static DWORD expected_checksum(void)
 
 /* ---- what the game does ---- */
 
-/* function_14bc0's part: the viewport on the target */
+/* surface_select_with_viewport's part: the viewport on the target */
 static void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
 {
 	D3DVIEWPORT8 viewport = { x, y, width, height, 0.0f, 1.0f };
 	D3DDevice_SetViewport(&viewport);
 }
 
-/* function_14ac0: the whole picture to black, the viewport kept */
+/* render_target_clear_full_screen: the whole picture to black, the viewport kept */
 static void clear_whole_picture(void)
 {
 	D3DVIEWPORT8 viewport;
@@ -135,7 +135,7 @@ static void clear_whole_picture(void)
 	expect_clear(0, 0, 640, 480, 0xffffffffu, 0);
 }
 
-/* function_14b60's clear of the viewport */
+/* render_target_clear's clear of the viewport */
 static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, DWORD color)
 {
 	DWORD mask = ((flags & 0x10) ? 0x00ff0000u : 0) | ((flags & 0x20) ? 0x0000ff00u : 0) |
@@ -145,7 +145,7 @@ static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD fl
 	expect_clear(x, y, width, height, mask, color);
 }
 
-/* function_14b60's clear of the depth (flag 1) and the stencil (flag 2)
+/* render_target_clear's clear of the depth (flag 1) and the stencil (flag 2)
    alone, within the viewport */
 static void clear_depth(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, float z, DWORD stencil)
 {
@@ -154,7 +154,7 @@ static void clear_depth(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags
 	expect_depth_clear(x, y, width, height, flags, z, stencil);
 }
 
-/* function_13d80: the back buffer found and waited for, its memory
+/* screen_overlay_draw: the back buffer found and waited for, its memory
    compared with the test's copy when asked (what the game would read
    there), then a byte image scaled into a rectangle of it as grey pixels,
    through the 0xf0000000 view; the same pixels go into the test's copy.
@@ -197,7 +197,7 @@ static bool game_writes_rectangle(long left, long top, long right, long bottom, 
 	return same;
 }
 
-/* function_13f10's end of a frame */
+/* back_buffer_swap's end of a frame */
 static void present(void)
 {
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
@@ -350,7 +350,7 @@ int main()
 	for (DWORD i = 0; i < 720 * 480; i++)
 		g_expected[i] = g_shown[i] = g_depth_expected[i] = 0;
 
-	/* function_14600: the frame buffers */
+	/* frame_buffers_create: the frame buffers */
 	D3DSurface *front;
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 	D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &front);
@@ -374,9 +374,9 @@ int main()
 			backend_holds_expected());
 		D3DVIEWPORT8 kept;
 		D3DDevice_GetViewport(&kept);
-		TEST_CHECK("frame", "function_14ac0's clear leaves the caller's viewport", kept.Y == 60 && kept.Height == 360);
+		TEST_CHECK("frame", "render_target_clear_full_screen's clear leaves the caller's viewport", kept.Y == 60 && kept.Height == 360);
 		bool same = game_writes_rectangle(200, 150, 440, 330, 1, true);
-		TEST_CHECK("frame", "the game reads the clear's result in the back buffer's memory (function_13d80's view)", same);
+		TEST_CHECK("frame", "the game reads the clear's result in the back buffer's memory (screen_overlay_draw's view)", same);
 		counts locked = read_counts();
 		TEST_CHECK("frame", "the image's pixels came to the memory once (drawing backend), or the memory had them",
 			drawing && !checking ? locked.downloads == after.downloads + 1
@@ -385,7 +385,7 @@ int main()
 		present();
 		TEST_CHECK("frame", "the frame presented holds the clear and the game's pixels, byte for byte (the front "
 			"buffer's memory)", shown_holds_expected());
-		TEST_CHECK("frame", "the Swap flips: the back and front buffers exchange their memory, as function_14f60 "
+		TEST_CHECK("frame", "the Swap flips: the back and front buffers exchange their memory, as texture_stage_bind_render_target "
 			"follows them by the frame count's parity", g_back->Data == front_data && front->Data == back_data);
 		TEST_CHECK("frame", "and the back buffer is now the other memory, black as it was made, in the backend and "
 			"in the memory", backend_holds_expected() && memory_holds_expected());
@@ -425,7 +425,7 @@ int main()
 			depth_holds_expected() &&
 			depth_after.backend_clears == depth_before.backend_clears + (drawing ? 1 : 0) &&
 			depth_after.software_clears == depth_before.software_clears + (!drawing || checking ? 1 : 0));
-		/* function_14b60(0x10, 0xffffff, 0.0f, 0): one channel (0x80) */
+		/* render_target_clear(0x10, 0xffffff, 0.0f, 0): one channel (0x80) */
 		clear_viewport(0, 60, 320, 180, 0x80, 0x00ffffff);
 		clear_viewport(320, 60, 320, 180, 0x10, 0x5a000000 | 0x00a50000);
 		clear_viewport(0, 240, 320, 180, 0x60, 0x00123456);
@@ -491,7 +491,7 @@ int main()
 		x87_precision(0x300);
 		TEST_CHECK("depth", "the same at the game's floating-point precision (53 bits)", same);
 		/* words the game would write into the depth buffer's memory itself
-		   (a lock, as function_13f10 reads it): kept, and a later clear
+		   (a lock, as back_buffer_swap reads it): kept, and a later clear
 		   of part of it keeps the rest */
 		D3DLOCKED_RECT locked;
 		D3DSurface_LockRect(g_depth, &locked, NULL, 0);
@@ -529,8 +529,8 @@ int main()
 	}
 
 	/* ---- the game's colour view of the depth buffer as the target
-	   (function_14600's g_509370: the back buffer's words over the depth
-	   buffer's data; function_14bc0's case 3), and a target the device
+	   (frame_buffers_create's g_509370: the back buffer's words over the depth
+	   buffer's data; surface_select_with_viewport's case 3), and a target the device
 	   does not work on ---- */
 	{
 		static D3DSurface view;
@@ -560,11 +560,11 @@ int main()
 		TEST_CHECK("depth", "and a depth clear after it changes the depth part of those words alone",
 			depth_holds_expected() && depth_memory_holds_expected());
 
-		/* a 64 x 64 texture's level as the target (function_14850's render
-		   textures, function_14bc0's targets 16, 29 and 17; round 344's
+		/* a 64 x 64 texture's level as the target (small_render_targets_create's render
+		   textures, surface_select_with_viewport's targets 16, 29 and 17; round 344's
 		   scratch print found the title drawing into one: the format word
 		   0x06610629). Since round 346 the device works on it: swizzled,
-		   in function_358d0's order (the column's bits on the even bits of
+		   in bitmap_get_swizzled_offsets's order (the column's bits on the even bits of
 		   the offset, the row's on the odd ones, for a square level), so
 		   a whole clear fills every word and a clear of the viewport's
 		   rectangle the words the rectangle's pixels have in that order */
@@ -598,13 +598,13 @@ int main()
 		   backend's, on its image of the level (with the check the memory
 		   gets them too); the lock brings the image's pixels to the memory
 		   in the swizzled order */
-		TEST_CHECK("frame", "a clear of a swizzled render texture's level (function_14850's) fills it in the swizzled "
+		TEST_CHECK("frame", "a clear of a swizzled render texture's level (small_render_targets_create's) fills it in the swizzled "
 			"order, a viewport's rectangle the rectangle's own words, none of it counted as not cleared (by the "
 			"drawing backend on its image when it is on)",
 			level && swizzled && after.uncleared == before.uncleared &&
 			after.backend_clears == before.backend_clears + (drawing ? 2 : 0) &&
 			after.software_clears == before.software_clears + (!drawing || checking ? 2 : 0));
-		/* function_014a60 releases a render texture's surface and the
+		/* small_render_targets_dispose releases a render texture's surface and the
 		   texture while the surface may still be the target: a clear
 		   after that must not read the surface that went */
 		if (level)
@@ -622,8 +622,8 @@ int main()
 	}
 
 	/* ---- memory the game hands on (stop 13): a render surface in memory
-	   the texture cache lends (function_1dc40's surface 18), drawn into,
-	   then taken back by the cache (function_12d520) and written by its
+	   the texture cache lends (render_target_create_temporary's surface 18), drawn into,
+	   then taken back by the cache (texture_cache_take_back_block) and written by its
 	   next user. The game calls the page-protection call after each lend
 	   and taking back; the drawing backend then drops its image of the
 	   surface, and its pixels must never come back over what the next
@@ -639,8 +639,8 @@ int main()
 		lent = *g_back;
 		lent.Data = block ? port_video_physical(block) & 0x0fffffff : 0;
 		unsigned long dropped = port_vulkan_images_dropped();
-		/* the cache's lend (function_12d2f0) and the surface made in it
-		   (function_1dc40): no image is there yet */
+		/* the cache's lend (texture_cache_borrow_memory) and the surface made in it
+		   (render_target_create_temporary): no image is there yet */
 		XPhysicalProtect(block, size, PAGE_READWRITE);
 		XPhysicalProtect(block, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 		TEST_CHECK("frame", "the lend's page-protection calls drop nothing where the backend has no image",
@@ -649,7 +649,7 @@ int main()
 		set_viewport(0, 0, 640, 480);
 		D3DDevice_Clear(0, NULL, 0xf0, 0x5a6b7c8d, 1.0f, 0);
 		D3DDevice_SetRenderTarget(g_back, g_depth);
-		/* the cache takes the memory back (function_12d520), and its next
+		/* the cache takes the memory back (texture_cache_take_back_block), and its next
 		   user fills it */
 		XPhysicalProtect(block, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 		unsigned long taken_back = port_vulkan_images_dropped();
@@ -716,7 +716,7 @@ int main()
 					clear_whole_picture();
 				else
 				{
-					/* function_13d80's own bounds: inside 640 x 480 */
+					/* screen_overlay_draw's own bounds: inside 640 x 480 */
 					long left = (long)next_random(600), top = (long)next_random(440);
 					long right = left + 1 + (long)next_random(640 - left), bottom = top + 1 + (long)next_random(480 - top);
 					if (!game_writes_rectangle(left, top, right, bottom, 1 + (long)next_random(3), true))
@@ -733,7 +733,7 @@ int main()
 			memory_holds_expected());
 	}
 
-	/* ---- function_128c0's reset to another size: new frame buffers ---- */
+	/* ---- render_device_configure's reset to another size: new frame buffers ---- */
 	{
 		parameters = present_parameters(720, 480);
 		D3DDevice_Reset(&parameters);

@@ -1,31 +1,32 @@
 // @flags /O2 /Gr
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-struct s_e5240_object
+struct s_biped_physics_mode_view
 {
     byte unknown00[0x3dc];
     byte state_3dc;
 };
 
-struct s_e5240_object_header
+struct s_biped_mode_header
 {
     byte unknown00[8];
-    s_e5240_object *object;
+    s_biped_physics_mode_view *object;
 };
 
-bool function_e4050(long object_index);
+bool biped_is_airborne(long object_index);
 
+// Checks that the biped uses walking physics and meets the airborne conditions.
 // @retail 0xe5240
-bool function_e5240(long object_index)
+bool biped_walker_is_airborne(long object_index)
 {
-    s_e5240_object *object =
-        ((s_e5240_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    s_biped_physics_mode_view *object =
+        ((s_biped_mode_header *)g_4e0300->data)[object_index & 0xffff].object;
 
     bool result = false;
 
     if (object->state_3dc == 1)
-        result = function_e4050(object_index);
+        result = biped_is_airborne(object_index);
     return result;
 }

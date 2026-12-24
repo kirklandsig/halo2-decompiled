@@ -1,16 +1,16 @@
-#ifndef UNKNOWN_1C3B20_H
-#define UNKNOWN_1C3B20_H
-#include "unknown_1eb350.h"
+#ifndef HAVOK_BSP_SHAPE_OWNER_H
+#define HAVOK_BSP_SHAPE_OWNER_H
+#include "havok_tree_shape.h"
 #include "havok_reference.h"
 #include <xmmintrin.h>
 #include <stddef.h>
-struct transform_2df220;
-struct bounds_2df220;
+struct s_havok_bounds_transform;
+struct s_havok_local_bounds;
 struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
-struct object_480504;
-extern object_480504 g_480504;
+struct s_havok_tree_shape_type;
+extern s_havok_tree_shape_type g_480504;
 struct c_shape_owner : c_shape_library_base_a
 {
 	c_havok_reference_counted *object;
@@ -23,8 +23,8 @@ struct c_shape_owner : c_shape_library_base_a
 	virtual void v4(void *) {}
 	virtual long v5() { return 0x13; }
 	virtual float reach(__m128 const &direction) const;
-	virtual result_2df6e0 cast_ray(void const *ray, void *output);
-	virtual void collect_hits(s_244980_ray const *ray, s_244980_output *output, c_244c10 *callback);
+	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
+	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback);
 	virtual void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
 	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);

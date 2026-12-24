@@ -5,16 +5,16 @@
 #include "convex_hull_shape.h"
 
 extern descriptor_callback const g_4132b4[6];
-struct object_4802a8;
-extern object_4802a8 g_4802a8;
+struct s_havok_rounded_shape_type;
+extern s_havok_rounded_shape_type g_4802a8;
 
-struct object_48048c
+struct s_havok_convex_hull_type
 {
-	eight_values_2d96c0 fields;
+	c_havok_type_descriptor fields;
 };
 
-object_48048c g_48048c = {
-	eight_values_2d96c0(0, (long)&g_4802a8, g_4132b4, 0x20, 0, 0, 0, 0) // verified at 0x378ec0
+s_havok_convex_hull_type g_48048c = {
+	c_havok_type_descriptor(0, (long)&g_4802a8, g_4132b4, 0x20, 0, 0, 0, 0) // verified at 0x378ec0
 };
 
 // @retail 0x2fd0a0

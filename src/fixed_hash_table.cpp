@@ -3,7 +3,7 @@
    maximum_count nodes of data_size bytes each, all in one allocation. The
    unused nodes form a free list. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include <stddef.h>
 #include <string.h>
@@ -55,13 +55,13 @@ void hash_table_initialize(hash_table *table)
 	}
 }
 
-__declspec(noinline) hash_table *function_13e1a0(const char *name, long data_size, long bucket_count,
+__declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,
 	long maximum_count, c_data_allocator *allocator);
 
 /* allocates and initializes a table of maximum_count nodes */
 // @retail 0x13e1a0
-hash_table *function_13e1a0(const char *name, long data_size, long bucket_count,
+hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,
 	long maximum_count, c_data_allocator *allocator)
 {
@@ -85,7 +85,7 @@ hash_table *function_13e1a0(const char *name, long data_size, long bucket_count,
 /* adds a copy of data under key, in front of its bucket; false when the
    table is full */
 // @retail 0x13e270
-bool function_13e270(hash_table *table, void *key, const void *data)
+bool hash_table_insert_copy(hash_table *table, void *key, const void *data)
 {
 	bool result = false;
 	if (table->free_list)
@@ -106,7 +106,7 @@ bool function_13e270(hash_table *table, void *key, const void *data)
 
 /* the node holding key, or NULL */
 // @retail 0x13e2d0
-hash_node *function_13e2d0(hash_table *table, void *key)
+hash_node *hash_table_lookup_node(hash_table *table, void *key)
 {
 	dword hash = table->hash_proc(key);
 	for (hash_node *node = table->buckets[hash % table->bucket_count]; node; node = node->next)

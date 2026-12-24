@@ -1,14 +1,14 @@
-/* UNKNOWN_12B400.H: the physical memory map (unknown_12b400.cpp):
+/* PHYSICAL_MEMORY_STAGES.H: the physical memory map (physical_memory_stages.cpp):
    allocations from the top of the current stage's heap. Retail inlines these
    everywhere without merging their loads with the caller's. */
 
-#ifndef UNKNOWN_12B400_H
-#define UNKNOWN_12B400_H
+#ifndef PHYSICAL_MEMORY_STAGES_H
+#define PHYSICAL_MEMORY_STAGES_H
 
 #include "globals.h"
 #include <xtl.h>
 
-__declspec(noinline) void function_12b400(void);
+__declspec(noinline) void physical_memory_reserve_game_range(void);
 
 /* the bytes left in the current stage */
 __forceinline long physical_memory_available(void)
@@ -44,7 +44,7 @@ __forceinline void *physical_memory_malloc_fixed(long size, dword protect)
 }
 
 /* starts a new stage with the bounds of the current one */
-__forceinline void function_xe0ae94(void)
+__forceinline void physical_memory_begin_nested_heap(void)
 {
 	long stage = g_global_f9ae07.field_0;
 	long next = g_global_f9ae07.field_0 + 1;

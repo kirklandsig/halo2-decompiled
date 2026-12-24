@@ -1,16 +1,16 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
-#include "unknown_2626b0.h"
-#include "unknown_20fe20.h"
+#include "firing_position_ownership.h"
+#include "path_point_positions.h"
 #include "bit_vector.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_collision_result_1697c0;
-bool __stdcall function_1697c0(long, point3f const *, vector3f const *,
-    long, long, s_collision_result_1697c0 *);
+struct s_collision_test_result;
+bool __stdcall collision_trace_line(long, point3f const *, vector3f const *,
+    long, long, s_collision_test_result *);
 
-struct s_29dd50
+struct s_flight_path_hit
 {
     long field_0;
     real field_4;
@@ -19,18 +19,19 @@ struct s_29dd50
     byte field_26[0x5c - 0x26];
 };
 
+// Tests a flight segment for obstacles, ignoring two specified objects and hits very near the destination.
 // @retail 0x29dd50
-bool function_29dd50(point3f const *arg_0, point3f const *arg_1, long arg_2, long arg_3)
+bool path_is_flight_segment_clear(point3f const *arg_0, point3f const *arg_1, long arg_2, long arg_3)
 {
-    s_29dd50 local_1;
+    s_flight_path_hit local_1;
     local_1.field_24 = NONE;
     bool local_2 = true;
     vector3f local_0;
     local_0.i = arg_1->x - arg_0->x;
     local_0.j = arg_1->y - arg_0->y;
     local_0.k = arg_1->z - arg_0->z;
-    if (function_1697c0(0x1808c2d, arg_0, &local_0, arg_2, arg_3,
-        (s_collision_result_1697c0 *)&local_1) && !(local_1.field_4 >= 1.0f))
+    if (collision_trace_line(0x1808c2d, arg_0, &local_0, arg_2, arg_3,
+        (s_collision_test_result *)&local_1) && !(local_1.field_4 >= 1.0f))
     {
         real local_3 = arg_1->x - arg_0->x;
         real local_4 = arg_1->y - arg_0->y;
@@ -42,45 +43,47 @@ bool function_29dd50(point3f const *arg_0, point3f const *arg_1, long arg_2, lon
     return local_2;
 }
 
-struct s_29de20
+struct s_flight_point_reachability
 {
     short field_0;
     short field_2;
     short field_4;
 };
-struct s_29de21
+struct s_flight_reachability_cache
 {
-    s_29de20 field_0[30];
+    s_flight_point_reachability field_0[30];
     short field_b4;
 };
-struct s_29de22 { long field_0; point3f *field_4; };
-struct s_29de23 { byte field_0[0x44]; s_29de22 *field_44; };
-struct s_29de24 { byte field_0[0x6c]; long field_6c; s_29de23 *field_70; };
-struct s_29de25 { byte field_0[0xc4]; long field_c4; s_29de24 *field_c8; };
+struct s_flight_waypoint_group { long field_0; point3f *field_4; };
+struct s_flight_group_lookup { byte field_0[0x44]; s_flight_waypoint_group *field_44; };
+struct s_pathfinding_flight_routes { byte field_0[0x6c]; long field_6c; s_flight_group_lookup *field_70; };
+struct s_structure_flight_navigation { byte field_0[0xc4]; long field_c4; s_pathfinding_flight_routes *field_c8; };
 
+// Returns the cached waypoint state, testing the line to the point first if it has not been checked.
 // @retail 0x29de20
-short function_29de20(short arg_1, point3f const *arg_2, s_29de21 *arg_0, long arg_3)
+short path_get_flight_point_access(short arg_1, point3f const *arg_2, s_flight_reachability_cache *arg_0, long arg_3)
 {
-    s_29de20 *local_0 = &arg_0->field_0[arg_1];
+    s_flight_point_reachability *local_0 = &arg_0->field_0[arg_1];
     short local_3 = local_0->field_4;
     if (local_3 == 0)
     {
-        s_29de25 *local_1 = (s_29de25 *)g_4e0348;
-        s_29de24 *local_2 = NULL;
+        s_structure_flight_navigation *local_1 = (s_structure_flight_navigation *)g_4e0348;
+        s_pathfinding_flight_routes *local_2 = NULL;
         if (local_1->field_c4 > 0) local_2 = local_1->field_c8;
         local_3 = 2;
         if (local_2 && local_2->field_6c > 0)
         {
             point3f *local_4 = &local_2->field_70->field_44[local_0->field_0].field_4[local_0->field_2];
-            local_3 = function_29dd50(arg_2, local_4, arg_3, NONE) ? 1 : 2;
+            local_3 = path_is_flight_segment_clear(arg_2, local_4, arg_3, NONE) ? 1 : 2;
         }
         local_0->field_4 = local_3;
     }
     return local_3;
 }
 
+// Checks whether any waypoint in a flight group is reachable, using cached results before new traces.
 // @retail 0x29de90
-bool __stdcall function_29de90(long arg_0, point3f const *arg_1, long arg_2, s_29de21 *arg_3)
+bool __stdcall path_group_has_reachable_point(long arg_0, point3f const *arg_1, long arg_2, s_flight_reachability_cache *arg_3)
 {
     (void)&arg_0;
     bool local_0 = false;
@@ -98,7 +101,7 @@ bool __stdcall function_29de90(long arg_0, point3f const *arg_1, long arg_2, s_2
     {
         for (short local_3 = 0; local_3 < arg_3->field_b4; ++local_3)
             if (arg_3->field_0[local_3].field_0 == arg_0 &&
-                function_29de20(local_3, arg_1, arg_3, arg_2) == 1)
+                path_get_flight_point_access(local_3, arg_1, arg_3, arg_2) == 1)
             {
                 local_0 = true;
                 break;
@@ -107,38 +110,39 @@ bool __stdcall function_29de90(long arg_0, point3f const *arg_1, long arg_2, s_2
     return local_0;
 }
 
-struct s_29df30 { short field_0; short field_2; };
-struct s_29df31 { byte field_0[0x80]; long field_80; s_29df30 *field_84; };
-struct s_29df32 { byte field_0[0x30]; long field_30; s_29df31 *field_34; };
-struct s_29df33 { byte field_0[0x168]; long field_168; s_29df32 *field_16c; };
+struct s_flight_waypoint_link { short field_0; short field_2; };
+struct s_flight_access_area { byte field_0[0x80]; long field_80; s_flight_waypoint_link *field_84; };
+struct s_flight_access_zone { byte field_0[0x30]; long field_30; s_flight_access_area *field_34; };
+struct s_scenario_flight_access { byte field_0[0x168]; long field_168; s_flight_access_zone *field_16c; };
 
+// Checks whether any flight group linked to the firing area has a reachable waypoint.
 // @retail 0x29df30
-bool __stdcall function_29df30(point3f const *arg_0, long arg_1, s_reference arg_2, s_29de21 *arg_3)
+bool __stdcall firing_position_has_reachable_waypoint(point3f const *arg_0, long arg_1, s_reference arg_2, s_flight_reachability_cache *arg_3)
 {
     bool local_0 = false;
     short local_1 = arg_2.unknown2;
     if (!(local_1 & 0x8000))
     {
-        s_262b40_result *local_2 = function_262b40(arg_2);
+        s_firing_position_definition_view *local_2 = firing_position_resolve_reference(arg_2);
         if (local_2 && local_1 >= 0)
         {
-            s_29df33 *local_3 = (s_29df33 *)g_4e0350;
+            s_scenario_flight_access *local_3 = (s_scenario_flight_access *)g_4e0350;
             if (local_1 < local_3->field_168)
             {
-                s_29df32 *local_4 = &local_3->field_16c[(word)local_1];
+                s_flight_access_zone *local_4 = &local_3->field_16c[(word)local_1];
                 short local_10 = local_2->unknown10;
                 if (local_10 >= 0 && local_10 < local_4->field_30)
                 {
-                    s_29df31 *local_5 = &local_4->field_34[local_10];
+                    s_flight_access_area *local_5 = &local_4->field_34[local_10];
                     dword local_6[2];
                     memset(local_6, 0, sizeof(local_6));
                     for (short local_7 = 0; local_7 < local_5->field_80; ++local_7)
                     {
-                        s_29df30 *local_9 = &local_5->field_84[local_7];
+                        s_flight_waypoint_link *local_9 = &local_5->field_84[local_7];
                         if (!bit_vector_test(local_6, local_9->field_0))
                         {
                             bit_vector_set(local_6, local_9->field_0, true);
-                            if (function_29de90(local_9->field_0, arg_0, arg_1, arg_3))
+                            if (path_group_has_reachable_point(local_9->field_0, arg_0, arg_1, arg_3))
                             {
                                 local_0 = true;
                                 break;
@@ -152,27 +156,28 @@ bool __stdcall function_29df30(point3f const *arg_0, long arg_1, s_reference arg
     return local_0;
 }
 
-struct s_29e050 { point3f field_0; short field_c; };
-struct s_type_d4fbfa;
+struct s_firing_position_path_point { point3f field_0; short field_c; };
+struct s_firing_position_source_record;
 
-PRIVATE __forceinline long function_29e051(s_reference arg_0)
+PRIVATE __forceinline long firing_position_reference_value(s_reference arg_0)
 {
     return *(long *)&arg_0;
 }
 
+// Checks for a clear flight to a firing position or a reachable waypoint in a linked group.
 // @retail 0x29e050
-bool function_29e050(byte *arg_0, long arg_1, s_type_d4fbfa *arg_2,
+bool firing_position_has_flight_access(byte *arg_0, long arg_1, s_firing_position_source_record *arg_2,
     s_reference arg_3, long *arg_4)
 {
     bool local_4 = false;
     point3f local_0;
-    s_29e050 *local_3 = (s_29e050 *)arg_2;
-    if (local_3->field_c == NONE || !function_2104b0(local_3->field_c, &local_3->field_0, &local_0))
+    s_firing_position_path_point *local_3 = (s_firing_position_path_point *)arg_2;
+    if (local_3->field_c == NONE || !path_node_point_to_world(local_3->field_c, &local_3->field_0, &local_0))
         local_0 = local_3->field_0;
-    bool local_1 = !function_29dd50((point3f *)arg_0, &local_0, arg_1, NONE);
-    if (local_1 && arg_4 && function_29e051(arg_3) != function_29e051(g_470fa0) &&
+    bool local_1 = !path_is_flight_segment_clear((point3f *)arg_0, &local_0, arg_1, NONE);
+    if (local_1 && arg_4 && firing_position_reference_value(arg_3) != firing_position_reference_value(g_470fa0) &&
         !(arg_3.unknown2 & 0x8000))
-        local_1 = !function_29df30((point3f *)arg_0, arg_1, arg_3, (s_29de21 *)arg_4);
+        local_1 = !firing_position_has_reachable_waypoint((point3f *)arg_0, arg_1, arg_3, (s_flight_reachability_cache *)arg_4);
     if (!local_1) local_4 = true;
     return local_4;
 }

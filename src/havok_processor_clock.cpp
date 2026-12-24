@@ -3,8 +3,9 @@
 // counter, and measuring how fast it counts: the clock's slots 1 and 2.
 #include "havok_services_2da2a0.h"
 
+// Returns the time stamp counter of the processor.
 // @retail 0x2da0d0
-unsigned __int64 empty_2da2a0::function_2da0d0()
+unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks()
 {
 	unsigned __int64 ticks;
 	__asm
@@ -28,14 +29,14 @@ unsigned __int64 g_4801d8;
 // loop, the fewest clock ticks per performance counter tick, times the
 // performance counter's frequency
 // @retail 0x2da0f0
-unsigned __int64 empty_2da2a0::function_2da0f0()
+unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks_per_second()
 {
 	if (g_4801d8 == 0)
 	{
 		double ratio = 1000000.0;
 		for (int tries = 10; tries != 0; tries--)
 		{
-			unsigned __int64 const start_ticks = function_2da0d0();
+			unsigned __int64 const start_ticks = havok_clock_get_ticks();
 			__int64 start_count;
 			QueryPerformanceCounter(&start_count);
 			// the work timed (kept by volatile)
@@ -44,7 +45,7 @@ unsigned __int64 empty_2da2a0::function_2da0f0()
 			{
 				busy = busy * busy + busy;
 			}
-			unsigned __int64 const end_ticks = function_2da0d0();
+			unsigned __int64 const end_ticks = havok_clock_get_ticks();
 			__int64 end_count;
 			QueryPerformanceCounter(&end_count);
 			QueryPerformanceFrequency((__int64 *)&g_4801d8);

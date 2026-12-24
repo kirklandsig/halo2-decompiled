@@ -7,7 +7,7 @@
 #include "test.h"
 #include "test_root.h"
 
-/* the game declares these itself (unknown_2da0d0.cpp, debug_writer_2d7c00.cpp) */
+/* the game declares these itself (havok_processor_clock.cpp, c_havok_debug_writer.cpp) */
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 extern "C" void __stdcall OutputDebugStringA(char const *text);
@@ -190,7 +190,7 @@ int main()
 			CloseHandle(g_list_mutex) && CloseHandle(g_count_mutex) && CloseHandle(g_work_semaphore) && CloseHandle(small));
 		SetLastError(0);
 		TEST_CHECK("CloseHandle", "fails on a closed handle", !CloseHandle(g_list_mutex));
-		TEST_CHECK("CloseHandle", "fails on NULL (unknown_01cf50.cpp's unset handles)", !CloseHandle(NULL));
+		TEST_CHECK("CloseHandle", "fails on NULL (render_device.cpp's unset handles)", !CloseHandle(NULL));
 		TEST_CHECK("GetLastError", "is set by a failed call", GetLastError() != 0);
 	}
 

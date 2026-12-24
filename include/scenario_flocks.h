@@ -1,10 +1,10 @@
-/* UNKNOWN_293070.H: a flock member object's membership record and the walk over a flock's
-   members (src/unknown_293070.cpp; 0x2955b0 is the step's out-of-line copy) */
+/* SCENARIO_FLOCKS.H: a flock member object's membership record and the walk over a flock's
+   members (src/scenario_flocks.cpp; 0x2955b0 is the step's out-of-line copy) */
 
-#ifndef UNKNOWN_293070_H
-#define UNKNOWN_293070_H
+#ifndef SCENARIO_FLOCKS_H
+#define SCENARIO_FLOCKS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
@@ -48,7 +48,7 @@ struct s_flock_member_iterator
 };
 
 /* the next member of a flock (null at the end), keeping its object index in the iterator */
-PRIVATE __forceinline s_flock_object *function_2937a1(s_flock_member_iterator *arg_0)
+PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock_member_iterator *arg_0)
 {
 	long local_0 = arg_0->next_object_index;
 	s_flock_object *local_1 = NULL;
@@ -63,7 +63,7 @@ PRIVATE __forceinline s_flock_object *function_2937a1(s_flock_member_iterator *a
 }
 
 /* the dot product summed k, then j, then i, as 0x293d30 and 0x294380 sum it */
-PRIVATE __forceinline real function_293d31(vector3f const *arg_0, vector3f const *arg_1)
+PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *arg_0, vector3f const *arg_1)
 {
 	real local_0 = arg_0->k * arg_1->k;
 	local_0 += arg_0->j * arg_1->j;

@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0DC310.CPP: an object state test (an outside function lane A's
+/* OBJECT_VITALITY_FLOOR.CPP: an object state test (an outside function lane A's
    script evaluator 0x2a2010 needs) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-struct s_dc310_object
+struct s_object_vitality_floor_view
 {
 	byte unknown00[0xec];
 	real valueec;
@@ -15,30 +15,31 @@ struct s_dc310_object
 	word unknown10a_15 : 1;
 };
 
-struct s_dc310_object_header
+struct s_vitality_object_header
 {
 	byte unknown00[8];
-	s_dc310_object *object;
+	s_object_vitality_floor_view *object;
 };
 
-/* what function_d5b60 returns: flags in the first byte */
-struct s_dc310_definition
+/* what object_get_damage_info returns: flags in the first byte */
+struct s_damage_protection_definition
 {
 	byte unknown0 : 7;
 	byte flag7 : 1;
 };
 
-long function_d5b60(long object_index);
+long object_get_damage_info(long object_index);
 
+// Tests whether the object or its model prevents death and body vitality is at or below 0.0002.
 // @retail 0xdc310
-bool function_dc310(long object_index)
+bool object_is_at_vitality_floor(long object_index)
 {
 	bool result = false;
 
 	if (object_index != NONE)
 	{
-		s_dc310_object *object = ((s_dc310_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-		s_dc310_definition *definition = (s_dc310_definition *)function_d5b60(object_index);
+		s_object_vitality_floor_view *object = ((s_vitality_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+		s_damage_protection_definition *definition = (s_damage_protection_definition *)object_get_damage_info(object_index);
 
 		if (TEST_FIELD_BIT(object->flag10a_14) || (definition && TEST_FIELD_BIT(definition->flag7)))
 		{

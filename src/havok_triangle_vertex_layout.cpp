@@ -5,7 +5,7 @@
 #include "triangle_shape.h"
 
 // @retail 0x2fcb50
-descriptor_2fcb50 c_triangle_shape::get_descriptor() const
+s_havok_shape_vertex_layout c_triangle_shape::get_descriptor() const
 {
-	return descriptor_2fcb50(3, 0x10, true);
+	return s_havok_shape_vertex_layout(3, 0x10, true);
 }

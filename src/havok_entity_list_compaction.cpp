@@ -3,10 +3,10 @@
 // from three of its lists, keeping the others in order.
 #include "growable_array_2d91d0.h"
 
-ELEMENTS_2D91D0(pointers_30d320, void *);
+ELEMENTS_2D91D0(s_havok_entity_reference_list, void *);
 
 // drops the null entries, keeping the others in order
-static __forceinline void compact_30d320(pointers_30d320 *list)
+static __forceinline void compact_30d320(s_havok_entity_reference_list *list)
 {
 	long count = list->size;
 	long i;
@@ -29,35 +29,38 @@ static __forceinline void compact_30d320(pointers_30d320 *list)
 	list->resize(kept);
 }
 
-class class_30d320
+class c_havok_entity_list_compactor
 {
 public:
 	char unknown0[0x7c];
-	pointers_30d320 third;
-	pointers_30d320 first;
-	pointers_30d320 second;
+	s_havok_entity_reference_list third;
+	s_havok_entity_reference_list first;
+	s_havok_entity_reference_list second;
 
-	void function_30d320();
-	void function_30d390();
-	void function_30d400();
+	void havok_entity_compact_constraints();
+	void havok_entity_compact_actions();
+	void havok_entity_compact_reference_lists();
 };
 
+// Removes cleared entries from the entity constraint list while preserving the order of the rest.
 // @retail 0x30d320
-void class_30d320::function_30d320()
+void c_havok_entity_list_compactor::havok_entity_compact_constraints()
 {
 	compact_30d320(&first);
 }
 
+// Removes cleared entries from the entity action list while preserving the order of the rest.
 // @retail 0x30d390
-void class_30d320::function_30d390()
+void c_havok_entity_list_compactor::havok_entity_compact_actions()
 {
 	compact_30d320(&second);
 }
 
+// Compacts the listener, constraint and action arrays without reordering the surviving entries.
 // @retail 0x30d400
-void class_30d320::function_30d400()
+void c_havok_entity_list_compactor::havok_entity_compact_reference_lists()
 {
 	compact_30d320(&third);
-	function_30d320();
-	function_30d390();
+	havok_entity_compact_constraints();
+	havok_entity_compact_actions();
 }

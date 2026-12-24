@@ -1,14 +1,14 @@
 #pragma once
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 
-struct c_244980_base : c_a
+struct c_havok_shape_collection_base : c_a
 {
     virtual void *v3();
 
     static __forceinline __declspec(noreturn) void unsupported_query() { __asm { int 3 } __assume(0); }
 };
 
-struct c_marker_base : c_244980_base
+struct c_marker_base : c_havok_shape_collection_base
 {
     dword d8;
     union
@@ -28,7 +28,7 @@ struct c_marker_base : c_244980_base
     }
 };
 
-class c_query_callback_244be0;
+class c_collision_marker_callback;
 
 // The cluster holds the collection. Its factory constructs one marker in the caller's buffer.
 struct c_marker_collection : c_marker_base
@@ -65,5 +65,5 @@ struct c_marker_collection::c_marker_object : c_marker_base
     virtual void slot_6() { unsupported_query(); }
     virtual void slot_7() { unsupported_query(); }
     virtual void slot_8() { unsupported_query(); }
-    virtual void function_244be0(void const *query, void const *context, c_query_callback_244be0 *callback);
+    virtual void collision_marker_report_hit(void const *query, void const *context, c_collision_marker_callback *callback);
 };

@@ -5,18 +5,19 @@
 // interval is empty.
 #include <xmmintrin.h>
 
-class slab_30a770
+class c_havok_hull_clipping_plane
 {
 public:
 	__m128 direction;
 	long field_10;
 	__m128 const *origin;
 
-	int function_30a770(__m128 const *point, float *low, float *high) const;
+	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
 };
 
+// Clips the projection interval against a face plane and returns 4 if the interval becomes empty.
 // @retail 0x30a770
-int slab_30a770::function_30a770(__m128 const *point, float *low, float *high) const
+int c_havok_hull_clipping_plane::havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const
 {
 	__m128 const d = _mm_mul_ps(direction, _mm_sub_ps(*point, *origin));
 	float t;

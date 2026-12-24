@@ -10,7 +10,7 @@
    into the first port instead (gamepad_script.c,
    HALO2_PORT_GAMEPAD_SCRIPT).
 
-   What the callers rely on (unknown_1248b0.cpp):
+   What the callers rely on (input_gamepads.cpp):
    - XGetDeviceChanges returns nonzero when gamepads came or went since the
      last call, with one bit per port in the insertion and removal masks
      (input_update_device_changes); for memory units only the result is
@@ -18,9 +18,9 @@
    - XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) returns a
      handle or NULL; XInputGetCapabilities returns ERROR_SUCCESS with
      SubType XINPUT_DEVSUBTYPE_GC_GAMEPAD (1) or _ALT (2).
-   - function_124c00 tests XInputGetState with SUCCEEDED, so a failure must
+   - input_read_gamepads tests XInputGetState with SUCCEEDED, so a failure must
      have the top bit set: the port returns E_FAIL then.
-   - function_124ee0 sends rumble again only when the request's status is
+   - input_send_rumble sends rumble again only when the request's status is
      ERROR_SUCCESS and waits while it is ERROR_IO_PENDING; the port takes a
      request at once and marks it ERROR_SUCCESS. */
 
@@ -83,7 +83,7 @@ static uint64_t port_input_picture = PORT_INPUT_PICTURE_60;
 
 /* a trigger that reads this or less, of 255, is let go. The game takes any
    value above 0 for a pull until the trigger has been pulled well down once,
-   and forgets that at each map's start (function_124c00, whose threshold
+   and forgets that at each map's start (input_read_gamepads, whose threshold
    begins at 0): the console's gamepads rest at 0, and a PC's may rest a
    little above it, worn or by its make, which held the trigger down from the
    start and ended each film at once. The number is the port's choice, an
@@ -222,7 +222,7 @@ static uint64_t port_input_now(void)
 }
 
 /* whether an analog button's new value has it down, by the game's own rule
-   (function_124c00, unknown_1248b0.cpp): it is up again 0x20 below its
+   (input_read_gamepads, input_gamepads.cpp): it is up again 0x20 below its
    highest and down 0x40 above its lowest, so a trigger that is pulled again
    from half way counts as two pulls */
 static int port_input_analog_down(struct port_input_button *button, BYTE value)
@@ -617,7 +617,7 @@ static void port_input_register_exit(void)
 /* ---- the game's side ---- */
 
 /* the game asks for four gamepads and voice devices at startup
-   (function_1248b0); the slots are fixed, so nothing is set aside. The
+   (input_open_devices); the slots are fixed, so nothing is set aside. The
    event-device backend starts here, so gamepads already plugged in show as
    insertions at the game's first XGetDeviceChanges after it finds them;
    with HALO2_PORT_GAMEPAD_SCRIPT set, the scripted gamepad starts instead

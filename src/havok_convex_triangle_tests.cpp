@@ -16,14 +16,14 @@ static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1
 
 // the closest point on the first segment, the offset from the closest point
 // on the second, and the square of that offset's length (0x308590)
-struct closest_points_308590
+struct s_havok_segment_closest_points
 {
 	__m128 first_point;
 	__m128 offset;
 	float distance_squared;
 };
 
-int __cdecl function_308590(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, closest_points_308590 *result);
+int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
 
 // the cross product of two vectors' first three terms
@@ -51,7 +51,7 @@ inline void swap_floats_303360(float &x, float &y)
 	y = t;
 }
 
-struct triangle_303360
+struct s_havok_oriented_triangle
 {
 	__m128 vertices[3];
 	__m128 field_30;
@@ -60,7 +60,7 @@ struct triangle_303360
 };
 
 // a segment's two ends, and where each came from
-struct segment_3037a0
+struct s_havok_search_segment
 {
 	__m128 ends[2];
 	char unknown20[0x40 - 0x20];
@@ -68,7 +68,7 @@ struct segment_3037a0
 };
 
 // a triangle's corners, and where each came from
-struct triangle_3037a0
+struct s_havok_triangle_with_sources
 {
 	__m128 corners[3];
 	__m128 field_30;
@@ -87,7 +87,7 @@ inline __m128 between_3037a0(__m128 const &from, __m128 const &to, __m128 const 
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, fraction), from), _mm_mul_ps(fraction, to));
 }
 
-class class_303360
+class c_havok_convex_feature_reducer
 {
 public:
 	char unknown0[0x10];
@@ -105,12 +105,13 @@ public:
 		float edge_dot[4];
 	};
 
-	int function_303360(__m128 const *point, triangle_303360 *triangle, int orient);
-	int function_3037a0(segment_3037a0 *segment, triangle_3037a0 *triangle, int *segment_count, int *facet_total, search_flag_3037a0 own_plane, long value);
+	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
+	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long value);
 };
 
+// Tests which side of each triangle edge the point lies on and can orient the face along the search direction.
 // @retail 0x303360
-int class_303360::function_303360(__m128 const *point, triangle_303360 *triangle, int orient)
+int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient)
 {
 	__m128 a = triangle->vertices[0];
 	__m128 b = triangle->vertices[1];
@@ -160,7 +161,7 @@ int class_303360::function_303360(__m128 const *point, triangle_303360 *triangle
 // search's point), 0 when one end of the segment is dropped, 2 when one
 // corner of the triangle is
 // @retail 0x3037a0
-int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *triangle, int *segment_count, int *facet_total, search_flag_3037a0 own_plane, long value)
+int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long value)
 {
 	if (own_plane.value)
 	{
@@ -176,7 +177,7 @@ int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *tria
 			__m128 fraction = _mm_div_ss(start_height, _mm_sub_ss(start_height, end_height));
 			fraction = _mm_shuffle_ps(fraction, fraction, 0);
 			__m128 crossing = between_3037a0(start, end, fraction);
-			if (function_303360(&crossing, (triangle_303360 *)triangle, 0) == 7)
+			if (havok_convex_test_triangle_edges(&crossing, (s_havok_oriented_triangle *)triangle, 0) == 7)
 			{
 				return 1;
 			}
@@ -192,7 +193,7 @@ int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *tria
 				swap_vectors_303360(segment->ends[0], segment->ends[1]);
 				swap_vectors_303360(segment->sources[0], segment->sources[1]);
 			}
-			if (function_303360(&segment->ends[0], (triangle_303360 *)triangle, 1) == 7)
+			if (havok_convex_test_triangle_edges(&segment->ends[0], (s_havok_oriented_triangle *)triangle, 1) == 7)
 			{
 				(*segment_count)--;
 				return 0;
@@ -201,10 +202,10 @@ int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *tria
 		int dropped;
 		{
 			__m128 direction = _mm_sub_ps(segment->ends[1], segment->ends[0]);
-			closest_points_308590 to_second;
-			function_308590(&segment->ends[0], &direction, &triangle->corners[2], &second_edge, &to_second);
-			closest_points_308590 to_first;
-			function_308590(&segment->ends[0], &direction, &triangle->corners[2], &first_edge, &to_first);
+			s_havok_segment_closest_points to_second;
+			havok_segments_find_closest_points(&segment->ends[0], &direction, &triangle->corners[2], &second_edge, &to_second);
+			s_havok_segment_closest_points to_first;
+			havok_segments_find_closest_points(&segment->ends[0], &direction, &triangle->corners[2], &first_edge, &to_first);
 			dropped = to_second.distance_squared > to_first.distance_squared ? 1 : 0;
 		}
 		triangle->corners[dropped] = triangle->corners[2];
@@ -223,12 +224,12 @@ int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *tria
 		__m128 fraction = _mm_div_ss(start_height, _mm_sub_ss(start_height, end_height));
 		fraction = _mm_shuffle_ps(fraction, fraction, 0);
 		__m128 crossing = between_3037a0(start, end, fraction);
-		if (function_303360(&crossing, (triangle_303360 *)triangle, 0) == 7)
+		if (havok_convex_test_triangle_edges(&crossing, (s_havok_oriented_triangle *)triangle, 0) == 7)
 		{
 			return 1;
 		}
 	}
-	int const inside = function_303360(&segment->ends[1], (triangle_303360 *)triangle, 0);
+	int const inside = havok_convex_test_triangle_edges(&segment->ends[1], (s_havok_oriented_triangle *)triangle, 0);
 	if (inside == 7)
 	{
 		(*segment_count)--;

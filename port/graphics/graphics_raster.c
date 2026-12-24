@@ -9,7 +9,7 @@
    The rules both follow, the common ones of the public graphics
    interfaces (the backend's device follows them itself):
    - A pixel is drawn when its centre is inside the triangle. The game's
-     programs put a pixel's centre at its corner plus a half: function_12fa0
+     programs put a pixel's centre at its corner plus a half: render_view_set_constants
      adds 0.5 to the window offset it gives the program (register -85).
    - A corner's place is taken to 1/256 of a pixel (the nearest step,
      ties to the even one), as the backend's software device does.
@@ -135,11 +135,11 @@ static void port_triangle_of(struct port_triangle *out, struct port_vertex_out c
 }
 
 /* the cull mode: the game draws its text and its screen rectangles with
-   0x901 (function_35b90, function_043a40) as quads and fans whose corners
-   go round clockwise on the screen (function_1f3a0: top left, top right,
-   bottom right, bottom left; function_36880 the same), and those are
+   0x901 (interface_quad_set_material, function_043a40) as quads and fans whose corners
+   go round clockwise on the screen (text_draw_glyph_quad: top left, top right,
+   bottom right, bottom left; solid_rectangle_draw the same), and those are
    drawn: so 0x901 drops the triangles that turn the other way, and 0x900
-   (function_116b00 writes it as 0x901 - 1) those that turn clockwise. The
+   (cloth_draw_pass writes it as 0x901 - 1) those that turn clockwise. The
    turn is taken from the corners in the window, y downwards. */
 /* (the turn's test as a call of its own, the cull's and the assembly's: 1
    when the mode drops a triangle with these corners) */
@@ -324,7 +324,7 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode)
 
 /* the near plane. The game's vertex programs end in the window: x times
    the scale over w plus the centre, for x, y and z, the scale and centre
-   being function_12fa0's registers -86 and -85 (the game's programs read
+   being render_view_set_constants's registers -86 and -85 (the game's programs read
    them as constants 10 and 11 in their last instructions, the window
    transform the built-in g_43f2b0 ends with too). So a corner's place
    before the division is the window place less the centre, times w over
@@ -491,7 +491,7 @@ void port_eye_counts(unsigned long counts[2])
 
 /* the depth range on z. With the depth test on the window z (D3DRS_ZENABLE
    1) and D3DRS_DEPTHCLIPCONTROL's bit 0 set, which the light passes that
-   draw the casters into the shadow map set (function_0495e0: 1, or 0x10
+   draw the casters into the shadow map set (shadow_map_states_begin: 1, or 0x10
    when g_4ba014's bit 4 is set), a pixel whose depth lies before 0 or past
    the largest is left out, not held at the end. The cut is made on the
    triangle, before the division, as the near plane's: a corner's window z
@@ -780,9 +780,9 @@ unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, 
    the depth, colours, coordinates and fog), so a value changes along the
    line alone. Both paths draw the same triangles, so the drawing backend
    and the software path give a line the same pixels. The width is the line
-   width state's float (D3DRS_LINEWIDTH: function_1ee60 sets 1.0 for its
-   lines and function_1ef70 puts the size it kept back; the weather's
-   streaks, function_391f0, set their tag's width); a width not above 0 or
+   width state's float (D3DRS_LINEWIDTH: immediate_primitive_begin sets 1.0 for its
+   lines and immediate_primitive_end puts the size it kept back; the weather's
+   streaks, weather_particles_render, set their tag's width); a width not above 0 or
    not a number (a state never set) draws one pixel wide, a working device's
    start. A line with its ends at one place makes none. */
 static unsigned port_line_triangles(struct port_triangle *out, struct port_vertex_out const *a,
@@ -827,11 +827,11 @@ static unsigned port_line_triangles(struct port_triangle *out, struct port_verte
    point's vertex; the rasteriser's rules decide its pixels (a point one
    pixel square gets the one pixel whose centre it holds). With point
    sprites on (D3DRS_POINTSPRITEENABLE: the weather's points,
-   unknown_02b400.cpp, turn them on), stage 3's texture coordinates run
+   view_projection_and_weather.cpp, turn them on), stage 3's texture coordinates run
    across the square from 0, 0 at its top left corner to 1, 1 at its
    bottom right (and 0, 1 in the last two parts): the weather's pixel
    program reads its texture on stage 3 alone for points
-   (function_39780: stage 3's mode the flat texture's, its texel times the
+   (weather_particles_set_shader: stage 3's mode the flat texture's, its texel times the
    colour), so that stage is the sprite's. A size not above 0 or not a
    number draws nothing. A size above the console's largest is drawn at the
    largest, PORT_POINT_LARGEST: the weather's program gives a flake its size
@@ -841,7 +841,7 @@ static unsigned port_line_triangles(struct port_triangle *out, struct port_verte
    a pixel's centre, 63 by 63 pixels for every size a program writes from
    62.5 up, and find the size the program's alone while the point scale
    switch is on, as the game has it for every point it draws, whatever the
-   scale's factors: A, B and C, unknown_02b400.cpp, are not read here).
+   scale's factors: A, B and C, view_projection_and_weather.cpp, are not read here).
    The same tests' pictures have, for a point at a whole pixel's corner,
    one pixel for the size 1, the one before it, but 4 by 4 for 3 and 6 by
    6 for 5: a pixel's centre right on the square's right or bottom edge is
@@ -1066,7 +1066,7 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 		break;
 	case D3DPT_QUADLIST:
 		/* a quad's four corners in order: two triangles over its first
-		   corner's diagonal (the game's quads, function_023540's, are
+		   corner's diagonal (the game's quads, light_transfer_set_section_offsets's, are
 		   rectangles given corner after corner) */
 		for (i = 0; i + 3 < count && made + 1 < room; i += 4)
 		{
@@ -1076,7 +1076,7 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 		break;
 	case PORT_PRIMITIVE_QUADSTRIP:
 		/* two corners a step, each two after the first making a quad with
-		   the two before them (function_37a60's fog layers: the window's
+		   the two before them (weather_layer_draw's fog layers: the window's
 		   left and right corners, the top's, then the bottom's), which is
 		   split over its first corner's diagonal as a list's quad is */
 		for (i = 0; i + 3 < count && made + 1 < room; i += 2)
@@ -2642,8 +2642,8 @@ static int port_raster_band_rows_walk(long top, long bottom, unsigned band, unsi
    The game fades an object in or out with a pattern of holes, not a blend:
    it turns the stipple on (D3DRS_STIPPLEENABLE) and hands the device a
    pattern of 32 rows of 32 pixels (17 of them made at the start,
-   function_1c1b0: none of 16 pixels in each four by four up to all of
-   them; function_1c290 picks one by the object's opacity). A pixel whose
+   stipple_patterns_build: none of 16 pixels in each four by four up to all of
+   them; opacity_mask_for_value picks one by the object's opacity). A pixel whose
    bit is 0 is not drawn: it is out before the depth and stencil tests, so
    it writes nothing and counts for nothing.
 
@@ -5220,7 +5220,7 @@ static unsigned long port_raster_draw(struct port_target const *target, struct p
 	if (y1 > target->height)
 		y1 = target->height;
 	/* a draw that writes no colour still runs its depth and stencil
-	   tests and writes (a depth or stencil pass; function_3bf20's stencil
+	   tests and writes (a depth or stencil pass; water_draw_visibility_quad's stencil
 	   replace), and while a visibility test counts its pixels are counted;
 	   with none of these it changes nothing */
 	if ((!mask && !pixel && !port_visibility_serial()) || x0 >= x1 || y0 >= y1)

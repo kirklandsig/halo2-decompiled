@@ -3,7 +3,7 @@
 // source's state.
 #include "lane_a_motion_leaves.h"
 
-inline void set_zero_31a750(__m128 *rows, __m128 zero)
+inline void havok_fixed_motion_clear_rows(__m128 *rows, __m128 zero)
 {
 	rows[0] = zero;
 	rows[1] = zero;
@@ -11,7 +11,7 @@ inline void set_zero_31a750(__m128 *rows, __m128 zero)
 }
 
 // @retail 0x31a750
-__forceinline void class_3193c0::inertia(__m128 *rows) const
+__forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 {
 	__m128 zero = _mm_setzero_ps();
 	_mm_store_ps((float *)&rows[0], zero);
@@ -22,14 +22,14 @@ __forceinline void class_3193c0::inertia(__m128 *rows) const
 // clears the state: the kind, then the seven rows of zeros, the third row
 // first, as retail has them
 // @retail 0x31a770
-void *class_31a6b0::write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out)
+void *c_havok_fixed_motion::write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
 	out->kind = 2;
 	out->rows[2] = zero;
 	out->rows[0] = zero;
 	out->rows[1] = zero;
-	set_zero_31a750(&out->rows[3], zero);
+	havok_fixed_motion_clear_rows(&out->rows[3], zero);
 	out->rows[6] = zero;
 	return (char *)out + 0x80;
 }
@@ -38,13 +38,13 @@ void *class_31a6b0::write_state(lane_a_motion_step const *, __m128 const *, lane
 // same record when reading it. The reader has no velocity to apply.
 typedef char assert_fixed_motion_result_size[(sizeof(lane_a_motion_output) == 0x80) ? 1 : -1];
 
-void const *class_31a6b0::read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result)
+void const *c_havok_fixed_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
 	return next_result(step, scale, (char const *)result);
 }
 
 // @retail 0x31a7b0
-void class_3193c0::set_source(class_3193c0 *new_source)
+void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
 {
 	source = new_source;
 	if (new_source)
@@ -57,17 +57,17 @@ void class_3193c0::set_source(class_3193c0 *new_source)
 	}
 }
 
-void class_3193c0::get_inverse_inertia(__m128 *rows) const
+void c_havok_keyframed_motion::get_inverse_inertia(__m128 *rows) const
 {
-	class_3193c0::inertia(rows);
+	c_havok_keyframed_motion::inertia(rows);
 }
 
-void class_3193c0::inertia_world(__m128 *rows) const
+void c_havok_keyframed_motion::inertia_world(__m128 *rows) const
 {
-	class_3193c0::inertia(rows);
+	c_havok_keyframed_motion::inertia(rows);
 }
 
-void class_3193c0::inverse_inertia_world(__m128 *rows) const
+void c_havok_keyframed_motion::inverse_inertia_world(__m128 *rows) const
 {
-	class_3193c0::inertia(rows);
+	c_havok_keyframed_motion::inertia(rows);
 }

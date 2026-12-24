@@ -5,7 +5,7 @@
 #include "reference_holder_30b3a0.h"
 
 // @retail 0x30d130
-void class_30d130::release()
+void c_havok_object_property_array::release()
 {
 	if ((capacity & 0x80000000) == 0)
 	{

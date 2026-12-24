@@ -85,11 +85,11 @@ acceptable here has been found to produce that decision.
 
 | Function | Score | Form measured | The one decision |
 |---|---|---|---|
-| 0x27dff0, 0x281b60 (`src/unknown_279d80.cpp`) | 2 | main | Scheduler. The EBX spill reload must rank above the ECX one at the loop bottom of the shared `function_288572` (+0x276 / +0x268, around `g_5044b4++`). Any one of three scheduler decisions (height or ready-time) for that pair gives the match. |
-| 0x8c5f0 (`src/unknown_08c5b0.cpp`) | 4 | main | A 20/20 colouring tie between the request and the kind in the entry block: request -1 or kind +1 priority unit gives the match. |
-| 0x200462 (`src/unknown_200462.cpp`) | 12 | the 12 form in the notes (named draw-bounds pointer) | `local_25`'s copy (the half height) takes XMM4 instead of XMM3. Both rivals have priority 162; the tie goes to `local_25` because its copy is defined first in the IL. Defining the stepped x first fixes the tie, but every such order moves the height chain after the product (18). |
-| 0x4c690 (`src/unknown_01cf50.cpp`) | 44 on our form | `<= 0` section-word tests plus `count` declared ahead of `vertices` | `section_index` takes EBX instead of EAX: pass-1 priority 124 must drop to ≤ 71, or the section piece's pass-4 priority 102 must rise to ≥ 143. The B9 weight comes from the in-place multiply on `section_index`'s web. (Upstream's newer 3-point lead was not measured.) |
-| 0x213970 (`src/unknown_213760.cpp`) | 7 | main | The write's flags temporary in ECX (one forced pick). |
+| 0x27dff0, 0x281b60 (`src/animation_node_sampling.cpp`) | 2 | main | Scheduler. The EBX spill reload must rank above the ECX one at the loop bottom of the shared `function_288572` (+0x276 / +0x268, around `g_5044b4++`). Any one of three scheduler decisions (height or ready-time) for that pair gives the match. |
+| 0x8c5f0 (`src/bungienet_user_settings.cpp`) | 4 | main | A 20/20 colouring tie between the request and the kind in the entry block: request -1 or kind +1 priority unit gives the match. |
+| 0x200462 (`src/new_hud_warning_icons.cpp`) | 12 | the 12 form in the notes (named draw-bounds pointer) | `local_25`'s copy (the half height) takes XMM4 instead of XMM3. Both rivals have priority 162; the tie goes to `local_25` because its copy is defined first in the IL. Defining the stepped x first fixes the tie, but every such order moves the height chain after the product (18). |
+| 0x4c690 (`src/render_device.cpp`) | 44 on our form | `<= 0` section-word tests plus `count` declared ahead of `vertices` | `section_index` takes EBX instead of EAX: pass-1 priority 124 must drop to ≤ 71, or the section piece's pass-4 priority 102 must rise to ≥ 143. The B9 weight comes from the in-place multiply on `section_index`'s web. (Upstream's newer 3-point lead was not measured.) |
+| 0x213970 (`src/disc_error_overlay.cpp`) | 7 | main | The write's flags temporary in ECX (one forced pick). |
 
 A comparable MSVC decomp, reccmp, shows functions that match up to one register bijection as "effective matches"
 (`100%*`). This table is offered in the same spirit: it records how close each function is, and it is not a request to

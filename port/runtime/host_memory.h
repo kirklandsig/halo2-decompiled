@@ -95,19 +95,19 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 
 /* The game's word that part of its physical memory has a new user. The
    game calls XPhysicalProtect right after it hands memory on:
-   - the texture cache's lend of a block (function_12d2f0,
-     unknown_12c0d0.cpp: PAGE_READWRITE) and its taking back
-     (function_12d520: PAGE_READWRITE | PAGE_WRITECOMBINE), and a render
-     surface made in a block the cache lent (function_1dc40,
-     unknown_01dcc0.cpp, and the surface above it there: PAGE_READWRITE |
+   - the texture cache's lend of a block (texture_cache_borrow_memory,
+     texture_cache_bitmaps.cpp: PAGE_READWRITE) and its taking back
+     (texture_cache_take_back_block: PAGE_READWRITE | PAGE_WRITECOMBINE), and a render
+     surface made in a block the cache lent (render_target_create_temporary,
+     render_targets.cpp, and the surface above it there: PAGE_READWRITE |
      PAGE_WRITECOMBINE);
    - a block of a map's physical memory (physical_memory_malloc_low,
-     unknown_122870.cpp and unknown_12b400.h: the protection its caller
+     map_tags_and_load_progress.cpp and physical_memory_stages.h: the protection its caller
      names);
-   - the game state's memory (game_state_lifecycle.cpp, unknown_03d380.cpp:
+   - the game state's memory (game_state_lifecycle.cpp, game_state_module_callbacks.cpp:
      PAGE_READWRITE, its last 0x40000 bytes PAGE_READWRITE |
      PAGE_WRITECOMBINE);
-   - the movie player's memory (unknown_01e930.cpp): its whole block
+   - the movie player's memory (movie_player.cpp): its whole block
      PAGE_READONLY when a movie starts, each part it takes PAGE_READWRITE,
      the frame texture's pixels PAGE_READWRITE | PAGE_WRITECOMBINE.
    Host code that keeps a copy of the game's memory of its own, such as

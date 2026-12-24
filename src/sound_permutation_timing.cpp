@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_218AC0.CPP: sound tag queries: the data sizes and durations of
+/* SOUND_PERMUTATION_TIMING.CPP: sound tag queries: the data sizes and durations of
    permutations, pitch range choice and rate limits (part of retail's
-   unknown_218ac0.cpp; src/unknown_218c60.cpp and src/unknown_219110.cpp
+   sound_permutation_timing.cpp; src/sound_definition_bounds.cpp and src/sound_permutation_selection.cpp
    hold more of it) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_218ac0.h"
-#include "unknown_218850.h"
+#include "real_math_types.h"
+#include "sound_permutation_timing.h"
+#include "sound_cache.h"
 #include <math.h>
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -89,7 +89,7 @@ long sound_format_duration_to_bytes(long encoding, long compression, long arg_da
 
 /* the duration in milliseconds of a permutation's samples, played at the
    pitch of its class and playback parameters */
-struct s_218b80
+struct s_sound_class_pitch_bounds
 {
 	byte field_0[0x18];
 	short field_18;
@@ -97,7 +97,7 @@ struct s_218b80
 	byte field_1c[0x38 - 0x1c];
 };
 
-struct s_218b81
+struct s_sound_playback_pitch_bounds
 {
 	byte field_0[8];
 	short field_8;
@@ -109,8 +109,8 @@ struct s_218b81
 real sound_permutation_duration(s_sound_definition const *definition, s_sound_pitch_range const *arg_58ecd0, long sample_count)
 {
 	s_sound_globals_permutations_view *globals = SOUND_GLOBALS_PERMUTATIONS;
-	s_218b80 const *local_1 = (s_218b80 const *)&globals->classes[definition->class_index];
-	s_218b81 const *local_2 = (s_218b81 const *)&globals->playback_parameters[definition->playback_index];
+	s_sound_class_pitch_bounds const *local_1 = (s_sound_class_pitch_bounds const *)&globals->classes[definition->class_index];
+	s_sound_playback_pitch_bounds const *local_2 = (s_sound_playback_pitch_bounds const *)&globals->playback_parameters[definition->playback_index];
 	long natural_pitch = SOUND_GLOBALS_DEFINITIONS->pitch_bounds[arg_58ecd0->bounds_index].unknown00;
 	short local_3 = local_1->field_18;
 	long pitch = (short)(local_3 > local_1->field_1a ? local_1->field_1a : local_3) +
@@ -187,7 +187,7 @@ static inline bool sound_bounds_contain(s_short_bounds const *bounds, real value
    in its playback bounds, else the first whose bounds hold the pitch, else
    the nearest */
 // @retail 0x218f50
-short function_218f50(s_looping_playback_definition *playback_definition, short previous, real pitch)
+short sound_definition_choose_pitch_range(s_looping_playback_definition *playback_definition, short previous, real pitch)
 {
 	long local_0 = *(long const *)&previous;
 	s_sound_definition *definition = (s_sound_definition *)playback_definition;

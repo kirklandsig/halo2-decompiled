@@ -8,24 +8,25 @@ static __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7f
 extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 // a rotation's three columns and a translation
-struct transform_2fe350
+struct s_havok_box_bounds_transform
 {
 	__m128 columns[3];
 	__m128 translation;
 };
 
 // the lower and upper corners
-struct bounds_2fe350
+struct s_havok_transformed_box_bounds
 {
 	__m128 lower;
 	__m128 upper;
 };
 
+// Finds the axis-aligned bounds of a rotated and translated box with an added margin.
 // @retail 0x2fe350
-void __cdecl function_2fe350(void const *query, const __m128 *half_extents, float tolerance, void *out)
+void __cdecl havok_box_compute_transformed_bounds(void const *query, const __m128 *half_extents, float tolerance, void *out)
 {
-	transform_2fe350 const *transform = (transform_2fe350 const *)query;
-	bounds_2fe350 *bounds = (bounds_2fe350 *)out;
+	s_havok_box_bounds_transform const *transform = (s_havok_box_bounds_transform const *)query;
+	s_havok_transformed_box_bounds *bounds = (s_havok_transformed_box_bounds *)out;
 	__m128 *upper = &bounds->upper;
 	__m128 *lower = &bounds->lower;
 	__m128 const h = *half_extents;

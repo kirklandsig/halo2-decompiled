@@ -13,22 +13,22 @@
 #ifndef PORT_GRAPHICS_SETUP_H
 #define PORT_GRAPHICS_SETUP_H
 
-/* ---- formats (function_12490 stores these in the presentation block) ---- */
+/* ---- formats (render_device_create_basic stores these in the presentation block) ---- */
 #define D3DFMT_A8R8G8B8 6                    /* the back buffer's */
-#define D3DFMT_D24S8 0x2a                    /* the depth buffer's; function_128c0
+#define D3DFMT_D24S8 0x2a                    /* the depth buffer's; render_device_configure
                                                 adds one for the other depth format */
 
-/* ---- the presentation block, 0x44 bytes: function_12490 and
-   function_128c0 clear 0x11 words of it and fill these fields; the words
+/* ---- the presentation block, 0x44 bytes: render_device_create_basic and
+   render_device_configure clear 0x11 words of it and fill these fields; the words
    neither of them writes are padding named for their offsets ---- */
 typedef struct port_d3dpresent_parameters
 {
-	UINT BackBufferWidth;                 /* +0x00: 640 (function_12490) */
+	UINT BackBufferWidth;                 /* +0x00: 640 (render_device_create_basic) */
 	UINT BackBufferHeight;                /* +0x04: 480 */
 	D3DFORMAT BackBufferFormat;           /* +0x08 */
 	DWORD port_unused0c;
 	DWORD port_unused10;
-	DWORD SwapEffect;                     /* +0x14: function_128c0's mode switch */
+	DWORD SwapEffect;                     /* +0x14: render_device_configure's mode switch */
 	DWORD port_unused18;
 	BOOL Windowed;                        /* +0x1c */
 	BOOL EnableAutoDepthStencil;          /* +0x20 */
@@ -39,25 +39,25 @@ typedef struct port_d3dpresent_parameters
 	DWORD port_unused34[4];
 } D3DPRESENT_PARAMETERS;
 
-/* presentation flags (function_12490: 1, then 0x11 for a wide screen, then
+/* presentation flags (render_device_create_basic: 1, then 0x11 for a wide screen, then
    ORed with 0x40 for a progressive one) */
 #define D3DPRESENTFLAG_LOCKABLE_BACKBUFFER 0x1
 #define D3DPRESENTFLAG_WIDESCREEN 0x10
 #define D3DPRESENTFLAG_PROGRESSIVE 0x40
 
-/* swap effects (function_128c0: mode 0 stores 2 with the immediate
+/* swap effects (render_device_configure: mode 0 stores 2 with the immediate
    interval, the other modes 1) */
 #define D3DSWAPEFFECT_DISCARD 1
 #define D3DSWAPEFFECT_FLIP 2
 
-/* presentation interval: function_12490 stores 0x80000000, and
-   function_128c0 adds it to an interval of 1 or 2 */
+/* presentation interval: render_device_create_basic stores 0x80000000, and
+   render_device_configure adds it to an interval of 1 or 2 */
 #define D3DPRESENT_INTERVAL_IMMEDIATE 0x80000000
 
 /* ---- creating the device ---- */
 
 /* the device type: the game's build passes only the behaviour flags, the
-   presentation block and the result's address (function_12490 calls with
+   presentation block and the result's address (render_device_create_basic calls with
    0x40 in a register), so the type's value is folded away; the value here
    is the port's own */
 typedef enum port_d3ddevtype
@@ -65,17 +65,17 @@ typedef enum port_d3ddevtype
 	D3DDEVTYPE_HAL = 1
 } port_d3ddevtype;
 
-#define D3DCREATE_HARDWARE_VERTEXPROCESSING 0x40   /* function_12490 */
+#define D3DCREATE_HARDWARE_VERTEXPROCESSING 0x40   /* render_device_create_basic */
 
 /* the back buffer kind: the game's back buffer reads are inline and fold
-   it away (function_14600); the value is the port's own */
+   it away (frame_buffers_create); the value is the port's own */
 typedef enum port_d3dbackbuffertype
 {
 	D3DBACKBUFFER_TYPE_MONO = 0
 } port_d3dbackbuffertype;
 
-/* ---- a surface's description, 0x1c bytes: function_1d2f0 reads the
-   format +0 and the width and height +0x14 and +0x18, function_13d80 the
+/* ---- a surface's description, 0x1c bytes: bitmap_from_surface reads the
+   format +0 and the width and height +0x14 and +0x18, screen_overlay_draw the
    byte size +0xc, and both frames end at +0x1c ---- */
 typedef struct port_d3dsurface_desc
 {
@@ -88,7 +88,7 @@ typedef struct port_d3dsurface_desc
 	UINT Height;        /* +0x18 */
 } D3DSURFACE_DESC;
 
-/* ---- the viewport, 0x18 bytes: function_14ac0 stores X 0, Y 0, width
+/* ---- the viewport, 0x18 bytes: render_target_clear_full_screen stores X 0, Y 0, width
    640, height 480 and the two depths 0.0 and 1.0 in this order, and
    copies six words for the saved one ---- */
 typedef struct port_d3dviewport8
@@ -101,7 +101,7 @@ typedef struct port_d3dviewport8
 	float MaxZ;    /* +0x14 */
 } D3DVIEWPORT8;
 
-/* ---- the gamma ramp, 0x300 bytes: function_12a50 stores each step's
+/* ---- the gamma ramp, 0x300 bytes: frame_apply_parameters stores each step's
    value at +i, +0x100 + i and +0x200 + i in the order red, green, blue,
    and compares and copies 0xc0 words ---- */
 typedef struct port_d3dgammaramp
@@ -111,7 +111,7 @@ typedef struct port_d3dgammaramp
 	BYTE blue[256];
 } D3DGAMMARAMP;
 
-/* ---- a locked box: the game reads only the bits (function_1d0e0, whose
+/* ---- a locked box: the game reads only the bits (placeholder_textures_create, whose
    inline lock keeps the other outputs in separate words) ---- */
 typedef struct port_d3dlocked_box
 {
@@ -126,7 +126,7 @@ typedef char port_check_gammaramp[sizeof(D3DGAMMARAMP) == 0x300 ? 1 : -1];
 
 /* ---- creating textures and palettes ---- */
 
-/* the resource type: function_0158f0, function_0159b0 and function_015a60
+/* the resource type: texture_create_2d, texture_build_cubemap and texture_build_volume
    write the same header (common word 0x1040001) for all three, and the
    type reaches the format encoder only as two flags (cube, volume), so its
    values are folded away; these are the port's own */
@@ -137,9 +137,9 @@ typedef enum port_d3dresourcetype
 	D3DRTYPE_VOLUMETEXTURE = 3
 } port_d3dresourcetype;
 
-/* the palette size: function_015b70's inline header fill writes the common
+/* the palette size: lightmap_palettes_load's inline header fill writes the common
    word 0x30001 for it, which holds only the resource type (3, in the bits
-   function_13d80 masks with 0x70000) and a count of 1, so the size adds
+   screen_overlay_draw masks with 0x70000) and a count of 1, so the size adds
    no bit: 0 */
 #define D3DPALETTE_256 0
 
@@ -159,7 +159,7 @@ struct D3DPalette *WINAPI D3DDevice_CreatePalette2(D3DPALETTESIZE size);
 void WINAPI D3DDevice_Release(void);
 void WINAPI D3DDevice_GetViewport(D3DVIEWPORT8 *viewport);
 void WINAPI D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp);
-/* the flag function_12a50 passes with its ramp: of the single bits, only 2
+/* the flag frame_apply_parameters passes with its ramp: of the single bits, only 2
    gives back retail's bytes there (the inline call uploads the ramp at
    once). The port applies every ramp at once and ignores the flags. */
 #define D3DSGR_IMMEDIATE 2
@@ -189,8 +189,8 @@ inline void D3DDevice::GetBackBuffer(int index, DWORD type, struct D3DSurface **
 	D3DDevice_GetBackBuffer(index, type, out);
 }
 
-/* function_12420's release through the device pointer compiles to the
-   same inline release as D3DDevice_Release (function_141c0) */
+/* render_device_show_blank_frame's release through the device pointer compiles to the
+   same inline release as D3DDevice_Release (render_device_dispose) */
 inline void D3DDevice::Release()
 {
 	D3DDevice_Release();
@@ -198,7 +198,7 @@ inline void D3DDevice::Release()
 
 #endif
 
-/* the interface form of the clear: function_13c20's build calls the plain
+/* the interface form of the clear: view_stack_pop's build calls the plain
    clear with the other six arguments, so this forwards to it */
 static inline void IDirect3DDevice8_Clear(struct D3DDevice *device, DWORD count, void const *rectangles, DWORD flags,
 	D3DCOLOR color, float z, DWORD stencil)

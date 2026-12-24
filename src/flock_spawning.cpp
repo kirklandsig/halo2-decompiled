@@ -1,10 +1,10 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_2551c0.h"
+#include "ai_object_iterators.h"
 #include "globals.h"
-#include "unknown_293070.h"
+#include "scenario_flocks.h"
 #include <math.h>
 
-struct s_293130
+struct s_flock_spawn_state
 {
 	short field_0;
 	short field_2;
@@ -13,7 +13,7 @@ struct s_293130
 	byte field_12[0x16];
 };
 
-struct s_293131
+struct s_flock_spawn_point
 {
 	point3f field_0;
 	real field_c;
@@ -22,11 +22,11 @@ struct s_293131
 	real field_18;
 };
 
-struct s_293132
+struct s_flock_spawn_definition
 {
 	byte field_0[0xc];
 	long field_c;
-	s_293131 *field_10;
+	s_flock_spawn_point *field_10;
 	long field_14;
 	byte field_18[8];
 	real field_20;
@@ -36,14 +36,14 @@ struct s_293132
 	byte field_30[0x54];
 };
 
-struct s_293133
+struct s_scenario_flock_spawn_view
 {
 	byte field_0[0x350];
 	long field_350;
-	s_293132 *field_354;
+	s_flock_spawn_definition *field_354;
 };
 
-struct s_293134
+struct s_flock_object_placement
 {
 	byte field_0[0x1c];
 	point3f field_1c;
@@ -56,7 +56,7 @@ struct s_293134
 	byte field_b8[0xc];
 };
 
-struct s_295600_state
+struct s_ai_wander_state
 {
 	short duration;
 	short elapsed;
@@ -64,7 +64,7 @@ struct s_295600_state
 	vector3f previous;
 };
 
-struct s_293135
+struct s_flock_member_initial_state
 {
 	long field_0;
 	short field_4;
@@ -76,17 +76,17 @@ struct s_293135
 	short field_10;
 	short field_12;
 	long field_14;
-	s_295600_state field_18;
+	s_ai_wander_state field_18;
 };
 
 struct s_effect_owner;
 extern s_record_pool *g_51ecb4;
-void function_b7930(void *arg_0, long arg_1, long arg_2, s_effect_owner const *arg_3);
-long __stdcall function_b7b40(void *arg_0);
-void __stdcall function_b8540(long arg_0);
-bool function_2936b0(long arg_0, long arg_1);
+void object_placement_set_defaults(void *arg_0, long arg_1, long arg_2, s_effect_owner const *arg_3);
+long __stdcall object_new_from_placement(void *arg_0);
+void __stdcall object_request_deletion(long arg_0);
+bool flock_add_member(long arg_0, long arg_1);
 
-__forceinline void function_293133(real arg_0, vector3f const *arg_1, vector3f *arg_2)
+__forceinline void vector3f_rotate_in_place(real arg_0, vector3f const *arg_1, vector3f *arg_2)
 {
 	real local_0 = (real)sin(arg_0);
 	real local_1 = (real)cos(arg_0);
@@ -115,15 +115,16 @@ __forceinline void function_293133(real arg_0, vector3f const *arg_1, vector3f *
 	arg_2->k = projected_term_k - cross_term_k;
 }
 
+// Chooses a weighted active source, spawns a member nearby and assigns a random destination if available.
 // @retail 0x293130
-long __stdcall function_293130(long arg_0)
+long __stdcall flock_spawn_member(long arg_0)
 {
-	s_293134 local_13;
+	s_flock_object_placement local_13;
 	long flock_absolute_index = arg_0 & 0xffff;
-	s_293130 *local_2 = &((s_293130 *)g_51ecb4->data)[flock_absolute_index];
-	s_293133 *definition = (s_293133 *)g_4e0350;
+	s_flock_spawn_state *local_2 = &((s_flock_spawn_state *)g_51ecb4->data)[flock_absolute_index];
+	s_scenario_flock_spawn_view *definition = (s_scenario_flock_spawn_view *)g_4e0350;
 	short source_index = local_2->field_2;
-	s_293132 *local_3 = &definition->field_354[source_index];
+	s_flock_spawn_definition *local_3 = &definition->field_354[source_index];
 	long local_0 = NONE;
 	if (local_3->field_2c != NONE && local_3->field_c > 0 && local_2->field_10 > 0)
 	{
@@ -137,7 +138,7 @@ long __stdcall function_293130(long arg_0)
 		{
 			if (local_2->field_10 & (1 << local_7))
 			{
-				s_293131 *entry = &local_3->field_10[local_7];
+				s_flock_spawn_point *entry = &local_3->field_10[local_7];
 				total_weight += entry->field_18;
 				local_6++;
 			}
@@ -150,7 +151,7 @@ long __stdcall function_293130(long arg_0)
 			{
 				if (local_2->field_10 & (1 << local_7))
 				{
-					s_293131 *entry = &local_3->field_10[local_7];
+					s_flock_spawn_point *entry = &local_3->field_10[local_7];
 					local_5 += entry->field_18;
 					if (local_5 >= selection_weight)
 					{
@@ -179,35 +180,35 @@ long __stdcall function_293130(long arg_0)
 		}
 		if (local_8 != NONE)
 		{
-			s_293131 *local_11 = &local_3->field_10[local_8];
+			s_flock_spawn_point *local_11 = &local_3->field_10[local_8];
 			long tag_absolute_index = local_3->field_2c & 0xffff;
 			byte *tag = g_4e3b44[tag_absolute_index].bytes;
 			dword tag_flags = *(dword *)(tag + 0xd4);
 			bool local_12 = !((tag_flags >> 4) & 1);
-			function_b7930(&local_13, local_3->field_2c, NONE, NULL);
+			object_placement_set_defaults(&local_13, local_3->field_2c, NONE, NULL);
 			local_13.field_b4 = 1;
 			local_13.field_b6 = 0x34;
 			if (local_3->field_20 > 0.0f && local_3->field_24 > 0.0f)
 			{
-				real scale = function_259d0(&g_4e7408->unknown0, NULL, 0, local_3->field_20, local_3->field_24);
+				real scale = random_real_between(&g_4e7408->unknown0, NULL, 0, local_3->field_20, local_3->field_24);
 				local_13.field_58 = scale;
 			}
-			local_13.field_1c.x = function_259d0(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.x;
-			local_13.field_1c.y = function_259d0(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.y;
+			local_13.field_1c.x = random_real_between(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.x;
+			local_13.field_1c.y = random_real_between(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.y;
 			if (local_12)
 				local_13.field_1c.z = local_11->field_0.z;
 			else
-				local_13.field_1c.z = function_259d0(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.z;
+				local_13.field_1c.z = random_real_between(&g_4e7408->unknown0, NULL, 0, -local_11->field_14, local_11->field_14) + local_11->field_0.z;
 			real local_18 = local_11->field_c;
 			local_13.field_28 = *g_4687a8;
-			function_293133(local_18, g_4687b0, &local_13.field_28);
-			local_0 = function_b7b40(&local_13);
+			vector3f_rotate_in_place(local_18, g_4687b0, &local_13.field_28);
+			local_0 = object_new_from_placement(&local_13);
 			if (local_0 != NONE)
 			{
 				long object_absolute_index = local_0 & 0xffff;
 				s_flock_object_header *header = &((s_flock_object_header *)g_4e0300->data)[object_absolute_index];
 				s_flock_object *object = header->object;
-				s_293135 *local_15 = (s_293135 *)flock_object_get_member(object);
+				s_flock_member_initial_state *local_15 = (s_flock_member_initial_state *)flock_object_get_member(object);
 				if (local_15)
 				{
 					local_15->field_0 = NONE;
@@ -218,11 +219,11 @@ long __stdcall function_293130(long arg_0)
 					local_15->field_d = false;
 					local_15->field_e = true;
 					local_15->field_10 = 0;
-					s_295600_state *state = &local_15->field_18;
+					s_ai_wander_state *state = &local_15->field_18;
 					state->duration = NONE;
 					state->elapsed = 0;
 					state->previous = *(vector3f *)g_468788;
-					function_2936b0(arg_0, local_0);
+					flock_add_member(arg_0, local_0);
 					if (local_3->field_14 > 0)
 					{
 						short drawn_index = random_index(&g_4e7408->unknown0, (short)local_3->field_14);
@@ -231,7 +232,7 @@ long __stdcall function_293130(long arg_0)
 				}
 				else
 				{
-					function_b8540(local_0);
+					object_request_deletion(local_0);
 					local_0 = NONE;
 				}
 			}

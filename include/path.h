@@ -1,15 +1,15 @@
-/* PATH.H: the ai's path search (src/unknown_271e50.cpp) and the query an
-   actor builds for it (src/unknown_1f9240.cpp fills its settings, 0x1f90f0
+/* PATH.H: the ai's path search (src/path_search_heap.cpp) and the query an
+   actor builds for it (src/actor_path_settings.cpp fills its settings, 0x1f90f0
    its source). */
 
 #ifndef PATH_H
 #define PATH_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
-/* what an actor may path through (0x1c bytes, function_1f9240) */
+/* what an actor may path through (0x1c bytes, actor_build_path_settings) */
 struct s_path_settings
 {
 	long flags;
@@ -33,7 +33,7 @@ struct s_path_point
 	short unknown0e;
 };
 
-/* where a path starts (0x50 bytes; function_1f90f0 fills it) */
+/* where a path starts (0x50 bytes; actor_initialize_path_source fills it) */
 struct s_path_source
 {
 	real radius;
@@ -48,7 +48,7 @@ struct s_path_source
 	union
 	{
 		byte unknown28[0x44 - 0x28];
-		/* the obstacle the path leads to (function_2705c0) */
+		/* the obstacle the path leads to (path_source_configure_influence) */
 		struct
 		{
 			bool attractor_valid;
@@ -92,7 +92,7 @@ struct s_path_location
 	byte unknown04[0x18];
 };
 
-struct s_type_136112
+struct s_path_node_heap_view
 {
 	short heap_index;
 	byte unknown02[0x42];
@@ -104,7 +104,7 @@ struct path_heap_entry
 	short cost;
 };
 
-struct s_type_f17a25
+struct s_path_search_state
 {
 	s_path_source source;
 	union
@@ -123,7 +123,7 @@ struct s_type_f17a25
 	byte unknownad;
 	short unknownae;
 	byte unknownb0[0xf0 - 0xb0];
-	s_type_136112 nodes[1023];
+	s_path_node_heap_view nodes[1023];
 	byte unknown_pad[4];
 	short heap_count;
 	path_heap_entry heap[1024];
@@ -133,7 +133,7 @@ struct s_type_f17a25
 	short unknown14188;
 };
 
-void function_271300(s_type_f17a25 *state, s_path_location const *location, s_path_settings const *settings,
+void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
 	s_path_source const *source, long flags);
 
 #endif

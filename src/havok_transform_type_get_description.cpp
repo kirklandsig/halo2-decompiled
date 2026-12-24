@@ -2,9 +2,9 @@
 // Havok (third-party physics library): copying an object's description out,
 // as a free function.
 #include <xmmintrin.h>
-#include "unknown_182d90.h"
+#include "havok_shape_extents.h"
 
-struct s_2de810
+struct s_havok_transform_shape_values
 {
 	long field_0;
 	long field_4;
@@ -15,7 +15,7 @@ struct s_2de810
 	__m128 field_40;
 };
 
-class class_2de850_target
+class c_havok_bounded_child
 {
 public:
 	virtual void slot0() = 0;
@@ -27,22 +27,23 @@ public:
 	virtual void slot6(s_extent_transform const *transform, long arg_1, long arg_2) = 0;
 };
 
-class class_2de810
+class c_havok_transform_shape_view
 {
 public:
 	char field_0[0xc];
-	class_2de850_target *target;
+	c_havok_bounded_child *target;
 	__m128 field_10;
 	__m128 field_20;
 	__m128 field_30;
 	__m128 field_40;
 
-	void function_2de810(s_2de810 *out) const;
-	void function_2de850(s_extent_transform const *transform, long arg_1, long arg_2);
+	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
+	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2);
 };
 
+// Copies the description of a transformed shape out, as an operation of its type descriptor.
 // @retail 0x2df4a0
-void __cdecl function_2df4a0(class_2de810 const *object, s_2de810 *out)
+void __cdecl havok_transform_type_get_description(c_havok_transform_shape_view const *object, s_havok_transform_shape_values *out)
 {
-	object->function_2de810(out);
+	object->havok_transform_shape_get_description(out);
 }

@@ -32,9 +32,9 @@ TARGETS = [0x315e70, 0x315ef0, 0x372500, 0x3725e0, 0x372680, 0x3726f0, 0x372730,
            0x372790, 0x3727d0, 0x372800, 0x3728b0, 0x3728c0, 0x372a40, 0x372a80, 0x372b50]
 RETAIL_TABLES = {"pointer": 0x43e528, "records": 0x43e52c, "reference": 0x452c30,
                  "handler": 0x43e534, "handler_base": 0x41387c, "world_handler": 0x413888}
-CLASSES = {"pointer": "pointer_storage_372680", "records": "record_storage_372800",
-           "reference": "referenced_2d88a0", "handler": "empty_slot_372a40",
-           "handler_base": "pair_handler_30dc80", "world_handler": "empty_entry_3101c0"}
+CLASSES = {"pointer": "c_havok_pointer_array_service", "records": "c_havok_text_record_service",
+           "reference": "c_havok_referenced_object", "handler": "s_havok_null_pair_listener",
+           "handler_base": "c_havok_broadphase_pair_listener", "world_handler": "empty_entry_3101c0"}
 
 
 def put(memory, address, fmt, *values):

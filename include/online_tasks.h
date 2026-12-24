@@ -4,7 +4,7 @@
 #ifndef ONLINE_TASKS_H
 #define ONLINE_TASKS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 
 /* a machine's network address */
@@ -15,7 +15,7 @@ struct s_online_address
 
 /* one online task (0x14 bytes): flags bit 0 started, bit 1 running, bit 2
    finished, bit 5 failed */
-struct s_type_9df9da
+struct s_online_operation_record
 {
 	short salt;
 	union
@@ -39,11 +39,11 @@ struct s_type_9df9da
 /* the tasks */
 extern s_record_pool *g_4cf78c;
 
-/* retail inlines record_pool_lookup into the online code (unknown_16b570.cpp is
+/* retail inlines record_pool_lookup into the online code (record_pool.cpp is
    built /Ob1) */
-static inline s_type_9df9da *online_task_try_get(long task_index)
+static inline s_online_operation_record *online_task_try_get(long task_index)
 {
-	s_type_9df9da *result = 0;
+	s_online_operation_record *result = 0;
 
 	if (task_index != NONE)
 	{
@@ -57,7 +57,7 @@ static inline s_type_9df9da *online_task_try_get(long task_index)
 
 			if (salt != 0 && salt == (task_index >> 16))
 			{
-				result = (s_type_9df9da *)datum;
+				result = (s_online_operation_record *)datum;
 			}
 		}
 	}
@@ -66,9 +66,9 @@ static inline s_type_9df9da *online_task_try_get(long task_index)
 }
 
 /* a task by datum index, without the salt check */
-static inline s_type_9df9da *online_task_get_unchecked(long task_index)
+static inline s_online_operation_record *online_task_get_unchecked(long task_index)
 {
-	return (s_type_9df9da *)g_4cf78c->data + (task_index & 0xffff);
+	return (s_online_operation_record *)g_4cf78c->data + (task_index & 0xffff);
 }
 
 
@@ -78,8 +78,8 @@ inline long online_task_new(void);
 long online_task_get_type(long task_index);
 long online_task_find(long type, long controller_index);
 long online_task_exists(long type, long controller_index);
-s_type_9df9da *function_6b910(long task_index);
-void function_6b640(long task_index);
+s_online_operation_record *online_task_from_index(long task_index);
+void online_task_close(long task_index);
 long online_task_new_if_logged_on(void);
 void online_task_restart(long task_index);
 long online_task_get_title(long task_index);

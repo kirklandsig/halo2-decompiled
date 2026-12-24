@@ -4,8 +4,9 @@
 #include "paired_shape.h"
 typedef c_pair_shape pair_2fe200;
 
+// Creates a shape that retains the first child for bounds and the second for ray queries.
 // @retail 0x2fe0c0
-pair_2fe200 *__cdecl function_2fe0c0(info_2fe200 const &info)
+pair_2fe200 *__cdecl havok_paired_shape_create(s_havok_paired_shape_info const &info)
 {
 	return new pair_2fe200(info);
 }

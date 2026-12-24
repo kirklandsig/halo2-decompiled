@@ -44,10 +44,10 @@ UNIT_INDEX = "unit=g_4e8c24->0x44->0x2c"            # the first player's unit, b
 UNIT = "g_4e0300->0x44->8+[unit&0xffff]*12->"       # the first player's unit (the objects' pool)
 DEVICE = "g_4e0300->0x44->8+[d467&0xffff]*12->"    # the next level's device 467
 PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0xe4:float4"
-# the weapons the unit carries: the number of the one in its hand (+0x212, include/unknown_1e1f20.h),
+# the weapons the unit carries: the number of the one in its hand (+0x212, include/unit_weapon_views.h),
 # its four weapons' handles (+0x218), and of each the rounds left and those loaded (src/weapons.cpp: the first
 # magazine at +0x224, its two counts at +6 and +8) and the share of an energy weapon's charge that is spent (+0x184,
-# which function_101db0 adds each shot's to: 0 for a weapon with a magazine, 1 for a spent one)
+# which weapon_add_heat adds each shot's to: 0 for a weapon with a magazine, 1 for a spent one)
 HELD = UNIT + "0x212:2"
 GRENADES = UNIT + "0x23e:2"             # two counts of a byte: the grenades of each kind the unit holds
 
@@ -66,7 +66,7 @@ def magazine_specs(i):
 
 def charged(reads, i):
     """Whether a weapon the unit carries fires from a charge, by its definition: no magazine, or a first one that holds no
-    rounds (function_100f00's own rule). None when it is not read."""
+    rounds (weapon_has_ammunition's own rule). None when it is not read."""
     count, most = (reads.get(w) for w in magazine_specs(i)[1:])
     return None if not isinstance(count, int) else count <= 0 or most is not None and most & 0xffff == 0
 
@@ -74,7 +74,7 @@ def charged(reads, i):
 def rounds(reads, blade=None):
     """The rounds of the weapon in the unit's hand and the most of another it carries, as (held, other), each
     None when it is not read. An energy weapon has none: what is left of its charge counts in hundredths, by the
-    game's own rule for one that can fire (function_100f00: no magazine in its definition, or rounds in the first).
+    game's own rule for one that can fire (weapon_has_ammunition: no magazine in its definition, or rounds in the first).
     (Read before the play has begun every one reads 0, like a dry weapon, and one in the second place was never changed to:
     link.py gives a float as its four bytes, and this took a number only.) The weapon with the handle blade counts for
     nothing: a dry one is changed for a fallen enemy's, and so is a blade."""
@@ -139,7 +139,7 @@ MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
 # before tick 215
 MENU_SHOWN, MENU_AGAIN, MENU_TITLE = 1.5, 15.0, 215
 DIFFICULTY = "g_4e6948->0x132:2"
-# the game's tick of its last checkpoint (the saved states' record, src/unknown_123b30.cpp 0x123e20): a quit writes
+# the game's tick of its last checkpoint (the saved states' record, src/game_state_memory.cpp 0x123e20): a quit writes
 # that state, and a unit killed goes back to it
 CHECKPOINT = "g_allocator_storage+0x2518"
 # devices by their object name (the scenario's names, 4-byte object handles from g_4de2d0): the ones the
@@ -172,7 +172,7 @@ def actor_specs(i):
 
 
 # what the unit sits in: an object's parent is at its +0x14 (include/slot_handler.h), a unit's seat there at
-# +0x1fc (src/units.cpp, function_c8f60), its place, forward, up and velocity from +0x64, +0x70, +0x7c and +0x88. A
+# +0x1fc (src/units.cpp, unit_seat_find_seated_child), its place, forward, up and velocity from +0x64, +0x70, +0x7c and +0x88. A
 # seated unit's own place is one in its vehicle, so the vehicle's is taken. The pool of all objects (12 bytes a head:
 # salt, flags, sort, 1 for a vehicle, and the object's address at +8) and the level's vehicle types (0x28 bytes each,
 # their tag at +4) are read when one to drive is looked for
@@ -186,7 +186,7 @@ RIDE_READS = [RIDE, RIDE_SEAT] + ["g_4e0300->0x44->8+[ride&0xffff]*12->0x%x:floa
 
 # what an actor sees: its references to the objects it knows of (include/props.h: the pool g_502418,
 # 0x3c bytes each, chained from the actor's +0x58 by their +0x2c): the object (+0x20) and four bytes at +0x24,
-# whose last is how well the actor sees it now (0: not at all; src/unknown_265cb0.cpp takes under 1 for not
+# whose last is how well the actor sees it now (0: not at all; src/actor_threat_assessment.cpp takes under 1 for not
 # visible). The first SIGHT_DEPTH of each actor's are read: the one whose object is the player's unit says
 # whether a wall is in between. (The newest comes first, and where friends fight beside the unit an enemy knows
 # of a dozen objects and more: with 8 read, most enemies of the first runs gave no answer)
@@ -229,7 +229,7 @@ def box_spec(n, field):
     return "g_4e0350->0x10c->0x%x:float3" % (0x44 * n + field)
 
 
-# the volumes that kill (function_1ec500 in src/unknown_1eb8a0.cpp, include/kill_volumes.h): a trigger volume
+# the volumes that kill (kill_volume_is_object_inside in src/biped_lunge_and_ragdoll.cpp, include/kill_volumes.h): a trigger volume
 # with a number at +0x40 other than -1 kills a unit inside it while that number's bit is clear (all are clear
 # as a level starts; the level's scripts set and clear them); the game tests one of them a tick, in turn
 KILL_BITS = ("g_51e9c8->0x0", "g_51e9c8->0x4")
@@ -247,7 +247,7 @@ def switch_spec(i):
     return "g_4e0350->0x134->0x%x:6" % (0xe * i)
 
 
-# how the game turns the view (src/unknown_1248b0.cpp, unknown_217c40.cpp and function_185be0): each axis of
+# how the game turns the view (src/input_gamepads.cpp, input_gamepad_mapping.cpp and player_control_read_gamepad): each axis of
 # the look stick loses a dead zone; the two together are stretched from the stick's round to a square; what is left goes
 # through a curve (the player settings' values at +0x78, so many as +0x74 says, evenly spaced) to a share of the
 # player's look speed (degrees a second, to the side and up); and an axis held past the threshold at +0x48 speeds up
@@ -263,7 +263,7 @@ LOOK_VIEW = "g_4ed284->0x24:float2"                 # the view's own yaw and pit
 # target's own movement that is added)
 LOOK_HELP = LOOK_SETTINGS + "0x0:float2"
 LOOK_READS = [LOOK_VIEW, LOOK_HELP, LOOK_COUNT] + list(LOOK_RAMPS) + LOOK_CURVE + [LOOK_SPEED, LOOK_HELD]
-STICK_DEAD = 9000.0 / 32767.0                       # the dead zone (src/unknown_1248b0.cpp)
+STICK_DEAD = 9000.0 / 32767.0                       # the dead zone (src/input_gamepads.cpp)
 
 
 def floats(v, n):
@@ -305,7 +305,7 @@ class Look:
         return cls(curve[:n], yaw[0], (yaw[1:3], pitch), speed, floats(reads.get(LOOK_HELP), 2) or (0.0, 0.0))
 
     def share(self, v):
-        """The curve at a deflection of 0 to 1 (function_185b30)."""
+        """The curve at a deflection of 0 to 1 (player_control_sample_response_curve)."""
         at = min(1.0, max(0.0, v)) * (len(self.curve) - 1)
         i = min(int(at), len(self.curve) - 2)
         return self.curve[i] + (self.curve[i + 1] - self.curve[i]) * (at - i)
@@ -342,7 +342,7 @@ class Look:
     @staticmethod
     def stick(x, y):
         """Where the stick is pushed for those two deflections past the dead zone (signs kept): a push on both axes is
-        stretched twice on the way in, by function_217c40 and, over a tenth on each, by function_185be0."""
+        stretched twice on the way in, by input_apply_layouts and, over a tenth on each, by player_control_read_gamepad."""
         ax, ay = abs(x), abs(y)
         if max(ax, ay) <= 0.0:
             return 0.0, 0.0
@@ -1562,7 +1562,7 @@ HINTS2 = {0: [(0.32, -5.29), (0.26, -4.92), (0.63, -4.76), (0.68, -4.55), (0.90,
           # the line the second character takes (y -2.6 to -2.9)
           3: [(4.4, -2.75), (2.5, -2.75), (0.9, -2.75)]}
 # the pause screen and its last item, then the dialog's first choice (it opens on its second, cancel); and from
-# the main menu to the campaign's saved game (its first entry when there is one, src/unknown_2b116a.cpp)
+# the main menu to the campaign's saved game (its first entry when there is one, src/settings_and_options_screens.cpp)
 QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2 tap dpad-down",
               "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
@@ -4681,7 +4681,7 @@ class Driver(later.Later):
 
     def save(self, seconds, tick, pos):
         """The state to the profile: the pause screen (its last item of five is quit, src/pause_game.cpp) and
-        the dialog's yes; the game then writes its last saved state (src/unknown_12bd40.cpp's quit, which
+        the dialog's yes; the game then writes its last saved state (src/main_quit_and_bsp_switch.cpp's quit, which
         takes the state back to that save first). The presses are timed in seconds: a paused game makes no
         ticks."""
         s = self.s
@@ -5440,7 +5440,7 @@ class Driver(later.Later):
         """The level's vehicles of the kinds in RIDES that nobody drives, as (handle, kind, place, how much of its up is
         up, speed a tick, how many sit in it, the way it stands), from the objects' pool; with every, those of any kind,
         driven or not. A placed one stands in no list the watches read. One that the game lets nobody into, a wreck (bit 2
-        of its flags at +0x10a, function_151430) or one closed to the player (bit 12 of those at +0x134, function_c92c0),
+        of its flags at +0x10a, player_interaction_consider_vehicle) or one closed to the player (bit 12 of those at +0x134, vehicle_seat_can_take_unit),
         is left out of them and kept in s["barred"]."""
         pool, types = reads.get(POOL), reads.get(VEHICLE_TYPES)
         heads = self.memory(pool, 12 * POOL_SIZE) if isinstance(pool, int) else None
@@ -5504,7 +5504,7 @@ class Driver(later.Later):
             if raw and raw[:4] == kind:
                 got = [struct.unpack_from("<3f", raw, o) for o in (0x64, 0x70, 0x7c)]
                 # (its body, the first of its nodes: a scale, then the ways forward, left and up, and a place;
-                # src/unknown_11c380.cpp puts the boxes of its volumes there)
+                # src/trigger_volumes.cpp puts the boxes of its volumes there)
                 body = self.memory(at + struct.unpack_from("<h", raw, 0x116)[0], 0x34)
                 body = struct.unpack("<13f", body) if body else None
                 got.append(None if body is None else (body[1:4], body[4:7], body[7:10], body[10:13]))
@@ -5715,7 +5715,7 @@ class Driver(later.Later):
         reach, (ahead, left), sides = self.rides()[b["kind"]]
         mark = (at[0] + ahead * math.cos(head) - left * math.sin(head), at[1] + ahead * math.sin(head) + left * math.cos(head))
         # (one that lies on its side, its own just now: the same button beside it turns it back up, whatever the side or the
-        # view, function_151430's second half; a run walked 40 on from one)
+        # view, player_interaction_consider_vehicle's second half; a run walked 40 on from one)
         over = now[0][3] <= 0.5
         if b.get("turned") and now[0][4] >= 0.05:
             return True

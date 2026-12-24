@@ -18,7 +18,7 @@ static void __cdecl default_handler_c(void)
 }
 
 // @retail 0x2e5990
-void table_2e5990::reset()
+void s_havok_agent_reset_view::reset()
 {
     for (int i = 0; i < 32; i++)
     {
@@ -37,8 +37,9 @@ void table_2e5990::reset()
 // through a copy constructor, as the game code that calls it declares it).
 #include "agent_table_2e5d50.h"
 
+// Turns on or off the check that a new agent does not replace a more specialized one.
 // @retail 0x2e5a10
-void s_1c3a40::function_2e5a10(s_2e5a10 arg_0)
+void s_havok_collision_dispatcher::havok_agent_table_check_overrides(s_havok_agent_override_check arg_0)
 {
     field_4d8d = arg_0.field_0;
 }

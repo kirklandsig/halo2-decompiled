@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_181800.CPP: whether a sphere lies outside, across or inside a
+/* FRUSTUM_SPHERE_TEST.CPP: whether a sphere lies outside, across or inside a
    frustum given by its bounds and six planes */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_frustum_bounds
 {
@@ -22,8 +22,9 @@ struct s_sphere_frustum
 	plane3f planes[6];
 };
 
+// Returns 0 outside the frustum, 2 fully inside the five containment planes and 1 otherwise.
 // @retail 0x181800
-long function_181800(s_sphere_frustum const *frustum, point3f const *center, real radius)
+long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *center, real radius)
 {
 	s_frustum_bounds const &bounds = frustum->bounds;
 	if (center->x - radius > bounds.x1)

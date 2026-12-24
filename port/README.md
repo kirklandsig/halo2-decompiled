@@ -428,7 +428,7 @@ from there.
 | `-fms-extensions -fms-compatibility -fasm-blocks` | Microsoft's keywords, its looser rules and its `__asm` blocks, read as they are |
 | `-Xclang -fno-wchar` | `wchar_t` is `unsigned short`, 16 bits; `compat/msvc.h` names it |
 | `-Xclang -fdefault-calling-conv=fastcall`, `-msse2` | the console build compiles each file with fastcall as the default (`/Gr`). Some functions name the convention in one file and not in another, so the port has to have the same default. clang has it only with SSE2 on |
-| `-std=gnu++11` | clang reads a `__stdcall` destructor defined outside its class (`unknown_215541.cpp`) from C++11 on |
+| `-std=gnu++11` | clang reads a `__stdcall` destructor defined outside its class (`saved_game_progress.cpp`) from C++11 on |
 | `-fno-exceptions -fno-rtti` | the game uses neither |
 | `-fcheck-new` | a new object is made only if there was memory for it, as in the console's code |
 | `-fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -fno-strict-return -fno-finite-loops` | things clang takes for impossible and the game does: a value read as another type, a sum that wraps, a test of `this` for null, a function that ends with no value |
@@ -526,7 +526,7 @@ float unit.
   `compat/msvc_runtime.c` in the instruction's place (11 places in the source, 65
   functions): it runs the instruction, or with the setting gives the table's word,
   and leaves every other register and flag as the instruction would. One block
-  still asks the processor (`src/unknown_02b400.cpp`), and what a console gives is
+  still asks the processor (`src/view_projection_and_weather.cpp`), and what a console gives is
   not known.
 
 They could matter in a network game between two PCs: the first two between a Linux
@@ -699,7 +699,7 @@ with the next statement. `HALO2_PORT_ASSUME_STOP=1` stops it there instead.
 
 Which case the console runs is a question for the game's source, answered from
 retail's code. One place that runs have reached is still open: a projected light's
-kind 0 in `src/unknown_48ee0.cpp`.
+kind 0 in `src/light_shadow_constants.cpp`.
 
 ## Parameters that carry more than their type
 
@@ -732,7 +732,7 @@ the campaign, each ended after a minute or two, and every multiplayer map, with 
 stop. A byte that holds a number and is called a bool in the console's build is a
 byte in the game build: the kind of a damage (`src/damage.cpp`) and of a melee hit
 (`include/unit_hit.h`), a unit's aiming mode (`src/bipeds.cpp`), a sound's count of
-pitch ranges (`src/unknown_124f90.cpp`).
+pitch ranges (`src/sound_playback.cpp`).
 
 ## Waits on plain memory
 

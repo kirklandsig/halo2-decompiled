@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_213380.CPP: the end of a content signature calculation. Decompiled
-   by lane L: the preferences file (unknown_120d80.cpp) begins the
+/* CONTENT_SIGNATURE.CPP: the end of a content signature calculation. Decompiled
+   by lane L: the preferences file (saved_preferences.cpp) begins the
    calculation inline and calls this with a register argument. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 
 /* the signature calculation in progress */

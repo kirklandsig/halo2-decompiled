@@ -2,7 +2,7 @@
 /* ONLINE_TASK_RESULTS.CPP: what an online task reports to the interface:
    its progress, and the error string shown for the result it failed with */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "online_tasks.h"
 #include <xtl.h>
@@ -65,7 +65,7 @@ s_online_error_string g_4672e0[40] =
 /* an online task's progress, from 0 to 1, by its task index; false when the
    task is gone or its progress cannot be read */
 // @retail 0xb49a0
-bool function_0b49a0(long task_index, real *progress)
+bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 {
 	bool success = false;
 
@@ -76,7 +76,7 @@ bool function_0b49a0(long task_index, real *progress)
 		long absolute_index = task_index & 0xffff;
 		if (absolute_index < tasks->high_water_index)
 		{
-			s_type_9df9da *task = (s_type_9df9da *)(tasks->data + tasks->size * absolute_index);
+			s_online_operation_record *task = (s_online_operation_record *)(tasks->data + tasks->size * absolute_index);
 			if (task->salt != 0 && task->salt == (task_index >> 16))
 			{
 				dword hundredths;

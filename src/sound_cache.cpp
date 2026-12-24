@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* UNKNOWN_218850.CPP: the sound cache: requesting, locking and loading the
+/* SOUND_CACHE.CPP: the sound cache: requesting, locking and loading the
    cache pages that hold sound data chunks */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
-#include "unknown_218850.h"
+#include "sound_cache.h"
 #include "physical_memory.h"
-#include "unknown_12b400.h"
+#include "physical_memory_stages.h"
 #include "data_array.h"
 #include "async.h"
 
@@ -14,11 +14,11 @@ s_record_pool *g_502104;
 dword g_502108;
 s_sound_cache_allocator *g_50210c;
 
-/* the cache page allocator is a physical memory allocator (function_13d370 is
+/* the cache page allocator is a physical memory allocator (physical_memory_allocator_reserve is
    lane F's stub, src/stubs/lane_f.cpp) */
-long function_213760(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
+long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 
-void function_218a10(s_sound_chunk *chunk, long owner);
+void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
 
 static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, long index)
 {
@@ -41,7 +41,7 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
       register convention of 0x218a10; declaring it __stdcall alone does
       nothing under LTCG. */
 // @retail 0x218850 standard
-dword __stdcall function_218850(long owner, s_sound_chunk *sound, dword flags)
+dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *sound, dword flags)
 {
 	dword result = 0;
 	bool block = (flags & 1) != 0;
@@ -50,7 +50,7 @@ dword __stdcall function_218850(long owner, s_sound_chunk *sound, dword flags)
 
 	if (sound->cache_index == NONE && owner != NONE && load)
 	{
-		function_218a10(sound, owner);
+		sound_cache_load_chunk(sound, owner);
 	}
 
 	if (sound->cache_index != NONE)
@@ -110,10 +110,11 @@ byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 	return (byte *)((SOUND_CACHE_PAGE(chunk->cache_index)->offset << g_50210c->page_shift) + g_502108);
 }
 
+// Allocates cache space for a sound chunk and queues a read rounded up to a full sector.
 // @retail 0x218a10
-void function_218a10(s_sound_chunk *chunk, long owner)
+void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 {
-	long index = function_13d370((s_physical_object *)g_50210c, SOUND_CHUNK_SIZE(chunk), 0);
+	long index = physical_memory_allocator_reserve((s_physical_object *)g_50210c, SOUND_CHUNK_SIZE(chunk), 0);
 
 	if (index != NONE)
 	{
@@ -132,14 +133,14 @@ void function_218a10(s_sound_chunk *chunk, long owner)
 		{
 			size = (size | 0x1ff) + 1;
 		}
-		function_213760(chunk->file_offset, size, buffer, NULL, (bool *)&entry->loaded, 5, 4);
+		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->loaded, 5, 4);
 	}
 }
 
 /* ---- the cache's life: its entries (g_502104) and page allocator (g_50210c) ---- */
 
 extern c_data_allocator *g_468758;
-long function_120bf0(void);
+long async_count_pending_tasks(void);
 
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index);
 PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index);
@@ -164,7 +165,7 @@ void sound_cache_initialize(void)
 
 /* 0x2186b0, the cache's dispose, is in src/sound_cache_dispose.cpp (/Ob1) */
 
-PRIVATE inline bool function_2186f1(s_data_datum_iterator *arg_0, s_record_pool *volatile *arg_1)
+PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *arg_0, s_record_pool *volatile *arg_1)
 {
 	long local_1 = *(long volatile *)&arg_0->index + 1;
 	byte *local_2 = NULL;
@@ -184,13 +185,14 @@ PRIVATE inline bool function_2186f1(s_data_datum_iterator *arg_0, s_record_pool 
 	return local_2 != NULL;
 }
 
-static inline bool function_2186f3(dword arg_0, dword arg_1, dword arg_2)
+static inline bool sound_cache_wait_has_expired(dword arg_0, dword arg_1, dword arg_2)
 {
 	return arg_0 - arg_1 >= arg_2;
 }
 
+// Waits up to five seconds in total for busy chunks, frees their pages and invalidates the cache.
 // @retail 0x2186f0
-void function_2186f0(void)
+void sound_cache_unload_map(void)
 {
 	dword volatile start_time = GetTickCount();
 	s_record_pool *cache = g_502104;
@@ -199,14 +201,14 @@ void function_2186f0(void)
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
 	s_record_pool *volatile pool = iterator.data;
-	while (function_2186f1(&iterator, &pool))
+	while (sound_cache_iterator_next(&iterator, &pool))
 	{
 		while (sound_cache_entry_busy(iterator.datum_index))
 		{
-			async_globals.tasks_added = function_120bf0();
+			async_globals.tasks_added = async_count_pending_tasks();
 			dword now = GetTickCount();
 			cache = g_502104;
-			if (function_2186f3(now, start_time, 5000))
+			if (sound_cache_wait_has_expired(now, start_time, 5000))
 				break;
 		}
 

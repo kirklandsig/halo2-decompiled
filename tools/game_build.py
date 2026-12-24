@@ -42,8 +42,8 @@ ROOT = B.ROOT
 OUT = os.path.join(ROOT, 'build', 'game')
 STUB_FLAGS = ['/Og', '/Oi', '/Ot', '/Oy', '/Ob2', '/Gs', '/GF', '/Gr']  # as tools/build.py compiles src/stubs
 MAIN = '''/* the SDK's startup code calls main(); the game's own main function is 0x12190 */
-void function_12190();
-extern "C" void __cdecl main(void) { function_12190(); }
+void program_run();
+extern "C" void __cdecl main(void) { program_run(); }
 '''
 UNRESOLVED = re.compile(r'unresolved external symbol (?:"([^"]+)" \(([^)]+)\)|(\S+))')
 ADDRESSED = re.compile(r'(g|function)_([0-9a-fA-F]{5,8})')

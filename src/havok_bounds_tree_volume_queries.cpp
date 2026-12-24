@@ -8,43 +8,43 @@
 #include "stream_holder_2d8e70.h"
 
 // what reports a stream's errors: its second slot gives the stream to write
-// the message to, which also ends the report (src/unknown_2fefd0.cpp)
-class reporter_2ff210
+// the message to, which also ends the report (src/havok_convex_search_initialization.cpp)
+class c_havok_output_stream_source
 {
 public:
 	virtual void slot_0() {}
-	virtual stream_holder_2d8e70 *slot_1() { return 0; }
+	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-extern reporter_2ff210 *g_48017c;
+extern c_havok_output_stream_source *g_48017c;
 
-struct class_2d9060
+struct c_havok_text_stream_flush_view
 {
-	long function_2d9060();
+	long havok_text_stream_flush_target();
 };
 
 // where a command stream stands, as the offset lists see it
-struct position_2ff210
+struct s_havok_tree_position
 {
 	long offset;
 	long values[1];
 };
 
-ELEMENTS_2D91D0(offsets_2ff210, long);
+ELEMENTS_2D91D0(s_havok_tree_leaf_offsets, long);
 
-// a list the commands below a node add their offsets to (src/unknown_2fefd0.cpp)
-class offset_list_2ff210
+// a list the commands below a node add their offsets to (src/havok_convex_search_initialization.cpp)
+class c_havok_tree_node_collector
 {
 public:
-	offsets_2ff210 *offsets;
+	s_havok_tree_leaf_offsets *offsets;
 
-	void function_2ff210(position_2ff210 const *position, unsigned char const *commands);
-	void function_2ff570(position_2ff210 const *position, unsigned char const *commands);
+	void havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands);
+	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 };
 
 // where the walk stands: an offset, a value the commands set, the node's
 // corner in fixed point, and the shift of its units
-struct pending_2ddbd0
+struct s_havok_tree_walk_state
 {
 	long offset;
 	long values[1];
@@ -53,7 +53,7 @@ struct pending_2ddbd0
 };
 
 // the position as a copy that may be changed: the caller's at first
-__forceinline pending_2ddbd0 *writable_2dce60(pending_2ddbd0 *&position, pending_2ddbd0 &copy)
+__forceinline s_havok_tree_walk_state *havok_tree_walk_state_make_copy(s_havok_tree_walk_state *&position, s_havok_tree_walk_state &copy)
 {
 	if (position != &copy)
 	{
@@ -69,7 +69,7 @@ __forceinline pending_2ddbd0 *writable_2dce60(pending_2ddbd0 *&position, pending
 #define READ_4_2DCE60(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
 // a big-endian number of three bytes, each byte named
-__forceinline long read_3_2dce60(unsigned char const *p)
+__forceinline long havok_tree_read_three_bytes(unsigned char const *p)
 {
 	long const high = p[0];
 	long const middle = p[1];
@@ -80,21 +80,21 @@ __forceinline long read_3_2dce60(unsigned char const *p)
 static __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 // the sum of a vector's first three terms, in the first
-inline __m128 sum_2dce60(__m128 const &v)
+inline __m128 havok_vector_add_components(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
 // the tree's fixed-point coordinates: an offset, then a scale (the box of the
 // node reached, as the walk below passes it on)
-struct fixed_point_2dc220
+struct s_havok_tree_node_box
 {
 	__m128 offset;
 	__m128 scale;
 };
 
 // four planes, one term to a vector
-struct planes4_2dc220
+struct s_havok_four_planes
 {
 	__m128 x;
 	__m128 y;
@@ -105,22 +105,22 @@ struct planes4_2dc220
 // the planes' side of the walk: the list the nodes they hold whole go to, the
 // number of groups of four planes, the groups, and their normals' terms'
 // magnitudes
-struct plane_test_2dc220
+struct s_havok_plane_set_test
 {
-	offset_list_2ff210 held;
+	c_havok_tree_node_collector held;
 	char unknown4[0xc];
 	long group_count;
 	char unknown14[0xc];
-	planes4_2dc220 groups[8];
-	planes4_2dc220 magnitudes[8];
+	s_havok_four_planes groups[8];
+	s_havok_four_planes magnitudes[8];
 
 	// 0 when a node's box lies outside one of the planes, 1 when it lies
 	// inside all of them (its nodes then collected), 2 otherwise
-	__forceinline int test_box(__m128 const *box, pending_2ddbd0 const *position, unsigned char const *commands)
+	__forceinline int test_box(__m128 const *box, s_havok_tree_walk_state const *position, unsigned char const *commands)
 	{
 		int inside = 0xf;
-		planes4_2dc220 const *group = groups;
-		planes4_2dc220 const *magnitude = magnitudes;
+		s_havok_four_planes const *group = groups;
+		s_havok_four_planes const *magnitude = magnitudes;
 		__m128 const centre = _mm_add_ps(box[0], box[1]);
 		__m128 const extent = _mm_sub_ps(box[1], box[0]);
 		long remaining = group_count - 1;
@@ -147,8 +147,8 @@ struct plane_test_2dc220
 		}
 		if (inside == 0xf)
 		{
-			held.function_2ff570((position_2ff210 const *)position, commands);
-			held.function_2ff210((position_2ff210 const *)position, commands);
+			held.havok_tree_append_first_leaf((s_havok_tree_position const *)position, commands);
+			held.havok_tree_append_last_leaf((s_havok_tree_position const *)position, commands);
 			return 1;
 		}
 		return 2;
@@ -157,22 +157,23 @@ struct plane_test_2dc220
 
 // the walk that collects what a set of planes holds: the offsets of the nodes
 // it reaches, the size of one unit, and the planes' side
-class class_2dc220
+class c_havok_tree_plane_query
 {
 public:
-	offsets_2ff210 *reached;
+	s_havok_tree_leaf_offsets *reached;
 	char unknown4[0xc];
 	float scale;
 	char unknown14[0xc];
-	plane_test_2dc220 test;
+	s_havok_plane_set_test test;
 
-	void function_2dc220(pending_2ddbd0 *pending, void const *root, fixed_point_2dc220 const *fixed_point);
+	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_tree_node_box const *fixed_point);
 };
 
+// Walks the tree and collects the nodes whose boxes are not outside any of the planes.
 // @retail 0x2dc220
-void class_2dc220::function_2dc220(pending_2ddbd0 *position, void const *root, fixed_point_2dc220 const *fixed_point)
+void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_tree_node_box const *fixed_point)
 {
-	pending_2ddbd0 copy;
+	s_havok_tree_walk_state copy;
 	__m128 *box = (__m128 *)fixed_point;
 	unsigned char const *commands = (unsigned char const *)root;
 	__m128 other[2];
@@ -192,7 +193,7 @@ void class_2dc220::function_2dc220(pending_2ddbd0 *position, void const *root, f
 			other[0] = box[0];
 			other[1] = box[1];
 			commands += 4;
-			function_2dc220(position, commands, (fixed_point_2dc220 const *)other);
+			havok_tree_collect_within_planes(position, commands, (s_havok_tree_node_box const *)other);
 			commands += skip;
 			continue;
 		}
@@ -308,7 +309,7 @@ void class_2dc220::function_2dc220(pending_2ddbd0 *position, void const *root, f
 			}
 			else
 			{
-				function_2dc220(position, second, (fixed_point_2dc220 const *)other);
+				havok_tree_collect_within_planes(position, second, (s_havok_tree_node_box const *)other);
 				commands = first;
 			}
 		}
@@ -364,21 +365,21 @@ void class_2dc220::function_2dc220(pending_2ddbd0 *position, void const *root, f
 		case 0x09:
 		{
 			long const delta = commands[1];
-			writable_2dce60(position, copy)->offset += delta;
+			havok_tree_walk_state_make_copy(position, copy)->offset += delta;
 			commands += 2;
 			continue;
 		}
 		case 0x0a:
 		{
 			long const delta = READ_2_2DCE60(commands + 1);
-			writable_2dce60(position, copy)->offset += delta;
+			havok_tree_walk_state_make_copy(position, copy)->offset += delta;
 			commands += 3;
 			continue;
 		}
 		case 0x0b:
 		{
 			long const start = READ_4_2DCE60(commands + 1);
-			writable_2dce60(position, copy)->offset = start;
+			havok_tree_walk_state_make_copy(position, copy)->offset = start;
 			commands += 5;
 			continue;
 		}
@@ -409,11 +410,11 @@ void class_2dc220::function_2dc220(pending_2ddbd0 *position, void const *root, f
 			commands += 5;
 		record_value:
 			value = copy.values[0];
-			writable_2dce60(position, copy)->values[0] = value;
+			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
 		default:
-			g_48017c->slot_1()->function_2d9000("unknown command %i\n", op);
-			((class_2d9060 *)g_48017c->slot_1())->function_2d9060();
+			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:
@@ -447,15 +448,15 @@ reached:
 // the sphere's side of the walk: the list the nodes it holds whole go to, and
 // the sphere's centre (doubled, from the tree's origin) with its diameter as
 // the fourth term
-struct sphere_test_2dce60
+struct s_havok_sphere_box_test
 {
-	offset_list_2ff210 held;
+	c_havok_tree_node_collector held;
 	char unknown4[0xc];
 	__m128 sphere;
 
 	// 0 when a node's box misses the sphere, 1 when the sphere holds it whole
 	// (its nodes then collected), 2 when it holds part of it
-	__forceinline int test_box(__m128 const *box, pending_2ddbd0 const *position, unsigned char const *commands)
+	__forceinline int test_box(__m128 const *box, s_havok_tree_walk_state const *position, unsigned char const *commands)
 	{
 		__m128 const extent = _mm_sub_ps(box[1], box[0]);
 		float const diameter = sphere.m128_f32[3];
@@ -463,18 +464,18 @@ struct sphere_test_2dce60
 		__m128 const distance = _mm_and_ps(_mm_sub_ps(_mm_add_ps(box[0], box[1]), sphere), *(__m128 const *)g_455940);
 		__m128 const outside = _mm_sub_ps(_mm_min_ps(distance, extent), distance);
 		float nearest_squared;
-		_mm_store_ss(&nearest_squared, sum_2dce60(_mm_mul_ps(outside, outside)));
+		_mm_store_ss(&nearest_squared, havok_vector_add_components(_mm_mul_ps(outside, outside)));
 		if (nearest_squared > diameter_squared)
 		{
 			return 0;
 		}
 		__m128 const far_corner = _mm_add_ps(distance, extent);
 		float farthest_squared;
-		_mm_store_ss(&farthest_squared, sum_2dce60(_mm_mul_ps(far_corner, far_corner)));
+		_mm_store_ss(&farthest_squared, havok_vector_add_components(_mm_mul_ps(far_corner, far_corner)));
 		if (farthest_squared < diameter_squared)
 		{
-			held.function_2ff570((position_2ff210 const *)position, commands);
-			held.function_2ff210((position_2ff210 const *)position, commands);
+			held.havok_tree_append_first_leaf((s_havok_tree_position const *)position, commands);
+			held.havok_tree_append_last_leaf((s_havok_tree_position const *)position, commands);
 			return 1;
 		}
 		return 2;
@@ -483,22 +484,23 @@ struct sphere_test_2dce60
 
 // the walk that collects what a sphere touches: the offsets of the nodes it
 // reaches, the size of one unit, and the sphere's side
-class class_2dce60
+class c_havok_tree_sphere_collector
 {
 public:
-	offsets_2ff210 *reached;
+	s_havok_tree_leaf_offsets *reached;
 	char unknown4[0xc];
 	float scale;
 	char unknown14[0xc];
-	sphere_test_2dce60 test;
+	s_havok_sphere_box_test test;
 
-	void function_2dce60(pending_2ddbd0 *pending, void const *root, __m128 const *offset);
+	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *offset);
 };
 
+// Walks the tree and collects the nodes whose boxes the sphere touches.
 // @retail 0x2dce60
-void class_2dce60::function_2dce60(pending_2ddbd0 *position, void const *root, __m128 const *offset)
+void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_tree_walk_state *position, void const *root, __m128 const *offset)
 {
-	pending_2ddbd0 copy;
+	s_havok_tree_walk_state copy;
 	__m128 *box = (__m128 *)offset;
 	unsigned char const *commands = (unsigned char const *)root;
 	__m128 other[2];
@@ -518,7 +520,7 @@ void class_2dce60::function_2dce60(pending_2ddbd0 *position, void const *root, _
 			other[0] = box[0];
 			other[1] = box[1];
 			commands += 4;
-			function_2dce60(position, commands, other);
+			havok_tree_collect_touching_sphere(position, commands, other);
 			commands += value;
 			continue;
 		}
@@ -627,7 +629,7 @@ void class_2dce60::function_2dce60(pending_2ddbd0 *position, void const *root, _
 			}
 			else
 			{
-				function_2dce60(position, second, other);
+				havok_tree_collect_touching_sphere(position, second, other);
 			}
 		}
 		continue;
@@ -640,7 +642,7 @@ void class_2dce60::function_2dce60(pending_2ddbd0 *position, void const *root, _
 			kept <<= 8;
 			long const sum = ((commands[2] + kept) << 8) + commands[3];
 			box[0].m128_f32[op - 0x29] = (float)sum * scale;
-			box[1].m128_f32[op - 0x29] = (float)read_3_2dce60(commands + 4) * scale;
+			box[1].m128_f32[op - 0x29] = (float)havok_tree_read_three_bytes(commands + 4) * scale;
 			commands += 7;
 			goto bounds;
 		}
@@ -688,21 +690,21 @@ void class_2dce60::function_2dce60(pending_2ddbd0 *position, void const *root, _
 		case 0x09:
 		{
 			long const delta = commands[1];
-			writable_2dce60(position, copy)->offset += delta;
+			havok_tree_walk_state_make_copy(position, copy)->offset += delta;
 			commands += 2;
 			continue;
 		}
 		case 0x0a:
 		{
 			long const delta = READ_2_2DCE60(commands + 1);
-			writable_2dce60(position, copy)->offset += delta;
+			havok_tree_walk_state_make_copy(position, copy)->offset += delta;
 			commands += 3;
 			continue;
 		}
 		case 0x0b:
 		{
 			long const start = READ_4_2DCE60(commands + 1);
-			writable_2dce60(position, copy)->offset = start;
+			havok_tree_walk_state_make_copy(position, copy)->offset = start;
 			commands += 5;
 			continue;
 		}
@@ -733,11 +735,11 @@ void class_2dce60::function_2dce60(pending_2ddbd0 *position, void const *root, _
 			commands += 5;
 		record_value:
 			value = copy.values[0];
-			writable_2dce60(position, copy)->values[0] = value;
+			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
 		default:
-			g_48017c->slot_1()->function_2d9000("unknown command %i\n", op);
-			((class_2d9060 *)g_48017c->slot_1())->function_2d9060();
+			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:

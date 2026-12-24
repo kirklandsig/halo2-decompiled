@@ -1,13 +1,13 @@
 // @flags /O2 /Gr
 /* STRING_APPEND.CPP: appending to a 256-character string */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
 /* appends suffix to a string of at most 0x100 characters, keeping it
    terminated */
 // @retail 0x122810
-char *function_122810(char *string, const char *suffix)
+char *string_append_suffix(char *string, const char *suffix)
 {
 	const char *cursor = string;
 	dword length;

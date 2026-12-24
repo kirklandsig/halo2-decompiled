@@ -2,56 +2,56 @@
 // Havok (third-party physics library): returns the address of a static
 // object in .data.
 #include "descriptor_callbacks.h"
-#include "unknown_1c3b20.h"
-#include "unknown_1efac0.h"
+#include "havok_bsp_shape_owner.h"
+#include "havok_bsp_surface_keys.h"
 #include <string.h>
 #include "tag_shape_tree.h"
 #include "shape_bounds_projection.h"
 #include "shape_collection_2fbcc0.h"
 
 extern descriptor_callback const g_413394[6];
-struct object_480414;
-extern object_480414 g_480414;
+struct s_havok_shape_reference_type;
+extern s_havok_shape_reference_type g_480414;
 
 // The creation description carries the tree code after the child reference.
-static s_2d95e0_entry const tree_members[] = {
+static s_havok_type_member const tree_members[] = {
 	{ "code", 0, 18, 0, 2, 8 }
 };
 
-struct object_480504
+struct s_havok_tree_shape_type
 {
-	eight_values_2d96c0 fields;
+	c_havok_type_descriptor fields;
 };
 
-object_480504 g_480504 = {
+s_havok_tree_shape_type g_480504 = {
 	// the parent verified at 0x378f70
-	eight_values_2d96c0(0, (long)&g_480414, g_413394, 12, 0, 0, (long)tree_members, 1)
+	c_havok_type_descriptor(0, (long)&g_480414, g_413394, 12, 0, 0, (long)tree_members, 1)
 };
 
 // @retail 0x2fdfe0
-void *c_1ea9b0::v3()
+void *c_physics_model_shape_tree::v3()
 {
     return &g_480504;
 }
 
-void c_1ea9b0::get_bounds(transform_2df220 const &transform, float tolerance, bounds_2df220 &bounds) const
+void c_physics_model_shape_tree::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const
 {
-	((shape_ray_2fbb70 const *)child)->bounds(&transform, tolerance, (bounds_2fbcc0 *)&bounds);
+	((c_havok_shape_ray_query const *)child)->bounds(&transform, tolerance, (s_havok_shape_collection_bounds *)&bounds);
 }
 
-float c_1ea9b0::reach(__m128 const &direction) const
+float c_physics_model_shape_tree::reach(__m128 const &direction) const
 {
-	return ((shape_2df220 const *)this)->function_2df220(direction);
+	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
-result_2df6e0 c_1ea9b0::cast_ray(void const *ray, void *output)
+s_havok_tree_cast_answer c_physics_model_shape_tree::cast_ray(void const *ray, void *output)
 {
-	return ((c_shape_library_base_a *)this)->function_2df6e0(ray, output);
+	return ((c_shape_library_base_a *)this)->havok_tree_shape_cast_ray(ray, output);
 }
 
-void c_1ea9b0::collect_hits(s_244980_ray const *ray, s_244980_output *output, c_244c10 *callback)
+void c_physics_model_shape_tree::collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback)
 {
-	((c_shape_library_base_a *)this)->function_2df720(ray, output, callback);
+	((c_shape_library_base_a *)this)->havok_tree_shape_collect_hits(ray, output, callback);
 }
 
 unsigned int c_shape_owner::v1(char *buffer, unsigned int size)
@@ -66,15 +66,15 @@ void c_shape_owner::v2(char const *name)
 
 float c_shape_owner::reach(__m128 const &direction) const
 {
-	return ((shape_2df220 const *)this)->function_2df220(direction);
+	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
-result_2df6e0 c_shape_owner::cast_ray(void const *ray, void *output)
+s_havok_tree_cast_answer c_shape_owner::cast_ray(void const *ray, void *output)
 {
-	return function_2df6e0(ray, output);
+	return havok_tree_shape_cast_ray(ray, output);
 }
 
-void c_shape_owner::collect_hits(s_244980_ray const *ray, s_244980_output *output, c_244c10 *callback)
+void c_shape_owner::collect_hits(s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback)
 {
-	function_2df720(ray, output, callback);
+	havok_tree_shape_collect_hits(ray, output, callback);
 }

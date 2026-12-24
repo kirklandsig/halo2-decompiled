@@ -17,8 +17,8 @@ DELETE, RELEASE = STOP + 0x100, STOP + 0x110
 @pytest.mark.parametrize('derived', [False, True])
 def test_constraint_reference_teardown(solver_images, derived):
     retail, compiled, symbols = solver_images
-    constructor = address(symbols, 'contact_default_31c000::contact_default_31c000')
-    destructor = address(symbols, 'contact_constraint_315510::~contact_constraint_315510'
+    constructor = address(symbols, 'c_havok_default_contact_constraint::c_havok_default_contact_constraint')
+    destructor = address(symbols, 'c_havok_contact_constraint::~c_havok_contact_constraint'
                          if derived else 'lane_a_constraint::~lane_a_constraint')
     coverage = set()
     for seed in range(96):
@@ -88,8 +88,8 @@ def test_constraint_reference_teardown(solver_images, derived):
                 return_from_hook(machine, 8)
 
             hooks = [(DELETE, deleting), (RELEASE, release),
-                     (0x30bcc0 if original else address(symbols, 'entity_30bcc0::function_30bcc0'), unlink),
-                     (0x279740 if original else address(symbols, 'function_279740'), retained),
+                     (0x30bcc0 if original else address(symbols, 'c_havok_constraint_entity_view::havok_entity_remove_constraint_listener'), unlink),
+                     (0x279740 if original else address(symbols, 'havok_object_is_cache_resident'), retained),
                      (0x2d7180 if original else address(symbols, 'c_reference_name_registry::set_name'), unregister)]
             retail_va = 0x315510 if derived else 0x31b9e0
             result = bytearray(execute(uc, retail_va if original else destructor, heap, [], OBJECT, hooks))

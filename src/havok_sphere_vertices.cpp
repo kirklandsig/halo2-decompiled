@@ -3,13 +3,13 @@
 // cleared and a bounding box around a centre.
 #include <xmmintrin.h>
 
-struct descriptor_2decd0
+struct s_havok_sphere_vertex_layout
 {
 	long kind;
 	bool flag;
 	long stride;
 
-	descriptor_2decd0(long kind_, long stride_, bool flag_)
+	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
 	{
 		kind = kind_;
 		stride = stride_;
@@ -17,13 +17,13 @@ struct descriptor_2decd0
 	}
 };
 
-struct s_2decd0_body
+struct s_havok_sphere_placement
 {
 	char unknown0[0x30];
 	__m128 centre;
 };
 
-class class_2decd0
+class c_havok_centered_sphere
 {
 public:
 	long field_0;
@@ -31,27 +31,29 @@ public:
 	long field_8;
 	float radius;
 
-	descriptor_2decd0 get_descriptor() const;
-	void function_2decf0(long a, __m128 *out) const;
-	void function_2ded10(long a, int count, __m128 *out) const;
-	void function_2ded40(__m128 *out) const;
-	void get_bounds(const s_2decd0_body *body, float tolerance, __m128 *out) const;
+	s_havok_sphere_vertex_layout get_descriptor() const;
+	void havok_sphere_get_support_vertex(long a, __m128 *out) const;
+	void havok_sphere_gather_vertices(long a, int count, __m128 *out) const;
+	void havok_sphere_get_first_vertex(__m128 *out) const;
+	void get_bounds(const s_havok_sphere_placement *body, float tolerance, __m128 *out) const;
 };
 
 // @retail 0x2decd0
-descriptor_2decd0 class_2decd0::get_descriptor() const
+s_havok_sphere_vertex_layout c_havok_centered_sphere::get_descriptor() const
 {
-	return descriptor_2decd0(1, 0x10, true);
+	return s_havok_sphere_vertex_layout(1, 0x10, true);
 }
 
+// Gives the origin as the vertex of a sphere furthest along any direction.
 // @retail 0x2decf0
-void class_2decd0::function_2decf0(long a, __m128 *out) const
+void c_havok_centered_sphere::havok_sphere_get_support_vertex(long a, __m128 *out) const
 {
 	*out = _mm_setzero_ps();
 }
 
+// Writes the origin once for each vertex asked for, as a sphere has no other.
 // @retail 0x2ded10
-void class_2decd0::function_2ded10(long a, int count, __m128 *out) const
+void c_havok_centered_sphere::havok_sphere_gather_vertices(long a, int count, __m128 *out) const
 {
 	for (int i = count - 1; i >= 0; i--)
 	{
@@ -60,14 +62,15 @@ void class_2decd0::function_2ded10(long a, int count, __m128 *out) const
 	}
 }
 
+// Gives the origin as the first vertex of a sphere.
 // @retail 0x2ded40
-void class_2decd0::function_2ded40(__m128 *out) const
+void c_havok_centered_sphere::havok_sphere_get_first_vertex(__m128 *out) const
 {
 	*out = _mm_setzero_ps();
 }
 
 // @retail 0x2ded60
-void class_2decd0::get_bounds(const s_2decd0_body *body, float tolerance, __m128 *out) const
+void c_havok_centered_sphere::get_bounds(const s_havok_sphere_placement *body, float tolerance, __m128 *out) const
 {
 	__m128 extent = _mm_set_ps1(tolerance + radius);
 	out[0] = _mm_sub_ps(body->centre, extent);

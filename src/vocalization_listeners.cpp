@@ -1,12 +1,12 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_20D570.CPP: an object's audio cue reaching the ai: the cue's
+/* VOCALIZATION_LISTENERS.CPP: an object's audio cue reaching the ai: the cue's
    event goes out to the actors that hear it, and the actor of the unit it
    names pauses to react */
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "slot_handler.h"
-#include "unknown_1fb7e0.h"
+#include "ai_dialogue_requests.h"
 
 /* the tag header globals (g_4e034c) as the cue reads them */
 struct s_cue_globals_view
@@ -53,7 +53,7 @@ struct s_cue_source
 {
 	byte unknown00[4];
 	long target_index;
-	s_1fb7e0_data data;
+	s_ai_event_payload data;
 };
 
 /* the actor's reaction timer */
@@ -69,12 +69,12 @@ struct s_cue_actor_view
 
 struct s_object;
 struct s_audio_selection;
-s_object *function_badc0(long object_index, dword type_mask);
-long function_1469f0(real seconds);
-bool function_1df560(short team_a, short team_b);
-bool __stdcall function_20cdc0(long arg_0, long arg_1, long arg_2, s_audio_selection *arg_3, long *arg_4);
-void function_20d870(long actor_index, short channel, short value);
-void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bool filter, s_1fbac0_event *event);
+s_object *object_try_get(long object_index, dword type_mask);
+long game_time_seconds_to_ticks(real seconds);
+bool game_is_team_hostile(short team_a, short team_b);
+bool __stdcall vocalization_schedule_reply(long arg_0, long arg_1, long arg_2, s_audio_selection *arg_3, long *arg_4);
+void actor_blend_dialogue_animation(long actor_index, short channel, short value);
+void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
 
 /* the playing cue at a pool index */
 PRIVATE __forceinline s_cue_record *cue_record_get(long index)
@@ -82,8 +82,9 @@ PRIVATE __forceinline s_cue_record *cue_record_get(long index)
 	return (s_cue_record *)(g_4f9398->data + (index & 0xffff) * sizeof(s_cue_record));
 }
 
+// Sends the event to listening actors, requests a reply and directs the target to react to the speaker.
 // @retail 0x20d570
-void __stdcall function_20d570(short arg_1, long arg_0, long arg_2, void *arg_3)
+void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2, void *arg_3)
 {
 	if (g_4f55d0->active)
 	{
@@ -94,7 +95,7 @@ void __stdcall function_20d570(short arg_1, long arg_0, long arg_2, void *arg_3)
 		long mode = 2;
 		s_cue_entry *entry;
 		s_cue_record *record;
-		s_1fb7e0_data data;
+		s_ai_event_payload data;
 
 		if (globals && globals->count > 0 && globals->block->tag_index != NONE)
 			tag = (s_cue_tag *)g_4e3b44[globals->block->tag_index & 0xffff].bytes;
@@ -105,7 +106,7 @@ void __stdcall function_20d570(short arg_1, long arg_0, long arg_2, void *arg_3)
 		{
 			record = cue_record_get(arg_0);
 			cue_record_get(arg_0)->unknown41 = true;
-			function_20cdc0(arg_2, record->unknown28, arg_0, NULL, NULL);
+			vocalization_schedule_reply(arg_2, record->unknown28, arg_0, NULL, NULL);
 		}
 		data.unknown00 = 0;
 		if (source->data.unknown00 == 0)
@@ -122,12 +123,12 @@ void __stdcall function_20d570(short arg_1, long arg_0, long arg_2, void *arg_3)
 				case 2:
 					if (source->target_index != NONE)
 					{
-						s_slot_object_view *target = (s_slot_object_view *)function_badc0(source->target_index, NONE);
+						s_slot_object_view *target = (s_slot_object_view *)object_try_get(source->target_index, NONE);
 
 						if (target)
 						{
 							if (!((1 << target->type) & 3) || target->actor_index == NONE ||
-								function_1df560(object->team, target->team))
+								game_is_team_hostile(object->team, target->team))
 							{
 								data.unknown00 = 3;
 								data.unknown08 = source->target_index;
@@ -144,17 +145,17 @@ void __stdcall function_20d570(short arg_1, long arg_0, long arg_2, void *arg_3)
 		}
 		if (data.unknown00 != 0)
 		{
-			s_1fbac0_event event;
+			s_ai_unit_event event;
 
 			event.unknown00 = 0;
 			event.unknown02 = 1;
 			event.data = data;
-			function_1fbac0(object->actor_index, arg_2,
+			ai_event_dispatch(object->actor_index, arg_2,
 				mode, 1, &event);
 		}
 		if (source->target_index != NONE && source->target_index != arg_2)
 		{
-			s_slot_object_view *target = (s_slot_object_view *)function_badc0(source->target_index, NONE);
+			s_slot_object_view *target = (s_slot_object_view *)object_try_get(source->target_index, NONE);
 
 			if (target && ((1 << target->type) & 3) && target->actor_index != NONE)
 			{
@@ -168,13 +169,13 @@ void __stdcall function_20d570(short arg_1, long arg_0, long arg_2, void *arg_3)
 					seconds = (real)record->ticks * g_510c54->rate + 1.0f;
 				if (actor->unknown684 <= 0)
 				{
-					actor->unknown686 = (short)function_1469f0(seconds);
+					actor->unknown686 = (short)game_time_seconds_to_ticks(seconds);
 					actor->unknown688 = 6;
 					actor->unknown68c = arg_2;
 					actor->unknown684 = 0;
 				}
 				if (entry && record && entry->channel > 0)
-					function_20d870(target->actor_index, entry->channel - 1, g_510c54->field_2_3 + record->ticks);
+					actor_blend_dialogue_animation(target->actor_index, entry->channel - 1, g_510c54->field_2_3 + record->ticks);
 			}
 		}
 	}

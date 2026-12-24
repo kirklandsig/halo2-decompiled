@@ -8,31 +8,31 @@
 #include "growable_array_2d91d0.h"
 
 // a flag passed by value
-struct flag_30dce0
+struct s_havok_overlap_notify_flag
 {
 	bool value;
 
-	flag_30dce0(bool value_)
+	s_havok_overlap_notify_flag(bool value_)
 	{
 		value = value_;
 	}
 };
 
-struct bool_result_30dce0
+struct s_havok_overlap_filter_result
 {
 	bool value;
 };
 
-class collidable_30dce0;
+class c_havok_overlap_collidable;
 
-struct box_30dce0
+struct s_havok_overlap_query_bounds
 {
 	__m128 minimum;
 	__m128 maximum;
 };
 
 
-class listener_30dce0
+class c_havok_volume_overlap_listener
 {
 public:
 	virtual void slot_0() {}
@@ -41,39 +41,39 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	virtual void bounding_box(box_30dce0 *box) {}
-	virtual void add_overlap(collidable_30dce0 *other, flag_30dce0 flag) {}
-	virtual void remove_overlap(collidable_30dce0 *other) {}
+	virtual void bounding_box(s_havok_overlap_query_bounds *box) {}
+	virtual void add_overlap(c_havok_overlap_collidable *other, s_havok_overlap_notify_flag flag) {}
+	virtual void remove_overlap(c_havok_overlap_collidable *other) {}
 	virtual void overlaps_changed() {}
 };
 
 // the part the broad phase keeps
-struct handle_30dce0
+struct s_havok_broadphase_overlap_entry
 {
 	char unknown0[8];
 	long kind;
 	char unknownc[4];
-	listener_30dce0 *listener;
+	c_havok_volume_overlap_listener *listener;
 };
 
-struct base_30dce0
+struct s_havok_overlap_body_prefix
 {
 	char unknown0[0x10];
 };
 
-class collidable_30dce0 : public base_30dce0, public handle_30dce0
+class c_havok_overlap_collidable : public s_havok_overlap_body_prefix, public s_havok_broadphase_overlap_entry
 {
 };
 
 // an object, listening to its own overlaps
-class object_30dce0 : public listener_30dce0
+class c_havok_overlap_query_volume : public c_havok_volume_overlap_listener
 {
 public:
 	char unknown4[8];
-	collidable_30dce0 collidable;
+	c_havok_overlap_collidable collidable;
 };
 
-class broad_phase_30dce0
+class c_havok_broad_phase_query
 {
 public:
 	virtual void slot_0() {}
@@ -85,56 +85,56 @@ public:
 	virtual void slot_6() {}
 	virtual void slot_7() {}
 	virtual void slot_8() {}
-	virtual void query(box_30dce0 const *box, pairs_30d870 *pairs) {}
+	virtual void query(s_havok_overlap_query_bounds const *box, s_havok_stack_pair_array *pairs) {}
 };
 
-class filter_30dce0
+class c_havok_volume_overlap_filter
 {
 public:
-	virtual bool_result_30dce0 accept(collidable_30dce0 const *first, collidable_30dce0 const *second) { bool_result_30dce0 result = {false}; return result; }
+	virtual s_havok_overlap_filter_result accept(c_havok_overlap_collidable const *first, c_havok_overlap_collidable const *second) { s_havok_overlap_filter_result result = {false}; return result; }
 };
 
 // an array of objects, owning no storage until it grows
-struct collidables_30dce0
+struct s_havok_overlap_candidate_array
 {
-	ELEMENTS_2D91D0_MEMBERS(collidable_30dce0 *)
+	ELEMENTS_2D91D0_MEMBERS(c_havok_overlap_collidable *)
 
-	collidables_30dce0() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~collidables_30dce0()
+	s_havok_overlap_candidate_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_overlap_candidate_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(collidable_30dce0 *), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_overlap_collidable *), 0x12);
 		}
 	}
-	void append(collidable_30dce0 *value)
+	void append(c_havok_overlap_collidable *value)
 	{
 		if (size == (capacity_and_flags & 0x7fffffff))
 		{
-			function_2d91d0(this, sizeof(collidable_30dce0 *));
+			havok_array_double_capacity(this, sizeof(c_havok_overlap_collidable *));
 		}
 		data[size] = value;
 		size++;
 	}
 };
 
-struct filtering_30dce0
+struct s_havok_volume_filter_owner
 {
 	char unknown0[8];
-	filter_30dce0 filter;
+	c_havok_volume_overlap_filter filter;
 };
 
-class world_30dce0
+class c_havok_volume_refilter
 {
 public:
 	char unknown0[0xc4];
-	broad_phase_30dce0 *broad_phase;
+	c_havok_broad_phase_query *broad_phase;
 	char unknownc8[0xd0 - 0xc8];
-	filtering_30dce0 *filter_owner;
+	s_havok_volume_filter_owner *filter_owner;
 	char unknownd4[0x234 - 0xd4];
 	long pair_capacity;
 
-	void function_30dce0(object_30dce0 *object, flag_30dce0 notify);
+	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify);
 };
 
 // Preserve the separate handle reads observed before the self test, for the
@@ -142,33 +142,34 @@ public:
 // during that callback, so callers select its current element each time.
 // This is a local-array-element volatile, not the caller's own parameter.
 // It gives the 667-byte 0x30dce0 match and requires the requested maintainer ruling.
-static inline handle_30dce0 *read_overlap_handle(long const &value)
+static inline s_havok_broadphase_overlap_entry *read_overlap_handle(long const &value)
 {
-	return *(handle_30dce0 *const volatile *)&value;
+	return *(s_havok_broadphase_overlap_entry *const volatile *)&value;
 }
 
+// Queries the volume bounds, removes rejected overlaps and adds the pairs accepted by the world filter.
 // @retail 0x30dce0
-void world_30dce0::function_30dce0(object_30dce0 *object, flag_30dce0 notify)
+void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify)
 {
-	pairs_30d870 pairs(pair_capacity);
-	box_30dce0 box;
+	s_havok_stack_pair_array pairs(pair_capacity);
+	s_havok_overlap_query_bounds box;
 	object->bounding_box(&box);
 	broad_phase->query(&box, &pairs);
-	collidables_30dce0 added;
-	collidables_30dce0 removed;
+	s_havok_overlap_candidate_array added;
+	s_havok_overlap_candidate_array removed;
 
 	for (int i = 0; i < pairs.size; i++)
 	{
-		collidable_30dce0 *own = &object->collidable;
+		c_havok_overlap_collidable *own = &object->collidable;
 		if (read_overlap_handle(pairs.data[i].second) != own)
 		{
-			if (filter_owner->filter.accept(own, static_cast<collidable_30dce0 *>(read_overlap_handle(pairs.data[i].second))).value)
+			if (filter_owner->filter.accept(own, static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second))).value)
 			{
-				added.append(static_cast<collidable_30dce0 *>(read_overlap_handle(pairs.data[i].second)));
+				added.append(static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second)));
 			}
 			else
 			{
-				removed.append(static_cast<collidable_30dce0 *>(read_overlap_handle(pairs.data[i].second)));
+				removed.append(static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second)));
 			}
 		}
 	}

@@ -8,76 +8,77 @@
 #include "swapped_query_2ed2a0.h"
 #include "lane_b_flip_collectors.h"
 
-void __cdecl function_2ea640(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-struct body_2ea940;
-struct input_2ea940;
+struct s_havok_child_query_body;
+struct s_havok_distance_query_input;
 
-void __cdecl function_2ea940(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, void *collector);
+void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 
 // a collector that starts with no result: the largest float as its distance
-class nearest_2eb290
+class c_havok_tree_nearest_base
 {
 public:
-	nearest_2eb290() : distance(3.40282347e+38f) {}
-	virtual ~nearest_2eb290() {}
+	c_havok_tree_nearest_base() : distance(3.40282347e+38f) {}
+	virtual ~c_havok_tree_nearest_base() {}
 
 	float distance;
 };
 
-class nearest_value_2eb290 : public nearest_2eb290
+class c_havok_tree_nearest_collector : public c_havok_tree_nearest_base
 {
 public:
-	nearest_value_2eb290(long value_) : value(value_) {}
+	c_havok_tree_nearest_collector(long value_) : value(value_) {}
 
 	long value;
 };
 
+// Finds closest points with a tree shape as the first shape and turns the results back.
 // @retail 0x2eb290
-void __cdecl function_2eb290(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, long value)
+void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
 {
 	/* the caller's collector, wrapped in the one that turns what the
 	   swapped query finds back (retail table 0x412970) */
 	lane_b_flip_point_collector collector((lane_b_cd_point_collector *)value);
-	function_2ea940(b, a, input, &collector);
+	havok_tree_query_closest_points(b, a, input, &collector);
 }
 
 // the query with the two sides the other way round: its direction turned
 // around, and each collector wrapped in one that turns its results back
 // @retail 0x2eb2f0
-void __cdecl function_2eb2f0(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void __cdecl havok_tree_query_linear_cast_swapped(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	query_2ed2a0 const *query = (query_2ed2a0 const *)input;
-	query_2ed2a0 swapped;
+	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
+	s_havok_swapped_cast_query swapped;
 	swap_query_2ed2a0(&swapped, query);
 	swapped_collector_2ed2a0 first(query->direction, collector);
 	if (second_collector)
 	{
 		swapped_collector_2ed2a0 second(query->direction, second_collector);
-		function_2ea640(b, a, &swapped, &first, &second);
+		havok_tree_query_linear_cast(b, a, &swapped, &first, &second);
 	}
 	else
 	{
-		function_2ea640(b, a, &swapped, &first, 0);
+		havok_tree_query_linear_cast(b, a, &swapped, &first, 0);
 	}
 }
 
 // the query with the two sides the other way round: its direction turned
 // around, and each collector wrapped in one that turns its results back
 // @retail 0x2eb3f0
-void derived_2eb4e0::linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void c_havok_reversed_bounded_agent::linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	query_2ed2a0 const *query = (query_2ed2a0 const *)input;
-	query_2ed2a0 swapped;
+	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
+	s_havok_swapped_cast_query swapped;
 	swap_query_2ed2a0(&swapped, query);
 	swapped_collector_2ed2a0 first(query->direction, collector);
 	if (second_collector)
 	{
 		swapped_collector_2ed2a0 second(query->direction, second_collector);
-		function_2ea530(b, a, &swapped, &first, &second);
+		havok_tree_agent_linear_cast(b, a, &swapped, &first, &second);
 	}
 	else
 	{
-		function_2ea530(b, a, &swapped, &first, 0);
+		havok_tree_agent_linear_cast(b, a, &swapped, &first, 0);
 	}
 }

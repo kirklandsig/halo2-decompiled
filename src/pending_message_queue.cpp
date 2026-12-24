@@ -1,15 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_08E1E0.CPP: a table of 32 pending messages with two queues of 16
+/* PENDING_MESSAGE_QUEUE.CPP: a table of 32 pending messages with two queues of 16
    indices into it (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include "crc.h"
 #include "pending_messages.h"
 #include "online_tasks.h"
 
 
-/* function_x86aaf2, which retail inlines here (this file is /Ob1 so that 0x8e1e0 stays
+/* crc32_begin, which retail inlines here (this file is /Ob1 so that 0x8e1e0 stays
    a call) */
 static inline void crc_new_inlined(dword *crc_reference)
 {
@@ -35,7 +35,7 @@ long pending_message_find_free(void)
 	return index;
 }
 
-static __forceinline void function_8e215(long arg_0)
+static __forceinline void pending_message_clear(long arg_0)
 {
  s_pending_message *local_0 = g_4d8c28 + arg_0;
  local_0->header = 0;
@@ -51,7 +51,7 @@ void pending_messages_reset(void)
 	long i = 0;
 	do
 	{
-		function_8e215(i);
+		pending_message_clear(i);
 		i++;
 	} while (i < 32);
 }
@@ -73,7 +73,7 @@ long pending_message_add(long size, s_pending_message_header *header, void *data
 	if (header->kind == 1 || header->kind == 2)
 	{
 		crc_new_inlined((dword *)data);
-		function_163ba0((dword *)data, data, size);
+		crc32_add_bytes((dword *)data, data, size);
 	}
 	g_4d8c28[index].size = size;
 	g_4d8c28[index].data = data;
@@ -106,43 +106,44 @@ long pending_message_add_received(s_pending_message_header *header, void *data, 
 	return index;
 }
 
-void function_6b640(long task_index);
-void function_81050(s_pending_message_header *header, long result);
-void function_12d520(long memory);
-void __stdcall function_812d0(void *allocation, s_pending_message_header *header);
+void online_task_close(long task_index);
+void pending_message_request_finish(s_pending_message_header *header, long result);
+void texture_cache_take_back_block(long memory);
+void __stdcall pending_message_request_release_memory(void *allocation, s_pending_message_header *header);
 
-void __stdcall function_8e0f0(long index, long result);
+void __stdcall pending_message_finish(long index, long result);
 #pragma optimize("g", off)
-PRIVATE __forceinline void function_8e0f1(long offset)
+PRIVATE __forceinline void pending_message_free_payload(long offset)
 {
  s_pending_message_header *header = ((s_pending_message_header **)g_4d8c28)[offset];
  if (header->kind && header->pending_index != NONE)
-  function_8e0f0(header->pending_index, 13);
+  pending_message_finish(header->pending_index, 13);
  header = ((s_pending_message_header **)g_4d8c28)[offset];
  void *allocation = header->data;
  if (allocation)
  {
-  function_12d520((long)allocation);
+  texture_cache_take_back_block((long)allocation);
   header->data = 0;
   header->size = 0;
  }
 }
 #pragma optimize("", on)
+// Ends a pending message with a result: frees its task, tells its request and takes it off the queues.
 // @retail 0x8e0f0
-void __stdcall function_8e0f0(long index, long result)
+void __stdcall pending_message_finish(long index, long result)
 {
  long offset = index * 5;
  if (((s_pending_message_header **)g_4d8c28)[offset])
  {
   if (((long *)g_4d8c28)[offset + 1] != NONE)
-   function_6b640(((long *)g_4d8c28)[offset + 1]);
-  function_81050(((s_pending_message_header **)g_4d8c28)[offset], result);
+   online_task_close(((long *)g_4d8c28)[offset + 1]);
+  pending_message_request_finish(((s_pending_message_header **)g_4d8c28)[offset], result);
   s_pending_message_header *header = ((s_pending_message_header **)g_4d8c28)[offset];
   if (header->kind == 4)
   {
    long local_0 = header->pending_index;
    if (local_0 == NONE)
-    function_8e0f1(offset);
+    pending_message_free_payload(offset);
   }
   ((s_pending_message_header **)g_4d8c28)[offset] = 0;
   ((long *)g_4d8c28)[offset + 1] = NONE;
@@ -169,10 +170,11 @@ void __stdcall function_8e0f0(long index, long result)
 
 struct s_pending_payload_header;
 long pending_message_request_validate(s_pending_message_header *request, const s_pending_payload_header *payload, dword size);
-long function_b45f0(long task_index, dword *size, dword *transferred);
+long online_storage_get_download_sizes(long task_index, dword *size, dword *transferred);
 
+// Finds the message of a finished online task, checks what was downloaded and ends it with the result.
 // @retail 0x8e5e0
-void function_8e5e0(long status, long task_index)
+void pending_message_transfer_finished(long status, long task_index)
 {
  long index = NONE;
  for (long i = 0; i < 32; i++)
@@ -188,7 +190,7 @@ void function_8e5e0(long status, long task_index)
  dword size = 0;
  dword transferred = 0;
  if (!status && type == 0x2a)
-  status = function_b45f0(task_index, &size, &transferred);
+  status = online_storage_get_download_sizes(task_index, &size, &transferred);
  long result;
  switch (status)
  {
@@ -211,18 +213,18 @@ void function_8e5e0(long status, long task_index)
    result = pending_message_request_validate(message->header,
     (const s_pending_payload_header *)message->data, transferred);
  }
- function_8e0f0(index, result);
+ pending_message_finish(index, result);
 }
 
 #include <xtl.h>
 #include <xonline.h>
 
 struct s_pending_message_storage;
-bool function_80e10(s_pending_message_storage *request, void **output, long *size);
-long function_b4810(long kind, long controller, XUID owner, const wchar_t *filename, const char *directory, long *task_out);
-long function_b4450(long kind, long controller, XUID owner, const wchar_t *filename, byte *buffer, dword size, long *task_out);
-long function_b4670(long controller, long kind, XUID owner, const wchar_t *filename, const char *directory, long *task_out);
-long function_b42b0(long kind, long controller, XUID owner, const wchar_t *filename, byte *buffer, dword size, long *task_out);
+bool pending_message_request_allocate(s_pending_message_storage *request, void **output, long *size);
+long online_storage_download_to_file(long kind, long controller, XUID owner, const wchar_t *filename, const char *directory, long *task_out);
+long online_storage_download_to_memory(long kind, long controller, XUID owner, const wchar_t *filename, byte *buffer, dword size, long *task_out);
+long online_storage_upload_from_file(long controller, long kind, XUID owner, const wchar_t *filename, const char *directory, long *task_out);
+long online_storage_upload_from_memory(long kind, long controller, XUID owner, const wchar_t *filename, byte *buffer, dword size, long *task_out);
 
 struct s_pending_transfer_definition
 {
@@ -233,8 +235,9 @@ struct s_pending_transfer_definition
 };
 const long g_4402a4[2] = { 1, 1 };
 
+// Starts the upload and the download of the next queued messages, one of each at a time.
 // @retail 0x8e240
-void function_8e240(void)
+void pending_messages_start_transfers(void)
 {
  for (long queue = 0; queue < 2; queue++)
  {
@@ -269,9 +272,9 @@ void function_8e240(void)
       s_pending_transfer_definition *current_definition =
        (s_pending_transfer_definition *)message->header->unknown00;
       if (header->kind == 3)
-       status = function_b4670(controller, kind, owner, filename, current_definition->directory, &task);
+       status = online_storage_upload_from_file(controller, kind, owner, filename, current_definition->directory, &task);
       else
-       status = function_b42b0(kind, controller, owner, filename, (byte *)message->data, message->size, &task);
+       status = online_storage_upload_from_memory(kind, controller, owner, filename, (byte *)message->data, message->size, &task);
       }
       break;
      case 1:
@@ -279,15 +282,15 @@ void function_8e240(void)
       s_pending_transfer_definition *current_definition =
        (s_pending_transfer_definition *)message->header->unknown00;
       if (header->kind == 3)
-       status = function_b4810(kind, controller, owner, filename, current_definition->directory, &task);
+       status = online_storage_download_to_file(kind, controller, owner, filename, current_definition->directory, &task);
       else
       {
-       if (header->kind == 4 && !function_80e10((s_pending_message_storage *)header, &message->data, &message->size))
+       if (header->kind == 4 && !pending_message_request_allocate((s_pending_message_storage *)header, &message->data, &message->size))
        {
         failed = true;
         continue;
        }
-       status = function_b4450(kind, controller, owner, filename, (byte *)message->data, message->size, &task);
+       status = online_storage_download_to_memory(kind, controller, owner, filename, (byte *)message->data, message->size, &task);
       }
       }
       break;
@@ -308,7 +311,7 @@ void function_8e240(void)
       case 5: result = 6; break;
       default: result = 2; break;
       }
-      function_8e0f0(index, result);
+      pending_message_finish(index, result);
       if (slot < 15)
        slot--;
       failed = true;

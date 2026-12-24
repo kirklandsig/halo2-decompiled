@@ -1,7 +1,7 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1428b0.h"
-#include "unknown_067e10.h"
+#include "matrix_products.h"
+#include "simulation_view_records.h"
 
 // @flags /O2 /Gr /arch:SSE
 
@@ -57,8 +57,9 @@ bool entity_table_new_entities(long *identifiers, c_entry_table *table, long cou
 void replication_table_update(s_handle_peers *peers, long handle);
 void replication_table_update_chain(s_handle_peers *peers, long handle);
 
+// Creates an entity of a type for an object when this machine is the authority; returns it, or -1.
 // @retail 0xb57d0
-long function_b57d0(long handler_index, long object_index)
+long simulation_entity_new(long handler_index, long object_index)
 {
 	s_world *world = (s_world *)g_4cf77c;
 	long state = world->state;
@@ -76,8 +77,9 @@ long function_b57d0(long handler_index, long object_index)
 	return result;
 }
 
+// Creates one entity for each of several joined objects when this machine is the authority.
 // @retail 0xb5830
-bool function_b5830(long *identifiers, long count, long const *handler_indices, long const *object_indices)
+bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices)
 {
 	bool result = false;
 	s_world *world = (s_world *)g_4cf77c;
@@ -102,7 +104,7 @@ bool function_b5830(long *identifiers, long count, long const *handler_indices, 
    this build doesn't read it, and LTCG drops the argument, but 185a30 passing
    its loop index keeps retail's element-index loop there */
 // @retail 0xb5920
-void function_b5920(long identifier, long object_index)
+void simulation_entity_delete(long identifier, long object_index)
 {
 	s_world *world = (s_world *)g_4cf77c;
 	long state = world->state;
@@ -156,8 +158,9 @@ struct s_object_header
 	s_object *object;
 };
 
+// Marks parts of an entity's state as changed, so that the authority sends them to the other machines.
 // @retail 0xb58c0
-void function_b58c0(long index, dword mask)
+void simulation_entity_mark_changed(long index, dword mask)
 {
 	long const *index_reference = &index;
 	s_world *world = (s_world *)g_4cf77c;
@@ -178,8 +181,9 @@ void function_b58c0(long index, dword mask)
 	}
 }
 
+// Marks an object and every object that it is attached to as awake, so that they are updated.
 // @retail 0xb7360
-void function_b7360(long object_index)
+void object_wake_with_parents(long object_index)
 {
 	s_record_pool *data = g_4e0300;
 	s_object_header *headers = (s_object_header *)data->data;
@@ -214,8 +218,9 @@ PRIVATE __forceinline point3f *transform_parent_point(transform4x3f const *matri
     return result;
 }
 
+// Gets the object's position in the world, through its parent's node when it is attached.
 // @retail 0xb9dd0
-point3f *function_b9dd0(long object_index, point3f *result)
+point3f *object_get_world_position(long object_index, point3f *result)
 {
     s_object_header *headers = (s_object_header *)g_4e0300->data;
     s_object *object = headers[object_index & 0xffff].object;
@@ -243,8 +248,9 @@ struct s_entity_model_ab
     byte *entries;
 };
 
+// Gets the entity type for an object definition, or -1 if such objects are not shared over the network.
 // @retail 0xb5990
-long function_b5990(long tag_index, bool flag)
+long simulation_entity_type_from_definition(long tag_index, bool flag)
 {
     s_entity_definition_ab *definition = (s_entity_definition_ab *)g_4e3b44[tag_index & 0xffff].bytes;
     long result = NONE;
@@ -280,15 +286,15 @@ model_kind:
 }
 
 struct s_event_distribution;
-long function_a5930(long index);
-long function_a5980(long index);
+long simulation_object_get_owned_entity(long index);
+long simulation_object_get_received_entity(long index);
 long simulation_watcher_find_machine(s_simulation_world_owner const *watcher, s_machine_address const *address);
-void function_8b4d0(s_event_distribution *distribution, long type, long entity_count,
+void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
     long const *entities, dword machine_mask, long size, void const *data, long timeout);
 
 // distributes an event about the given objects to every machine except the one of a player
 // @retail 0xb5a70
-void __stdcall function_b5a70(long player_index, long type, long count, long object_indices,
+void __stdcall simulation_event_send_excluding_player(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout)
 {
     long entities[2];
@@ -300,9 +306,9 @@ void __stdcall function_b5a70(long player_index, long type, long count, long obj
         for (long i = 0; i < count; i++)
         {
             if (state != 3 && state != 5)
-                entities[i] = function_a5930(((long const *)object_indices)[i]);
+                entities[i] = simulation_object_get_owned_entity(((long const *)object_indices)[i]);
             else
-                entities[i] = function_a5980(((long const *)object_indices)[i]);
+                entities[i] = simulation_object_get_received_entity(((long const *)object_indices)[i]);
         }
         if (count <= 0 || entities[0] != NONE)
         {
@@ -318,14 +324,14 @@ void __stdcall function_b5a70(long player_index, long type, long count, long obj
                         mask = ~(1 << index);
                 }
             }
-            function_8b4d0(distribution, type, count, count > 0 ? entities : 0, mask, size, data, timeout);
+            simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0, mask, size, data, timeout);
         }
     }
 }
 
 // distributes an event about the given objects to the machine of one player
 // @retail 0xb5ba0
-void __stdcall function_b5ba0(long player_index, long type, long count, long object_indices,
+void __stdcall simulation_event_send_to_player(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout)
 {
     long entities[2];
@@ -337,9 +343,9 @@ void __stdcall function_b5ba0(long player_index, long type, long count, long obj
         for (long i = 0; i < count; i++)
         {
             if (state != 3 && state != 5)
-                entities[i] = function_a5930(((long const *)object_indices)[i]);
+                entities[i] = simulation_object_get_owned_entity(((long const *)object_indices)[i]);
             else
-                entities[i] = function_a5980(((long const *)object_indices)[i]);
+                entities[i] = simulation_object_get_received_entity(((long const *)object_indices)[i]);
         }
         if (count <= 0 || entities[0] != NONE)
         {
@@ -351,7 +357,7 @@ void __stdcall function_b5ba0(long player_index, long type, long count, long obj
                     s_machine_address const *address = (s_machine_address const *)((byte *)g_4e8c20 + 0x30) + *(short *)(player + 0x1a);
                     long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_4cf77c, address);
                     if (index != NONE)
-                        function_8b4d0(distribution, type, count, count > 0 ? entities : 0,
+                        simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0,
                             1 << index, size, data, timeout);
                 }
             }

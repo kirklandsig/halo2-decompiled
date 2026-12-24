@@ -1,19 +1,19 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_13954B.CPP: updates and draws the current user's hud for one
+/* NEW_HUD_FRAME.CPP: updates and draws the current user's hud for one
    frame, and the motion sensor at its screen position */
 
 #include "view_context_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <string.h>
 
-struct s_510c4c;
-extern s_510c4c *g_510c4c;
+struct s_new_hud_visibility_view;
+extern s_new_hud_visibility_view *g_510c4c;
 
 /* the parts of the new hud's game state (g_510c4c) read here */
-struct s_13954b_hud_view
+struct s_new_hud_scale_view
 {
 	byte unknown000[0x1bc];
 	dword field_1bc;
@@ -21,21 +21,21 @@ struct s_13954b_hud_view
 	real scale;
 };
 
-/* a user's hud state (0x270 bytes, unknown_139296.cpp) */
-struct s_13954b_user_hud
+/* a user's hud state (0x270 bytes, new_hud_state_and_layouts.cpp) */
+struct s_hud_player_status
 {
 	byte unknown000[0x3c];
 	short field_3c;
 	byte unknown03e[0x270 - 0x3e];
 };
 
-/* as unknown_139296.cpp defines it */
-struct s_4e69d0
+/* as new_hud_state_and_layouts.cpp defines it */
+struct s_new_hud_drawn_status
 {
 	long indices[7];
 	byte unknown1c[0x270 - 0x1c];
 };
-extern s_4e69d0 g_4e69d0[4];
+extern s_new_hud_drawn_status g_4e69d0[4];
 
 /* The colors of the nine motion-sensor blip types. */
 extern color3f const g_445320[9] =
@@ -60,73 +60,73 @@ struct s_screen_offset
 
 extern s_screen_offset const g_47ff40[3] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
-bool function_13939b();
-void function_13ac42(long index);
-long function_14de70(long local_player_index);
-real function_1591e0(long local_index);
-void function_139296(long user_index, real value);
-bool __stdcall function_44370(long mode);
-bool function_15dea0(void);
-bool function_161b60(long player_index);
-void function_13992a(byte *arg_1, long arg_2);
-bool function_1393f3(long arg_1, byte *arg_2);
-void function_1394b9(long arg_1, byte *arg_2);
-bool function_15fef0(long player_index);
-long function_13a690(long mode);
-void function_1396c7(long a, point2f *point);
+bool new_hud_is_shown();
+void new_hud_clear_drawn_status(long index);
+long player_get_index(long local_player_index);
+real game_engine_get_hud_opacity(long local_index);
+void new_hud_set_opacity(long user_index, real value);
+bool __stdcall render_mode_begin_pass(long mode);
+bool game_engine_is_active(void);
+bool game_engine_can_draw_hud(long player_index);
+void hud_player_status_build(byte *arg_1, long arg_2);
+bool new_hud_status_is_loaded(long arg_1, byte *arg_2);
+void new_hud_status_draw(long arg_1, byte *arg_2);
+bool game_engine_player_has_motion_sensor(long player_index);
+long new_hud_get_layout_size(long mode);
+void new_hud_get_anchor_position(long a, point2f *point);
 void motion_sensor_render(long local_player_index, short const *origin);
-void function_15ea50(long player_index);
-void function_200462(long arg_0);
-void function_1e6fe0(long local_player_index);
-void function_159880(void);
-void function_445d0(void);
+void game_engine_render_hud_for_player(long player_index);
+void new_hud_warning_icons_draw(long arg_0);
+void player_hint_draw(long local_player_index);
+void game_engine_render_overlay(void);
+void render_mode_end(void);
 
 #pragma inline_depth(0)
 /* "standard" stops LTCG assuming an 8-aligned entry: it gives retail's frame
    (0x27c) and late ebx/edi/esi saves, and keeps 0x1917eb matching */
 // @retail 0x13954b standard
-void function_13954b(void)
+void new_hud_render_current_view(void)
 {
-	if (function_13939b())
+	if (new_hud_is_shown())
 	{
 		long index = g_4b9ed8;
-		long player = function_14de70(index);
-		function_139296(index, function_1591e0(index) * ((s_13954b_hud_view *)g_510c4c)->scale);
-		function_44370(0x18);
-		if (!function_15dea0() || function_161b60(player))
+		long player = player_get_index(index);
+		new_hud_set_opacity(index, game_engine_get_hud_opacity(index) * ((s_new_hud_scale_view *)g_510c4c)->scale);
+		render_mode_begin_pass(0x18);
+		if (!game_engine_is_active() || game_engine_can_draw_hud(player))
 		{
-			s_13954b_user_hud hud;
-			function_13992a((byte *)&hud, index);
-			if (function_1393f3(index, (byte *)&hud))
+			s_hud_player_status hud;
+			hud_player_status_build((byte *)&hud, index);
+			if (new_hud_status_is_loaded(index, (byte *)&hud))
 			{
-				function_1394b9(index, (byte *)&hud);
+				new_hud_status_draw(index, (byte *)&hud);
 				memcpy(&g_4e69d0[index], &hud, sizeof(hud));
 			}
 			else
 			{
-				function_1394b9(index, (byte *)&g_4e69d0[index]);
+				new_hud_status_draw(index, (byte *)&g_4e69d0[index]);
 			}
-			if (function_15fef0(player) && hud.field_3c == NONE)
+			if (game_engine_player_has_motion_sensor(player) && hud.field_3c == NONE)
 			{
-				long mode = function_13a690(4);
+				long mode = new_hud_get_layout_size(4);
 				point2f point;
-				function_1396c7(2, &point);
+				new_hud_get_anchor_position(2, &point);
 				short origin[2];
 				origin[0] = (short)(long)((real)g_47ff40[mode].x + point.x - (real)g_4b9dd2);
 				origin[1] = (short)(long)((real)g_47ff40[mode].y + point.y - (real)g_4b9dd0);
 				if (index != NONE)
 					motion_sensor_render(index, origin);
 			}
-			function_15ea50(index);
-			function_200462(index);
-			function_1e6fe0(index);
+			game_engine_render_hud_for_player(index);
+			new_hud_warning_icons_draw(index);
+			player_hint_draw(index);
 		}
-		function_159880();
-		function_445d0();
-		((s_13954b_hud_view *)g_510c4c)->field_1bc = 0;
+		game_engine_render_overlay();
+		render_mode_end();
+		((s_new_hud_scale_view *)g_510c4c)->field_1bc = 0;
 	}
 	else
 	{
-		function_13ac42(g_4b9ed8);
+		new_hud_clear_drawn_status(g_4b9ed8);
 	}
 }

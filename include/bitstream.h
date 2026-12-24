@@ -1,12 +1,12 @@
 /* BITSTREAM.H: the bit stream shared by the entity definitions (09a9f0,
    09fe30) and the 0x450c94 classes (096e90, 0984d0), and by the network
    message codecs: 195720 writes into it and 1959c0 reads from it. The
-   module itself is src/unknown_1946f0.cpp */
+   module itself is src/bitstream_vectors.cpp */
 
 #ifndef BITSTREAM_H
 #define BITSTREAM_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* a bitstream: the data, its size in bytes, and the current bit position */
 struct s_bitstream
@@ -27,21 +27,21 @@ struct s_bitstream
 	long unknown2c;
 	long unknown30;
 
-	/* 0x194710, src/unknown_195720.cpp: pops the last saved position */
-	void function_194710(bool discard);
+	/* 0x194710, src/bitstream_reading_and_writing.cpp: pops the last saved position */
+	void bitstream_pop_saved_position(bool discard);
 };
 
-void function_195720(s_bitstream *stream, dword value, long count);
-dword function_1959c0(s_bitstream *stream, long count);
-bool function_1957d0(s_bitstream *stream);
-void function_1955d0(s_bitstream *stream, void const *source, long bits);
-void function_195820(s_bitstream *stream, void *destination, long bits);
+void bitstream_write_number(s_bitstream *stream, dword value, long count);
+dword bitstream_read_number(s_bitstream *stream, long count);
+bool bitstream_read_flag(s_bitstream *stream);
+void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
+void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 
-/* 0xb66f0, src/unknown_0b66c0.cpp */
+/* 0xb66f0, src/http_connection.cpp */
 char *csprintf_256(char *buffer, char const *format, ...);
 
 /* The small stream functions below have out-of-line copies in the module
-   (src/unknown_195720.cpp, src/unknown_1946f0.cpp), but the network message
+   (src/bitstream_reading_and_writing.cpp, src/bitstream_vectors.cpp), but the network message
    codecs and the entity definitions have them expanded inline */
 
 /* reads one bit; 0x974c0 and 0x97240 inline it */
@@ -91,7 +91,7 @@ inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
-	function_195720(stream, value, bits);
+	bitstream_write_number(stream, value, bits);
 }
 
 /* whether a read ran past the end of the data or failed (0x1946f0); forced
@@ -111,7 +111,7 @@ inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		buffer[i] = (word)function_1959c0(stream, 16);
+		buffer[i] = (word)bitstream_read_number(stream, 16);
 		if (buffer[i] == 0)
 			break;
 	}
@@ -127,7 +127,7 @@ inline void read_byte_string(s_bitstream *stream, byte *buffer, long count)
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		buffer[i] = (byte)function_1959c0(stream, 8);
+		buffer[i] = (byte)bitstream_read_number(stream, 8);
 		if (buffer[i] == 0)
 			break;
 	}
@@ -139,7 +139,7 @@ inline void read_byte_string(s_bitstream *stream, byte *buffer, long count)
 }
 
 /* the real a quantized value stands for (the event definitions in
-   src/unknown_09a5e0.cpp, and 0x194ff0 on the logarithms of its bounds) */
+   src/simulation_unit_events.cpp, and 0x194ff0 on the logarithms of its bounds) */
 static inline real event_dequantize_real(long value, long maximum, real minimum_value, real maximum_value)
 {
 	if (value == 0)

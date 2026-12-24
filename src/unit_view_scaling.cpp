@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0C8880.CPP: a unit's zoom magnification (units.cpp; an outside
+/* UNIT_VIEW_SCALING.CPP: a unit's zoom magnification (units.cpp; an outside
    function the player control code in 0x187130 and 0x185be0 needs) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* a unit, as this file reads it */
@@ -39,11 +39,12 @@ struct s_zoom_globals
 
 #define ZOOM_UNIT(index) (((s_zoom_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 
-bool function_100f70(long weapon_index);
-real function_101090(long weapon_index, short field_240);
+bool weapon_can_zoom(long weapon_index);
+real weapon_zoom_level_to_scale(long weapon_index, short field_240);
 
+// Returns the view magnification for a zoom level, using the current weapon or global settings.
 // @retail 0xc8880
-real function_c8880(long unit_index, short field_240)
+real unit_zoom_level_scale(long unit_index, short field_240)
 {
 	s_zoom_unit *unit = ZOOM_UNIT(unit_index);
 	real fraction = 1.0f;
@@ -56,9 +57,9 @@ real function_c8880(long unit_index, short field_240)
 
 		if (weapon_index != NONE)
 		{
-			if (function_100f70(weapon_index))
+			if (weapon_can_zoom(weapon_index))
 			{
-				result = function_101090(weapon_index, field_240);
+				result = weapon_zoom_level_to_scale(weapon_index, field_240);
 				goto done;
 			}
 

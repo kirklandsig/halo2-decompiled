@@ -1,58 +1,59 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_0E5930.CPP: the biped's return to its default physics mode and the
+/* BIPED_PHYSICS_RESET.CPP: the biped's return to its default physics mode and the
    wake-up that uses it; retail calls both out of line at every site, so they
    build in their own /Ob1 file. 0xe5930 is BirchWoodGod's decompilation, moved
-   here from unknown_0e57e0.cpp with its body unchanged. */
+   here from biped_airborne_and_motion.cpp with its body unchanged. */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 
-struct s_e57e0_object_header
+struct s_biped_movement_header
 {
 	byte unknown00[8];
 	byte *biped;
 };
 
-#define E57E0_BIPED_GET(index) (((s_e57e0_object_header *)g_4e0300->data)[(index) & 0xffff].biped)
+#define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_4e0300->data)[(index) & 0xffff].biped)
 
-void function_1e54d0(void *state, long mode);
-long function_e5980(long object_index);
-void function_e5750(long object_index);
-void function_e5790(long object_index);
+void character_physics_set_mode(void *state, long mode);
+long biped_get_default_physics_mode(long object_index);
+void biped_set_flying_physics(long object_index);
+void biped_set_death_physics(long object_index);
 
 /* returns the biped to its default physics mode */
 // @retail 0xe5930
-void function_e5930(long object_index)
+void biped_restore_default_physics(long object_index)
 {
-	long mode = function_e5980(object_index);
+	long mode = biped_get_default_physics_mode(object_index);
 
 	switch (mode)
 	{
 	case 1:
-		function_1e54d0(E57E0_BIPED_GET(object_index) + 0x3dc, 1);
+		character_physics_set_mode(E57E0_BIPED_GET(object_index) + 0x3dc, 1);
 		break;
 	case 2:
-		function_e5750(object_index);
+		biped_set_flying_physics(object_index);
 		break;
 	default:
-		function_e5790(object_index);
+		biped_set_death_physics(object_index);
 		break;
 	}
 }
 
-void __stdcall function_e18d0(long arg_159e6d, bool flag);
-void __stdcall function_b8890(long unit_index);
+void __stdcall biped_exit_ragdoll(long arg_159e6d, bool flag);
+void __stdcall object_physics_add_to_world(long unit_index);
 
+// Ends the ragdoll, restores normal movement and adds the body back to the physics world if needed.
 // @retail 0xe4bd0
-void function_e4bd0(long arg_159e6d)
+void biped_on_reanimation(long arg_159e6d)
 {
 	byte *biped = E57E0_BIPED_GET(arg_159e6d);
 
-	function_e18d0(arg_159e6d, true);
-	function_e5930(arg_159e6d);
+	biped_exit_ragdoll(arg_159e6d, true);
+	biped_restore_default_physics(arg_159e6d);
 	if (!TEST_FIELD_BIT((*(word *)(biped + 0xc0) >> 6) & 1))
 	{
-		function_b8890(arg_159e6d);
+		object_physics_add_to_world(arg_159e6d);
 	}
 }

@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_092E00.CPP: a link's list of connection entries (lane D, outside its
+/* LINK_ENTRIES.CPP: a link's list of connection entries (lane D, outside its
    regions: 0x88650 calls it) */
 
-#include "unknown_11c920.h"
-#include "unknown_0820f0.h"
+#include "base_definitions.h"
+#include "link_connection.h"
 
 // @retail 0x92e00
 bool link_remove_entry(s_link *link, long id)

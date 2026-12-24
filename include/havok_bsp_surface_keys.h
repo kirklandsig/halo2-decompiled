@@ -1,13 +1,13 @@
-/* UNKNOWN_1EFAC0.H: reference objects with registry-backed name virtuals. */
+/* HAVOK_BSP_SURFACE_KEYS.H: reference objects with registry-backed name virtuals. */
 
-#ifndef UNKNOWN_1EFAC0_H
-#define UNKNOWN_1EFAC0_H
+#ifndef HAVOK_BSP_SURFACE_KEYS_H
+#define HAVOK_BSP_SURFACE_KEYS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-class eight_values_2d96c0;
-extern eight_values_2d96c0 g_480120;
+class c_havok_type_descriptor;
+extern c_havok_type_descriptor g_480120;
 
 struct c_b
 {

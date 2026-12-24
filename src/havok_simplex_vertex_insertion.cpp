@@ -4,33 +4,33 @@
 // points into the simplex.
 #include <xmmintrin.h>
 
-struct vertex_309200
+struct s_havok_simplex_support_vertex
 {
 	__m128 first;
 	__m128 second;
 	__m128 third;
 };
 
-struct simplex_309200
+struct s_havok_support_simplex
 {
 	__m128 first[4];
 	__m128 second[4];
 	int count;
 };
 
-class class_309200
+class c_havok_simplex_builder
 {
 public:
 	char unknown0[0x48];
-	simplex_309200 *simplex;
+	s_havok_support_simplex *simplex;
 	char unknown4c[4];
 	__m128 *differences;
 
-	void add(vertex_309200 const *vertex);
+	void add(s_havok_simplex_support_vertex const *vertex);
 };
 
 // @retail 0x309200
-void class_309200::add(vertex_309200 const *vertex)
+void c_havok_simplex_builder::add(s_havok_simplex_support_vertex const *vertex)
 {
 	differences[simplex->count] = _mm_sub_ps(vertex->first, vertex->third);
 	simplex->first[simplex->count] = vertex->first;

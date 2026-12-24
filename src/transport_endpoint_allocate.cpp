@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* TRANSPORT_ENDPOINT_ALLOCATE.CPP: allocates a transport endpoint
-   (include/unknown_0b4da0.h), with no socket yet, while the transport is up */
+   (include/network_socket.h), with no socket yet, while the transport is up */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0b4da0.h"
+#include "network_socket.h"
 #include <xtl.h>
 
 typedef char assert_transport_endpoint_size[(sizeof(s_transport_endpoint) == 8) ? 1 : -1];

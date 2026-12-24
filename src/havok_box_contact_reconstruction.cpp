@@ -25,7 +25,7 @@ inline __m128 splat_305b30(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-struct vector_305b30
+struct s_havok_box_vector
 {
 	__m128 value;
 
@@ -44,7 +44,7 @@ struct vector_305b30
 	}
 };
 
-class box_305b30
+class c_havok_edge_axis_projection
 {
 public:
 	char unknown0[0x70];
@@ -52,14 +52,14 @@ public:
 	__m128 position;
 	float half_extents[4];
 
-	void function_305b30(__m128 *out, long i, long j) const;
+	void havok_box_project_center_offset(__m128 *out, long i, long j) const;
 };
 
 // |half_extents[j] * row i - half_extents[i] * row j| of the axes
 // @retail 0x305b30
-void box_305b30::function_305b30(__m128 *out, long i, long j) const
+void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, long i, long j) const
 {
-	vector_305b30 row;
+	s_havok_box_vector row;
 	row.set(axes[0].m128_f32[i], axes[1].m128_f32[i], axes[2].m128_f32[i]);
 	__m128 const scaled_i = _mm_mul_ps(splat_305b30(half_extents[j]), row.value);
 	row.set(axes[0].m128_f32[j], axes[1].m128_f32[j], axes[2].m128_f32[j]);
@@ -70,7 +70,7 @@ void box_305b30::function_305b30(__m128 *out, long i, long j) const
 
 // a box's corner key: an id, then a word whose low byte's high nibble picks
 // the corner and whose high byte's low nibble is kept in the vertex
-struct corner_key_305bf0
+struct s_havok_second_corner_key
 {
 	unsigned short id;
 	union
@@ -84,17 +84,17 @@ struct corner_key_305bf0
 	};
 };
 
-struct corner_305bf0
+struct s_havok_second_box_corner
 {
 	__m128 world;
-	vector_305b30 local;
+	s_havok_box_vector local;
 	char unknown20[0x10];
 	float tagged_one;
 	long field_34;
 	unsigned short id;
 };
 
-class box_corner_305bf0
+class c_havok_second_corner_decoder
 {
 public:
 	char unknown0[0x30];
@@ -103,7 +103,7 @@ public:
 	__m128 axes[3];
 	__m128 position;
 
-	void function_305bf0(corner_305bf0 *out, corner_key_305bf0 const *key) const;
+	void havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const;
 
 	// a point placed by the transform
 	void place(__m128 *out, __m128 const *point) const
@@ -119,7 +119,7 @@ public:
 // out: the corner the key picks, in the box's frame and placed by its
 // transform; 1.0 with the key's high nibble in its top four bits; the id
 // @retail 0x305bf0
-void box_corner_305bf0::function_305bf0(corner_305bf0 *out, corner_key_305bf0 const *key) const
+void c_havok_second_corner_decoder::havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const
 {
 	out->id = key->id;
 	float tagged = 1.0f;
@@ -135,20 +135,20 @@ void box_corner_305bf0::function_305bf0(corner_305bf0 *out, corner_key_305bf0 co
 // distance.
 #include <xmmintrin.h>
 
-struct transform_305ca0
+struct s_havok_second_box_transform
 {
 	__m128 rotation[3];
 	__m128 translation;
 };
 
-struct key_305ca0
+struct s_havok_first_face_key
 {
 	unsigned short index;
 	unsigned short field_2;
 	unsigned short id;
 };
 
-struct feature_305ca0
+struct s_havok_first_face_feature
 {
 	char pad_0[0x10];
 	__m128 point;
@@ -157,29 +157,30 @@ struct feature_305ca0
 	long field_34;
 };
 
-struct contact_305ca0
+struct s_havok_first_face_contact
 {
 	__m128 point;
 	__m128 normal;
 	unsigned short id;
 };
 
-class pair_305ca0
+class c_havok_first_face_contact
 {
 public:
 	char pad_0[0x14];
 	__m128 *directions;
-	transform_305ca0 *transform;
+	s_havok_second_box_transform *transform;
 
-	void function_305ca0(contact_305ca0 *out, key_305ca0 const *key, feature_305ca0 const *feature) const;
+	void havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const;
 };
 
+// Builds a world contact from a corner of the second box and a signed face normal of the first.
 // @retail 0x305ca0
-void pair_305ca0::function_305ca0(contact_305ca0 *out, key_305ca0 const *key, feature_305ca0 const *feature) const
+void c_havok_first_face_contact::havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const
 {
 	int const index = key->index;
 	out->id = key->id;
-	transform_305ca0 const *t = transform;
+	s_havok_second_box_transform const *t = transform;
 	__m128 const p = feature->point;
 	out->point = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(t->rotation[0], _mm_shuffle_ps(p, p, 0)),
@@ -198,7 +199,7 @@ void pair_305ca0::function_305ca0(contact_305ca0 *out, key_305ca0 const *key, fe
 
 // a box's corner key: an id, then a word whose low byte's high nibble picks
 // the corner and whose high byte's low nibble is kept in the vertex
-struct corner_key_305d40
+struct s_havok_first_corner_key
 {
 	unsigned short id;
 	union
@@ -212,7 +213,7 @@ struct corner_key_305d40
 	};
 };
 
-struct corner_305d40
+struct s_havok_first_box_corner
 {
 	__m128 own;
 	__m128 other;
@@ -222,7 +223,7 @@ struct corner_305d40
 	unsigned short id;
 };
 
-class box_pair_305d40
+class c_havok_first_corner_decoder
 {
 public:
 	char unknown0[0x20];
@@ -231,14 +232,14 @@ public:
 	__m128 axes[3];
 	__m128 position;
 
-	void function_305d40(corner_305d40 *out, corner_key_305d40 const *key) const;
+	void havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const;
 };
 
 // out: the corner the key picks, in the box's frame, and taken into the
 // other frame by the inverse of the transform; 1.0 with the key's high nibble
 // in its top four bits; the id
 // @retail 0x305d40
-void box_pair_305d40::function_305d40(corner_305d40 *out, corner_key_305d40 const *key) const
+void c_havok_first_corner_decoder::havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const
 {
 	out->id = key->id;
 	float tagged = 1.0f;
@@ -263,20 +264,20 @@ void box_pair_305d40::function_305d40(corner_305d40 *out, corner_key_305d40 cons
 // three) scaled by the reversed distance.
 #include <xmmintrin.h>
 
-struct transform_305e10
+struct s_havok_first_box_transform
 {
 	__m128 rotation[3];
 	__m128 translation;
 };
 
-struct key_305e10
+struct s_havok_second_face_key
 {
 	unsigned short index;
 	unsigned short field_2;
 	unsigned short id;
 };
 
-struct feature_305e10
+struct s_havok_second_face_feature
 {
 	__m128 point;
 	char pad_10[0x20];
@@ -284,29 +285,30 @@ struct feature_305e10
 	long field_34;
 };
 
-struct contact_305e10
+struct s_havok_second_face_contact
 {
 	__m128 point;
 	__m128 normal;
 	unsigned short id;
 };
 
-class pair_305e10
+class c_havok_second_face_contact
 {
 public:
 	char pad_0[0x14];
-	transform_305e10 *transform;
+	s_havok_first_box_transform *transform;
 	__m128 *directions;
 
-	void function_305e10(contact_305e10 *out, key_305e10 const *key, feature_305e10 const *feature) const;
+	void havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const;
 };
 
+// Builds a world contact from a corner of the first box and a signed face normal of the second.
 // @retail 0x305e10
-void pair_305e10::function_305e10(contact_305e10 *out, key_305e10 const *key, feature_305e10 const *feature) const
+void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const
 {
 	int const index = key->index - 3;
 	out->id = key->id;
-	transform_305e10 const *t = transform;
+	s_havok_first_box_transform const *t = transform;
 	__m128 const p = feature->point;
 	out->point = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(t->rotation[0], _mm_shuffle_ps(p, p, 0)),
@@ -328,7 +330,7 @@ void pair_305e10::function_305e10(contact_305e10 *out, key_305e10 const *key, fe
 
 static __declspec(align(16)) const unsigned long absolute_mask_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-struct s_308180_entry
+struct s_havok_box_manifold_entry
 {
 	unsigned short first;
 	unsigned short second;
@@ -336,11 +338,11 @@ struct s_308180_entry
 };
 
 // a manifold of up to eight contacts (0x308180)
-class class_308180
+class c_havok_box_contact_manifold
 {
 public:
 	char unknown0[0x20];
-	s_308180_entry entries[8];
+	s_havok_box_manifold_entry entries[8];
 	long field_50;
 	int count;
 	bool changed;
@@ -350,7 +352,7 @@ public:
 
 // the closest points of two features, a scale, their distance, and the
 // features' keys
-struct feature_3072f0
+struct s_havok_reconstructed_box_feature
 {
 	__m128 first_point;
 	__m128 second_point;
@@ -361,51 +363,51 @@ struct feature_3072f0
 	unsigned short field_3a;
 };
 
-struct bool_3058b0
+struct s_havok_box_feature_result
 {
 	bool value;
 };
 
-struct corner_305bf0;
-struct corner_key_305bf0;
-struct corner_305d40;
-struct corner_key_305d40;
-struct contact_305ca0;
-struct key_305ca0;
-struct feature_305ca0;
-struct contact_305e10;
-struct key_305e10;
-struct feature_305e10;
-struct contact_305eb0;
-struct key_305eb0;
-struct feature_305eb0;
-struct feature_305f60;
+struct s_havok_second_box_corner;
+struct s_havok_second_corner_key;
+struct s_havok_first_box_corner;
+struct s_havok_first_corner_key;
+struct s_havok_first_face_contact;
+struct s_havok_first_face_key;
+struct s_havok_first_face_feature;
+struct s_havok_second_face_contact;
+struct s_havok_second_face_key;
+struct s_havok_second_face_feature;
+struct s_havok_world_edge_contact;
+struct s_havok_edge_contact_key;
+struct s_havok_local_edge_contact;
+struct s_havok_box_contact_candidate;
 
-class pair_305eb0
+class c_havok_edge_contact_builder
 {
 public:
-	void function_305eb0(contact_305eb0 *out, key_305eb0 const *key, feature_305eb0 const *feature) const;
+	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
 };
 
-class pair_305f60
+class c_havok_box_contact_generator
 {
 public:
-	bool_3058b0 function_306f80(feature_305f60 *feature);
+	s_havok_box_feature_result havok_box_find_edge_contact(s_havok_box_contact_candidate *feature);
 };
 
-struct contact_3072f0
+struct s_havok_refreshed_box_contact
 {
 	char unknown0[0x30];
 };
 
-ELEMENTS_2D91D0_ALIGNED(contacts_3072f0, contact_3072f0);
+ELEMENTS_2D91D0_ALIGNED(s_havok_retained_box_contacts, s_havok_refreshed_box_contact);
 
-struct results_3072f0
+struct s_havok_box_contact_output
 {
-	contacts_3072f0 *contacts;
+	s_havok_retained_box_contacts *contacts;
 };
 
-class owner_3072f0
+class c_havok_box_contact_owner
 {
 public:
 	virtual void slot_0() {}
@@ -415,70 +417,71 @@ public:
 
 // a pair of boxes: their half extents and the bounds a kept feature must
 // stay within
-class box_pair_3072f0
+class c_havok_box_contact_validator
 {
 public:
 	long field_0;
 	long field_4;
 	long field_8;
-	owner_3072f0 *owner;
-	results_3072f0 *results;
+	c_havok_box_contact_owner *owner;
+	s_havok_box_contact_output *results;
 	char unknown14[0x20 - 0x14];
 	__m128 first_extents;
 	__m128 second_extents;
 	__m128 first_bounds;
 	__m128 second_bounds;
 
-	void function_3072f0(class_308180 *manifold);
+	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
 };
 
+// Rebuilds saved contacts, emits those still in range and releases the IDs of discarded contacts.
 // @retail 0x3072f0
-void box_pair_3072f0::function_3072f0(class_308180 *manifold)
+void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold)
 {
 	for (int i = 0; i < manifold->count;)
 	{
-		s_308180_entry *entry = &manifold->entries[i];
+		s_havok_box_manifold_entry *entry = &manifold->entries[i];
 		unsigned short const kind = entry->first;
 		int const type = kind;
 		if (type <= 2)
 		{
-			feature_3072f0 feature;
-			((box_corner_305bf0 const *)this)->function_305bf0((corner_305bf0 *)&feature, (corner_key_305bf0 const *)entry);
+			s_havok_reconstructed_box_feature feature;
+			((c_havok_second_corner_decoder const *)this)->havok_box_decode_second_corner((s_havok_second_box_corner *)&feature, (s_havok_second_corner_key const *)entry);
 			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature.first_point, *(__m128 const *)absolute_mask_455940), first_bounds)) & 7) != 7)
 			{
 				goto drop;
 			}
 			int const axis = feature.kind;
 			feature.distance = feature.scale * feature.first_point.m128_f32[axis] - first_extents.m128_f32[axis];
-			contact_3072f0 *contact = &results->contacts->next_slot();
-			((pair_305ca0 const *)this)->function_305ca0((contact_305ca0 *)contact, (key_305ca0 const *)entry, (feature_305ca0 const *)&feature);
+			s_havok_refreshed_box_contact *contact = &results->contacts->next_slot();
+			((c_havok_first_face_contact const *)this)->havok_box_first_face_contact((s_havok_first_face_contact *)contact, (s_havok_first_face_key const *)entry, (s_havok_first_face_feature const *)&feature);
 			i++;
 			continue;
 		}
 		else if (type <= 5)
 		{
-			feature_3072f0 feature;
-			((box_pair_305d40 const *)this)->function_305d40((corner_305d40 *)&feature, (corner_key_305d40 const *)entry);
+			s_havok_reconstructed_box_feature feature;
+			((c_havok_first_corner_decoder const *)this)->havok_box_decode_first_corner((s_havok_first_box_corner *)&feature, (s_havok_first_corner_key const *)entry);
 			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature.second_point, *(__m128 const *)absolute_mask_455940), second_bounds)) & 7) != 7)
 			{
 				goto drop;
 			}
 			int const axis = feature.kind - 3;
 			feature.distance = -(feature.scale * feature.second_point.m128_f32[axis]) - second_extents.m128_f32[axis];
-			contact_3072f0 *contact = &results->contacts->next_slot();
-			((pair_305e10 const *)this)->function_305e10((contact_305e10 *)contact, (key_305e10 const *)entry, (feature_305e10 const *)&feature);
+			s_havok_refreshed_box_contact *contact = &results->contacts->next_slot();
+			((c_havok_second_face_contact const *)this)->havok_box_second_face_contact((s_havok_second_face_contact *)contact, (s_havok_second_face_key const *)entry, (s_havok_second_face_feature const *)&feature);
 			i++;
 			continue;
 		}
 		else
 		{
-			feature_3072f0 feature;
+			s_havok_reconstructed_box_feature feature;
 			feature.kind = kind;
 			feature.field_3a = entry->second;
-			if (((pair_305f60 *)this)->function_306f80((feature_305f60 *)&feature).value)
+			if (((c_havok_box_contact_generator *)this)->havok_box_find_edge_contact((s_havok_box_contact_candidate *)&feature).value)
 			{
-				contact_3072f0 *contact = &results->contacts->next_slot();
-				((pair_305eb0 const *)this)->function_305eb0((contact_305eb0 *)contact, (key_305eb0 const *)entry, (feature_305eb0 const *)&feature);
+				s_havok_refreshed_box_contact *contact = &results->contacts->next_slot();
+				((c_havok_edge_contact_builder const *)this)->havok_box_transform_edge_contact((s_havok_world_edge_contact *)contact, (s_havok_edge_contact_key const *)entry, (s_havok_local_edge_contact const *)&feature);
 				i++;
 				continue;
 			}

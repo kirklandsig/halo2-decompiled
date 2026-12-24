@@ -1,13 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "effects.h"
 #include "slot_handler.h"
 #include <math.h>
 
-struct s_e4050_object
+struct s_biped_airborne_view
 {
 	byte unknown00[0x14];
 	long parent_index;
@@ -23,18 +23,19 @@ struct s_e4050_object
 	byte state_3dc;
 };
 
-struct s_e4050_object_header
+struct s_biped_airborne_header
 {
 	byte unknown00[8];
-	s_e4050_object *object;
+	s_biped_airborne_view *object;
 };
 
 static __forceinline long real_to_long(real value);
 
+// Tests for an unparented walker or ragdoll marked airborne for at least 0.18 seconds with physics awake.
 // @retail 0xe4050
-bool function_e4050(long object_index)
+bool biped_is_airborne(long object_index)
 {
-	s_e4050_object *object = ((s_e4050_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	s_biped_airborne_view *object = ((s_biped_airborne_header *)g_4e0300->data)[object_index & 0xffff].object;
 
 	return !TEST_FIELD_BIT(object->flag_c1_0) && TEST_FIELD_BIT(object->flag_348_0) &&
 		object->value_399 >= real_to_long(g_510c54->field_2_3 * 0.18f) &&
@@ -45,10 +46,11 @@ bool function_e4050(long object_index)
 /* inline keeps it out of the callers' register tracking: retail's callers
    treat every scratch register (edx, the xmm registers) as clobbered by it
    (0x21e230 keeps `this` in esi across the call); noinline keeps the call */
-inline __declspec(noinline) real function_12aff0(real a, real b, real c, bool flag);
+inline __declspec(noinline) real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
+// Returns a value as a fraction of an interval, clamped to zero or one beyond the endpoints.
 // @retail 0x12aff0
-real function_12aff0(real a, real b, real c, bool flag)
+real real_inverse_lerp_clamped(real a, real b, real c, bool flag)
 {
 	real t;
 	if (!(0.0001f > fabs(a - b)))
@@ -65,14 +67,16 @@ real function_12aff0(real a, real b, real c, bool flag)
 /* the particle system objects at 0x479868 and 0x479874 are defined in
    visual_effects_particle_interfaces.cpp */
 
+// Selects and initializes the particle or particle model interface for a tag, or returns null.
 // @retail 0x137bd0
-c_type_4e7709 *function_137bd0(long tag_index)
+c_particle_tag_interface *particle_get_tag_interface(long tag_index)
 {
 	return particle_object_for_tag(tag_index);
 }
 
+// Asks the active game engine whether two teams are enemies and returns false if no engine is active.
 // @retail 0x15e020
-bool function_15e020(short a, short b)
+bool game_engine_is_opposing_team(short a, short b)
 {
 	bool result = false;
 	c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];

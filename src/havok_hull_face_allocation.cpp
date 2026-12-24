@@ -4,33 +4,34 @@
 #include <xmmintrin.h>
 #include "reference_counted_2d88a0.h"
 
-struct record_30a950
+struct s_havok_hull_face_slot
 {
 	char bytes[0x50];
 };
 
-struct list_30a950
+struct s_havok_hull_face_batch
 {
-	record_30a950 **data;
+	s_havok_hull_face_slot **data;
 	long size;
 };
 
-class pool_30a950
+class c_havok_hull_face_pool
 {
 public:
 	long field_0;
 	long field_4;
-	record_30a950 **free_records;
+	s_havok_hull_face_slot **free_records;
 	long free_count;
 	char pad_10[0x1a0];
-	record_30a950 *records;
+	s_havok_hull_face_slot *records;
 	long used_count;
 
-	void function_30a950(list_30a950 *out, long count);
+	void havok_hull_allocate_faces(s_havok_hull_face_batch *out, long count);
 };
 
+// Fills the requested face list from discarded faces first, then from unused slots in the face array.
 // @retail 0x30a950
-void pool_30a950::function_30a950(list_30a950 *out, long count)
+void c_havok_hull_face_pool::havok_hull_allocate_faces(s_havok_hull_face_batch *out, long count)
 {
 	long i = free_count - 1;
 	while (count != 0)
@@ -47,7 +48,7 @@ void pool_30a950::function_30a950(list_30a950 *out, long count)
 	}
 	while (count > 0)
 	{
-		record_30a950 *block = records;
+		s_havok_hull_face_slot *block = records;
 		long index = used_count;
 		used_count = index + 1;
 		out->data[out->size] = &block[index];
@@ -57,55 +58,55 @@ void pool_30a950::function_30a950(list_30a950 *out, long count)
 }
 
 
-struct edge_30aac0;
-struct face_30aac0;
+struct s_havok_hull_half_edge;
+struct s_havok_penetration_hull_face;
 
-struct vertex_30ac50
+struct s_havok_hull_fan_vertex
 {
 	__m128 position;
-	edge_30aac0 *horizon_edge;
+	s_havok_hull_half_edge *horizon_edge;
 	char unknown14[0xc];
 };
 
-struct face_list_30ac50
+struct s_havok_hull_fan_faces
 {
-	face_30aac0 **faces;
+	s_havok_penetration_hull_face **faces;
 	int count;
 };
 
-class class_30a810
+class c_havok_penetration_hull
 {
 public:
 	char unknown0[0x1b0];
-	face_30aac0 *faces;
+	s_havok_penetration_hull_face *faces;
 	int face_count;
 	char unknown1b8[0x2100 - 0x1b8];
-	vertex_30ac50 *vertices;
+	s_havok_hull_fan_vertex *vertices;
 	int vertex_count;
 
-	int function_30ac50(face_list_30ac50 const *new_faces, void const *unused, edge_30aac0 *horizon, vertex_30ac50 const *const *apex);
-	int function_30ae70(long count, edge_30aac0 *horizon, __m128 const *position);
+	int havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex);
+	int havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position);
 };
 
 // a list of faces that starts out in the room for 100 held inside it
-struct new_faces_30ae70
+struct s_havok_hull_expansion_faces
 {
-	face_30aac0 **data;
+	s_havok_penetration_hull_face **data;
 	int size;
 	long capacity_and_flags;
-	face_30aac0 *embedded[100];
+	s_havok_penetration_hull_face *embedded[100];
 
-	new_faces_30ae70()
+	s_havok_hull_expansion_faces()
 	{
 		data = embedded;
 		size = 0;
 		capacity_and_flags = 0x80000064;
 	}
-	~new_faces_30ae70()
+	~s_havok_hull_expansion_faces()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(face_30aac0 *), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_penetration_hull_face *), 0x12);
 		}
 	}
 };
@@ -113,16 +114,16 @@ struct new_faces_30ae70
 // adds a vertex at the position, and a fan of new faces from it over the
 // horizon; the object starts with the pool the faces come from
 // @retail 0x30ae70
-int class_30a810::function_30ae70(long count, edge_30aac0 *horizon, __m128 const *position)
+int c_havok_penetration_hull::havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position)
 {
 	int index = vertex_count++;
-	vertex_30ac50 &vertex = vertices[index];
+	s_havok_hull_fan_vertex &vertex = vertices[index];
 	vertex.position = *position;
 	vertex.horizon_edge = 0;
-	vertex_30ac50 const *apex = &vertex;
+	s_havok_hull_fan_vertex const *apex = &vertex;
 	{
-		new_faces_30ae70 new_faces;
-		((pool_30a950 *)this)->function_30a950((list_30a950 *)&new_faces, count);
-		return function_30ac50((face_list_30ac50 const *)&new_faces, (void const *)count, horizon, &apex);
+		s_havok_hull_expansion_faces new_faces;
+		((c_havok_hull_face_pool *)this)->havok_hull_allocate_faces((s_havok_hull_face_batch *)&new_faces, count);
+		return havok_hull_link_horizon_fan((s_havok_hull_fan_faces const *)&new_faces, (void const *)count, horizon, &apex);
 	}
 }

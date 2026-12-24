@@ -9,7 +9,7 @@
 #include "swapped_query_2ed2a0.h"
 #include "timer_mark_2ebc80.h"
 
-void __cdecl function_2fe830(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 extern __declspec(align(16)) const float g_412420[4];
 
@@ -40,7 +40,7 @@ struct c_query_transform
 };
 
 // where a body sits: two vectors, then its transform
-struct placement_2f8c20
+struct s_havok_multiray_query_placement
 {
 	__m128 field_0;
 	__m128 field_10;
@@ -48,22 +48,22 @@ struct placement_2f8c20
 };
 
 // a ray: its two ends, its length in the first end's fourth lane
-struct ray_2f8c20
+struct s_havok_multiray_query_ray
 {
 	__m128 from;
 	__m128 to;
 };
 
 // a shape made of rays
-struct rays_2f8c20
+struct s_havok_multiray_query_shape
 {
 	char unknown0[0x10];
-	ray_2f8c20 const *rays;
+	s_havok_multiray_query_ray const *rays;
 	long ray_count;
 };
 
 // a ray as a convex shape takes it
-struct ray_input_2f8c20
+struct s_havok_multiray_query_cast_input
 {
 	__m128 from;
 	__m128 to;
@@ -72,7 +72,7 @@ struct ray_input_2f8c20
 };
 
 // what a ray cast found: the normal, and how far along the ray
-struct ray_output_2f8c20
+struct s_havok_multiray_query_cast_output
 {
 	__m128 normal;
 	char unknown10[0x14 - 0x10];
@@ -80,16 +80,16 @@ struct ray_output_2f8c20
 };
 
 // whether a ray hit, given back through a hidden pointer
-class answer_2f8c20
+class c_havok_multiray_query_ray_hit
 {
 public:
-	answer_2f8c20() {}
+	c_havok_multiray_query_ray_hit() {}
 
 	char value;
 	char unknown1[3];
 };
 
-class convex_2f8c20
+class c_havok_multiray_query_convex
 {
 public:
 	virtual void slot_0() {}
@@ -100,59 +100,60 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual answer_2f8c20 cast_ray(ray_input_2f8c20 const *ray, ray_output_2f8c20 *output) const { return answer_2f8c20(); }
+	virtual c_havok_multiray_query_ray_hit cast_ray(s_havok_multiray_query_cast_input const *ray, s_havok_multiray_query_cast_output *output) const { return c_havok_multiray_query_ray_hit(); }
 };
 
-struct body_2f8c20
+struct s_havok_multiray_query_body
 {
 	void const *shape;
 	long key;
-	placement_2f8c20 const *placement;
-	body_2f8c20 const *parent;
+	s_havok_multiray_query_placement const *placement;
+	s_havok_multiray_query_body const *parent;
 };
 
 // a hit in world space: its point, with its distance in the fourth lane, its
 // normal, and the two sides
-struct hit_2f8c20
+struct s_havok_multiray_query_contact
 {
 	__m128 point;
 	__m128 normal;
-	body_2f8c20 const *a;
-	body_2f8c20 const *b;
+	s_havok_multiray_query_body const *a;
+	s_havok_multiray_query_body const *b;
 };
 
-class hit_collector_2f8c20
+class c_havok_multiray_query_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_hit(hit_2f8c20 const *hit) {}
+	virtual void add_hit(s_havok_multiray_query_contact const *hit) {}
 };
 
+// Casts each ray of a shape against a convex shape and passes on the hits without keeping an agent.
 // @retail 0x2f8c20
-void __cdecl function_2f8c20(void const *a_, void const *b_, void const *input, void *collector_)
+void __cdecl havok_multiray_convex_closest_points(void const *a_, void const *b_, void const *input, void *collector_)
 {
-	body_2f8c20 const *a = (body_2f8c20 const *)a_;
-	body_2f8c20 const *b = (body_2f8c20 const *)b_;
-	hit_collector_2f8c20 *collector = (hit_collector_2f8c20 *)collector_;
+	s_havok_multiray_query_body const *a = (s_havok_multiray_query_body const *)a_;
+	s_havok_multiray_query_body const *b = (s_havok_multiray_query_body const *)b_;
+	c_havok_multiray_query_collector *collector = (c_havok_multiray_query_collector *)collector_;
 	timer_add_2ebc80("TtmultiRay-cvx");
-	rays_2f8c20 const *shape = (rays_2f8c20 const *)a->shape;
-	convex_2f8c20 const *convex = (convex_2f8c20 const *)b->shape;
+	s_havok_multiray_query_shape const *shape = (s_havok_multiray_query_shape const *)a->shape;
+	c_havok_multiray_query_convex const *convex = (c_havok_multiray_query_convex const *)b->shape;
 	c_query_transform a_in_b;
 	a_in_b.inverse_product(&b->placement->transform, &a->placement->transform);
 	long const ray_count = shape->ray_count;
-	ray_2f8c20 const *ray = shape->rays;
-	hit_2f8c20 hit;
+	s_havok_multiray_query_ray const *ray = shape->rays;
+	s_havok_multiray_query_contact hit;
 	hit.a = a;
 	hit.b = b;
-	ray_input_2f8c20 input_ray;
+	s_havok_multiray_query_cast_input input_ray;
 	input_ray.field_24 = 0;
 	for (long i = ray_count; i > 0; i--)
 	{
 		input_ray.from = a_in_b.apply(ray->from);
 		input_ray.to = a_in_b.apply(ray->to);
-		ray_output_2f8c20 output;
+		s_havok_multiray_query_cast_output output;
 		output.fraction = 1.0f;
-		answer_2f8c20 const result = convex->cast_ray(&input_ray, &output);
+		c_havok_multiray_query_ray_hit const result = convex->cast_ray(&input_ray, &output);
 		if (result.value)
 		{
 			float const fraction = output.fraction;
@@ -170,28 +171,28 @@ void __cdecl function_2f8c20(void const *a_, void const *b_, void const *input, 
 
 // the query with the two sides the other way round, its hits passed on as seen from the other side
 // @retail 0x2f8e90
-void __cdecl function_2f8e90(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_convex_multiray_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	flipped_collector_2ed110 flipped(collector);
-	function_2f8c20(b, a, input, &flipped);
+	havok_multiray_convex_closest_points(b, a, input, &flipped);
 }
 
 // the query with the two sides the other way round: its direction turned
 // around, and each collector wrapped in one that turns its results back
 // @retail 0x2f8ef0
-void __cdecl function_2f8ef0(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void __cdecl havok_convex_multiray_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	query_2ed2a0 const *query = (query_2ed2a0 const *)input;
-	query_2ed2a0 swapped;
+	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
+	s_havok_swapped_cast_query swapped;
 	swap_query_2ed2a0(&swapped, query);
 	swapped_collector_2ed2a0 first(query->direction, collector);
 	if (second_collector)
 	{
 		swapped_collector_2ed2a0 second(query->direction, second_collector);
-		function_2fe830(b, a, &swapped, &first, &second);
+		havok_pair_linear_cast(b, a, &swapped, &first, &second);
 	}
 	else
 	{
-		function_2fe830(b, a, &swapped, &first, 0);
+		havok_pair_linear_cast(b, a, &swapped, &first, 0);
 	}
 }

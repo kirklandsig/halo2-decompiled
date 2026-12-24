@@ -5,13 +5,13 @@
 #ifndef ONLINE_Y_MENU_LISTS_H
 #define ONLINE_Y_MENU_LISTS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
-#include "unknown_2312b4.h"
+#include "online_y_menu.h"
 
 /* the start of a friend of the friends list (s_friend in
-   unknown_1a2ca7.cpp): its datum salt, then its id; the empty item has no
+   friends_and_clan_lists.cpp): its datum salt, then its id; the empty item has no
    id */
 #pragma pack(push, 4)
 struct s_friend_list_entry
@@ -41,7 +41,7 @@ struct s_player_name_request
 };
 typedef char assert_player_name_request_size[(sizeof(s_player_name_request) == 0x70) ? 1 : -1];
 
-/* what function_148893 takes to select the player the online screens act
+/* what window_manager_set_target_player takes to select the player the online screens act
    on: a player (type 1) or a friend (type 2) */
 #pragma pack(push, 4)
 struct s_name_request
@@ -59,7 +59,7 @@ struct s_name_request
 typedef char assert_name_request_size[(sizeof(s_name_request) == 0x78) ? 1 : -1];
 typedef char assert_name_request_friend[(offsetof(s_name_request, friend_) == 4) ? 1 : -1];
 
-void __stdcall function_148893(s_name_request *request, long flag);
+void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
 /* the online flags of the friend with this id (0 when not a friend) */
 dword friend_get_flags(XUID const *xuid);

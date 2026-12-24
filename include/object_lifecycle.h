@@ -1,10 +1,10 @@
-/* UNKNOWN_0B68C0.H: the list of object type definitions the initialize runs
-   through (g_4e0330, defined in unknown_0b68c0.cpp) */
+/* OBJECT_LIFECYCLE.H: the list of object type definitions the initialize runs
+   through (g_4e0330, defined in object_lifecycle.cpp) */
 
-#ifndef UNKNOWN_0B68C0_H
-#define UNKNOWN_0B68C0_H
+#ifndef OBJECT_LIFECYCLE_H
+#define OBJECT_LIFECYCLE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_callback_node
 {

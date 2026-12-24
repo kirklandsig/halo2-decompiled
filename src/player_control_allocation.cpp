@@ -1,15 +1,16 @@
 // @flags /O2 /Gr
-/* UNKNOWN_185AB0.CPP: a lifecycle callback (entry 20, initialize) */
+/* PLAYER_CONTROL_ALLOCATION.CPP: a lifecycle callback (entry 20, initialize) */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "globals.h"
 
-s_unknown_185ab0 *g_4ed284;
+s_player_control_globals_view *g_4ed284;
 
+// Allocates local player control state and marks it uninitialized until a map loads.
 // @retail 0x185ab0
-void function_185ab0(void)
+void player_control_allocate_globals(void)
 {
-	g_4ed284 = (s_unknown_185ab0 *)function_123d40("unknown", "unknown", sizeof(s_unknown_185ab0));
+	g_4ed284 = (s_player_control_globals_view *)game_state_reserve_block("unknown", "unknown", sizeof(s_player_control_globals_view));
 	g_4ed284->flag = 0;
 }

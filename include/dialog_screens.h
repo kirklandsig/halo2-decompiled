@@ -1,10 +1,10 @@
-/* UNKNOWN_19B510.H: the error dialog screens (unknown_19b510.cpp) and the
+/* DIALOG_SCREENS.H: the error dialog screens (dialog_screens.cpp) and the
    button widget the "ok" dialog holds */
 
-#ifndef UNKNOWN_19B510_H
-#define UNKNOWN_19B510_H
+#ifndef DIALOG_SCREENS_H
+#define DIALOG_SCREENS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "screen_widgets.h"
 
 /* a dialog's definition, as 0x23661f reads it (0x20 bytes): the string list
@@ -25,14 +25,14 @@ struct s_dialog_definition
 };
 
 /* called when a dialog closes, with the dialog id; true lets it close */
-typedef bool (__stdcall *dialog_closed_callback)(c_class_1473c9 *screen, long dialog_id);
+typedef bool (__stdcall *dialog_closed_callback)(c_ui_screen *screen, long dialog_id);
 
 /* called when the player chooses, with the player's controller; true closes
    the dialog */
 typedef bool (__stdcall *dialog_choice_callback)(long controller_index);
 
 /* the base dialog screen (vtable 0x454640) */
-class c_dialog_screen : public c_class_1473c9
+class c_dialog_screen : public c_ui_screen
 {
 public:
 	c_dialog_screen(long screen_id, long a, long b, word user_flags);
@@ -42,7 +42,7 @@ public:
 	virtual bool v10(s_widget_event *event);
 
 	// The abstract dialog lays out its children; its concrete screen supplies the load procedure.
-	virtual void v18(void *parameters) { c_class_1a2c81::v1(); }
+	virtual void v18(void *parameters) { c_ui_widget::v1(); }
 	virtual screen_load_proc get_load_proc() = 0;
 
 	void set_dialog(long dialog_id, bool unused);
@@ -65,6 +65,6 @@ void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_cho
 void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed);
 void dialog_choice_show_default(long a, long b, short user_flags, dialog_choice_callback first_chosen, long dialog_id);
 
-void function_23661f(s_dialog_definition *definition, long dialog_id);
+void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id);
 
 #endif

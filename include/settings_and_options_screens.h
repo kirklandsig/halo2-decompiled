@@ -1,10 +1,10 @@
-/* UNKNOWN_2B116A.H: shared types of the screens and lists of
-   src/unknown_2b116a.cpp */
+/* SETTINGS_AND_OPTIONS_SCREENS.H: shared types of the screens and lists of
+   src/settings_and_options_screens.cpp */
 
-#ifndef UNKNOWN_2B116A_H
-#define UNKNOWN_2B116A_H
+#ifndef SETTINGS_AND_OPTIONS_SCREENS_H
+#define SETTINGS_AND_OPTIONS_SCREENS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "screen_widgets.h"
 
@@ -15,14 +15,14 @@ struct s_list_item_iterator
 	s_record_pool_iterator iterator;
 };
 
-bool function_2b2327(s_list_item_iterator *iterator);
+bool list_item_iterator_next(s_list_item_iterator *iterator);
 
 /* a screen that shows a short text and a bitmap (vtable 0x45bd40; the window
    channels load it, 0x23591a) */
-class c_screen_45bd40 : public c_class_1473c9
+class c_notification_screen : public c_ui_screen
 {
 public:
-	c_screen_45bd40(long a, long b, word user_flags);
+	c_notification_screen(long a, long b, word user_flags);
 
 	/* shows the text */
 	virtual void v3();
@@ -60,7 +60,7 @@ struct s_saved_game_header
 
 /* "campaign options list" (vtable 0x45af18): play a new campaign or continue
    the saved one */
-class c_campaign_options_list : public c_class_1474e8
+class c_campaign_options_list : public c_ui_item_list
 {
 public:
 	c_campaign_options_list(word user_flags);
@@ -72,11 +72,11 @@ public:
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_class_1a2c81 *widget, long index);
+	virtual void v20(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
-	c_class_14750b items[3];
+	c_ui_list_entry items[3];
 	c_list_item_handler handler;
 	bool reading;
 	s_saved_game_read read;
@@ -85,10 +85,10 @@ public:
 };
 
 /* the campaign options dialog (vtable 0x458a00) */
-class c_screen_458a00 : public c_screen_with_menu
+class c_campaign_options_dialog : public c_screen_with_menu
 {
 public:
-	c_screen_458a00(long a, long b, word user_flags);
+	c_campaign_options_dialog(long a, long b, word user_flags);
 
 	/* shows the focused option's description */
 	virtual void v3();

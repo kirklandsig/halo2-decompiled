@@ -1,6 +1,6 @@
 #pragma once
-#include "unknown_11c920.h"
-#include "unknown_1cec30.h"
+#include "base_definitions.h"
+#include "havok_components.h"
 #include "havok_reference.h"
 
 class c_contact_query_allocator

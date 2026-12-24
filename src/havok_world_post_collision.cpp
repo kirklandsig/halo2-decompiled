@@ -3,33 +3,34 @@
 // and a value) to every listener of one of the world's listener arrays,
 // last first, then squeezes out the listeners that removed themselves.
 
-class listener_3187a0
+class c_havok_post_collision_listener
 {
 public:
 	virtual void slot0(void *world, void *value) = 0;
 	virtual void slot1(void *world, void *value) = 0;
 };
 
-struct listener_array_3187a0
+struct s_havok_post_collision_listeners
 {
-	listener_3187a0 **data;
+	c_havok_post_collision_listener **data;
 	int size;
 	int capacity;
 };
 
-struct listener_world_3187a0
+struct s_havok_post_collision_world
 {
 	char unknown0[0x90];
-	listener_array_3187a0 listeners_90;
+	s_havok_post_collision_listeners listeners_90;
 };
 
+// Passes the world and step to listeners after collision detection and removes cleared entries.
 // @retail 0x3187a0
-void __cdecl function_3187a0(listener_world_3187a0 *world, void *value)
+void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *value)
 {
-	listener_array_3187a0 &array = world->listeners_90;
+	s_havok_post_collision_listeners &array = world->listeners_90;
 	for (int i = array.size - 1; i >= 0; i--)
 	{
-		listener_3187a0 *listener = array.data[i];
+		c_havok_post_collision_listener *listener = array.data[i];
 		if (listener)
 		{
 			listener->slot1(world, value);

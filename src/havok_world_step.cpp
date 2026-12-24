@@ -1,61 +1,61 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "havok_reference.h"
-#include "unknown_184250.h"
+#include "breakable_surface_destruction.h"
 #include <float.h>
 // @flags /O2 /arch:SSE /Gr
 
-void __cdecl function_2d8910(long arg_0);
-void __cdecl function_2d8890();
-class c_2d8ab0
+void __cdecl havok_timing_buffer_set_size(long arg_0);
+void __cdecl havok_timing_buffer_clear();
+class c_havok_timing_recorder
 {
 public:
- void function_2d8ab0();
+ void havok_timing_save_marks();
 };
-void function_146bf0();
-void function_278f00();
-void function_1c4260();
-void function_1c4a20(hkEntity const *entity);
-struct s_311100
+void havok_memory_relieve_pressure();
+void havok_recover_pending_islands();
+void havok_trim_crowded_islands();
+void havok_entity_request_late_update(hkEntity const *entity);
+struct s_havok_step_timing
 {
  real field_0;
  real field_4;
 };
-class c_311100
+class c_havok_world_stepper
 {
 public:
- void function_311100(s_311100 const *arg_0);
+ void havok_world_simulate_step(s_havok_step_timing const *arg_0);
 };
-struct s_278300_references;
-void function_278300(s_278300_references *references);
-struct s_2797a0_group
+struct s_havok_entity_release_queue;
+void havok_release_queued_entities(s_havok_entity_release_queue *references);
+struct s_havok_island_entities
 {
  byte unknown00[0x3c];
  hkEntity **entities;
  long count;
 };
-struct s_2797a0_groups
+struct s_havok_world_islands
 {
  byte unknown00[8];
- s_2797a0_group **first;
+ s_havok_island_entities **first;
  long first_count;
  long unknown10;
- s_2797a0_group **second;
+ s_havok_island_entities **second;
  long second_count;
 };
-struct s_2797a0_iterator
+struct s_havok_island_entity_iterator
 {
  byte unknown00;
  bool second;
  byte unknown02[2];
  long group;
  long index;
- s_2797a0_groups *groups;
+ s_havok_world_islands *groups;
  long mode;
 };
-bool function_2797a0(s_2797a0_iterator *iterator);
-struct s_1c3d30
+bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator);
+struct s_havok_step_body_queue
 {
  byte field_0[8];
  c_havok_reference_counted **field_8;
@@ -67,52 +67,52 @@ struct s_1c3d30
 extern hkWorld *g_51e9a4;
 extern byte *g_51eca8;
 extern short g_51ecb0;
-c_2d8ab0 *g_47f044;
+c_havok_timing_recorder *g_47f044;
 
 /* steps the Havok world for this tick, then runs the post-step pass over every entity the
    island iterator yields and releases the bodies queued during the step */
 // @retail 0x1c3d30
-void function_1c3d30()
+void havok_world_step()
 {
  if (g_51e9a4)
  {
   real local_0 = g_510c54->rate;
-  function_2e90a0(s_184251(false));
-  ((s_1c3d30 *)g_51eca8)->field_18 = true;
+  havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
+  ((s_havok_step_body_queue *)g_51eca8)->field_18 = true;
   /* read through a pointer: retail stores field_18 before this load */
-  if (*(c_2d8ab0 *const *)&g_47f044)
+  if (*(c_havok_timing_recorder *const *)&g_47f044)
   {
-   function_2d8910(2000000);
-   function_2d8890();
+   havok_timing_buffer_set_size(2000000);
+   havok_timing_buffer_clear();
   }
-  s_311100 local_1;
+  s_havok_step_timing local_1;
   local_1.field_0 = local_0;
   local_1.field_4 = 1.0f / local_0;
-  function_146bf0();
+  havok_memory_relieve_pressure();
   _control87(0x9001f, 0x8001f);
   _mm_setcsr(_mm_getcsr() | 0x1f80);
-  ((c_311100 *)g_51e9a4)->function_311100(&local_1);
+  ((c_havok_world_stepper *)g_51e9a4)->havok_world_simulate_step(&local_1);
   _mm_setcsr(_mm_getcsr() & 0xffffffc0);
   _clearfp();
   _control87(0x9001f, 0xfffff);
-  function_278f00();
-  function_1c4260();
-  function_146bf0();
+  havok_recover_pending_islands();
+  havok_trim_crowded_islands();
+  havok_memory_relieve_pressure();
   if (g_47f044)
-   g_47f044->function_2d8ab0();
-  s_1c3d30 *local_2 = (s_1c3d30 *)g_51eca8;
+   g_47f044->havok_timing_save_marks();
+  s_havok_step_body_queue *local_2 = (s_havok_step_body_queue *)g_51eca8;
   local_2->field_18 = false;
-  s_2797a0_iterator local_3;
-  local_3.groups = (s_2797a0_groups *)g_51e9a4;
+  s_havok_island_entity_iterator local_3;
+  local_3.groups = (s_havok_world_islands *)g_51e9a4;
   local_3.mode = 0;
   local_3.second = false;
   local_3.group = NONE;
   local_3.index = NONE;
   local_3.unknown00 = true;
   ++g_51ecb0;
-  while (function_2797a0(&local_3))
+  while (havok_island_entity_iterator_next(&local_3))
   {
-   function_1c4a20(!local_3.second ? local_3.groups->first[local_3.group]->entities[local_3.index]
+   havok_entity_request_late_update(!local_3.second ? local_3.groups->first[local_3.group]->entities[local_3.index]
     : local_3.groups->second[local_3.group]->entities[local_3.index]);
   }
   --g_51ecb0;
@@ -122,9 +122,9 @@ void function_1c3d30()
    c_havok_reference_counted *local_6 = local_2->field_8[local_2->field_14];
    havok_reference_remove(local_6);
    if (!((hkRigidBody *)local_6)->body_is_simulating().m_bool)
-    function_1c4a20((hkEntity *)local_6);
-   local_2 = (s_1c3d30 *)g_51eca8;
+    havok_entity_request_late_update((hkEntity *)local_6);
+   local_2 = (s_havok_step_body_queue *)g_51eca8;
   }
-  function_278300((s_278300_references *)local_2);
+  havok_release_queued_entities((s_havok_entity_release_queue *)local_2);
  }
 }

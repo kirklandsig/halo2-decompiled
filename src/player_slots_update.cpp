@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -26,22 +26,22 @@ struct s_slot_update_view
 };
 C_ASSERT(sizeof(s_slot_update_view) == 0xc70);
 
-void function_147dbe(s_controller_event *event);
-void function_1907d6(dword time);
-void function_191234(long index);
-bool function_1249f0(long memory_unit, char *drive_letter);
+void window_manager_dispatch_controller_event(s_controller_event *event);
+void controllers_update_menu_input(dword time);
+void controller_flag_for_reconnect(long index);
+bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 bool voice_port_can_talk(long port);
-void function_190f9b(long index);
+void player_slot_update_friends_status(long index);
 long online_task_poll(long task_index);
 void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 long online_team_members_enumerate(long controller_index, XUID const *team);
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 void online_team_member_get_details(long task_index, XUID const *id, XONLINE_TEAM_MEMBER *member);
-void function_18fe9e(long index);
-void function_18f9be();
+void player_slot_send_session_record(long index);
+void controller_reconnect_dialog_update();
 
 PRIVATE inline long slot_update_next(long index)
 {
@@ -67,20 +67,21 @@ PRIVATE inline bool slot_update_connected(short index)
 	return g_4e61cc[index] != 0;
 }
 
+// Dispatches controller input, refreshes device flags and polls each slot for online team and member details.
 // @retail 0x18f62b
-void function_18f62b()
+void player_slots_update()
 {
 	long memory_units[4][2] = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } };
 	if (g_551aa0[0].type)
 	{
 		s_controller_event *event = g_551aa0;
-		function_147dbe(event);
+		window_manager_dispatch_controller_event(event);
 		for (long i = 0; i < 3; i++)
 			event[i] = event[i + 1];
 		memset(g_551aa0 + 3, 0, sizeof(s_controller_event));
 	}
 	else if (!g_551ae4)
-		function_1907d6(g_54d5b8);
+		controllers_update_menu_input(g_54d5b8);
 	bool *reconnect_flags = g_551ae0;
 	long index = 0;
 	do
@@ -88,22 +89,22 @@ void function_18f62b()
 		bool changed = false;
 		s_slot_update_view *slot = slot_update_get(index);
 		bool connected = slot_update_connected((short)index);
-		if (!connected) function_191234(index);
+		if (!connected) controller_flag_for_reconnect(index);
 		else reconnect_flags[index] = false;
 		if (connected) slot->flags |= 1;
 		else slot->flags &= ~1;
 		if (connected)
 		{
 			char drive;
-			if (function_1249f0(memory_units[index][0], &drive)) slot->flags |= 2;
+			if (memory_unit_get_drive_letter(memory_units[index][0], &drive)) slot->flags |= 2;
 			else slot->flags &= ~2;
-			if (function_1249f0(memory_units[index][1], &drive)) slot->flags |= 4;
+			if (memory_unit_get_drive_letter(memory_units[index][1], &drive)) slot->flags |= 4;
 			else slot->flags &= ~4;
 			if (voice_port_can_talk(index)) slot->flags |= 8;
 			else slot->flags &= ~8;
 		}
 		else slot->flags &= ~14;
-		if (TEST_FIELD_BIT(slot_update_get(index)->field_0_5)) function_190f9b(index);
+		if (TEST_FIELD_BIT(slot_update_get(index)->field_0_5)) player_slot_update_friends_status(index);
 		if (slot->team_task != NONE)
 		{
 			long status = online_task_poll(slot->team_task);
@@ -122,7 +123,7 @@ void function_18f62b()
 			}
 			if (done)
 			{
-				function_6b640(slot->team_task);
+				online_task_close(slot->team_task);
 				slot->team_task = NONE;
 			}
 		}
@@ -151,12 +152,12 @@ void function_18f62b()
 			}
 			if (done)
 			{
-				function_6b640(slot->member_task);
+				online_task_close(slot->member_task);
 				slot->member_task = NONE;
 			}
 		}
-		if (changed) function_18fe9e(index);
+		if (changed) player_slot_send_session_record(index);
 		index = slot_update_next(index);
 	} while (index != NONE);
-	function_18f9be();
+	controller_reconnect_dialog_update();
 }

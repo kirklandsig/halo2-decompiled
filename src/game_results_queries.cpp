@@ -1,12 +1,12 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "input_record.h"
 
 // @flags /O2 /Gr
 
 /* GAME_RESULTS_QUERIES.CPP: the queries of the game results (the record that the
-   "game-results" message carries, unknown_1967d0.cpp) that the postgame
-   carnage report reads (unknown_232d43.cpp), and the two calls that store a
+   "game-results" message carries, game_results_record_and_updates.cpp) that the postgame
+   carnage report reads (postgame_statistics.cpp), and the two calls that store a
    player's and a team's score and standing while the game runs. A query
    answers only once the results are both valid (g_510cb0) and final
    (g_510cb1); a store happens only while they are kept (g_510ca0) and not

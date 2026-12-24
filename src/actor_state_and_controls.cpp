@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_1E4290.CPP: an actor flag setter (lane M; called by the behaviors of
+/* ACTOR_STATE_AND_CONTROLS.CPP: an actor flag setter (lane M; called by the behaviors of
    0x1a8000..0x1affff) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "ai_actor.h"
 #include "unit_requests.h"
 #include <string.h>
@@ -23,8 +23,9 @@ struct s_actor_timers_x
 	short field_306;
 };
 
+// Counts down actor timers, clears expired references and advances an elapsed time counter.
 // @retail 0x1e36d0
-void function_1e36d0(long actor_index)
+void actor_update_timers(long actor_index)
 {
 	s_actor_timers_x *actor = (s_actor_timers_x *)actor_get(actor_index);
 	if (actor->reference != NONE)
@@ -52,8 +53,9 @@ void function_1e36d0(long actor_index)
 		actor->field_306++;
 }
 
+// Sets whether to lower the weapon in both the combat state and the controls sent to the unit.
 // @retail 0x1e4220
-inline void function_1e4220(long actor_index, bool enabled)
+inline void actor_set_weapon_lowered(long actor_index, bool enabled)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	*((bool *)actor + 0x6d0) = enabled;
@@ -63,16 +65,18 @@ inline void function_1e4220(long actor_index, bool enabled)
 		actor->flags810 &= ~0x08000000;
 }
 
+// Requests a jump through the unit controls for this tick.
 // @retail 0x1e4260
-inline void function_1e4260(long actor_index)
+inline void actor_request_jump(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	dword flags = actor->flags810;
 	actor->flags810 = flags | 2;
 }
 
+// Sets or clears the boost request unless the current vehicle prevents starting a boost.
 // @retail 0x1e4290
-inline void function_1e4290(long actor_index, bool value)
+inline void actor_set_boost(long actor_index, bool value)
 {
 	bool *enable = &value;
 	s_actor_view *actor = actor_get(actor_index);
@@ -99,11 +103,12 @@ inline void function_1e4290(long actor_index, bool value)
 	}
 }
 
-void function_25d510(long actor_index);
-void function_25d580(long actor_index);
+void actor_end_prop_searches(long actor_index);
+void actor_forget_remembered_props(long actor_index);
 
+// Adjusts remembered props for the new alert state and resets the time spent in that state.
 // @retail 0x1e4500
-void function_1e4500(long actor_index, short mode)
+void actor_set_alert_state(long actor_index, short mode)
 {
 	if (mode <= 3)
 	{
@@ -112,10 +117,10 @@ void function_1e4500(long actor_index, short mode)
 		{
 		case 0:
 		case 1:
-			function_25d580(actor_index);
+			actor_forget_remembered_props(actor_index);
 			break;
 		case 2:
-			function_25d510(actor_index);
+			actor_end_prop_searches(actor_index);
 			break;
 		}
 		actor->unknown086 = mode;
@@ -129,11 +134,12 @@ static __forceinline bool unit_request_simple(long type, long unit_index)
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
 	request.type = type;
-	return function_e6900(unit_index, &request);
+	return unit_request_dispatch(unit_index, &request);
 }
 
+// Requests a grenade throw and saves the current tick if the unit accepts.
 // @retail 0x1e4310
-bool function_1e4310(long actor_index)
+bool actor_request_grenade_throw(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -145,8 +151,9 @@ bool function_1e4310(long actor_index)
 	return result;
 }
 
+// Clears a reference to the removed actor and notifies each running behavior of the removal.
 // @retail 0x1e1740
-void function_1e1740(long actor_index, long object_index)
+void actor_on_actor_removed(long actor_index, long object_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	const long *object_reference = &object_index;
@@ -161,7 +168,7 @@ void function_1e1740(long actor_index, long object_index)
 	}
 }
 
-#include "unknown_2551c0.h"
+#include "ai_object_iterators.h"
 
 struct s_actor_object_query
 {
@@ -203,16 +210,17 @@ PRIVATE inline bool actor_query_enabled(long index)
 	return !((bool)((object->flags >> 18) & 1)) && !((bool)((object->flags >> 7) & 1));
 }
 
-long function_baf80(long object_index);
+long object_get_root(long object_index);
 
+// Checks whether the unit or at least one swarm member has an enabled root object.
 // @retail 0x1e13f0
-bool function_1e13f0(long actor_index)
+bool actor_can_activate(long actor_index)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->unknown018 != NONE)
 	{
-		if (actor_query_enabled(function_baf80(actor->unknown018)))
+		if (actor_query_enabled(object_get_root(actor->unknown018)))
 			result = true;
 	}
 	else
@@ -235,10 +243,11 @@ bool function_1e13f0(long actor_index)
 	return result;
 }
 
-void function_268810(long clump_index);
+void clump_wake(long clump_index);
 
+// Activates or deactivates the actor, waking its clump if needed and updating the active count.
 // @retail 0x1e11b0
-bool function_1e11b0(long actor_index, bool active)
+bool actor_change_activation(long actor_index, bool active)
 {
  s_actor_view *actor = actor_get(actor_index);
  bool result = true;
@@ -246,11 +255,11 @@ bool function_1e11b0(long actor_index, bool active)
  {
   if (active)
   {
-   if (function_1e13f0(actor_index))
+   if (actor_can_activate(actor_index))
    {
     long clump_index = actor->unknown07c;
     if (clump_index != NONE && !*(bool *)(g_502420->data + (clump_index & 0xffff) * 0x50 + 0x1c))
-     function_268810(clump_index);
+     clump_wake(clump_index);
     actor->unknown009 = true;
     ++*(short *)((byte *)g_4f55d0 + 0x36a);
    }
@@ -266,12 +275,13 @@ bool function_1e11b0(long actor_index, bool active)
  return result;
 }
 
+// Checks whether an eligible actor has a unit or swarm member rooted in a cluster from the supplied set.
 // @retail 0x1e12b0
-bool function_1e12b0(long actor_index, const dword *clusters)
+bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 {
  s_actor_view *actor = actor_get(actor_index);
  bool result = false;
- if (function_1e13f0(actor_index))
+ if (actor_can_activate(actor_index))
  {
   if (actor->unknown007)
   {
@@ -297,7 +307,7 @@ bool function_1e12b0(long actor_index, const dword *clusters)
   }
   else
   {
-   long cluster = *(short *)((byte *)actor_query_object(function_baf80(actor->unknown018)) + 0x2c);
+   long cluster = *(short *)((byte *)actor_query_object(object_get_root(actor->unknown018)) + 0x2c);
    if (cluster != NONE)
     result = (clusters[cluster >> 5] & (1 << (cluster & 31))) != 0;
   }
@@ -305,9 +315,9 @@ bool function_1e12b0(long actor_index, const dword *clusters)
  return result;
 }
 
-bool function_1e32e0(long actor_index, bool flag);
-void __stdcall function_2628f0(long actor_index, s_reference reference);
-void function_26def0(long actor_index, long owner_index);
+bool actor_toggle_unit_cloaking(long actor_index, bool flag);
+void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
+void dynamic_firing_points_set_owner(long actor_index, long owner_index);
 
 struct s_actor_options
 {
@@ -316,15 +326,16 @@ struct s_actor_options
  short mode;
 };
 
+// Applies squad orders for alertness, camouflage and behavior, clearing prior assignments.
 // @retail 0x1e4570
-void function_1e4570(long actor_index, const s_actor_options *options)
+void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
 {
  const long *index_reference = &actor_index;
  s_actor_view *actor = actor_get(*index_reference);
  bool second = false;
  bool first = second;
  bool third = second;
- function_2628f0(*index_reference, g_470fa0);
+ actor_claim_firing_position(*index_reference, g_470fa0);
  *((bool *)actor + 0x227) = false;
  if (options)
  {
@@ -332,14 +343,14 @@ void function_1e4570(long actor_index, const s_actor_options *options)
   second = (bool)((options->flags >> 7) & 1);
   third = (bool)((options->flags >> 8) & 1);
   if (options->mode > 0)
-   function_1e4500(*index_reference, options->mode - 1);
+   actor_set_alert_state(*index_reference, options->mode - 1);
  }
  *((bool *)actor + 0x224) = third;
  *((bool *)actor + 0x223) = second;
- function_1e32e0(*index_reference, first);
+ actor_toggle_unit_cloaking(*index_reference, first);
  if (*((bool *)actor + 0x224) && actor->unknown26c != NONE &&
   actor->unknown018 != NONE && *(long *)((byte *)actor + 0x858) == NONE)
-  function_e68c0(actor->unknown018, 0x1d);
+  unit_request_by_type(actor->unknown018, 0x1d);
  if (*(long *)((byte *)actor + 0x3f4) != NONE)
-  function_26def0(*index_reference, NONE);
+  dynamic_firing_points_set_owner(*index_reference, NONE);
 }

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /GL-
 #include "lane_a_motion_leaves.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "motion_step_319f70.h"
 #include <float.h>
 #include <string.h>
@@ -20,8 +20,9 @@ inline __m128 lane_a_broadcast(float value)
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single,single,0);
 }
+// Stores the inverse mass of a motion and, where it has one, in its inertia vector.
 // @retail 0x319740
-void c_motion_dispatch::function_319740(float value)
+void c_motion_dispatch::havok_motion_set_inverse_mass(float value)
 {
 	field_20.m128_f32[3] = value;
 }
@@ -43,10 +44,10 @@ void c_motion_dispatch::set_mass(float value)
 		inverse = 0.0f;
 	else
 		inverse = 1.0f / value;
-	function_319740(inverse);
+	havok_motion_set_inverse_mass(inverse);
 }
 // @retail 0x319430
-void *class_3193c0::write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out)
+void *c_havok_keyframed_motion::write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
 	out->kind = 2;
@@ -90,8 +91,8 @@ void c_motion_dispatch::set_rotation(__m128 const *value)
 {
 	field_60.m128_f32[3] += 1000000.0f;
 	rotation = *value;
-	transform_312630 *transform = (transform_312630 *)&transform_rotation;
-	((rotation_372500 *)&transform->rotation)->function_372500(&rotation);
+	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
+	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
 	_mm_store_ps(transform->translation.m128_f32, transform_translation);
 	// The rotation operation only changes three columns; retain translation.
 	((c_transformed_point *)&field_70)->transform(transform, &field_20);
@@ -100,10 +101,10 @@ void c_motion_dispatch::set_rotation(__m128 const *value)
 // @retail 0x319840
 void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 const *orientation)
 {
-	transform_312630 *transform = (transform_312630 *)&transform_rotation;
+	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	field_60.m128_f32[3] += 1000000.0f;
 	rotation = *orientation;
-	((rotation_372500 *)&transform->rotation)->function_372500(&rotation);
+	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
 	transform->translation = *position;
 	((c_transformed_point *)&field_70)->transform(transform, &field_20);
 	field_70.m128_f32[3] = 0.0f;
@@ -115,27 +116,27 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	as_vector_319f70(field_70).add_mul(broadcast_319f70(step->delta_time), field_40); \
 	as_vector_319f70(field_60)(3) = MOTION_UNROUNDED field_c * step->delta_time * as_vector_319f70(field_50).xyz_length(); \
 	{ \
-		quaternion_319300 omega, product; \
+		c_havok_rotation_quaternion omega, product; \
 		as_vector_319f70(omega.vector).set_mul(broadcast_319f70(0.5f), field_50); \
 		omega.vector = _mm_and_ps(omega.vector, *(__m128 const *)g_415120); \
-		product.function_319300(omega, *(quaternion_319300 const *)&rotation); \
+		product.havok_quaternion_multiply(omega, *(c_havok_rotation_quaternion const *)&rotation); \
 		rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(step->delta_time), product.vector)); \
-		((s_1d8d60 *)&rotation)->function_1d8d60(); \
+		((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize(); \
 	} \
-	transform_rotation.function_372500(&rotation); \
+	transform_rotation.havok_rotation_from_quaternion(&rotation); \
 	{ \
-		vector_2db7a0 rotated; \
-		rotated.function_2db7a0(*(rotation_2db630 const *)&rotation, *(vector_2db7a0 const *)&field_20); \
+		s_havok_quaternion_rotated_vector rotated; \
+		rotated.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&field_20); \
 		transform_translation = _mm_sub_ps(field_70, rotated.v); \
 	} \
 	as_vector_319f70(field_70)(3) = 1.0f;
 // @retail 0x3195d0
-void class_3193c0::integrate(lane_a_motion_step const *step)
+void c_havok_keyframed_motion::integrate(lane_a_motion_step const *step)
 {
 	LANE_A_INTEGRATE_COMPUTATIONS
 }
 // @retail 0x319490
-void const *class_3193c0::read_state(lane_a_motion_step const *step,float,solver_result_31a0d0 const *out)
+void const *c_havok_keyframed_motion::read_state(lane_a_motion_step const *step,float,s_havok_sphere_solver_result const *out)
 {
 	LANE_A_INTEGRATE_COMPUTATIONS
 	return (char *)out+0x80;

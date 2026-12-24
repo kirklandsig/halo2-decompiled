@@ -6,8 +6,9 @@
 #include "stack_array_storage.h"
 #include "physics_allocator.h"
 
+// Tracks storage and ownership for the buffers used to construct child shapes.
 // @retail 0x2f9b10
-inline array_2f9c10::~array_2f9c10()
+inline s_havok_part_buffer_array::~s_havok_part_buffer_array()
 {
 	if ((capacity & 0x80000000) == 0)
 	{

@@ -79,12 +79,12 @@ FAMILIES = [
 # its object comes from a generated unit that includes the file and takes
 # each name's address, so the compiler emits them (as port/link.py does).
 GAME_SOURCES = {
-    "game_files_test.cpp": ["src/files.cpp", "src/unknown_136770.cpp"],
-    "game_input_test.cpp": ["src/unknown_1248b0.cpp"],
-    "gamepad_range_test.cpp": ["src/unknown_1248b0.cpp", "src/unknown_217c40.cpp"],
-    "game_async_test.cpp": [("src/async.cpp", ["function_120ba0", "function_120d50"]),
-                            "src/unknown_1a08d0.cpp", "src/string_append.cpp", "src/file_reference_path.cpp",
-                            "src/unknown_136770.cpp"],
+    "game_files_test.cpp": ["src/files.cpp", "src/file_search.cpp"],
+    "game_input_test.cpp": ["src/input_gamepads.cpp"],
+    "gamepad_range_test.cpp": ["src/input_gamepads.cpp", "src/input_gamepad_mapping.cpp"],
+    "game_async_test.cpp": [("src/async.cpp", ["async_task_submit", "async_wait_until_done"]),
+                            "src/async_file_tasks.cpp", "src/string_append.cpp", "src/file_reference_path.cpp",
+                            "src/file_search.cpp"],
     # the five socket calls of the namesakes come from port/online's
     # offline file (built as a game object, as port/link.py builds it)
     "namesakes_test.cpp": ["port/online/online_offline.cpp"],
@@ -136,7 +136,7 @@ HOST_CALLS = ["port_host_path", "port_host_saves_rest", "port_evdev_attach", "po
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
 # and the host's code may assume 16 bytes, so each runtime function
 # realigns it on entry. 64-bit file offsets and times: the game's files
-# and saves can pass 2 GB (unknown_1a08d0.cpp seeks with a high word), and
+# and saves can pass 2 GB (async_file_tasks.cpp seeks with a high word), and
 # a 32-bit time ends in 2038. -msse2 -mfpmath=sse: float and double
 # arithmetic in the SSE unit, not the x87 (the target's own processor, the
 # i686, has no SSE), as port/link.py builds every port C file and as the
@@ -395,11 +395,11 @@ def screen_exports(objs, log):
     # the game's declarations
     refs = OUT / "symbol_check.cpp"
     lines = ['#include <xtl.h>',
-             '/* the game declares these itself (unknown_2da0d0.cpp, debug_writer_2d7c00.cpp) */',
+             '/* the game declares these itself (havok_processor_clock.cpp, c_havok_debug_writer.cpp) */',
              'extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);',
              'extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);',
              'extern "C" void __stdcall OutputDebugStringA(char const *text);',
-             '/* unknown_249fa3.cpp */',
+             '/* profile_selection_callbacks.cpp */',
              'extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);',
              'void *symbol_check_table[] = {']
     lines += ['\t(void *)&%s,' % n for n in sorted(exports)]

@@ -2,30 +2,30 @@
 #define MATERIAL_RECORDS_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "index_cache_storage.h"
 
 
 
 
-struct s_2cb30_state
+struct s_visible_geometry_pass
 {
 	byte unknown00[0x2a78];
 	long active;
 };
 
-struct s_2cb30_entry
+struct s_visible_geometry_depth_group
 {
 	dword values[9];
 };
 
 /* the record positions follow the 850 records in one object: a copy into
    the records may write them, so they are stored before and reloaded after */
-struct s_2cb30_globals
+struct s_visible_geometry_globals
 {
 	long current;
 	long previous;
-	s_2cb30_state *state;
+	s_visible_geometry_pass *state;
 	union
 	{
 		byte unknown0c[0x9b0 - 0xc];
@@ -37,14 +37,14 @@ struct s_2cb30_globals
 		};
 	};
 	long count;
-	s_2cb30_entry entries[32];
+	s_visible_geometry_depth_group entries[32];
 	long entry_count;
 };
 
 struct s_material_records_storage
 {
-    s_44940_entry field_0[850];
-    s_2cb30_globals positions;
+    s_visible_geometry_entry field_0[850];
+    s_visible_geometry_globals positions;
 };
 
 extern s_material_records_storage g_material_records_storage;

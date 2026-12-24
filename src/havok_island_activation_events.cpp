@@ -4,7 +4,7 @@
 // different slots), dropping the listener entries that were cleared.
 
 // a listener of world or entity events, told through slots 1 and 2
-class listener_318540
+class c_havok_island_activation_listener
 {
 public:
 	virtual void slot_0() = 0;
@@ -14,9 +14,9 @@ public:
 
 // an array of listener pointers; removing an entry moves the later ones
 // down, keeping their order
-struct listeners_318540
+struct s_havok_activation_listener_array
 {
-	listener_318540 **data;
+	c_havok_island_activation_listener **data;
 	long size;
 	unsigned long capacity_and_flags;
 
@@ -30,31 +30,32 @@ struct listeners_318540
 	}
 };
 
-struct entity_318540
+struct s_havok_activation_event_entity
 {
 	char unknown0[0x70];
-	listeners_318540 listeners;
+	s_havok_activation_listener_array listeners;
 };
 
-struct group_318540
+struct s_havok_activation_event_island
 {
 	char unknown0[0x3c];
-	entity_318540 **entities;
+	s_havok_activation_event_entity **entities;
 	long count;
 };
 
-struct world_318540
+struct s_havok_activation_event_world
 {
 	char unknown0[0x78];
-	listeners_318540 listeners;
+	s_havok_activation_listener_array listeners;
 };
 
+// Notifies world listeners that an island woke, then notifies each entity and removes cleared entries.
 // @retail 0x318540
-void __cdecl function_318540(world_318540 *world, group_318540 *group)
+void __cdecl havok_island_notify_activation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)
 {
 	for (long i = world->listeners.size - 1; i >= 0; i--)
 	{
-		listener_318540 *listener = world->listeners.data[i];
+		c_havok_island_activation_listener *listener = world->listeners.data[i];
 		if (listener)
 		{
 			listener->slot_1(group);
@@ -69,10 +70,10 @@ void __cdecl function_318540(world_318540 *world, group_318540 *group)
 	}
 	for (long k = 0; k < group->count; k++)
 	{
-		listeners_318540 &listeners = group->entities[k]->listeners;
+		s_havok_activation_listener_array &listeners = group->entities[k]->listeners;
 		for (long i = listeners.size - 1; i >= 0; i--)
 		{
-			listener_318540 *listener = listeners.data[i];
+			c_havok_island_activation_listener *listener = listeners.data[i];
 			if (listener)
 			{
 				listener->slot_2(group->entities[k]);
@@ -90,11 +91,11 @@ void __cdecl function_318540(world_318540 *world, group_318540 *group)
 
 // as 0x318540, through the other slots
 // @retail 0x318620
-void __cdecl function_318620(world_318540 *world, group_318540 *group)
+void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)
 {
 	for (long i = world->listeners.size - 1; i >= 0; i--)
 	{
-		listener_318540 *listener = world->listeners.data[i];
+		c_havok_island_activation_listener *listener = world->listeners.data[i];
 		if (listener)
 		{
 			listener->slot_2(group);
@@ -109,10 +110,10 @@ void __cdecl function_318620(world_318540 *world, group_318540 *group)
 	}
 	for (long k = 0; k < group->count; k++)
 	{
-		listeners_318540 &listeners = group->entities[k]->listeners;
+		s_havok_activation_listener_array &listeners = group->entities[k]->listeners;
 		for (long i = listeners.size - 1; i >= 0; i--)
 		{
-			listener_318540 *listener = listeners.data[i];
+			c_havok_island_activation_listener *listener = listeners.data[i];
 			if (listener)
 			{
 				listener->slot_1(group->entities[k]);

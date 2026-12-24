@@ -1,12 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_26c380.h"
+#include "base_definitions.h"
+#include "path_sector_traces.h"
 #include "slot_handler.h"
-#include "unknown_20fe20.h"
-#include "unknown_11cc90.h"
+#include "path_point_positions.h"
+#include "vector_magnitudes.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_2626b0.h"
+#include "firing_position_ownership.h"
 #include "object_markers.h"
 #include "axis_rotation.h"
 
@@ -18,7 +18,7 @@ struct s_location_record_view
 	long owner;
 	short count;
 	short users;
-	s_type_c3b527 point;
+	s_path_node_position point;
 	vector3f up;
 	vector3f forward;
 	long location_index;
@@ -26,7 +26,7 @@ struct s_location_record_view
 	byte unknown39[3];
 	long time;
 	dword active[1];
-	s_262b40_result entries[32];
+	s_firing_position_definition_view entries[32];
 	byte unknown444[0x40];
 };
 
@@ -39,43 +39,46 @@ struct s_location_record_actor_view
 	byte unknown3fe[0x888 - 0x3fe];
 };
 
-void function_26bfa0(long object_index, long *location_index, s_location_view *location);
-void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
-void function_1e22d0(long actor_index, bool conditional);
+void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
+void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
+void actor_release_position_claims(long actor_index, bool conditional);
 
+// Clears firing positions for one actor and frees the shared set when its last user leaves.
 // @retail 0x26dc20
-void function_26dc20(long actor_index)
+void dynamic_firing_points_detach_actor(long actor_index)
 {
 	s_location_record_actor_view *actor = (s_location_record_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_location_record_actor_view));
 	long record_index = actor->record_index;
-	function_1e22d0(actor_index, true);
+	actor_release_position_claims(actor_index, true);
 	actor->record_index = NONE;
 	s_location_record_view *record = (s_location_record_view *)(g_51eca4->data + (record_index & 0xffff) * sizeof(s_location_record_view));
 	if (--record->users == 0)
 		record_pool_release(g_51eca4, record_index);
 }
 
+// Releases old firing points and resets the retry count when the actor changes source objects.
 // @retail 0x26def0
-void function_26def0(long actor_index, long owner_index)
+void dynamic_firing_points_set_owner(long actor_index, long owner_index)
 {
 	s_location_record_actor_view *actor = (s_location_record_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_location_record_actor_view));
 	if (actor->owner_index != owner_index)
 	{
 		if (actor->record_index != NONE)
-			function_26dc20(actor_index);
+			dynamic_firing_points_detach_actor(actor_index);
 		actor->owner_index = owner_index;
 		actor->update_count = 0;
 	}
 }
 
+// Allocates a firing point set at the object path location and records its orientation and the tick.
 // @retail 0x26d3f0
-long function_26d3f0(long object_index, short type)
+long dynamic_firing_points_allocate(long object_index, short type)
 {
 	long result = NONE;
 	long location_index = NONE;
-	s_type_c3b527 location;
+	s_path_node_position location;
 	vector3f up, forward;
-	function_26bfa0(object_index, &location_index, (s_location_view *)&location);
+	path_find_root_ground_point(object_index, &location_index, (s_location_view *)&location);
 	if (location_index != NONE)
 	{
 		result = record_pool_allocate(g_51eca4);
@@ -87,7 +90,7 @@ long function_26d3f0(long object_index, short type)
 			record->users = 0;
 			record->type = type;
 			memset(record->active, 0, sizeof(record->active));
-			function_b9fc0(object_index, &forward, &up);
+			object_get_facing_in_world(object_index, &forward, &up);
 			record->point = location;
 			record->location_index = location_index;
 			record->up = up;
@@ -99,14 +102,15 @@ long function_26d3f0(long object_index, short type)
 	return result;
 }
 
+// Reserves a set of 32 firing point slots for an object whose definition allows cover.
 // @retail 0x26d500
-long function_26d500(long object_index)
+long dynamic_firing_points_create_cover(long object_index)
 {
 	byte *tag = g_4e3b44[object_get(object_index)->tag_index & 0xffff].bytes;
 	long result = NONE;
 	if (*(long *)(tag + 0x5c) > 0 && (**(byte **)(tag + 0x60) & 4))
 	{
-		result = function_26d3f0(object_index, 1);
+		result = dynamic_firing_points_allocate(object_index, 1);
 		if (result != NONE)
 		{
 			s_location_record_view *record = (s_location_record_view *)(g_51eca4->data + (result & 0xffff) * sizeof(s_location_record_view));
@@ -121,8 +125,9 @@ PRIVATE inline real record_dot3f(vector3f const *a, vector3f const *b)
 	return a->i * b->i + a->j * b->j + a->k * b->k;
 }
 
+// Checks once per tick whether the owner has moved or turned too far to reuse its firing points.
 // @retail 0x26dc90
-bool function_26dc90(long record_index)
+bool dynamic_firing_set_is_valid(long record_index)
 {
 	s_location_record_view *record = (s_location_record_view *)(g_51eca4->data + (record_index & 0xffff) * sizeof(s_location_record_view));
 	bool result;
@@ -133,14 +138,14 @@ bool function_26dc90(long record_index)
 		if (owner != NONE)
 		{
 			vector3f up, forward;
-			function_b9fc0(owner, &forward, &up);
+			object_get_facing_in_world(owner, &forward, &up);
 			if (record->type != 1 || (!(record_dot3f(&record->up, &up) < 0.9f) && !(record_dot3f(&record->forward, &forward) < 0.99f)))
 			{
 				real threshold = record->type == 1 ? 0.002500000176951289f : 0.04000000283122063f;
 				long location_index;
-				s_type_c3b527 location;
-				function_26bfa0(owner, &location_index, (s_location_view *)&location);
-				if (location_index != NONE && function_210a30(&location, &record->point) <= threshold)
+				s_path_node_position location;
+				path_find_root_ground_point(owner, &location_index, (s_location_view *)&location);
+				if (location_index != NONE && path_point_distance_squared(&location, &record->point) <= threshold)
 				{
 					record->valid = true;
 					result = true;
@@ -164,12 +169,13 @@ struct s_record_motion_view
 	point3f position;
 };
 
-real function_30bf0(vector3f *vector);
-bool function_26d290(point3f const *origin, point3f const *target, long sector_index, long *output_sector);
+real vector3f_normalize_get_length(vector3f *vector);
+bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 
+// Offsets a cover marker by type and returns its path point and sector if reachable from the owner.
 // @retail 0x26e180
-bool function_26e180(long record_index, s_record_motion_view const *motion, short mode, point3f *reported_point,
-	s_type_c3b527 *output, long *output_sector)
+bool dynamic_firing_points_project_marker(long record_index, s_record_motion_view const *motion, short mode, point3f *reported_point,
+	s_path_node_position *output, long *output_sector)
 {
 	bool result = false;
 	s_location_record_view *record = (s_location_record_view *)(g_51eca4->data + (record_index & 0xffff) * sizeof(s_location_record_view));
@@ -177,7 +183,7 @@ bool function_26e180(long record_index, s_record_motion_view const *motion, shor
 	{
 		vector3f direction = motion->direction;
 		direction.k = 0.0f;
-		if (function_30bf0(&direction) > 0.0f)
+		if (vector3f_normalize_get_length(&direction) > 0.0f)
 		{
 			point3f point;
 			real x, y, z;
@@ -210,10 +216,10 @@ bool function_26e180(long record_index, s_record_motion_view const *motion, shor
 				point.y = side.j * 0.15f + y;
 				point.z = z;
 				short index = record->point.output_index;
-				if (function_210690(index, &point, &output->point))
+				if (path_node_point_from_world(index, &point, &output->point))
 				{
 					output->output_index = index;
-					if (function_26d290(&record->point.point, &output->point, record->location_index, output_sector))
+					if (path_find_reachable_sector(&record->point.point, &output->point, record->location_index, output_sector))
 					{
 						if (reported_point)
 							*reported_point = point;
@@ -231,8 +237,9 @@ failed:
 	return result;
 }
 
+// Finds the shared firing point set for an object and type, or returns -1.
 // @retail 0x26db50
-long function_26db50(long owner, short type)
+long dynamic_firing_points_find(long owner, short type)
 {
 	long result = NONE;
 	long const *owner_reference = &owner;
@@ -251,8 +258,9 @@ long function_26db50(long owner, short type)
 	return result;
 }
 
+// Assigns the set to the actor and increments its user count only for a new assignment.
 // @retail 0x26dbd0
-void function_26dbd0(long record_index, long actor_index)
+void dynamic_firing_points_attach_actor(long record_index, long actor_index)
 {
 	s_location_record_view *record = (s_location_record_view *)(g_51eca4->data + (record_index & 0xffff) * sizeof(s_location_record_view));
 	s_location_record_actor_view *actor = (s_location_record_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_location_record_actor_view));
@@ -263,10 +271,11 @@ void function_26dbd0(long record_index, long actor_index)
 	}
 }
 
+// Returns the active firing point named by a dynamic reference, or null for an unused or invalid slot.
 // @retail 0x26e030
-s_262b40_result *__stdcall function_26e030(s_reference reference)
+s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference)
 {
-	s_262b40_result *result = NULL;
+	s_firing_position_definition_view *result = NULL;
 	long index = reference.unknown0;
 	s_location_record_view *record = &((s_location_record_view *)g_51eca4->data)[reference.unknown2 & 0x7fff];
 	if (index >= 0 && index < record->count && (record->active[index >> 5] & (1 << (index & 0x1f))))
@@ -282,16 +291,17 @@ struct s_record_object_motion_view
 	vector3f velocity;
 };
 
-long function_baf80(long object_index);
+long object_get_root(long object_index);
 
+// Checks that the root object is within 15 units of the actor and, when required, nearly stationary.
 // @retail 0x26df40
-bool function_26df40(long actor_index, long object_index, bool ignore_speed)
+bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 	if (object_index != NONE)
 	{
-		long root_index = function_baf80(object_index);
+		long root_index = object_get_root(object_index);
 		s_record_object_motion_view *object = (s_record_object_motion_view *)((s_object_header_view *)g_4e0300->data)[root_index & 0xffff].object;
 		if (ignore_speed || sqrt(length_sq3f(&object->velocity)) < 0.1f)
 		{
@@ -310,7 +320,7 @@ struct s_location_entry_view
 {
 	union
 	{
-		s_type_c3b527 location;
+		s_path_node_position location;
 		struct
 		{
 			byte unknown00[0xe];
@@ -336,8 +346,8 @@ struct s_record_sector_map
 struct s_bsp3d;
 struct s_slot_entry_list;
 extern s_slot_entry_list *g_4e0340;
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
-vector2f *function_11df30(vector2f *angles, vector3f const *vector);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
+vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *vector);
 
 PRIVATE __forceinline bool location_entry_active(dword const *bits, long index)
 {
@@ -349,8 +359,9 @@ PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 	bits[index >> 5] |= 1UL << (index & 31);
 }
 
+// Fills an unused cover slot with a path point, cluster, sector, facing and marker type.
 // @retail 0x26d9c0
-bool function_26d9c0(long record_index, s_type_c3b527 const *point, short entry_index, short type, long owner, vector3f const *direction)
+bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index, short type, long owner, vector3f const *direction)
 {
 	s_location_record_view *record = (s_location_record_view *)(g_51eca4->data + (record_index & 0xffff) * sizeof(s_location_record_view));
 	bool result = false;
@@ -360,11 +371,11 @@ bool function_26d9c0(long record_index, s_type_c3b527 const *point, short entry_
 		{
 			s_location_entry_view *entry = (s_location_entry_view *)&record->entries[entry_index];
 			point3f position;
-			function_210850(point, &position);
+			path_point_get_world_position(point, &position);
 			position.x = g_4687b0->i * 0.05f + position.x;
 			position.y = g_4687b0->j * 0.05f + position.y;
 			position.z = g_4687b0->k * 0.05f + position.z;
-			long sector_index = function_14a280((s_bsp3d *)g_4e0340, 0, &position);
+			long sector_index = bsp3d_find_leaf((s_bsp3d *)g_4e0340, 0, &position);
 			if (sector_index == NONE)
 				goto done;
 			entry->sector = ((s_record_sector_map *)g_4e0348)->entries[sector_index].sector;
@@ -376,7 +387,7 @@ bool function_26d9c0(long record_index, s_type_c3b527 const *point, short entry_
 			entry->flags = 0;
 			entry->field10 = NONE;
 			if (direction)
-				function_11df30(&entry->direction, direction);
+				vector3f_get_yaw_and_pitch(&entry->direction, direction);
 			else
 			{
 				entry->direction.i = 0.0f;
@@ -395,10 +406,11 @@ done:
 	return result;
 }
 
+// Collects three kinds of object cover markers up to capacity and optionally labels each by type.
 // @retail 0x26e090
-short __stdcall function_26e090(long object_index, s_object_marker *markers, short *types, short capacity)
+short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers, short *types, short capacity)
 {
-	short count = function_b8d30(object_index, 0x100006c0, markers, capacity, false);
+	short count = object_find_markers(object_index, 0x100006c0, markers, capacity, false);
 	if (types)
 	{
 		for (short i = 0; i < count; ++i)
@@ -406,7 +418,7 @@ short __stdcall function_26e090(long object_index, s_object_marker *markers, sho
 	}
 	if (count < capacity)
 	{
-		short added = function_b8d30(object_index, 0x110006c1, markers + count, capacity - count, false);
+		short added = object_find_markers(object_index, 0x110006c1, markers + count, capacity - count, false);
 		if (types)
 		{
 			for (short i = count; i < count + added; ++i)
@@ -415,7 +427,7 @@ short __stdcall function_26e090(long object_index, s_object_marker *markers, sho
 		count += added;
 		if (count < capacity)
 		{
-			added = function_b8d30(object_index, 0x0b0006c2, markers + count, capacity - count, false);
+			added = object_find_markers(object_index, 0x0b0006c2, markers + count, capacity - count, false);
 			if (types)
 			{
 				for (short i = count; i < count + added; ++i)
@@ -429,11 +441,11 @@ short __stdcall function_26e090(long object_index, s_object_marker *markers, sho
 
 struct s_pathfinding_data;
 struct s_path_trace_result;
-struct s_collision_result_1697c0;
-bool function_26c590(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
+struct s_collision_test_result;
+bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
 	s_path_trace_result *trace);
-long function_26d100(vector3f const *up, point3f const *point, long *location, s_collision_result_1697c0 *collision);
+long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *location, s_collision_test_result *collision);
 
 struct s_record_pathfinding_view
 {
@@ -457,9 +469,9 @@ struct s_record_collision_view
 // collision record (with its marker) and the entry pointer are set up right after the trace endpoint: with these the
 // rotation's dot sums (j + i) + k and the marker store comes ahead of the point stores, as in retail.
 // @retail 0x26d570
-long function_26d570(long object_index)
+long dynamic_firing_points_generate_rings(long object_index)
 {
-	long result = function_26d3f0(object_index, 0);
+	long result = dynamic_firing_points_allocate(object_index, 0);
 	if (result != NONE)
 	{
 		s_location_record_view *record = (s_location_record_view *)(g_51eca4->data + (result & 0xffff) * sizeof(s_location_record_view));
@@ -475,14 +487,14 @@ long function_26d570(long object_index)
 				real angle = (real)spoke * 0.7853981852531433f + (real)ring * 0.39269909262657166f;
 				real sine = (real)sin(angle);
 				real cosine = (real)cos(angle);
-				function_x84d9e8(&direction, g_4687b0, sine, cosine);
+				vector3d_rotate_about_axis(&direction, g_4687b0, sine, cosine);
 				s_record_pathfinding_view *structure = (s_record_pathfinding_view *)g_4e0348;
 				s_pathfinding_data *pathfinding = NULL;
 				if (structure->count > 0)
 					pathfinding = structure->pathfinding;
 				s_sector_trace_result trace;
 				point3f *origin = &record->point.point;
-				if (!function_26c590(pathfinding, origin, sector_index, NONE, &direction,
+				if (!path_trace_sectors(pathfinding, origin, sector_index, NONE, &direction,
 					(real)((double)radius * 1.2 + (real)ring * radius), NULL,
 					(s_path_trace_result *)&trace) && !trace.blocked)
 				{
@@ -496,19 +508,19 @@ long function_26d570(long object_index)
 					for (long component = 0; component < 3; ++component)
 						point.n[component] += g_4687b0->n[component] * 0.5f;
 					point3f world;
-					if (!function_2104b0(record->point.output_index, &point, &world))
+					if (!path_node_point_to_world(record->point.output_index, &point, &world))
 						world = point;
 					s_pathfinding_data *volatile saved_pathfinding = NULL;
 					structure = (s_record_pathfinding_view *)g_4e0348;
 					if (structure->count > 0)
 						saved_pathfinding = structure->pathfinding;
-					entry->owner = function_26d100(g_4687b0, &world, (long *)&entry->location, (s_collision_result_1697c0 *)&collision);
+					entry->owner = path_probe_ground_along_axis(g_4687b0, &world, (long *)&entry->location, (s_collision_test_result *)&collision);
 					point3f const &contact = collision.point;
 					vector3f const *up = g_4687b0;
 					point.x = up->i * 0.1f + contact.x;
 					point.y = up->j * 0.1f + contact.y;
 					point.z = up->k * 0.1f + contact.z;
-					long sector = function_14a280((s_bsp3d *)g_4e0340, 0, &point);
+					long sector = bsp3d_find_leaf((s_bsp3d *)g_4e0340, 0, &point);
 					if (sector != NONE)
 						entry->sector = ((s_record_sector_map *)g_4e0348)->entries[sector].sector;
 					if (entry->sector != NONE)
@@ -532,48 +544,49 @@ long function_26d570(long object_index)
 }
 
 
+// Reuses or creates nearby firing points and drops the owner after five seconds of failed updates.
 // @retail 0x26dde0
-void __stdcall function_26dde0(long actor_index)
+void __stdcall dynamic_firing_points_update_actor(long actor_index)
 {
 	s_location_record_actor_view *actor = (s_location_record_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_location_record_actor_view));
 	if (actor->owner_index != NONE)
 	{
 		if (*(long *)((byte *)actor + 0x26c) != NONE)
 		{
-			function_26def0(actor_index, NONE);
+			dynamic_firing_points_set_owner(actor_index, NONE);
 			return;
 		}
 		bool has_record = actor->record_index != NONE;
-		bool valid = function_26df40(actor_index, actor->owner_index, has_record);
+		bool valid = dynamic_firing_points_can_attach(actor_index, actor->owner_index, has_record);
 		if (valid)
 		{
 			long record_index = actor->record_index;
 			actor->update_count = 0;
 			if (record_index == NONE)
 			{
-				record_index = function_26db50(actor->owner_index, 0);
+				record_index = dynamic_firing_points_find(actor->owner_index, 0);
 				if (record_index == NONE)
-					record_index = function_26d570(*(long volatile *)&actor->owner_index);
+					record_index = dynamic_firing_points_generate_rings(*(long volatile *)&actor->owner_index);
 				if (record_index != NONE)
 				{
-					function_26dbd0(record_index, actor_index);
+					dynamic_firing_points_attach_actor(record_index, actor_index);
 					*(short *)((byte *)actor + 0x2c) += g_510c54->field_2_3 * 8;
 				}
 				else
 					goto failure;
 			}
 			else
-				valid = function_26dc90(record_index);
+				valid = dynamic_firing_set_is_valid(record_index);
 			if (valid)
 				return;
 		}
 	failure:
 		if (actor->record_index != NONE)
-			function_26dc20(actor_index);
+			dynamic_firing_points_detach_actor(actor_index);
 		++actor->update_count;
 		if ((real)actor->update_count * g_510c54->rate > 5.0f)
 		{
-			function_26def0(actor_index, NONE);
+			dynamic_firing_points_set_owner(actor_index, NONE);
 			*(short *)((byte *)actor + 0x2c) = 0;
 		}
 	}

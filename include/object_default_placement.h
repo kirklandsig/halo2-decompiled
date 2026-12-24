@@ -5,20 +5,20 @@
 #ifndef OBJECT_DEFAULT_PLACEMENT_H
 #define OBJECT_DEFAULT_PLACEMENT_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-void __stdcall function_b9a50(long unit_index);
-void function_b8840(long unit_index);
+void __stdcall object_detach_by_type(long unit_index);
+void object_physics_remove_from_world(long unit_index);
 struct s_location;
-void function_b75a0(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
+void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool unknown);
-void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-void function_b7360(long object_index);
-void __stdcall function_b8600(long object_index, long unknown);
-void function_b7290(long object_index);
-void __stdcall function_b9b90(long object_index, bool disable);
-void __stdcall function_bd020(long object_index);
+void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
+void object_wake_with_parents(long object_index);
+void __stdcall object_add_to_clusters(long object_index, long unknown);
+void object_make_active(long object_index);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void __stdcall object_refresh_nodes_and_bounds(long object_index);
 
 struct s_object_list;
 extern s_object_list *g_4de2f4;
@@ -52,19 +52,19 @@ inline s_object_default_placement_view *object_default_placement_get(long object
 __forceinline void object_reset_default_placement(long object_index, s_object_default_placement_view *object,
 	bool reset_velocity)
 {
-	function_b9a50(object_index);
+	object_detach_by_type(object_index);
 	if (TEST_FIELD_BIT(object->flag_c0_6))
-		function_b8840(object_index);
-	function_b75a0(object_index, g_468788, g_4687a8, g_4687b0, NULL, false);
+		object_physics_remove_from_world(object_index);
+	object_set_position_and_axes(object_index, g_468788, g_4687a8, g_4687b0, NULL, false);
 	if (reset_velocity)
-		function_b77d0(object_index, g_4687a4, g_4687a4);
-	function_b7360(object_index);
+		object_change_velocities_and_wake(object_index, g_4687a4, g_4687a4);
+	object_wake_with_parents(object_index);
 
 	s_object_default_placement_view *placed = object_default_placement_get(object_index);
 	placed->hidden = false;
 	if (!TEST_FIELD_BIT(placed->flag8) && g_4de2f4 && *(byte *)g_4de2f4)
-		function_b8600(object_index, 0);
-	function_b7290(object_index);
+		object_add_to_clusters(object_index, 0);
+	object_make_active(object_index);
 }
 
 #endif

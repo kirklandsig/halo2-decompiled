@@ -1,7 +1,7 @@
 #include "bit_vector.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "sound_driver.h"
-#include "unknown_21e230.h"
+#include "sound_mixbins.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -111,7 +111,7 @@ public:
 	virtual void add_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
 };
 
-void function_2201f0(long channel_index, s_sound_channel_parameters const *parameters, bool force);
+void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force);
 
 /* silence again, the word whose address the gain takes when it is below the floor */
 extern s_decibel_constant const g_44a23c = { -64.0f };
@@ -142,7 +142,7 @@ PRIVATE inline s_decibels decibels_pin(s_decibels decibels)
 	return decibels;
 }
 
-/* a gain in decibels to a linear gain (function_2195f0) */
+/* a gain in decibels to a linear gain (sound_decibels_to_gain) */
 PRIVATE inline real decibels_to_gain(s_decibels decibels)
 {
 	s_decibels pinned = decibels_pin(decibels);
@@ -151,7 +151,7 @@ PRIVATE inline real decibels_to_gain(s_decibels decibels)
 	return (real)exp(scaled * 2.3025851f);
 }
 
-/* a linear gain to decibels (function_2197f0) */
+/* a linear gain to decibels (sound_gain_to_decibels) */
 PRIVATE inline s_decibels gain_to_decibels(real gain)
 {
 	real clamped = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
@@ -168,7 +168,7 @@ PRIVATE inline s_decibels gain_to_decibels(real gain)
 /* a channel's update: its gain, the levels of its mix bins and its pitch go to the stream, or to the
    voice's buffer and submix, only where they moved by a tenth of a decibel (1.5 for the pitch) */
 // @retail 0x21fa80
-void function_21fa80(long channel_index, s_looping_channel_properties const *properties,
+void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool keep_pitch)
 {
 	s_sound_channel *channel = (s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
@@ -352,11 +352,12 @@ void function_21fa80(long channel_index, s_looping_channel_properties const *pro
 			channel->pitch = pitch;
 		}
 	}
-	function_2201f0(channel_index, (s_sound_channel_parameters const *)effects, false);
+	sound_driver_apply_channel_effects(channel_index, (s_sound_channel_parameters const *)effects, false);
 }
 
+// Sets the controller, pause state, envelope and output voice and applies the initial channel settings.
 // @retail 0x21f8a0
-void function_21f8a0(long channel_index,s_looping_channel_properties const *properties,
+void sound_driver_channel_prepare(long channel_index,s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects)
 {
 	s_sound_channel *stream=(s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
@@ -376,8 +377,8 @@ void function_21f8a0(long channel_index,s_looping_channel_properties const *prop
 		stream->stream->SetOutputBuffer(NULL);
 		stream->voice_index=0xff;
 	}
-	function_2201f0(channel_index,(s_sound_channel_parameters const *)effects,true);
+	sound_driver_apply_channel_effects(channel_index,(s_sound_channel_parameters const *)effects,true);
 	*((byte *)stream+3)&=~1;
-	function_21fa80(channel_index,properties,NULL,false);
+	sound_driver_channel_update(channel_index,properties,NULL,false);
 	*((byte *)stream + 3) |= 1;
 }

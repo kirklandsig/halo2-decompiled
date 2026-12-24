@@ -1,5 +1,5 @@
 // the lookup of a marker identifier's slot name, called by 0x242ba0
-#include "unknown_2420a0.h"
+#include "game_engine_markers.h"
 #include "globals.h"
 
 /* the slot (0..8) whose first or second identifier is the value, or 9 */
@@ -23,8 +23,9 @@ static inline long slot_name(long slot)
 	return NONE;
 }
 
+// Returns the team assigned to the slot containing the given goal marker, or -1.
 // @retail 0x242b60
-long function_242b60(long value)
+long ctf_goal_get_team(long value)
 {
 	return slot_name(slot_find(value));
 }

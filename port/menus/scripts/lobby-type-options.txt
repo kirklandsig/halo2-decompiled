@@ -8,7 +8,7 @@
 # game type changes and the screens close back to the lobby. A there on the
 # second entry (it is still focused after the variant was picked) opens the
 # squad settings again; two downs to the game options (0xde, whose category
-# function_2bb978 takes from the session variant's game engine: the runner
+# squad_settings_open_variant_rules takes from the session variant's game engine: the runner
 # reads it), A on the first setting, A on its current value (the game options
 # open again), B (the squad settings afresh), B to the lobby, B leaves it, B
 # back out of the sign-in to the main menu, B there (the sign-out dialog) and B

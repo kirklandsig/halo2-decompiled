@@ -4,7 +4,7 @@
    profile index it needs after the call in ebx, as it must around a
    standard __fastcall callee that may clobber edx (lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* the slot (0xc70 bytes; player_slots.cpp) */

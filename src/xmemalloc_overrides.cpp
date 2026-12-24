@@ -1,16 +1,17 @@
 // @flags /O2 /Gr
-/* UNKNOWN_012280.CPP: the title's XMemAlloc and XMemFree, which send the
+/* XMEMALLOC_OVERRIDES.CPP: the title's XMemAlloc and XMemFree, which send the
    voice allocators' requests to the voice pools (decompiled by lane D for
    the voice chat, outside its region) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 
 extern char g_509344[8];
 
+// Appends the word xdemo to the launch string when the launch data carries the demo mark.
 // @retail 0x12200
-bool function_12200(void)
+bool launch_data_check_demo(void)
 {
     DWORD type;
     LAUNCH_DATA launch_payload_blob;
@@ -32,7 +33,7 @@ void *voice_allocate(long size, long attributes);
 void voice_free(void *pointer, long attributes);
 
 /* not decompiled yet */
-LPVOID WINAPI function_12c090(SIZE_T size, DWORD attributes);
+LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T size, DWORD attributes);
 
 /* the last block of the 0x82 allocator */
 void *g_510c3c;
@@ -48,7 +49,7 @@ LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
 	switch (((XALLOC_ATTRIBUTES *)&dwAllocAttributes)->dwAllocatorId)
 	{
 	case 0x82:
-		return function_12c090(dwSize, dwAllocAttributes);
+		return sound_driver_static_block_allocate(dwSize, dwAllocAttributes);
 	case 0x89:
 	case 0x8a:
 		return voice_allocate(dwSize, dwAllocAttributes);

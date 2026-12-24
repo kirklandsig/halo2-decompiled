@@ -1,45 +1,45 @@
 // @flags /O1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include <string.h>
 #include <stddef.h>
 
-struct s_widget_quad_2b11;
+struct s_widget_quad;
 struct s_float_rect;
-struct s_bitmap_widget_22ae21;
+struct s_new_hud_bitmap_widget;
 struct s_widget_transform_block;
-struct s_510c4c;
-extern s_510c4c *g_510c4c;
+struct s_new_hud_visibility_view;
+extern s_new_hud_visibility_view *g_510c4c;
 /* the interface draw inputs: the color at 0x30 and the three colors after it */
-struct s_4e6950
+struct s_shader_player_values
 {
 	byte field_0[0x30];
 	color4f color;
 	color3f field_40, field_4c, field_58;
 	byte field_64[0xc];
 };
-extern s_4e6950 g_4e6950;
-typedef char check_22aff1_color_offset[offsetof(s_4e6950, color) == 0x30 ? 1 : -1];
-typedef char check_22aff1_last_color_offset[offsetof(s_4e6950, field_58) == 0x58 ? 1 : -1];
-long function_13a690(long);
-void function_22ae21(long, s_bitmap_widget_22ae21 const *, long *, long *, long *, box2f *);
-void function_1396c7(long, point2f *);
-void function_22bcaf(s_widget_transform_block const *, point2f *, point2f *, point2f *);
-double __stdcall function_1d6d0(real);
-double __cdecl function_2b460(real);
-void function_22a664(s_widget_quad_2b11 const *, s_float_rect const *, long, long, long);
+extern s_shader_player_values g_4e6950;
+typedef char check_22aff1_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
+typedef char check_22aff1_last_color_offset[offsetof(s_shader_player_values, field_58) == 0x58 ? 1 : -1];
+long new_hud_get_layout_size(long);
+void new_hud_get_widget_bitmap(long, s_new_hud_bitmap_widget const *, long *, long *, long *, box2f *);
+void new_hud_get_anchor_position(long, point2f *);
+void new_hud_apply_widget_transform(s_widget_transform_block const *, point2f *, point2f *, point2f *);
+double __stdcall real_ceiling(real);
+double __cdecl real_floor(real);
+void interface_render_textured_widget(s_widget_quad const *, s_float_rect const *, long, long, long);
 color3f *unpack_color3f(dword, color3f *);
-bool function_22acb4(long);
-void function_1392c5(long);
+bool new_hud_is_alternate_style(long);
+void new_hud_set_colored_player(long);
 inline void point2f_set(point2f *point, real x, real y);
 
-PRIVATE __forceinline real function_22aff2(real arg_0)
+PRIVATE __forceinline real new_hud_clamp_shield_fraction(real arg_0)
 {
 	return arg_0 < 0.0f ? 0.0f : arg_0 > 1.0f ? 1.0f : arg_0;
 }
 
-struct s_22aff3
+struct s_new_hud_bitmap_geometry
 {
     point2f field_0;
     real field_8;
@@ -59,7 +59,7 @@ struct s_22aff3
     bool field_67;
 };
 
-PRIVATE __forceinline real function_22aff5(real arg_0)
+PRIVATE __forceinline real real_clamp_unit_interval(real arg_0)
 {
     real local_0 = arg_0;
     if (0.0f > arg_0)
@@ -70,10 +70,11 @@ PRIVATE __forceinline real function_22aff5(real arg_0)
 }
 
 #pragma intrinsic(memcpy)
+// Draws a transformed HUD bitmap with optional mirroring, player colors, shield layers or zone indicators.
 // @retail 0x22aff1
-void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real const *arg_3)
+void new_hud_draw_bitmap_widget(long arg_0, byte const *arg_1, byte const *arg_2, real const *arg_3)
 {
-	long local_0 = function_13a690(*(word const *)(arg_2 + 0x1c));
+	long local_0 = new_hud_get_layout_size(*(word const *)(arg_2 + 0x1c));
 	if (*(long const *)(arg_2 + 0x2c) != NONE && *(long const *)(arg_2 + 0x24) != NONE)
 	{
 		point2f horizontal_axis;
@@ -86,12 +87,12 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 		long width;
 		box2f coordinates;
 		bool drawn;
-		function_22ae21(arg_0, (s_bitmap_widget_22ae21 const *)arg_2,
+		new_hud_get_widget_bitmap(arg_0, (s_new_hud_bitmap_widget const *)arg_2,
 			&bitmap_index, &width, &height, &coordinates);
 		if (bitmap_index != NONE)
 		{
 			drawn = false;
-			function_1396c7(*(word const *)(arg_2 + 0x1c), &origin);
+			new_hud_get_anchor_position(*(word const *)(arg_2 + 0x1c), &origin);
 			point2f_set(&horizontal_axis, 1.0f, 0.0f);
 			point2f_set(&vertical_axis, 0.0f, 1.0f);
 			switch (local_0)
@@ -116,7 +117,7 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 				break;
 			}
 			g_4e6950.color = *(color4f const *)arg_3;
-			function_22bcaf((s_widget_transform_block const *)(arg_2 + 0x58), &origin, &horizontal_axis, &vertical_axis);
+			new_hud_apply_widget_transform((s_widget_transform_block const *)(arg_2 + 0x58), &origin, &horizontal_axis, &vertical_axis);
 			real vertical_scale = (real)height;
 			long local_13 = 0;
 			real horizontal_scale = (real)width;
@@ -126,10 +127,10 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 				bool local_15 = local_13 == 1 || local_13 == 2;
 				real offset_y;
 				real offset_x;
-				offset_y = local_14 ? (real)function_1d6d0((coordinates.y1 - anchor.y) * vertical_scale) :
-					(real)-function_2b460((anchor.y - coordinates.y0) * vertical_scale);
-				offset_x = local_15 ? (real)function_1d6d0((coordinates.x1 - anchor.x) * horizontal_scale) :
-					(real)-function_2b460((anchor.x - coordinates.x0) * horizontal_scale);
+				offset_y = local_14 ? (real)real_ceiling((coordinates.y1 - anchor.y) * vertical_scale) :
+					(real)-real_floor((anchor.y - coordinates.y0) * vertical_scale);
+				offset_x = local_15 ? (real)real_ceiling((coordinates.x1 - anchor.x) * horizontal_scale) :
+					(real)-real_floor((anchor.x - coordinates.x0) * horizontal_scale);
 				vertices[local_13].x = horizontal_axis.x * offset_x + vertical_axis.x * offset_y + origin.x;
 				vertices[local_13].y = horizontal_axis.y * offset_x + vertical_axis.y * offset_y + origin.y;
 			}
@@ -148,11 +149,11 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 			switch (*(word const *)(arg_2 + 0x60))
 			{
 			case 1:
-				function_1392c5(*(long const *)(arg_1 + 0x188));
+				new_hud_set_colored_player(*(long const *)(arg_1 + 0x188));
 				g_4e6950.field_40 = *(color3f const *)(arg_1 + 0x18c);
 				break;
 			case 2:
-				function_1392c5(*(long const *)(arg_1 + 0x1d4));
+				new_hud_set_colored_player(*(long const *)(arg_1 + 0x1d4));
 				g_4e6950.field_40 = *(color3f const *)(arg_1 + 0x1d8);
 				break;
 			case 3:
@@ -172,11 +173,11 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 				for (long local_22 = 0; local_22 <= 4; ++local_22)
 				{
 					bool local_47 = local_22 == 0;
-					real local_23 = function_22aff2(*(real const *)(arg_1 + 0x2c) - local_22);
-					real local_24 = function_22aff2(*(real const *)local_20 - local_22);
+					real local_23 = new_hud_clamp_shield_fraction(*(real const *)(arg_1 + 0x2c) - local_22);
+					real local_24 = new_hud_clamp_shield_fraction(*(real const *)local_20 - local_22);
 					bool local_25 = local_24 > local_23;
 					real local_26 = local_25 ? *(real const *)(local_20 + 4) : -1.0f;
-					real local_27 = local_26 < 0.0f ? 0.0f : function_22aff2(1.0f - local_26);
+					real local_27 = local_26 < 0.0f ? 0.0f : new_hud_clamp_shield_fraction(1.0f - local_26);
 					color3f local_28;
 					local_28 = *(color3f const *)g_468710;
 					local_28.red *= local_27;
@@ -191,7 +192,7 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 					g_4e6950.field_40 = local_28;
 					if (local_47)
 					{
-						if (function_22acb4(arg_0))
+						if (new_hud_is_alternate_style(arg_0))
 						{
 							unpack_color3f(0x45059a, &g_4e6950.field_4c);
 							unpack_color3f(0x9c46c1, &g_4e6950.field_58);
@@ -207,7 +208,7 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 						unpack_color3f(*palette, &g_4e6950.field_4c);
 						unpack_color3f(*palette, &g_4e6950.field_58);
 					}
-					function_22a664((s_widget_quad_2b11 const *)vertices, (s_float_rect const *)&coordinates,
+					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
 						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
 					++palette;
 				}
@@ -228,7 +229,7 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 					{
 						unpack_color3f(*(dword const *)(arg_1 + 0x230 + local_33 * 4), &g_4e6950.field_40);
 						g_4e6950.color.alpha = *(real const *)(arg_1 + 0x250 + local_33 * 4);
-						function_22a664((s_widget_quad_2b11 const *)vertices, (s_float_rect const *)&coordinates,
+						interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
 							*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
 						for (long local_34 = 0; local_34 < 4; ++local_34)
 							vertices[local_34].x += (real)(width + 1);
@@ -254,7 +255,7 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 			}
 			if (!drawn)
 			{
-				function_22a664((s_widget_quad_2b11 const *)vertices, (s_float_rect const *)&coordinates,
+				interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
 					*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
 				real local_38 = vertices[1].x - vertices[0].x;
 				real local_39 = vertices[2].y - vertices[1].y;
@@ -265,7 +266,7 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 					for (long local_41 = 0; local_41 < 4; ++local_41)
 						if (local_41 != 1 && local_41 != 2)
 							vertices[local_41].x += local_38 * 2.0f;
-					function_22a664((s_widget_quad_2b11 const *)vertices, (s_float_rect const *)&coordinates,
+					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
 						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
 				}
 				memcpy(vertices, local_40, sizeof(local_40));
@@ -274,7 +275,7 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 					for (long local_42 = 0; local_42 < 4; ++local_42)
 						if (local_42 <= 1)
 							vertices[local_42].y += local_39 * 2.0f;
-					function_22a664((s_widget_quad_2b11 const *)vertices, (s_float_rect const *)&coordinates,
+					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
 						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
 				}
 				memcpy(vertices, local_40, sizeof(local_40));
@@ -288,7 +289,7 @@ void function_22aff1(long arg_0, byte const *arg_1, byte const *arg_2, real cons
 						if (!local_46)
 							vertices[local_43].y += local_39 * 2.0f;
 					}
-					function_22a664((s_widget_quad_2b11 const *)vertices, (s_float_rect const *)&coordinates,
+					interface_render_textured_widget((s_widget_quad const *)vertices, (s_float_rect const *)&coordinates,
 						*(long const *)(arg_2 + 0x24), bitmap_index, *(long const *)(arg_2 + 0x2c));
 				}
 			}

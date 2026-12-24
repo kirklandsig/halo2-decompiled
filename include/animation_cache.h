@@ -9,7 +9,7 @@
 #ifndef ANIMATION_CACHE_H
 #define ANIMATION_CACHE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 /* a resource the cache streams: its size, where its data lies (passed to the

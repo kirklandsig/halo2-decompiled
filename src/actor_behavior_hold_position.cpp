@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_2605d0.h"
-#include "unknown_2626b0.h"
+#include "actor_firing_position_request.h"
+#include "firing_position_ownership.h"
 
 /* slot type 5, the slot test 0x6e and the slot group 0x6a */
 
@@ -19,10 +19,11 @@ struct s_slot_05
 	byte unknown18[0x40 - 0x18];
 };
 
-bool __stdcall function_1b1f70(long actor_index, s_slot *slot);
+bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot);
 
+// Saves the current firing position and resets movement before the actor takes its post.
 // @retail 0x1b1eb0
-bool __stdcall function_1b1eb0(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_hold_position_start(long actor_index, s_slot *slot)
 {
 	s_slot_05 *state = (s_slot_05 *)slot;
 	s_actor_view *actor = actor_get(actor_index);
@@ -35,8 +36,9 @@ bool __stdcall function_1b1eb0(long actor_index, s_slot *slot)
 	return true;
 }
 
+// Ends when the actor arrives if the behavior was set to stop there.
 // @retail 0x1b1f30
-short __stdcall function_1b1f30(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_hold_position_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_05 *state = (s_slot_05 *)slot;
 	short result = g_46fbe8;
@@ -46,8 +48,9 @@ short __stdcall function_1b1f30(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Allows fire on a visible target and enables idle animations otherwise.
 // @retail 0x1b21f0
-void __stdcall function_1b21f0(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -86,8 +89,9 @@ void __stdcall function_1b21f0(long actor_index, s_slot *slot)
 	actor->unknown4a1 = true;
 }
 
+// Clears the saved firing position on a full reset or when the position is temporary.
 // @retail 0x1b22e0
-void __stdcall function_1b22e0(long actor_index, s_slot *slot, bool active)
+void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_05 *state = (s_slot_05 *)slot;
 
@@ -95,14 +99,16 @@ void __stdcall function_1b22e0(long actor_index, s_slot *slot, bool active)
 		state->reference = g_470fa0;
 }
 
+// Returns no behavior whenever the trigger is tested.
 // @retail 0x1b2300
-short __stdcall function_1b2300(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_never_trigger(long actor_index, s_slot *slot)
 {
 	return g_46fbe4;
 }
 
+// Sets the actor to an intermediate level of awareness when the standby group starts.
 // @retail 0x1b2310
-bool __stdcall function_1b2310(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_standby_start(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->unknown084 = 3;
 	return true;
@@ -112,15 +118,15 @@ s_slot_handler_2 g_47dfd0 =
 {
 	{
 		5, 2, NONE, -2, 0,
-		actor_behavior_priority_minimum, function_1b1f30, function_1b1eb0, 0, NONE, {0},
-		0, 0, 0, 0, function_1b22e0, 0, 0
+		actor_behavior_priority_minimum, actor_behavior_hold_position_evaluate, actor_behavior_hold_position_start, 0, NONE, {0},
+		0, 0, 0, 0, actor_behavior_hold_position_forget, 0, 0
 	},
-	(t_slot_proc)function_1b1f70, 0, function_1b21f0
+	(t_slot_proc)actor_behavior_hold_position_move, 0, actor_behavior_hold_position_control
 };
 
 s_slot_handler_0 g_47e01c =
 {
-	0x6e, 0, NONE, -2, 0, function_1b2300
+	0x6e, 0, NONE, -2, 0, actor_behavior_never_trigger
 };
 
 /* the children of slot group 0x6a */
@@ -140,17 +146,17 @@ s_slot_handler_1 g_47e030 =
 {
 	{
 		0x6a, 1, 0, -2, 0,
-		actor_behavior_priority_minimum, function_1bced0, function_1b2310, 0, NONE, {0},
+		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, actor_behavior_standby_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	function_1a79e0, 5, g_46f670
+	actor_behavior_choose_prioritized, 5, g_46f670
 };
 static c_slot_mask_initializer initialize_mask_47e030(g_47e030.head.mask, g_46f6d4);
 
-bool function_262590(long actor_index, s_reference reference, bool unknown);
-bool function_262890(long actor_index, s_reference reference);
-bool function_1f8660(long actor_index);
-real function_1e3920(long actor_index);
+bool squad_has_firing_position(long actor_index, s_reference reference, bool unknown);
+bool firing_position_is_in_history(long actor_index, s_reference reference);
+bool actor_is_following_path(long actor_index);
+real actor_get_arrival_radius(long actor_index);
 
 struct s_slot_05_data
 {
@@ -166,7 +172,7 @@ struct s_slot_05_data
 
 // Dword alignment for the selected reference reproduces all 634 retail bytes.
 // @retail 0x1b1f70
-bool __stdcall function_1b1f70(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 {
     s_actor_view *actor = actor_get(actor_index);
     s_slot_05_data *state = (s_slot_05_data *)slot->unknownc;
@@ -181,17 +187,17 @@ bool __stdcall function_1b1f70(long actor_index, s_slot *slot)
         if (!state->unknown00 && state->unknown04 == 3)
         {
             if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
-                state->unknown00 = !function_262590(actor_index, actor->unknown418, allowed);
+                state->unknown00 = !squad_has_firing_position(actor_index, actor->unknown418, allowed);
             else
                 state->unknown00 = true;
         }
-        if (actor->unknown270 == 4 && !function_1f8660(actor_index))
+        if (actor->unknown270 == 4 && !actor_is_following_path(actor_index))
             state->unknown00 = true;
-        else if (!state->unknown00 && !function_1f8660(actor_index) && state->unknown04 == 3 &&
+        else if (!state->unknown00 && !actor_is_following_path(actor_index) && state->unknown04 == 3 &&
             !REFERENCE_EQUAL(actor->unknown418, g_470fa0))
         {
-            s_262b40_result *target = function_262b40(actor->unknown418);
-            if (target && function_210b60((s_type_c3b527 *)target, &actor->position) > 2.0f * function_1e3920(actor_index))
+            s_firing_position_definition_view *target = firing_position_resolve_reference(actor->unknown418);
+            if (target && path_point_world_distance_squared((s_path_node_position *)target, &actor->position) > 2.0f * actor_get_arrival_radius(actor_index))
                 state->unknown00 = true;
         }
         if (actor->unknown040 && (state->unknown00 || !actor->unknown227))
@@ -199,7 +205,7 @@ bool __stdcall function_1b1f70(long actor_index, s_slot *slot)
             long other_index = NONE;
             if (!state->unknown01)
                 *(short *)state->unknown02 = actor->unknown086 >= 2 ? 2 : 0xff;
-            s_2605d0_request request;
+            s_firing_position_request request;
             memset(&request, 0, sizeof(request));
             request.type = 4;
             request.unknown015 = true;
@@ -216,11 +222,11 @@ bool __stdcall function_1b1f70(long actor_index, s_slot *slot)
             } selected;
             if (state->unknown00)
             {
-                selected.reference = function_2605d0(actor_index, &request, 0, &other_index, scratch, &unknown);
+                selected.reference = actor_find_firing_position(actor_index, &request, 0, &other_index, scratch, &unknown);
                 if (!unknown)
                 {
                     if (!REFERENCE_EQUAL(state->reference, g_470fa0) &&
-                        function_262590(actor_index, state->reference, allowed) && !function_262890(actor_index, state->reference))
+                        squad_has_firing_position(actor_index, state->reference, allowed) && !firing_position_is_in_history(actor_index, state->reference))
                         selected.reference = state->reference;
                     else
                         state->reference = selected.reference;
@@ -228,7 +234,7 @@ bool __stdcall function_1b1f70(long actor_index, s_slot *slot)
             }
             else
                 selected.reference = actor->unknown418;
-            if (!REFERENCE_EQUAL(function_2626b0(actor_index, selected.reference, other_index, scratch, unknown, true), g_470fa0))
+            if (!REFERENCE_EQUAL(actor_adopt_firing_position(actor_index, selected.reference, other_index, scratch, unknown, true), g_470fa0))
             {
                 state->unknown00 = false;
             }

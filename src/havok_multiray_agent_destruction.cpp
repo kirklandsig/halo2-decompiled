@@ -8,27 +8,28 @@
 #include "side_swap_collectors_2eb1d0.h"
 #include "swapped_query_2ed2a0.h"
 
-// @retail 0x2f9380 destructor parts_agent_2f8ff0
-// @retail 0x2f9500 deleting parts_agent_2f8ff0
-// @retail 0x2f9620 deleting swapped_parts_agent_2f9660
-// @retail 0x2f9650 destructor swapped_parts_agent_2f9660
+// Casts the pair with its two sides swapped and turns the direction and the results around.
+// @retail 0x2f9380 destructor c_havok_multiray_convex_agent
+// @retail 0x2f9500 deleting c_havok_multiray_convex_agent
+// @retail 0x2f9620 deleting c_havok_convex_multiray_agent
+// @retail 0x2f9650 destructor c_havok_convex_multiray_agent
 
 // the query with the two sides the other way round: its direction turned
 // around, and each collector wrapped in one that turns its results back
 // @retail 0x2f9530
-void class_2fec10::function_2f9530(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void c_havok_pair_cast_agent::havok_convex_multiray_agent_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	query_2ed2a0 const *query = (query_2ed2a0 const *)input;
-	query_2ed2a0 swapped;
+	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
+	s_havok_swapped_cast_query swapped;
 	swap_query_2ed2a0(&swapped, query);
 	swapped_collector_2ed2a0 first(query->direction, collector);
 	if (second_collector)
 	{
 		swapped_collector_2ed2a0 second(query->direction, second_collector);
-		function_2fec10(b, a, &swapped, &first, &second);
+		havok_pair_agent_linear_cast(b, a, &swapped, &first, &second);
 	}
 	else
 	{
-		function_2fec10(b, a, &swapped, &first, 0);
+		havok_pair_agent_linear_cast(b, a, &swapped, &first, 0);
 	}
 }

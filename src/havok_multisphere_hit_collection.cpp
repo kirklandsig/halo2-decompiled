@@ -4,38 +4,38 @@
 // when the shape finds one (without the body's key, unlike 0x2df110).
 #include "sphere_set_shape.h"
 
-struct hit_2fc980
+struct s_havok_multisphere_collected_hit
 {
 	__m128 point;
 	long field_10;
 	long field_14;
 };
 
-struct motion_2fc980
+struct s_havok_multisphere_rotation
 {
 	char pad_0[0x20];
 	__m128 rotation[3];
 };
 
-struct body_2fc980
+struct s_havok_multisphere_ray_body
 {
 	long field_0;
 	long field_4;
-	motion_2fc980 *motion;
+	s_havok_multisphere_rotation *motion;
 };
 
-class collector_2fc980
+class c_havok_multisphere_hit_collector
 {
 public:
-	virtual void add(body_2fc980 const *body, hit_2fc980 const *hit) {}
+	virtual void add(s_havok_multisphere_ray_body const *body, s_havok_multisphere_collected_hit const *hit) {}
 
 	long field_4;
 };
 
 // @retail 0x2fc980
-void c_sphere_set_shape::collect_hit(void const *query, body_2fc980 const *body, collector_2fc980 *collector) const
+void c_sphere_set_shape::collect_hit(void const *query, s_havok_multisphere_ray_body const *body, c_havok_multisphere_hit_collector *collector) const
 {
-	hit_2fc980 hit;
+	s_havok_multisphere_collected_hit hit;
 	hit.field_14 = collector->field_4;
 	if (find_point(query, &hit.point).value)
 	{

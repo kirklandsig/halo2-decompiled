@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_21DDA0.CPP: the sound voices (g_502114, "sound voices", 0x6c
+/* SOUND_VOICE_SHARING.CPP: the sound voices (g_502114, "sound voices", 0x6c
    bytes each): playing sounds that share a source, a class and a position
    share one voice, which counts its sounds */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "object_queries.h"
 #include "sound_sources.h"
 #include <math.h>
@@ -19,7 +19,7 @@ struct s_voice_playing_sound
 	long definition_index;
 	long object_index;
 	s_sound_source_callbacks const *source;
-	s_type_99c531 location;
+	s_sound_source_location location;
 	byte marker[0x30];
 	byte unknown8c[0xbc - 0x8c];
 };
@@ -47,7 +47,7 @@ struct s_sound_voice_settings
 	short maximum_voice_count;
 };
 
-struct s_sound_class_view_221810
+struct s_sound_class_voice_limits
 {
 	byte unknown00[0x10];
 	real gain_bounds;
@@ -69,20 +69,20 @@ struct s_sound_system_voice_view
 	dword time;
 };
 
-struct s_4e6380;
-extern s_4e6380 *g_4e6380;
+struct s_sound_system_clock_view;
+extern s_sound_system_clock_view *g_4e6380;
 /* a debug switch that keeps every sound on a voice of its own */
 bool g_55e780;
 
-/* unknown_124f90.cpp */
+/* sound_playback.cpp */
 extern s_record_pool *g_502114;
 
-/* unknown_11bed0.cpp */
-void function_11bed0(s_location *location, point3f const *point);
+/* structure_location.cpp */
+void location_find_for_position(s_location *location, point3f const *point);
 
-s_record_pool *function_11cc20(long maximum_count, const char *name, long size);
+s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long size);
 struct s_unknown_5c;
-s_unknown_5c *function_221810(short index);
+s_unknown_5c *sound_class_by_index(short index);
 short sound_channel_allocate(void);
 void sound_channel_clear(short channel_index);
 
@@ -98,7 +98,7 @@ bool sound_voices_initialize(s_sound_voice_settings const *settings)
 {
 	bool result = false;
 
-	g_502114 = function_11cc20(settings->maximum_voice_count, "sound voices", sizeof(s_sound_voice));
+	g_502114 = record_pool_new_in_static_memory(settings->maximum_voice_count, "sound voices", sizeof(s_sound_voice));
 	if (g_502114)
 	{
 		g_502114->valid = true;
@@ -121,7 +121,7 @@ void sound_voices_update_locations(void)
 	{
 		s_sound_position *local_0 = &voice->position;
 
-		function_11bed0(&local_0->location, &local_0->position);
+		location_find_for_position(&local_0->location, &local_0->position);
 	}
 }
 
@@ -132,8 +132,8 @@ long sound_classes_match(long class_a, long class_b)
 {
 	if (class_a != class_b)
 	{
-		if (!(((s_sound_class_view_221810 *)function_221810((short)class_a))->gain_bounds == ((s_sound_class_view_221810 *)function_221810((short)class_b))->gain_bounds &&
-			(real)fabs((double)(((s_sound_class_view_221810 *)function_221810((short)class_a))->distance - ((s_sound_class_view_221810 *)function_221810((short)class_b))->distance)) < 0.0001f))
+		if (!(((s_sound_class_voice_limits *)sound_class_by_index((short)class_a))->gain_bounds == ((s_sound_class_voice_limits *)sound_class_by_index((short)class_b))->gain_bounds &&
+			(real)fabs((double)(((s_sound_class_voice_limits *)sound_class_by_index((short)class_a))->distance - ((s_sound_class_voice_limits *)sound_class_by_index((short)class_b))->distance)) < 0.0001f))
 			return false;
 	}
 	return true;

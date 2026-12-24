@@ -1,19 +1,19 @@
 // @flags /O2 /Gr
-/* UNKNOWN_213D20.CPP (part): which map file a map name stands for and
+/* CACHE_COPY_REQUESTS.CPP (part): which map file a map name stands for and
    where it is: open as a cache file, copied to the utility drive, or being
    copied (0x213d20..0x214e40). Decompiled by lane T for the map loading code
    of 0x163680..0x163b60. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "map_file_path.h"
 #include "cache_copy_globals.h"
 
 char *csprintf_256(char *buffer, const char *format, ...);
-int function_11c920(char const *s1, char const *s2);
+int string_compare_ignore_case(char const *s1, char const *s2);
 
-/* the open cache files (0x804 bytes each, unknown_213760.cpp); the name of
+/* the open cache files (0x804 bytes each, disc_error_overlay.cpp); the name of
    each file's map is at +0x24 */
 struct s_cache_file
 {
@@ -108,7 +108,7 @@ long cache_file_find(char const *map_name)
 	((s_map_name const *)map_name)->map_file_path_get(path);
 	for (index = 0; index < MAXIMUM_CACHE_FILES; index++)
 	{
-		if (!function_11c920(path, cache_file_map_name(index)))
+		if (!string_compare_ignore_case(path, cache_file_map_name(index)))
 		{
 			result = index;
 			break;
@@ -206,16 +206,16 @@ bool cache_copy_complete(char const *map_name)
 }
 
 
-long function_12d400(long type, long size, long user_data, long update, long release);
-void function_12d520(long address);
-bool function_2141f0(void);
+long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
+void texture_cache_take_back_block(long address);
+bool cache_copy_advance(void);
 
 // @retail 0x214030
 void cache_copy_buffer_release(void)
 {
 	if (g_55b4f0.buffer)
 	{
-		function_12d520(g_55b4f0.buffer);
+		texture_cache_take_back_block(g_55b4f0.buffer);
 		g_55b4f0.buffer = 0;
 		g_55b4f0.buffer_size = 0;
 	}
@@ -229,7 +229,7 @@ void __stdcall cache_copy_buffer_reclaim(long address, long user_data)
 		g_55b4f0.reclaim_requested = true;
 		if (g_55b4f0.done)
 		{
-			function_2141f0();
+			cache_copy_advance();
 		}
 	}
 }
@@ -240,7 +240,7 @@ void cache_copy_buffer_resize(long size)
 	if (g_55b4f0.buffer_size != size)
 	{
 		cache_copy_buffer_release();
-		g_55b4f0.buffer = function_12d400(0, size, 0, 0, (long)cache_copy_buffer_reclaim);
+		g_55b4f0.buffer = texture_cache_borrow_memory_with_timeout(0, size, 0, 0, (long)cache_copy_buffer_reclaim);
 		if (g_55b4f0.buffer)
 		{
 			g_55b4f0.buffer_size = size;
@@ -259,7 +259,7 @@ long cache_copy_current_priority(char const *map_name)
 	path.get(map_name);
 	current_path.text[0] = 0;
 	current_path.get(g_55b4f0.path);
-	if (!function_11c920(path.text, current_path.text))
+	if (!string_compare_ignore_case(path.text, current_path.text))
 	{
 		result = g_55b4f0.requests[0].priority;
 	}
@@ -277,7 +277,7 @@ long cache_copy_queued_priority(char const *map_name)
 	path.get(map_name);
 	queued_path.text[0] = 0;
 	queued_path.get(g_55b4f0.requests[1].map_name);
-	if (!function_11c920(path.text, queued_path.text))
+	if (!string_compare_ignore_case(path.text, queued_path.text))
 	{
 		result = g_55b4f0.requests[1].priority;
 	}

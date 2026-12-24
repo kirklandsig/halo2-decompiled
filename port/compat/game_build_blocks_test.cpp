@@ -3,14 +3,14 @@
 // answered by msvc.h. Each is compiled from the game's own file and compared with what the console's code does.
 // game_build_blocks_test.py builds it once for each value of PORT_BLOCK_TEST and each build level, and runs it.
 //   1  the Live player's name in a line of text (src/user_interface_text_parser.cpp)
-//   2  the physics library's clock keeps its block's size (src/unknown_2da2a0.cpp)
-//   3  so does its object with an empty array (src/unknown_2dc150.cpp)
-//   4  so does the pair filter a new physics world makes (src/unknown_3101c0.cpp)
+//   2  the physics library's clock keeps its block's size (src/havok_clock_create.cpp)
+//   3  so does its object with an empty array (src/havok_array_service_create.cpp)
+//   4  so does the pair filter a new physics world makes (src/havok_world_construction.cpp)
 //   5  a script's behaviour hands the slot to fill in on to the behaviour below it (src/actor_behavior_x87.cpp)
-//   6  the network's shutdown puts two tables back and leaves the rest of the object alone (src/unknown_081f80.cpp)
+//   6  the network's shutdown puts two tables back and leaves the rest of the object alone (src/network_memory_dispose.cpp)
 //   7  the damage report keeps the damage data's kind (src/damage.cpp)
 //   8  a melee hit's kind reaches the damage data (src/unit_object_type.cpp, include/unit_hit.h)
-//   9  and the event other machines are told of the hit with (src/unknown_0b8ca0.cpp)
+//   9  and the event other machines are told of the hit with (src/object_attachment.cpp)
 //  10  a unit's aiming mode decides whether its walking speed is spread out (src/bipeds.cpp)
 // Parts 2 to 4 and 6 are one difference: a newer compiler clears an object made with `new T()`, the console's does not. The
 // size of a block is written into it before its constructor runs, and the block is given back with that size.
@@ -21,15 +21,15 @@
 #if PORT_BLOCK_TEST == 1
 #include "../../src/user_interface_text_parser.cpp"
 #elif PORT_BLOCK_TEST == 2
-#include "../../src/unknown_2da2a0.cpp"
+#include "../../src/havok_clock_create.cpp"
 #elif PORT_BLOCK_TEST == 3
-#include "../../src/unknown_2dc150.cpp"
+#include "../../src/havok_array_service_create.cpp"
 #elif PORT_BLOCK_TEST == 4
-#include "../../src/unknown_3101c0.cpp"
+#include "../../src/havok_world_construction.cpp"
 #elif PORT_BLOCK_TEST == 5
 #include "../../src/actor_behavior_x87.cpp"
 #elif PORT_BLOCK_TEST == 6
-#include "../../src/unknown_081f80.cpp"
+#include "../../src/network_memory_dispose.cpp"
 #elif PORT_BLOCK_TEST == 7
 #include "../../src/damage.cpp"
 #elif PORT_BLOCK_TEST == 8
@@ -37,7 +37,7 @@
 #elif PORT_BLOCK_TEST == 10
 #include "../../src/bipeds.cpp"
 #else
-#include "../../src/unknown_0b8ca0.cpp"
+#include "../../src/object_attachment.cpp"
 #endif
 
 extern "C" int __cdecl printf(char const *, ...);
@@ -89,7 +89,7 @@ static int port_block_count;
 static long port_room[0x4000];
 static long port_used;
 
-class c_port_memory : public memory_2d88a0
+class c_port_memory : public c_havok_memory_allocator
 {
 public:
 	virtual void *allocate_block(long size, long tag)
@@ -127,13 +127,13 @@ static void port_check_block(void *object, long size, long tag, char const *what
 #if PORT_BLOCK_TEST == 2
 static void port_test(void)
 {
-	port_check_block(function_2da2a0(), 8, 0x13, "the clock");
+	port_check_block(havok_processor_clock_create(), 8, 0x13, "the clock");
 }
 
 #elif PORT_BLOCK_TEST == 3
 static void port_test(void)
 {
-	array_owner_2dc150 *object = function_2dc150();
+	c_havok_array_service *object = havok_array_service_make();
 
 	port_check_block(object, 0x14, 0x13, "the object with an empty array");
 	port_check(!object->items.data && !object->items.count && object->items.capacity_and_flags == 0x80000000,
@@ -144,23 +144,23 @@ static void port_test(void)
 /* what the world's constructor calls in other files, none of it part of the test */
 static long port_other[0x40];
 
-slot_table_372a40::slot_table_372a40() {}
-class_319080::class_319080(void *) {}
-s_1c3a40::s_1c3a40(void *entry, referenced_2d88a0 *empty) : dispatcher_base_2e5fd0(entry) { empty->reference_count++; }
-owner_317280::owner_317280(long) : dirty(false), flag_29(false), flag_2c(false), flag_30(false) {}
-description_312430::description_312430() {}
-description_30bd90::description_30bd90() {}
-s_311340::s_311340() { pairs.capacity_and_flags = 0x80000000; }
-c_311ba0::c_311ba0(s_311340 const *) {}
-void class_30c770::function_30c770() {}
+c_havok_pair_dispatch_table::c_havok_pair_dispatch_table() {}
+c_havok_contact_constraint_factory::c_havok_contact_constraint_factory(void *) {}
+s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *entry, c_havok_referenced_object *empty) : c_havok_dispatcher_base(entry) { empty->reference_count++; }
+c_havok_simulation_island::c_havok_simulation_island(long) : dirty(false), flag_29(false), flag_2c(false), flag_30(false) {}
+s_havok_world_object_description::s_havok_world_object_description() {}
+s_havok_entity_description::s_havok_entity_description() {}
+s_havok_body_description::s_havok_body_description() { pairs.capacity_and_flags = 0x80000000; }
+c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *) {}
+void c_havok_pair_factory_setup::havok_world_register_contact_factories() {}
 hkEntity *hkWorld::entity_world_insert(hkEntity *entity) { return entity; }
-class_2e4ff0 *__cdecl function_2e4f70(long, long, int) { return (class_2e4ff0 *)port_other; }
+class_2e4ff0 *__cdecl havok_axis_sweep_create(long, long, int) { return (class_2e4ff0 *)port_other; }
 
 static void port_test(void)
 {
 	static __m128 room[0x400 / sizeof(__m128)];
-	static __m128 description[sizeof(s_3111d0) / sizeof(__m128) + 1];
-	c_3101c0 *world = ::new (room) c_3101c0(*(s_3111d0 *)description, 0x4f4c);
+	static __m128 description[sizeof(s_havok_world_settings) / sizeof(__m128) + 1];
+	c_havok_world *world = ::new (room) c_havok_world(*(s_havok_world_settings *)description, 0x4f4c);
 
 	port_check_block(world->field_250, 8, 4, "the world's pair filter");
 }
@@ -213,7 +213,7 @@ static unsigned char port_room[0x10000];
 char port_network[sizeof(c_lifecycle_network)] __asm__("?g_528000@@3Vc_lifecycle_network@@A");
 char port_heap[sizeof(s_network_heap_globals)] __asm__("?g_network_heap@@3Us_network_heap_globals@@A");
 
-void __stdcall function_78880(void *) {}
+void __stdcall network_observer_dispose_connections(void *) {}
 
 static void port_test(void)
 {
@@ -223,8 +223,8 @@ static void port_test(void)
 	{
 		port_room[i] = 0xcd;
 	}
-	g_4d87e8 = (s_a0c4_object *)port_room;
-	function_81f80();
+	g_4d87e8 = (s_simulation_distribution_dispatchers *)port_room;
+	network_memory_dispose();
 	for (int i = 0; i < (int)sizeof(port_room); i++)
 	{
 		changed += port_room[i] != 0xcd && !(i >= 0x2098 && i < 0x209c) && !(i >= 0xa0ac && i < 0xa0b0);
@@ -271,7 +271,7 @@ static void port_check_kinds(char const *what)
 #if PORT_BLOCK_TEST == 7
 static void port_test(void)
 {
-	static s_type_1e6529 data;
+	static s_damage_event data;
 	static s_damage_region_accumulator accumulator;
 	static s_damage_report report;
 
@@ -280,7 +280,7 @@ static void port_test(void)
 	for (int kind = 0; kind < 256; kind++)
 	{
 		*((byte *)&data + 0x84) = (byte)kind;
-		function_d9490(&data, &accumulator, &report, 0);
+		damage_build_object_report(&data, &accumulator, &report, 0);
 		port_arrived(kind, *(byte *)&report);
 	}
 	port_check_kinds("the report has the damage's kind and its two flags");
@@ -290,16 +290,16 @@ static void port_test(void)
 /* the damage a hit on a surface makes, as it is handed on */
 static int port_given;
 
-void function_d6660(s_type_1e6529 *data, long)
+void damage_event_initialize(s_damage_event *data, long)
 {
 	memset(data, 0, sizeof(*data));
 }
 void __stdcall object_get_damage_owner(long, s_damage_owner *) {}
-short function_b8d30(long, long, s_object_marker *, short, bool)
+short object_find_markers(long, long, s_object_marker *, short, bool)
 {
 	return 0;
 }
-void function_184060(long, long, s_type_1e6529 *data, long)
+void breakable_surface_try_shatter(long, long, s_damage_event *data, long)
 {
 	port_given = *((byte *)data + 0x84);
 }
@@ -315,7 +315,7 @@ static void port_test(void)
 	{
 		*((byte *)&hit + 0x18) = (byte)kind;
 		port_given = -1;
-		function_cfc90(0, 0, &hit);
+		unit_apply_melee_damage(0, 0, &hit);
 		port_arrived(kind, port_given);
 	}
 	port_check_kinds("the damage data has the hit's kind");
@@ -325,11 +325,11 @@ static void port_test(void)
 s_network_configuration g_network_configuration; /* an event's time to live is read from it */
 static int port_given;
 
-bool function_a76b0(long, long)
+bool simulation_unit_is_local_on_client(long, long)
 {
 	return true;
 }
-void __stdcall function_b5a70(long, long, long, long, long, void const *data, long)
+void __stdcall simulation_event_send_excluding_player(long, long, long, long, long, void const *data, long)
 {
 	port_given = *((byte const *)data + 0x18);
 }
@@ -343,7 +343,7 @@ static void port_test(void)
 	{
 		*((byte *)&hit + 0x18) = (byte)kind;
 		port_given = -1;
-		function_a9260(0, &hit, 0);
+		simulation_event_request_melee_damage(0, &hit, 0);
 		port_arrived(kind, port_given);
 	}
 	port_check_kinds("the event has the hit's kind");
@@ -354,29 +354,29 @@ static void port_test(void)
 s_tag_instance *g_4e3b44;
 vector3f *g_4687a4;
 s_record_pool *g_51e9b8;
-s_unknown_1eb550 *g_51e9c4;
+s_physics_globals *g_51e9c4;
 static real port_speed;
 
-point3f *function_b9dd0(long, point3f *result)
+point3f *object_get_world_position(long, point3f *result)
 {
 	return result;
 }
-void function_cb7e0(long, vector3f *) {}
-bool function_e4050(long)
+void unit_get_aim_direction(long, vector3f *) {}
+bool biped_is_airborne(long)
 {
 	return false;
 }
-real function_1e9700(short)
+real game_get_campaign_modifier(short)
 {
 	return 0.5f;
 }
-void function_1e5bb0(s_biped_physics_output *, void *, void *, real speed_scale, long, long, void const *, long, bool, bool, bool,
+void character_physics_initialize_movement_input(s_biped_physics_output *, void *, void *, real speed_scale, long, long, void const *, long, bool, bool, bool,
 	bool, bool, bool, bool, bool, real, real, vector3f const *, point3f const *, vector3f const *, vector3f const *,
 	vector3f const *, vector3f const *, vector3f const *, long)
 {
 	port_speed = speed_scale;
 }
-void function_1e67a0(s_character_physics_component *, s_type_94656b *, byte, byte) {}
+void character_physics_set_ragdoll_input(s_character_physics_component *, s_character_physics_motion_input *, byte, byte) {}
 
 static void port_test(void)
 {
@@ -395,7 +395,7 @@ static void port_test(void)
 	tag.bytes = (byte *)definition;
 	g_4e3b44 = &tag;
 	g_4687a4 = &zero;
-	g_51e9c4 = (s_unknown_1eb550 *)world;
+	g_51e9c4 = (s_physics_globals *)world;
 	g_51e9b8 = (s_record_pool *)components;
 	g_51e9b8->data = (byte *)component;
 	((s_havok_component *)component)->rigid_bodies.data = &rigid_body;
@@ -408,7 +408,7 @@ static void port_test(void)
 	{
 		*((byte *)biped + 0x1bc) = (byte)mode;
 		port_speed = 0.0f;
-		function_dc5c0(index, (s_biped_physics_output *)world);
+		biped_build_movement_input(index, (s_biped_physics_output *)world);
 		spread += port_speed != 1.0f;
 		if ((port_speed != 1.0f) != (mode == 0))
 		{

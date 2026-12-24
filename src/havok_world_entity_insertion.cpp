@@ -5,11 +5,11 @@
 // reference, and listeners hear of it.
 
 class hkEntity;
-struct listener_world_315d20;
+struct s_havok_event_listener_groups;
 
-void __cdecl function_318080(listener_world_315d20 *world, void *event);
+void __cdecl havok_world_notify_entity_inserted(s_havok_event_listener_groups *world, void *event);
 
-struct member_30c8e0
+struct s_havok_world_entity
 {
 	char unknown0[6];
 	unsigned short reference_count;
@@ -19,15 +19,15 @@ struct member_30c8e0
 	bool fixed;
 };
 
-class owner_30c8e0
+class c_havok_entity_inserter
 {
 public:
-	void function_30c8e0(member_30c8e0 *member);
-	void function_30df80(member_30c8e0 *member);
+	void havok_world_assign_entity_island(s_havok_world_entity *member);
+	void havok_broadphase_insert_entity(s_havok_world_entity *member);
 };
 
 // the owner's lock and its two id counters
-struct owner_30f2d0
+struct s_havok_world_id_counters
 {
 	char unknown0[0x12c];
 	char locked;
@@ -47,8 +47,8 @@ public:
 // @retail 0x30f2d0
 hkEntity *hkWorld::entity_world_insert(hkEntity *entity)
 {
-	owner_30f2d0 *owner = (owner_30f2d0 *)this;
-	member_30c8e0 *member = (member_30c8e0 *)entity;
+	s_havok_world_id_counters *owner = (s_havok_world_id_counters *)this;
+	s_havok_world_entity *member = (s_havok_world_entity *)entity;
 	long was_locked = owner->locked;
 	owner->locked = 1;
 	long id;
@@ -61,10 +61,10 @@ hkEntity *hkWorld::entity_world_insert(hkEntity *entity)
 		id = owner->next_id++;
 	}
 	member->id = id;
-	((owner_30c8e0 *)this)->function_30c8e0(member);
-	((owner_30c8e0 *)this)->function_30df80(member);
+	((c_havok_entity_inserter *)this)->havok_world_assign_entity_island(member);
+	((c_havok_entity_inserter *)this)->havok_broadphase_insert_entity(member);
 	owner->locked = (char)was_locked;
 	member->reference_count++;
-	function_318080((listener_world_315d20 *)this, member);
+	havok_world_notify_entity_inserted((s_havok_event_listener_groups *)this, member);
 	return entity;
 }

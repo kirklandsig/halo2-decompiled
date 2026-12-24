@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
 #include "target_cache_storage.h"
 #include "view_context_storage.h"
-/* UNKNOWN_02B5A0.CPP: pool and caption-cache lifecycle */
+/* OBJECT_RENDER_CACHE.CPP: pool and caption-cache lifecycle */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "globals.h"
-#include "unknown_3dfe0.h"
+#include "object_lighting_update.h"
 #include "object_render_cache.h"
 #include <string.h>
 
@@ -19,8 +19,9 @@ extern byte g_5093fc;
 
 bool object_or_parent_hidden(long object_index);
 
+// Tells whether neither the object nor a parent is hidden, and whether it is the one seen in first person.
 // @retail 0x3d7c0
-bool function_3d7c0(long object_index, bool *out)
+bool object_can_be_rendered(long object_index, bool *out)
 {
 	bool result = false;
 	/* Retail materializes the false fallback in a stack byte. */
@@ -38,17 +39,19 @@ bool function_3d7c0(long object_index, bool *out)
 	return result;
 }
 
-void function_3b950(void);
+void render_queues_dispose(void);
 
+// Frees the draw lists and lets go of the cached object render states.
 // @retail 0x2b5c0
-void function_2b5c0(void)
+void render_globals_teardown(void)
 {
-	function_3b950();
+	render_queues_dispose();
 	g_509434 = 0;
 }
 
+// Clears the object render states, the shadow markers and the screen effects for a new map.
 // @retail 0x2b540
-void function_2b540(void)
+void render_reset_for_map(void)
 {
 	g_4ba040 = 0.0;
 	*(volatile long *)&g_4ba134 = 0;
@@ -60,8 +63,9 @@ void function_2b540(void)
 	g_5093fc = false;
 }
 
+// Marks the cached object render states as unusable when the map ends.
 // @retail 0x2b5a0
-void function_02b5a0(void)
+void render_close_map_states(void)
 {
 	if (g_509434)
 	{
@@ -73,11 +77,11 @@ void function_02b5a0(void)
 }
 
 
-bool function_bad50(long object_index, long index, point3f *out);
+bool object_get_tint_color(long object_index, long index, point3f *out);
 dword __cdecl pack_color3f(color3f const *color);
 
 
-struct s_3dd10_cache
+struct s_object_render_state_colors_view
 {
 	byte unknown00[0xa8];
 	dword colors[4];
@@ -85,21 +89,22 @@ struct s_3dd10_cache
 	byte unknownb9[0x47];
 };
 
+// Copies the object's changeable colors, packed, to its render state.
 // @retail 0x3dd10
-void function_3dd10(long object_index, bool force)
+void object_render_state_update_colors(long object_index, bool force)
 {
 	(void)&object_index;
 	(void)&force;
-	byte *object = ((s_3dd10_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	byte *object = ((s_object_render_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 	long cache_index = *(long *)(object + 0xcc);
 	if (cache_index != NONE && (force || (g_4e3b44[*(long *)object & 0xffff].bytes[0x1c] & 1)))
 	{
-		s_3dd10_cache *cache = &((s_3dd10_cache *)g_509434->data)[cache_index & 0xffff];
+		s_object_render_state_colors_view *cache = &((s_object_render_state_colors_view *)g_509434->data)[cache_index & 0xffff];
 		cache->count = 0;
 		for (long i = 0; i < 4; ++i)
 		{
 			point3f color;
-			if (function_bad50(object_index, i, &color))
+			if (object_get_tint_color(object_index, i, &color))
 			{
 				cache->colors[i] = pack_color3f((color3f const *)&color);
 				++cache->count;
@@ -111,20 +116,21 @@ void function_3dd10(long object_index, bool force)
 extern dword g_4ba034;
 long g_4ba050;
 struct s_interface_function_context;
-void function_2c3b0(s_interface_function_context *context);
-real __stdcall function_be8b0(long object_index, long name);
+void render_context_initialize(s_interface_function_context *context);
+real __stdcall object_get_function_value_or_zero(long object_index, long name);
 struct s_object_list;
 extern s_object_list *g_4de2f4;
-long function_baf80(long object_index);
-long __stdcall function_3ddd0(long object_index);
+long object_get_root(long object_index);
+long __stdcall object_cached_state_acquire(long object_index);
 
+// Returns the permutations last shown for the object's regions in the current player's view, or null.
 // @retail 0x3d430
-signed char *function_3d430(long object_index)
+signed char *object_render_state_get_permutations(long object_index)
 {
     signed char *result = NULL;
     if (current_view_is_player())
     {
-        long cache = function_3ddd0(object_index);
+        long cache = object_cached_state_acquire(object_index);
         if (cache != NONE)
         {
             // Reload the shared channel index after cache setup.
@@ -135,34 +141,36 @@ signed char *function_3d430(long object_index)
 }
 
 __declspec(noinline)
+// Stores the detail level at which the current player's view last showed the object.
 // @retail 0x4c640
-void function_4c640(long object_index, signed char value)
+void object_render_state_set_detail_level(long object_index, signed char value)
 {
     (void)&object_index;
     (void)&value;
     if (current_view_is_player())
     {
         byte *slot = NULL;
-        long cache = function_3ddd0(object_index);
+        long cache = object_cached_state_acquire(object_index);
         if (cache != NONE)
             slot = g_509434->data + (cache & 0xffff) * 0x100 + 0xbc;
         slot[g_4ba050] = (byte)value;
     }
 }
 
+// Returns the lighting last computed for the object or its root, the sky's for some, or null if there is none.
 // @retail 0x3dc90
-byte *__stdcall function_3dc90(long object_index)
+byte *__stdcall object_render_state_get_lighting(long object_index)
 {
     (void)&object_index;
     byte *result = NULL;
-    byte *object = ((s_3dd10_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    byte *object = ((s_object_render_header_view *)g_4e0300->data)[object_index & 0xffff].object;
     if (object[7] & 1)
         result = (byte *)g_4de2f4 + 0x1c;
     else if (*(long *)(object + 0x14) != NONE)
-        result = function_3dc90(function_baf80(object_index));
+        result = object_render_state_get_lighting(object_get_root(object_index));
     else
     {
-        long cache = function_3ddd0(object_index);
+        long cache = object_cached_state_acquire(object_index);
         if (cache != NONE)
         {
             byte *record = g_509434->data + (cache & 0xffff) * 0x100;
@@ -172,13 +180,14 @@ byte *__stdcall function_3dc90(long object_index)
     return result;
 }
 
+// Gives the section to draw for each region of a model, from the object's shown permutations or the first ones.
 // @retail 0x3e420
-void function_3e420(long object_index, long tag, signed char *output, byte level)
+void render_model_get_shown_sections(long object_index, long tag, signed char *output, byte level)
 {
     (void)&level;
     signed char *current = NULL;
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
-    if (object_index != NONE) current = function_3d430(object_index);
+    if (object_index != NONE) current = object_render_state_get_permutations(object_index);
     for (long i = 0; i < *(long *)(definition + 0x1c); ++i)
     {
         byte *group = *(byte **)(definition + 0x20) + i * 16;
@@ -196,17 +205,17 @@ void function_3e420(long object_index, long tag, signed char *output, byte level
 }
 
 bool g_467464 = true;
-long function_d1850(long object_index, bool value, s_effect_color_query *query);
-void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
+void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 real magnitude3d(vector3f const *vector);
 real distance3d(point3f const *first, point3f const *second);
 struct s_object;
-s_object *function_badc0(long object_index, dword mask);
-void function_3e5a0(vector3f *current, vector3f const *target, real step);
-void function_3e4e0(dword *current, dword const *target, real step);
+s_object *object_try_get(long object_index, dword mask);
+void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step);
+void packed_color_approach(dword *current, dword const *target, real step);
 
-void function_3dfe0(long cache_index, long object_index, real priority);
+void object_render_state_update_lighting(long cache_index, long object_index, real priority);
 
 s_lighting_record g_55ee60;
 
@@ -216,7 +225,7 @@ s_lighting_record g_55ee60;
 struct s_first_person_model;
 struct s_unknown_78;
 extern s_unknown_78 *g_510c6c;
-long function_155760(long player_index);
+long camera_get_view_type(long player_index);
 long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum, s_first_person_model *models);
 long g_4b72c0;
 

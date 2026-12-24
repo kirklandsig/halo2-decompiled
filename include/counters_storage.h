@@ -2,8 +2,8 @@
 #define COUNTERS_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
-#include "unknown_0820f0.h"
+#include "base_definitions.h"
+#include "link_connection.h"
 
 
 

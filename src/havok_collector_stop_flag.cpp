@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-struct c_class_1ce2e0
+struct c_havok_collector_stop_flag
 {
 	byte unknown00[4];
 	byte value;
@@ -10,7 +10,7 @@ struct c_class_1ce2e0
 };
 
 // @retail 0x1ce2e0
-byte *c_class_1ce2e0::copy_value(byte *output) const
+byte *c_havok_collector_stop_flag::copy_value(byte *output) const
 {
 	// Retail keeps the output pointer on the stack.
 	byte *const *output_reference = &output;

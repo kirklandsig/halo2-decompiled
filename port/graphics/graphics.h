@@ -8,8 +8,8 @@
    it defines is checked against the declaration the game is compiled with
    (PORT_GFX_EXPORT declares port_<name> with the type of the header's
    <name>). The few calls the game declares itself (the D3D scope in
-   unknown_015d00.cpp and unknown_020560.cpp, the palette header call in
-   unknown_0158f0.cpp) are declared below as the game writes them. */
+   push_buffer_reserve.cpp and render_filters_and_visibility.cpp, the palette header call in
+   texture_creation.cpp) are declared below as the game writes them. */
 #ifndef PORT_GRAPHICS_H
 #define PORT_GRAPHICS_H
 
@@ -27,8 +27,8 @@
 
 /* ---- calls the game declares itself ---- */
 
-/* namespace D3D (unknown_015d00.cpp, unknown_0158f0.cpp,
-   unknown_020560.cpp, unknown_01cf50.cpp, unknown_023540.cpp): C++
+/* namespace D3D (push_buffer_reserve.cpp, texture_creation.cpp,
+   render_filters_and_visibility.cpp, render_device.cpp, fullscreen_passes.cpp): C++
    names, so each is defined under its Microsoft name directly */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 	__asm__("?MakeRequestedSpace@D3D@@YGPCKKK@Z");
@@ -42,19 +42,19 @@ void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container
 /* the push segment size the game reads (static member of D3D::CDevice) */
 extern DWORD port_push_segment_size __asm__("?m_PushSegmentSize@CDevice@D3D@@2KA");
 
-/* unknown_0158f0.cpp: extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT) */
+/* texture_creation.cpp: extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT) */
 void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *palette, UINT data)
 	__asm__("_XGSetPaletteHeader@12");
 
 /* ---- the device object ---- */
 
 /* the words of the device the game reads and writes itself:
-   +0 the push pointer and +4 the push limit (function_1ef70,
-   function_1ed70, function_015d00: a write of n words needs push + n + 1 <
+   +0 the push pointer and +4 the push limit (immediate_primitive_end,
+   immediate_draw_line_strip, push_buffer_reserve: a write of n words needs push + n + 1 <
    limit + 0x80 words, so 0x200 bytes past the limit must be writable),
-   +8 the state flags (function_1ef70 clears 0x1800 and asks for a fence
+   +8 the state flags (immediate_primitive_end clears 0x1800 and asks for a fence
    when 0x1000 was set), and the depth clip planes at +0x1c10 and +0x1c14
-   with their flag word at +0x1c18 (function_13450's inline form) */
+   with their flag word at +0x1c18 (depth_range_apply_parameters's inline form) */
 #define PORT_DEVICE_SIZE 0x2000
 #define PORT_DEVICE_CLIP_NEAR 0x1c10
 #define PORT_DEVICE_CLIP_FAR 0x1c14
@@ -71,11 +71,11 @@ struct port_device_words
 /* ---- video memory: the console's physical memory as the game sees it ---- */
 
 /* The game keeps a resource's data word as a physical address and reads it
-   at data | 0x80000000 (function_439d0, function_015cd0's palette),
-   or write-combined at | 0xf0000000 (function_13f10's and
-   function_13d80's read-backs), and stores its own data as address & 0xfffffff
+   at data | 0x80000000 (decal_vertex_cache_get_vertices, lightmap_palette_get_color's palette),
+   or write-combined at | 0xf0000000 (back_buffer_swap's and
+   screen_overlay_draw's read-backs), and stores its own data as address & 0xfffffff
    (texture_cache_bitmap_build_texture). Its own physical memory runs from 0x61000 to
-   0x3145000 (function_12b400, kept by port/runtime); the device takes
+   0x3145000 (physical_memory_reserve_game_range, kept by port/runtime); the device takes
    what lies above it, up to the console's 64 MB, for the resources it
    creates: 0x3145000 to 0x4000000, mapped at 0x83145000 and again at
    0xf3145000 (one memory, two views). */
@@ -103,10 +103,10 @@ int port_video_has_write_combined_view(void);
 /* ---- resources ---- */
 
 /* the common word: a reference count in the low 16 bits, the type in bits
-   16-18 (function_13d80 masks 0x70000: 3 a palette, 4 a texture, 5 a
+   16-18 (screen_overlay_draw masks 0x70000: 3 a palette, 4 a texture, 5 a
    surface; the game's own headers write 0x30001, 0x40001 and 0x50001),
    and bit 24 for a resource the device created (the game's inlined
-   creation writes 0x1040001, function_0158f0) */
+   creation writes 0x1040001, texture_create_2d) */
 #define PORT_COMMON_REFCOUNT_MASK 0xffffu
 #define PORT_COMMON_TYPE_PALETTE 0x30000u
 #define PORT_COMMON_TYPE_TEXTURE 0x40000u
@@ -115,7 +115,7 @@ int port_video_has_write_combined_view(void);
 #define PORT_COMMON_CREATED 0x1000000u
 
 /* the format word (the game's own texture headers,
-   texture_cache_bitmap_build_texture and function_12d6d0): bit 2 a cube map, bits 4-7 the dimensions (2 or 3),
+   texture_cache_bitmap_build_texture and texture_cache_level_build_texture): bit 2 a cube map, bits 4-7 the dimensions (2 or 3),
    bits 8-15 the format, bits 16-19 the levels, bits 20-31 the log2
    width, height and depth; a linear (unswizzled) one is (format << 8) |
    0x10029 with its size word holding the width - 1 (bits 0-11), the
@@ -126,9 +126,9 @@ int port_video_has_write_combined_view(void);
 /* what a format code holds, from the game's own tables */
 int port_format_bits(DWORD format);         /* bits per pixel */
 int port_format_compressed(DWORD format);   /* 4x4 blocks */
-int port_format_linear(DWORD format);       /* unswizzled (function_1d4b0's list) */
+int port_format_linear(DWORD format);       /* unswizzled (bitmap_format_from_surface_format's list) */
 /* the offset, in texels, of a texel in a swizzled level of width x height
-   (function_358d0's order; graphics_pixel.c): the textures' reads and,
+   (bitmap_get_swizzled_offsets's order; graphics_pixel.c): the textures' reads and,
    since round 346, the swizzled colour targets' copies (graphics_target.c) */
 DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height);
 DWORD port_format_linear_of(DWORD format);  /* the linear twin of a swizzled format, or itself */
@@ -179,7 +179,7 @@ void port_resource_unset(void *header);
 /* ---- the device's state (one device, as on the console) ---- */
 
 /* PORT_RENDER_STATE_COUNT and PORT_TEXTURE_STAGES: graphics_push.h */
-#define PORT_VERTEX_CONSTANTS 192    /* addresses -96 to 95 (function_12d50 writes at -96) */
+#define PORT_VERTEX_CONSTANTS 192    /* addresses -96 to 95 (render_projection_set_constants writes at -96) */
 #define PORT_VERTEX_REGISTERS 16
 
 struct port_graphics_state
@@ -217,7 +217,7 @@ struct port_graphics_state
 	int has_pixel_shader_program;
 	/* the final combiner's two constants: the program's
 	   (PSFinalCombinerConstant0 and 1), or the render states
-	   D3DRS_PSFINALCOMBINERCONSTANT0 and 1 when set after it (function_18ee0) */
+	   D3DRS_PSFINALCOMBINERCONSTANT0 and 1 when set after it (shader_submit_changed_pixel_constants) */
 	DWORD final_constants[2];
 	float vertex_constants[PORT_VERTEX_CONSTANTS][4];
 	DWORD const *vertex_program;
@@ -231,7 +231,7 @@ struct port_graphics_state
 	struct D3DResource *indices;
 	UINT index_base;
 	/* the vertex streams D3DDevice_SetVertexShaderInputDirect last gave:
-	   per stream the buffer word, the stride and the offset (function_1c620
+	   per stream the buffer word, the stride and the offset (vertex_stream_add
 	   keeps them in that order, 12 bytes a stream, in s_shader_cache) */
 	DWORD streams[16][3];
 	UINT stream_count;
@@ -265,7 +265,7 @@ void port_push_destroy(void);
    since the device last read them, up to the push pointer, are run (the
    device's calls do this first whenever they get control); after a space
    request or a new buffer the reading goes on from the pointer. The
-   attribute table the game passes with its vertex program (function_1c330's)
+   attribute table the game passes with its vertex program (vertex_shader_build_inputs's)
    lays out the inline vertex array. */
 void port_push_run(void);
 void port_push_resync(void);
@@ -311,7 +311,7 @@ struct port_vertex_out
 	   1: written only while D3DRS_TWOSIDEDLIGHTING is on (port_two_sided) */
 	float back[2][4];
 };
-/* the game turns it on for the small plants alone (function_4e260), whose
+/* the game turns it on for the small plants alone (placement_draw_models), whose
    program writes output 7 */
 #define port_two_sided() (D3D__RenderState[D3DRS_TWOSIDEDLIGHTING] != 0)
 /* the bytes of a vertex a check compares: the back's colours only while
@@ -447,7 +447,7 @@ struct port_triangle
 unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_triangle *out, unsigned room, float stroke_width, int sprites);
 /* the kind of a strip of quads, by the graphics unit's own numbers (points
-   1, quads 8), which the game's fog layers are given in (function_37a60) */
+   1, quads 8), which the game's fog layers are given in (weather_layer_draw) */
 #define PORT_PRIMITIVE_QUADSTRIP 9
 /* whether the cull mode applies to a primitive's kind: triangles and
    quads; lines and points are drawn whichever way they turn */
@@ -793,21 +793,21 @@ struct port_sampler
 	DWORD levels;                /* the levels the texture's format word gives */
 	DWORD physical;              /* level 0's physical address (a render target's image is found by it) */
 	int linear;                  /* coordinates in texels (else in fractions of the size) */
-	int swizzled;                /* texels in function_358d0's order */
+	int swizzled;                /* texels in bitmap_get_swizzled_offsets's order */
 	DWORD address_u, address_v;  /* D3DTSS_ADDRESSU and V */
 	DWORD mag_filter, min_filter;
 	DWORD border;                /* D3DTSS_BORDERCOLOR */
 	DWORD const *palette;        /* the stage's palette, for the palette format */
 	/* round 344: a depth texture (PORT_SHADOW_FORMAT) is read through the
-	   shadow compare: D3DRS_SHADOWFUNC (the game's 0x204 in function_0496f0,
-	   0x200 after it in function_049740) and the reference the read is made
+	   shadow compare: D3DRS_SHADOWFUNC (the game's 0x204 in shadow_compare_states_begin,
+	   0x200 after it in shadow_compare_states_end) and the reference the read is made
 	   at (the stage's third coordinate over q, in depth units) */
 	DWORD shadow_function;
 	float shadow_reference;
 	/* the mip levels: D3DTSS_MIPFILTER (0 level 0 alone, 1 the nearest
-	   level, 2 two levels weighed: function_47ea0 sets 1 or 2, function_21a80
+	   level, 2 two levels weighed: texture_stage_set_sampler_flags sets 1 or 2, render_filter_depth_of_field
 	   0), D3DTSS_MIPMAPLODBIAS and D3DTSS_MAXMIPLEVEL (0 wherever the game's
-	   code gives a value; function_189a0 passes a material's own); whether
+	   code gives a value; shader_state_apply_samplers passes a material's own); whether
 	   the stage reads past level 0 at all (more than one level and a mip
 	   filter); and the levels found in the memory (1 for a linear
 	   texture) */
@@ -1211,7 +1211,7 @@ extern struct port_pixel_unread port_pixel_unread;
 
 /* a target the device can work on: a linear surface of 32-bit pixels in
    the device's video memory: a colour target (the back buffer and the
-   game's views of it, function_14600) or the depth and stencil buffer
+   game's views of it, frame_buffers_create) or the depth and stencil buffer
    (format 0x2a: a 24-bit depth above an 8-bit stencil in each word) */
 struct port_target
 {
@@ -1222,24 +1222,24 @@ struct port_target
 	DWORD format;      /* the device format */
 	int depth;         /* 1 for the depth and stencil buffer */
 	/* round 348: a swizzled colour target (graphics_target.c): its memory
-	   holds the pixels in function_358d0's order, and everything else
+	   holds the pixels in bitmap_get_swizzled_offsets's order, and everything else
 	   (the drawing backend's image, its buffer and its kept copy, the
 	   software path's copy) holds them in rows of pitch (width * 4) */
 	int swizzled;
 };
 
 /* the depth and stencil format the device works on: 0x2a, the one
-   function_12490 asks for and function_128c0 asks for unless g_485ac8 is
+   render_device_create_basic asks for and render_device_configure asks for unless g_485ac8 is
    set (then 0x2b, the floating-point depth, which the device counts only) */
 #define PORT_DEPTH_FORMAT 0x2a
 /* round 344: the depth surface the game makes itself, 0x2e:
-   function_1d6f0 gives it for its "alternate" surfaces, and function_1d770
-   makes entry 9 so (function_1db10(9, 512, 512, 1, true): 512 x 512, a
+   texture_pack_format gives it for its "alternate" surfaces, and render_targets_initialize
+   makes entry 9 so (render_target_create_permanent(9, 512, 512, 1, true): 512 x 512, a
    linear surface of four bytes a pixel). The level's light passes draw a
-   shadow map into it (render mode 10, function_14bc0's target 9: g_484f50,
+   shadow map into it (render mode 10, surface_select_with_viewport's target 9: g_484f50,
    format 0x12, over the same memory as the colour target, entry 9 as the
    depth target, the depth cleared to 1.0) and read it back as a texture
-   under D3DRS_SHADOWFUNC (render mode 11, function_0496f0). The device
+   under D3DRS_SHADOWFUNC (render mode 11, shadow_compare_states_begin). The device
    takes its word as 0x2a's: the depth in the top 24 bits, the stencil in
    the low 8 */
 #define PORT_SHADOW_FORMAT 0x2e
@@ -1334,7 +1334,7 @@ void port_target_memory_access(struct D3DPixelContainer const *container, int wh
 enum port_download_why
 {
 	PORT_DOWNLOAD_LOCK,     /* a lock of a texture level or surface (graphics_resources.c's port_lock) */
-	PORT_DOWNLOAD_FIND,     /* the surface found within a texture (function_13d80, function_24970) */
+	PORT_DOWNLOAD_FIND,     /* the surface found within a texture (screen_overlay_draw, exposure_histogram_read_back) */
 	PORT_DOWNLOAD_CLEAR,    /* a clear of some channels, done in memory */
 	PORT_DOWNLOAD_SOFTWARE, /* a draw the software path took (its target, its depth buffer) */
 	PORT_DOWNLOAD_SWIZZLED, /* a swizzled target's copy in rows */
@@ -2080,8 +2080,8 @@ unsigned long port_vulkan_depth_reading_shapes(void);
 
 /* ---- the visibility tests (graphics_visibility.c) ----
 
-   The game begins a test with push words of its own (function_20bb0,
-   unknown_020560.cpp: method 0x17c8 with two words, 1 and 1): the first
+   The game begins a test with push words of its own (visibility_slots_draw,
+   render_filters_and_visibility.cpp: method 0x17c8 with two words, 1 and 1): the first
    clears the pixel count, the second (0x17cc) turns counting on. Its draw
    follows, then D3DDevice_EndVisibilityTest(index), and a frame or two
    later D3DDevice_GetVisibilityTestResult(index) gives the pixels that
@@ -2108,7 +2108,7 @@ void port_visibility_software(unsigned long pixels, int answer);
 void port_visibility_draw(int what, unsigned long triangles);
 /* round 379: a draw given a vertex at a time begins, in a frame left out
    too: whether it is the one whose count says if the game draws its water
-   (function_3bf20's, which marks the stencil) */
+   (water_draw_visibility_quad's, which marks the stencil) */
 void port_visibility_drawing(void);
 /* the backend made a query for the test with this serial, and later read
    its result */

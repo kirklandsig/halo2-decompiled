@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "visibility_storage.h"
 #include "camera_storage.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "object_queries.h"
 #include <math.h>
@@ -13,7 +13,7 @@ class c_entry_list;
 
 
 
-struct s_133f70
+struct s_object_render_request
 {
 	long field_0;
 	long field_4[4];
@@ -62,10 +62,10 @@ struct s_133f70
 	real field_1e0;
 };
 
-typedef char c_133f70[sizeof(s_133f70) == 0x1e4 ? 1 : -1];
+typedef char t_object_render_request_size_check[sizeof(s_object_render_request) == 0x1e4 ? 1 : -1];
 
 
-struct s_133721
+struct s_visible_item_list_view
 {
     long field_0;
     short field_4;
@@ -76,7 +76,7 @@ struct s_133721
     short *field_14;
 };
 
-struct s_133791
+struct s_visible_object_view
 {
     long field_0;
     byte field_4[8];
@@ -89,21 +89,21 @@ struct s_133791
     byte field_aa;
 };
 
-struct s_133792
+struct s_visible_object_header_view
 {
     byte field_0[8];
-    s_133791 *field_8;
+    s_visible_object_view *field_8;
 };
 
 extern real g_4ba028;
-void function_134240(s_bit_vector_pool *arg_1);
-dword function_1332f0(s_bit_vector_pool const *arg_1, word arg_2);
-void function_133f70(s_133f70 const *arg_1, bool arg_2);
-void function_4baf0(long arg_1, real arg_2, byte *arg_3, byte *arg_4);
-void function_4b5d0(bool, long, long, real, real, s_133f70 *, point3f const *, bool);
-bool function_133790(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *arg_4, long arg_5, bool arg_6);
+void visibility_move_lit_models_first(s_bit_vector_pool *arg_1);
+dword visibility_get_geometry_flags(s_bit_vector_pool const *arg_1, word arg_2);
+void object_render_request_submit(s_object_render_request const *arg_1, bool arg_2);
+void object_get_distance_fades(long arg_1, real arg_2, byte *arg_3, byte *arg_4);
+void object_render_batch_prepare(bool, long, long, real, real, s_object_render_request *, point3f const *, bool);
+bool visibility_submit_object(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *arg_4, long arg_5, bool arg_6);
 
-PRIVATE __forceinline real function_133791(point3f const *arg_1, point3f const *arg_2)
+PRIVATE __forceinline real visible_object_get_distance(point3f const *arg_1, point3f const *arg_2)
 {
     double local_1 = (double)arg_1->x - arg_2->x;
     double local_2 = (double)arg_1->y - arg_2->y;
@@ -112,16 +112,17 @@ PRIVATE __forceinline real function_133791(point3f const *arg_1, point3f const *
 }
 
 #pragma inline_depth(0)
+// Adds every found object to the visible geometry list, some in two passes for a light or shadow query.
 // @retail 0x133720
-void function_133720(s_bit_vector_pool *arg_1, bool arg_2)
+void visibility_submit_objects(s_bit_vector_pool *arg_1, bool arg_2)
 {
-    function_134240(arg_1);
+    visibility_move_lit_models_first(arg_1);
     long local_1 = 0;
     bool local_2 = false;
     long local_3 = 0;
-    while (local_3 < ((s_133721 *)arg_1->lists[2])->field_4)
+    while (local_3 < ((s_visible_item_list_view *)arg_1->lists[2])->field_4)
     {
-        bool local_4 = function_133790(arg_1, (short)local_3, local_2, &local_1, NONE, arg_2);
+        bool local_4 = visibility_submit_object(arg_1, (short)local_3, local_2, &local_1, NONE, arg_2);
         local_2 = false;
         if (local_4 && arg_1->mode == 1)
         {
@@ -133,15 +134,16 @@ void function_133720(s_bit_vector_pool *arg_1, bool arg_2)
 }
 #pragma inline_depth(255)
 
+// Prepares one found object with its size, distance, fade and flags, and adds its models for drawing.
 // @retail 0x133790
-bool function_133790(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *arg_4, long arg_5, bool arg_6)
+bool visibility_submit_object(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *arg_4, long arg_5, bool arg_6)
 {
     bool local_1 = arg_1->mode == 2 || arg_3;
-    s_133721 *local_2 = (s_133721 *)arg_1->lists[2];
+    s_visible_item_list_view *local_2 = (s_visible_item_list_view *)arg_1->lists[2];
     long local_11 = arg_2;
     long local_3 = local_2->field_c[local_11];
-    s_133791 const *local_4 = ((s_133792 *)g_4e0300->data)[local_3 & 0xffff].field_8;
-    s_133f70 local_5;
+    s_visible_object_view const *local_4 = ((s_visible_object_header_view *)g_4e0300->data)[local_3 & 0xffff].field_8;
+    s_object_render_request local_5;
     local_5.field_0 = local_3;
     local_5.field_194 = local_4->field_30;
     local_5.field_1a0 = local_4->field_3c;
@@ -158,12 +160,12 @@ bool function_133790(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *ar
     real local_7 = g_4b9ed0 / local_6;
     real local_8 = local_7 * local_5.field_1a0;
     local_5.field_1b4 = g_4ba028 * (local_8 * 2.0f);
-    *(real *)local_5.field_1b8 = function_133791(&local_5.field_194, &g_4b9da0) * g_4b9dcc;
+    *(real *)local_5.field_1b8 = visible_object_get_distance(&local_5.field_194, &g_4b9da0) * g_4b9dcc;
     byte local_15;
-    function_4baf0(local_3, *(real *)local_5.field_1b8, &local_5.field_1bc, &local_15);
-    local_2 = (s_133721 *)arg_1->lists[2];
+    object_get_distance_fades(local_3, *(real *)local_5.field_1b8, &local_5.field_1bc, &local_15);
+    local_2 = (s_visible_item_list_view *)arg_1->lists[2];
     long local_12 = local_2->field_8[local_11];
-    local_5.field_1ac = function_1332f0(arg_1, local_12);
+    local_5.field_1ac = visibility_get_geometry_flags(arg_1, local_12);
     *(bool *)(local_5.field_1a4 + 4) = (local_12 & 0x200) != 0;
     local_5.field_1e0 = 0.0f;
     local_5.field_1cc = false;
@@ -188,8 +190,8 @@ bool function_133790(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *ar
     }
     else
         local_5.field_1b0 = 1;
-    function_4b5d0(local_1, arg_1->mode, local_5.field_0, *(real *)local_5.field_1b8,
-        local_5.field_1b4, (s_133f70 *)((byte *)&local_5 + 4), &local_5.field_194, *(bool *)(local_5.field_1a4 + 4));
+    object_render_batch_prepare(local_1, arg_1->mode, local_5.field_0, *(real *)local_5.field_1b8,
+        local_5.field_1b4, (s_object_render_request *)((byte *)&local_5 + 4), &local_5.field_194, *(bool *)(local_5.field_1a4 + 4));
     local_5.field_1b0 |= 0x208;
     if (arg_3)
     {
@@ -203,16 +205,17 @@ bool function_133790(s_bit_vector_pool *arg_1, short arg_2, bool arg_3, long *ar
     {
         if (!(local_5.field_170 & 2) || arg_1->mode == 0)
         {
-            arg_1->function_133ab0(&local_5, arg_6, false, local_1);
+            arg_1->submit_object_with_children(&local_5, arg_6, false, local_1);
             local_18 = local_5.field_16c;
         }
     }
-    else ((s_133721 *)arg_1->lists[2])->field_8[local_11] |= 1;
+    else ((s_visible_item_list_view *)arg_1->lists[2])->field_8[local_11] |= 1;
     return local_18;
 }
 
+// Adds the models of an object, extra copies for its overlay effects, and then its attached objects.
 // @retail 0x133ab0
-void s_bit_vector_pool::function_133ab0(s_133f70 *arg_2, bool arg_3, bool arg_4, bool arg_5)
+void s_bit_vector_pool::submit_object_with_children(s_object_render_request *arg_2, bool arg_3, bool arg_4, bool arg_5)
 {
     long local_7;
     if (arg_2->field_166 > 0)
@@ -233,12 +236,12 @@ void s_bit_vector_pool::function_133ab0(s_133f70 *arg_2, bool arg_3, bool arg_4,
                     arg_2->field_1c0 = (*counter)++;
                     arg_2->field_1c4 = 3;
                 }
-                s_133f70 local_2 = *arg_2;
+                s_object_render_request local_2 = *arg_2;
                 local_2.field_1ac = local_2.field_1b0;
                 local_2.field_1b0 = 0;
                 local_2.field_1d0 = *(long *)((byte *)&local_2 + 0x180);
                 local_2.field_1dc = *(real *)((byte *)&local_2 + 0x190);
-                function_133ab0(&local_2, true, true, arg_5);
+                submit_object_with_children(&local_2, true, true, arg_5);
             }
             if (arg_2->field_170 & 2)
             {
@@ -253,53 +256,53 @@ void s_bit_vector_pool::function_133ab0(s_133f70 *arg_2, bool arg_3, bool arg_4,
                     arg_2->field_1c0 = (*counter)++;
                     arg_2->field_1c4 = 1;
                 }
-                s_133f70 local_4 = *arg_2;
+                s_object_render_request local_4 = *arg_2;
                 local_4.field_1ac = arg_2->field_1b0;
                 local_4.field_1b0 = 0;
                 local_4.field_1d0 = *(long *)((byte *)&local_4 + 0x178);
                 local_4.field_1d4 = true;
                 local_4.field_1d8 = *(real *)((byte *)&local_4 + 0x188);
                 local_4.field_1e0 = local_3;
-                function_133ab0(&local_4, true, true, arg_5);
+                submit_object_with_children(&local_4, true, true, arg_5);
             }
             dword entry_flags = arg_2->field_170;
             if (entry_flags & 1)
             {
                 entry_flags &= ~1;
-                s_133f70 local_5 = *arg_2;
+                s_object_render_request local_5 = *arg_2;
                 local_5.field_1ac |= 0x8000;
                 local_5.field_1d0 = *(long *)((byte *)&local_5 + 0x174);
                 local_5.field_1dc = *(real *)((byte *)&local_5 + 0x184);
                 arg_2->field_170 = entry_flags;
                 local_1 = (bool)((entry_flags >> 1) & 1);
-                function_133ab0(&local_5, false, true, arg_5);
+                submit_object_with_children(&local_5, false, true, arg_5);
             }
             dword entry_flags_2 = arg_2->field_170;
             if (entry_flags_2 & 0x20)
             {
                 entry_flags_2 &= ~0x20;
-                s_133f70 local_6 = *arg_2;
+                s_object_render_request local_6 = *arg_2;
                 local_6.field_1ac |= 0x8000;
                 local_6.field_1d0 = *(long *)((byte *)&local_6 + 0x17c);
                 local_6.field_1dc = *(real *)((byte *)&local_6 + 0x18c);
                 arg_2->field_170 = entry_flags_2;
                 local_1 = (bool)((entry_flags_2 >> 1) & 1);
-                function_133ab0(&local_6, false, true, arg_5);
+                submit_object_with_children(&local_6, false, true, arg_5);
             }
         }
         if (arg_4 || !local_1)
-            function_133f70(arg_2, !arg_3);
+            object_render_request_submit(arg_2, !arg_3);
     }
     if (arg_3 && !arg_2->field_16c)
     {
-        local_7 = ((s_133792 *)g_4e0300->data)[arg_2->field_0 & 0xffff].field_8->field_10;
+        local_7 = ((s_visible_object_header_view *)g_4e0300->data)[arg_2->field_0 & 0xffff].field_8->field_10;
         while (local_7 != NONE)
         {
-            s_133f70 local_8 = *arg_2;
+            s_object_render_request local_8 = *arg_2;
             local_8.field_0 = local_7;
             if (local_8.field_1c4 == 1)
             {
-                s_133791 const *local_9 = ((s_133792 *)g_4e0300->data)[local_7 & 0xffff].field_8;
+                s_visible_object_view const *local_9 = ((s_visible_object_header_view *)g_4e0300->data)[local_7 & 0xffff].field_8;
                 if (local_9->field_aa == 2 ? (bool)*(short *)(g_4e3b44[local_9->field_0 & 0xffff].bytes + 0x290) : false)
                 {
                     local_8.field_1cc = false;
@@ -312,10 +315,10 @@ void s_bit_vector_pool::function_133ab0(s_133f70 *arg_2, bool arg_3, bool arg_4,
             }
             local_8.field_1b0 = (local_8.field_1b0 & ~0x40) | 1;
             local_8.field_1be = NONE;
-            function_4b5d0(arg_5, this->mode, local_7, *(real *)local_8.field_1b8,
-                local_8.field_1b4, (s_133f70 *)((byte *)&local_8 + 4), &local_8.field_194, *(bool *)(local_8.field_1a4 + 4));
-            function_133ab0(&local_8, true, arg_4, arg_5);
-            local_7 = ((s_133792 *)g_4e0300->data)[local_7 & 0xffff].field_8->field_c;
+            object_render_batch_prepare(arg_5, this->mode, local_7, *(real *)local_8.field_1b8,
+                local_8.field_1b4, (s_object_render_request *)((byte *)&local_8 + 4), &local_8.field_194, *(bool *)(local_8.field_1a4 + 4));
+            submit_object_with_children(&local_8, true, arg_4, arg_5);
+            local_7 = ((s_visible_object_header_view *)g_4e0300->data)[local_7 & 0xffff].field_8->field_c;
         }
     }
 }

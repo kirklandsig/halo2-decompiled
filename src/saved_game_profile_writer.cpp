@@ -1,23 +1,24 @@
 // @flags /O1 /Oi /Gr
-#include "unknown_11c920.h"
-#include "unknown_2accd0.h"
+#include "base_definitions.h"
+#include "saved_game_file_tasks.h"
 #include <string.h>
 
-class c_slots_215541;
+class c_saved_game_request_group;
 struct s_player_profile;
 struct s_player_profile_settings;
 struct s_storage_request;
 
-s_storage_request *__stdcall function_215454(c_slots_215541 *arg_0, byte arg_1);
-void __stdcall function_2154b4(void *arg_0);
-void function_2154cd(long arg_0, s_storage_request *arg_1, long arg_2);
+s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *arg_0, byte arg_1);
+void __stdcall saved_game_request_free(void *arg_0);
+void saved_game_show_progress(long arg_0, s_storage_request *arg_1, long arg_2);
 bool player_profile_store(long arg_0, s_player_profile *arg_1);
 bool player_profile_store_async(s_player_profile *arg_0, long arg_1, s_saved_game_file_task *arg_2);
 
+// Copies a player profile into a save request and falls back to a synchronous save if no request remains.
 // @retail 0x2153dd
-void __stdcall function_2153dd(long arg_0, long arg_1, s_player_profile_settings *arg_2, long arg_3)
+void __stdcall player_game_store_profile(long arg_0, long arg_1, s_player_profile_settings *arg_2, long arg_3)
 {
-    s_storage_request *local_0 = function_215454((c_slots_215541 *)arg_3, true);
+    s_storage_request *local_0 = saved_game_request_allocate((c_saved_game_request_group *)arg_3, true);
     if (local_0)
     {
         s_player_profile *local_1 = (s_player_profile *)((byte *)local_0 + 0x114);
@@ -25,11 +26,11 @@ void __stdcall function_2153dd(long arg_0, long arg_1, s_player_profile_settings
         if (player_profile_store_async(local_1, arg_1, (s_saved_game_file_task *)local_0))
         {
             if (!arg_3)
-                function_2154cd(arg_0, local_0, 0x15000715);
+                saved_game_show_progress(arg_0, local_0, 0x15000715);
         }
         else if (!arg_3)
         {
-            function_2154b4(local_0);
+            saved_game_request_free(local_0);
             local_0 = NULL;
         }
     }

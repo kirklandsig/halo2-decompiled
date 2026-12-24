@@ -7,37 +7,37 @@
 #include <xmmintrin.h>
 #include "agent_table_2e5d50.h"
 
-struct sphere_2efc80
+struct s_havok_sphere_overlap_shape
 {
 	char unknown0[0xc];
 	float radius;
 };
 
-struct motion_2efc80
+struct s_havok_sphere_overlap_motion
 {
 	char unknown0[0x50];
 	__m128 position;
 };
 
-struct body_2efc80
+struct s_havok_sphere_overlap_body
 {
-	sphere_2efc80 const *shape;
+	s_havok_sphere_overlap_shape const *shape;
 	long key;
-	motion_2efc80 const *motion;
+	s_havok_sphere_overlap_motion const *motion;
 };
 
-class collector_2efc80
+class c_havok_sphere_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_pair(body_2efc80 const *a, body_2efc80 const *b) {}
+	virtual void add_pair(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b) {}
 };
 
 
 
 // whether two spheres overlap: the squared distance of their centres against
 // the squared sum of their radii
-__forceinline bool overlap_2efc80(body_2efc80 const *a, body_2efc80 const *b)
+__forceinline bool havok_spheres_overlap(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b)
 {
 	__m128 const offset = _mm_sub_ps(b->motion->position, a->motion->position);
 	__m128 const squares = _mm_mul_ps(offset, offset);
@@ -48,47 +48,48 @@ __forceinline bool overlap_2efc80(body_2efc80 const *a, body_2efc80 const *b)
 }
 
 // @retail 0x2efc80
-void indexed_2ef970::get_penetrations(body_2efc80 const *a, body_2efc80 const *b, void const *input, collector_2efc80 *collector)
+void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector)
 {
 	timer_add_2ebc80("TtSphereSphere");
-	if (overlap_2efc80(a, b))
+	if (havok_spheres_overlap(a, b))
 	{
 		collector->add_pair(a, b);
 	}
 	timer_add_2ebc80("Et");
 }
 
+// Reports two spheres whose centers are closer than the sum of their radii.
 // @retail 0x2efd50
-void __cdecl function_2efd50(body_2efc80 const *a, body_2efc80 const *b, void const *input, collector_2efc80 *collector)
+void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector)
 {
 	timer_add_2ebc80("TtSphereSphere");
-	if (overlap_2efc80(a, b))
+	if (havok_spheres_overlap(a, b))
 	{
 		collector->add_pair(a, b);
 	}
 	timer_add_2ebc80("Et");
 }
 
-struct body_2ef9a0;
-struct body_2efc80;
-class collector_2ef9a0;
-class collector_2efc80;
-class indexed_2ef970;
-struct input_2ef9a0;
-indexed_2ef970 *__cdecl function_2ef970(long arg_0, long arg_1, long arg_2, long value);
-void __cdecl function_2efd50(body_2efc80 const *a, body_2efc80 const *b, void const *input, collector_2efc80 *collector);
-void __cdecl function_2efb10(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, collector_2ef9a0 *collector);
-void __cdecl function_2fe830(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+struct s_havok_sphere_contact_body;
+struct s_havok_sphere_overlap_body;
+class c_havok_sphere_contact_collector;
+class c_havok_sphere_overlap_collector;
+class c_havok_sphere_pair_agent;
+struct s_havok_sphere_contact_input;
+c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long arg_0, long arg_1, long arg_2, long value);
+void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector);
+void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector);
+void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // registers handlers for pairs of shape types, each pair both ways round
 // where the pair differs
 // @retail 0x2efe20
-void __cdecl function_2efe20(s_1c3a40 *table)
+void __cdecl havok_sphere_sphere_agent_register(s_havok_collision_dispatcher *table)
 {
-	handlers_2e5d50 handlers;
-	handlers.handler[0] = (handler_2e5d50)function_2ef970;
-	handlers.handler[1] = (handler_2e5d50)function_2efd50;
-	handlers.handler[2] = (handler_2e5d50)function_2efb10;
-	handlers.handler[3] = (handler_2e5d50)function_2fe830;
-	table->function_2e5d50(&handlers, 4, 4);
+	s_havok_agent_callbacks handlers;
+	handlers.handler[0] = (handler_2e5d50)havok_sphere_sphere_agent_create;
+	handlers.handler[1] = (handler_2e5d50)havok_sphere_sphere_penetrations;
+	handlers.handler[2] = (handler_2e5d50)havok_sphere_sphere_closest_points;
+	handlers.handler[3] = (handler_2e5d50)havok_pair_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, 4, 4);
 }

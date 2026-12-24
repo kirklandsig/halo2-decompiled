@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_19EC40.CPP: finds entries of the 4e0350 globals' second table by
+/* MARKER_SEARCH.CPP: finds entries of the 4e0350 globals' second table by
    position and by three optional 16-bit keys */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_19ec40.h"
+#include "real_math_types.h"
+#include "marker_search.h"
 #include <math.h>
 
 real distance_sq3f(point3f const *a, point3f const *b);
@@ -15,7 +15,7 @@ void marker_get_position_and_angle(long index, point3f *position, real *angle);
    matches any entry), up to the maximum count; with a point, only entries within
    the radius and the vertical distance count */
 // @retail 0x19ec40
-long function_19ec40(
+long marker_find_matching(
 	point3f const *point,
 	real height,
 	short key_a,

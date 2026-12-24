@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the unoptimised build (inline
 // functions expanded, nothing else optimised) of two queries of one shape
 // against a shape holding a tree of parts. The first is the same query as
-// src/unknown_2ea410.cpp: the agents are brought up to date, then each runs
+// src/havok_tree_agent_contacts_and_cast.cpp: the agents are brought up to date, then each runs
 // its query against its part. The second gathers the keys of the parts that
 // overlap the first shape's bounds and runs the dispatcher's query for each
 // part the input's filter allows. Both stop when the collector says to, and
@@ -14,12 +14,12 @@
 #include "timer_mark_2ebc80.h"
 #include "side_bounds_2e9140.h"
 // the game's linked-node getter, whose bytes are those of the tree shape's
-// container getter (src/unknown_183c60.cpp)
+// container getter (src/breakable_surface_state.cpp)
 #include "query_node.h"
 
 typedef unsigned char byte;
 
-// a one-byte truth value (src/unknown_183c60.cpp)
+// a one-byte truth value (src/breakable_surface_state.cpp)
 struct s_flag_byte
 {
 	byte value;
@@ -28,8 +28,8 @@ struct s_flag_byte
 };
 
 // the game's flag copy, whose bytes are those of the collector's stop flag
-// getter (src/unknown_1ce2e0.cpp)
-struct c_class_1ce2e0
+// getter (src/havok_collector_stop_flag.cpp)
+struct c_havok_collector_stop_flag
 {
 	byte unknown00[4];
 	byte value;
@@ -38,15 +38,15 @@ struct c_class_1ce2e0
 };
 
 class c_allocator;
-c_allocator *function_46220(void);
-void *__fastcall function_31bc70(void *arg_0);
+c_allocator *havok_get_memory_allocator(void);
+void *__fastcall havok_noop_constructor(void *arg_0);
 
 // whether the timing stream has room for another mark, as a flag built in a
 // temporary (a temporary's byte sits right under the frame's saved registers,
 // where retail keeps it; a named flag would sit 3 bytes lower)
-struct room_2eab70 : s_flag_byte
+struct s_havok_timer_has_room : s_flag_byte
 {
-	room_2eab70()
+	s_havok_timer_has_room()
 	{
 		set((char *)g_480154 < g_480158);
 	}
@@ -55,9 +55,9 @@ struct room_2eab70 : s_flag_byte
 // adds a mark to the timing stream when there is room
 #define TIMER_ADD_2EAB70(text) \
 	{ \
-		if (room_2eab70().is_set()) \
+		if (s_havok_timer_has_room().is_set()) \
 		{ \
-			timer_mark_2ebc80 *mark = (timer_mark_2ebc80 *)g_480154; \
+			s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154; \
 			mark->label = text; \
 			unsigned long time; \
 			__asm { rdtsc } \
@@ -67,7 +67,7 @@ struct room_2eab70 : s_flag_byte
 		} \
 	}
 
-class shape_2eab70
+class c_havok_overlap_shape_view
 {
 public:
 	virtual void slot_0() {}
@@ -84,21 +84,21 @@ public:
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	// the keys of the parts that overlap the bounds
-	virtual void overlapping_keys(bounds_2e9140 const *bounds, void *keys) const {}
+	virtual void overlapping_keys(s_havok_relative_bounds const *bounds, void *keys) const {}
 	// a container's part, built in the buffer given when it must be
-	virtual shape_2eab70 const *part(long key, char *buffer) const { return 0; }
+	virtual c_havok_overlap_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 
 // one side of a query: a shape, the key of the part concerned, where it sits,
 // and the side it is a part of
-struct body_2eab70
+struct s_havok_overlap_query_side
 {
-	shape_2eab70 const *shape;
+	c_havok_overlap_shape_view const *shape;
 	long key;
 	void const *placement;
-	body_2eab70 const *parent;
+	s_havok_overlap_query_side const *parent;
 
-	void set_part(long part_key, shape_2eab70 const *part_shape)
+	void set_part(long part_key, c_havok_overlap_shape_view const *part_shape)
 	{
 		shape = part_shape;
 		key = part_key;
@@ -106,64 +106,65 @@ struct body_2eab70
 };
 
 // the shape a side holds
-inline shape_2eab70 const *shape_of_2eab70(void const *side)
+inline c_havok_overlap_shape_view const *havok_query_side_get_shape(void const *side)
 {
-	return ((body_2eab70 const *)side)->shape;
+	return ((s_havok_overlap_query_side const *)side)->shape;
 }
 
 // runs the queries of one part of a pair
-class pair_agent_2eab70
+class c_havok_overlap_part_agent
 {
 public:
 	virtual void slot_0() {}
 	virtual void query(void const *a, void const *b, void const *input, void *collector) {}
 };
 
-struct entry_2eab70
+struct s_havok_overlap_agent_entry
 {
 	long key;
 	long field_4;
-	pair_agent_2eab70 *agent;
+	c_havok_overlap_part_agent *agent;
 };
 
-struct entries_2eab70
+struct s_havok_overlap_agent_array
 {
-	entry_2eab70 *data;
+	s_havok_overlap_agent_entry *data;
 	long size;
 
-	entry_2eab70 *end() const
+	s_havok_overlap_agent_entry *end() const
 	{
 		return data + size;
 	}
 };
 
-struct agent_list_2eab70
+struct s_havok_overlap_agent_list
 {
 	char unknown0[0xc];
-	entries_2eab70 entries;
+	s_havok_overlap_agent_array entries;
 };
 
+// Tests a tree shape for overlap through its child agents until the collector has enough.
 // @retail 0x2eab70
-void class_2eab70::function_2eab70(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_penetration_query::havok_tree_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
 	TIMER_ADD_2EAB70("LtBvTree");
-	((class_2e96a0 *)this)->function_2e96a0(a, b, input, function_2e90f0);
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
 	TIMER_ADD_2EAB70("StNarrowPhase");
-	entry_2eab70 *entry = ((agent_list_2eab70 *)this)->entries.data;
-	entry_2eab70 *const end = ((agent_list_2eab70 *)this)->entries.end();
-	body_2eab70 part;
-	part.parent = (body_2eab70 const *)b;
-	part.placement = ((body_2eab70 const *)b)->placement;
-	s_node const *tree = (s_node const *)((body_2eab70 const *)b)->shape;
-	shape_2eab70 const *container = (shape_2eab70 const *)tree->function_965e0();
+	s_havok_overlap_agent_entry *entry = ((s_havok_overlap_agent_list *)this)->entries.data;
+	s_havok_overlap_agent_entry *const end = ((s_havok_overlap_agent_list *)this)->entries.end();
+	s_havok_overlap_query_side part;
+	part.parent = (s_havok_overlap_query_side const *)b;
+	part.placement = ((s_havok_overlap_query_side const *)b)->placement;
+	s_node const *tree = (s_node const *)((s_havok_overlap_query_side const *)b)->shape;
+	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)tree->get_next_event();
 	__declspec(align(16)) char buffer[0x100];
 	while (entry != end)
 	{
-		shape_2eab70 const *child = container->part(entry->key, buffer);
+		c_havok_overlap_shape_view const *child = container->part(entry->key, buffer);
 		part.set_part(entry->key, child);
 		entry->agent->query(a, &part, input, collector);
 		byte stop;
-		if (((s_flag_byte *)((c_class_1ce2e0 const *)collector)->copy_value(&stop))->is_set())
+		if (((s_flag_byte *)((c_havok_collector_stop_flag const *)collector)->copy_value(&stop))->is_set())
 		{
 			break;
 		}
@@ -172,29 +173,29 @@ void class_2eab70::function_2eab70(void const *a, void const *b, void const *inp
 	TIMER_ADD_2EAB70("lt");
 }
 
-typedef void (__cdecl *query_2ead90)(void const *a, void const *b, void const *input, void *collector);
+typedef void (__cdecl *t_havok_penetration_query)(void const *a, void const *b, void const *input, void *collector);
 
 // the queries for each pair of shape kinds
-struct dispatcher_2ead90
+struct s_havok_penetration_table
 {
 	char unknown0[0x118c];
-	query_2ead90 queries[32][32];
+	t_havok_penetration_query queries[32][32];
 };
 
-class filter_2ead90
+class c_havok_overlap_part_filter
 {
 public:
 	// whether the part of the second side may meet the first side
-	virtual byte *allowed(byte *out, void const *input, void const *a, void const *b, shape_2eab70 const *container, long key) const { return out; }
+	virtual byte *allowed(byte *out, void const *input, void const *a, void const *b, c_havok_overlap_shape_view const *container, long key) const { return out; }
 };
 
-struct input_2ead90
+struct s_havok_penetration_query_input
 {
-	dispatcher_2ead90 *dispatcher;
-	filter_2ead90 *filter;
+	s_havok_penetration_table *dispatcher;
+	c_havok_overlap_part_filter *filter;
 };
 
-class allocator_2ead90
+class c_havok_key_block_allocator
 {
 public:
 	virtual void slot_0() {}
@@ -205,67 +206,68 @@ public:
 	virtual void release(void *block, long size, long kind) {}
 };
 
-inline void release_keys_2ead90(long *data, long count)
+inline void havok_key_array_free(long *data, long count)
 {
-	allocator_2ead90 *allocator = (allocator_2ead90 *)function_46220();
+	c_havok_key_block_allocator *allocator = (c_havok_key_block_allocator *)havok_get_memory_allocator();
 	allocator->release(data, count * sizeof(long), 0x12);
 }
 
 // how many keys are kept in place
-inline long keys_in_place_2ead90()
+inline long havok_key_array_inline_capacity()
 {
 	return 0x80;
 }
 
 // up to 128 keys kept in place, more in a block from the allocator
-struct keys_2ead90
+struct s_havok_overlap_key_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
 	long storage[0x80];
 
-	keys_2ead90() : data(storage), size(0), capacity_and_flags(keys_in_place_2ead90() | 0x80000000) {}
-	__forceinline ~keys_2ead90()
+	s_havok_overlap_key_array() : data(storage), size(0), capacity_and_flags(havok_key_array_inline_capacity() | 0x80000000) {}
+	__forceinline ~s_havok_overlap_key_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			release_keys_2ead90(data, capacity_and_flags & 0x7fffffff);
+			havok_key_array_free(data, capacity_and_flags & 0x7fffffff);
 		}
 	}
 };
 
+// Tests a tree shape for overlap with another shape without a kept agent.
 // @retail 0x2ead90
-void __cdecl function_2ead90(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
 	TIMER_ADD_2EAB70("LtBvTree");
-	bounds_2e9140 bounds;
-	function_31bc70(&bounds);
-	function_2e91c0(a, b, input, &bounds);
-	shape_2eab70 const *tree = ((body_2eab70 const *)b)->shape;
-	keys_2ead90 keys;
+	s_havok_relative_bounds bounds;
+	havok_noop_constructor(&bounds);
+	havok_compute_relative_bounds(a, b, input, &bounds);
+	c_havok_overlap_shape_view const *tree = ((s_havok_overlap_query_side const *)b)->shape;
+	s_havok_overlap_key_array keys;
 	tree->overlapping_keys(&bounds, &keys);
 	TIMER_ADD_2EAB70("StNarrowPhase");
-	long const kind_a = shape_of_2eab70(a)->kind();
+	long const kind_a = havok_query_side_get_shape(a)->kind();
 	long *key = keys.data;
 	long *const end = keys.data + keys.size;
-	body_2eab70 part;
-	part.parent = (body_2eab70 const *)b;
-	part.placement = ((body_2eab70 const *)b)->placement;
-	shape_2eab70 const *container = (shape_2eab70 const *)((s_node const *)tree)->function_965e0();
+	s_havok_overlap_query_side part;
+	part.parent = (s_havok_overlap_query_side const *)b;
+	part.placement = ((s_havok_overlap_query_side const *)b)->placement;
+	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)((s_node const *)tree)->get_next_event();
 	__declspec(align(16)) char buffer[0x100];
 	while (key != end)
 	{
 		byte allowed;
-		if (((s_flag_byte *)((input_2ead90 const *)input)->filter->allowed(&allowed, input, a, b, container, *key))->is_set())
+		if (((s_flag_byte *)((s_havok_penetration_query_input const *)input)->filter->allowed(&allowed, input, a, b, container, *key))->is_set())
 		{
-			shape_2eab70 const *child = container->part(*key, buffer);
+			c_havok_overlap_shape_view const *child = container->part(*key, buffer);
 			part.set_part(*key, child);
 			long const kind_b = child->kind();
-			query_2ead90 query = ((input_2ead90 const *)input)->dispatcher->queries[kind_a][kind_b];
+			t_havok_penetration_query query = ((s_havok_penetration_query_input const *)input)->dispatcher->queries[kind_a][kind_b];
 			query(a, &part, input, collector);
 			byte stop;
-			if (((s_flag_byte *)((c_class_1ce2e0 const *)collector)->copy_value(&stop))->is_set())
+			if (((s_flag_byte *)((c_havok_collector_stop_flag const *)collector)->copy_value(&stop))->is_set())
 			{
 				break;
 			}

@@ -4,11 +4,11 @@
 // face along a reference direction, and taken into the other box's frame.
 #include <xmmintrin.h>
 
-/* the sign mask retail keeps once at 0x4124a0 (defined in src/unknown_308830.cpp) */
+/* the sign mask retail keeps once at 0x4124a0 (defined in src/havok_triangle_distance_queries.cpp) */
 extern __declspec(align(16)) const unsigned long g_4124a0[4];
 #define sign_mask_306e70 g_4124a0
 
-struct edge_pair_306e70
+struct s_havok_edge_axis_pair
 {
 	__m128 normal;
 	__m128 local_normal;
@@ -17,7 +17,7 @@ struct edge_pair_306e70
 	unsigned short other_axis;
 };
 
-class box_pair_306e70
+class c_havok_box_edge_normals
 {
 public:
 	char unknown0[0x70];
@@ -25,11 +25,12 @@ public:
 	__m128 position;
 	__m128 direction;
 
-	void function_306e70(edge_pair_306e70 *out) const;
+	void havok_box_orient_edge_normal(s_havok_edge_axis_pair *out) const;
 };
 
+// Orients the cross product of two edges toward the second box and gives the normal in both frames.
 // @retail 0x306e70
-void box_pair_306e70::function_306e70(edge_pair_306e70 *out) const
+void c_havok_box_edge_normals::havok_box_orient_edge_normal(s_havok_edge_axis_pair *out) const
 {
 	__m128 unit = _mm_setzero_ps();
 	unit.m128_f32[out->own_axis] = 1.0f;

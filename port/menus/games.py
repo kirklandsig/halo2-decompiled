@@ -50,10 +50,10 @@ UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
 THINGS, THING_SIZE, THINGS_MOST = 0xc18, 0x10, 9          # a game's balls and flags: their count; an object and a side each
 ROUNDS_AT = 0x22a                                         # a weapon's rounds: those left over, and those loaded
 TICKS = measuring.TICKS
-# function_15b3a0: the rounds a game has, by setting 0x0: so many, or the first to win so many
+# game_engine_win_round: the rounds a game has, by setting 0x0: so many, or the first to win so many
 ROUNDS = {0: 1, 1: 2, 2: 4, 3: 6}
 WINS_NEEDED = {4: 2, 5: 3, 6: 4}
-# function_15eaf0: teams are the variant's bit 0x5b, whatever the type; the menus offer it for three of the seven, three
+# game_engine_is_team_game: teams are the variant's bit 0x5b, whatever the type; the menus offer it for three of the seven, three
 # always have it set, and the juggernaut's never has
 TEAM_ENGINES, LONE_ENGINES = (1, 8, 9), (7,)
 CTF, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT, NEUTRAL = 1, 3, 4, 7, 8, 9, 8     # the last: the side of a thing nobody owns
@@ -61,7 +61,7 @@ JUGGERNAUT_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.5}            # c_juggernaut_engine's
 # a type's own part of the engine's globals begins at +0xfc: the hill that is on and the ticks until the next one; the
 # juggernauts, a bit a player; the territories' two waits in ticks and what 0x4a gives (function_2bf310)
 OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
-SHIELDS = {0: 1.0, 1: 0.0, 2: 3.0}                       # function_1588b0, by setting 0x13
+SHIELDS = {0: 1.0, 1: 0.0, 2: 3.0}                       # game_engine_get_maximum_shield, by setting 0x13
 HANDICAPS = {0: 1.0, 1: 0.75, 2: 0.5, 3: 0.25}           # the same, by the player's handicap
 WEAPONS_LISTED, WEAPON_PLACE, POWER_PLACE, GRENADE_PLACE = 0x68, 0, 8, 9     # the rules' list; the kinds of place
 NOTHING = 0xffff                                         # a tag's number that is none
@@ -69,13 +69,13 @@ EXTRAS = 0x7c, 0x84                                      # the rules' grenades, 
 # the results screen (c_postgame_statistics_screen): the page that has the focus, and where each of the six is in it
 PAGE_AT, PAGES = 0x680, (0x684, 0x1540, 0x23fc, 0x32b8, 0x4178, 0x5034)
 RESULTS = (0x10, 0xb9)
-# the campaign's kept state (s_game_state_globals, include/unknown_123b30.h) and the difficulty in the game options
+# the campaign's kept state (s_game_state_globals, include/game_state_memory.h) and the difficulty in the game options
 STORE, STORE_SAVED, STORE_TIME, DIFFICULTY, MAP_NAME = "g_allocator_storage", 0x2, 0x2518, 0x132, 0x24
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HUDS, HUD_SIZE, HUD_SENSOR = "g_4e69d0", 0x270, 0x3f      # what each gamepad's player is shown; whether the motion sensor is
-# the campaign's subtitles: the line that is on (function_13cf00 draws it), and how the last text on the screen was drawn
+# the campaign's subtitles: the line that is on (cutscene_draw_subtitle draws it), and how the last text on the screen was drawn
 LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_510c50", 0x5, 0x18, "g_4e73a0", 0x20      # (SCENE_AT: a scene runs)
-# (function_13ec70 darkens a colour that is brighter than 0.68 in all three parts)
+# (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 NAMES = (OPTIONS, ENGINE, PLAYERS, STORE, HUDS, LINE, TEXT)
 WAIT_SLACK, BACK_SLACK, CLOCK_SLACK = 3, 40, 1.5         # ticks, ticks (a slow frame is many of them) and seconds
@@ -235,8 +235,8 @@ def values_of(game):
 
 
 def why_ended(entry, values, teams, players):
-    """Why a round ended, from what stood there as it did: the time (function_15be20), a side's score
-    (function_15b7c0, function_15b650), or fewer than two sides where there were more (function_158d20)."""
+    """Why a round ended, from what stood there as it did: the time (game_engine_update_round_clock), a side's score
+    (game_engine_add_player_score, game_engine_add_team_score), or fewer than two sides where there were more (game_engine_find_last_side_in_play)."""
     limit, best = limit_of(values), max([s[2] for s in entry["scores"]] or [0])
     if teams:
         best = max([s[1] for s in entry["team_scores"]] or [0])
@@ -288,7 +288,7 @@ def judge_end(game, asked):
     nothing = (0, -1)       # (past the map's places the table is zeros)
     stood = sum(thing not in nothing for went, _ in again for thing in went)
     if stood:
-        # (function_159e20: with the setting on every thing at the map's places goes and is made anew, else they all stay)
+        # (game_engine_clear_map_for_round: with the setting on every thing at the map's places goes and is made anew, else they all stay)
         stayed = sum(thing not in nothing and thing == now for went, came in again for thing, now in zip(went, came))
         out.append(("the map between rounds", "setting 0xb at %d: %s" % (values[0xb], "all made anew" if values[0xb] else "all stays"),
                     "%d of %d things stayed" % (stayed, stood), stayed == (0 if values[0xb] else stood)))
@@ -298,7 +298,7 @@ def judge_end(game, asked):
 
 
 def team_score(way, scores):
-    """What function_15b650 makes of a team's players' SCORES by setting 0x17: their sum, or the least or the most of them,
+    """What game_engine_add_team_score makes of a team's players' SCORES by setting 0x17: their sum, or the least or the most of them,
     which only rises."""
     return sum(scores) if way == 0 else max(0, min(scores) if way == 1 else max(scores))
 
@@ -316,7 +316,7 @@ def judge_hills(game, seconds):
 
 
 def judge_deaths(game, values, teams):
-    """The waits for the next life and the lives of a game's deaths (function_15ce70, function_15db30)."""
+    """The waits for the next life and the lives of a game's deaths (game_engine_player_death, player_is_out_of_lives)."""
     out, deaths = [], [d for d in game["deaths"] if d["asked"] is not None]
     base = values[0x11] * TICKS
 
@@ -377,11 +377,11 @@ def game_round_after(game, number, tick):
 
 
 def weapon_choices(root):
-    """function_15a640's switch, from the source: {value of setting 0x53: {the listed weapon a map names: the one that is
+    """game_engine_apply_weapon_set's switch, from the source: {value of setting 0x53: {the listed weapon a map names: the one that is
     placed} or one number for all of them}; -1 is nothing. (Value 19 draws one of 2 to 18 by lot.)"""
-    with open(os.path.join(root, "src", "unknown_157450.cpp")) as f:
+    with open(os.path.join(root, "src", "game_engine_shared_rules.cpp")) as f:
         text = f.read()
-    text = text[text.index("\nlong function_15a640("):]
+    text = text[text.index("\nlong game_engine_apply_weapon_set("):]
     text = text[:text.index("\n}")]
     out = {}
     for value, body in re.findall(r"\n    case (\d+):\n(.*?)\n        break;", text, re.S):
@@ -395,9 +395,9 @@ def weapon_choices(root):
 
 
 def start_choices(root):
-    """function_19eda0's switch, from the source: {value of settings 0x59 and 0x5e: the listed weapon a life begins with}.
+    """multiplayer_weapon_from_setting's switch, from the source: {value of settings 0x59 and 0x5e: the listed weapon a life begins with}.
     (0 is the type's own, 1 none, 2 one drawn by lot.)"""
-    with open(os.path.join(root, "src", "unknown_19eda0.cpp")) as f:
+    with open(os.path.join(root, "src", "multiplayer_starting_weapons.cpp")) as f:
         text = f.read()
     return dict((int(a), int(b)) for a, b in re.findall(r"case (\d+):\n\t\tresult = runtime->weapons->references\[(\d+)\]", text))
 
@@ -526,7 +526,7 @@ def judge_level(probe, got, choices):
     if engine in (CTF, ASSAULT):
         number = 0x32 if engine == CTF else 0x3b
         sides, there = set(shown), sorted(got["things"])
-        # (function_243a80: with 1 the flag is that of one side that plays, and the bombs those of all the others that do)
+        # (ctf_slot_is_active: with 1 the flag is that of one side that plays, and the bombs those of all the others that do)
         some = 1 if engine == CTF else len(sides) - 1
         say("flags" if engine == CTF else "bombs", "setting 0x%x at %d: %s" % (number, values[number], (
             "one for each side", "one side's" if engine == CTF else "one for each side but the first",
@@ -537,7 +537,7 @@ def judge_level(probe, got, choices):
             sides <= set(there) and NEUTRAL not in there)
     if values[0x13] in SHIELDS:
         shield = SHIELDS[values[0x13]]
-        # (function_1588b0: a juggernaut's own are 3 with setting 0x47, else no more than 1)
+        # (game_engine_get_maximum_shield: a juggernaut's own are 3 with setting 0x47, else no more than 1)
         want = dict((i, (3.0 if values[0x47] else min(shield, 1.0)) if i in ones else shield) for i in alive)
         want = dict((i, want[i] * HANDICAPS.get(players[i]["handicap"], 1.0)) for i in alive)
         say("shields", "setting 0x13 at %d, handicaps %s: %s" % (values[0x13], " ".join(
@@ -586,7 +586,7 @@ def judge_level(probe, got, choices):
                 "never" if s < 0 else "%d s" % s for s, _ in waits)))), "the waits now: %s" % " ".join(map(str, sorted(
                     set(w for _, w in waits)))), all(w < 0 if s < 0 else min((w + tick / TICKS) % s, -(w + tick / TICKS) % s) <= 2
                                                      for s, w in waits))
-    # (function_15a5b0: such a place goes by what it names, not by its kind, and other things than these always stand)
+    # (game_engine_filter_item_by_options: such a place goes by what it names, not by its kind, and other things than these always stand)
     grenades, powers = level.extras()
     lets = dict([(t, values[0x56]) for t in grenades] + [(t, on) for t, on in zip(powers, (
         values[0x55], values[0x54] and values[0x13] != 1))])
@@ -717,7 +717,7 @@ def kills(probe, times, spares=False, hits=False):
     """The player at the step's gamepad goes to the nearest other player, one of another team if there is one, which comes
     to meet it, and fires and strikes until TIMES lives of others are gone; with SPARES until it has fired for so many
     seconds, which must do the other no harm, and with HITS until so many shots took something of the other's shields: a
-    shot takes 1.5 times as much of them with setting 0x68 and half as much with 0x69 (function_15dec0) as the run's first
+    shot takes 1.5 times as much of them with setting 0x68 and half as much with 0x69 (game_engine_damage_scale_between_players) as the run's first
     one did."""
     done, most, seen, walkers = 0, probe.now + measuring.PROBE_MOST - 20, {}, {}
     fired, hurt, falls, whole, down = 0, False, [], {}, False
@@ -794,7 +794,7 @@ def kills(probe, times, spares=False, hits=False):
 
 def fires(probe, seconds):
     """The player at the step's gamepad fires for so many SECONDS, or until its weapon is loaded again; the rounds left
-    over then go down by those. A juggernaut's do as well with setting 0x46, but function_1008f0 answers with the most
+    over then go down by those. A juggernaut's do as well with setting 0x46, but weapon_get_reserve_rounds answers with the most
     its weapon takes, so it goes on until one is loaded with nothing left over."""
     fire = measuring.BUTTONS[feet(probe)[1]["actions"][7]]
     got, me, level = read(probe.mem, probe.at), player_at(probe), Level(probe)
@@ -936,7 +936,7 @@ def saved_at(state):
 
 
 def subtitles(probe):
-    """{campaign subtitles}: a scene's spoken lines are drawn, or not, as the players' profiles say (function_13cbf0)."""
+    """{campaign subtitles}: a scene's spoken lines are drawn, or not, as the players' profiles say (cutscene_subtitles_are_wanted)."""
     m, asked = measuring, []
     for pad in range(4):
         raw = block(probe.mem, probe.at(m.SLOTS) + pad * m.SLOT_SIZE, m.PROFILE + m.PROFILE_SIZE)
@@ -971,7 +971,7 @@ def campaign_steps(probe, asked):
     kept = probe.kept
     if what == "skips":
         # (A puts the level back to the save its script made as the scene began, and the script then leaves the scene out;
-        # a level that is one scene gives way to the next, once that is copied: function_14b560's part on the skip, 0x163b60)
+        # a level that is one scene gives way to the next, once that is copied: players_clear_storage_references's part on the skip, 0x163b60)
         began, least, most, quiet, ran = probe.tick, probe.tick, probe.now + 230, None, False
 
         def another():
@@ -1008,7 +1008,7 @@ def campaign_steps(probe, asked):
             probe.pad_line("stick %s 0 0" % axes["ahead"][0])
             yield probe.ticks(5)
         if what == "saved":
-            # (function_123e20 made one, or the level is without one: then what counts is its beginning)
+            # (game_state_write_next_copy made one, or the level is without one: then what counts is its beginning)
             yield lambda: probe.tick > saved_at(campaign_state(probe.mem, probe.at)) + 150 or probe.now > most
         state = campaign_state(probe.mem, probe.at)
         kept.update(map=state[0], difficulty=state[1], save=saved_at(state), tick=probe.tick, saved=state[2])
@@ -1026,8 +1026,8 @@ def campaign_steps(probe, asked):
     shows = "tick %d, %s, %s level and difficulty; before it tick %s and %s" % (
         probe.tick, "a save at %d" % state[3] if state[2] else "no save", "the same" if same else "ANOTHER", kept.get("tick"),
         "a save at %s" % kept.get("save") if kept.get("saved") else "no save")
-    # (function_123f60 begins a level without a save again; function_1241b0 keeps the save, or without one the moment of
-    # the pause, some ticks after the look that asked for it, and function_1240b0 makes a save as it loads that)
+    # (game_state_restore_last_save begins a level without a save again; game_state_save_to_profile keeps the save, or without one the moment of
+    # the pause, some ticks after the look that asked for it, and game_state_load_from_profile makes a save as it loads that)
     room, slack = 30 * TICKS, 3 * TICKS
     back = kept.get("save", 0) if kept.get("saved") else kept.get("tick", 0) if what == "resumed" else 0
     wants = {"reverted": "the level as its last save has it" if kept.get("saved") else "no save yet: the level from its beginning",

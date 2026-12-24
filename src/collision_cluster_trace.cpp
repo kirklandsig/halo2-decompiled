@@ -1,36 +1,36 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_181a10.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "havok_contact_queries.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-struct s_collision_result_1697c0;
-bool function_1691a0(long arg_0, dword arg_1, dword arg_2, point3f const *arg_3,
-	vector3f const *arg_4, s_collision_result_1697c0 *arg_5);
+struct s_collision_test_result;
+bool collision_trace_instance(long arg_0, dword arg_1, dword arg_2, point3f const *arg_3,
+	vector3f const *arg_4, s_collision_test_result *arg_5);
 #include "instance_marks_storage.h"
 
-class c_244c10 : public c_query_callback
+class c_collision_instance_query : public c_query_callback
 {
 public:
 	virtual void query(s_node *arg_0, s_query_hit const *arg_1);
-	virtual ~c_244c10() {}
+	virtual ~c_collision_instance_query() {}
 	dword field_08;
 	dword field_0c;
 	point3f const *field_10;
 	vector3f const *field_14;
 	bool field_18;
-	s_collision_result_1697c0 *field_1c;
+	s_collision_test_result *field_1c;
 };
 
 // @retail 0x244c10
-void c_244c10::query(s_node *arg_0, s_query_hit const *arg_1)
+void c_collision_instance_query::query(s_node *arg_0, s_query_hit const *arg_1)
 {
 	long local_0 = arg_0->field_04;
 	if (g_4e7c20[(short)local_0] != g_4e7c1c)
 	{
-		s_collision_result_1697c0 *local_1 = field_1c;
+		s_collision_test_result *local_1 = field_1c;
 		g_4e7c20[(short)local_0] = g_4e7c1c;
-		if (function_1691a0(local_0, field_08, field_0c, field_10, field_14, local_1))
+		if (collision_trace_instance(local_0, field_08, field_0c, field_10, field_14, local_1))
 		{
 			if (field_08 & 0x10000000)
 				fraction = 0.f;
@@ -41,32 +41,32 @@ void c_244c10::query(s_node *arg_0, s_query_hit const *arg_1)
 	}
 }
 
-#include "unknown_1efac0.h"
-#include "unknown_1eb350.h"
-#include "unknown_1cec30.h"
+#include "havok_bsp_surface_keys.h"
+#include "havok_tree_shape.h"
+#include "havok_components.h"
 
-#include "unknown_244980.h"
+#include "collision_instance_markers.h"
 
 typedef c_marker_collection c_marker_object;
 
-struct s_244980_ray
+struct s_havok_shape_ray
 {
     hkVector4 first;
     hkVector4 second;
     dword field_20;
     dword field_24;
 };
-struct s_244980_workspace
+struct s_havok_ray_workspace
 {
     hkVector4 minimum;
     hkVector4 maximum;
     hkTransform transform;
 };
-struct s_244980_output
+struct s_havok_ray_context
 {
     c_shape_library_base_a *shape;
     long index;
-    s_244980_workspace *workspace;
+    s_havok_ray_workspace *workspace;
     long field_0c;
     long field_10;
     long field_14;
@@ -75,9 +75,10 @@ struct s_244980_output
     long field_20;
 };
 
+// Tests a line against geometry instances in a cluster and updates the collision result on a hit.
 // @retail 0x244980
-bool function_244980(long cluster_index, point3f const *point, vector3f const *vector,
-    dword flags, dword test_flags, s_collision_result_1697c0 *result)
+bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector,
+    dword flags, dword test_flags, s_collision_test_result *result)
 {
     bool found = false;
     byte *cluster = *(byte **)((byte *)g_4e0348 + 0xa0) + cluster_index * 0xb0;
@@ -86,9 +87,9 @@ bool function_244980(long cluster_index, point3f const *point, vector3f const *v
         c_marker_object reference((dword)cluster, (dword)g_4e0348);
         c_shape_library_base_a query((c_havok_reference_counted *)&reference, *(long *)(cluster + 0xac));
         point3f end;
-        s_244980_workspace workspace;
-        s_244980_ray ray;
-        s_244980_output output;
+        s_havok_ray_workspace workspace;
+        s_havok_shape_ray ray;
+        s_havok_ray_context output;
         ray.field_24 = 0;
         output.field_0c = 0;
         output.index = NONE;
@@ -99,7 +100,7 @@ bool function_244980(long cluster_index, point3f const *point, vector3f const *v
         output.field_20 = 0;
         output.shape = &query;
         output.workspace = &workspace;
-        c_244c10 callback;
+        c_collision_instance_query callback;
         workspace.minimum.m_quad = _mm_setzero_ps();
         workspace.minimum.m_quad.m128_f32[3] = 1e30f;
         workspace.maximum.m_quad = _mm_setzero_ps();
@@ -131,7 +132,7 @@ bool function_244980(long cluster_index, point3f const *point, vector3f const *v
         workspace.transform.m_rotation.m_col1.m_quad.m128_f32[1] = 1.0f;
         workspace.transform.m_rotation.m_col2.m_quad.m128_f32[2] = 1.0f;
         workspace.transform.m_translation.m_quad = _mm_setzero_ps();
-        query.function_2df720(&ray, &output, &callback);
+        query.havok_tree_shape_collect_hits(&ray, &output, &callback);
         if (callback.field_18)
             found = true;
     }

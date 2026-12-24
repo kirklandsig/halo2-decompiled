@@ -1,6 +1,6 @@
 /* port/runtime/input_test.cpp: tests of the input device calls through the
    game's declarations, following input_update_device_changes,
-   function_124c00 and function_124ee0 (unknown_1248b0.cpp): with no backend
+   input_read_gamepads and input_send_rumble (input_gamepads.cpp): with no backend
    there are no gamepads; a gamepad a backend plugs in shows as an
    insertion, opens, reports its sub-type and state, takes rumble, and
    shows as a removal when taken out. A backend that reads its devices
@@ -445,7 +445,7 @@ int main()
 	XINPUT_STATE state;
 	test_fill(&state, 0, sizeof(state));
 	bool read = SUCCEEDED(XInputGetState(pad, &state));
-	TEST_CHECK("XInputGetState", "succeeds (SUCCEEDED, as function_124c00 tests)", read);
+	TEST_CHECK("XInputGetState", "succeeds (SUCCEEDED, as input_read_gamepads tests)", read);
 	TEST_CHECK("XInputGetState", "gives buttons, analog buttons and sticks",
 		state.Gamepad.wButtons == 0x81 && state.Gamepad.bAnalogButtons[6] == 255 && state.Gamepad.bAnalogButtons[7] == 128 &&
 		state.Gamepad.sThumbLX == 1000 && state.Gamepad.sThumbLY == -1000 && state.Gamepad.sThumbRX == 32767 && state.Gamepad.sThumbRY == -32768);
@@ -506,7 +506,7 @@ int main()
 	WORD left = 0, right = 0;
 	port_gamepad_rumble(2, &left, &right);
 	TEST_CHECK("XInputSetState", "passes the motor speeds on", left == 0x1234 && right == 0x5678);
-	TEST_CHECK("XInputSetState", "the request is done at once (ERROR_SUCCESS, function_124ee0)", feedback.Header.dwStatus == ERROR_SUCCESS);
+	TEST_CHECK("XInputSetState", "the request is done at once (ERROR_SUCCESS, input_send_rumble)", feedback.Header.dwStatus == ERROR_SUCCESS);
 
 	port_gamepad_disconnect(2);
 	TEST_CHECK("XGetDeviceChanges", "a gamepad taken out is a removal",

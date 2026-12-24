@@ -1,12 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_1564E0.CPP: the Bink playback functions with float arithmetic
-(unknown_01e930.cpp holds the rest). Retail builds them with SSE: the
+/* BINK_FRAME_DISPLAY.CPP: the Bink playback functions with float arithmetic
+(movie_player.cpp holds the rest). Retail builds them with SSE: the
 remaining ticks convert and scale through cvtsi2ss/mulss, and the sound
 callback selects its volume through a movss stack slot. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_01e930.h"
+#include "movie_player.h"
 #include "slot_handler.h"
 
 static __forceinline long real_to_long(real value);
@@ -20,10 +20,10 @@ struct s_bink_sound_track
 };
 
 /* retail keeps no array of its own here: the callback reads track * 0x20 + 0x4e9304 (verified at 0x156b4a), inside
-   the 64 render entries of 0x20 bytes at 0x4e92e8 (g_4e92e8, src/unknown_156b60.cpp, whose count 0x156b60 bounds
+   the 64 render entries of 0x20 bytes at 0x4e92e8 (g_4e92e8, src/effect_beam_render.cpp, whose count 0x156b60 bounds
    at 64), so the tracks are those entries seen from their +0x18 */
-struct s_render_entry_156b60;
-extern s_render_entry_156b60 g_4e92e8[64];
+struct s_effect_beam_render_entry;
+extern s_effect_beam_render_entry g_4e92e8[64];
 #define g_4e9300 ((s_bink_sound_track *)((byte *)g_4e92e8 + 0x18))
 
 // @retail 0x1564e0
@@ -50,7 +50,7 @@ long bink_playback_ticks_remaining(void)
 
 /* the Bink sound callback: a track's volume */
 // @retail 0x156b30
-real __stdcall function_156b30(long track, long type)
+real __stdcall effect_beam_on_shader_input(long track, long type)
 {
 	real result = 0.0f;
 
@@ -59,7 +59,7 @@ real __stdcall function_156b30(long track, long type)
 	return result;
 }
 
-/* the screen rectangles (unknown_0167a0.cpp) */
+/* the screen rectangles (shader_pass_parameters.cpp) */
 struct short_rect
 {
 	short v0, v1, v2, v3;
@@ -70,12 +70,12 @@ struct short_rect_pair
 	short_rect a, b;
 };
 
-struct s_unknown_485a88
+struct s_display_setup
 {
     byte flag;
     short_rect_pair rects;
 };
-extern s_unknown_485a88 g_unknown_485a88;
+extern s_display_setup g_unknown_485a88;
 #define g_485a8a (g_unknown_485a88.rects)
 extern byte g_4c1a18;
 
@@ -89,14 +89,14 @@ struct s_bink_vertex
 };
 
 
-void __stdcall function_35b90(void *material);
-void __stdcall function_363a0(void *vertices);
-void __stdcall function_1e930(long a);
+void __stdcall interface_quad_set_material(void *material);
+void __stdcall interface_quad_draw_corners(void *vertices);
+void __stdcall immediate_draw_begin_world(long a);
 
 /* draws the movie frame: centered in the screen rectangle at the movie's
    size, or over the whole of it */
 // @retail 0x156960
-void function_156960(void)
+void bink_render_movie_quad(void)
 {
 	short_rect screen = g_485a8a.a;
 	s_bink_vertex vertices[4];
@@ -140,11 +140,11 @@ void function_156960(void)
 		vertices[i].color = 0xffffffff;
 	}
 
-	function_35b90(g_4e9188.material);
-	function_363a0(vertices);
+	interface_quad_set_material(g_4e9188.material);
+	interface_quad_draw_corners(vertices);
 	if (g_4c1a18)
 	{
-		function_1e930(1);
+		immediate_draw_begin_world(1);
 		g_4c1a18 = 0;
 	}
 }

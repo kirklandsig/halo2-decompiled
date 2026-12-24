@@ -1,18 +1,19 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-struct s_e58e0_object_header
+struct s_biped_platform_header
 {
     byte unknown00[8];
     byte *unit;
 };
 
+// Checks for a recorded support object and either a platform flag or continued contact with that object.
 // @retail 0xe58e0
-bool function_e58e0(long unit_index)
+bool biped_has_stable_support(long unit_index)
 {
     byte *unit =
-        ((s_e58e0_object_header *)g_4e0300->data)[unit_index & 0xffff].unit;
+        ((s_biped_platform_header *)g_4e0300->data)[unit_index & 0xffff].unit;
 
     long weapon_index = *(long *)(unit + 0x3e8);
     bool result = false;

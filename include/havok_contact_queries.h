@@ -1,10 +1,10 @@
-/* UNKNOWN_181A10.H: batch contact query result shared with src/unknown_206090.cpp */
+/* HAVOK_CONTACT_QUERIES.H: batch contact query result shared with src/vehicle_ground_forces.cpp */
 
-#ifndef UNKNOWN_181A10_H
-#define UNKNOWN_181A10_H
+#ifndef HAVOK_CONTACT_QUERIES_H
+#define HAVOK_CONTACT_QUERIES_H
 
 #include "query_node.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "impacts.h"
 
 struct s_query_hit;
@@ -22,7 +22,7 @@ struct s_query_batch_result
 	bool found;
 	byte unknown01[3];
 	real fraction;
-	c_type_47f957 material;
+	c_surface_material_index material;
 	byte unknown0a[2];
 	point3f position;
 	vector3f normal;

@@ -18,7 +18,7 @@
    Two frames that are drawn lie an odd number of presents apart (an even
    N is taken as N + 1). The back and front buffers' memory change places
    at every present (graphics_device.c's port_flip), and the game knows
-   which is which by the parity of its own frame count (function_14f60),
+   which is which by the parity of its own frame count (texture_stage_bind_render_target),
    from which it also reads "the last frame" as a texture. An odd number
    apart, that memory holds the last frame that was drawn; an even number
    apart it would be a buffer nothing was ever drawn into.
@@ -34,8 +34,8 @@
    The game's rules never see any of this. The one answer the game takes
    back from its drawing is a visibility test's pixel count, and it has two
    uses, both of them pictures: the brightness of a lens flare
-   (function_020770), and whether the water is drawn at all (function_3c270,
-   called by function_3c3c0; until round 379 this said a screen effect's
+   (visibility_slots_read_results), and whether the water is drawn at all (water_test_visibility,
+   called by water_render; until round 379 this said a screen effect's
    brightness, and the sea was missing from the first frame drawn after the
    player had turned to it). graphics_visibility.c answers a test of a frame
    left out with the last count known for the same slot, the water's never

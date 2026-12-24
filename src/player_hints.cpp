@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_1E77C0.CPP: recording a unit request in its player's local state
+/* PLAYER_HINTS.CPP: recording a unit request in its player's local state
    (the e6900 callee) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "game_loop.h"
 #include <string.h>
@@ -55,15 +55,16 @@ struct s_local_player_state_view
 	byte unknown19c[0x1b0 - 0x19c];
 };
 
-struct s_unknown_1e6a40;
-extern s_unknown_1e6a40 *g_51e9c0;
+struct s_player_request_globals;
+extern s_player_request_globals *g_51e9c0;
 
-void function_1e6980(s_time_entry *entries, short a, byte b);
-bool function_1e7ab0(long local_index, long type);
-bool function_1e83c0(long local_index, long type);
+void player_request_history_record(s_time_entry *entries, short a, byte b);
+bool player_hint_can_start(long local_index, long type);
+bool player_hint_has_met_goal(long local_index, long type);
 
+// Records a device activation for one second so the local player can finish the interaction hint.
 // @retail 0x1e8f60
-void function_1e8f60(long player_index)
+void player_hint_on_device_use(long player_index)
 {
 	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
 	long index = player->local_player_index;
@@ -71,8 +72,9 @@ void function_1e8f60(long player_index)
 		((s_local_player_state_view *)g_51e9c0)[index].field_195 = (byte)g_510c54->field_2_3;
 }
 
+// Marks a grenade pickup for one second so the local player can receive the grenade hint.
 // @retail 0x1e9070
-void function_1e9070(long player_index)
+void player_hint_on_grenade_pickup(long player_index)
 {
 	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
 	long index = player->local_player_index;
@@ -122,28 +124,31 @@ PRIVATE inline void set_request_flag(long local_index, byte flag)
 	}
 }
 
+// Requests the standard hint for the light or camouflage button for every local player.
 // @retail 0x1e7800
-void function_1e7800(void)
+void player_hint_request_toggle_button(void)
 {
 	for (long index = next_request_player(NONE); index != NONE; index = next_request_player(index))
 		set_request_flag(index, 1);
 }
 
+// Requests the crouch hint for every local player.
 // @retail 0x1e78b0
-void function_1e78b0(void)
+void player_hint_request_crouch(void)
 {
 	for (long index = next_request_player(NONE); index != NONE; index = next_request_player(index))
 		set_request_flag(index, 2);
 }
 
+// Requests the hint for the light or camouflage button that can override another active hint.
 // @retail 0x1e7960
-void function_1e7960(void)
+void player_hint_prioritize_toggle_button(void)
 {
 	for (long index = next_request_player(NONE); index != NONE; index = next_request_player(index))
 		set_request_flag(index, 4);
 }
 
-struct s_entry_420
+struct s_player_hint_definition
 {
 	long value;
 	word field_04;
@@ -153,32 +158,33 @@ struct s_entry_420
 	byte field_0c[8];
 };
 
-struct s_table_420
+struct s_player_hint_table
 {
 	byte field_00[0x420];
 	long count;
-	s_entry_420 *entries;
+	s_player_hint_definition *entries;
 };
 
-inline s_entry_420 *entry_420_get(long index)
+inline s_player_hint_definition *entry_420_get(long index)
 {
-	s_entry_420 *result = NULL;
-	s_table_420 *table = (s_table_420 *)g_510c94;
+	s_player_hint_definition *result = NULL;
+	s_player_hint_table *table = (s_player_hint_table *)g_510c94;
 	if (table && index >= 0 && index < table->count)
 		result = &table->entries[index];
 	return result;
 }
 
+// Returns the text identifier for a hint or zero if the HUD has no such entry.
 // @retail 0x1e8cb0
-long function_1e8cb0(long index)
+long player_hint_get_string_id(long index)
 {
 	long result = 0;
-	s_entry_420 *entry = NULL;
-	s_table_420 *table = (s_table_420 *)g_510c94;
+	s_player_hint_definition *entry = NULL;
+	s_player_hint_table *table = (s_player_hint_table *)g_510c94;
 	if (table && index >= 0 && index < table->count)
 	{
 		/* the table is read a second time for the lookup (retail does; with one read the index lands in another register) */
-		s_table_420 *entry_table = (s_table_420 *)g_510c94;
+		s_player_hint_table *entry_table = (s_player_hint_table *)g_510c94;
 		entry = &entry_table->entries[index];
 	}
 	if (entry)
@@ -186,31 +192,34 @@ long function_1e8cb0(long index)
 	return result;
 }
 
+// Returns the HUD settings for a hint index or null if the table or entry is missing.
 // @retail 0x1e8d50
-s_entry_420 *function_1e8d50(long index)
+s_player_hint_definition *player_hint_get_definition(long index)
 {
-	s_entry_420 *result = NULL;
-	s_table_420 *table = (s_table_420 *)g_510c94;
+	s_player_hint_definition *result = NULL;
+	s_player_hint_table *table = (s_player_hint_table *)g_510c94;
 	if (table && index >= 0 && index < table->count)
 	{
 		/* the table is read a second time for the lookup (retail does; with one read the index lands in another register) */
-		s_table_420 *entry_table = (s_table_420 *)g_510c94;
+		s_player_hint_table *entry_table = (s_player_hint_table *)g_510c94;
 		result = &entry_table->entries[index];
 	}
 	return result;
 }
 
+// Records the request type and result in the history of the local player controlling the unit.
 // @retail 0x1e77c0
-void function_1e77c0(long player_index, long type, byte result)
+void player_request_record_unit_action(long player_index, long type, byte result)
 {
 	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
 
 	if (player->local_player_index != NONE)
-		function_1e6980(((s_local_player_state_view *)g_51e9c0)[player->local_player_index].requests, (short)type, result);
+		player_request_history_record(((s_local_player_state_view *)g_51e9c0)[player->local_player_index].requests, (short)type, result);
 }
 
+// Checks whether any of the four recorded requests has the given type and is younger than the tick limit.
 // @retail 0x1e69d0
-bool function_1e69d0(s_time_entry *entries, long type, long age_limit)
+bool player_request_is_recent(s_time_entry *entries, long type, long age_limit)
 {
 	long now = g_510c54->game_time;
 	bool result = false;
@@ -233,8 +242,9 @@ struct s_flag_pair
 	dword high;
 };
 
+// Stores a hint progress value across the two flag words used by the player profile.
 // @retail 0x1e6a00
-void function_1e6a00(long value, s_flag_pair *flags, long index)
+void player_hint_set_progress(long value, s_flag_pair *flags, long index)
 {
 	bool high = (bool)(((dword)value >> 1) & 1);
 	if (value & 1)
@@ -247,8 +257,9 @@ void function_1e6a00(long value, s_flag_pair *flags, long index)
 		flags->high &= ~(1 << index);
 }
 
+// Checks whether the saved progress for a local player marks the hint as complete.
 // @retail 0x1e7a10
-bool function_1e7a10(long player, long index)
+bool player_hint_is_complete(long player, long index)
 {
 	bool result = false;
 	if (player != NONE)
@@ -260,8 +271,9 @@ bool function_1e7a10(long player, long index)
 	return result;
 }
 
+// Returns the stored progress for one hint or zero if there is no local player.
 // @retail 0x1e7a60
-long function_1e7a60(long player, long index)
+long player_hint_get_progress(long player, long index)
 {
 	long result = 0;
 	if (player != NONE)
@@ -295,8 +307,9 @@ struct s_request_state
 	short value;
 };
 
+// Resets the counter when the interaction or target changes and counts button releases for supported actions.
 // @retail 0x1e8ce0
-void function_1e8ce0(s_request_state *state, s_request_source *source)
+void player_hint_track_interaction(s_request_state *state, s_request_source *source)
 {
 	short type = source->type;
 	long stored_type = state->type;
@@ -334,10 +347,11 @@ struct s_request_object_header
 	s_request_object *object;
 };
 
-bool function_1df560(short team_a, short team_b);
+bool game_is_team_hostile(short team_a, short team_b);
 
+// Keeps the current and previous actions and counts interaction attempts and recent weapon changes.
 // @retail 0x1e6b00
-void function_1e6b00(long player_index, s_request_source *source)
+void player_hint_record_action(long player_index, s_request_source *source)
 {
 	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
 	long index = player->local_player_index;
@@ -355,18 +369,19 @@ void function_1e6b00(long player_index, s_request_source *source)
 				((s_local_player_state_view *)g_51e9c0)[index].field_196 = (byte)(g_510c54->field_2_3 * 2);
 			}
 		}
-		function_1e8ce0((s_request_state *)((byte *)&((s_local_player_state_view *)g_51e9c0)[index] + 0x140), source);
+		player_hint_track_interaction((s_request_state *)((byte *)&((s_local_player_state_view *)g_51e9c0)[index] + 0x140), source);
 	}
 }
 
+// Advances progress for a successful action and marks the hint complete or starts its cooldown.
 // @retail 0x1e8d80
-bool __stdcall function_1e8d80(long index, s_local_player_state_view *state, s_entry_420 *entry, s_request_transition *output)
+bool __stdcall player_hint_advance_progress(long index, s_local_player_state_view *state, s_player_hint_definition *entry, s_request_transition *output)
 {
 	bool completed = false;
 	s_flag_pair *flags = (s_flag_pair *)((byte *)state + 0x170);
 	long value = ((flags->high & (1 << index)) ? 2 : 0) + ((state->request_flags[0] & (1 << index)) ? 1 : 0);
 	if (index == 21)
-		function_1e8d80(22, state, entry_420_get(22), (s_request_transition *)((byte *)state + 0x58));
+		player_hint_advance_progress(22, state, entry_420_get(22), (s_request_transition *)((byte *)state + 0x58));
 	if (!entry)
 	{
 		output->state = 4;
@@ -379,13 +394,13 @@ bool __stdcall function_1e8d80(long index, s_local_player_state_view *state, s_e
 			completed = true;
 			output->state = 5;
 			output->ticks = 0;
-			function_1e6a00(3, flags, index);
+			player_hint_set_progress(3, flags, index);
 		}
 		else
 		{
 			output->state = 4;
 			output->ticks = g_510c54->field_2_3 * entry->duration;
-			function_1e6a00(value + 1, flags, index);
+			player_hint_set_progress(value + 1, flags, index);
 		}
 	}
 	else
@@ -396,13 +411,14 @@ bool __stdcall function_1e8d80(long index, s_local_player_state_view *state, s_e
 	return completed;
 }
 
+// Starts a one-second timer for the damage category when a local player kills an enemy unit.
 // @retail 0x1e8fa0
-void function_1e8fa0(long player_index, long object_index, byte kind)
+void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 {
 	s_player_request_view *player = (s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
 	s_request_object *object = ((s_request_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	long local_index = player->local_player_index;
-	if (local_index != NONE && ((1 << object->type) & 3) && function_1df560(player->team, object->team))
+	if (local_index != NONE && ((1 << object->type) & 3) && game_is_team_hostile(player->team, object->team))
 	{
 		s_local_player_state_view *state = &((s_local_player_state_view *)g_51e9c0)[local_index];
 		byte type = kind & 0x3f;
@@ -449,8 +465,9 @@ struct s_parent_seat_definition
 	short type;
 };
 
+// Checks for a driver seat in the requested vehicle type or, if allowed, any nonzero type.
 // @retail 0x1e8eb0
-bool function_1e8eb0(long object_index, long type, bool any_nonzero)
+bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonzero)
 {
 	s_parent_seat_header *headers = (s_parent_seat_header *)g_4e0300->data;
 	s_parent_seat_object *object = headers[object_index & 0xffff].object;
@@ -483,7 +500,7 @@ struct s_request_profile
 
 /* copies each requesting player's profile flags into its local state and resets the 32 transitions */
 // @retail 0x1e73b0
-void function_1e73b0()
+void player_request_state_load_profiles()
 {
 	for (long local_index = next_request_player(NONE); local_index != NONE;
 		local_index = next_request_player(local_index))
@@ -512,22 +529,22 @@ void function_1e73b0()
 				for (long i = 0; i < 32; i += 4)
 				{
 					((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i].ticks = 0;
-					if (function_1e7a10(local_index, i))
+					if (player_hint_is_complete(local_index, i))
 						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i].state = 5;
 					else
 						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i].state = 0;
 					((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 1].ticks = 0;
-					if (function_1e7a10(local_index, i + 1))
+					if (player_hint_is_complete(local_index, i + 1))
 						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 1].state = 5;
 					else
 						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 1].state = 0;
 					((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 2].ticks = 0;
-					if (function_1e7a10(local_index, i + 2))
+					if (player_hint_is_complete(local_index, i + 2))
 						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 2].state = 5;
 					else
 						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 2].state = 0;
 					((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 3].ticks = 0;
-					if (function_1e7a10(local_index, i + 3))
+					if (player_hint_is_complete(local_index, i + 3))
 						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 3].state = 5;
 					else
 						((s_local_player_state_view *)g_51e9c0)[local_index].transitions[i + 3].state = 0;
@@ -537,7 +554,7 @@ void function_1e73b0()
 	}
 }
 
-#include "unknown_1248b0.h"
+#include "input_gamepads.h"
 #include <math.h>
 
 struct s_weapon_status_magazine
@@ -568,12 +585,12 @@ struct s_weapon_status
  s_weapon_status_magazine magazines[2];
 };
 
-void function_100520(long weapon_index, s_weapon_status *status);
-point3f *function_b9dd0(long object_index, point3f *result);
-short function_c8860(long unit_index);
-long function_cbd50(long unit_index, short weapon_index);
-bool function_f42f0(long vehicle_index);
-bool function_15eaf0(void);
+void weapon_get_status(long weapon_index, s_weapon_status *status);
+point3f *object_get_world_position(long object_index, point3f *result);
+short unit_current_magnification_step(long unit_index);
+long unit_inventory_weapon_index(long unit_index, short weapon_index);
+bool vehicle_is_performing_trick(long vehicle_index);
+bool game_engine_is_team_game(void);
 
 PRIVATE inline real request_angle_delta(real angle, real previous)
 {
@@ -583,16 +600,16 @@ PRIVATE inline real request_angle_delta(real angle, real previous)
  return delta;
 }
 
-bool function_13cb40(void);
+bool cutscene_is_playing(void);
 bool motion_sensor_enemy_vehicle_ahead(long local_player_index);
 bool motion_sensor_enemy_nearby(long local_player_index);
-long function_162fd0(long index);
+long voice_get_recent_talker(long index);
 bool voice_port_can_talk(long port);
-bool function_100f00(long weapon_index);
-bool function_100fd0(long weapon_index);
-short function_101010(long weapon_index, short index);
+bool weapon_has_ammunition(long weapon_index);
+bool weapon_has_zoom(long weapon_index);
+short weapon_get_next_zoom_level(long weapon_index, short index);
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
 struct s_unit_child_iterator
 {
@@ -602,8 +619,8 @@ struct s_unit_child_iterator
  long next_index;
 };
 struct s_damage_object;
-void function_d0590(long object_index, s_unit_child_iterator *iterator);
-s_damage_object *function_d05c0(s_unit_child_iterator *iterator);
+void attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator);
+s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
 
 PRIVATE inline byte *request_unit(long object_index)
 {
@@ -614,12 +631,13 @@ PRIVATE inline long request_weapon(s_player_request_view *player, bool secondary
 {
  long unit_index = player->unit_index;
  byte *unit = request_unit(unit_index);
- return function_cbd50(unit_index, *(signed char *)(unit + (secondary ? 0x213 : 0x212)));
+ return unit_inventory_weapon_index(unit_index, *(signed char *)(unit + (secondary ? 0x213 : 0x212)));
 }
 
-long function_1469f0(real seconds);
+long game_time_seconds_to_ticks(real seconds);
+// Selects a hint for the local player, advances its display timers and checks for completed actions.
 // @retail 0x1e6bd0
-void function_1e6bd0(long player_index)
+void player_hint_update(long player_index)
 {
  long local_index = ((s_player_request_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c))->local_player_index;
  s_game_options_view *options = g_4e6948;
@@ -643,7 +661,7 @@ void function_1e6bd0(long player_index)
    case 0:
    {
     if (selected == NONE || selected > i || i == 31)
-     if (function_1e7ab0(local_index, i)) selected = i;
+     if (player_hint_can_start(local_index, i)) selected = i;
     break;
    }
    case 4:
@@ -655,7 +673,7 @@ void function_1e6bd0(long player_index)
   }
   if (selected != NONE)
   {
-   s_entry_420 *entry = entry_420_get(selected);
+   s_player_hint_definition *entry = entry_420_get(selected);
    long old_current = state->current_request;
    s_request_transition *transition = &state->transitions[selected];
    if (selected != old_current)
@@ -672,15 +690,15 @@ void function_1e6bd0(long player_index)
    {
    case 0:
     transition->state = 1;
-    transition->ticks = entry ? function_1469f0(*(real *)entry->field_0c) : 0;
+    transition->ticks = entry ? game_time_seconds_to_ticks(*(real *)entry->field_0c) : 0;
     break;
    case 1:
-    if (function_1e83c0(local_index, selected))
+    if (player_hint_has_met_goal(local_index, selected))
     {
-     function_1e8d80(selected, state, entry, transition);
+     player_hint_advance_progress(selected, state, entry, transition);
      state->current_request = NONE;
     }
-    else if (function_1e7ab0(local_index, selected))
+    else if (player_hint_can_start(local_index, selected))
     {
      if (--transition->ticks <= 0) { transition->state = 2; transition->ticks = 0; }
     }
@@ -693,13 +711,13 @@ void function_1e6bd0(long player_index)
     break;
    case 2:
     ++state->elapsed_ticks;
-    if (function_1e83c0(local_index, selected))
+    if (player_hint_has_met_goal(local_index, selected))
     {
-     function_1e8d80(selected, state, entry, transition);
+     player_hint_advance_progress(selected, state, entry, transition);
      state->current_request = NONE;
      state->elapsed_ticks = 0;
     }
-    else if (!function_1e7ab0(local_index, selected))
+    else if (!player_hint_can_start(local_index, selected))
     {
      transition->state = 3;
      transition->ticks = entry ? g_510c54->field_2_3 * entry->field_08 : 0;
@@ -707,13 +725,13 @@ void function_1e6bd0(long player_index)
     break;
    case 3:
     ++state->elapsed_ticks;
-    if (function_1e83c0(local_index, selected))
+    if (player_hint_has_met_goal(local_index, selected))
     {
-     function_1e8d80(selected, state, entry, transition);
+     player_hint_advance_progress(selected, state, entry, transition);
      state->current_request = NONE;
      state->elapsed_ticks = 0;
     }
-    else if (function_1e7ab0(local_index, selected))
+    else if (player_hint_can_start(local_index, selected))
     {
      transition->state = 2;
      transition->ticks = 0;
@@ -735,13 +753,13 @@ void function_1e6bd0(long player_index)
   {
    if (i != state->current_request)
    {
-    if (!function_1e7a10(local_index, i))
+    if (!player_hint_is_complete(local_index, i))
     {
      switch (i)
      {
      case 15: case 17: case 18: case 23: case 30:
-      if (function_1e83c0(local_index, i))
-       function_1e8d80(i, state, entry_420_get(i), &state->transitions[i]);
+      if (player_hint_has_met_goal(local_index, i))
+       player_hint_advance_progress(i, state, entry_420_get(i), &state->transitions[i]);
       break;
      }
     }
@@ -771,7 +789,7 @@ struct s_request_profile_slot
 
 // Retail realigns the stack before the aligned request settings.
 // @retail 0x1e75d0 standard
-void __stdcall function_1e75d0(dword flush)
+void __stdcall player_request_state_save_profiles(dword flush)
 {
 	__declspec(align(8)) s_request_settings settings;
 	for (long index = next_request_player(NONE); index != NONE; index = next_request_player(index))

@@ -1,10 +1,10 @@
 #ifndef RENDER_MODES_STORAGE_H
 #define RENDER_MODES_STORAGE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 
-struct s_render_mode_44370
+struct s_render_mode_pass
 {
     long target;
     dword clear_flags, field_8_7;
@@ -15,7 +15,7 @@ struct s_render_mode_44370
     long group, unknown20;
 };
 
-extern s_render_mode_44370 const g_43fa1c[25];
-typedef char assert_render_mode_size[(sizeof(s_render_mode_44370) == 0x24) ? 1 : -1];
+extern s_render_mode_pass const g_43fa1c[25];
+typedef char assert_render_mode_size[(sizeof(s_render_mode_pass) == 0x24) ? 1 : -1];
 
 #endif

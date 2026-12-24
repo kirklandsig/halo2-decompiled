@@ -3,15 +3,15 @@
 // (axis_sweep_2e1090.h): its corners are quantized to 16 bits, its endpoints
 // inserted into each axis's sorted list, and every box it overlaps reported
 // as a pair (or, for a box that stands for a grid cell, added to that cell's
-// list). (Its own file, not src/unknown_2e2190.cpp beside it: it needs /GX
+// list). (Its own file, not src/havok_sweep_axis_merge.cpp beside it: it needs /GX
 // for the stack array it unwinds.)
 #include "sweep_search_2e1090.h"
 
-// moves the boxes' endpoint indices past the new ones (src/unknown_2dfcc0.cpp)
+// moves the boxes' endpoint indices past the new ones (src/havok_sweep_box_slots.cpp)
 #include "quantized_boxes_2dfcc0.h"
 
-// takes two entries out of an axis's endpoints (src/unknown_2dffa0.cpp)
-class array_2dffa0
+// takes two entries out of an axis's endpoints (src/havok_array_remove_two.cpp)
+class c_havok_endpoint_array_view
 {
 public:
 	long *data;
@@ -21,13 +21,13 @@ public:
 };
 
 // how many boxes a sweep holds
-inline long box_count_2e29b0(class_2e1090 const &sweep)
+inline long box_count_2e29b0(c_havok_axis_sweep const &sweep)
 {
 	return sweep.elements.size;
 }
 
 // where `value` sits in the cell's list of boxes, or -1
-__forceinline long find_box_2e29b0(cell_2e1090 const *cell, unsigned short value)
+__forceinline long find_box_2e29b0(s_havok_sweep_grid_cell const *cell, unsigned short value)
 {
 	long const count = cell->boxes.size;
 	for (long index = 0; index < count; index++)
@@ -43,11 +43,11 @@ __forceinline long find_box_2e29b0(cell_2e1090 const *cell, unsigned short value
 // one bit per box, set for the boxes whose x interval holds a box's lower
 // x: the box's lower x value is `low_value`, and its endpoints sit at
 // `low_slot` and `high_slot` on the x axis
-__forceinline void mark_holding_x_2e24b0(class_2e1090 *sweep, int count, int low_value, int low_slot, int high_slot, long *bits)
+__forceinline void mark_holding_x_2e24b0(c_havok_axis_sweep *sweep, int count, int low_value, int low_slot, int high_slot, long *bits)
 {
 	clear_blocks_2e1090(bits, count >> 3);
-	endpoint_2e0f80 *data = sweep->axes[0].data;
-	endpoint_2e0f80 *endpoint = data + 1;
+	s_havok_sweep_endpoint *data = sweep->axes[0].data;
+	s_havok_sweep_endpoint *endpoint = data + 1;
 	if (sweep->cells_used)
 	{
 		// start from the grid cell's box: the boxes it holds, less those
@@ -55,7 +55,7 @@ __forceinline void mark_holding_x_2e24b0(class_2e1090 *sweep, int count, int low
 		int const slot = low_value >> (16 - sweep->cell_shift);
 		if (slot > 0)
 		{
-			cell_2e1090 *cell = &sweep->cells[slot - 1];
+			s_havok_sweep_grid_cell *cell = &sweep->cells[slot - 1];
 			flip_bit_2e1090(bits, cell->box);
 			unsigned short *held = cell->boxes.data;
 			int remaining = cell->boxes.size;
@@ -66,10 +66,10 @@ __forceinline void mark_holding_x_2e24b0(class_2e1090 *sweep, int count, int low
 				flip_bit_2e1090(bits, *held);
 				held++;
 			}
-			element_2e1090 &cell_box = sweep->elements.data[cell->box];
+			s_havok_sweep_box &cell_box = sweep->elements.data[cell->box];
 			endpoint = sweep->axes[0].data + cell_box.slots[4] + 1;
 			{
-				endpoint_2e0f80 *end = sweep->axes[0].data + cell_box.slots[5];
+				s_havok_sweep_endpoint *end = sweep->axes[0].data + cell_box.slots[5];
 				while (endpoint < end)
 				{
 					if ((endpoint->value & 1) == 0)
@@ -83,7 +83,7 @@ __forceinline void mark_holding_x_2e24b0(class_2e1090 *sweep, int count, int low
 			endpoint = data + cell_box.slots[4] + 1;
 		}
 	}
-	endpoint_2e0f80 *end = data + low_slot;
+	s_havok_sweep_endpoint *end = data + low_slot;
 	while (endpoint < end)
 	{
 		flip_bit_2e1090(bits, endpoint->id);
@@ -107,17 +107,17 @@ __forceinline void mark_holding_x_2e24b0(class_2e1090 *sweep, int count, int low
 // of the marked boxes, each that overlaps `box` on y and z too: a plain box
 // is reported as a pair with `owner`, and a grid cell's box gets `index` in
 // its cell's list
-__forceinline void report_added_2e24b0(class_2e1090 *sweep, long *owner, int index, long *bits,
-	element_2e1090 &box, pairs_2e1090 *pairs)
+__forceinline void report_added_2e24b0(c_havok_axis_sweep *sweep, long *owner, int index, long *bits,
+	s_havok_sweep_box &box, pairs_2e1090 *pairs)
 {
-	pair_2e1090 pair;
+	s_havok_sweep_overlap_pair pair;
 	pair.first = owner;
 	long *word = bits;
-	element_2e1090 *group = sweep->elements.data;
+	s_havok_sweep_box *group = sweep->elements.data;
 	long *end = bits + (sweep->elements.size >> 5) + 1;
 	for (; word < end; group += 32, word++)
 	{
-		element_2e1090 *other = group;
+		s_havok_sweep_box *other = group;
 		unsigned long found = *word;
 		while (found)
 		{
@@ -140,7 +140,7 @@ __forceinline void report_added_2e24b0(class_2e1090 *sweep, long *owner, int ind
 					}
 					else
 					{
-						((cell_2e1090 *)((char *)sweep->cells + (other->owner & ~1)))->boxes.append((unsigned short)index);
+						((s_havok_sweep_grid_cell *)((char *)sweep->cells + (other->owner & ~1)))->boxes.append((unsigned short)index);
 					}
 				}
 			}
@@ -153,17 +153,17 @@ __forceinline void report_added_2e24b0(class_2e1090 *sweep, long *owner, int ind
 // of the marked boxes, each that overlaps `box` on y and z too: a plain box
 // is reported as a pair with `owner`, and a grid cell's box loses `index`
 // from its cell's list
-__forceinline void report_removed_2e29b0(class_2e1090 *sweep, long *owner, unsigned long index, long *bits,
-	element_2e1090 &box, pairs_2e1090 *const &pairs)
+__forceinline void report_removed_2e29b0(c_havok_axis_sweep *sweep, long *owner, unsigned long index, long *bits,
+	s_havok_sweep_box &box, pairs_2e1090 *const &pairs)
 {
-	pair_2e1090 pair;
+	s_havok_sweep_overlap_pair pair;
 	pair.first = owner;
-	element_2e1090 *group = sweep->elements.data;
+	s_havok_sweep_box *group = sweep->elements.data;
 	long *word = bits;
 	long *end = bits + (box_count_2e29b0(*sweep) >> 5) + 1;
 	for (; word < end; group += 32, word++)
 	{
-		element_2e1090 *other = group;
+		s_havok_sweep_box *other = group;
 		unsigned long found = *word;
 		while (found)
 		{
@@ -186,7 +186,7 @@ __forceinline void report_removed_2e29b0(class_2e1090 *sweep, long *owner, unsig
 					}
 					else
 					{
-						cell_2e1090 *cell = (cell_2e1090 *)((char *)sweep->cells + (other->owner & ~1));
+						s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)sweep->cells + (other->owner & ~1));
 						cell->boxes.remove_at(find_box_2e29b0(cell, (unsigned short)index));
 					}
 				}
@@ -197,23 +197,24 @@ __forceinline void report_removed_2e29b0(class_2e1090 *sweep, long *owner, unsig
 	}
 }
 
+// Adds a box to the sweep and reports a pair for every box it overlaps.
 // @retail 0x2e24b0
-void class_2e1090::function_2e24b0(long *owner, bounds_2e0020 const *bounds, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, pairs_2e1090 *pairs)
 {
 	quantized_box_2e1090 box;
 	quantize_box_2e1090(this, *bounds, box);
 	int const index = elements.size;
-	element_2e1090 &element = elements.next_slot();
-	element_2e1090 *data = elements.data;
-	axes[0].function_2e0f80((long)data, index, (unsigned short)box.low[0], (unsigned short)box.high[0], &element.slots[4], &element.slots[5]);
-	axes[1].function_2e0f80((long)data, index, (unsigned short)box.low[1], (unsigned short)box.high[1], &element.slots[0], &element.slots[2]);
-	axes[2].function_2e0f80((long)data, index, (unsigned short)box.low[2], (unsigned short)box.high[2], &element.slots[1], &element.slots[3]);
-	((quantized_boxes_2dfcc0 *)this)->function_2dfcc0((quantized_box_2dfcc0 *)data, index, element.slots);
+	s_havok_sweep_box &element = elements.next_slot();
+	s_havok_sweep_box *data = elements.data;
+	axes[0].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[0], (unsigned short)box.high[0], &element.slots[4], &element.slots[5]);
+	axes[1].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[1], (unsigned short)box.high[1], &element.slots[0], &element.slots[2]);
+	axes[2].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[2], (unsigned short)box.high[2], &element.slots[1], &element.slots[3]);
+	((c_havok_sweep_index_updater *)this)->havok_sweep_shift_slots_up((s_havok_sweep_box_slots *)data, index, element.slots);
 	element.owner = (long)owner;
 	*owner = index;
 	{
 		int const count = elements.size;
-		longs_2e1ab0 overlaps((count >> 5) + 4);
+		s_havok_stack_long_array overlaps((count >> 5) + 4);
 		long *bits = overlaps.data;
 		mark_holding_x_2e24b0(this, count, box.low[0], element.slots[4], element.slots[5], bits);
 		report_added_2e24b0(this, owner, index, bits, element, pairs);
@@ -222,25 +223,25 @@ void class_2e1090::function_2e24b0(long *owner, bounds_2e0020 const *bounds, pai
 
 // takes the box's endpoints out of each axis and moves the other boxes'
 // endpoint indices back
-__forceinline void drop_endpoints_2e29b0(class_2e1090 *sweep, element_2e1090 *data, unsigned long count, element_2e1090 &box)
+__forceinline void drop_endpoints_2e29b0(c_havok_axis_sweep *sweep, s_havok_sweep_box *data, unsigned long count, s_havok_sweep_box &box)
 {
-	((array_2dffa0 *)&sweep->axes[0])->remove_two(box.slots[4], box.slots[5]);
-	((array_2dffa0 *)&sweep->axes[1])->remove_two(box.slots[0], box.slots[2]);
-	((array_2dffa0 *)&sweep->axes[2])->remove_two(box.slots[1], box.slots[3]);
-	((quantized_boxes_2dfcc0 *)sweep)->function_2dfdc0((quantized_box_2dfcc0 *)data, count, box.slots);
+	((c_havok_endpoint_array_view *)&sweep->axes[0])->remove_two(box.slots[4], box.slots[5]);
+	((c_havok_endpoint_array_view *)&sweep->axes[1])->remove_two(box.slots[0], box.slots[2]);
+	((c_havok_endpoint_array_view *)&sweep->axes[2])->remove_two(box.slots[1], box.slots[3]);
+	((c_havok_sweep_index_updater *)sweep)->havok_sweep_shift_slots_down((s_havok_sweep_box_slots *)data, count, box.slots);
 }
 
 // takes a box out of the sweep: every box it overlaps loses its pair (or,
 // for a grid cell's box, the cell loses it), its endpoints leave each axis,
 // and the last box moves into its place
 // @retail 0x2e29b0
-void class_2e1090::function_2e29b0(long *owner, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, pairs_2e1090 *pairs)
 {
 	unsigned long const count = elements.size;
 	unsigned long const index = *owner;
-	element_2e1090 &box = elements.data[index];
+	s_havok_sweep_box &box = elements.data[index];
 	{
-		longs_2e1ab0 overlaps(((int)count >> 5) + 4);
+		s_havok_stack_long_array overlaps(((int)count >> 5) + 4);
 		long *bits = overlaps.data;
 		mark_holding_x_2e24b0(this, (int)count, axes[0].data[box.slots[4]].value, box.slots[4], box.slots[5], bits);
 		report_removed_2e29b0(this, owner, index, bits, box, pairs);
@@ -264,7 +265,7 @@ void class_2e1090::function_2e29b0(long *owner, pairs_2e1090 *pairs)
 		}
 		else
 		{
-			((cell_2e1090 *)((char *)cells + (box.owner & ~1)))->box = (unsigned short)index;
+			((s_havok_sweep_grid_cell *)((char *)cells + (box.owner & ~1)))->box = (unsigned short)index;
 		}
 		if (cells_used && (box.owner & 1) == 0)
 		{
@@ -280,7 +281,7 @@ void class_2e1090::function_2e29b0(long *owner, pairs_2e1090 *pairs)
 			for (int m = first; m <= last; m++)
 			{
 				unsigned short const moved = (unsigned short)(count - 1);
-				cell_2e1090 &cell = cells[m];
+				s_havok_sweep_grid_cell &cell = cells[m];
 				long const position = find_box_2e29b0(&cell, moved);
 				cell.boxes.data[position] = (unsigned short)index;
 			}

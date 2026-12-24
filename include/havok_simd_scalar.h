@@ -1,13 +1,13 @@
-#ifndef UNKNOWN_1C58F0_H
-#define UNKNOWN_1C58F0_H
-#include "unknown_11c920.h"
+#ifndef HAVOK_SIMD_SCALAR_H
+#define HAVOK_SIMD_SCALAR_H
+#include "base_definitions.h"
 #include <xmmintrin.h>
 
 // a value in the first term of a vector
-struct s_1c58f0
+struct s_havok_simd_scalar
 {
 	__m128 field_0;
-	s_1c58f0(real arg_0);
+	s_havok_simd_scalar(real arg_0);
 };
-#include "../src/unknown_1c58f0.cpp"
+#include "../src/havok_simd_scalar.cpp"
 #endif

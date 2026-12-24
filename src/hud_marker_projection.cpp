@@ -1,58 +1,59 @@
 // @flags /O1 /Oi /Gr /arch:SSE
-/* UNKNOWN_24E59F.CPP: placing a marker list on the screen: projected inside
+/* HUD_MARKER_PROJECTION.CPP: placing a marker list on the screen: projected inside
    the view's ellipse it is drawn where it is (with an alternate look when
    something blocks the line from the camera), outside it is pinned to the
    ellipse's edge pointing at it */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_24ecae.h"
+#include "hud_marker_icons.h"
 #include "camera_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
-#include "unknown_0259a0.h"
+#include "actor_shared_records.h"
 #include "player_queries.h"
 #include <math.h>
 
 struct s_view;
-struct s_24e9c7_marker;
-struct s_24e9c7_placement;
+struct s_hud_marker_pointer_view;
+struct s_hud_marker_pointer_placement;
 
 real distance3d(point3f const *a, point3f const *b);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
-real function_30bf0(vector3f *v);
-bool function_30710(s_camera const *camera, short_rectangle2d const *rect, vector3f const *v, point2f *out, s_view const *view);
+real vector3f_normalize_get_length(vector3f *v);
+bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *rect, vector3f const *v, point2f *out, s_view const *view);
 real normalize2d(point2f *v);
-double __cdecl function_2b460(real value);
-bool function_24e554(s_marker_list const *list);
-bool function_14ddc0(long local_player_index);
-long function_14de70(long local_player_index);
-long function_baf80(long object_index);
-bool function_16a040(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
-	long ignore_unit_index, s_collision_result_1697c0 *result);
-real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement);
-long __stdcall function_24ecae(s_marker_list const *list, s_24ecae_placement const *placement, real offset);
-void function_24f0fc(s_marker_list const *list, s_24ecae_placement const *placement, real offset, long count);
+double __cdecl real_floor(real value);
+bool hud_marker_has_occlusion_variant(s_marker_list const *list);
+bool local_player_is_active(long local_player_index);
+long player_get_index(long local_player_index);
+long object_get_root(long object_index);
+bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
+	long ignore_unit_index, s_collision_test_result *result);
+real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement);
+long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset);
+void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count);
 
 /* the unit of the view's local player (its outermost parent), NONE without one */
 static __forceinline long marker_viewer_unit(void)
 {
 	long unit_index;
 
-	if (function_14ddc0(g_4b9ed8))
+	if (local_player_is_active(g_4b9ed8))
 	{
-		long player_index = function_14de70(g_4b9ed8);
+		long player_index = player_get_index(g_4b9ed8);
 		unit_index = ((s_player_datum *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_player_datum)))->unit_index;
 	}
 	else
 		unit_index = NONE;
 	if (unit_index != NONE)
-		unit_index = function_baf80(unit_index);
+		unit_index = object_get_root(unit_index);
 	return unit_index;
 }
 
+// Projects a marker onto the HUD, pins offscreen targets to an ellipse and draws the pointer, icons and border.
 // @retail 0x24e59f
-void __stdcall function_24e59f(s_marker_list *list)
+void __stdcall hud_marker_draw_list(s_marker_list *list)
 {
 	struct s_marker_collision_result
 	{
@@ -78,7 +79,7 @@ void __stdcall function_24e59f(s_marker_list *list)
 	point.y = up->j * height + position->y;
 	point.z = up->k * height + position->z;
 
-	s_24ecae_placement placement;
+	s_hud_marker_icon_placement placement;
 	placement.size = 0.0f;
 	placement.hidden = false;
 	placement.unknown15 = 0;
@@ -89,12 +90,12 @@ void __stdcall function_24e59f(s_marker_list *list)
 
 	point3f transformed;
 	transform4x3f_apply_point((transform4x3f const *)&g_4b9e14, &point, &transformed);
-	function_30bf0((vector3f *)&transformed);
+	vector3f_normalize_get_length((vector3f *)&transformed);
 
 	point2f offset;
 	point2f normalized;
 	bool on_screen = true;
-	if (function_30710(&g_4b9e14, 0, (vector3f const *)&transformed, &offset, (s_view const *)&g_camera_storage))
+	if (render_project_point_to_screen(&g_4b9e14, 0, (vector3f const *)&transformed, &offset, (s_view const *)&g_camera_storage))
 	{
 		normalized.x = offset.x - (real)(g_4b9dd2 + (g_4b9dd6 - g_4b9dd2) / 2);
 		normalized.y = offset.y - (real)(g_4b9dd0 + (g_4b9dd4 - g_4b9dd0) / 2);
@@ -132,12 +133,12 @@ void __stdcall function_24e59f(s_marker_list *list)
 		placement.forward_j = 1.0f;
 		offset.x = (real)((g_4b9dd6 - g_4b9dd2) / 2) * normalized.x;
 		offset.y = (real)((g_4b9dd4 - g_4b9dd0) / 2) * normalized.y;
-		if (function_24e554(list))
+		if (hud_marker_has_occlusion_variant(list))
 		{
 			s_marker_collision_result collision;
 			collision.unknown24 = NONE;
 			long unit_index = marker_viewer_unit();
-			if (function_16a040(0x16808c2d, &g_4b9da0, &point, unit_index, list->l20, (s_collision_result_1697c0 *)&collision))
+			if (collision_trace_between_points(0x16808c2d, &g_4b9da0, &point, unit_index, list->l20, (s_collision_test_result *)&collision))
 				placement.alternate = true;
 		}
 	}
@@ -153,11 +154,11 @@ void __stdcall function_24e59f(s_marker_list *list)
 		t = 0.0f;
 	else if (t > 1.0f)
 		t = 1.0f;
-	placement.scale = (real)function_2b460((1.0f - t) * 24.0f + t * 16.0f + 0.5f);
+	placement.scale = (real)real_floor((1.0f - t) * 24.0f + t * 16.0f + 0.5f);
 	placement.scale *= 0.03125f;
 	placement.position.y -= list->r1c;
 
-	real marker_offset = function_24e9c7((s_24e9c7_marker const *)list, (s_24e9c7_placement const *)&placement);
-	long count = function_24ecae(list, &placement, marker_offset);
-	function_24f0fc(list, &placement, marker_offset, count);
+	real marker_offset = hud_marker_draw_pointer((s_hud_marker_pointer_view const *)list, (s_hud_marker_pointer_placement const *)&placement);
+	long count = hud_marker_draw_icons(list, &placement, marker_offset);
+	hud_marker_draw_border(list, &placement, marker_offset, count);
 }

@@ -1,14 +1,14 @@
 // @flags /O2 /Gr
-/* UNKNOWN_209D50.CPP: evaluates the arguments of a script function, one per
+/* HS_FUNCTION_ARGUMENTS.CPP: evaluates the arguments of a script function, one per
    call, into the thread's current frame (script_thread_runner; the front end of lane
    A's script functions) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "hs.h"
 
-/* a frame of a thread's stack (unknown_209520.cpp): its data follows the
+/* a frame of a thread's stack (hs_script_execution.cpp): its data follows the
    size at +0xe */
 struct s_hs_macro_frame
 {
@@ -42,7 +42,7 @@ struct s_hs_macro_expression
 extern s_record_pool *g_4f9384;
 extern s_record_pool *g_4f9394;
 
-void function_2099f0(long thread_index, long *result, long expression_index); /* unknown_209520.cpp */
+void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index); /* hs_script_execution.cpp */
 
 static inline s_hs_macro_thread *hs_macro_thread_get(long thread_index)
 {
@@ -55,27 +55,28 @@ static inline s_hs_macro_expression *hs_macro_expression_get(long expression_ind
 }
 
 /* room in the thread's current frame */
-static inline void function_xc5914d(long thread_index, short size, void *&block)
+static inline void hs_frame_reserve_bytes(long thread_index, short size, void *&block)
 {
 	s_hs_macro_frame *frame = hs_macro_thread_get(thread_index)->frame;
 	block = frame->data + frame->size;
 	frame->size += size;
 }
 
+// Evaluates one argument per call and returns the array when the list ends or the next type differs.
 // @retail 0x209d50
-long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
+long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
 	s_hs_macro_frame **frame = &hs_macro_thread_get(thread_index)->frame;
 	void *block;
 
-	function_xc5914d(thread_index, parameter_count * sizeof(long), block);
+	hs_frame_reserve_bytes(thread_index, parameter_count * sizeof(long), block);
 	long *result = (long *)block;
 	long *volatile arguments = result;
 
-	function_xc5914d(thread_index, sizeof(short), block);
+	hs_frame_reserve_bytes(thread_index, sizeof(short), block);
 	short &argument_index = *(short *)block;
 
-	function_xc5914d(thread_index, sizeof(long), block);
+	hs_frame_reserve_bytes(thread_index, sizeof(long), block);
 	long &expression_index = *(long *)block;
 
 	if (initialize)
@@ -87,7 +88,7 @@ long *__stdcall function_209d50(long thread_index, short parameter_count, short 
 		hs_macro_expression_get(expression_index)->type == parameter_types[argument_index])
 	{
 		long *argument = &arguments[argument_index];
-		function_2099f0(thread_index, argument, expression_index);
+		hs_thread_evaluate_expression(thread_index, argument, expression_index);
 		expression_index = hs_macro_expression_get(expression_index)->next_index;
 		(argument_index)++;
 		result = NULL;

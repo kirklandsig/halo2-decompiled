@@ -1,10 +1,10 @@
-/* a character of the font cache (src/unknown_1406b0.cpp) and the entry it has in the ring of characters
+/* a character of the font cache (src/font_character_loading.cpp) and the entry it has in the ring of characters
    drawn into the font bitmap (font_render_cache.h) */
 
 #ifndef FONT_CACHE_CHARACTERS_H
 #define FONT_CACHE_CHARACTERS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "font_render_cache.h"
 

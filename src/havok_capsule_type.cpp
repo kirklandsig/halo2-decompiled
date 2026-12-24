@@ -4,25 +4,26 @@
 #include "eight_values_2d96c0.h"
 
 extern descriptor_callback const g_4124d0[6];
-struct object_4802a8;
-extern object_4802a8 g_4802a8;
+struct s_havok_rounded_shape_type;
+extern s_havok_rounded_shape_type g_4802a8;
 
-struct object_480320
+struct s_havok_capsule_type
 {
-    eight_values_2d96c0 fields;
+    c_havok_type_descriptor fields;
 };
 
-object_480320 g_480320 = {
-    eight_values_2d96c0(0, (long)&g_4802a8, g_4124d0, 0x30, 0, 0, 0, 0) // verified at 0x378cb0
+s_havok_capsule_type g_480320 = {
+    c_havok_type_descriptor(0, (long)&g_4802a8, g_4124d0, 0x30, 0, 0, 0, 0) // verified at 0x378cb0
 };
 
-struct class_2df310
+struct c_havok_capsule_type_source
 {
-    object_480320 *function_2df310();
+    s_havok_capsule_type *havok_capsule_get_type();
 };
 
+// Returns the type descriptor of capsule shapes.
 // @retail 0x2df310
-object_480320 *class_2df310::function_2df310()
+s_havok_capsule_type *c_havok_capsule_type_source::havok_capsule_get_type()
 {
     return &g_480320;
 }

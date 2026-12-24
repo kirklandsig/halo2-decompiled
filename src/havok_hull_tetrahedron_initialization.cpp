@@ -6,16 +6,16 @@
 #include <xmmintrin.h>
 #include "reference_counted_2d88a0.h"
 
-struct face_30aac0;
+struct s_havok_penetration_hull_face;
 
-struct vertex_309a50
+struct s_havok_hull_seed_vertex
 {
 	__m128 position;
 	void *horizon_edge;
 	char unknown14[0xc];
 };
 
-struct face_309a50
+struct s_havok_hull_seed_face
 {
 	__m128 normal;
 	char unknown10[0x40];
@@ -45,24 +45,25 @@ struct face_309a50
 		} \
 	};
 
-EMBEDDED_ARRAY_309A50(face_pointers_309a50, face_30aac0 *, 100, 0x12)
-EMBEDDED_ARRAY_309A50(faces_309a50, face_309a50, 100, 0x12)
-EMBEDDED_ARRAY_309A50(vertices_309a50, vertex_309a50, 55, 0x12)
+EMBEDDED_ARRAY_309A50(s_havok_hull_face_pointers, s_havok_penetration_hull_face *, 100, 0x12)
+EMBEDDED_ARRAY_309A50(s_havok_hull_face_array, s_havok_hull_seed_face, 100, 0x12)
+EMBEDDED_ARRAY_309A50(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex, 55, 0x12)
 
-class class_30a810
+class c_havok_penetration_hull
 {
 public:
 	char unknown0[8];
-	face_pointers_309a50 face_pointers;
-	faces_309a50 faces;
-	vertices_309a50 vertices;
+	s_havok_hull_face_pointers face_pointers;
+	s_havok_hull_face_array faces;
+	s_havok_hull_builder_vertices vertices;
 
-	class_30a810(__m128 const *a, __m128 const *b, __m128 const *c, __m128 const *d);
-	void function_30ad20();
+	c_havok_penetration_hull(__m128 const *a, __m128 const *b, __m128 const *c, __m128 const *d);
+	void havok_hull_build_initial_tetrahedron();
 };
 
+// Builds an initial tetrahedron and expands the hull by joining a new vertex to the horizon.
 // @retail 0x309a50
-class_30a810::class_30a810(__m128 const *a, __m128 const *b, __m128 const *c, __m128 const *d)
+c_havok_penetration_hull::c_havok_penetration_hull(__m128 const *a, __m128 const *b, __m128 const *c, __m128 const *d)
 {
 	vertices.size = 4;
 	vertices.data[0].position = *a;
@@ -73,5 +74,5 @@ class_30a810::class_30a810(__m128 const *a, __m128 const *b, __m128 const *c, __
 	vertices.data[2].horizon_edge = 0;
 	vertices.data[3].position = *d;
 	vertices.data[3].horizon_edge = 0;
-	function_30ad20();
+	havok_hull_build_initial_tetrahedron();
 }

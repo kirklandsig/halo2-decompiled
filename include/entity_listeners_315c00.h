@@ -6,46 +6,46 @@
 // which listen through their second base.
 #include "reference_counted_2d88a0.h"
 
-class entity_315c00;
+class c_havok_entity_listener_view;
 
-class entity_listener_315c00
+class c_havok_entity_lifetime_listener
 {
 public:
-	virtual void slot_0(entity_315c00 *entity) = 0;
+	virtual void slot_0(c_havok_entity_listener_view *entity) = 0;
 	// told that the entity is being destroyed (slot 1) or removed (slot 2)
-	virtual void slot_1(entity_315c00 *entity) = 0;
-	virtual void slot_2(entity_315c00 *entity) = 0;
+	virtual void slot_1(c_havok_entity_listener_view *entity) = 0;
+	virtual void slot_2(c_havok_entity_listener_view *entity) = 0;
 };
 
 // a reference-counted object that listens to the entities it is attached to
-class listening_315c00 : public referenced_2d88a0, public entity_listener_315c00
+class c_havok_entity_attachment : public c_havok_referenced_object, public c_havok_entity_lifetime_listener
 {
 };
 
-struct entity_listeners_315c00
+struct s_havok_entity_listener_array
 {
-	entity_listener_315c00 **data;
+	c_havok_entity_lifetime_listener **data;
 	long size;
 	long capacity_and_flags;
 };
 
-struct listening_objects_315c00
+struct s_havok_entity_attachment_array
 {
-	listening_315c00 **data;
+	c_havok_entity_attachment **data;
 	long size;
 	long capacity_and_flags;
 };
 
-class entity_315c00
+class c_havok_entity_listener_view
 {
 public:
 	char unknown0[0x7c];
-	entity_listeners_315c00 listeners;
-	listening_objects_315c00 objects_88;
-	listening_objects_315c00 objects_94;
+	s_havok_entity_listener_array listeners;
+	s_havok_entity_attachment_array objects_88;
+	s_havok_entity_attachment_array objects_94;
 };
 
-void __cdecl function_315c00(entity_315c00 *entity);
-void __cdecl function_315c90(entity_315c00 *entity);
+void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity);
+void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity);
 
 #endif

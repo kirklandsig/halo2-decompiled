@@ -1,7 +1,7 @@
 // @flags /O2 /Oi /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "language.h"
-#include "unknown_120d80.h"
+#include "saved_preferences.h"
 #include <string.h>
 #include "cache_copy_globals.h"
 
@@ -13,15 +13,15 @@ struct s_cache_file
 
 #include "cache_file_table.h"
 
-void __stdcall function_2138f0(long arg_0, long arg_1);
-void function_213970(void);
+void __stdcall cache_files_delete_range(long arg_0, long arg_1);
+void cache_files_open_slots(void);
 
 /* stores a preference that has changed, after telling the cache files */
 static inline void preference_update(long *field, long value)
 {
     if (*field != value)
     {
-        function_2138f0(0, 6);
+        cache_files_delete_range(0, 6);
         *field = value;
         global_preferences_globals.dirty = true;
     }
@@ -32,7 +32,7 @@ static inline void preference_update(long *field, long value)
    cached language again after filling it, and compares each preference with its new value before saving that value
    across the call, which is what one update helper taking the value gives. */
 // @retail 0x2136c0
-void function_2136c0(void)
+void cache_files_reset_and_open(void)
 {
     memset(&g_557c90, 0, sizeof(g_557c90));
     memset(&g_55b4f0, 0, sizeof(g_55b4f0));
@@ -42,5 +42,5 @@ void function_2136c0(void)
     g_55b4f0.slot = NONE;
     preference_update(&global_preferences_globals.current.unknown18, get_current_language());
     preference_update(&global_preferences_globals.current.unknown1e8, 0x2651);
-    function_213970();
+    cache_files_open_slots();
 }

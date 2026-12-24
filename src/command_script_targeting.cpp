@@ -1,17 +1,17 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_276F80.CPP: what the command script being run looks at and aims at */
+/* COMMAND_SCRIPT_TARGETING.CPP: what the command script being run looks at and aims at */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "command_scripts.h"
-#include "unknown_276f80.h"
+#include "command_script_targeting.h"
 #include "squads.h"
 #include <math.h>
 
 /* the radii of something the command script being run does, squared */
 // @retail 0x276d50
-void function_276d50(real a, real b, real c)
+void command_script_start_player_follow(real a, real b, real c)
 {
 	long script_index = g_502410;
 	if (script_index != NONE)
@@ -51,8 +51,9 @@ inline void command_script_set_aim(bool enable, short type, long index)
 	}
 }
 
+// Sets the object and follow distances and lets the script continue once the target is in range.
 // @retail 0x276c00
-void function_276c00(long object_index, real a, real b, real c)
+void command_script_start_object_follow(long object_index, real a, real b, real c)
 {
 	long script_index = g_502410;
 	if (script_index != NONE)
@@ -82,8 +83,9 @@ void function_276c00(long object_index, real a, real b, real c)
 		}
 	}
 }
+// Enables or disables both looking and aiming at the specified script point.
 // @retail 0x276f80
-void function_276f80(bool enable, long point_index)
+void command_script_target_point(bool enable, long point_index)
 {
 	if (g_502410 != NONE)
 	{
@@ -106,12 +108,12 @@ inline void command_script_set_look_at_object(bool enable, long object_index)
 	}
 }
 
-long function_276dd0(long actor_index);
+long actor_find_player_to_watch(long actor_index);
 extern long g_50240c;
 
 /* a command script of the array read once into a local (retail keeps the
    array in ebp across the call to 276dd0) */
-inline s_command_script *function_x157525(s_record_pool *scripts, long index)
+inline s_command_script *command_script_pool_get(s_record_pool *scripts, long index)
 {
 	return &((s_command_script *)scripts->data)[index & 0xffff];
 }
@@ -119,23 +121,23 @@ inline s_command_script *function_x157525(s_record_pool *scripts, long index)
 /* points the command script being run (look and aim) at what its actor would
    look at (276dd0) */
 // @retail 0x276fd0
-void function_276fd0(bool enable)
+void command_script_target_player(bool enable)
 {
 	long script_index = g_502410;
 	if (script_index != NONE && g_50240c != NONE)
 	{
 		s_record_pool *scripts = g_502408;
-		s_command_script *script = function_x157525(scripts, script_index);
+		s_command_script *script = command_script_pool_get(scripts, script_index);
 		bool looking = false;
 		if (enable)
 		{
-			long object_index = function_276dd0(g_50240c);
+			long object_index = actor_find_player_to_watch(g_50240c);
 			if (object_index != NONE)
 			{
 				script->flag52 = true;
 				script->type54 = 1;
 				script->index58 = object_index;
-				s_command_script *aim_script = function_x157525(scripts, script_index);
+				s_command_script *aim_script = command_script_pool_get(scripts, script_index);
 				aim_script->flag46 = true;
 				aim_script->type48 = 1;
 				aim_script->index4c = object_index;
@@ -144,13 +146,13 @@ void function_276fd0(bool enable)
 			else
 			{
 				script->flag52 = looking;
-				function_x157525(scripts, script_index)->flag46 = looking;
+				command_script_pool_get(scripts, script_index)->flag46 = looking;
 			}
 		}
 		else
 		{
 			script->flag52 = looking;
-			function_x157525(scripts, script_index)->flag46 = looking;
+			command_script_pool_get(scripts, script_index)->flag46 = looking;
 		}
 	}
 }
@@ -158,7 +160,7 @@ void function_276fd0(bool enable)
 /* points the aim of the command script being run at what its actor would
    look at (276dd0) */
 // @retail 0x2770c0
-void function_2770c0(bool enable)
+void command_script_aim_at_player(bool enable)
 {
 	long script_index = g_502410;
 	if (script_index != NONE && g_50240c != NONE)
@@ -166,7 +168,7 @@ void function_2770c0(bool enable)
 		s_command_script *script = command_script_get(script_index);
 		if (enable)
 		{
-			long object_index = function_276dd0(g_50240c);
+			long object_index = actor_find_player_to_watch(g_50240c);
 			if (object_index != NONE)
 			{
 				script->flag46 = true;
@@ -179,8 +181,9 @@ void function_2770c0(bool enable)
 	}
 }
 
+// Enables or disables both looking and aiming at the specified object.
 // @retail 0x277060
-void function_277060(bool enable, long object_index)
+void command_script_target_object(bool enable, long object_index)
 {
 	if (g_502410 != NONE)
 	{
@@ -188,8 +191,9 @@ void function_277060(bool enable, long object_index)
 		command_script_set_aim(enable, 1, object_index);
 	}
 }
+// Orders movement for a given distance along a heading and selects a facing direction from the angle.
 // @retail 0x277120
-void function_277120(real a, real b, real c)
+void command_script_move_by_heading(real a, real b, real c)
 {
 	long script_index = g_502410;
 	if (script_index != NONE)
@@ -209,8 +213,9 @@ void function_277120(real a, real b, real c)
 			script->value_short = 3;
 	}
 }
+// Toggles scripted firing and sets the look target to the specified object when firing is enabled.
 // @retail 0x2771d0
-void function_2771d0(bool enable, long object_index)
+void command_script_fire_at_object(bool enable, long object_index)
 {
 	long script_index = g_502410;
 	if (script_index != NONE)
@@ -229,7 +234,7 @@ void function_2771d0(bool enable, long object_index)
 
 /* makes the command script being run wait a number of seconds */
 // @retail 0x277250
-void function_277250(real seconds)
+void command_script_wait_seconds(real seconds)
 {
 	long script_index = g_502410;
 	if (script_index != NONE)
@@ -240,8 +245,9 @@ void function_277250(real seconds)
 	}
 }
 
+// Toggles scripted firing and sets the look target to the specified point when firing is enabled.
 // @retail 0x277210
-void function_277210(bool enable, long point_index)
+void command_script_fire_at_point(bool enable, long point_index)
 {
 	long script_index = g_502410;
 	if (script_index != NONE)
@@ -261,8 +267,9 @@ void function_277210(bool enable, long point_index)
 /* the names of something the command script being run does */
 long g_46fca8[7] = { 0x06000085, 0x06000084, 0x06000086, 0x04000089, 0x07000039, 0x070000c9, 0x0700002c };
 
+// Selects one of seven animation modes by index or clears the override for an invalid index.
 // @retail 0x2775d0
-void function_2775d0(short index)
+void command_script_set_animation_mode(short index)
 {
 	long script_index = g_502410;
 	if (script_index != NONE)
@@ -275,8 +282,9 @@ void function_2775d0(short index)
 	}
 }
 
+// Sets a formation order with a layout, an AI group and two point references.
 // @retail 0x277620
-void function_277620(short value, long index_a, long index_b, long index_c)
+void command_script_set_formation(short value, long index_a, long index_b, long index_c)
 {
 	long script_index = g_502410;
 	if (script_index != NONE && value >= 0 && value < 6)
@@ -291,7 +299,7 @@ void function_277620(short value, long index_a, long index_b, long index_c)
 	}
 }
 
-struct s_actor_277680
+struct s_actor_vehicle_speed_view
 {
 	byte unknown000[0x266];
 	bool active;
@@ -304,33 +312,33 @@ struct s_actor_277680
 	real value674;
 };
 
-struct s_unit_277680
+struct s_unit_forward_speed_view
 {
 	byte unknown000[0x354];
 	real speed;
 };
 
-struct s_object_header_277680
+struct s_vehicle_speed_object_header
 {
 	byte unknown00[8];
-	s_unit_277680 *object;
+	s_unit_forward_speed_view *object;
 };
 
-void function_10b010(long object_index, real forward_speed, real left_speed, real up_speed);
+void object_set_velocity_along_axes(long object_index, real forward_speed, real left_speed, real up_speed);
 
 /* sets the current actor's scripted speed and directional movement */
 // @retail 0x277680
-void __stdcall function_277680(real value)
+void __stdcall command_script_set_vehicle_speed(real value)
 {
 	if (g_50240c != NONE && g_502410 != NONE)
 	{
-		s_actor_277680 *actor = (s_actor_277680 *)actor_datum_get(g_50240c);
+		s_actor_vehicle_speed_view *actor = (s_actor_vehicle_speed_view *)actor_datum_get(g_50240c);
 		s_command_script *script = command_script_get(g_502410);
 		if (actor->active)
 		{
 			long object_index = actor->object_index;
-			s_unit_277680 *unit = ((s_object_header_277680 *)g_4e0300->data)[object_index & 0xffff].object;
-			function_10b010(object_index, value, 0.0f, 0.0f);
+			s_unit_forward_speed_view *unit = ((s_vehicle_speed_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+			object_set_velocity_along_axes(object_index, value, 0.0f, 0.0f);
 			unit->speed = value;
 			script->flag64 = true;
 			script->value68 = value;

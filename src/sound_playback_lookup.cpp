@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_18D090.CPP: sound tag lookups: the sound class of a sound tag,
+/* SOUND_PLAYBACK_LOOKUP.CPP: sound tag lookups: the sound class of a sound tag,
    the platform playbacks found by label in the scenario's and the globals'
    tags, and a sound definition from a handle */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 #define SOUND_TAG 0x736e6421
@@ -79,7 +79,7 @@ struct s_tag_header_globals_view
 };
 
 struct s_object_ref;
-byte *function_2194a0(s_object_ref *ref);
+byte *sound_definition_get_platform_playback(s_object_ref *ref);
 
 static inline s_tag_instance_view *tag_instances(void)
 {
@@ -113,8 +113,9 @@ static __forceinline s_sound_class_definition *sound_class_lookup(long tag_index
 	return result;
 }
 
+// Checks whether any track uses a sound class that calls for detached playback.
 // @retail 0x18d360
-bool function_18d360(long tag_index)
+bool looping_sound_has_detached_track(long tag_index)
 {
 	bool result = false;
 	s_sound_effects *effects = (s_sound_effects *)tag_get_data(tag_index);
@@ -157,8 +158,9 @@ long sound_find_platform_playback(long tag_index, long label)
 	return result;
 }
 
+// Resolves a playback label, searching the scenario before the global definitions.
 // @retail 0x18d5b0
-long function_18d5b0(long label)
+long sound_platform_playback_from_label(long label)
 {
 	long result = NONE;
 
@@ -190,8 +192,9 @@ long function_18d5b0(long label)
 	return result;
 }
 
+// Retrieves the selected playback settings from a sound, its class, the globals or the scenario.
 // @retail 0x18d090
-void *function_18d090(long tag_index, long handle)
+void *sound_get_platform_playback(long tag_index, long handle)
 {
 	void *result = NULL;
 	long playback_tag_index;
@@ -207,7 +210,7 @@ void *function_18d090(long tag_index, long handle)
 		case 0:
 			if (tag_instances()[(short)tag_index].group_tag == SOUND_TAG)
 			{
-				result = function_2194a0((s_object_ref *)tag_get_data(tag_index));
+				result = sound_definition_get_platform_playback((s_object_ref *)tag_get_data(tag_index));
 			}
 			break;
 		case 1:

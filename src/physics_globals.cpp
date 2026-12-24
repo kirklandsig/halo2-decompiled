@@ -1,17 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1EB550.CPP: the lifecycle callbacks of entry 25 */
+/* PHYSICS_GLOBALS.CPP: the lifecycle callbacks of entry 25 */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "globals.h"
-#include "unknown_1eb550.h"
+#include "physics_globals.h"
 
-s_unknown_1eb550 *g_51e9c4;
+s_physics_globals *g_51e9c4;
 
+// Allocates the world physics settings in the game state and sets their defaults.
 // @retail 0x1eb550
-void function_1eb550(void)
+void physics_globals_initialize(void)
 {
-	s_unknown_1eb550 *data = (s_unknown_1eb550 *)function_123d40("unknown", "unknown", sizeof(s_unknown_1eb550));
+	s_physics_globals *data = (s_physics_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_physics_globals));
 
 	data->unknown0 = 4.1712594f;
 	data->unknown4 = 1.0f;
@@ -21,16 +22,18 @@ void function_1eb550(void)
 	data->vector = *g_4687a4;
 }
 
+// Clears the pointer to the world physics settings during shutdown.
 // @retail 0x1eb5e0
-void function_1eb5e0(void)
+void physics_globals_dispose(void)
 {
 	g_51e9c4 = 0;
 }
 
+// Restores default gravity, densities, velocity and timer values for a new map.
 // @retail 0x1eb5f0
-void function_1eb5f0(void)
+void physics_globals_reset_for_map(void)
 {
-	s_unknown_1eb550 *reset_settings_block = g_51e9c4;
+	s_physics_globals *reset_settings_block = g_51e9c4;
 
 	reset_settings_block->unknown0 = 4.1712594f;
 	reset_settings_block->unknown4 = 1.0f;

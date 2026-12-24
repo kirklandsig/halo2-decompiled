@@ -1,9 +1,9 @@
 // @flags /O2 /Gr
 #include "render_state_storage.h"
-/* UNKNOWN_020670.CPP: the compiler's vector constructor iterator, and a
+/* VISIBILITY_SLOTS.CPP: the compiler's vector constructor iterator, and a
    bitmap slot release */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "visibility_slot.h"
 #include <string.h>
 
@@ -21,8 +21,9 @@ void __stdcall vector_constructor_iterator(void *array, unsigned size, int count
 }
 
 
+// Clears a visibility test slot and its bits in the three frame sets.
 // @retail 0x20e50
-void function_20e50(long index)
+void visibility_slot_release(long index)
 {
 	s_slot *slot = &g_51f40c.slots[index];
 	long i = 0;
@@ -38,8 +39,9 @@ void function_20e50(long index)
 	((dword *)slot)[1] |= 0xff80;
 }
 
+// Releases the visibility test slots that belong to an object.
 // @retail 0x2e1e0
-void function_2e1e0(long object_index)
+void visibility_slots_release_object(long object_index)
 {
     if (object_index != NONE)
     {
@@ -50,7 +52,7 @@ void function_2e1e0(long object_index)
             if (((dword *)slot)[0] & 0x10)
             {
                 if (index == NONE || index == slot->d)
-                    function_20e50(i);
+                    visibility_slot_release(i);
             }
         }
     }

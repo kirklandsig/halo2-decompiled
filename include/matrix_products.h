@@ -1,15 +1,15 @@
-/* UNKNOWN_1428B0.H: matrix types used by the matrix math at 0x1428b0 */
+/* MATRIX_PRODUCTS.H: matrix types used by the matrix math at 0x1428b0 */
 
-#ifndef UNKNOWN_1428B0_H
-#define UNKNOWN_1428B0_H
+#ifndef MATRIX_PRODUCTS_H
+#define MATRIX_PRODUCTS_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
-matrix3x3 *function_142b80(matrix3x3 const *in, matrix3x3 *out);
+matrix3x3 *matrix3x3_swap_rows_and_columns(matrix3x3 const *in, matrix3x3 *out);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result);
-/* unknown_141590.cpp */
-vector3f *function_142640(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
-point3f *function_142700(transform4x3f const *matrix, point3f const *point, point3f *out);
-vector3f *function_1427f0(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
+/* matrix4x3.cpp */
+vector3f *matrix4x3_turn_and_scale_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
+point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
+vector3f *matrix4x3_unapply_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
 
 #endif

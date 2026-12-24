@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 // @flags /O2 /Gr
 
@@ -27,7 +27,7 @@ struct s_physics_vector_block
 /* the definition's physics comes before the buffer: callers set up register arguments last to first, and
    retail's 0x1d56f0 loads the buffer (ecx) before the physics pointer (edx); the component isn't passed in retail */
 // @retail 0x205510
-bool function_205510(s_havok_component *component, void const *definition_physics, void *buffer)
+bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer)
 {
 	bool result = false;
 	s_physics_vector_block const *block = (s_physics_vector_block const *)definition_physics;

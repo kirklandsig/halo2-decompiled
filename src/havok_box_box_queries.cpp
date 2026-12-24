@@ -7,34 +7,34 @@
 #include "manifold_pair_2ef2f0.h"
 
 // a contact found between two sides, and the sides
-struct contact_307f90
+struct s_havok_box_box_contact
 {
 	__m128 point;
 	__m128 normal;
-	description_2ed170 const *a;
-	description_2ed170 const *b;
+	s_havok_transform_agent_side const *a;
+	s_havok_transform_agent_side const *b;
 	char unknown28[0x30 - 0x28];
 };
 
 // whether a contact was found
-class answer_307f90
+class c_havok_box_contact_found
 {
 public:
-	answer_307f90() {}
+	c_havok_box_contact_found() {}
 
 	char value;
 };
 
 // told of each contact found
-class collector_2ef4b0
+class c_havok_box_contact_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(contact_307f90 const *contact) {}
+	virtual void slot_1(s_havok_box_box_contact const *contact) {}
 };
 
 // a query's input (constructor 0x2ef260)
-class query_2ef260
+class c_havok_box_box_query
 {
 public:
 	long field_0;
@@ -52,52 +52,52 @@ public:
 	float tolerance;
 	char unknown68[0x110 - 0x68];
 
-	query_2ef260(long a, long b, long c, long d, long e, long f, __m128 const &from_, long g, __m128 const &to_, float radius_);
-	void function_3080a0(class_308180 *manifold);
-	answer_307f90 *function_307f90(answer_307f90 *found, contact_307f90 *contact);
+	c_havok_box_box_query(long a, long b, long c, long d, long e, long f, __m128 const &from_, long g, __m128 const &to_, float radius_);
+	void havok_box_update_contact_manifold(c_havok_box_contact_manifold *manifold);
+	c_havok_box_contact_found *havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
 };
 
 // a box: a radius it is grown by, and its half extents
-struct box_2ef3b0
+struct s_havok_box_box_shape
 {
 	char unknown0[0xc];
 	float radius;
 	__m128 half_extents;
 };
 
-void *__cdecl function_2ee390(long arg_0, long arg_1, long arg_2, long value);
+void *__cdecl havok_convex_agent_create(long arg_0, long arg_1, long arg_2, long value);
 
 // the manifold object when both boxes are large against the tolerance, the
 // general object otherwise
 // @retail 0x2ef2f0
-void *__cdecl function_2ef2f0(long arg_0, long arg_1, long arg_2, long value)
+void *__cdecl havok_box_box_agent_create(long arg_0, long arg_1, long arg_2, long value)
 {
-	description_2ed170 const *a = (description_2ed170 const *)arg_0;
-	description_2ed170 const *b = (description_2ed170 const *)arg_1;
-	input_2ef2f0 const *input = (input_2ef2f0 const *)arg_2;
-	box_2ef3b0 const *first_box = (box_2ef3b0 const *)a->shape;
-	box_2ef3b0 const *second_box = (box_2ef3b0 const *)b->shape;
+	s_havok_transform_agent_side const *a = (s_havok_transform_agent_side const *)arg_0;
+	s_havok_transform_agent_side const *b = (s_havok_transform_agent_side const *)arg_1;
+	s_havok_box_pair_input const *input = (s_havok_box_pair_input const *)arg_2;
+	s_havok_box_box_shape const *first_box = (s_havok_box_box_shape const *)a->shape;
+	s_havok_box_box_shape const *second_box = (s_havok_box_box_shape const *)b->shape;
 	if (!(first_box->half_extents.m128_f32[3] * 1.999f <= input->tolerance) &&
 		!(second_box->half_extents.m128_f32[3] * 1.999f <= input->tolerance))
 	{
-		return new manifold_pair_2ef2f0(value);
+		return new c_havok_box_pair_agent(value);
 	}
-	return function_2ee390(arg_0, arg_1, arg_2, value);
+	return havok_convex_agent_create(arg_0, arg_1, arg_2, value);
 }
 
 // the grown boxes and the query live in a block of their own, as in 0x2ef4b0
 // @retail 0x2ef3b0
-void manifold_pair_2ef2f0::function_2ef3b0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, long arg_3)
+void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, long arg_3)
 {
 	timer_add_2ebc80("TtBoxBox");
-	box_2ef3b0 const *first_box = (box_2ef3b0 const *)a->shape;
-	box_2ef3b0 const *second_box = (box_2ef3b0 const *)b->shape;
+	s_havok_box_box_shape const *first_box = (s_havok_box_box_shape const *)a->shape;
+	s_havok_box_box_shape const *second_box = (s_havok_box_box_shape const *)b->shape;
 	{
 		__m128 grown_first = _mm_add_ps(first_box->half_extents, _mm_set_ps1(first_box->radius));
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
-		query_2ef260 query((long)a, (long)b, (long)input, field_8, arg_3, (long)a->placement + 0x20, grown_first,
+		c_havok_box_box_query query((long)a, (long)b, (long)input, field_8, arg_3, (long)a->placement + 0x20, grown_first,
 			(long)b->placement + 0x20, grown_second, input->tolerance);
-		query.function_3080a0(&manifold);
+		query.havok_box_update_contact_manifold(&manifold);
 	}
 	timer_add_2ebc80("Et");
 }
@@ -105,21 +105,21 @@ void manifold_pair_2ef2f0::function_2ef3b0(description_2ed170 const *a, descript
 // the two boxes grown by their radii, and the contact found between them
 // passed on
 // @retail 0x2ef4b0
-void manifold_pair_2ef2f0::function_2ef4b0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, collector_2ef4b0 *collector)
+void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, c_havok_box_contact_collector *collector)
 {
 	timer_add_2ebc80("TtBoxBox");
-	box_2ef3b0 const *first_box = (box_2ef3b0 const *)a->shape;
-	box_2ef3b0 const *second_box = (box_2ef3b0 const *)b->shape;
-	contact_307f90 contact;
-	answer_307f90 found;
+	s_havok_box_box_shape const *first_box = (s_havok_box_box_shape const *)a->shape;
+	s_havok_box_box_shape const *second_box = (s_havok_box_box_shape const *)b->shape;
+	s_havok_box_box_contact contact;
+	c_havok_box_contact_found found;
 	{
 		__m128 grown_first = _mm_add_ps(first_box->half_extents, _mm_set_ps1(first_box->radius));
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
-		query_2ef260 query((long)a, (long)b, 0, 0, 0, (long)a->placement + 0x20, grown_first,
+		c_havok_box_box_query query((long)a, (long)b, 0, 0, 0, (long)a->placement + 0x20, grown_first,
 			(long)b->placement + 0x20, grown_second, input->tolerance);
 		contact.a = a;
 		contact.b = b;
-		query.function_307f90(&found, &contact);
+		query.havok_box_find_deepest_contact(&found, &contact);
 		if (found.value)
 		{
 			collector->slot_1(&contact);
@@ -130,58 +130,58 @@ void manifold_pair_2ef2f0::function_2ef4b0(description_2ed170 const *a, descript
 
 // the same as a function
 // @retail 0x2ef5d0
-void __cdecl function_2ef5d0(void const *a_, void const *b_, void const *input_, void *collector_)
+void __cdecl havok_box_box_closest_points(void const *a_, void const *b_, void const *input_, void *collector_)
 {
-	description_2ed170 const *a = (description_2ed170 const *)a_;
-	description_2ed170 const *b = (description_2ed170 const *)b_;
-	input_2ef2f0 const *input = (input_2ef2f0 const *)input_;
+	s_havok_transform_agent_side const *a = (s_havok_transform_agent_side const *)a_;
+	s_havok_transform_agent_side const *b = (s_havok_transform_agent_side const *)b_;
+	s_havok_box_pair_input const *input = (s_havok_box_pair_input const *)input_;
 	timer_add_2ebc80("TtBoxBox");
-	box_2ef3b0 const *first_box = (box_2ef3b0 const *)a->shape;
-	box_2ef3b0 const *second_box = (box_2ef3b0 const *)b->shape;
-	contact_307f90 contact;
-	answer_307f90 found;
+	s_havok_box_box_shape const *first_box = (s_havok_box_box_shape const *)a->shape;
+	s_havok_box_box_shape const *second_box = (s_havok_box_box_shape const *)b->shape;
+	s_havok_box_box_contact contact;
+	c_havok_box_contact_found found;
 	{
 		__m128 grown_first = _mm_add_ps(first_box->half_extents, _mm_set_ps1(first_box->radius));
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
-		query_2ef260 query((long)a, (long)b, 0, 0, 0, (long)a->placement + 0x20, grown_first,
+		c_havok_box_box_query query((long)a, (long)b, 0, 0, 0, (long)a->placement + 0x20, grown_first,
 			(long)b->placement + 0x20, grown_second, input->tolerance);
 		contact.a = a;
 		contact.b = b;
-		query.function_307f90(&found, &contact);
+		query.havok_box_find_deepest_contact(&found, &contact);
 		if (found.value)
 		{
-			((collector_2ef4b0 *)collector_)->slot_1(&contact);
+			((c_havok_box_contact_collector *)collector_)->slot_1(&contact);
 		}
 	}
 	timer_add_2ebc80("Et");
 }
 // whether two boxes overlap, returned through a hidden pointer
-class answer_306580
+class c_havok_box_overlap_result
 {
 public:
-	answer_306580() {}
+	c_havok_box_overlap_result() {}
 
 	char value;
 };
 
-class box_pair_306400
+class c_havok_box_pair_transform
 {
 public:
-	void function_306400();
+	void havok_box_compute_relative_transform();
 };
 
-class class_306580
+class c_havok_box_box_overlap_view
 {
 public:
-	answer_306580 function_306580();
+	c_havok_box_overlap_result havok_box_pair_is_overlapping();
 };
 
 // told of each pair found overlapping
-class pair_collector_2ef6e0
+class c_havok_box_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(description_2ed170 const *a, description_2ed170 const *b) {}
+	virtual void slot_1(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b) {}
 };
 
 
@@ -190,18 +190,18 @@ public:
 // the grown boxes and the query live in a block of their own, as in 0x2ef4b0
 // (without it the second radius is loaded after the first vector store)
 // @retail 0x2ef6e0
-void manifold_pair_2ef2f0::function_2ef6e0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, pair_collector_2ef6e0 *collector)
+void c_havok_box_pair_agent::havok_box_box_agent_penetrations(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, c_havok_box_overlap_collector *collector)
 {
 	timer_add_2ebc80("TtBoxBox");
-	box_2ef3b0 const *first_box = (box_2ef3b0 const *)a->shape;
-	box_2ef3b0 const *second_box = (box_2ef3b0 const *)b->shape;
+	s_havok_box_box_shape const *first_box = (s_havok_box_box_shape const *)a->shape;
+	s_havok_box_box_shape const *second_box = (s_havok_box_box_shape const *)b->shape;
 	{
 		__m128 grown_first = _mm_add_ps(first_box->half_extents, _mm_set_ps1(first_box->radius));
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
-		query_2ef260 query((long)a, (long)b, 0, 0, 0, (long)a->placement + 0x20, grown_first,
+		c_havok_box_box_query query((long)a, (long)b, 0, 0, 0, (long)a->placement + 0x20, grown_first,
 			(long)b->placement + 0x20, grown_second, input->tolerance);
-		((box_pair_306400 *)&query)->function_306400();
-		answer_306580 overlap = ((class_306580 *)&query)->function_306580();
+		((c_havok_box_pair_transform *)&query)->havok_box_compute_relative_transform();
+		c_havok_box_overlap_result overlap = ((c_havok_box_box_overlap_view *)&query)->havok_box_pair_is_overlapping();
 		if (overlap.value)
 		{
 			collector->slot_1(a, b);
@@ -214,24 +214,24 @@ void manifold_pair_2ef2f0::function_2ef6e0(description_2ed170 const *a, descript
 // the grown boxes and the query live in a block of their own, as in 0x2ef4b0
 // (without it the second radius is loaded after the first vector store)
 // @retail 0x2ef7f0
-void __cdecl function_2ef7f0(void const *a_, void const *b_, void const *input_, void *collector_)
+void __cdecl havok_box_box_penetrations(void const *a_, void const *b_, void const *input_, void *collector_)
 {
-	description_2ed170 const *a = (description_2ed170 const *)a_;
-	description_2ed170 const *b = (description_2ed170 const *)b_;
-	input_2ef2f0 const *input = (input_2ef2f0 const *)input_;
+	s_havok_transform_agent_side const *a = (s_havok_transform_agent_side const *)a_;
+	s_havok_transform_agent_side const *b = (s_havok_transform_agent_side const *)b_;
+	s_havok_box_pair_input const *input = (s_havok_box_pair_input const *)input_;
 	timer_add_2ebc80("TtBoxBox");
-	box_2ef3b0 const *first_box = (box_2ef3b0 const *)a->shape;
-	box_2ef3b0 const *second_box = (box_2ef3b0 const *)b->shape;
+	s_havok_box_box_shape const *first_box = (s_havok_box_box_shape const *)a->shape;
+	s_havok_box_box_shape const *second_box = (s_havok_box_box_shape const *)b->shape;
 	{
 		__m128 grown_first = _mm_add_ps(first_box->half_extents, _mm_set_ps1(first_box->radius));
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
-		query_2ef260 query((long)a, (long)b, 0, 0, 0, (long)a->placement + 0x20, grown_first,
+		c_havok_box_box_query query((long)a, (long)b, 0, 0, 0, (long)a->placement + 0x20, grown_first,
 			(long)b->placement + 0x20, grown_second, input->tolerance);
-		((box_pair_306400 *)&query)->function_306400();
-		answer_306580 overlap = ((class_306580 *)&query)->function_306580();
+		((c_havok_box_pair_transform *)&query)->havok_box_compute_relative_transform();
+		c_havok_box_overlap_result overlap = ((c_havok_box_box_overlap_view *)&query)->havok_box_pair_is_overlapping();
 		if (overlap.value)
 		{
-			((pair_collector_2ef6e0 *)collector_)->slot_1(a, b);
+			((c_havok_box_overlap_collector *)collector_)->slot_1(a, b);
 		}
 	}
 	timer_add_2ebc80("Et");

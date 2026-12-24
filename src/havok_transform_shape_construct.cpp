@@ -3,8 +3,9 @@
 // in a description.
 #include "placed_child_2dec70.h"
 
+// Retains a child shape and applies its transform to bounds, reach and ray queries.
 // @retail 0x2dec70
-placed_child_2dec70::placed_child_2dec70(child_info_2dec70 const &info) : shape_2de750(info)
+c_havok_transform_shape::c_havok_transform_shape(s_havok_transform_shape_input const &info) : c_havok_shape_base(info)
 {
 	transform[0] = info.transform[0];
 	transform[1] = info.transform[1];

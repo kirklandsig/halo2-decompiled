@@ -1,15 +1,15 @@
-/* UNKNOWN_0820F0.H: the connections (0xf8 bytes each, at 0x4d87d4) and
+/* LINK_CONNECTION.H: the connections (0xf8 bytes each, at 0x4d87d4) and
    the two kinds of stream they own (lane D, src/link_connection.cpp) */
 
-#ifndef UNKNOWN_0820F0_H
-#define UNKNOWN_0820F0_H
+#ifndef LINK_CONNECTION_H
+#define LINK_CONNECTION_H
 
-#include "unknown_11c920.h"
-#include "unknown_0662e0.h"
-#include "unknown_07aec0.h"
-#include "unknown_08b110.h"
+#include "base_definitions.h"
+#include "network_configuration_records.h"
+#include "network_address_checks.h"
+#include "simulation_event_dispatch_and_controls.h"
 
-/* a link's list of connections (src/unknown_092e00.cpp) */
+/* a link's list of connections (src/link_entries.cpp) */
 struct s_link_entry
 {
 	long id;
@@ -111,11 +111,11 @@ struct s_link_connection
 	s_link_connection();
 	s_link *link_list;
 	void *link;
-	class c_class_938e0 *handler;
+	class c_session_message_dispatcher *handler;
 	s_connection_config const *config;
 	long reliable_stream_index;
 	long stream_index;
-	c_base_450d40 own_client;
+	c_link_connection_own_client own_client;
 	bool sent_to_all_clients;   /* the last packet written included every client */
 	bool read_by_all_clients;   /* the last packet read included every client */
 	byte unknown1e[2];
@@ -129,8 +129,8 @@ struct s_link_connection
 	long remote_sequence;
 	long state;
 	long close_reason;
-	s_type_99af70 previous_address;
-	s_type_99af70 address;
+	s_network_address_and_port previous_address;
+	s_network_address_and_port address;
 	bool initiator;
 	byte unknown85[3];
 	long handshake_time;
@@ -161,7 +161,7 @@ struct s_network_stream_header
 	s_network_stream_window window;
 };
 
-/* src/unknown_081f80.cpp */
+/* src/network_memory_dispose.cpp */
 extern void *g_4d87d4;
 extern void *g_4d87d8;
 extern void *g_4d87dc;
@@ -170,8 +170,8 @@ extern long g_4d87d0;
 bool link_remove_entry(s_link *link, long id);
 
 /* not decompiled yet (src/stubs/session.cpp, src/stubs/lane_d.cpp) */
-bool __stdcall function_07b140(void *x, long a, long ten, long twelve, void *local);
-void __stdcall function_095580(void *stream, long message_type, long message_size, const void *message);
+bool __stdcall network_message_of_band_queue(void *x, long a, long ten, long twelve, void *local);
+void __stdcall unreliable_stream_queue_message(void *stream, long message_type, long message_size, const void *message);
 
 long network_reliable_stream_allocate(long owner);
 long network_stream_allocate(long owner);

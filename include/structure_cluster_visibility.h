@@ -1,14 +1,14 @@
-#ifndef UNKNOWN_11C010_H
-#define UNKNOWN_11C010_H
+#ifndef STRUCTURE_CLUSTER_VISIBILITY_H
+#define STRUCTURE_CLUSTER_VISIBILITY_H
 
 /* whether cluster row can see cluster column (the visibility bit table) */
-bool function_11c010(short row, short column);
+bool structure_cluster_can_see_cluster(short row, short column);
 
 /* the same test where NONE on either side counts as visible; retail compares
    both indices as shorts before the call */
 inline bool clusters_visible_11c010(short row, short column)
 {
-	return row == NONE || column == NONE || function_11c010(row, column);
+	return row == NONE || column == NONE || structure_cluster_can_see_cluster(row, column);
 }
 
 #endif

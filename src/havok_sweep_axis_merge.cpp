@@ -5,15 +5,15 @@
 #include "reference_counted_2d88a0.h"
 
 // an array of longs whose storage comes from the allocator's stack area
-// (src/unknown_2e18e0.cpp)
-struct array_longs_2e1ab0
+// (src/havok_axis_sweep.cpp)
+struct s_havok_long_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	array_longs_2e1ab0() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_longs_2e1ab0()
+	s_havok_long_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_long_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -22,18 +22,18 @@ struct array_longs_2e1ab0
 	}
 };
 
-struct longs_2e1ab0 : array_longs_2e1ab0
+struct s_havok_stack_long_array : s_havok_long_array
 {
 	long *stack_block;
 	long stack_capacity;
 
-	longs_2e1ab0(long capacity);
-	~longs_2e1ab0();
+	s_havok_stack_long_array(long capacity);
+	~s_havok_stack_long_array();
 };
 
 // one end of an object's interval on an axis: its position, whose low bit
 // says whether it is the upper end, and the object's index
-struct endpoint_2e2190
+struct s_havok_axis_endpoint
 {
 	unsigned short value;
 	unsigned short object;
@@ -44,7 +44,7 @@ struct endpoint_2e2190
 static const long g_endpoint_offsets_461ef0[6] = {8, 10, 0, 4, 2, 6};
 
 // the endpoint at out, recorded in its object as sitting at its index
-inline void record_endpoint_2e2190(endpoint_2e2190 const *out, endpoint_2e2190 const *endpoints, char *objects, long axis)
+inline void record_endpoint_2e2190(s_havok_axis_endpoint const *out, s_havok_axis_endpoint const *endpoints, char *objects, long axis)
 {
 	long const index = out - endpoints;
 	long const offset = g_endpoint_offsets_461ef0[axis * 2 + (out->value & 1)];
@@ -52,53 +52,53 @@ inline void record_endpoint_2e2190(endpoint_2e2190 const *out, endpoint_2e2190 c
 }
 
 // the indices of the endpoints to remove
-struct removed_2e2370
+struct s_havok_removed_slots
 {
 	unsigned short *indices;
 	long count;
 };
 
 // each object's new index, by its old one
-struct renumbering_2e2370
+struct s_havok_box_renumbering
 {
 	unsigned short *new_index;
 };
 
-void __cdecl function_2d9160(void *array, long capacity, long element_size);
+void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
 // the order the sort compares by, an empty object passed by value
-struct order_2e01c0
+struct s_havok_slot_order
 {
 };
 
-void __cdecl function_2e01c0(unsigned short *entries, int low, int high, order_2e01c0 order);
+void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, s_havok_slot_order order);
 
-class endpoint_list_2e2190
+class c_havok_sweep_axis_editor
 {
 public:
-	endpoint_2e2190 *endpoints;
+	s_havok_axis_endpoint *endpoints;
 	long size;
 	unsigned long capacity_and_flags;
 
-	void function_2e2190(char *objects, long first_count, long second_count, long axis);
-	void function_2e2370(char *objects, removed_2e2370 *removed, long axis, renumbering_2e2370 const *renumbering);
+	void havok_sweep_axis_merge_runs(char *objects, long first_count, long second_count, long axis);
+	void havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed, long axis, s_havok_box_renumbering const *renumbering);
 };
 
 // the first run (after the sentinel at the start) is copied aside, then the
 // two runs are merged into the list
 // @retail 0x2e2190
-void endpoint_list_2e2190::function_2e2190(char *objects, long first_count, long second_count, long axis)
+void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long first_count, long second_count, long axis)
 {
-	longs_2e1ab0 first_copy(first_count);
+	s_havok_stack_long_array first_copy(first_count);
 	first_copy.size = first_count;
 	for (long index = 0; index < first_count; index++)
 	{
 		first_copy.data[index] = ((long *)endpoints)[index];
 	}
-	endpoint_2e2190 const *first = (endpoint_2e2190 const *)first_copy.data + 1;
-	endpoint_2e2190 const *second = endpoints + first_count;
-	endpoint_2e2190 *out = endpoints + 1;
-	endpoint_2e2190 const *first_end = (endpoint_2e2190 const *)first_copy.data + first_count;
-	endpoint_2e2190 const *second_end = endpoints + first_count + second_count;
+	s_havok_axis_endpoint const *first = (s_havok_axis_endpoint const *)first_copy.data + 1;
+	s_havok_axis_endpoint const *second = endpoints + first_count;
+	s_havok_axis_endpoint *out = endpoints + 1;
+	s_havok_axis_endpoint const *first_end = (s_havok_axis_endpoint const *)first_copy.data + first_count;
+	s_havok_axis_endpoint const *second_end = endpoints + first_count + second_count;
 	while (first->value < second->value)
 	{
 		first++;
@@ -145,12 +145,12 @@ void endpoint_list_2e2190::function_2e2190(char *objects, long first_count, long
 // renumbered to its object's new index, and the objects told where their
 // endpoints now sit
 // @retail 0x2e2370
-void endpoint_list_2e2190::function_2e2370(char *objects, removed_2e2370 *removed, long axis, renumbering_2e2370 const *renumbering)
+void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed, long axis, s_havok_box_renumbering const *renumbering)
 {
-	order_2e01c0 order = {};
+	s_havok_slot_order order = {};
 	if (removed->count > 1)
 	{
-		function_2e01c0(removed->indices, 0, removed->count - 1, order);
+		havok_sweep_sort_slots(removed->indices, 0, removed->count - 1, order);
 	}
 	long const removed_count = removed->count;
 	long out = removed->indices[0];
@@ -177,7 +177,7 @@ void endpoint_list_2e2190::function_2e2370(char *objects, removed_2e2370 *remove
 		for (index++; index < end; index++, out++)
 		{
 			endpoints[out] = endpoints[index];
-			endpoint_2e2190 *endpoint = &endpoints[out];
+			s_havok_axis_endpoint *endpoint = &endpoints[out];
 			endpoint->object = renumbering->new_index[endpoint->object];
 			long const offset = g_endpoint_offsets_461ef0[axis * 2 + (endpoint->value & 1)];
 			*(unsigned short *)(objects + endpoint->object * 16 + offset) = (unsigned short)out;
@@ -187,7 +187,7 @@ void endpoint_list_2e2190::function_2e2370(char *objects, removed_2e2370 *remove
 	if (capacity < out)
 	{
 		capacity *= 2;
-		function_2d9160(this, out >= capacity ? out : capacity, sizeof(endpoint_2e2190));
+		havok_array_set_capacity(this, out >= capacity ? out : capacity, sizeof(s_havok_axis_endpoint));
 	}
 	size = out;
 }

@@ -1,8 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_044e90.h"
+#include "visible_geometry_frustums.h"
 #include "normalize3d.h"
 
-plane3f *function_1428b0(transform4x3f const *matrix, plane3f const *plane, plane3f *out);
+plane3f *matrix4x3_unapply_plane(transform4x3f const *matrix, plane3f const *plane, plane3f *out);
 
 struct s_visibility_bound_record
 {
@@ -12,11 +12,12 @@ struct s_visibility_bound_record
     byte padding[3];
 };
 
+// Marks the parts of an entry inside a section's view frustums, by its tree or by each part's bounding sphere.
 // @retail 0x44e90
-void __stdcall function_44e90(short entry_index, short section_index)
+void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index)
 {
     long index = entry_index;
-    s_44940_entry *entry = &g_4ba138[index];
+    s_visible_geometry_entry *entry = &g_4ba138[index];
     byte *geometry = visible_entry_geometry(index);
     byte *views = *(byte **)g_4c0b78.state->unknown00;
     byte *view_ranges = views + section_index * 0x1a + 0xa6e;
@@ -59,7 +60,7 @@ void __stdcall function_44e90(short entry_index, short section_index)
                 {
                     plane3f p = ((plane3f const *)(frustum + 0x78))[j];
                     if (transform)
-                        function_1428b0(transform, &p, &p);
+                        matrix4x3_unapply_plane(transform, &p, &p);
                     real pi = p.i;
                     real pk = p.k;
                     real pj = p.j;
@@ -67,13 +68,13 @@ void __stdcall function_44e90(short entry_index, short section_index)
                     planes[j].d = -p.d;
                     ++j;
                 } while (j < 6);
-                function_2dd930(query_data, &query, &visible_parts.list, &all_parts.list);
+                havok_tree_collect_in_planes(query_data, &query, &visible_parts.list, &all_parts.list);
             }
             if (!parts)
-                function_458d0((short)index, true, (s_geometry_visibility_list *)&all_parts.list,
+                visible_geometry_mark_subparts((short)index, true, (s_geometry_visibility_list *)&all_parts.list,
                     (s_geometry_visibility_list *)&visible_parts.list);
             else
-                function_45a80((short)index, true, (s_geometry_visibility_list *)&all_parts.list,
+                visible_geometry_mark_parts((short)index, true, (s_geometry_visibility_list *)&all_parts.list,
                     (s_geometry_visibility_list *)&visible_parts.list);
         }
         release_visibility_list(&scratch_a.list);
@@ -91,7 +92,7 @@ void __stdcall function_44e90(short entry_index, short section_index)
         long node_count = *(short *)(object + 0x114) / sizeof(transform4x3f);
         transform4x3f const *nodes = (transform4x3f *)(object + *(short *)(object + 0x116));
         for (long i = 0; i < node_count; ++i)
-            function_142a60(&nodes[i], (transform4x3f *)(*(byte **)(tag + 0x4c) + i * 0x60 + 0x28), &transforms[i]);
+            matrix4x3_concatenate(&nodes[i], (transform4x3f *)(*(byte **)(tag + 0x4c) + i * 0x60 + 0x28), &transforms[i]);
         for (long part = 0; part < *(long *)(geometry + 8); ++part)
         {
             if (!(visible_bits[part >> 5] & (1 << (part & 31))))
@@ -113,7 +114,7 @@ void __stdcall function_44e90(short entry_index, short section_index)
                 center.x = transform->up.i * z + transform->left.i * y + transform->forward.i * x + transform->position.x;
                 center.y = transform->up.j * z + transform->left.j * y + transform->forward.j * x + transform->position.y;
                 center.z = transform->up.k * z + transform->left.k * y + transform->forward.k * x + transform->position.z;
-                if (function_165010((s_frustum_set_view *)views, section_index, &center, bound->radius, &contained))
+                if (frustum_set_test_sphere((s_frustum_set_view *)views, section_index, &center, bound->radius, &contained))
                 {
                     entry->unknown00 |= 1;
                     visible_bits[part >> 5] |= 1 << (part & 31);

@@ -2,30 +2,31 @@
 // Havok (third-party physics library): a constructor that starts its second
 // field at the global default of 0.05.
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
 // the default 0.05 the constructor below copies
 float g_461eec = 0.05f;
 
-struct class_2df1a0 : class_2df1d0
+struct s_havok_radius_description : s_havok_convex_description
 {
 	float field_4;
 
-	class_2df1a0();
+	s_havok_radius_description();
 };
 
+// Adds a radius to the settings that a shape is built with.
 // @retail 0x2df1a0
-class_2df1a0::class_2df1a0()
+s_havok_radius_description::s_havok_radius_description()
 {
 	field_4 = g_461eec;
 }

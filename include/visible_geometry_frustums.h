@@ -1,5 +1,5 @@
-#ifndef UNKNOWN_044E90_H
-#define UNKNOWN_044E90_H
+#ifndef VISIBLE_GEOMETRY_FRUSTUMS_H
+#define VISIBLE_GEOMETRY_FRUSTUMS_H
 
 #include "material_records_storage.h"
 #include "globals.h"
@@ -17,8 +17,8 @@ struct s_geometry_visibility_list
 };
 
 struct s_frustum_set_view;
-bool function_165010(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 struct s_visibility_plane_query
 {
     long count;
@@ -38,7 +38,7 @@ PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list
         g_480118->allocate((long)list->indices, (list->capacity & 0x7fffffff) * 4, 0x12);
 }
 
-void __cdecl function_2dd930(void *data, s_visibility_plane_query const *query,
+void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query const *query,
     s_visibility_query_list *second, s_visibility_query_list *first);
 template<long N> struct __declspec(align(16)) s_visibility_plane_storage
 {
@@ -60,7 +60,7 @@ struct s_visibility_query_workspace
 /* the geometry data of a visible entry; shared by 0x458d0, 0x45a80, 0x41040 and 0x44e90 */
 PRIVATE __forceinline byte *visible_entry_geometry(long index)
 {
-	s_44940_entry *entry = &g_4ba138[index];
+	s_visible_geometry_entry *entry = &g_4ba138[index];
 	byte *data;
 	if (entry->tag != NONE)
 	{
@@ -88,7 +88,7 @@ PRIVATE __forceinline byte *visible_entry_geometry(long index)
 
 /* the geometry of an entry, as one result; entry_flags is the entry's first word,
    which every caller has already read; shared by 0x44c90, 0x45560 and 0x4d0b0 */
-PRIVATE __forceinline byte *visible_entry_geometry(s_44940_entry *entry, dword entry_flags)
+PRIVATE __forceinline byte *visible_entry_geometry(s_visible_geometry_entry *entry, dword entry_flags)
 {
 	byte *data;
 	if (entry->tag != NONE)
@@ -116,7 +116,7 @@ PRIVATE __forceinline byte *visible_entry_geometry(s_44940_entry *entry, dword e
 	return data;
 }
 
-void function_458d0(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
-void function_45a80(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
+void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
+void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
 
 #endif

@@ -4,7 +4,7 @@
 #include "eight_values_2d96c0.h"
 
 // @retail 0x2d95e0
-long eight_values_2d96c0::item_at(int index)
+long c_havok_type_descriptor::item_at(int index)
 {
 	int parent_count = parent ? parent->get_item_count() : 0;
 	if (index < parent_count)
@@ -15,13 +15,13 @@ long eight_values_2d96c0::item_at(int index)
 }
 
 // @retail 0x2d9620
-int eight_values_2d96c0::get_item_count()
+int c_havok_type_descriptor::get_item_count()
 {
 	return item_count + (parent ? parent->get_item_count() : 0);
 }
 
 // @retail 0x2d9650
-s_2d95e0_entry *eight_values_2d96c0::get_entry(int index)
+s_havok_type_member *c_havok_type_descriptor::get_entry(int index)
 {
 	int parent_count = parent ? parent->get_entry_count() : 0;
 	if (index < parent_count)
@@ -32,7 +32,7 @@ s_2d95e0_entry *eight_values_2d96c0::get_entry(int index)
 }
 
 // @retail 0x2d9690
-int eight_values_2d96c0::get_entry_count()
+int c_havok_type_descriptor::get_entry_count()
 {
 	return entry_count + (parent ? parent->get_entry_count() : 0);
 }

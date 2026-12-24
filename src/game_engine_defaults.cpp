@@ -1,12 +1,12 @@
 #include <string.h>
 #include <math.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_19ec40.h"
+#include "marker_search.h"
 #include "engine_peer.h"
-#include "unknown_1523c0.h"
+#include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
-#include "unknown_13927e.h"
+#include "map_marker_lists.h"
 
 // @flags /O2 /arch:SSE /Gr
 #include "view_context_storage.h"
@@ -114,22 +114,22 @@ struct s_tag_a
 s_game_engine_data *g_51ecc4;
 point3f g_468d18 = { 0.0f, 0.0f, 500.0f };
 
-/* callees not decompiled yet (stubs in src/stubs/unknown_1523c0.cpp) */
-bool function_15b7c0(long, long);
-bool function_15eaf0();
-long function_23f260(long, long, long);
-void function_1523c0();
-void function_196780();
-void function_15cba0(long mode);
+/* callees not decompiled yet (stubs in src/stubs/multiplayer_mode_classes.cpp) */
+bool game_engine_add_player_score(long, long);
+bool game_engine_is_team_game();
+long game_engine_get_player_rank(long, long, long);
+void players_reapply_configurations();
+void game_results_mark_active_teams();
+void game_engine_on_round_state_changed(long mode);
 void game_finish_countdown_start();
 long player_find_unit_item_of_type(long, long);
 struct s_team_entry;
-s_team_entry *function_15e410(short team);
+s_team_entry *game_engine_find_team_entry(short team);
 bool player_iterator_next(long *);
-void function_15fe70(long);
-void function_2bc1f0(long team);
-void __stdcall function_2bc990(long);
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+void player_weaken_camouflage(long);
+void oddball_spawn_ball(long team);
+void __stdcall oddball_update_ball(long);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 static inline s_game_options_view *options()
 {
@@ -196,8 +196,8 @@ static inline bool game_is_team_game()
 }
 
 extern color3f *g_468714;
-color3f function_7f720(short team_index);
-void function_10da60(long item_index, point3f *position);
+color3f team_get_color(short team_index);
+void item_get_carried_position(long item_index, point3f *position);
 
 /* adds a point item of the color to the list (at most two) */
 // @retail 0x2bcf10
@@ -223,7 +223,7 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	list->b0 = 1;
 	list->b1 = 0;
 	list->l4 = 1;
-	function_10da60(item_index, &list->position);
+	item_get_carried_position(item_index, &list->position);
 	list->r14 = 0.1f;
 	list->r18 = 0.1f;
 	list->r1c = 0.0f;
@@ -242,7 +242,7 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 // @retail 0x2bc5c0
 void team_marker_color(long team, s_color_bits *color)
 {
-	s_team_entry_view *entry = (s_team_entry_view *)function_15e410((short)team);
+	s_team_entry_view *entry = (s_team_entry_view *)game_engine_find_team_entry((short)team);
 
 	if (entry)
 	{
@@ -257,7 +257,7 @@ void team_marker_color(long team, s_color_bits *color)
 			color3f team_color;
 			long team_index = player_get(player_index)->c0;
 
-			team_color = function_7f720(team_index);
+			team_color = team_get_color(team_index);
 			*color = *(s_color_bits *)&team_color;
 		}
 		else
@@ -287,8 +287,8 @@ void team_marker_color(long team, s_color_bits *color)
 	}
 }
 
-bool function_2bc1b0(point3f *position, long index);
-point3f *function_b9dd0(long object_index, point3f *result);
+bool oddball_get_home_position(point3f *position, long index);
+point3f *object_get_world_position(long object_index, point3f *result);
 
 /* whether the team's ball, carried by no one, is away from its home marker */
 PRIVATE __forceinline real team_ball_offset_squared(point3f const *home, point3f const *position)
@@ -305,17 +305,17 @@ PRIVATE __forceinline real team_ball_offset_squared(point3f const *home, point3f
 bool team_ball_away_from_home(long team)
 {
 	bool result = false;
-	s_team_entry_view *entry = (s_team_entry_view *)function_15e410((short)team);
+	s_team_entry_view *entry = (s_team_entry_view *)game_engine_find_team_entry((short)team);
 
 	if (entry && entry->carrier_index == NONE)
 	{
 		point3f home;
 
-		if (function_2bc1b0(&home, team))
+		if (oddball_get_home_position(&home, team))
 		{
 			point3f position;
 
-			function_b9dd0(entry->item_index, &position);
+			object_get_world_position(entry->item_index, &position);
 			if (team_ball_offset_squared(&home, &position) > 0.25f)
 			{
 				result = true;
@@ -333,7 +333,7 @@ void c_game_engine::v6(long)
 }
 
 /* empty one-argument stdcall stub folded with c_game_engine::v6 in retail */
-void __stdcall function_72c70(dword value)
+void __stdcall callback_ignore_argument(dword value)
 {
 }
 
@@ -495,15 +495,15 @@ bool c_game_engine::v13(byte mask, s_engine_settings *settings)
 		g->wc = settings->w6;
 		g->we = settings->w8;
 		g->name = settings->name;
-		function_1523c0();
-		function_196780();
+		players_reapply_configurations();
+		game_results_mark_active_teams();
 	}
 	s_mp_globals *g = g_4e9ae8;
 	if (mask & 2)
 	{
 		if (g->w6c != settings->b1c)
 		{
-			function_15cba0(settings->b1c);
+			game_engine_on_round_state_changed(settings->b1c);
 			g = g_4e9ae8;
 			g->w6c = settings->b1c;
 		}
@@ -597,7 +597,7 @@ bool c_game_engine::v19(short player_index, dword mask, long, s_player_update *u
 /* ---- the peer helpers (slots 14..16 of the retail table) ---- */
 
 // @retail 0x2bc1a0
-bool c_game_engine_45c6d8::v4(long a)
+bool c_kill_scoring_engine::v4(long a)
 {
 	bool result = false;
 
@@ -611,19 +611,19 @@ bool c_game_engine_45c6d8::v4(long a)
 }
 
 // @retail 0x2bc000
-void c_game_engine_45c6d8::v0(long killer, long victim, bool suicide_or_betrayal, long weapon)
+void c_kill_scoring_engine::v0(long killer, long victim, bool suicide_or_betrayal, long weapon)
 {
 	if (options()->mode != 4)
 	{
 		if (killer != NONE && !(player_get(victim)->flags & 0x2))
 		{
 			if (!suicide_or_betrayal)
-				function_15b7c0(1, killer);
+				game_engine_add_player_score(1, killer);
 			else if (victim != killer || (options()->flags22c & 2))
-				function_15b7c0(NONE, killer);
+				game_engine_add_player_score(NONE, killer);
 		}
 		if (options()->flags22c & 4)
-			function_15b7c0(NONE, victim);
+			game_engine_add_player_score(NONE, victim);
 		if (options()->flags22c & 1)
 		{
 			long valid = 0;
@@ -632,21 +632,21 @@ void c_game_engine_45c6d8::v0(long killer, long victim, bool suicide_or_betrayal
 			if (killer != NONE && killer != victim && !suicide_or_betrayal)
 			{
 				long team;
-				if (function_15eaf0())
+				if (game_engine_is_team_game())
 					team = player_get(killer)->c0;
 				else
 					team = NONE;
-				long r = function_23f260(victim, team, 0);
+				long r = game_engine_get_player_rank(victim, team, 0);
 				if (r / 2 == 0)
 					valid++;
 			}
-			function_15b7c0(valid, killer);
+			game_engine_add_player_score(valid, killer);
 		}
 	}
 }
 
 // @retail 0x2bc2e0
-bool c_game_engine_45c7a8::v23()
+bool c_ball_possession_engine::v23()
 {
 	s_stats *stats = &g_4e9ae8->stats;
 	memset(stats, 0, sizeof(s_stats));
@@ -655,12 +655,12 @@ bool c_game_engine_45c7a8::v23()
 	p[0] = NONE;
 	p[1] = NONE;
 	p[2] = NONE;
-	function_19ec40(0, 0.0f, 4, 8, NONE, 3, p, 0.0f);
+	marker_find_matching(0, 0.0f, 4, 8, NONE, 3, p, 0.0f);
 	return true;
 }
 
 // @retail 0x2bc370
-void c_game_engine_45c7a8::v28(long a)
+void c_ball_possession_engine::v28(long a)
 {
 	if (options()->mode != 4)
 	{
@@ -674,13 +674,13 @@ void c_game_engine_45c7a8::v28(long a)
 		e.effect_team = NONE;
 		e.f = 0;
 		e.g = NONE;
-		function_a7c50(&e);
-		function_19eb30(&e);
+		simulation_event_send_game_engine(&e);
+		game_engine_event_dispatch(&e);
 	}
 }
 
 // @retail 0x2bc3d0
-real c_game_engine_45c7a8::v41(long a)
+real c_ball_possession_engine::v41(long a)
 {
 	real result = 1.0f;
 
@@ -703,7 +703,7 @@ real c_game_engine_45c7a8::v41(long a)
 }
 
 // @retail 0x2bc420
-void c_game_engine_45c7a8::v45(long a, long b)
+void c_ball_possession_engine::v45(long a, long b)
 {
 	s_record_pool *objects = g_4e0300;
 	long index = ((s_object_header *)objects->data)[a & 0xffff].object->s17e;
@@ -723,14 +723,14 @@ void c_game_engine_45c7a8::v45(long a, long b)
 				game_engine_event_initialize_inline(&e, 4, 2);
 				e.cause_player_index = owner;
 				e.cause_team = event_player_get(owner)->team;
-				function_19eb90(&e);
+				game_engine_event_send(&e);
 			}
 		}
 	}
 }
 
 // @retail 0x2bc4f0
-void c_game_engine_45c7a8::v46(long a, long b)
+void c_ball_possession_engine::v46(long a, long b)
 {
 	s_object_header *headers = (s_object_header *)g_4e0300->data;
 	long index = headers[a & 0xffff].object->s17e;
@@ -749,7 +749,7 @@ void c_game_engine_45c7a8::v46(long a, long b)
 				game_engine_event_initialize_inline(&e, 4, 3);
 				e.cause_player_index = owner;
 				e.cause_team = event_player_get(owner)->team;
-				function_19eb90(&e);
+				game_engine_event_send(&e);
 			}
 		}
 		g_51ecc4->bytes18[index] = NONE;
@@ -757,7 +757,7 @@ void c_game_engine_45c7a8::v46(long a, long b)
 }
 
 // @retail 0x2bc920
-void c_game_engine_45c7a8::v37(long a)
+void c_ball_possession_engine::v37(long a)
 {
 	if (player_get(a)->l2c != NONE)
 	{
@@ -767,14 +767,14 @@ void c_game_engine_45c7a8::v37(long a)
 			if (!engine->p35(a, 1))
 			{
 				if (options()->mode != 4)
-					function_15fe70(a);
+					player_weaken_camouflage(a);
 			}
 		}
 	}
 }
 
 // @retail 0x2bcbb0
-void c_game_engine_45c7a8::v40()
+void c_ball_possession_engine::v40()
 {
 	if (options()->mode != 4)
 	{
@@ -782,17 +782,17 @@ void c_game_engine_45c7a8::v40()
 		{
 			if (((s_stats_state *)g_51ecc4)->l0c[i] != NONE)
 			{
-				if (function_15e410((short)i))
-					function_2bc990(i);
+				if (game_engine_find_team_entry((short)i))
+					oddball_update_ball(i);
 				else
-					function_2bc1f0(i);
+					oddball_spawn_ball(i);
 			}
 		}
 	}
 }
 
 // @retail 0x2bd910
-void c_game_engine_2bd910::v50(long a)
+void c_oddball_hill_engine_base::v50(long a)
 {
 	s_tag_header_globals *view = g_4e034c;
 
@@ -801,7 +801,7 @@ void c_game_engine_2bd910::v50(long a)
 		s_tag_a *tag = (s_tag_a *)g_4e3b44[view->index & 0xffff].data;
 		long value = tag->b->value;
 		if (value != NONE)
-			function_1a0180(value, 0x7000232, (word *)a);
+			localized_text_copy(value, 0x7000232, (word *)a);
 	}
 }
 
@@ -816,7 +816,7 @@ struct s_player_iterator_view
 
 /* the markers of the teams' balls and, in team games, of the other players */
 // @retail 0x2bc6e0
-void c_game_engine_45c7a8::v36(long local_player)
+void c_ball_possession_engine::v36(long local_player)
 {
 	long player_index = NONE;
 
@@ -832,7 +832,7 @@ void c_game_engine_45c7a8::v36(long local_player)
 
 	for (long team = 0; team < team_count; team++)
 	{
-		s_team_entry_view *entry = (s_team_entry_view *)function_15e410((short)team);
+		s_team_entry_view *entry = (s_team_entry_view *)game_engine_find_team_entry((short)team);
 
 		team_marker_color(team, &color);
 		if (entry)
@@ -856,7 +856,7 @@ void c_game_engine_45c7a8::v36(long local_player)
 			}
 			if (marker_list_build_for_item(&list, &color, entry->item_index))
 			{
-				function_24e59f(&list);
+				hud_marker_draw_list(&list);
 			}
 		}
 	}
@@ -875,7 +875,7 @@ void c_game_engine_45c7a8::v36(long local_player)
 			{
 				if (!game_engine_teams_friendly(iterator.player->c0, player->c0))
 				{
-					if (function_162550(other, &list))
+					if (player_marker_build(other, &list))
 					{
 						long unit = player_find_unit_item_of_type(other, 2);
 
@@ -886,7 +886,7 @@ void c_game_engine_45c7a8::v36(long local_player)
 							team_marker_color(team, &color);
 							marker_list_add_point(&list, &color);
 						}
-						function_24e59f(&list);
+						hud_marker_draw_list(&list);
 					}
 				}
 			}

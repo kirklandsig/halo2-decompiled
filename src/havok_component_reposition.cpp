@@ -1,22 +1,22 @@
-#include "unknown_11c920.h"
-#include "unknown_1cec30.h"
+#include "base_definitions.h"
+#include "havok_components.h"
 #include <math.h>
 #include "vector_products.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-void function_1d1260(s_havok_component *arg_0);
-void __stdcall function_1d01c0(s_havok_component *arg_0);
-void __stdcall function_bd020(long arg_0);
-void function_1cf120(long arg_0);
-void function_1d1540(s_havok_component *arg_0);
-transform4x3f *function_ba160(long arg_0, transform4x3f *arg_1);
-bool __stdcall function_e0d70(long arg_0, real *arg_1);
+void havok_component_remove_from_world(s_havok_component *arg_0);
+void __stdcall havok_component_release_bodies(s_havok_component *arg_0);
+void __stdcall object_refresh_nodes_and_bounds(long arg_0);
+void havok_component_build_for_object(long arg_0);
+void havok_component_add_to_world(s_havok_component *arg_0);
+transform4x3f *object_compute_world_transform(long arg_0, transform4x3f *arg_1);
+bool __stdcall biped_get_lunge_height_offset(long arg_0, real *arg_1);
 void havok_component_rigid_body_matrix_set(long arg_0, s_havok_component *arg_1, transform4x3f const *arg_2);
-void function_1d4360(s_havok_component *arg_0, transform4x3f *arg_1);
-void function_141590(transform4x3f const *arg_0, transform4x3f *arg_1);
-int __fastcall function_142a60(transform4x3f const *arg_0, transform4x3f const *arg_1, transform4x3f *arg_2);
+void havok_component_object_matrix_get(s_havok_component *arg_0, transform4x3f *arg_1);
+void matrix4x3_invert(transform4x3f const *arg_0, transform4x3f *arg_1);
+int __fastcall matrix4x3_concatenate(transform4x3f const *arg_0, transform4x3f const *arg_1, transform4x3f *arg_2);
 
-PRIVATE __forceinline vector3f *function_1d3fc1(vector3f *arg_0)
+PRIVATE __forceinline vector3f *vector3f_normalize_axis(vector3f *arg_0)
 {
  real squared = length_sq3f(arg_0);
  real local_0 = (real)sqrt(squared);
@@ -48,15 +48,15 @@ static inline bool havok_component_begin_rebuild(s_havok_component *component)
 {
  bool was_active = TEST_FIELD_BIT(component->flag5);
  if (was_active)
-  function_1d1260(component);
- function_1d01c0(component);
+  havok_component_remove_from_world(component);
+ havok_component_release_bodies(component);
  return was_active;
 }
 
 static inline void havok_component_end_rebuild(s_havok_component *component, bool was_active)
 {
  if (was_active)
-  function_1d1540(component);
+  havok_component_add_to_world(component);
 }
 
 /* Matches retail byte for byte. Three forms below look odd and are what the match
@@ -69,47 +69,47 @@ static inline void havok_component_end_rebuild(s_havok_component *component, boo
      the short-vector test (retail scales it as `inverse * [k]` and reloads it on the short path);
    - the dot is written `i + (j + k)`: retail sums its terms j, k, i. */
 // @retail 0x1d3fc0
-void __stdcall function_1d3fc0(long arg_0, s_havok_component *arg_1)
+void __stdcall havok_component_reposition_bodies(long arg_0, s_havok_component *arg_1)
 {
  real local_0;
  transform4x3f local_1[6];
  if (TEST_FIELD_BIT(arg_1->flag10))
  {
   bool was_active = havok_component_begin_rebuild(arg_1);
-  function_bd020(arg_1->object_index);
-  function_1cf120(arg_0);
+  object_refresh_nodes_and_bounds(arg_1->object_index);
+  havok_component_build_for_object(arg_0);
   havok_component_end_rebuild(arg_1, was_active);
  }
  else if (TEST_FIELD_BIT(arg_1->flag9))
  {
-  function_ba160(arg_1->object_index, &local_1[0]);
+  object_compute_world_transform(arg_1->object_index, &local_1[0]);
   byte *local_8 = (byte *)g_4e0300->data;
   if (((1 << local_8[(arg_1->object_index & 0xffff) * 12 + 3]) & 1) &&
-      function_e0d70(arg_1->object_index, &local_0))
+      biped_get_lunge_height_offset(arg_1->object_index, &local_0))
    local_1[0].position.z -= local_0;
   havok_component_rigid_body_matrix_set(0, arg_1, &local_1[0]);
  }
  else
  {
-  function_1d4360(arg_1, &local_1[4]);
-  function_ba160(arg_1->object_index, &local_1[2]);
-  function_141590(&local_1[4], &local_1[1]);
-  function_142a60(&local_1[2], &local_1[1], &local_1[5]);
+  havok_component_object_matrix_get(arg_1, &local_1[4]);
+  object_compute_world_transform(arg_1->object_index, &local_1[2]);
+  matrix4x3_invert(&local_1[4], &local_1[1]);
+  matrix4x3_concatenate(&local_1[2], &local_1[1], &local_1[5]);
   for (long local_9 = 0; local_9 < arg_1->rigid_bodies.size; ++local_9)
   {
    arg_1->rigid_body_matrix_get(local_9, &local_1[3]);
-   function_142a60(&local_1[5], &local_1[3], &local_1[0]);
+   matrix4x3_concatenate(&local_1[5], &local_1[3], &local_1[0]);
    if (arg_1->unknown04 & 0x10000)
    {
     vector3f *forward = transform_forward_normalize_1d3fc0(&local_1[0]);
-    vector3f *up = function_1d3fc1(&local_1[0].up);
+    vector3f *up = vector3f_normalize_axis(&local_1[0].up);
     real local_10 = forward->i * up->i + (forward->j * up->j + forward->k * up->k);
     up->i -= forward->i * local_10;
     up->j -= forward->j * local_10;
     up->k -= local_1[0].forward.k * local_10;
-    function_1d3fc1(up);
+    vector3f_normalize_axis(up);
     cross3f(up, forward, &local_1[0].left);
-    function_1d3fc1(&local_1[0].left);
+    vector3f_normalize_axis(&local_1[0].left);
    }
    havok_component_rigid_body_matrix_set(local_9, arg_1, &local_1[0]);
   }

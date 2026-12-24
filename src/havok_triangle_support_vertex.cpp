@@ -39,17 +39,17 @@ void c_triangle_shape::get_support(__m128 const *direction, __m128 *out) const
 	((long *)out)[3] = offset | 0x3f000000;
 }
 
-struct description_2fd8d0;
+struct s_havok_convex_hull_description;
 
-class blocked_convex_2fd8d0
+class c_havok_hull_description_source
 {
 public:
-	void function_2fd8d0(description_2fd8d0 *out) const;
+	void havok_hull_export_description(s_havok_convex_hull_description *out) const;
 };
 
 // the method above called as a free function
 // @retail 0x2fd090
-void __cdecl function_2fd090(blocked_convex_2fd8d0 const *object, description_2fd8d0 *out)
+void __cdecl havok_hull_type_get_description(c_havok_hull_description_source const *object, s_havok_convex_hull_description *out)
 {
-	object->function_2fd8d0(out);
+	object->havok_hull_export_description(out);
 }

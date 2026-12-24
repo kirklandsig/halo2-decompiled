@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_1cec30.h"
+#include "base_definitions.h"
+#include "havok_components.h"
 // @flags /O2 /arch:SSE /Gr
 
 struct c_transformed_point
@@ -8,18 +8,19 @@ struct c_transformed_point
  void transform(const void *matrix, const __m128 *point);
 };
 
-struct s_1ce8d0
+struct s_havok_spring_anchors
 {
  hkRigidBody *field_0;
  hkRigidBody *field_4;
  __m128 field_10;
  __m128 field_20;
  real field_30;
- void function_1ce8d0(hkRigidBody *arg_1, hkRigidBody *arg_2, const __m128 *arg_3, const __m128 *arg_4);
+ void havok_spring_anchors_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, const __m128 *arg_3, const __m128 *arg_4);
 };
 
+// Stores both bodies and local pivots and sets the spring length to their initial distance in world space.
 // @retail 0x1ce8d0
-void s_1ce8d0::function_1ce8d0(hkRigidBody *arg_1, hkRigidBody *arg_2, const __m128 *arg_3, const __m128 *arg_4)
+void s_havok_spring_anchors::havok_spring_anchors_initialize(hkRigidBody *arg_1, hkRigidBody *arg_2, const __m128 *arg_3, const __m128 *arg_4)
 {
  hkRigidBody *const *local_5 = &arg_2;
  field_0 = arg_1;

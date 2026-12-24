@@ -1,6 +1,6 @@
-#include "unknown_11c920.h"
-#include "unknown_182d90.h"
-#include "unknown_1cec30.h"
+#include "base_definitions.h"
+#include "havok_shape_extents.h"
+#include "havok_components.h"
 #include "havok_reference.h"
 #include <new>
 // @flags /O2 /arch:SSE /Gr
@@ -32,14 +32,14 @@ public:
 	virtual long vertex_count() { return 0; }
 };
 
-class c_1d7390
+class c_havok_block_allocator
 {
 public:
 	virtual void slot0() = 0;
 	virtual void slot1() = 0;
 	virtual void slot2() = 0;
 	virtual void slot3() = 0;
-	virtual void *function_1d7390(long arg_0, long arg_1) = 0;
+	virtual void *havok_shape_create_swept_child(long arg_0, long arg_1) = 0;
 };
 
 
@@ -56,30 +56,31 @@ public:
  c_physics_shape_list(c_havok_reference_counted **shapes, long count);
 };
 class hkShape;
-class c_2dbfc0;
-bool function_182180(hkShape const *shape);
-real __stdcall function_182aa0(c_extent_shape *shape, real *minimum, real *maximum);
-c_2dbfc0 *function_1d7390(long arg_0, void *arg_1, real arg_2);
+class c_havok_swept_shape;
+bool havok_shape_is_convex(hkShape const *shape);
+real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum);
+c_havok_swept_shape *havok_shape_create_swept_child(long arg_0, void *arg_1, real arg_2);
 extern real g_47f05c;
 
-struct s_1d7401
+struct s_havok_transformed_child
 {
  byte field_0[0xc];
  c_extent_shape *field_c;
  hkTransform field_10;
 };
 
-struct s_1d7400
+struct s_havok_sweep_builder
 {
- c_extent_shape *function_1d7400(c_extent_shape *arg_0, void *arg_1, real arg_2);
+ c_extent_shape *havok_shape_build_swept_tree(c_extent_shape *arg_0, void *arg_1, real arg_2);
 };
 
+// Builds a swept collision shape while preserving nested lists and child transforms.
 // @retail 0x1d7400
-c_extent_shape *s_1d7400::function_1d7400(c_extent_shape *arg_0, void *arg_1, real arg_2)
+c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_shape *arg_0, void *arg_1, real arg_2)
 {
  c_extent_shape *result;
  real local_1, local_0;
- function_182aa0(arg_0, &local_1, &local_0);
+ havok_shape_get_dimensions(arg_0, &local_1, &local_0);
  real local_2 = (local_0 * arg_2 * 0.5f + g_47f05c) * g_510c54->field_2_3;
  if (shape_kind_is_list(arg_0->shape_kind()))
  {
@@ -95,24 +96,24 @@ c_extent_shape *s_1d7400::function_1d7400(c_extent_shape *arg_0, void *arg_1, re
    {
     /* retail calls the shape test here */
 #pragma inline_depth(0)
-    bool local_25 = function_182180((hkShape *)((s_1d7401 *)local_8)->field_c);
+    bool local_25 = havok_shape_is_convex((hkShape *)((s_havok_transformed_child *)local_8)->field_c);
 #pragma inline_depth()
     if (local_25)
     {
-     c_havok_reference_counted *local_10 = (c_havok_reference_counted *)function_1d7390((long)((s_1d7401 *)local_8)->field_c, arg_1, local_2);
-     void *local_18 = ((c_1d7390 *)g_480118)->function_1d7390(0x50, 0x22);
+     c_havok_reference_counted *local_10 = (c_havok_reference_counted *)havok_shape_create_swept_child((long)((s_havok_transformed_child *)local_8)->field_c, arg_1, local_2);
+     void *local_18 = ((c_havok_block_allocator *)g_480118)->havok_shape_create_swept_child(0x50, 0x22);
      c_child_transform *local_23 = local_18 ? new (local_18) c_child_transform(local_10) : NULL;
-     local_23->transform = ((s_1d7401 *)local_8)->field_10;
+     local_23->transform = ((s_havok_transformed_child *)local_8)->field_10;
      havok_reference_remove(local_10);
      local_4[local_5] = (c_extent_shape *)local_23;
     }
     else
     {
-     c_extent_shape *local_27 = ((s_1d7401 *)local_8)->field_c;
-     c_havok_reference_counted *local_11 = (c_havok_reference_counted *)function_1d7400(local_27, arg_1, arg_2);
-     void *local_19 = ((c_1d7390 *)g_480118)->function_1d7390(0x50, 0x22);
+     c_extent_shape *local_27 = ((s_havok_transformed_child *)local_8)->field_c;
+     c_havok_reference_counted *local_11 = (c_havok_reference_counted *)havok_shape_build_swept_tree(local_27, arg_1, arg_2);
+     void *local_19 = ((c_havok_block_allocator *)g_480118)->havok_shape_create_swept_child(0x50, 0x22);
      c_child_transform *local_20 = local_19 ? new (local_19) c_child_transform(local_11) : NULL;
-     local_20->transform = ((s_1d7401 *)local_8)->field_10;
+     local_20->transform = ((s_havok_transformed_child *)local_8)->field_10;
      havok_reference_remove(local_11);
      local_4[local_5] = (c_extent_shape *)local_20;
     }
@@ -120,16 +121,16 @@ c_extent_shape *s_1d7400::function_1d7400(c_extent_shape *arg_0, void *arg_1, re
    else
    {
 #pragma inline_depth(0)
-    bool local_26 = function_182180((hkShape *)local_8);
+    bool local_26 = havok_shape_is_convex((hkShape *)local_8);
 #pragma inline_depth()
     if (local_26)
-     local_4[local_5] = (c_extent_shape *)function_1d7390((long)local_8, arg_1, local_2);
+     local_4[local_5] = (c_extent_shape *)havok_shape_create_swept_child((long)local_8, arg_1, local_2);
     else
-     local_4[local_5] = function_1d7400(local_8, arg_1, arg_2);
+     local_4[local_5] = havok_shape_build_swept_tree(local_8, arg_1, arg_2);
    }
    local_5++;
   }
-  void *local_12 = ((c_1d7390 *)g_480118)->function_1d7390(0x38, 0x22);
+  void *local_12 = ((c_havok_block_allocator *)g_480118)->havok_shape_create_swept_child(0x38, 0x22);
   ((c_havok_reference_counted *)local_12)->allocation_size = 0x38;
   result = (c_extent_shape *)new (local_12) c_physics_shape_list((c_havok_reference_counted **)local_4, local_5);
   for (long local_14 = 0; local_14 < local_5; ++local_14)
@@ -140,21 +141,21 @@ c_extent_shape *s_1d7400::function_1d7400(c_extent_shape *arg_0, void *arg_1, re
   result = arg_0;
  else if (arg_0->shape_kind() == 0x15)
  {
-  c_havok_reference_counted *local_15 = (c_havok_reference_counted *)function_1d7390((long)((s_1d7401 *)arg_0)->field_c, arg_1, local_2);
-  void *local_21 = ((c_1d7390 *)g_480118)->function_1d7390(0x50, 0x22);
+  c_havok_reference_counted *local_15 = (c_havok_reference_counted *)havok_shape_create_swept_child((long)((s_havok_transformed_child *)arg_0)->field_c, arg_1, local_2);
+  void *local_21 = ((c_havok_block_allocator *)g_480118)->havok_shape_create_swept_child(0x50, 0x22);
   c_child_transform *local_22 = local_21 ? new (local_21) c_child_transform(local_15) : NULL;
-  local_22->transform = ((s_1d7401 *)arg_0)->field_10;
+  local_22->transform = ((s_havok_transformed_child *)arg_0)->field_10;
   havok_reference_remove(local_15);
   result = (c_extent_shape *)local_22;
  }
  else
-  result = (c_extent_shape *)function_1d7390((long)arg_0, arg_1, local_2);
+  result = (c_extent_shape *)havok_shape_create_swept_child((long)arg_0, arg_1, local_2);
  return result;
 }
 
 extern byte g_47f06f;
 
-struct s_1d7300
+struct s_havok_sweep_body_view
 {
  byte field_0[0xc];
  c_extent_shape *field_c;
@@ -162,15 +163,16 @@ struct s_1d7300
  c_havok_body_motion_state *field_3c;
 };
 
+// Replaces a dynamic body shape with a swept shape when enabled and marks the component.
 // @retail 0x1d7300
-s_1d7300 *function_1d7300(s_1d7300 *arg_0, s_1d7400 *arg_1, real arg_2)
+s_havok_sweep_body_view *havok_component_enable_body_sweep(s_havok_sweep_body_view *arg_0, s_havok_sweep_builder *arg_1, real arg_2)
 {
  (void)&arg_1; (void)&arg_2;
- s_1d7400 *const *local_2 = &arg_1;
+ s_havok_sweep_builder *const *local_2 = &arg_1;
  if (g_47f06f && arg_0->field_3c->kind_code() != 7 && arg_0->field_3c->kind_code() != 6)
  {
   c_extent_shape *local_0 = arg_0->field_c;
-  c_extent_shape *local_1 = (*local_2)->function_1d7400(local_0, arg_0, arg_2);
+  c_extent_shape *local_1 = (*local_2)->havok_shape_build_swept_tree(local_0, arg_0, arg_2);
   havok_reference_remove((c_havok_reference_counted *)local_0);
   arg_0->field_c = local_1;
   ((s_havok_component *)*local_2)->unknown04 |= 0x10;

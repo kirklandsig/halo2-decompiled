@@ -1,10 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_23EF80.CPP: the sounds of game events: an event's sound plays
+/* GAME_EVENT_SOUNDS.CPP: the sounds of game events: an event's sound plays
    once while the same event repeats (remembered by the event's hash), and
-   the sounds queued with a delay (moved out of unknown_23d970.cpp: retail
+   the sounds queued with a delay (moved out of camera_director_and_spectator.cpp: retail
    calls its helpers out of line) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include "globals.h"
 #include "slot_handler.h"
@@ -43,25 +43,25 @@ struct s_hash_key
 	dword v6;
 };
 
-void __stdcall function_23f120(long a, long b, long c);
+void __stdcall game_event_sound_on_stop(long a, long b, long c);
 
 s_recent_globals g_502350;
 
-/* 23f120 is slot 4 of the sound source table g_444b7c (unknown_18c810.cpp) */
+/* 23f120 is slot 4 of the sound source table g_444b7c (sound_source_callbacks.cpp) */
 
 struct s_event;
-long function_1896c0(real scale, long tag_index);
-void function_23f140(long id, short value);
-s_hash_entry *function_23f180(s_hash_key *key);
+long sound_play_nonspatial(real scale, long tag_index);
+void game_event_sound_enqueue(long id, short value);
+s_hash_entry *game_event_sound_get_history(s_hash_key *key);
 
 /* plays the event's sound unless the same event played it lately: a sound
    is remembered under the event's hash (four per hash); a new one, or an
    event of kind 0x14 or 0x15, plays (queued with its delay when asked) */
 // @retail 0x23ef80
-void function_23ef80(long sound_index, long delay, s_event *event, bool flag)
+void game_event_sound_request(long sound_index, long delay, s_event *event, bool flag)
 {
 	s_hash_key *key = (s_hash_key *)event;
-	s_hash_entry *entry = function_23f180(key);
+	s_hash_entry *entry = game_event_sound_get_history(key);
 	bool added = false;
 
 	for (long i = 0; i < 4; i++)
@@ -81,17 +81,18 @@ void function_23ef80(long sound_index, long delay, s_event *event, bool flag)
 	{
 		if (flag)
 		{
-			function_23f140(sound_index, (short)delay);
+			game_event_sound_enqueue(sound_index, (short)delay);
 		}
 		else
 		{
-			function_1896c0(1.0f, sound_index);
+			sound_play_nonspatial(1.0f, sound_index);
 		}
 	}
 }
 
+// Clears recent sound history and starts the queue with a two-second pause.
 // @retail 0x23f0a0
-void function_23f0a0(void)
+void game_event_sounds_initialize(void)
 {
 	memset(&g_502350, 0, sizeof(g_502350));
 	g_502350.recent[0].flag08 = 0;
@@ -104,15 +105,17 @@ void function_23f0a0(void)
 		g_502350.hashes[i].time = -1000;
 }
 
+// Clears the playing flag if the sound that stopped is the first one in the queue.
 // @retail 0x23f120
-void __stdcall function_23f120(long a, long b, long c)
+void __stdcall game_event_sound_on_stop(long a, long b, long c)
 {
 	if (g_502350.recent[0].unknown04 == b)
 		g_502350.recent[0].flag08 = 0;
 }
 
+// Appends a sound and its delay in ticks if the five-entry queue has room.
 // @retail 0x23f140
-void function_23f140(long id, short recent_entry_value)
+void game_event_sound_enqueue(long id, short recent_entry_value)
 {
 	if (g_502350.count < 5)
 	{
@@ -122,8 +125,9 @@ void function_23f140(long id, short recent_entry_value)
 	}
 }
 
+// Refreshes the event hash entry if seen within 0.9 seconds or reuses the oldest entry and clears its sounds.
 // @retail 0x23f180
-s_hash_entry *function_23f180(s_hash_key *key)
+s_hash_entry *game_event_sound_get_history(s_hash_key *key)
 {
 	s_game_time_globals *game_time = g_510c54;
 	long threshold = real_to_long(game_time->field_2_3 * 0.9f);
@@ -160,12 +164,12 @@ s_hash_entry *function_23f180(s_hash_key *key)
 	return &g_502350.hashes[best];
 }
 
-long function_189710(real scale, long tag_index);
+long sound_play_queued_event(real scale, long tag_index);
 
 /* counts down the first queued sound's delay and plays it; once it has
    played (and finished), the next one moves up */
 // @retail 0x23f000
-void function_23f000(void)
+void game_event_sound_queue_update(void)
 {
 	if (g_502350.count)
 	{
@@ -178,7 +182,7 @@ void function_23f000(void)
 
 				if (id != NONE)
 				{
-					handle = function_189710(1.0f, id);
+					handle = sound_play_queued_event(1.0f, id);
 				}
 				g_502350.recent[0].unknown04 = handle;
 				if (handle != NONE)

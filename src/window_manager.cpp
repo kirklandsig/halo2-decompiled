@@ -1,20 +1,20 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_147F6D.CPP: the screen windows (0x54d598..), where a newly loaded
+/* WINDOW_MANAGER.CPP: the screen windows (0x54d598..), where a newly loaded
    screen is placed.
 
    The window manager object at 0x54d598 (constructed by 0x147645) holds the
    windows of each channel: three per-controller arrays of five (the fifth,
    index 4, is shared by all controllers) and three single windows that only
    take index 4. 0x148262 maps a channel and an index to one of them. The
-   windows are the screen channels of unknown_234c64.h. */
+   windows are the screen channels of window_channels.h. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "screen_widgets.h"
-#include "unknown_030290.h"
-#include "unknown_19b510.h"
-#include "unknown_19b516.h"
-#include "unknown_234c64.h"
+#include "render_view_records.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
+#include "window_channels.h"
 #include "globals.h"
 #include "online_tasks.h"
 #include "saved_game_storage.h"
@@ -31,7 +31,7 @@ long g_47ff54 = NONE;
 
 struct s_user_interface_shared_globals *ui_mode_definition_get(void);
 
-void function_236299(long sound);
+void ui_play_sound(long sound);
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 s_profile_edit g_54e5d0;
@@ -40,11 +40,12 @@ s_profile_edit g_54e5d0;
 struct s_player_profile; /* player_slots.cpp */
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 void __stdcall player_slot_store_profile(long player, s_player_profile_settings *settings, long profile_index);
-void __stdcall function_215367(long player, long profile_index, void *data, long flags);
-void __stdcall function_2153dd(long player, long profile_index, s_player_profile_settings *settings, long flags);
+void __stdcall saved_game_store_variant(long player, long profile_index, void *data, long flags);
+void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 
+// Sets the loaded screen as the next one in its window or frees it if no window fits the request.
 // @retail 0x147f6d
-void c_class_1473c9::function_147f6d(s_screen_parameters *parameters)
+void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 {
 	long index = v21();
 	c_window_channel *window;
@@ -78,14 +79,14 @@ void c_class_1473c9::function_147f6d(s_screen_parameters *parameters)
 	{
 		if (!(parameters->type & 1) && screen_id != 9)
 		{
-			function_236299(3);
+			ui_play_sound(3);
 		}
 		window->set_next(this, parameters);
 	}
 	else
 	{
-		this->~c_class_1473c9();
-		function_1a4826(this);
+		this->~c_ui_screen();
+		user_interface_memory_pool_return_block(this);
 	}
 }
 
@@ -104,14 +105,15 @@ struct s_screen_references
 	s_screen_reference *references;
 };
 
+// Returns the ID of the screen with focus in the shared menu window, or -1.
 // @retail 0x147f4f
-long function_147f4f()
+long window_manager_focused_screen_id()
 {
 	long result = NONE;
 
 	if (g_54d598.windows_5[4].focus)
 	{
-		c_class_1473c9 *screen = g_54d598.windows_5[4].focus->get_screen();
+		c_ui_screen *screen = g_54d598.windows_5[4].focus->get_screen();
 		if (screen)
 		{
 			result = screen->screen_id;
@@ -120,8 +122,9 @@ long function_147f4f()
 	return result;
 }
 
+// Searches the current UI mode for the tag index of a screen ID, returning -1 if absent.
 // @retail 0x148098
-long function_148098(long screen_id)
+long ui_definition_find_screen_tag(long screen_id)
 {
 	s_screen_references *references = (s_screen_references *)ui_mode_definition_get();
 	long result = NONE;
@@ -142,10 +145,11 @@ long function_148098(long screen_id)
 	return result;
 }
 
+// Returns the screen tag index or -1, recording the last screen ID that had no definition.
 // @retail 0x1480ff
-long function_1480ff(long screen_id)
+long ui_definition_get_screen_tag(long screen_id)
 {
-	long result = function_148098(screen_id);
+	long result = ui_definition_find_screen_tag(screen_id);
 
 	if (result == NONE && screen_id != g_47ff54)
 	{
@@ -154,23 +158,24 @@ long function_1480ff(long screen_id)
 	return result;
 }
 
-long function_146840(void);
+long game_time_is_paused(void);
 bool window_manager_any_window_in_use(void);
-void function_125a90(long value);
+void sound_system_pause_or_resume(long value);
 
 /* resumes the game time once no window is in use */
 // @retail 0x1482c4
-void function_1482c4(void)
+void window_manager_resume_game(void)
 {
-	if ((byte)function_146840() && !window_manager_any_window_in_use())
+	if ((byte)game_time_is_paused() && !window_manager_any_window_in_use())
 	{
 		g_510c54->unknown01 = false;
-		function_125a90(1);
+		sound_system_pause_or_resume(1);
 	}
 }
 
+// Returns the window for a channel and index, or null for a controller index on a shared-only channel.
 // @retail 0x148262
-c_window_channel *function_148262(long channel, long index)
+c_window_channel *window_manager_get_channel_window(long channel, long index)
 {
 	switch (channel)
 	{
@@ -192,26 +197,26 @@ c_window_channel *function_148262(long channel, long index)
 
 /* whether a window has a screen or one coming */
 // @retail 0x1473b6
-inline bool function_1473b6(c_window_channel *window)
+inline bool window_channel_has_screen(c_window_channel *window)
 {
 	return window->current != 0 || window->next != 0;
 }
 
 /* whether any window has a screen or one coming */
 // @retail 0x147d13
-bool function_147d13()
+bool window_manager_has_any_screen()
 {
 	bool active = false;
 
-	if (function_1473b6(&g_54d598.default_window))
+	if (window_channel_has_screen(&g_54d598.default_window))
 	{
 		return true;
 	}
 	for (long i = 0; !active && i < 5; i++)
 	{
-		active = function_1473b6(&g_54d598.windows_5[i]) || function_1473b6(&g_54d598.windows_3[i]) ||
-			function_1473b6(&g_54d598.windows_1[i]) || function_1473b6(&g_54d598.window_0) ||
-			function_1473b6(&g_54d598.window_4) || function_1473b6(&g_54d598.window_2);
+		active = window_channel_has_screen(&g_54d598.windows_5[i]) || window_channel_has_screen(&g_54d598.windows_3[i]) ||
+			window_channel_has_screen(&g_54d598.windows_1[i]) || window_channel_has_screen(&g_54d598.window_0) ||
+			window_channel_has_screen(&g_54d598.window_4) || window_channel_has_screen(&g_54d598.window_2);
 	}
 	return active;
 }
@@ -219,16 +224,16 @@ bool function_147d13()
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 bool window_manager_window_has_dialog(long channel, long index, long dialog_id);
-void function_23538b(c_window_channel *channel);
+void window_channel_close_current_screen(c_window_channel *channel);
 void window_manager_window_2_start_animation(void);
-void function_236299(long sound);
+void ui_play_sound(long sound);
 
 /* closes the dialog window, the windows of channel 3 and the channel 1
    windows that show one of the screens a dialog replaces */
 // @retail 0x148523
-void function_148523()
+void window_manager_online_menu_close()
 {
-	if (function_1473b6(&g_54d598.window_4))
+	if (window_channel_has_screen(&g_54d598.window_4))
 	{
 		long screen_ids[0x23] =
 		{
@@ -239,31 +244,31 @@ void function_148523()
 
 		for (long i = 0; i < 5; i++)
 		{
-			if (function_1473b6(&g_54d598.windows_3[i]))
+			if (window_channel_has_screen(&g_54d598.windows_3[i]))
 			{
-				function_23538b(&g_54d598.windows_3[i]);
+				window_channel_close_current_screen(&g_54d598.windows_3[i]);
 			}
-			if (function_1473b6(&g_54d598.windows_1[i]))
+			if (window_channel_has_screen(&g_54d598.windows_1[i]))
 			{
 				for (dword j = 0; j < NUMBEROF(screen_ids); j++)
 				{
 					if (window_manager_window_has_dialog(1, i, screen_ids[j]))
 					{
-						function_23538b(&g_54d598.windows_1[i]);
+						window_channel_close_current_screen(&g_54d598.windows_1[i]);
 						break;
 					}
 				}
 			}
 		}
-		function_23538b(&g_54d598.window_4);
-		function_236299(4);
+		window_channel_close_current_screen(&g_54d598.window_4);
+		ui_play_sound(4);
 	}
 	window_manager_window_2_start_animation();
 }
 
 bool game_loop_running();
-bool function_138820();
-void function_199e2e(bool close);
+bool game_has_two_players();
+void session_lobby_leave_both(bool close);
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller_index);
 bool __stdcall dialog_callback_leave_sessions(long controller_index);
 bool __stdcall dialog_callback_dashboard_online_menu(long controller);
@@ -273,7 +278,7 @@ bool __stdcall pause_game_quit_confirmed(long controller_index);
 /* shows the dialog of a lost connection or failed sign in (by the error),
    unless one shows already, and leaves the game for most of them */
 // @retail 0x1486b8
-void function_1486b8(long error, bool keep)
+void dialog_show_online_logon_error(long error, bool keep)
 {
 	dialog_choice_callback first = dialog_callback_sign_out_to_main_menu;
 	dialog_choice_callback second = dialog_callback_sign_out_to_main_menu;
@@ -350,7 +355,7 @@ void function_1486b8(long error, bool keep)
 		break;
 	}
 
-	bool in_game = game_loop_running() && g_4e6948->state == 1 && !function_138820();
+	bool in_game = game_loop_running() && g_4e6948->state == 1 && !game_has_two_players();
 	if (dialog_id == 0x38 && in_game)
 	{
 		choice = false;
@@ -370,24 +375,24 @@ void function_1486b8(long error, bool keep)
 	}
 	if (leave)
 	{
-		function_199e2e(true);
+		session_lobby_leave_both(true);
 	}
 }
 
 /* takes a screen out of its window */
 // @retail 0x148148
-void function_148148(c_class_1473c9 *screen)
+void window_manager_remove_screen(c_ui_screen *screen)
 {
-	c_window_channel *window = function_148262(screen->v20(), screen->v21());
+	c_window_channel *window = window_manager_get_channel_window(screen->v20(), screen->v21());
 	bool active;
 
 	window->remove(screen);
-	active = function_1473b6(&g_54d598.default_window) || function_1473b6(&g_54d598.window_0) ||
-		function_1473b6(&g_54d598.window_4) || function_1473b6(&g_54d598.window_2);
+	active = window_channel_has_screen(&g_54d598.default_window) || window_channel_has_screen(&g_54d598.window_0) ||
+		window_channel_has_screen(&g_54d598.window_4) || window_channel_has_screen(&g_54d598.window_2);
 	for (long i = 0; !active && i < 5; i++)
 	{
-		active = function_1473b6(&g_54d598.windows_5[i]) || function_1473b6(&g_54d598.windows_3[i]) ||
-			function_1473b6(&g_54d598.windows_1[i]);
+		active = window_channel_has_screen(&g_54d598.windows_5[i]) || window_channel_has_screen(&g_54d598.windows_3[i]) ||
+			window_channel_has_screen(&g_54d598.windows_1[i]);
 	}
 	if (!active)
 	{
@@ -402,8 +407,9 @@ void function_148148(c_class_1473c9 *screen)
 	}
 }
 
+// Copies the selected online player record to the caller if a destination is supplied.
 // @retail 0x14887e
-void function_14887e(s_screen_settings_54dc6c *settings)
+void window_manager_get_target_player(s_window_manager_target_player *settings)
 {
 	if (settings)
 	{
@@ -413,7 +419,7 @@ void function_14887e(s_screen_settings_54dc6c *settings)
 
 /* the screen a window shows */
 // @retail 0x148d91
-c_class_1473c9 *function_148d91(long channel, long index)
+c_ui_screen *window_manager_get_focused_widget(long channel, long index)
 {
 	c_window_channel *window;
 
@@ -446,7 +452,7 @@ c_class_1473c9 *function_148d91(long channel, long index)
 
 /* leaves the window's current screen */
 // @retail 0x14800c
-void function_14800c(long channel, long index)
+void window_manager_go_back(long channel, long index)
 {
 	c_window_channel *window;
 
@@ -462,11 +468,12 @@ void function_14800c(long channel, long index)
 		((c_window_channel *)&g_54d598.windows_3[index])->v7();
 		break;
 	}
-	function_236299(4);
+	ui_play_sound(4);
 }
 
+// Backs out of an overlay or searches menu history, returning true only if it restores the requested screen.
 // @retail 0x148044
-bool function_148044(long channel, long index, long value)
+bool window_manager_return_to_screen(long channel, long index, long value)
 {
 	bool result = false;
 	c_window_channel *window;
@@ -480,28 +487,28 @@ bool function_148044(long channel, long index, long value)
 		((c_window_channel *)&g_54d598.windows_3[index])->v7();
 		break;
 	case 5:
-		result = ((c_window_channel_4599a8 *)&g_54d598.windows_5[index])->v12(value) > 0;
+		result = ((c_screen_history_channel *)&g_54d598.windows_5[index])->v12(value) > 0;
 		break;
 	}
 	if (result)
 	{
-		function_236299(4);
+		ui_play_sound(4);
 	}
 	return result;
 }
 
 /* whether a screen of this id has a definition */
 // @retail 0x1480ed
-bool function_1480ed(long screen_id)
+bool ui_definition_has_screen(long screen_id)
 {
-	bool result = function_148098(screen_id) != NONE;
+	bool result = ui_definition_find_screen_tag(screen_id) != NONE;
 
 	return result;
 }
 
 /* remembers a screen (once) */
 // @retail 0x148119
-void function_148119(c_class_1473c9 *screen)
+void window_manager_queue_screen_removal(c_ui_screen *screen)
 {
 	unsigned long i;
 
@@ -524,9 +531,9 @@ void function_148119(c_class_1473c9 *screen)
 
 /* whether a window's current screen has this id */
 // @retail 0x148222
-long function_148222(long channel, long index, long screen_id)
+long window_manager_is_current_screen(long channel, long index, long screen_id)
 {
-	c_class_1473c9 *screen = function_148262(channel, index)->current;
+	c_ui_screen *screen = window_manager_get_channel_window(channel, index)->current;
 
 	if (screen && screen->screen_id == screen_id)
 	{
@@ -535,16 +542,17 @@ long function_148222(long channel, long index, long screen_id)
 	return 0;
 }
 
-void function_23538b(c_window_channel *channel);
+void window_channel_close_current_screen(c_window_channel *channel);
 
+// Starts closing the current screen only if it has the requested ID.
 // @retail 0x148241
-void function_148241(long channel, long index, long screen_id)
+void window_manager_close_screen(long channel, long index, long screen_id)
 {
-	c_window_channel *window = function_148262(channel, index);
+	c_window_channel *window = window_manager_get_channel_window(channel, index);
 
 	if (window && window->current && window->current->screen_id == screen_id)
 	{
-		function_23538b(window);
+		window_channel_close_current_screen(window);
 	}
 }
 
@@ -555,8 +563,9 @@ struct s_window_manager_text
 	char text10[1];
 };
 
+// Returns the gamertag from a user, friend or typed name selection, or an empty string.
 // @retail 0x148956
-const char *function_148956(s_window_manager_text *text)
+const char *window_manager_get_target_gamertag(s_window_manager_text *text)
 {
 	const char *result = "";
 
@@ -575,15 +584,17 @@ const char *function_148956(s_window_manager_text *text)
 	return result;
 }
 
+// Copies the cached clan and membership details for the selected player.
 // @retail 0x14896e
-void function_14896e(s_window_manager_754 *a, s_window_manager_df6 *b)
+void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b)
 {
 	*a = g_54d598.team_details;
 	*b = g_54d598.team_member_details;
 }
 
+// Stores or clears the player record of the user controlling the online menu.
 // @retail 0x148995
-void function_148995(s_window_manager_e94 *value)
+void window_manager_set_menu_user(s_window_manager_e94 *value)
 {
 	if (value)
 	{
@@ -595,22 +606,24 @@ void function_148995(s_window_manager_e94 *value)
 	}
 }
 
+// Saves the edited variant if it is writable, then clears its index and working copy.
 // @retail 0x148a58
-void function_148a58()
+void game_variant_commit_changes()
 {
 	if (g_54d598.mf04 != NONE)
 	{
 		if (!(bool)(((dword)g_54d598.mf04 >> 21) & 1))
 		{
-			function_215367(NONE, g_54d598.mf04, g_54d598.mf08, 0);
+			saved_game_store_variant(NONE, g_54d598.mf04, g_54d598.mf08, 0);
 		}
 		g_54d598.mf04 = NONE;
 	}
 	memset(g_54d598.mf08, 0, sizeof(g_54d598.mf08));
 }
 
+// Clears the variant index and edited settings without saving them.
 // @retail 0x148a8d
-void function_148a8d()
+void game_variant_edit_cancel()
 {
 	g_54d598.mf04 = NONE;
 	memset(g_54d598.mf08, 0, sizeof(g_54d598.mf08));
@@ -618,22 +631,22 @@ void function_148a8d()
 
 bool __stdcall dialog_callback_dashboard_memory(long controller);
 bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller);
-bool __stdcall function_2523b7(long controller);
+bool __stdcall dialog_callback_accept(long controller);
 
 /* tells the controllers why a game variant could not be saved */
 // @retail 0x148aa3
-void function_148aa3(long error, word controller_flags)
+void dialog_show_variant_storage_error(long error, word controller_flags)
 {
 	switch (error)
 	{
 	case 1:
-		dialog_choice_show(3, 0x4b, 4, controller_flags, dialog_callback_dashboard_memory, function_2523b7, 0);
+		dialog_choice_show(3, 0x4b, 4, controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
 		break;
 	case 2:
-		dialog_choice_show(3, 0x4f, 4, controller_flags, dialog_callback_dashboard_memory_for_game_variant, function_2523b7, 0);
+		dialog_choice_show(3, 0x4f, 4, controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
 		break;
 	default:
-		dialog_choice_show(3, 0xd, 4, controller_flags, dialog_callback_dashboard_memory_for_game_variant, function_2523b7, 0);
+		dialog_choice_show(3, 0xd, 4, controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
 		break;
 	}
 }
@@ -672,14 +685,14 @@ void profile_edit_save()
 		}
 		if (!(bool)(((dword)profile_index >> 21) & 1))
 		{
-			function_2153dd(player, profile_index, &g_54e5d0.settings, 0);
+			player_game_store_profile(player, profile_index, &g_54e5d0.settings, 0);
 		}
 	}
 }
 
 /* saves the edited settings and stops editing */
 // @retail 0x148c21
-void function_148c21()
+void profile_edit_cancel()
 {
 	memset(&g_54e5d0.settings, 0, sizeof(g_54e5d0.settings));
 	g_54e5d0.player = NONE;
@@ -706,22 +719,22 @@ long minimal_storage_size_in_blocks()
 	return saved_game_file_type_size_in_blocks(0) + profile + saved_film_size_in_blocks() + 1;
 }
 
-void function_236299(long sound);
-void __stdcall function_148b27(long index);
+void ui_play_sound(long sound);
+void __stdcall saved_game_delete_and_reindex(long index);
 
 /* stops editing the game variant: a built-in one only plays a sound */
 // @retail 0x148a2c
-void function_148a2c()
+void game_variant_remove_custom()
 {
 	if (g_54e49c != NONE)
 	{
 		if (!(bool)(((dword)g_54e49c >> 21) & 1))
 		{
-			function_148b27(g_54e49c);
+			saved_game_delete_and_reindex(g_54e49c);
 		}
 		else
 		{
-			function_236299(2);
+			ui_play_sound(2);
 		}
 	}
 	g_54e49c = NONE;
@@ -729,34 +742,36 @@ void function_148a2c()
 
 /* the same for the player profile */
 // @retail 0x148afb
-void function_148afb()
+void profile_edit_delete()
 {
 	if (g_54e5d0.profile_index != NONE)
 	{
 		if (!(bool)(((dword)g_54e5d0.profile_index >> 21) & 1))
 		{
-			function_148b27(g_54e5d0.profile_index);
+			saved_game_delete_and_reindex(g_54e5d0.profile_index);
 		}
 		else
 		{
-			function_236299(2);
+			ui_play_sound(2);
 		}
 	}
 	g_54e5d0.profile_index = NONE;
 }
 
-void function_121040(long value);
+void global_preferences_set_playlist(long value);
 
+// Stores the selected game variant index and updates the playlist preference unless the index is -1.
 // @retail 0x148cfc
-void function_148cfc(long value)
+void window_manager_set_variant_index(long value)
 {
 	g_54d598.m1220 = true;
 	g_54d598.m1224 = value;
-	function_121040(value);
+	global_preferences_set_playlist(value);
 }
 
+// Clamps the selected campaign difficulty to the range from zero to three and stores it.
 // @retail 0x148d42
-void function_148d42(long value)
+void window_manager_set_campaign_difficulty(long value)
 {
 	if (value < 0)
 	{
@@ -769,19 +784,21 @@ void function_148d42(long value)
 }
 
 struct s_entry_a;
-s_entry_a *function_19c270(long key0, long key1);
+s_entry_a *level_find_campaign_scenario(long key0, long key1);
 
+// Returns the selected campaign map entry by campaign and map ID, or null if none is found.
 // @retail 0x148d61
-s_entry_a *function_148d61()
+s_entry_a *window_manager_get_campaign_map()
 {
-	return function_19c270(g_54d598.m1228, g_54d598.m122c);
+	return level_find_campaign_scenario(g_54d598.m1228, g_54d598.m122c);
 }
 
+// Returns the selected campaign map name, or null if the map or its name is missing.
 // @retail 0x148d73
-char *function_148d73()
+char *window_manager_campaign_map_name()
 {
 	char *result = 0;
-	byte *entry = (byte *)function_148d61();
+	byte *entry = (byte *)window_manager_get_campaign_map();
 	char *name = (char *)(entry + 8);
 
 	if (entry && name && *name)
@@ -800,7 +817,7 @@ void profile_edit_end()
 	g_54e5d0.profile_index = NONE;
 }
 
-/* the screen that waits for an online task (lane M's unknown_1a2ca7.cpp) */
+/* the screen that waits for an online task (lane M's friends_and_clan_lists.cpp) */
 struct s_online_task_screen_view
 {
 	byte unknown000[0x610];
@@ -810,22 +827,22 @@ struct s_online_task_screen_view
 	long task_index;
 };
 
-c_class_1473c9 *__stdcall online_task_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters);
 
 void network_session_manager_leave_session_a(bool close);
 void network_session_manager_leave_session_b(bool close);
-void function_6cb60(void);
+void online_logon_end(void);
 
 /* leaves both sessions and lets go of the tasks the online task screens of
    channel 1 wait for */
 // @retail 0x148823
-void function_148823()
+void window_manager_sign_out()
 {
 	network_session_manager_leave_session_a(true);
 	network_session_manager_leave_session_b(true);
 	for (long i = 0; i < 5; i++)
 	{
-		c_class_1473c9 *screens[3] =
+		c_ui_screen *screens[3] =
 		{
 			g_54d598.windows_1[i].current,
 			g_54d598.windows_1[i].next,
@@ -834,7 +851,7 @@ void function_148823()
 
 		for (dword j = 0; j < NUMBEROF(screens); j++)
 		{
-			c_class_1473c9 *screen = screens[j];
+			c_ui_screen *screen = screens[j];
 
 			if (screen && screen->screen_id == 0xb6)
 			{
@@ -842,20 +859,20 @@ void function_148823()
 			}
 		}
 	}
-	function_6cb60();
+	online_logon_end();
 }
 
 
 /* loads the screen that waits for an online task, for one controller (all
    of them when it is 4 or more) */
 // @retail 0x1487c3
-void function_1487c3(long controller_index, long task_index, long callback, long value, long context)
+void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context)
 {
 	s_screen_parameters parameters;
 	s_online_task_screen_view *screen;
 
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 0, 0, controller_index < 4 ? 1 << controller_index : 0xff, 1, 4, (long)online_task_screen_load);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, controller_index < 4 ? 1 << controller_index : 0xff, 1, 4, (long)online_task_screen_load);
 	screen = (s_online_task_screen_view *)parameters.load(&parameters);
 	screen->task_index = task_index;
 	screen->callback = callback;
@@ -904,23 +921,23 @@ static inline s_selection_xuid *selection_get_xuid(s_name_request *selection)
 
 struct _XUID;
 long player_slot_find_signed_in(long mode);
-long function_abc70(long controller_index, _XUID const *xuid);
+long online_teams_enumerate(long controller_index, _XUID const *xuid);
 
 /* selects the player the online screens act on (mode 2 keeps the clan
    lookups); a signed-in player's clans are looked up when mode is 0 */
 // @retail 0x148893
-void __stdcall function_148893(s_name_request *request, long mode)
+void __stdcall window_manager_set_target_player(s_name_request *request, long mode)
 {
 	if (mode != 2)
 	{
 		if (g_54d598.team_task != NONE)
 		{
-			function_6b640(g_54d598.team_task);
+			online_task_close(g_54d598.team_task);
 			g_54d598.team_task = NONE;
 		}
 		if (g_54d598.team_members_task != NONE)
 		{
-			function_6b640(g_54d598.team_members_task);
+			online_task_close(g_54d598.team_members_task);
 			g_54d598.team_members_task = NONE;
 		}
 		memset(&g_54d598.team_details, 0, sizeof(g_54d598.team_details));
@@ -930,7 +947,7 @@ void __stdcall function_148893(s_name_request *request, long mode)
 	{
 		s_name_request *selection = (s_name_request *)&g_54d598.settings;
 
-		g_54d598.settings = *(s_screen_settings_54dc6c *)request;
+		g_54d598.settings = *(s_window_manager_target_player *)request;
 		if (!mode)
 		{
 			s_selection_xuid *xuid = selection_get_xuid(selection);
@@ -941,7 +958,7 @@ void __stdcall function_148893(s_name_request *request, long mode)
 
 				if (controller_index >= 0 && controller_index < 4)
 				{
-					g_54d598.team_task = function_abc70(controller_index, (_XUID const *)xuid);
+					g_54d598.team_task = online_teams_enumerate(controller_index, (_XUID const *)xuid);
 				}
 			}
 		}
@@ -952,22 +969,22 @@ void __stdcall function_148893(s_name_request *request, long mode)
 	}
 }
 
-void function_19987f(void);
+void session_lobby_reset_tracking(void);
 void window_manager_reset_all_windows(void);
-void function_1a479a(void);
+void user_interface_memory_pool_release(void);
 
 /* the user interface's dispose (the subsystem table at 0x4414e0) */
 // @retail 0x14783f
-void function_14783f(void)
+void window_manager_dispose(void)
 {
-	function_19987f();
+	session_lobby_reset_tracking();
 	window_manager_reset_all_windows();
-	function_1a479a();
+	user_interface_memory_pool_release();
 }
 
 /* and its dispose from the old map: every window lets go of its screens */
 // @retail 0x147920
-void function_147920(void)
+void window_manager_dispose_old_map(void)
 {
 	long i;
 
@@ -999,87 +1016,87 @@ bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller);
 
 /* tells the controllers why a game variant could not be loaded */
 // @retail 0x148ca8
-void function_148ca8(long error, short controller_flags)
+void dialog_show_profile_storage_error(long error, short controller_flags)
 {
 	switch (error)
 	{
 	case 1:
-		dialog_choice_show(3, 0x4a, 4, controller_flags, dialog_callback_dashboard_memory, function_2523b7, 0);
+		dialog_choice_show(3, 0x4a, 4, controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
 		break;
 	case 2:
-		dialog_choice_show(3, 0x4e, 4, controller_flags, dialog_callback_dashboard_memory_for_profile, function_2523b7, 0);
+		dialog_choice_show(3, 0x4e, 4, controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
 		break;
 	case 4:
-		dialog_choice_show(3, 0xc, 4, controller_flags, dialog_callback_dashboard_memory_for_profile, function_2523b7, 0);
+		dialog_choice_show(3, 0xc, 4, controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
 		break;
 	}
 }
 
-bool __stdcall function_215f40(long arg_9db745, byte *buffer);
+bool __stdcall saved_game_find_free_name(long arg_9db745, byte *buffer);
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
-void function_238c21(long controller, long type, word *name, long maximum_count);
+void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
 
 /* reads the name saved for the profile into the edited profile and opens the
    keyboard on it; tells the controller when it cannot be read */
 // @retail 0x148c3e
-bool function_148c3e(long controller, long type)
+bool profile_edit_prompt_new_name(long controller, long type)
 {
 	word name[0x80];
 	bool result = false;
 
 	g_55c154 = 0;
-	if (function_215f40(0, (byte *)name))
+	if (saved_game_find_free_name(0, (byte *)name))
 	{
 		long maximum_count = 0x20;
 		long const *maximum_reference = &maximum_count;
 		unicode_string_copy(g_54e5d0.settings.name, name, *maximum_reference);
-		function_238c21(controller, type, g_54e5d0.settings.name, maximum_count);
+		virtual_keyboard_open(controller, type, g_54e5d0.settings.name, maximum_count);
 		result = true;
 	}
 	else
 	{
-		function_148ca8(g_55c154, controller);
+		dialog_show_profile_storage_error(g_55c154, controller);
 	}
 	return result;
 }
 
-word function_1901fc(void);
-c_class_1473c9 *__stdcall function_23334f(s_screen_parameters *parameters);
+word player_slots_signed_in_mask(void);
+c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters);
 
 /* opens the postgame statistics */
 // @retail 0x1484f4
-void function_1484f4(void)
+void window_manager_open_postgame_statistics(void)
 {
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 4, 0, function_1901fc(), 5, 4, (long)function_23334f);
+	screen_parameters_initialize((s_message *)&parameters, 4, 0, player_slots_signed_in_mask(), 5, 4, (long)postgame_create_match_report);
 	parameters.load(&parameters);
 }
 
-void function_2352c0(c_window_channel *channel);
+void window_channel_release_previous_screen(c_window_channel *channel);
 
 /* every window does 0x2352c0 */
 // @retail 0x147ebe
-void function_147ebe(void)
+void window_manager_release_previous_screens(void)
 {
-	function_2352c0(&g_54d598.default_window);
+	window_channel_release_previous_screen(&g_54d598.default_window);
 	for (long i = 0; i < 5; i++)
 	{
-		function_2352c0(&g_54d598.windows_5[i]);
-		function_2352c0(&g_54d598.windows_3[i]);
-		function_2352c0(&g_54d598.windows_1[i]);
+		window_channel_release_previous_screen(&g_54d598.windows_5[i]);
+		window_channel_release_previous_screen(&g_54d598.windows_3[i]);
+		window_channel_release_previous_screen(&g_54d598.windows_1[i]);
 	}
-	function_2352c0(&g_54d598.window_0);
-	function_2352c0(&g_54d598.window_4);
-	function_2352c0(&g_54d598.window_2);
+	window_channel_release_previous_screen(&g_54d598.window_0);
+	window_channel_release_previous_screen(&g_54d598.window_4);
+	window_channel_release_previous_screen(&g_54d598.window_2);
 }
 
 /* takes the user interface globals' color */
 // @retail 0x147f1e
-void function_147f1e(void)
+void window_manager_update_depth_range(void)
 {
-	s_type_954545 *globals = ui_definition_get();
+	s_ui_globals_definition *globals = ui_definition_get();
 
 	if (globals)
 	{
@@ -1089,11 +1106,11 @@ void function_147f1e(void)
 	}
 }
 
-void function_23536a(c_window_channel *channel, c_class_1473c9 *screen);
-bool function_235246(c_window_channel *channel);
-long function_1910b8(long user_index);
+void window_channel_set_focus(c_window_channel *channel, c_ui_screen *screen);
+bool window_channel_can_accept_input(c_window_channel *channel);
+long controller_get_window_index(long user_index);
 
-/* function_148262, which retail inlines here */
+/* window_manager_get_channel_window, which retail inlines here */
 static __forceinline c_window_channel *window_manager_get_window(long channel, long index)
 {
 	switch (channel)
@@ -1116,18 +1133,18 @@ static __forceinline c_window_channel *window_manager_get_window(long channel, l
 
 /* focuses the widget in a window */
 // @retail 0x148dfc
-void function_148dfc(long channel, long index, c_class_1473c9 *screen)
+void window_manager_set_focused_widget(long channel, long index, c_ui_screen *screen)
 {
-	function_23536a(window_manager_get_window(channel, index), screen);
+	window_channel_set_focus(window_manager_get_window(channel, index), screen);
 }
 
 /* whether the user's focused screen takes the user's input: the user's own
    windows first, then the shared ones */
 // @retail 0x148e6d
-bool __stdcall function_148e6d(long user_index)
+bool __stdcall window_manager_can_accept_input(long user_index)
 {
 	bool result = false;
-	long index = function_1910b8(user_index);
+	long index = controller_get_window_index(user_index);
 
 	if (index == NONE)
 	{
@@ -1137,18 +1154,18 @@ bool __stdcall function_148e6d(long user_index)
 	{
 		c_window_channel *window;
 
-		if (index == 4 && function_235246(window = &g_54d598.window_0))
-			result = window->function_235276(user_index);
-		else if (function_235246(&g_54d598.windows_1[index]))
-			result = g_54d598.windows_1[index].function_235276(user_index);
-		else if (index == 4 && function_235246(&g_54d598.window_2))
-			result = g_54d598.window_2.function_235276(user_index);
-		else if (function_235246(&g_54d598.windows_3[index]))
-			result = g_54d598.windows_3[index].function_235276(user_index);
-		else if (index == 4 && function_235246(window = &g_54d598.window_4))
-			result = window->function_235276(user_index);
-		else if (function_235246(&g_54d598.windows_5[index]))
-			result = g_54d598.windows_5[index].function_235276(user_index);
+		if (index == 4 && window_channel_can_accept_input(window = &g_54d598.window_0))
+			result = window->window_channel_has_user(user_index);
+		else if (window_channel_can_accept_input(&g_54d598.windows_1[index]))
+			result = g_54d598.windows_1[index].window_channel_has_user(user_index);
+		else if (index == 4 && window_channel_can_accept_input(&g_54d598.window_2))
+			result = g_54d598.window_2.window_channel_has_user(user_index);
+		else if (window_channel_can_accept_input(&g_54d598.windows_3[index]))
+			result = g_54d598.windows_3[index].window_channel_has_user(user_index);
+		else if (index == 4 && window_channel_can_accept_input(window = &g_54d598.window_4))
+			result = window->window_channel_has_user(user_index);
+		else if (window_channel_can_accept_input(&g_54d598.windows_5[index]))
+			result = g_54d598.windows_5[index].window_channel_has_user(user_index);
 		if (index == 4)
 		{
 			break;
@@ -1164,10 +1181,10 @@ bool __stdcall function_148e6d(long user_index)
 
 /* the same search with 0x235294 */
 // @retail 0x148f36
-bool __stdcall function_148f36(long controller)
+bool __stdcall window_manager_is_controller_required(long controller)
 {
 	bool result = false;
-	long index = function_1910b8(controller);
+	long index = controller_get_window_index(controller);
 
 	if (index == NONE)
 	{
@@ -1177,18 +1194,18 @@ bool __stdcall function_148f36(long controller)
 	{
 		c_window_channel *window;
 
-		if (index == 4 && function_235246(window = &g_54d598.window_0))
-			result = window->function_235294(controller);
-		else if (function_235246(&g_54d598.windows_1[index]))
-			result = g_54d598.windows_1[index].function_235294(controller);
-		else if (index == 4 && function_235246(&g_54d598.window_2))
-			result = g_54d598.window_2.function_235294(controller);
-		else if (function_235246(&g_54d598.windows_3[index]))
-			result = g_54d598.windows_3[index].function_235294(controller);
-		else if (index == 4 && function_235246(window = &g_54d598.window_4))
-			result = window->function_235294(controller);
-		else if (function_235246(&g_54d598.windows_5[index]))
-			result = g_54d598.windows_5[index].function_235294(controller);
+		if (index == 4 && window_channel_can_accept_input(window = &g_54d598.window_0))
+			result = window->window_channel_is_controller_required(controller);
+		else if (window_channel_can_accept_input(&g_54d598.windows_1[index]))
+			result = g_54d598.windows_1[index].window_channel_is_controller_required(controller);
+		else if (index == 4 && window_channel_can_accept_input(&g_54d598.window_2))
+			result = g_54d598.window_2.window_channel_is_controller_required(controller);
+		else if (window_channel_can_accept_input(&g_54d598.windows_3[index]))
+			result = g_54d598.windows_3[index].window_channel_is_controller_required(controller);
+		else if (index == 4 && window_channel_can_accept_input(window = &g_54d598.window_4))
+			result = window->window_channel_is_controller_required(controller);
+		else if (window_channel_can_accept_input(&g_54d598.windows_5[index]))
+			result = g_54d598.windows_5[index].window_channel_is_controller_required(controller);
 		if (index == 4)
 		{
 			break;
@@ -1204,10 +1221,10 @@ bool __stdcall function_148f36(long controller)
 
 /* whether the user's frontmost screen takes the user's input */
 // @retail 0x148fff standard
-bool __stdcall function_148fff(long user_index)
+bool __stdcall window_manager_is_input_captured(long user_index)
 {
 	bool result = false;
-	long index = function_1910b8(user_index);
+	long index = controller_get_window_index(user_index);
 
 	if (index == NONE)
 	{
@@ -1218,30 +1235,30 @@ bool __stdcall function_148fff(long user_index)
 		c_window_channel *window = 0;
 		bool found = false;
 
-		if (index == 4 && function_1473b6(&g_54d598.window_0))
-			result = g_54d598.window_0.function_235276(user_index);
-		else if (function_1473b6(&g_54d598.windows_1[index]))
+		if (index == 4 && window_channel_has_screen(&g_54d598.window_0))
+			result = g_54d598.window_0.window_channel_has_user(user_index);
+		else if (window_channel_has_screen(&g_54d598.windows_1[index]))
 		{
 			window = &g_54d598.windows_1[index];
 			found = true;
 		}
-		else if (index == 4 && function_1473b6(&g_54d598.window_2))
-			result = g_54d598.window_2.function_235276(user_index);
-		else if (function_1473b6(&g_54d598.windows_3[index]))
+		else if (index == 4 && window_channel_has_screen(&g_54d598.window_2))
+			result = g_54d598.window_2.window_channel_has_user(user_index);
+		else if (window_channel_has_screen(&g_54d598.windows_3[index]))
 		{
 			window = &g_54d598.windows_3[index];
 			found = true;
 		}
-		else if (index == 4 && function_1473b6(&g_54d598.window_4))
-			result = g_54d598.window_4.function_235276(user_index);
-		else if (function_1473b6(&g_54d598.windows_5[index]))
+		else if (index == 4 && window_channel_has_screen(&g_54d598.window_4))
+			result = g_54d598.window_4.window_channel_has_user(user_index);
+		else if (window_channel_has_screen(&g_54d598.windows_5[index]))
 		{
 			window = &g_54d598.windows_5[index];
 			found = true;
 		}
 		if (found)
 		{
-			result = window->function_235276(user_index);
+			result = window->window_channel_has_user(user_index);
 		}
 		if (index == 4)
 		{
@@ -1260,45 +1277,45 @@ long player_slot_find_session_user(long controller_id);
 
 /* whether the controller's player slot is signed in to its user */
 // @retail 0x147da5
-bool function_147da5(long controller_id)
+bool session_user_has_ui_focus(long controller_id)
 {
 	bool result = false;
 	long user = player_slot_find_session_user(controller_id);
 
 	if (user != NONE)
 	{
-		result = function_148e6d(user);
+		result = window_manager_can_accept_input(user);
 	}
 	return result;
 }
 
 void player_slots_refresh_profile_indices(void);
 short player_slot_count_active(void);
-bool function_6c7e0();
-void function_1906b4(void);
-bool function_199df9(bool offline, bool system_link);
-void function_199a57(void);
-void function_199a03(long mode);
-c_class_1473c9 *__stdcall press_start_screen_open(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall legalese_open(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall main_menu_open(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *parameters);
+bool online_is_logged_on();
+void player_slots_sign_out_all(void);
+bool session_lobby_host_new_game(bool offline, bool system_link);
+void session_lobby_reset_settings(void);
+void session_lobby_initialize_game(long mode);
+c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
+c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters);
+c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 
 struct s_controller_event;
-bool function_155f60(void);
+bool bink_playback_has_open_movie(void);
 void window_manager_handle_event(s_event const *event);
-bool function_23515d(c_window_channel *channel, s_event *event);
+bool window_channel_dispatch_event(c_window_channel *channel, s_event *event);
 
 /* sends input to the shared windows, then the controller's windows */
 // @retail 0x147dbe
-void function_147dbe(s_controller_event *event)
+void window_manager_dispatch_controller_event(s_controller_event *event)
 {
 	s_event *message = (s_event *)event;
 
-	if (function_155f60())
+	if (bink_playback_has_open_movie())
 	{
 		window_manager_handle_event(message);
 	}
@@ -1308,24 +1325,24 @@ void function_147dbe(s_controller_event *event)
 		for (;;)
 		{
 			bool handled = false;
-			if (index == 4 && function_1473b6(&g_54d598.window_0))
-				handled = function_23515d(&g_54d598.window_0, message);
-			else if (function_1473b6(&g_54d598.windows_1[index]))
-				handled = function_23515d(&g_54d598.windows_1[index], message);
-			else if (index == 4 && function_1473b6(&g_54d598.window_2))
-				handled = function_23515d(&g_54d598.window_2, message);
-			else if (function_1473b6(&g_54d598.windows_3[index]))
-				handled = function_23515d(&g_54d598.windows_3[index], message);
-			else if (index == 4 && function_1473b6(&g_54d598.window_4))
-				handled = function_23515d(&g_54d598.window_4, message);
-			else if (function_1473b6(&g_54d598.windows_5[index]) && !function_1473b6(&g_54d598.windows_3[index]))
-				handled = function_23515d(&g_54d598.windows_5[index], message);
+			if (index == 4 && window_channel_has_screen(&g_54d598.window_0))
+				handled = window_channel_dispatch_event(&g_54d598.window_0, message);
+			else if (window_channel_has_screen(&g_54d598.windows_1[index]))
+				handled = window_channel_dispatch_event(&g_54d598.windows_1[index], message);
+			else if (index == 4 && window_channel_has_screen(&g_54d598.window_2))
+				handled = window_channel_dispatch_event(&g_54d598.window_2, message);
+			else if (window_channel_has_screen(&g_54d598.windows_3[index]))
+				handled = window_channel_dispatch_event(&g_54d598.windows_3[index], message);
+			else if (index == 4 && window_channel_has_screen(&g_54d598.window_4))
+				handled = window_channel_dispatch_event(&g_54d598.window_4, message);
+			else if (window_channel_has_screen(&g_54d598.windows_5[index]) && !window_channel_has_screen(&g_54d598.windows_3[index]))
+				handled = window_channel_dispatch_event(&g_54d598.windows_5[index], message);
 
 			if (handled)
 				break;
 			if (index == 4)
 			{
-				index = function_1910b8(message->unknown04);
+				index = controller_get_window_index(message->unknown04);
 				if (index != NONE)
 					continue;
 			}
@@ -1355,7 +1372,7 @@ bool g_55e734;
       body), writing three more callers (0x230c7d, 0x236877, 0x2368c1; no
       change), several switch and if shapes. */
 // @retail 0x1483c3 standard
-void __stdcall function_1483c3(long reason)
+void __stdcall window_manager_open_initial_screen(long reason)
 {
 	if (!g_54d598.active)
 	{
@@ -1367,21 +1384,21 @@ void __stdcall function_1483c3(long reason)
 	{
 		if (reason == 2 || reason != 3 && reason <= 6)
 		{
-			function_1484f4();
+			window_manager_open_postgame_statistics();
 			goto done;
 		}
 		if (reason == 3)
 		{
-			bool online = function_6c7e0();
+			bool online = online_is_logged_on();
 
-			if (function_199df9(true, online))
+			if (session_lobby_host_new_game(true, online))
 			{
-				function_199a57();
-				function_199a03(0);
+				session_lobby_reset_settings();
+				session_lobby_initialize_game(0);
 			}
 			goto done;
 		}
-		function_1906b4();
+		player_slots_sign_out_all();
 	}
 	{
 		short count = player_slot_count_active();
@@ -1403,21 +1420,21 @@ void __stdcall function_1483c3(long reason)
 				g_55e734 = true;
 			}
 		}
-		else if (function_6c7e0() && reason != 1)
+		else if (online_is_logged_on() && reason != 1)
 		{
-			parameters.user_flags = function_1901fc();
+			parameters.user_flags = player_slots_signed_in_mask();
 			if (count == 1 && g_main_menu_campaign_chosen)
 			{
 				parameters.load = main_menu_open;
 			}
 			else
 			{
-				parameters.load = function_2310b7;
+				parameters.load = xbox_live_menu_screen_load;
 			}
 		}
 		else if (count == 1)
 		{
-			parameters.user_flags = function_1901fc();
+			parameters.user_flags = player_slots_signed_in_mask();
 			parameters.load = main_menu_open;
 		}
 		parameters.load(&parameters);
@@ -1432,8 +1449,9 @@ extern real g_54d5ac, g_54d5b0, g_54d5b4;
 #endif
 void player_slots_initialize();
 
+// Clears the windows, assigns their controller indices and initializes player slots and menu selections.
 // @retail 0x1476c7
-void function_1476c7()
+void window_manager_initialize()
 {
     *(long *)g_54d598.unknown00 = NONE;
     g_54d598.active = false;
@@ -1488,7 +1506,7 @@ void function_1476c7()
 }
 
 
-struct s_13c051
+struct s_short_rectangle_edges
 {
     short field_0;
     short field_2;
@@ -1498,19 +1516,21 @@ struct s_13c051
 
 void interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
 
+// Fills the given screen rectangle with the supplied color.
 // @retail 0x147cbc
-void function_147cbc(s_13c051 const *window, dword color)
+void window_fill_rectangle(s_short_rectangle_edges const *window, dword color)
 {
-    s_13c051 bounds = *window;
+    s_short_rectangle_edges bounds = *window;
     /* The color argument stays in its stack slot. */
     dword const *color_reference = &color;
     interface_rectangle_fill((short_rectangle2d const *)&bounds, *color_reference);
 }
 
+// Fills the entire window with the given color using bounds relative to its upper left corner.
 // @retail 0x147cdb
-void c_render_window::function_147cdb(dword color)
+void c_render_window::window_fill_background(dword color)
 {
-    s_13c051 bounds = *(s_13c051 const *)this;
+    s_short_rectangle_edges bounds = *(s_short_rectangle_edges const *)this;
     short top = -bounds.field_0;
     short left = -bounds.field_2;
     bounds.field_0 += top;
@@ -1520,8 +1540,8 @@ void c_render_window::function_147cdb(dword color)
     interface_rectangle_fill((short_rectangle2d const *)&bounds, color);
 }
 
-void __stdcall function_215e60(long file_index);
-long function_217300(long file_index, long removed_index);
+void __stdcall saved_game_file_remove_from_storage(long file_index);
+long saved_game_reindex_after_removal(long file_index, long removed_index);
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index);
 
 PRIVATE inline long next_controller_148b27(long index)
@@ -1532,10 +1552,11 @@ PRIVATE inline long next_controller_148b27(long index)
     return result;
 }
 
+// Deletes a saved file and adjusts any player slot profile indices shifted by its removal.
 // @retail 0x148b27
-void __stdcall function_148b27(long index)
+void __stdcall saved_game_delete_and_reindex(long index)
 {
-    function_215e60(index);
+    saved_game_file_remove_from_storage(index);
     long controller = 0;
     do
     {
@@ -1545,7 +1566,7 @@ void __stdcall function_148b27(long index)
         if (profile_index != NONE)
         {
             long current_index = *(volatile long *)&profile_index;
-            long updated_index = function_217300(current_index, index);
+            long updated_index = saved_game_reindex_after_removal(current_index, index);
             if (updated_index != profile_index)
             {
                 player_slot_set_profile(controller, &profile, updated_index);
@@ -1556,31 +1577,32 @@ void __stdcall function_148b27(long index)
 }
 
 
-void function_2133a1();
-void function_199893();
+void disc_error_update();
+void session_lobby_update_presence();
 void window_manager_update_online();
-void function_18f62b();
-void function_199b08();
+void player_slots_update();
+void session_lobby_update_screen();
 bool attract_movie_due();
 void attract_mode_play_movie();
 bool window_manager_main_menu_focused();
 struct s_main_menu_music;
 void main_menu_music_update(s_main_menu_music *music);
 
+// Advances UI time, updates online state and windows, and checks menu, pause and attract mode conditions.
 // @retail 0x1479c3
-void __stdcall function_1479c3(real elapsed)
+void __stdcall window_manager_update(real elapsed)
 {
     g_54d5b8 += (long)(elapsed * 1000.f);
-    function_2133a1();
-    function_199893();
-    function_147f1e();
+    disc_error_update();
+    session_lobby_update_presence();
+    window_manager_update_depth_range();
     window_manager_update_online();
-    function_18f62b();
+    player_slots_update();
     for (dword i = 0; i < 0x23; i++)
     {
         if (g_54d598.screens[i])
         {
-            function_148148(g_54d598.screens[i]);
+            window_manager_remove_screen(g_54d598.screens[i]);
         }
     }
     g_54d598.default_window.update();
@@ -1596,13 +1618,13 @@ void __stdcall function_1479c3(real elapsed)
             g_54d598.window_2.update();
         }
     }
-    function_199b08();
-    if (g_54d5a8 == 2 && g_4e0350 && !function_155f60() &&
+    session_lobby_update_screen();
+    if (g_54d5a8 == 2 && g_4e0350 && !bink_playback_has_open_movie() &&
         !g_54d598.windows_5[4].current && !g_54d598.windows_5[4].next)
     {
-        function_1483c3(0);
+        window_manager_open_initial_screen(0);
     }
-    function_1482c4();
+    window_manager_resume_game();
     if (attract_movie_due())
     {
         attract_mode_play_movie();
@@ -1615,28 +1637,29 @@ void __stdcall function_1479c3(real elapsed)
 }
 
 
-void function_213484();
-void function_235d69(short_rectangle2d const *rectangle, real depth,
+void disc_error_set_overlay();
+void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
     short_rectangle2d const *screen, color4f const *color);
 
+// Draws the window layers for a controller or shared view, including pause shading and the opening fade.
 // @retail 0x147af1
-void function_147af1(long index, long fallback_index, c_render_window *window)
+void window_manager_render(long index, long fallback_index, c_render_window *window)
 {
     long const *fallback_reference = &fallback_index;
     c_render_window *const *window_reference = &window;
-    function_213484();
+    disc_error_set_overlay();
     if (index == NONE && *fallback_reference != NONE)
     {
         index = *fallback_reference;
     }
     *(long *)g_54d598.unknown00 = index;
-    if (!function_155f60())
+    if (!bink_playback_has_open_movie())
     {
         if (index >= 0 && index < 5)
         {
-            if ((byte)function_146840() && function_147d13())
+            if ((byte)game_time_is_paused() && window_manager_has_any_screen())
             {
-                (*window_reference)->function_147cdb(0x7f000000);
+                (*window_reference)->window_fill_background(0x7f000000);
             }
             if (index == 4)
                 g_54d598.default_window.c_window_channel::render((long)*window_reference);
@@ -1669,7 +1692,7 @@ void function_147af1(long index, long fallback_index, c_render_window *window)
             if (game_loop_running() && (g_4e6948->state == 1 || g_4e6948->state == 2))
                 color = 0;
             if (color)
-                (*window_reference)->function_147cdb(color);
+                (*window_reference)->window_fill_background(color);
             if (g_54d598.unknown05[0])
             {
                 color4f outline;
@@ -1682,7 +1705,7 @@ void function_147af1(long index, long fallback_index, c_render_window *window)
                 bounds.right = -272;
                 bounds.top = 204;
                 bounds.bottom = -204;
-                function_235d69(&bounds, 0.f, (short_rectangle2d *)*window_reference, &outline);
+                ui_draw_rectangle_outline(&bounds, 0.f, (short_rectangle2d *)*window_reference, &outline);
             }
         }
     }
@@ -1706,20 +1729,21 @@ struct s_ui_initial_screen
     long tag_index;
 };
 
-void function_2157c0(long selection);
+void saved_game_initialize_for_menu(long selection);
 void __stdcall game_variant_settings_add_presets(void *screen);
 void window_manager_send_pending_join();
 
+// Sets the shell mode, initializes windows, loads menu presets when applicable and sends any pending join.
 // @retail 0x14784e
-void function_14784e()
+void window_manager_initialize_for_map()
 {
     s_scenario_ui_type *scenario = (s_scenario_ui_type *)g_4e0350;
     if (!g_54d598.pending_join_type)
-        function_148893(NULL, 1);
+        window_manager_set_target_player(NULL, 1);
     long type = scenario ? scenario->type : NONE;
     g_54d5a8 = (char)type;
     g_54d598.m28 = g_54d5b8;
-    g_54d598.default_window.c_window_channel_45997c::v2();
+    g_54d598.default_window.c_menu_background_channel::v2();
     for (long i = 0; i < 5; i++)
     {
         ((c_window_channel *)&g_54d598.windows_5[i])->v2();
@@ -1730,7 +1754,7 @@ void function_14784e()
     {
         s_ui_initial_selection *globals = (s_ui_initial_selection *)ui_definition_get();
         if (globals)
-            function_2157c0(globals->selection);
+            saved_game_initialize_for_menu(globals->selection);
         s_ui_initial_screen *screen = (s_ui_initial_screen *)ui_mode_definition_get();
         if (screen && screen->tag_index != NONE)
             game_variant_settings_add_presets(g_4e3b44[screen->tag_index & 0xffff].bytes);

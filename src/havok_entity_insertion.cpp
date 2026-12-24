@@ -1,23 +1,24 @@
-#include "unknown_11c920.h"
-#include "unknown_1cec30.h"
+#include "base_definitions.h"
+#include "havok_components.h"
 // @flags /O2 /arch:SSE /Gr
 
 extern long g_47f050;
 extern hkWorld *g_51e9a4;
-/* function_278f00 stays declared ahead of function_1c51c0: link-time code generation walks callees in this
+/* havok_recover_pending_islands stays declared ahead of havok_enforce_entity_limit: link-time code generation walks callees in this
    order, and 0x1c4040, 0x146bf0 and 0x1c51c0 match only with it (see 0x1c4040's comment) */
-void function_278f00();
-void function_1c51c0(long arg_0);
+void havok_recover_pending_islands();
+void havok_enforce_entity_limit(long arg_0);
 
+// Makes room if necessary, inserts the entity into the world and optionally activates it.
 // @retail 0x1c39c0
-void __stdcall function_1c39c0(void *arg_0, bool arg_1)
+void __stdcall havok_world_add_entity(void *arg_0, bool arg_1)
 {
  void *const *local_0 = &arg_0;
  if (g_47f050 >= 0x352)
-  function_1c51c0(havok_entity_property_get((hkEntity *)*local_0, 0x2001));
+  havok_enforce_entity_limit(havok_entity_property_get((hkEntity *)*local_0, 0x2001));
  ++g_47f050;
  g_51e9a4->entity_world_insert((hkEntity *)*local_0);
  if ((byte)arg_1 && ((c_physics_body_island_view *)*local_0)->m_motion->m_type == 1)
   ((c_physics_body_island_view *)*local_0)->activate();
- function_278f00();
+ havok_recover_pending_islands();
 }

@@ -1,12 +1,12 @@
 /* OBJECT_SCRIPT_VALUES.H: object values the script functions change: an object's
-   interpolated values (g_5107f4, set in unknown_10aac0.cpp) and its fade
-   (src/unknown_10aca0.cpp). The scripts' attachment helpers are in
+   interpolated values (g_5107f4, set in object_interpolated_values.cpp) and its fade
+   (src/object_value_fades.cpp). The scripts' attachment helpers are in
    object_attachments.cpp. */
 
 #ifndef OBJECT_SCRIPT_VALUES_H
 #define OBJECT_SCRIPT_VALUES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 #ifndef NUMBEROF
@@ -14,7 +14,7 @@
 #endif
 
 /* g_5107f4 seen as its interpolated values: each entry blends one named value
-   of one object (unknown_10aac0.cpp) */
+   of one object (object_interpolated_values.cpp) */
 struct s_interpolated_value
 {
 	long name;

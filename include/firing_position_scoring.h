@@ -1,14 +1,14 @@
-/* UNKNOWN_25FC30.H: firing position evaluation structures (offsets taken from
+/* FIRING_POSITION_SCORING.H: firing position evaluation structures (offsets taken from
 the retail code; only the fields the evaluators touch are named) */
 
-#ifndef UNKNOWN_25FC30_H
-#define UNKNOWN_25FC30_H
+#ifndef FIRING_POSITION_SCORING_H
+#define FIRING_POSITION_SCORING_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
-struct s_type_d4fbfa
+struct s_firing_position_source_record
 {
 	byte unknown00[0xc];
 	short unknown0c;
@@ -40,9 +40,9 @@ struct s_firing_position_geometry
 };
 
 /* a firing position being evaluated (0x78 bytes) */
-struct s_type_b36ac5
+struct s_firing_position_candidate
 {
-	s_type_d4fbfa *definition;
+	s_firing_position_source_record *definition;
 	s_reference reference;
 	short type;
 	byte unknown0a[2];
@@ -76,7 +76,7 @@ struct s_type_b36ac5
 	vector3f unknown6c;
 };
 
-struct s_type_967e20
+struct s_firing_position_search_context
 {
 	byte type;
 	byte unknown01[3];

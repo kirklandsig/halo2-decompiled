@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_10DC70.CPP: the vibration and trigger state of an object (decay,
+/* UNIT_ANIMATION_LAYERS.CPP: the vibration and trigger state of an object (decay,
    blending of the per-channel values, reset) and a few layout helpers */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_1dacb0.h"
+#include "real_math_types.h"
+#include "animation_graph_lookups.h"
 #include <math.h>
 #include <string.h>
 
@@ -16,7 +16,7 @@ real g_547648 = g_45df64;
 // retail sets this at start-up (0x376d50) from the constant at 0x45df64
 real g_54764c = g_45df64;
 
-struct s_tag_data_1e8
+struct s_unit_sound_layer_decay
 {
 	byte unknown00[0x1e8];
 	real value;
@@ -109,12 +109,13 @@ static inline s_vibration_state *vibration_state(long object_index)
 	return VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
 }
 
+// Fades the layer in while a sound drives it, else out, and counts down to its next periodic play.
 // @retail 0x10dc70
-bool function_10dc70(long object_index)
+bool unit_animation_periodic_layer_update(long object_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 	s_vibration_state *state = VIBRATION_STATE(object);
-	s_tag_data_1e8 *tag = (s_tag_data_1e8 *)g_4e3b44[object->tag_index & 0xFFFF].bytes;
+	s_unit_sound_layer_decay *tag = (s_unit_sound_layer_decay *)g_4e3b44[object->tag_index & 0xFFFF].bytes;
 	bool result = false;
 
 	if (vibration_state(object_index)->d38 != NONE)
@@ -217,7 +218,7 @@ struct s_vibration_output
 	signed char values[12];
 };
 
-inline real function_10e8e0(real t);
+inline real smoothstep(real t);
 
 #define VIBRATION_VERSION 0x96c
 
@@ -233,7 +234,7 @@ static inline void vibration_key_read(s_vibration_curves const *curves, s_vibrat
 
 /* blends each channel's curve value at the time into the previous output and keeps the twelve largest */
 // @retail 0x10de40
-void function_10de40(s_vibration_curve_set *set, s_vibration_output *output, real time, real blend, bool skip_special)
+void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_output *output, real time, real blend, bool skip_special)
 {
 	output->time = time;
 	if (set->size > 0x10)
@@ -314,7 +315,7 @@ void function_10de40(s_vibration_curve_set *set, s_vibration_output *output, rea
 							if (t1 - t0 > 0.0001f)
 							{
 								real fraction = (time - t0) / (t1 - t0);
-								real smooth = function_10e8e0(fraction);
+								real smooth = smoothstep(fraction);
 								result = (v1 - v0) * smooth + v0;
 								if (fabs(result) < 0.0001f)
 								{
@@ -372,16 +373,18 @@ void function_10de40(s_vibration_curve_set *set, s_vibration_output *output, rea
 	}
 }
 
+// Eases a fraction with 3t^2 - 2t^3 and keeps the result within 0 to 1.
 // @retail 0x10e8e0
-inline real function_10e8e0(real t)
+inline real smoothstep(real t)
 {
 	real result = t * t * 3.0f - t * t * t * 2.0f;
 
 	return result < 0.0f ? 0.0f : result > 1.0f ? 1.0f : result;
 }
 
+// Blends toward one of the 13 channels, or none, at a weight over a time in seconds.
 // @retail 0x10e9f0
-void function_10e9f0(long object_index, short channel, real value, real time)
+void unit_animation_channel_blend_set(long object_index, short channel, real value, real time)
 {
 	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
 	if (datum_is_valid(state->d5c))
@@ -417,8 +420,9 @@ void function_10e9f0(long object_index, short channel, real value, real time)
 	}
 }
 
+// Moves the 13 channel weights a tick closer to the wanted channel; false when no blend is running.
 // @retail 0x10eaf0
-bool function_10eaf0(long object_index)
+bool unit_animation_channel_blend_update(long object_index)
 {
 	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
@@ -461,8 +465,9 @@ bool function_10eaf0(long object_index)
 	return result;
 }
 
+// Tells whether the channel blend has an animation and any of its 13 weights is above zero.
 // @retail 0x10edd0
-bool function_10edd0(long object_index)
+bool unit_animation_channel_blend_active(long object_index)
 {
 	s_vibration_state *state = VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
@@ -489,14 +494,15 @@ bool function_10edd0(long object_index)
 /* members of the animation data record: their one caller, 0x111650, forms the
    record's address afresh for each of the two calls */
 // @retail 0x10ee70
-byte *s_animation_data::function_10ee70()
+byte *s_animation_data::get_animated_position_flags()
 {
 	s_animation_data_sizes *layout = sizes;
 	return data + (((node_count + 0x1F) >> 3) & ~3) + layout->static_data_size + layout->animated_data_size + layout->static_node_flags_size;
 }
 
+// Tells whether the animation moves the position of a node.
 // @retail 0x10eea0
-bool s_animation_data::function_10eea0(short bit)
+bool s_animation_data::has_animated_position(short bit)
 {
 	s_animation_data_sizes *layout = sizes;
 	long offset = (((node_count + 0x1F) >> 3) & ~3) + (bit >> 5) * 4 + layout->static_data_size + layout->animated_data_size + layout->static_node_flags_size;
@@ -571,8 +577,9 @@ static inline void trigger_body_initialize(s_trigger_state *trigger)
 	trigger->unknown16 = 0;
 }
 
+// Clears the unit's three overlay channels, the stored weapon names and the stored animations.
 // @retail 0x10f040
-void function_10f040(long object_index)
+void unit_animation_overlay_channels_reset(long object_index)
 {
 	s_weapon_state *state = WEAPON_STATE(OBJECT_FROM_INDEX(object_index));
 
@@ -619,8 +626,9 @@ struct s_weapon_handles
 
 #define WEAPON_HANDLES(object) ((s_weapon_handles *)((byte *)(object) + (object)->offset12a))
 
+// Gets the mode and the action of the unit's base animation, or NONE for both when none plays.
 // @retail 0x10f630
-bool function_10f630(long object_index, long *first, long *second)
+bool unit_animation_get_current_names(long object_index, long *first, long *second)
 {
 	s_weapon_handles *handles = WEAPON_HANDLES(OBJECT_FROM_INDEX(object_index));
 	bool result = false;
@@ -639,8 +647,9 @@ bool function_10f630(long object_index, long *first, long *second)
 	return result;
 }
 
+// Tells whether the overlay of the main weapon or of the second weapon is still playing.
 // @retail 0x10f820
-bool function_10f820(long object_index)
+bool unit_animation_overlay_is_playing(long object_index)
 {
 	s_weapon_state *state = WEAPON_STATE(OBJECT_FROM_INDEX(object_index));
 	s_trigger_state *trigger0 = &state->triggers[0];

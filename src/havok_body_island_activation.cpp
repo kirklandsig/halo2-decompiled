@@ -15,15 +15,15 @@ public:
 class hkWorld
 {
 public:
-	void function_30cc20(void *pending);
-	void function_30ccd0(c_havok_body_group *island);
-	void function_30cd50(void *pending);
+	void havok_world_queue_body_deactivation(void *pending);
+	void havok_world_activate_island(c_havok_body_group *island);
+	void havok_world_queue_entity_compaction(void *pending);
 };
 
-class class_30c560
+class c_havok_island_deactivation_queue
 {
 public:
-	void function_30c560(referenced_2d88a0 *entry);
+	void havok_world_cancel_body_deactivation(c_havok_referenced_object *entry);
 };
 
 class hkRigidBody
@@ -38,7 +38,7 @@ public:
 };
 
 // a byte-sized truth value, returned by value
-struct flag_30bc90
+struct s_havok_island_active_flag
 {
 	bool value;
 };
@@ -51,9 +51,9 @@ public:
 	char unknown0c[0x44 - 0xc];
 	c_havok_body_group *m_simulation_island;
 
-	flag_30bc90 island_active() const
+	s_havok_island_active_flag island_active() const
 	{
-		flag_30bc90 result;
+		s_havok_island_active_flag result;
 		result.value = m_simulation_island->active;
 		return result;
 	}
@@ -69,11 +69,11 @@ void hkRigidBody::activate(void)
 {
 	if (m_world)
 	{
-		((class_30c560 *)m_world)->function_30c560((referenced_2d88a0 *)this);
+		((c_havok_island_deactivation_queue *)m_world)->havok_world_cancel_body_deactivation((c_havok_referenced_object *)this);
 		c_havok_body_group *island = m_simulation_island;
 		if (!island->active && island->index != -1)
 		{
-			m_world->function_30ccd0(island);
+			m_world->havok_world_activate_island(island);
 		}
 	}
 }
@@ -86,7 +86,7 @@ void c_physics_body_island_view::activate(void)
 	{
 		if (island_active().value && m_simulation_island->index != -1)
 		{
-			world->function_30cc20(this);
+			world->havok_world_queue_body_deactivation(this);
 		}
 	}
 }
@@ -94,11 +94,11 @@ void c_physics_body_island_view::activate(void)
 // clears the listener's slot, and hands the entity to the world's pending
 // list
 // @retail 0x30bcc0
-void entity_30bcc0::function_30bcc0(void *listener)
+void c_havok_constraint_entity_view::havok_entity_remove_constraint_listener(void *listener)
 {
 	listeners[index_of(listener)] = 0;
 	if (m_world)
 	{
-		m_world->function_30cd50(this);
+		m_world->havok_world_queue_entity_compaction(this);
 	}
 }

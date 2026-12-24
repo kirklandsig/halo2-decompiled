@@ -4,8 +4,9 @@
 
 #include "shape_child_list.h"
 
+// Returns the child shape pointer at the specified list index.
 // @retail 0x2fc1f0
-void const *list_shape_2fc120::function_2fc1f0(long index) const
+void const *c_havok_shape_list::havok_shape_list_get_child(long index) const
 {
     return entries[index].value;
 }

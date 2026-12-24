@@ -4,7 +4,7 @@
 #include "motion_31ad80.h"
 
 // @retail 0x31a860
-long class_31a870::kind()
+long c_havok_mean_velocity_motion::kind()
 {
     return 5;
 }

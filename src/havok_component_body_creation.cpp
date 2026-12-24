@@ -1,30 +1,31 @@
-#include "unknown_11c920.h"
-#include "unknown_1cec30.h"
+#include "base_definitions.h"
+#include "havok_components.h"
 #include "havok_reference.h"
 #include <string.h>
 // @flags /O2 /arch:SSE /Gr
 
 struct s_physics_model_owner;
 struct s_physics_body_groups;
-struct s_1d70d0;
-class c_311ba0;
-struct s_1d7300;
-struct s_1d7400;
-c_havok_reference_counted *__stdcall function_1d5ec0(s_havok_component *, s_physics_model_owner *, char const *, char *, long *, s_physics_body_groups *, long, dword *, real *, hkVector4 *, hkRotation *, bool *, long *, bool *, bool *);
-long function_1d69d0(s_havok_component *, long, s_physics_model_owner *, long, long);
-c_311ba0 *function_1d70d0(s_havok_component *, s_1d70d0 *, bool, bool, hkVector4 const *, real, real, hkRotation const *, real, long, hkTransform const *, long, bool, real, real);
-s_1d7300 *function_1d7300(s_1d7300 *, s_1d7400 *, real);
-struct s_1d5bf0
+struct s_havok_shape_wrapper;
+class c_havok_rigid_body;
+struct s_havok_sweep_body_view;
+struct s_havok_sweep_builder;
+c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *, s_physics_model_owner *, char const *, char *, long *, s_physics_body_groups *, long, dword *, real *, hkVector4 *, hkRotation *, bool *, long *, bool *, bool *);
+long havok_component_select_collision_layer(s_havok_component *, long, s_physics_model_owner *, long, long);
+c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *, s_havok_shape_wrapper *, bool, bool, hkVector4 const *, real, real, hkRotation const *, real, long, hkTransform const *, long, bool, real, real);
+s_havok_sweep_body_view *havok_component_enable_body_sweep(s_havok_sweep_body_view *, s_havok_sweep_builder *, real);
+struct s_havok_model_body_result
 {
- s_1d7300 *field_0;
+ s_havok_sweep_body_view *field_0;
  char field_4[64];
  long field_44;
  bool field_48;
 };
 
+// Creates one rigid body for a group of model shapes and records the indices it represents.
 // @retail 0x1d5bf0
-bool function_1d5bf0(s_havok_component *arg_0, s_physics_model_owner *arg_1, char const *arg_2,
- bool arg_3, long arg_4, long *arg_5, dword *arg_6, s_physics_body_groups *arg_7, s_1d5bf0 *arg_8)
+bool havok_component_build_model_body(s_havok_component *arg_0, s_physics_model_owner *arg_1, char const *arg_2,
+ bool arg_3, long arg_4, long *arg_5, dword *arg_6, s_physics_body_groups *arg_7, s_havok_model_body_result *arg_8)
 {
  bool local_0 = false;
  char local_1[64];
@@ -33,7 +34,7 @@ bool function_1d5bf0(s_havok_component *arg_0, s_physics_model_owner *arg_1, cha
  real local_6;
  hkVector4 local_7;
  hkRotation local_8;
- c_havok_reference_counted *local_9 = function_1d5ec0(arg_0, arg_1, arg_2, local_1, &local_2,
+ c_havok_reference_counted *local_9 = physics_model_build_group_shape(arg_0, arg_1, arg_2, local_1, &local_2,
   arg_7, arg_4, arg_6, &local_6, &local_7, &local_8, &local_3, arg_5, &local_4, &local_5);
  if (local_9)
  {
@@ -41,7 +42,7 @@ bool function_1d5bf0(s_havok_component *arg_0, s_physics_model_owner *arg_1, cha
   long local_21 = local_1[0];
   byte *local_11 = *(byte **)(local_10 + 0x3c) + local_21 * 0x90;
   long local_12 = local_3 ? 7 : arg_2[local_21];
-  long local_13 = function_1d69d0(arg_0, local_12, arg_1, *arg_5, local_21);
+  long local_13 = havok_component_select_collision_layer(arg_0, local_12, arg_1, *arg_5, local_21);
   long local_14 = *(short *)local_11;
   transform4x3f *local_15 = local_14 == NONE ? (transform4x3f *)((byte *)arg_1 + 8) :
    *(transform4x3f **)((byte *)arg_1 + 0x50) + local_14;
@@ -56,12 +57,12 @@ bool function_1d5bf0(s_havok_component *arg_0, s_physics_model_owner *arg_1, cha
   volatile bool local_19;
   if ((local_18 & 1) || ((1 << g_4e0300->data[(arg_0->object_index & 0xffff) * 12 + 3]) & 2)) local_19 = true;
   else local_19 = false;
-  s_1d7300 *local_20 = (s_1d7300 *)function_1d70d0(arg_0, (s_1d70d0 *)local_9,
+  s_havok_sweep_body_view *local_20 = (s_havok_sweep_body_view *)havok_component_create_rigid_body(arg_0, (s_havok_shape_wrapper *)local_9,
    *(long *)(local_10 + 0x38) == 1, local_12 == 7 || local_12 == 6, &local_7, 1.0f, 0.0f,
    &local_8, local_6, local_12, &local_16, local_13, (bool)((local_18 >> 1) & 1),
    *(real *)(local_11 + 0x24), *(real *)(local_11 + 0x28));
   havok_reference_remove(local_9);
-  if (arg_3) local_20 = function_1d7300(local_20, (s_1d7400 *)arg_0, 0.85f);
+  if (arg_3) local_20 = havok_component_enable_body_sweep(local_20, (s_havok_sweep_builder *)arg_0, 0.85f);
   arg_8->field_0 = local_20;
   memcpy(arg_8->field_4, local_1, local_2);
   arg_8->field_48 = local_4;
@@ -73,11 +74,11 @@ bool function_1d5bf0(s_havok_component *arg_0, s_physics_model_owner *arg_1, cha
 }
 
 extern transform4x3f *g_4687d0;
-point3f *function_b9dd0(long, point3f *);
-bool __stdcall function_e0d70(long, real *);
-void function_1d0080(hkRigidBody *, s_havok_component *, byte const *, long, bool);
+point3f *object_get_world_position(long, point3f *);
+bool __stdcall biped_get_lunge_height_offset(long, real *);
+void havok_component_rigid_body_add(hkRigidBody *, s_havok_component *, byte const *, long, bool);
 
-class c_1d6d01
+class c_havok_character_shape
 {
 public:
  virtual void function_0() = 0;
@@ -88,7 +89,7 @@ public:
  virtual long function_5() = 0;
 };
 
-class c_1d6d02
+class c_havok_character_motion
 {
 public:
  virtual void function_0() = 0;
@@ -106,28 +107,29 @@ public:
  virtual void function_c(hkRotation *) = 0;
 };
 
-struct s_1d6d03
+struct s_character_shape_reference
 {
- c_1d6d01 *field_0;
+ c_havok_character_shape *field_0;
 };
 
-PRIVATE __forceinline s_1d6d03 function_1d6d03(void *arg_0, long arg_1)
+PRIVATE __forceinline s_character_shape_reference character_physics_get_living_shape(void *arg_0, long arg_1)
 {
  long local_0 = (byte)arg_1 != 0;
- s_1d6d03 local_1;
+ s_character_shape_reference local_1;
  if (*(long *)((byte *)arg_0 + 0x28))
-  local_1.field_0 = (c_1d6d01 *)(*(byte **)((byte *)arg_0 + 0x2c) + local_0 * 0x50 + 0x20);
- else local_1.field_0 = (c_1d6d01 *)(*(byte **)((byte *)arg_0 + 0x34) + local_0 * 0x80 + 0x30);
+  local_1.field_0 = (c_havok_character_shape *)(*(byte **)((byte *)arg_0 + 0x2c) + local_0 * 0x50 + 0x20);
+ else local_1.field_0 = (c_havok_character_shape *)(*(byte **)((byte *)arg_0 + 0x34) + local_0 * 0x80 + 0x30);
  return local_1;
 }
 
-PRIVATE __forceinline bool function_1d6d04(long arg_0)
+PRIVATE __forceinline bool character_physics_is_point_tracked(long arg_0)
 {
  return arg_0 == 4 || arg_0 == 5;
 }
 
+// Selects a living or dead character shape and installs its rigid body as the main body.
 // @retail 0x1d6d00
-void __stdcall function_1d6d00(s_havok_component *arg_0, void *arg_1, byte *arg_2,
+void __stdcall havok_component_add_character_body(s_havok_component *arg_0, void *arg_1, byte *arg_2,
  long arg_3, long arg_4, bool arg_5, bool arg_6)
 {
  if (!arg_6) arg_0->unknown04 |= 0x40000;
@@ -145,9 +147,9 @@ void __stdcall function_1d6d00(s_havok_component *arg_0, void *arg_1, byte *arg_
  byte local_4 = 0xff;
  hkVector4 local_5;
  local_5.set(0.0f, 0.0f, 0.0f);
- c_1d6d01 *local_6;
- if (arg_6) local_6 = (c_1d6d01 *)(*(byte **)((byte *)arg_1 + 0x24) + arg_2[0x23] * 0x80 + 0x30);
- else local_6 = function_1d6d03(arg_1, arg_5).field_0;
+ c_havok_character_shape *local_6;
+ if (arg_6) local_6 = (c_havok_character_shape *)(*(byte **)((byte *)arg_1 + 0x24) + arg_2[0x23] * 0x80 + 0x30);
+ else local_6 = character_physics_get_living_shape(arg_1, arg_5).field_0;
  hkRotation local_8;
  local_8.m_col0 = local_5;
  local_8.m_col1 = local_5;
@@ -155,16 +157,16 @@ void __stdcall function_1d6d00(s_havok_component *arg_0, void *arg_1, byte *arg_
  if (!arg_6) arg_0->unknown04 |= 4;
  else arg_0->unknown04 &= ~4;
  arg_0->unknown04 |= 0x203;
- if (function_1d6d04(arg_2[0])) arg_0->unknown04 |= 0x100;
+ if (character_physics_is_point_tracked(arg_2[0])) arg_0->unknown04 |= 0x100;
  else arg_0->unknown04 &= ~0x100;
- if (function_1d6d04(arg_2[0])) local_3.position = *(point3f *)(arg_2 + 0x10);
+ if (character_physics_is_point_tracked(arg_2[0])) local_3.position = *(point3f *)(arg_2 + 0x10);
  else
  {
-  function_b9dd0(local_1, &local_3.position);
+  object_get_world_position(local_1, &local_3.position);
   if ((1 << g_4e0300->data[(local_1 & 0xffff) * 12 + 3]) & 1)
   {
    real local_9;
-   if (function_e0d70(arg_0->object_index, &local_9)) local_3.position.z -= local_9;
+   if (biped_get_lunge_height_offset(arg_0->object_index, &local_9)) local_3.position.z -= local_9;
   }
  }
  hkTransform local_10;
@@ -199,11 +201,11 @@ void __stdcall function_1d6d00(s_havok_component *arg_0, void *arg_1, byte *arg_
  real local_13;
  if (arg_6) { local_12 = arg_4; local_13 = 1.0f; }
  else { local_12 = arg_3; local_13 = 0.0f; }
- hkRigidBody *local_14 = (hkRigidBody *)function_1d70d0(arg_0, (s_1d70d0 *)local_6, false, false,
+ hkRigidBody *local_14 = (hkRigidBody *)havok_component_create_rigid_body(arg_0, (s_havok_shape_wrapper *)local_6, false, false,
   &local_5, local_13, 0.0f, &local_10.rotation_part(), *(real *)((byte *)arg_1 + 0x10),
   local_2, &local_10, local_12, false, 0.0f, 0.0f);
- if (!local_14->m_fixed) ((c_1d6d02 *)local_14->m_motion)->function_c(&local_8);
- if (!(bool)((arg_0->unknown04 >> 8) & 1)) local_14 = (hkRigidBody *)function_1d7300((s_1d7300 *)local_14, (s_1d7400 *)arg_0, 0.85f);
- function_1d0080(local_14, arg_0, &local_4, 1, true);
+ if (!local_14->m_fixed) ((c_havok_character_motion *)local_14->m_motion)->function_c(&local_8);
+ if (!(bool)((arg_0->unknown04 >> 8) & 1)) local_14 = (hkRigidBody *)havok_component_enable_body_sweep((s_havok_sweep_body_view *)local_14, (s_havok_sweep_builder *)arg_0, 0.85f);
+ havok_component_rigid_body_add(local_14, arg_0, &local_4, 1, true);
  arg_0->unknown18 = 0;
 }

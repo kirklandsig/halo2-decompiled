@@ -7,7 +7,7 @@
    0x59940 passes the address of the session id at 0x510528 to the session lookup (0x75800) and reads the state at
    0x510518 again after that call; 0x598f0 compares through the same address. */
 
-#include "unknown_059ad0.h"
+#include "network_session_records.h"
 #include <stddef.h>
 
 struct s_online_round_state

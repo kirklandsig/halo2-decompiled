@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 
 class c_game_engine_entity_definition;
 
 /* the base of the update sizes of the game engine globals entity definitions
    (game_engine_entity_definitions.cpp) */
 // @retail 0xa4950
-long function_a4950(c_game_engine_entity_definition const *definition, dword *flags_pointer)
+long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition const *definition, dword *flags_pointer)
 {
 	dword flags = *flags_pointer;
 	long result = 0x7fffffff;
@@ -28,8 +28,9 @@ long function_a4950(c_game_engine_entity_definition const *definition, dword *fl
 	return result;
 }
 
+// Gets the size in bits of the smallest part of an object that waits to be sent, or 0 for none.
 // @retail 0xa6900
-void s_flags_a6900::function_a6900(long *result_pointer, c_object_type_definition const *definition) const
+void s_object_update_flags::object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const
 {
 	long result = 0x7fffffff;
 
@@ -57,51 +58,52 @@ void s_flags_a6900::function_a6900(long *result_pointer, c_object_type_definitio
 }
 
 /* the object header (12 bytes) and the object and tag views of d5b60 */
-struct s_d5b60_tag
+struct s_model_damage_info_block_view
 {
 	byte unknown00[0x60];
 	long count;
 	long first;
 };
 
-struct s_d5b60_definition
+struct s_object_definition_model_reference
 {
 	byte unknown00[0x38];
 	long model_index;
 };
 
-struct s_d5b60_tag_instance
+struct s_loaded_tag_address_view
 {
 	byte unknown00[8];
 	byte *data;
 	byte unknown0c[4];
 };
 
-struct s_d5b60_object
+struct s_object_definition_index_view
 {
 	long tag_index;
 };
 
-struct s_d5b60_object_header
+struct s_object_pointer_header_view
 {
 	byte unknown00[8];
-	s_d5b60_object *object;
+	s_object_definition_index_view *object;
 };
 
 
+// Gets the address of the damage info in the model of an object, or 0 when it has none.
 // @retail 0xd5b60
-long function_d5b60(long object_index)
+long object_get_damage_info(long object_index)
 {
 	long result = 0;
 
 	if (object_index != NONE)
 	{
-		s_d5b60_object *object = ((s_d5b60_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-		s_d5b60_definition *definition = (s_d5b60_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
+		s_object_definition_index_view *object = ((s_object_pointer_header_view *)g_4e0300->data)[object_index & 0xffff].object;
+		s_object_definition_model_reference *definition = (s_object_definition_model_reference *)g_4e3b44[object->tag_index & 0xffff].bytes;
 
 		if (definition->model_index != NONE)
 		{
-			s_d5b60_tag *tag = (s_d5b60_tag *)g_4e3b44[definition->model_index & 0xffff].bytes;
+			s_model_damage_info_block_view *tag = (s_model_damage_info_block_view *)g_4e3b44[definition->model_index & 0xffff].bytes;
 			if (tag->count > 0)
 				result = tag->first;
 		}

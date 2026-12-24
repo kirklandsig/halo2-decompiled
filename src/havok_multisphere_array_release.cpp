@@ -3,7 +3,7 @@
 // its storage back unless the top bit of its capacity is set.
 #include "physics_allocator.h"
 
-class class_2fc610
+class c_havok_multisphere_array_owner
 {
 public:
 	long field_0;
@@ -15,7 +15,7 @@ public:
 };
 
 // @retail 0x2fc610
-void class_2fc610::release()
+void c_havok_multisphere_array_owner::release()
 {
 	if ((capacity & 0x80000000) == 0)
 	{

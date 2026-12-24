@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_290E20.CPP: the scenario's named ai triggers (0x30 bytes each at
+/* AI_TRIGGERS_AND_SCENES.CPP: the scenario's named ai triggers (0x30 bytes each at
    +0x248 of g_4e0350): a lookup by name and the test whether enough of a
    trigger's conditions hold for a squad or squad group (outside functions
    lane A's ai script query 0x275d10 needs) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_272b70.h"
+#include "ai_script_commands.h"
 #include "bit_vector.h"
 #include <string.h>
 
@@ -39,62 +39,63 @@ struct s_scenario_ai_triggers_view
 extern void *g_5044cc;
 
 extern long g_50242c;
-long __stdcall function_2093d0(long arg_0, bool arg_1);
+long __stdcall hs_start_expression_thread(long arg_0, bool arg_1);
 
-struct s_291740
+struct s_ai_order_script_reference
 {
 	byte field_0[0x4c];
 	short field_4c;
 	byte field_4e[0x7c - 0x4e];
 };
 
-struct s_291769
+struct s_ai_trigger_script_entry
 {
 	byte field_0[0x24];
 	long field_24;
 };
 
-struct s_291746
+struct s_scenario_ai_order_scripts
 {
 	byte field_0[0x1bc];
-	s_291769 *field_1bc;
+	s_ai_trigger_script_entry *field_1bc;
 	byte field_1c0[0x244 - 0x1c0];
-	s_291740 *field_244;
+	s_ai_order_script_reference *field_244;
 };
 
+// Sets the squad or group as the script context and starts the order script if one is assigned.
 // @retail 0x291740
-void function_291740(short arg_0, long arg_1)
+void ai_order_start_script(short arg_0, long arg_1)
 {
-	s_291746 *local_0 = (s_291746 *)g_4e0350;
-	s_291740 *local_1 = &local_0->field_244[arg_0];
+	s_scenario_ai_order_scripts *local_0 = (s_scenario_ai_order_scripts *)g_4e0350;
+	s_ai_order_script_reference *local_1 = &local_0->field_244[arg_0];
 	switch (local_1->field_4c)
 	{
 	case NONE:
 		break;
 	default:
 		g_50242c = arg_1;
-		function_2093d0(local_0->field_1bc[local_1->field_4c].field_24, false);
+		hs_start_expression_thread(local_0->field_1bc[local_1->field_4c].field_24, false);
 		break;
 	}
 }
 
-bool __stdcall function_2912c0(s_ai_trigger_condition *condition, long squad_group_index, bool *result);
-bool function_290f60(s_ai_trigger_condition *condition, long squad_index, bool *result);
+bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long squad_group_index, bool *result);
+bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long squad_index, bool *result);
 
-struct s_291800
+struct s_ai_scene_role
 {
 	byte field_0[8];
 	long field_8;
 	long *field_c;
 };
 
-struct s_291801
+struct s_ai_scene_partial_cast
 {
 	long field_0[20];
 	long field_50[20];
 };
 
-struct s_291802
+struct s_ai_scene_character_variant
 {
 	long field_0;
 	short field_4;
@@ -102,17 +103,18 @@ struct s_291802
 	long field_8;
 };
 
-struct s_291803
+struct s_ai_scene_character_options
 {
 	byte field_0[0x2c];
 	long field_2c;
-	s_291802 *field_30;
+	s_ai_scene_character_variant *field_30;
 };
 
-real function_20e190(long arg_0);
+real vocalization_get_player_weight(long arg_0);
 
+// Scores an unused actor for a role, favoring its current variant and choosing an alternative if needed.
 // @retail 0x291800
-real function_291800(long arg_0, s_291800 const *arg_1, s_291801 const *arg_2,
+real ai_scene_score_candidate(long arg_0, s_ai_scene_role const *arg_1, s_ai_scene_partial_cast const *arg_2,
 	short arg_3, long *arg_4, short *arg_5)
 {
 	real local_0 = 0.0f;
@@ -150,7 +152,7 @@ real function_291800(long arg_0, s_291800 const *arg_1, s_291801 const *arg_2,
 		}
 local_8:
 		{
-			s_291803 *local_9 = (s_291803 *)g_4e3b44[(*(long *)((byte *)local_2 + 0x54)) & 0xffff].bytes;
+			s_ai_scene_character_options *local_9 = (s_ai_scene_character_options *)g_4e3b44[(*(long *)((byte *)local_2 + 0x54)) & 0xffff].bytes;
 			long local_20 = local_9->field_2c;
 			if (local_20 <= 0)
 				goto local_16;
@@ -164,7 +166,7 @@ local_8:
 				}
 				for (short local_12 = 0; local_12 < local_20; local_12++)
 				{
-					s_291802 const *local_19 = &local_9->field_30[local_12];
+					s_ai_scene_character_variant const *local_19 = &local_9->field_30[local_12];
 					if (local_19->field_8 == *local_21)
 					{
 						*arg_4 = local_19->field_8;
@@ -181,14 +183,14 @@ local_13:;
 local_14:
 	local_3 = true;
 local_15:
-	local_0 = function_20e190(local_2->unknown018);
+	local_0 = vocalization_get_player_weight(local_2->unknown018);
 	if (local_3)
 		local_0 += 1.0f;
 local_16:
 	return local_0;
 }
 
-struct s_290d90_entry
+struct s_ai_order_trigger_reference
 {
 	long inverted : 1;
 	dword others : 31;
@@ -196,7 +198,7 @@ struct s_290d90_entry
 	short unknown06;
 };
 
-struct s_290d90_group
+struct s_ai_order_transition
 {
 	short result;
 	short combine_mode;
@@ -204,13 +206,14 @@ struct s_290d90_group
 	short value;
 	short unknown0a;
 	long count;
-	s_290d90_entry *entries;
+	s_ai_order_trigger_reference *entries;
 };
 
-bool function_290e20(short trigger_index, long squad_index, long squad_group_index);
+bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index);
 
+// Tests whether any or all trigger references satisfy the order change after individual inversions.
 // @retail 0x290d90
-bool function_290d90(s_290d90_group *group, long squad_index, long squad_group_index)
+bool ai_order_transition_is_triggered(s_ai_order_transition *group, long squad_index, long squad_group_index)
 {
 	short count = 0;
 	short needed;
@@ -220,9 +223,9 @@ bool function_290d90(s_290d90_group *group, long squad_index, long squad_group_i
 		needed = (short)group->count;
 	for (short i = 0; i < group->count; i++)
 	{
-		s_290d90_entry *entry = &group->entries[i];
+		s_ai_order_trigger_reference *entry = &group->entries[i];
 		if (entry->trigger_index != NONE &&
-			function_290e20(entry->trigger_index, squad_index, squad_group_index) != (bool)entry->inverted)
+			ai_trigger_is_true(entry->trigger_index, squad_index, squad_group_index) != (bool)entry->inverted)
 		{
 			count++;
 			if (count >= needed)
@@ -232,28 +235,29 @@ bool function_290d90(s_290d90_group *group, long squad_index, long squad_group_i
 	return count >= needed;
 }
 
-struct s_290cd0_definition
+struct s_ai_order_transition_list
 {
 	byte unknown00[0x74];
 	long count;
-	s_290d90_group *groups;
+	s_ai_order_transition *groups;
 };
 
-struct s_290cd0_scenario
+struct s_scenario_ai_order_table
 {
 	byte unknown00[0x244];
-	s_290cd0_definition *definitions;
+	s_ai_order_transition_list *definitions;
 };
 
+// Returns the last qualifying order with its delay in ticks and dialogue choice, or -1 if none qualify.
 // @retail 0x290cd0
-short function_290cd0(short index, long squad_index, long squad_group_index, short *ticks, short *value)
+short ai_order_choose_transition(short index, long squad_index, long squad_group_index, short *ticks, short *value)
 {
-	s_290cd0_definition *definition = &((s_290cd0_scenario *)g_4e0350)->definitions[index];
+	s_ai_order_transition_list *definition = &((s_scenario_ai_order_table *)g_4e0350)->definitions[index];
 	long result = NONE;
 	for (short i = 0; i < definition->count; i++)
 	{
-		s_290d90_group *group = &definition->groups[i];
-		if (function_290d90(group, squad_index, squad_group_index))
+		s_ai_order_transition *group = &definition->groups[i];
+		if (ai_order_transition_is_triggered(group, squad_index, squad_group_index))
 		{
 			result = group->result;
 			if (value)
@@ -292,8 +296,9 @@ short ai_trigger_find_by_name(char const *name)
 	return result;
 }
 
+// Tests any or all conditions for a squad or group and remembers success for triggers flagged to stay true.
 // @retail 0x290e20
-bool function_290e20(short trigger_index, long squad_index, long squad_group_index)
+bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index)
 {
 	bool triggered = false;
 	s_ai_trigger *trigger = &((s_scenario_ai_triggers_view *)g_4e0350)->triggers[trigger_index];
@@ -316,9 +321,9 @@ bool function_290e20(short trigger_index, long squad_index, long squad_group_ind
 		{
 			s_ai_trigger_condition *condition = &trigger->conditions[i];
 
-			if ((squad_group_index != NONE && function_2912c0(condition, squad_group_index, &result)) ||
-				(squad_index != NONE && function_290f60(condition, squad_index, &result)) ||
-				(squad_index == NONE && squad_group_index == NONE && function_290f60(condition, NONE, &result)))
+			if ((squad_group_index != NONE && ai_group_condition_is_met(condition, squad_group_index, &result)) ||
+				(squad_index != NONE && ai_squad_condition_is_met(condition, squad_index, &result)) ||
+				(squad_index == NONE && squad_group_index == NONE && ai_squad_condition_is_met(condition, NONE, &result)))
 			{
 				count++;
 				if (count >= needed)
@@ -381,12 +386,13 @@ struct s_ai_scene_assignment
 	short variant_indices[10];
 };
 
+// Tries eligible actors for successive scene roles and saves complete assignments up to the supplied limit.
 // @retail 0x2919e0
-void __stdcall function_2919e0(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
+void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
 	short role_index, short role_count, long ai_index, long ai_index2, long ai_index3)
 {
 	s_ai_scene_assignment *local_0 = &assignments[*assignment_count];
-	s_291800 *local_1 = &((s_291800 *)scene->roles)[role_index];
+	s_ai_scene_role *local_1 = &((s_ai_scene_role *)scene->roles)[role_index];
 	bool local_2 = role_index + 1 >= role_count;
 	long local_3;
 	switch (*(short *)((byte *)local_1 + 4))
@@ -408,7 +414,7 @@ void __stdcall function_2919e0(s_ai_scene *scene, s_ai_scene_assignment *assignm
 			break;
 		long local_5;
 		short local_6;
-		real local_7 = function_291800(local_4.actor_index, local_1, (s_291801 *)local_0, role_index, &local_5, &local_6);
+		real local_7 = ai_scene_score_candidate(local_4.actor_index, local_1, (s_ai_scene_partial_cast *)local_0, role_index, &local_5, &local_6);
 		if (local_7 > 0.0f)
 		{
 			local_0->actor_indices[role_index] = local_4.actor_index;
@@ -425,7 +431,7 @@ void __stdcall function_2919e0(s_ai_scene *scene, s_ai_scene_assignment *assignm
 			}
 			else
 			{
-				function_2919e0(scene, assignments, assignment_count, maximum_count, role_index + 1, role_count,
+				ai_scene_enumerate_assignments(scene, assignments, assignment_count, maximum_count, role_index + 1, role_count,
 					ai_index, ai_index2, ai_index3);
 				local_0 = &assignments[*assignment_count];
 			}
@@ -472,15 +478,15 @@ struct s_ai_scene_model
 /* the scenes that have started once (ai.cpp) */
 extern void *g_5044d0;
 
-long function_272b70(long ai_index);
-bool function_2580c0(short squad_index, short script_index, long *actor_indices, short count);
-void __stdcall function_2919e0(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
+long ai_index_resolve_actor(long ai_index);
+bool joint_command_script_start(short squad_index, short script_index, long *actor_indices, short count);
+void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
 	short role_index, short role_count, long ai_index, long ai_index2, long ai_index3);
 
 /* starts a scene (by name) with the actors the ai indices name when its
    trigger conditions hold */
 // @retail 0x291b40
-bool function_291b40(long name, short command_script_index, long ai_index, long ai_index2, long ai_index3)
+bool ai_scene_try_start(long name, short command_script_index, long ai_index, long ai_index2, long ai_index3)
 {
 	bool result = false;
 	s_scenario_ai_scenes_view *scenario = (s_scenario_ai_scenes_view *)g_4e0350;
@@ -517,7 +523,7 @@ bool function_291b40(long name, short command_script_index, long ai_index, long 
 				case 2:
 				case 3:
 				{
-					long actor_index = function_272b70(ai_index);
+					long actor_index = ai_index_resolve_actor(ai_index);
 					if (actor_index != NONE)
 						squad_index = ((s_ai_scene_actor *)g_4f55f0->data)[actor_index & 0xffff].squad_index;
 					break;
@@ -528,7 +534,7 @@ bool function_291b40(long name, short command_script_index, long ai_index, long 
 				for (i = 0; i < trigger->condition_count; i++)
 				{
 					s_ai_scene_condition *condition = &trigger->conditions[i];
-					bool holds = function_290e20(condition->trigger_index, squad_index, squad_group_index);
+					bool holds = ai_trigger_is_true(condition->trigger_index, squad_index, squad_group_index);
 					if (condition->flags & 1)
 						holds = !holds;
 					if (holds)
@@ -546,7 +552,7 @@ bool function_291b40(long name, short command_script_index, long ai_index, long 
 			}
 
 		assign:
-			function_2919e0(scene, assignments, &assignment_count, 12, 0, (short)scene->role_count, ai_index, ai_index2, ai_index3);
+			ai_scene_enumerate_assignments(scene, assignments, &assignment_count, 12, 0, (short)scene->role_count, ai_index, ai_index2, ai_index3);
 			if (assignment_count > 0)
 			{
 				real best_score = 0.0f;
@@ -591,7 +597,7 @@ bool function_291b40(long name, short command_script_index, long ai_index, long 
 						}
 					}
 
-					bool started = function_2580c0(scene_index, command_script_index, assignment->actor_indices, (short)scene->role_count);
+					bool started = joint_command_script_start(scene_index, command_script_index, assignment->actor_indices, (short)scene->role_count);
 					result = started;
 					if (started)
 						((dword *)g_5044d0)[scene_index >> 5] |= 1 << (scene_index & 0x1f);
@@ -605,41 +611,41 @@ bool function_291b40(long name, short command_script_index, long ai_index, long 
 	return result;
 }
 
-struct s_player_291670
+struct s_ai_trigger_player
 {
 	byte unknown00[0x2c];
 	long object_index;
 };
 
-struct s_object_291670
+struct s_ai_trigger_unit_position
 {
 	byte unknown00[0x30];
 	point3f position;
 };
 
-struct s_object_header_291670
+struct s_ai_trigger_object_header
 {
 	byte unknown00[8];
-	s_object_291670 *object;
+	s_ai_trigger_unit_position *object;
 };
 
-bool function_11c470(long trigger_volume_index, point3f const *point);
+bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
 
 /* tests the player units against a trigger volume */
 // @retail 0x291670
-bool function_291670(short trigger_volume_index, bool all_players)
+bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 {
 	bool result = false;
 	s_record_pool_iterator iterator;
 	iterator.data = g_4e8c24;
 	iterator.index = NONE;
-	s_player_291670 *player;
-	while ((player = (s_player_291670 *)data_iterator_next_inlined(&iterator)) != NULL)
+	s_ai_trigger_player *player;
+	while ((player = (s_ai_trigger_player *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
 		bool inside = false;
 		if (player->object_index != NONE)
 		{
-			if (function_11c470(trigger_volume_index, &((s_object_header_291670 *)g_4e0300->data)[player->object_index & 0xffff].object->position))
+			if (trigger_volume_contains_point(trigger_volume_index, &((s_ai_trigger_object_header *)g_4e0300->data)[player->object_index & 0xffff].object->position))
 				inside = true;
 		}
 		if (all_players)
@@ -654,7 +660,7 @@ local_0:
 	return result;
 }
 
-struct s_290f60
+struct s_ai_trigger_condition_parameters
 {
 	short field_0;
 	short field_2;
@@ -668,7 +674,7 @@ struct s_290f60
 	byte field_34;
 };
 
-struct s_290f61
+struct s_ai_trigger_squad_state
 {
 	byte field_0[2];
 	short field_2;
@@ -684,23 +690,24 @@ struct s_290f61
 	long field_2c;
 };
 
-bool function_203240(long arg_0);
-bool function_2032b0(long arg_0);
-long function_209490(long arg_0);
-bool function_2765e0(long arg_0, real arg_1);
-bool function_226190(void);
-long function_1469f0(real arg_0);
+bool squad_is_in_position(long arg_0);
+bool squad_is_fully_mounted(long arg_0);
+long hs_evaluate_expression_immediately(long arg_0);
+bool ai_has_player_in_range(long arg_0, real arg_1);
+bool checkpoint_can_save(void);
+long game_time_seconds_to_ticks(real arg_0);
 
+// Evaluates one condition for a squad, honoring explicit squad or group references and optional inversion.
 // @retail 0x290f60
-bool function_290f60(s_ai_trigger_condition *arg_0, long arg_2, bool *arg_1)
+bool ai_squad_condition_is_met(s_ai_trigger_condition *arg_0, long arg_2, bool *arg_1)
 {
-	s_290f60 *local_0 = (s_290f60 *)arg_0;
+	s_ai_trigger_condition_parameters *local_0 = (s_ai_trigger_condition_parameters *)arg_0;
 	bool local_1 = false;
 	if (local_0->field_2 != NONE)
 		arg_2 = local_0->field_2;
 	else if (local_0->field_4 != NONE)
-		return function_2912c0(arg_0, NONE, arg_1);
-	s_290f61 *local_2 = arg_2 != NONE ? (s_290f61 *)(g_51e9d8->data + (arg_2 & 0xffff) * 0x98) : NULL;
+		return ai_group_condition_is_met(arg_0, NONE, arg_1);
+	s_ai_trigger_squad_state *local_2 = arg_2 != NONE ? (s_ai_trigger_squad_state *)(g_51e9d8->data + (arg_2 & 0xffff) * 0x98) : NULL;
 	switch (local_0->field_0)
 	{
 	case 0: case 1: case 2: case 3: case 4: case 6:
@@ -752,9 +759,9 @@ bool function_290f60(s_ai_trigger_condition *arg_0, long arg_2, bool *arg_1)
 	case 7:
 		if (local_2 && local_0->field_30 != NONE)
 		{
-			s_291769 *local_3 = &((s_291746 *)g_4e0350)->field_1bc[local_0->field_30];
+			s_ai_trigger_script_entry *local_3 = &((s_scenario_ai_order_scripts *)g_4e0350)->field_1bc[local_0->field_30];
 			g_50242c = arg_2 & 0xffff;
-			long local_4 = function_209490(local_3->field_24);
+			long local_4 = hs_evaluate_expression_immediately(local_3->field_24);
 			local_1 = *(bool *)&local_4;
 		}
 		else
@@ -763,9 +770,9 @@ bool function_290f60(s_ai_trigger_condition *arg_0, long arg_2, bool *arg_1)
 	case 8:
 		if (local_2 && local_0->field_30 != NONE)
 		{
-			s_291769 *local_3 = &((s_291746 *)g_4e0350)->field_1bc[local_0->field_30];
+			s_ai_trigger_script_entry *local_3 = &((s_scenario_ai_order_scripts *)g_4e0350)->field_1bc[local_0->field_30];
 			g_50242c = arg_2 & 0xffff;
-			long local_4 = function_209490(local_3->field_24);
+			long local_4 = hs_evaluate_expression_immediately(local_3->field_24);
 			local_1 = !*(bool *)&local_4;
 		}
 		else
@@ -773,13 +780,13 @@ bool function_290f60(s_ai_trigger_condition *arg_0, long arg_2, bool *arg_1)
 		break;
 	case 9:
 		if (local_0->field_c != NONE)
-			local_1 = function_291670(local_0->field_c, false);
+			local_1 = ai_trigger_has_players_inside(local_0->field_c, false);
 		else
 			*arg_1 = true;
 		break;
 	case 10:
 		if (local_0->field_c != NONE)
-			local_1 = function_291670(local_0->field_c, true);
+			local_1 = ai_trigger_has_players_inside(local_0->field_c, true);
 		else
 			*arg_1 = true;
 		break;
@@ -793,11 +800,11 @@ bool function_290f60(s_ai_trigger_condition *arg_0, long arg_2, bool *arg_1)
 		break;
 	case 13:
 		if (arg_2 != NONE)
-			local_1 = function_203240(arg_2);
+			local_1 = squad_is_in_position(arg_2);
 		break;
 	case 14:
 		if (arg_2 != NONE)
-			local_1 = function_2032b0(arg_2);
+			local_1 = squad_is_fully_mounted(arg_2);
 		break;
 	case 15:
 		if (local_2)
@@ -813,19 +820,19 @@ bool function_290f60(s_ai_trigger_condition *arg_0, long arg_2, bool *arg_1)
 		break;
 	case 18:
 		if (local_2)
-			local_1 = function_2765e0(arg_2 & 0xffff, local_0->field_8);
+			local_1 = ai_has_player_in_range(arg_2 & 0xffff, local_0->field_8);
 		break;
 	case 19:
 	{
 		long local_5;
-		if (g_4f55d0->unknown36c == NONE || (local_5 = g_510c54->game_time, local_5 - g_4f55d0->unknown36c > function_1469f0(local_0->field_8)))
+		if (g_4f55d0->unknown36c == NONE || (local_5 = g_510c54->game_time, local_5 - g_4f55d0->unknown36c > game_time_seconds_to_ticks(local_0->field_8)))
 			local_1 = true;
 		else
 			local_1 = false;
 		break;
 	}
 	case 20:
-		local_1 = function_226190();
+		local_1 = checkpoint_can_save();
 		break;
 	default:
 		local_1 = false;
@@ -837,7 +844,7 @@ local_6:
 	return local_1;
 }
 
-struct s_2912c0
+struct s_ai_trigger_group_state
 {
 	byte field_0[0x18];
 	long field_18;
@@ -854,18 +861,19 @@ struct s_2912c0
 	byte field_36[2];
 };
 
+// Evaluates a condition for a squad group, checking individual squads when the test requires it.
 // @retail 0x2912c0
-bool __stdcall function_2912c0(s_ai_trigger_condition *arg_0, long arg_1, bool *arg_2)
+bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *arg_0, long arg_1, bool *arg_2)
 {
 	bool local_0 = false;
 	s_ai_trigger_condition *const *local_8 = &arg_0;
 	long const *local_9 = &arg_1;
 	bool *const *local_10 = &arg_2;
-	s_290f60 *local_1 = (s_290f60 *)*local_8;
+	s_ai_trigger_condition_parameters *local_1 = (s_ai_trigger_condition_parameters *)*local_8;
 	if (local_1->field_2 != NONE)
-		return function_290f60(*local_8, NONE, *local_10);
+		return ai_squad_condition_is_met(*local_8, NONE, *local_10);
 	long local_2 = local_1->field_4 != NONE ? local_1->field_4 : *local_9;
-	s_2912c0 *local_3 = (s_2912c0 *)squad_group_get(local_2);
+	s_ai_trigger_group_state *local_3 = (s_ai_trigger_group_state *)squad_group_get(local_2);
 	switch (local_1->field_0)
 	{
 	case 0: case 1: case 2: case 3: case 4: case 6:
@@ -887,9 +895,9 @@ bool __stdcall function_2912c0(s_ai_trigger_condition *arg_0, long arg_1, bool *
 	case 7:
 		if (local_1->field_30 != NONE)
 		{
-			s_291769 *local_12 = &((s_291746 *)g_4e0350)->field_1bc[local_1->field_30];
+			s_ai_trigger_script_entry *local_12 = &((s_scenario_ai_order_scripts *)g_4e0350)->field_1bc[local_1->field_30];
 			g_50242c = (local_2 & 0xffff) | 0x40000000;
-			long local_5 = function_209490(local_12->field_24);
+			long local_5 = hs_evaluate_expression_immediately(local_12->field_24);
 			local_0 = *(bool *)&local_5;
 		}
 		else
@@ -898,20 +906,20 @@ bool __stdcall function_2912c0(s_ai_trigger_condition *arg_0, long arg_1, bool *
 	case 8:
 		if (local_1->field_30 != NONE)
 		{
-			s_291769 *local_12 = &((s_291746 *)g_4e0350)->field_1bc[local_1->field_30];
+			s_ai_trigger_script_entry *local_12 = &((s_scenario_ai_order_scripts *)g_4e0350)->field_1bc[local_1->field_30];
 			g_50242c = (local_2 & 0xffff) | 0x40000000;
-			long local_6 = function_209490(local_12->field_24);
+			long local_6 = hs_evaluate_expression_immediately(local_12->field_24);
 			local_0 = !*(bool *)&local_6;
 		}
 		else
 			local_0 = false;
 		break;
 	case 9:
-		if (local_1->field_c != NONE) local_0 = function_291670(local_1->field_c, false);
+		if (local_1->field_c != NONE) local_0 = ai_trigger_has_players_inside(local_1->field_c, false);
 		else **local_10 = true;
 		break;
 	case 10:
-		if (local_1->field_c != NONE) local_0 = function_291670(local_1->field_c, true);
+		if (local_1->field_c != NONE) local_0 = ai_trigger_has_players_inside(local_1->field_c, true);
 		else **local_10 = true;
 		break;
 	case 11: if (local_3) local_0 = local_3->field_34 >= local_1->field_6; break;
@@ -919,43 +927,43 @@ bool __stdcall function_2912c0(s_ai_trigger_condition *arg_0, long arg_1, bool *
 	case 13:
 		if (local_2 != NONE)
 		{
-			function_204db0(&local_4, local_2);
+			squad_group_begin_subtree_walk(&local_4, local_2);
 			local_0 = true;
-			while (local_0 && function_204e10(&local_4))
-				local_0 &= function_203240(local_4.squad_index);
+			while (local_0 && squad_group_advance_subtree_cursor(&local_4))
+				local_0 &= squad_is_in_position(local_4.squad_index);
 		}
 		break;
 	case 14:
 		if (local_2 != NONE)
 		{
-			function_204db0(&local_4, local_2);
+			squad_group_begin_subtree_walk(&local_4, local_2);
 			local_0 = true;
-			while (local_0 && function_204e10(&local_4))
-				local_0 &= function_2032b0(local_4.squad_index);
+			while (local_0 && squad_group_advance_subtree_cursor(&local_4))
+				local_0 &= squad_is_fully_mounted(local_4.squad_index);
 		}
 		break;
 	case 15:
 		if (local_2 != NONE)
 		{
-			function_204db0(&local_4, local_2);
+			squad_group_begin_subtree_walk(&local_4, local_2);
 			local_0 = false;
 			s_squad_datum *local_7;
-			while ((local_7 = function_204e10(&local_4)) != NULL)
+			while ((local_7 = squad_group_advance_subtree_cursor(&local_4)) != NULL)
 				if (*((byte *)local_7 + 2) & 8) { local_0 = true; break; }
 		}
 		break;
 	case 16: if (local_3) local_0 = local_3->field_2c >= local_1->field_6; break;
 	case 17: if (local_3) local_0 = local_3->field_2c <= local_1->field_6; break;
 	case 18:
-		if (local_3) local_0 = function_2765e0((local_2 & 0xffff) | 0x40000000, local_1->field_8);
+		if (local_3) local_0 = ai_has_player_in_range((local_2 & 0xffff) | 0x40000000, local_1->field_8);
 		break;
 	case 19:
 	{
 		long local_13;
-		local_0 = g_4f55d0->unknown36c == NONE || (local_13 = g_510c54->game_time, local_13 - g_4f55d0->unknown36c > function_1469f0(local_1->field_8));
+		local_0 = g_4f55d0->unknown36c == NONE || (local_13 = g_510c54->game_time, local_13 - g_4f55d0->unknown36c > game_time_seconds_to_ticks(local_1->field_8));
 		break;
 	}
-	case 20: local_0 = function_226190(); break;
+	case 20: local_0 = checkpoint_can_save(); break;
 	default: local_0 = false; break;
 	}
 	if (local_1->field_34 & 1) local_0 = !local_0;

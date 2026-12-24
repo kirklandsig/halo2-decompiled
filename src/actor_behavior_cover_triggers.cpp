@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_1fb7e0.h"
-#include "unknown_26b230.h"
-#include "unknown_0d0690.h"
-#include "unknown_2605d0.h"
-#include "unknown_25fc30.h"
-#include "unknown_2626b0.h"
+#include "ai_dialogue_requests.h"
+#include "ai_clumps.h"
+#include "object_surface_lighting.h"
+#include "actor_firing_position_request.h"
+#include "firing_position_scoring.h"
+#include "firing_position_ownership.h"
 
 /* slot type 0x26, the slot tests 0x35, 0x34, 0x32, 0x33, 0x55, 0x30, 0x57
    and 0x56, and slot group 0x2a */
@@ -19,21 +19,21 @@ struct s_slot_2a
 	byte unknown0e[0x40 - 0xe];
 };
 
-short __stdcall function_1ad550(long actor_index);
-short __stdcall function_1b6c90(long actor_index, s_slot *slot, bool active);
-bool __stdcall function_1b6930(long actor_index, s_slot *slot);
-void __stdcall function_1b6d40(long actor_index, s_slot *slot);
-short __stdcall function_1b6ef0(long actor_index, s_slot *slot);
-short __stdcall function_1b6f80(long actor_index, s_slot *slot);
-short __stdcall function_1b7000(long actor_index, s_slot *slot);
-short __stdcall function_1b70f0(long actor_index, s_slot *slot);
-short __stdcall function_1b7210(long actor_index, s_slot *slot);
-short __stdcall function_1b73b0(long actor_index, s_slot *slot);
-short __stdcall function_1b74c0(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_target_priority(long actor_index);
+short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool active);
+bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot);
 short actor_behavior_find_level(long owner_index, short type);
 
-/* the block of the actor's character tag function_1e4d10 returns */
-struct s_character_d10
+/* the block of the actor's character tag actor_get_character_cover_settings returns */
+struct s_character_cover_thresholds
 {
 	byte unknown00[0xc];
 	real unknown0c;
@@ -51,20 +51,20 @@ struct s_character_d10
 	real unknown3c;
 };
 
-void *function_1e4d10(long actor_index);
-void *function_1e4f90(long actor_index);
-real function_1e96a0(short column, short row);
-real function_1c9ee0(real fraction);
-real function_259a0(dword *seed);
+void *actor_get_character_cover_settings(long actor_index);
+void *actor_get_character_melee_settings(long actor_index);
+real game_lookup_difficulty_modifier(short column, short row);
+real ai_probability_per_tick(real fraction);
+real random_draw_fraction(dword *seed);
 
-/* the block of the actor's character tag function_1e4f90 returns */
-struct s_character_f90
+/* the block of the actor's character tag actor_get_character_melee_settings returns */
+struct s_character_melee_timing
 {
 	byte unknown00[0x18];
 	real unknown18;
 };
-bool function_25d9b0(long prop_index);
-bool function_1b6010(long index);
+bool prop_is_marked_unreachable(long prop_index);
+bool prop_search_record_area(long index);
 
 /* the state of slot types 0x2b and 0x2c */
 struct s_slot_2b
@@ -79,7 +79,7 @@ struct s_slot_2b
 /* the ticks left on the actor's slot of type 0x2b or 0x2c, unless a slot of
    type 0x2a is flagged */
 // @retail 0x1b6930
-bool __stdcall function_1b6930(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
@@ -89,23 +89,24 @@ bool __stdcall function_1b6930(long actor_index, s_slot *slot)
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		function_1b6010(node->unknown08);
-		if (view && view->unknown70 == 0 && function_26ba60(node->unknown08, actor_index, actor->unknown07c))
-			function_1fb7e0(0x4c, actor_index, NULL, node->object_index, NONE);
+		prop_search_record_area(node->unknown08);
+		if (view && view->unknown70 == 0 && clump_can_announce_search(node->unknown08, actor_index, actor->unknown07c))
+			ai_dialogue_request_actor_line(0x4c, actor_index, NULL, node->object_index, NONE);
 	}
 	else
 		result = false;
 	return result;
 }
 
-bool function_1b60d0(long index, short type, short level);
-void function_25d420(long prop_index, short type, long actor_index);
-short __stdcall function_272af0(s_match_globals *structure, point3f const *point);
+bool prop_search_set_new_area(long index, short type, short level);
+void prop_search_finish(long prop_index, short type, long actor_index);
+short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
 
+// Uses the last sighting and direction to select another search point or ends the search if none is found.
 // @retail 0x1b69e0
-bool __stdcall function_1b69e0(long actor_index, long prop_index)
+bool __stdcall actor_search_choose_next_point(long actor_index, long prop_index)
 {
-    s_2605d0_request request;
+    s_firing_position_request request;
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
     s_prop_node_view *node = prop_node_get(prop_index);
@@ -127,41 +128,41 @@ bool __stdcall function_1b69e0(long actor_index, long prop_index)
             *((bool *)&request + 0x55) = true;
             if (view->unknown70 == 1)
             {
-                s_type_c3b527 *point = &view->unknown78;
-                function_210850(point, (point3f *)((byte *)&request + 0x24));
+                s_path_node_position *point = &view->unknown78;
+                path_point_get_world_position(point, (point3f *)((byte *)&request + 0x24));
                 short cluster = *(short *)((byte *)view + 0x84) == NONE ?
-                    *(short *)((byte *)view + 0x72) : function_272af0(g_4e0348, (point3f *)((byte *)&request + 0x24));
+                    *(short *)((byte *)view + 0x72) : structure_find_cluster_above_point(g_4e0348, (point3f *)((byte *)&request + 0x24));
                 *((bool *)&request + 0x20) = true;
-                *(s_type_c3b527 *)((byte *)&request + 0x30) = *point;
+                *(s_path_node_position *)((byte *)&request + 0x30) = *point;
                 *(long *)((byte *)&request + 0x40) = *(long *)((byte *)view + 0x74);
                 *(short *)((byte *)&request + 0x44) = cluster;
             }
         }
-        s_type_b36ac5 entry;
+        s_firing_position_candidate entry;
         *(real *)((byte *)&request + 0x1c) = 20.0f;
         bool unknown;
         byte *scratch = ai_scratch_buffer_get();
         /* the other index the callee writes lands in the reference's own slot,
            which its result then overwrites, as in retail */
-        s_reference reference = function_2605d0(actor_index, &request, (s_261d20_entry *)&entry, (long *)&reference, scratch, &unknown);
+        s_reference reference = actor_find_firing_position(actor_index, &request, (s_firing_position_candidate_view *)&entry, (long *)&reference, scratch, &unknown);
         if (!REFERENCE_EQUAL(reference, g_470fa0) && !(reference.unknown2 & 0x8000))
         {
-            s_type_d4fbfa const *definition = entry.definition;
+            s_firing_position_source_record const *definition = entry.definition;
             view->unknown70 = 1;
-            view->unknown78 = *(s_type_c3b527 const *)definition;
+            view->unknown78 = *(s_path_node_position const *)definition;
             *(short *)((byte *)view + 0x72) = definition->unknown12;
             *(long *)((byte *)view + 0x74) = definition->unknown14;
             short type = NONE;
-            s_262b40_result *target = function_262b40(reference);
+            s_firing_position_definition_view *target = firing_position_resolve_reference(reference);
 
             if (target)
                 type = target->unknown10;
-            function_1b60d0(node->unknown08, reference.unknown2, type);
+            prop_search_set_new_area(node->unknown08, reference.unknown2, type);
             result = true;
         }
         else
         {
-            function_25d420(prop_index, 2, actor_index);
+            prop_search_finish(prop_index, 2, actor_index);
             view->unknown4c = true;
             result = false;
         }
@@ -170,8 +171,9 @@ bool __stdcall function_1b69e0(long actor_index, long prop_index)
     return result;
 }
 
+// Waits for the next movement update to pick a new search point and finishes after one attempt.
 // @retail 0x1b6c90
-short __stdcall function_1b6c90(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_46fbe4;
@@ -186,7 +188,7 @@ short __stdcall function_1b6c90(long actor_index, s_slot *slot, bool active)
 				result = g_46fbe8;
 			else
 			{
-				function_1b69e0(actor_index, actor->prop_index);
+				actor_search_choose_next_point(actor_index, actor->prop_index);
 				actor_get(actor_index)->unknown040 = false;
 			}
 		}
@@ -194,14 +196,15 @@ short __stdcall function_1b6c90(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
-PRIVATE __forceinline long function_1b6e55(void)
+PRIVATE __forceinline long actor_cover_finished_ticks(void)
 {
 	long local_0 = 0;
 	return local_0;
 }
 
+// Returns ticks left in cover or a peek, zero when ready to regroup or 32767 without an active timer.
 // @retail 0x1b6e50
-short function_1b6e50(long actor_index)
+short actor_cover_get_remaining_ticks(long actor_index)
 {
 	short result = 0x7fff;
 	short level = actor_behavior_find_level(actor_index, 0x2a);
@@ -212,7 +215,7 @@ short function_1b6e50(long actor_index)
 
 		if (((s_slot_2a *)&actor->slots[level])->unknown0d)
 		{
-			result = (short)function_1b6e55();
+			result = (short)actor_cover_finished_ticks();
 			goto local_1;
 		}
 		level = actor_behavior_find_level(actor_index, 0x2b);
@@ -220,8 +223,8 @@ short function_1b6e50(long actor_index)
 			level = actor_behavior_find_level(actor_index, 0x2c);
 		if (level != NONE)
 		{
-			struct s_1b6e51 { bool field_0; byte field_1; short field_2; };
-			s_1b6e51 const *local_0 = (s_1b6e51 const *)((byte *)&actor->slots[level] + 0xc);
+			struct s_actor_cover_timer { bool field_0; byte field_1; short field_2; };
+			s_actor_cover_timer const *local_0 = (s_actor_cover_timer const *)((byte *)&actor->slots[level] + 0xc);
 
 			if (local_0->field_0)
 				result = local_0->field_2;
@@ -231,8 +234,9 @@ local_1:
 	return result;
 }
 
+// Selects cover when a target that outmatches the actor appears to be looking its way.
 // @retail 0x1b6ef0
-short __stdcall function_1b6ef0(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_46fbe4;
@@ -243,7 +247,7 @@ short __stdcall function_1b6ef0(long actor_index, s_slot *slot)
 
 		if (view && view->unknown54 >= 0.8f)
 		{
-			s_character_d10 *character = (s_character_d10 *)function_1e4d10(actor_index);
+			s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
 			if (character && character->unknown3c > g_45dbd8 && view->unknown60 >= character->unknown3c)
 				result = 0x2a;
@@ -252,31 +256,33 @@ short __stdcall function_1b6ef0(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Selects cover when pressure is high and a recent attempt to reach the target failed.
 // @retail 0x1b6f80
-short __stdcall function_1b6f80(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_46fbe4;
 
 	if (actor->prop_index != NONE)
 	{
-		s_character_d10 *character = (s_character_d10 *)function_1e4d10(actor_index);
+		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
-		if (character && function_25d9b0(actor->prop_index) && actor->unknown3d8 >= character->unknown38)
+		if (character && prop_is_marked_unreachable(actor->prop_index) && actor->unknown3d8 >= character->unknown38)
 			result = 0x2a;
 	}
 	return result;
 }
 
+// Selects cover when a visible target is closer than the distance set for the character.
 // @retail 0x1b70f0
-short __stdcall function_1b70f0(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_46fbe4;
 
 	if (actor->prop_index != NONE && !actor->unknown223 && !actor->unknown225)
 	{
-		s_character_d10 *character = (s_character_d10 *)function_1e4d10(actor_index);
+		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
 		if (character)
 		{
@@ -289,33 +295,35 @@ short __stdcall function_1b70f0(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Selects cover when recent damage to the vehicle exceeds its configured threshold.
 // @retail 0x1b7190
-short __stdcall function_1b7190(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(actor->unknown26c);
 	short result = g_46fbe4;
-	s_tag_element *element = (s_tag_element *)function_1e5450(actor_index, object->tag_index);
+	s_tag_element *element = (s_tag_element *)actor_get_character_vehicle_entry(actor_index, object->tag_index);
 
 	if (element && element->unknown94 > 0.0f && object->unknown100 > element->unknown94)
 		result = 0x2a;
 	return result;
 }
 
-PRIVATE __forceinline byte function_1b7211(long arg_0)
+PRIVATE __forceinline byte actor_cover_is_enabled(long arg_0)
 {
 	return (g_557c40[arg_0 >> 5] >> (arg_0 & 31)) & 1;
 }
 
+// Rolls for cover based on threat level after checking health, shields, target range and cooldown.
 // @retail 0x1b7210
-short __stdcall function_1b7210(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_46fbe4;
 
 	if (actor->prop_index != NONE && !actor->unknown225)
 	{
-		s_character_d10 *character = (s_character_d10 *)function_1e4d10(actor_index);
+		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 		s_game_time_globals *local_1 = g_510c54;
 
 		if ((actor->times[9] == NONE || (real)(local_1->game_time - actor->times[9]) * local_1->rate > character->unknown14) &&
@@ -328,7 +336,7 @@ short __stdcall function_1b7210(long actor_index, s_slot *slot)
 			if (!(character->unknown30 > node->unknown28) || node->unknown27 < 1)
 			{
 				s_slot_handler *local_0 = g_46eeb8[0x2a];
-				if (local_0->unknown8 != g_46f348 && (local_0->mask & g_4ee4ec) == g_4ee4ec && function_1b7211(0x2a) != 0)
+				if (local_0->unknown8 != g_46f348 && (local_0->mask & g_4ee4ec) == g_4ee4ec && actor_cover_is_enabled(0x2a) != 0)
 				{
 					real t;
 
@@ -344,7 +352,7 @@ short __stdcall function_1b7210(long actor_index, s_slot *slot)
 						if (!(0.0f >= range))
 							t = (actor->unknown3d8 - character->unknown1c) / range;
 					}
-					if (function_1c9ee0(character->unknown24 + (character->unknown28 - character->unknown24) * t) > function_259a0(&g_4e7408->unknown0))
+					if (ai_probability_per_tick(character->unknown24 + (character->unknown28 - character->unknown24) * t) > random_draw_fraction(&g_4e7408->unknown0))
 					{
 						actor->times[9] = local_1->game_time;
 						result = 0x2a;
@@ -356,31 +364,32 @@ short __stdcall function_1b7210(long actor_index, s_slot *slot)
 	return result;
 }
 
-PRIVATE __forceinline real function_1b74c1(vector3f const *arg_0, vector3f const *arg_1)
+PRIVATE __forceinline real actor_cover_direction_dot_product(vector3f const *arg_0, vector3f const *arg_1)
 {
 	return *(real const volatile *)&arg_0->i * arg_1->i + arg_0->j * arg_1->j + arg_0->k * arg_1->k;
 }
 
-PRIVATE __forceinline bool function_1b74c3(long arg_0)
+PRIVATE __forceinline bool actor_cover_unit_is_busy(long arg_0)
 {
 	bool local_0 = false;
-	local_0 = function_110ab0(arg_0);
+	local_0 = unit_animation_blocks_new_action(arg_0);
 	return local_0;
 }
 
+// Selects cover when a serious threat is behind the actor within twenty units and the unit is free to act.
 // @retail 0x1b74c0
-short __stdcall function_1b74c0(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_46fbe4;
 
-	if (actor->prop_index != NONE && !function_1b74c3(actor->unknown018))
+	if (actor->prop_index != NONE && !actor_cover_unit_is_busy(actor->unknown018))
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && node->unknown28 < 20.0f && view->unknown00 >= 9 &&
-			function_1b74c1(&view->unknown2c, &actor->unknown290) < -0.1f)
+			actor_cover_direction_dot_product(&view->unknown2c, &actor->unknown290) < -0.1f)
 		{
 			result = 0x2a;
 		}
@@ -388,19 +397,21 @@ short __stdcall function_1b74c0(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Returns zero priority for behaviors that need a separate trigger to start.
 // @retail 0x1b75a0
-short __stdcall function_1b75a0(long actor_index)
+short __stdcall actor_behavior_priority_zero(long actor_index)
 {
 	return 0;
 }
 
-PRIVATE __forceinline byte function_1b75b1(long arg_0)
+PRIVATE __forceinline byte actor_cover_regroup_is_enabled(long arg_0)
 {
 	return (g_557c40[arg_0 >> 5] >> (arg_0 & 31)) & 1;
 }
 
+// Continues while the target is an enemy and switches to regrouping when finished if enabled.
 // @retail 0x1b75b0
-short __stdcall function_1b75b0(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_46fbe4;
 	s_actor_view *actor = actor_get(actor_index);
@@ -414,7 +425,7 @@ short __stdcall function_1b75b0(long actor_index, s_slot *slot, bool active)
 			s_slot_handler *handler = g_46eeb8[0x36];
 
 			if (handler->unknown8 != g_46f348 && (handler->mask & g_4ee4ec) == g_4ee4ec &&
-				function_1b75b1(0x36) != 0)
+				actor_cover_regroup_is_enabled(0x36) != 0)
 			{
 				result = 0x36;
 			}
@@ -427,8 +438,9 @@ short __stdcall function_1b75b0(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Enters the cover group, leaves search mode and clears the four remembered positions.
 // @retail 0x1b7650
-bool __stdcall function_1b7650(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
@@ -452,15 +464,16 @@ bool __stdcall function_1b7650(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Chooses a child action and marks the group ready to regroup when no child can run.
 // @retail 0x1b76d0
-short __stdcall function_1b76d0(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_cover_group_choose(long actor_index, short level, t_slot_choice_argument active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->unknown225)
 		return g_46fbe4;
 
-	short result = function_1a79e0(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, active);
 
 	if (result == g_46fbe4)
 	{
@@ -477,21 +490,21 @@ s_slot_handler_2 g_47e6b8 =
 {
 	{
 		0x26, 2, 0, -2, 0,
-		function_1ad550, function_1b6c90, function_1b6930, 0, NONE, {0},
+		actor_behavior_target_priority, actor_behavior_search_area_evaluate, actor_behavior_search_area_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, 0, function_1b6d40
+	0, 0, actor_behavior_search_area_control
 };
 static c_slot_mask_initializer initialize_mask_47e6b8(g_47e6b8.head.mask, g_46fac0);
 
 s_slot_handler_0 g_47e704 =
 {
-	0x35, 0, 0x7ff, -2, 0, function_1b6ef0
+	0x35, 0, 0x7ff, -2, 0, actor_behavior_cover_outmatched_trigger
 };
 
 s_slot_handler_0 g_47e718 =
 {
-	0x34, 0, NONE, -2, 0, function_1b6f80
+	0x34, 0, NONE, -2, 0, actor_behavior_cover_unreachable_trigger
 };
 
 long g_46fac4 = 0x780;
@@ -499,13 +512,13 @@ long g_46fac4 = 0x780;
 // retail sets mask at start-up (0x377c60) from the constant at 0x46fac4
 s_slot_handler_0 g_47e72c =
 {
-	0x32, 0, 0, -2, 0, function_1b7000
+	0x32, 0, 0, -2, 0, actor_behavior_cover_melee_trigger
 };
 static c_slot_mask_initializer initialize_mask_47e72c(g_47e72c.mask, g_46fac4);
 
 s_slot_handler_0 g_47e740 =
 {
-	0x33, 0, 0x7ff, -2, 0, function_1b70f0
+	0x33, 0, 0x7ff, -2, 0, actor_behavior_cover_proximity_trigger
 };
 
 long g_46fac8 = 0xbe0;
@@ -513,7 +526,7 @@ long g_46fac8 = 0xbe0;
 // retail sets mask at start-up (0x377c70) from the constant at 0x46fac8
 s_slot_handler_0 g_47e754 =
 {
-	0x55, 0, 0, -2, 0, function_1b7190
+	0x55, 0, 0, -2, 0, actor_behavior_cover_vehicle_trigger
 };
 static c_slot_mask_initializer initialize_mask_47e754(g_47e754.mask, g_46fac8);
 
@@ -522,13 +535,13 @@ long g_46facc = 0x7e0;
 // retail sets mask at start-up (0x377c80) from the constant at 0x46facc
 s_slot_handler_0 g_47e768 =
 {
-	0x30, 0, 0, -2, 0, function_1b7210
+	0x30, 0, 0, -2, 0, actor_behavior_cover_pressure_trigger
 };
 static c_slot_mask_initializer initialize_mask_47e768(g_47e768.mask, g_46facc);
 
 s_slot_handler_0 g_47e77c =
 {
-	0x57, 0, 0xbff, -2, 0, function_1b73b0
+	0x57, 0, 0xbff, -2, 0, actor_behavior_cover_passenger_trigger
 };
 
 long g_46fad0 = 0xbe0;
@@ -536,7 +549,7 @@ long g_46fad0 = 0xbe0;
 // retail sets mask at start-up (0x377c90) from the constant at 0x46fad0
 s_slot_handler_0 g_47e790 =
 {
-	0x56, 0, 0, -2, 0, function_1b74c0
+	0x56, 0, 0, -2, 0, actor_behavior_cover_rear_trigger
 };
 static c_slot_mask_initializer initialize_mask_47e790(g_47e790.mask, g_46fad0);
 
@@ -560,28 +573,29 @@ s_slot_handler_1 g_47e7a8 =
 {
 	{
 		0x2a, 1, 0, -2, 0,
-		function_1b75a0, function_1b75b0, function_1b7650, 0, 1, {0},
+		actor_behavior_priority_zero, actor_behavior_cover_group_evaluate, actor_behavior_cover_group_start, 0, 1, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	function_1b76d0, 8, g_46fad8
+	actor_behavior_cover_group_choose, 8, g_46fad8
 };
 static c_slot_mask_initializer initialize_mask_47e7a8(g_47e7a8.head.mask, g_46fb78);
 
+// Selects melee against a close target on foot after a delay scaled by difficulty.
 // @retail 0x1b7000
-short __stdcall function_1b7000(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot)
 {
 	short result = g_46fbe4;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_index != NONE)
 	{
-		s_character_d10 *character = (s_character_d10 *)function_1e4d10(actor_index);
-		s_character_f90 *timing = (s_character_f90 *)function_1e4f90(actor_index);
+		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
+		s_character_melee_timing *timing = (s_character_melee_timing *)actor_get_character_melee_settings(actor_index);
 		real delay = 0.0f;
 
 		if (timing)
 		{
-			delay = function_1e96a0(g_4e6948->state == 1 ? g_4e6948->difficulty : 1, 0x15) * timing->unknown18;
+			delay = game_lookup_difficulty_modifier(g_4e6948->state == 1 ? g_4e6948->difficulty : 1, 0x15) * timing->unknown18;
 		}
 
 		if (character)
@@ -603,8 +617,9 @@ short __stdcall function_1b7000(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Selects cover for a friendly driver when a player aboard has less than a quarter shield left.
 // @retail 0x1b73b0
-short __stdcall function_1b73b0(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_46fbe4;
@@ -613,8 +628,8 @@ short __stdcall function_1b73b0(long actor_index, s_slot *slot)
 	{
 		s_object_child_iterator iterator;
 
-		function_d0620(&iterator, actor->unknown26c);
-		while (function_d0690(&iterator))
+		unit_rider_iterator_begin(&iterator, actor->unknown26c);
+		while (unit_rider_iterator_next(&iterator))
 		{
 			s_slot_object_view *object = object_get(iterator.child_index);
 
@@ -629,8 +644,9 @@ short __stdcall function_1b73b0(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Faces the search point or the path and keeps the current heading if the target is gone.
 // @retail 0x1b6d40
-void __stdcall function_1b6d40(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -649,7 +665,7 @@ void __stdcall function_1b6d40(long actor_index, s_slot *slot)
 			{
 				point3f point;
 
-				function_210850(&view->unknown78, &point);
+				path_point_get_world_position(&view->unknown78, &point);
 				actor->unknown41c = 3;
 				actor->unknown420 = 3;
 				actor->unknown424.point = point;

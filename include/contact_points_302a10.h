@@ -6,7 +6,7 @@
 // hands the ids out and takes them back.
 #include <xmmintrin.h>
 
-struct point_302a10
+struct s_havok_contact_manifold_point
 {
 	__m128 position;
 	union
@@ -28,27 +28,27 @@ struct point_302a10
 
 // a contact handed to the owner: its point, with the separation in the
 // fourth term, and its normal
-struct contact_302a10
+struct s_havok_manifold_contact_request
 {
 	__m128 position;
 	__m128 normal;
 	char unknown20[0x10];
 };
 
-class owner_302a10
+class c_havok_manifold_contact_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, contact_302a10 *contact) { return 0; }
+	virtual unsigned short add_contact(void const *a, void const *b, void const *input, s_havok_manifold_contact_request *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 
 // Returns every saved contact ID to its owner, emptying the array.
-class contact_owner_2f0100;
-void __cdecl function_3029d0(point_302a10 *entries, int *count, contact_owner_2f0100 *owner);
+class c_havok_single_contact_owner;
+void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count, c_havok_single_contact_owner *owner);
 
 // cuts five points down to four, handing the dropped one's id back; returns
 // the count left
-int __cdecl function_302a10(point_302a10 **points, void *arg_1, void *arg_2, owner_302a10 *owner);
+int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *arg_1, void *arg_2, c_havok_manifold_contact_owner *owner);
 
 #endif

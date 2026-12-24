@@ -1,27 +1,27 @@
 // @flags /O2 /Gr
-/* UNKNOWN_092220.CPP: Xbox Live online tasks that follow the team
+/* ONLINE_STATS_AND_ROUNDS.CPP: Xbox Live online tasks that follow the team
    balancing (0x92220..0x927b0) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "online_tasks.h"
 #include <xtl.h>
 #include <xonline.h>
 
-HRESULT online_task_continue(s_type_9df9da *task);
+HRESULT online_task_continue(s_online_operation_record *task);
 long online_task_new_if_logged_on(void);
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 
-static inline s_type_9df9da *online_task_try_and_get(long task_index)
+static inline s_online_operation_record *online_task_try_and_get(long task_index)
 {
-	s_type_9df9da *task = 0;
+	s_online_operation_record *task = 0;
 	if (task_index != NONE)
 	{
 		s_record_pool *data = g_4cf78c;
 		long absolute_index = task_index & 0xffff;
 		if (absolute_index < data->high_water_index)
 		{
-			s_type_9df9da *candidate = (s_type_9df9da *)(data->data + data->size * absolute_index);
+			s_online_operation_record *candidate = (s_online_operation_record *)(data->data + data->size * absolute_index);
 			if (candidate->salt != 0 && candidate->salt == (task_index >> 16))
 				task = candidate;
 		}
@@ -29,7 +29,7 @@ static inline s_type_9df9da *online_task_try_and_get(long task_index)
 	return task;
 }
 
-static __forceinline long function_925c2();
+static __forceinline long online_task_allocate_if_logged_on();
 
 /* starts reading the given statistics */
 // @retail 0x92220
@@ -43,8 +43,8 @@ long online_stats_read(word count, XONLINE_STAT_SPEC *specs)
 			goto done;
 	}
 	{
-		long task_index = function_925c2();
-		s_type_9df9da *task = (s_type_9df9da *)datum_get_inlined(g_4cf78c, task_index);
+		long task_index = online_task_allocate_if_logged_on();
+		s_online_operation_record *task = (s_online_operation_record *)datum_get_inlined(g_4cf78c, task_index);
 		if (task)
 		{
 			if (SUCCEEDED(XOnlineStatRead(count, specs, NULL, (PXONLINETASK_HANDLE)&task->handle)))
@@ -56,7 +56,7 @@ long online_stats_read(word count, XONLINE_STAT_SPEC *specs)
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				result = NONE;
 			}
 		}
@@ -71,7 +71,7 @@ done:
 // @retail 0x92330
 bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word count, byte *extra_buffer, word extra_size)
 {
-	s_type_9df9da *task = (s_type_9df9da *)datum_get_inlined(g_4cf78c, task_index);
+	s_online_operation_record *task = (s_online_operation_record *)datum_get_inlined(g_4cf78c, task_index);
 	bool result = false;
 	if (task && online_logon_connected() && (task->flag_bits.running || task->flag_bits.finished))
 	{
@@ -94,7 +94,7 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 		{
 			byte *local_2 = local_0->data;
 			long local_3 = local_0->size;
-			s_type_9df9da *task = (s_type_9df9da *)(local_2 + local_3 * local_1);
+			s_online_operation_record *task = (s_online_operation_record *)(local_2 + local_3 * local_1);
 			if (task->salt != 0 && task->salt == (task_index >> 16))
 			{
 				HRESULT status = XOnlineStatWrite(count, specs, NULL, (PXONLINETASK_HANDLE)&task->handle);
@@ -106,7 +106,7 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 				}
 				else
 				{
-					function_6b640(task_index);
+					online_task_close(task_index);
 					task_index = NONE;
 				}
 			}
@@ -118,7 +118,7 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 // @retail 0x92450
 bool online_stats_write_succeeded(long task_index)
 {
-	s_type_9df9da *task = online_task_try_and_get(task_index);
+	s_online_operation_record *task = online_task_try_and_get(task_index);
 	bool result = false;
 	if (task && online_logon_connected() && (task->flags & 6))
 	{
@@ -137,7 +137,7 @@ long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG
 	long task_index = online_task_new_if_logged_on();
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = online_task_try_and_get(task_index);
+		s_online_operation_record *task = online_task_try_and_get(task_index);
 		if (task)
 		{
 			XONLINE_ARB_ID id;
@@ -152,7 +152,7 @@ long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}
@@ -161,7 +161,7 @@ long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG
 }
 
 /* submits the completed round's statistics */
-static __forceinline long function_925c2()
+static __forceinline long online_task_allocate_if_logged_on()
 {
     long local_0;
     if (online_logon_connected())
@@ -169,7 +169,7 @@ static __forceinline long function_925c2()
         local_0 = record_pool_allocate(g_4cf78c);
         if (local_0 != NONE)
         {
-            s_type_9df9da *local_1 = (s_type_9df9da *)g_4cf78c->data + (local_0 & 0xffff);
+            s_online_operation_record *local_1 = (s_online_operation_record *)g_4cf78c->data + (local_0 & 0xffff);
             local_1->handle = 0;
             local_1->type = NONE;
             local_1->controller_index = NONE;
@@ -200,8 +200,8 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, lo
 	}
 	if (count <= 1000)
 	{
-		task_index = function_925c2();
-		s_type_9df9da *task = online_task_try_and_get(task_index);
+		task_index = online_task_allocate_if_logged_on();
+		s_online_operation_record *task = online_task_try_and_get(task_index);
 		if (task)
 		{
 			XONLINE_ARB_ID id;
@@ -216,7 +216,7 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, lo
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}
@@ -230,7 +230,7 @@ done:
 bool online_task_service_unavailable(long task_index)
 {
 	bool result = false;
-	s_type_9df9da *task = online_task_try_and_get(task_index);
+	s_online_operation_record *task = online_task_try_and_get(task_index);
 	if (online_task_continue(task) == 0x8015b108)
 		result = true;
 	return result;
@@ -243,7 +243,7 @@ long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, wo
 	long local_0 = task_index;
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = online_task_try_and_get(task_index);
+		s_online_operation_record *task = online_task_try_and_get(task_index);
 		if (task)
 		{
 			XONLINE_ARB_ID id;
@@ -257,7 +257,7 @@ long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, wo
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				local_0 = NONE;
 			}
 		}

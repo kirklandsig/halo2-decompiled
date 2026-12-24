@@ -1,22 +1,22 @@
-#include "unknown_4e8c38.h"
-#include "unknown_11c920.h"
+#include "camera_modes.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_11cc90.h"
+#include "vector_magnitudes.h"
 #include "network_message_types.h"
 #include <math.h>
 #include <string.h>
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
-struct s_186ab0
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
+struct s_player_control_user_binding
 {
     byte field_0[0x24];
     long field_24;
     short field_28;
     byte field_2a[0x21c - 0x2a];
 };
-struct s_186ab1
+struct s_player_control_action_state
 {
     long field_0;
     dword field_4;
@@ -48,7 +48,7 @@ struct s_186ab1
     bool field_92;
     byte field_93;
 };
-struct s_186ab2
+struct s_aim_target
 {
     long field_0;
     long field_4;
@@ -59,7 +59,7 @@ struct s_186ab2
     real field_1c;
     real field_20;
 };
-struct s_186ab3
+struct s_player_input_sample
 {
     vector2f field_0; /* a pair of angles */
     real field_8;
@@ -71,14 +71,14 @@ struct s_186ab3
     byte field_1d[3];
     word field_20;
     byte field_22[6];
-    s_186ab2 field_28;
+    s_aim_target field_28;
 };
-struct s_186ab4
+struct s_player_control_input_context
 {
     void *field_0;
     byte *field_4;
 };
-struct s_186ab5
+struct s_player_control_unit_view
 {
     byte field_0[0x14];
     long field_14;
@@ -96,17 +96,17 @@ struct s_186ab5
     byte field_240[0x348 - 0x240];
     word field_348;
 };
-struct s_186ab6
+struct s_player_control_object_header
 {
     word field_0;
     byte field_2;
     byte field_3;
     long field_4;
-    s_186ab5 *field_8;
+    s_player_control_unit_view *field_8;
 };
 
 #pragma pack(push, 1)
-struct s_186ab7
+struct s_player_control_action_output
 {
     dword field_0;
     real field_4;
@@ -126,50 +126,51 @@ struct s_186ab7
 };
 
 #pragma pack(pop)
-struct s_186ab8
+struct s_player_control_interaction_targets
 {
     dword field_0;
     dword field_4;
     dword field_8;
 };
-__forceinline void function_186ab8(s_186ab8 *arg_0, s_186ab8 const *arg_1)
+__forceinline void player_control_copy_interaction_targets(s_player_control_interaction_targets *arg_0, s_player_control_interaction_targets const *arg_1)
 {
     *arg_0 = *arg_1;
 }
-void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5);
-void __stdcall function_151110(long arg_0, void *arg_1);
-bool __stdcall function_148fff(long arg_0);
-bool function_12be90(void);
-short __stdcall function_cdeb0(long arg_0, long arg_1, short arg_2, short arg_3);
-short function_cfe40(long arg_0);
-short function_cdff0(long arg_0, short arg_1);
-bool function_c85c0(long arg_0);
-short function_c8960(long arg_0, short arg_1);
-long function_155760(long arg_0);
-void __stdcall function_187510(long arg_0, real arg_1, real arg_2);
+void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, real arg_3, s_player_control_input_context *arg_4, s_player_input_sample *arg_5);
+void __stdcall player_find_interaction_target(long arg_0, void *arg_1);
+bool __stdcall window_manager_is_input_captured(long arg_0);
+bool main_has_pending_request(void);
+short __stdcall unit_find_next_weapon_slot(long arg_0, long arg_1, short arg_2, short arg_3);
+short unit_find_unstowable_weapon_slot(long arg_0);
+short unit_grenades_left_of_type(long arg_0, short arg_1);
+bool unit_can_zoom(long arg_0);
+short unit_cycle_magnification(long arg_0, short arg_1);
+long camera_get_view_type(long arg_0);
+void __stdcall player_control_apply_look_delta(long arg_0, real arg_1, real arg_2);
 void player_action_initialize(s_player_action *arg_0);
-short function_cbec0(long unit_index, short grenade_type, short direction);
-bool function_13cb40(void);
-vector2f *function_11df30(vector2f *angles, vector3f const *v);
+short unit_find_next_grenade_type(long unit_index, short grenade_type, short direction);
+bool cutscene_is_playing(void);
+vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
 
 #pragma inline_depth(0)
-static __forceinline void function_186ab9(s_player_action *arg_0)
+static __forceinline void player_control_action_set_defaults(s_player_action *arg_0)
 {
     player_action_initialize(arg_0);
 }
 #pragma inline_depth(8)
+// Updates view and equipment choices from gamepad input and fills the player action for this tick.
 // @retail 0x186ab0
-void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_action *arg_3)
+void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s_player_action *arg_3)
 {
-    s_186ab0 *local_0 = (s_186ab0 *)g_4e8c24->data + (arg_0 & 0xffff);
-    s_186ab1 *local_1 = (s_186ab1 *)((byte *)g_4ed284 + 0x14) + local_0->field_28;
-    s_186ab4 local_2;
-    s_186ab3 local_3;
+    s_player_control_user_binding *local_0 = (s_player_control_user_binding *)g_4e8c24->data + (arg_0 & 0xffff);
+    s_player_control_action_state *local_1 = (s_player_control_action_state *)((byte *)g_4ed284 + 0x14) + local_0->field_28;
+    s_player_control_input_context local_2;
+    s_player_input_sample local_3;
     byte *local_5 = (byte *)g_4e034c;
     local_2.field_4 = *(byte **)(local_5 + 0xf4);
     local_2.field_0 = NULL;
-    function_185be0(local_0->field_24, local_0->field_28, arg_1, arg_2, &local_2, &local_3);
-    byte reset = function_148fff(local_0->field_24) | function_12be90() | ((byte *)g_4e8c44)[local_0->field_28 * 0x140 + 0x56];
+    player_control_read_gamepad(local_0->field_24, local_0->field_28, arg_1, arg_2, &local_2, &local_3);
+    byte reset = window_manager_is_input_captured(local_0->field_24) | main_has_pending_request() | ((byte *)g_4e8c44)[local_0->field_28 * 0x140 + 0x56];
     if (reset)
     {
         bool local_4 = (local_3.field_20 >> 8) & 1;
@@ -187,7 +188,7 @@ void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_acti
     }
     if (local_1->field_0 != NONE)
     {
-        s_186ab5 *local_4 = ((s_186ab6 *)g_4e0300->data)[local_1->field_0 & 0xffff].field_8;
+        s_player_control_unit_view *local_4 = ((s_player_control_object_header *)g_4e0300->data)[local_1->field_0 & 0xffff].field_8;
         if (local_1->field_28 != local_4->field_214)
             *(long *)&local_1->field_28 = *(long *)&local_4->field_214;
         byte request_flags = local_3.field_1c;
@@ -198,8 +199,8 @@ void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_acti
         if (local_6 == NONE)
             local_6 = local_4->field_212;
         if (local_5 || local_6 == NONE)
-            local_1->field_2a = (char)function_cdeb0(local_1->field_0, NONE, local_6, local_5);
-        short local_7 = function_cfe40(local_1->field_0);
+            local_1->field_2a = (char)unit_find_next_weapon_slot(local_1->field_0, NONE, local_6, local_5);
+        short local_7 = unit_find_unstowable_weapon_slot(local_1->field_0);
         if (local_7 != NONE && local_4->field_212 != local_7)
         {
             local_1->field_2a = (char)local_7;
@@ -207,11 +208,11 @@ void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_acti
         }
         if (local_1->field_2a == local_1->field_2b && local_1->field_2a != NONE)
             local_1->field_2b = NONE;
-        if (!function_cdff0(local_1->field_0, local_1->field_2c))
+        if (!unit_grenades_left_of_type(local_1->field_0, local_1->field_2c))
             local_1->field_2c = local_4->field_23d;
-        if ((request_flags & 2) || local_1->field_2c == NONE || !function_cdff0(local_1->field_0, local_1->field_2c))
+        if ((request_flags & 2) || local_1->field_2c == NONE || !unit_grenades_left_of_type(local_1->field_0, local_1->field_2c))
         {
-            s_186ab5 const *unit = ((s_186ab6 *)g_4e0300->data)[local_1->field_0 & 0xffff].field_8;
+            s_player_control_unit_view const *unit = ((s_player_control_object_header *)g_4e0300->data)[local_1->field_0 & 0xffff].field_8;
             short start = local_1->field_2c;
             short result = NONE;
             if (start == NONE)
@@ -230,14 +231,14 @@ void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_acti
             } while (type != start);
             local_1->field_2c = result;
         }
-        if (!function_13cb40() && !(g_4ed284->flags10 & 1) &&
-            (!g_510c54->active || !g_510c54->unknown01) && !function_155760(local_0->field_28) &&
-            local_1->field_0 != NONE && function_c85c0(local_1->field_0))
+        if (!cutscene_is_playing() && !(g_4ed284->flags10 & 1) &&
+            (!g_510c54->active || !g_510c54->unknown01) && !camera_get_view_type(local_0->field_28) &&
+            local_1->field_0 != NONE && unit_can_zoom(local_1->field_0))
         {
             if (request_flags & 4)
             {
                 local_1->field_8a = local_1->field_2e;
-                local_1->field_2e = function_c8960(local_1->field_0, local_1->field_2e);
+                local_1->field_2e = unit_cycle_magnification(local_1->field_0, local_1->field_2e);
                 if (local_1->field_2e != NONE)
                 {
                     local_1->field_89 = true;
@@ -262,7 +263,7 @@ void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_acti
             local_1->field_89 = false;
         }
         if (!((byte *)g_4e8c44)[local_0->field_28 * 0x140 + 0x55])
-            function_187510(local_0->field_28, local_3.field_10, local_3.field_14);
+            player_control_apply_look_delta(local_0->field_28, local_3.field_10, local_3.field_14);
         if (local_4->field_14 == NONE)
         {
             bool local_14 = false;
@@ -306,7 +307,7 @@ void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_acti
                 local_3.field_18 |= 0x4000;
         }
     }
-    function_151110(arg_0, local_1->field_6c);
+    player_find_interaction_target(arg_0, local_1->field_6c);
     memcpy(local_1->field_44, &local_3.field_28, sizeof(local_1->field_44));
     local_1->field_4 = local_3.field_18;
     local_1->field_8 = local_3.field_20;
@@ -315,21 +316,21 @@ void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_acti
     local_1->field_24 = local_3.field_c;
     if (local_1->field_0 != NONE)
     {
-        s_186ab6 *local_4 = (s_186ab6 *)g_4e0300->data + (local_1->field_0 & 0xffff);
+        s_player_control_object_header *local_4 = (s_player_control_object_header *)g_4e0300->data + (local_1->field_0 & 0xffff);
         if ((1 << local_4->field_3) & 1)
         {
-            s_186ab5 *object = local_4->field_8;
+            s_player_control_unit_view *object = local_4->field_8;
             if ((bool)((object->field_348 >> 5) & 1))
             {
-                function_11df30((vector2f *)&local_1->field_10, (vector3f const *)&object->field_168);
+                vector3f_get_yaw_and_pitch((vector2f *)&local_1->field_10, (vector3f const *)&object->field_168);
                 local_1->field_10 = (real)fmod((double)(local_1->field_10 + 6.2831854820251465f), 6.2831854820251465);
                 local_1->field_14 = (real)fmod((double)(local_1->field_14 + 9.424777984619141f), 6.2831854820251465) - 3.1415927410125732f;
                 object->field_348 &= ~0x20;
             }
         }
     }
-    function_186ab9(arg_3);
-    s_186ab7 *local_4 = (s_186ab7 *)arg_3;
+    player_control_action_set_defaults(arg_3);
+    s_player_control_action_output *local_4 = (s_player_control_action_output *)arg_3;
     local_4->field_4 = local_1->field_10;
     local_4->field_8 = local_1->field_14;
     local_4->field_1c = local_1->field_8;
@@ -341,6 +342,6 @@ void __stdcall function_186ab0(long arg_0, real arg_1, real arg_2, s_player_acti
     local_4->field_10 = local_1->field_18.j;
     local_4->field_14 = local_1->field_20;
     local_4->field_18 = local_1->field_24;
-    *(s_186ab8 *)local_4->field_28 = *(s_186ab8 const *)local_1->field_6c;
+    *(s_player_control_interaction_targets *)local_4->field_28 = *(s_player_control_interaction_targets const *)local_1->field_6c;
     memcpy(local_4->field_34, local_1->field_44, sizeof(local_4->field_34));
 }

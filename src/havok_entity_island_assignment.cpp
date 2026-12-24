@@ -6,61 +6,62 @@
 #include "growable_array_2d91d0.h"
 #include "owner_317280.h"
 
-struct member_316c90;
+struct s_havok_indexed_island_body;
 
-class class_316c50
+class c_havok_island_membership
 {
 public:
-	void function_316c90(member_316c90 *member);
+	void havok_island_add_entity(s_havok_indexed_island_body *member);
 };
 
-ELEMENTS_2D91D0(groups_30c8e0, owner_317280 *);
+ELEMENTS_2D91D0(s_havok_active_island_array, c_havok_simulation_island *);
 
-class owner_30c8e0;
+class c_havok_entity_inserter;
 
-struct member_30c8e0
+struct s_havok_world_entity
 {
 	char unknown0[8];
-	owner_30c8e0 *owner;
+	c_havok_entity_inserter *owner;
 	char unknown0c[0x40 - 0xc];
 	bool fixed;
 };
 
-class owner_30c8e0
+class c_havok_entity_inserter
 {
 public:
 	char unknown0[8];
-	groups_30c8e0 groups;
+	s_havok_active_island_array groups;
 	char unknown14[0x2c - 0x14];
-	class_316c50 *fixed_group;
+	c_havok_island_membership *fixed_group;
 	char unknown30[0x23c - 0x30];
 	bool group_per_member;
 
-	void function_30c8e0(member_30c8e0 *member);
+	void havok_world_assign_entity_island(s_havok_world_entity *member);
 };
 
+// Sets the world pointer and adds the entity to the fixed island, a new island or the shared active island.
 // @retail 0x30c8e0
-void owner_30c8e0::function_30c8e0(member_30c8e0 *member)
+void c_havok_entity_inserter::havok_world_assign_entity_island(s_havok_world_entity *member)
 {
 	member->owner = this;
 	if (member->fixed)
 	{
-		fixed_group->function_316c90((member_316c90 *)member);
+		fixed_group->havok_island_add_entity((s_havok_indexed_island_body *)member);
 		return;
 	}
 	if (group_per_member)
 	{
-		owner_317280 *group = new owner_317280((long)this);
+		c_havok_simulation_island *group = new c_havok_simulation_island((long)this);
 		group->field_24 = groups.size;
-		((class_316c50 *)group)->function_316c90((member_316c90 *)member);
+		((c_havok_island_membership *)group)->havok_island_add_entity((s_havok_indexed_island_body *)member);
 		groups.append(group);
 		return;
 	}
 	if (groups.size == 0)
 	{
-		owner_317280 *group = new owner_317280((long)this);
+		c_havok_simulation_island *group = new c_havok_simulation_island((long)this);
 		group->field_24 = groups.size;
 		groups.append(group);
 	}
-	((class_316c50 *)groups.data[0])->function_316c90((member_316c90 *)member);
+	((c_havok_island_membership *)groups.data[0])->havok_island_add_entity((s_havok_indexed_island_body *)member);
 }

@@ -1,14 +1,14 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "matrix_transform.h"
 #include "normalize3d.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <math.h>
 #include "vector_products.h"
-#include "unknown_11cc90.h"
+#include "vector_magnitudes.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-struct s_prism_245270
+struct s_collision_face_prism
 {
 	long field_00;
 	long field_04;
@@ -25,18 +25,18 @@ struct s_prism_245270
 	point2f field_2c[8];
 };
 
-struct s_collection_245270
+struct s_collision_shape_buffer
 {
 	short field_00;
 	short field_02;
 	short field_04;
 	byte field_06[0x4c08 - 6];
-	s_prism_245270 field_4c08[256];
+	s_collision_face_prism field_4c08[256];
 };
 
-short function_120850(vector3f const *v);
+short vector3f_get_dominant_axis(vector3f const *v);
 
-PRIVATE inline void function_245270_project(point3f const *point, short axis,
+PRIVATE inline void collision_project_prism_vertex(point3f const *point, short axis,
 	byte side, point2f *out)
 {
 	real x = point->n[g_440b94[axis * 2 + side][0]];
@@ -45,14 +45,14 @@ PRIVATE inline void function_245270_project(point3f const *point, short axis,
 	out->y = y;
 }
 
-PRIVATE __forceinline void function_24526f(real thickness, short count, point3f const *points, plane3f const *plane,
+PRIVATE __forceinline void collision_store_projected_face(real thickness, short count, point3f const *points, plane3f const *plane,
 	real height, long field_00, long field_04, long field_08, byte field_0c,
-	byte field_0d, short field_0e, s_collection_245270 *collection)
+	byte field_0d, short field_0e, s_collision_shape_buffer *collection)
 {
 	point3f const *const *local_points = &points;
 	if (collection->field_04 < 256)
 	{
-		s_prism_245270 *prism = &collection->field_4c08[collection->field_04++];
+		s_collision_face_prism *prism = &collection->field_4c08[collection->field_04++];
 		prism->field_00 = field_00;
 		prism->field_04 = field_04;
 		prism->field_08 = field_08;
@@ -61,12 +61,12 @@ PRIVATE __forceinline void function_24526f(real thickness, short count, point3f 
 		prism->field_0e = field_0e;
 		prism->field_10 = *plane;
 		prism->field_20 = thickness;
-		prism->field_24 = function_120850(&prism->field_10.n);
+		prism->field_24 = vector3f_get_dominant_axis(&prism->field_10.n);
 		prism->field_26 = prism->field_10.n.n[prism->field_24] > 0.f ? 1 : 0;
 		prism->field_28 = count;
 		for (short i = 0; i < prism->field_28; ++i)
 		{
-			function_245270_project(&(*local_points)[i], prism->field_24, prism->field_26, &prism->field_2c[i]);
+			collision_project_prism_vertex(&(*local_points)[i], prism->field_24, prism->field_26, &prism->field_2c[i]);
 		}
 		if (height > 0.f && plane->k < 0.f)
 		{
@@ -81,16 +81,17 @@ PRIVATE __forceinline void function_24526f(real thickness, short count, point3f 
 	}
 }
 
+// Adds a polygon with its plane, thickness and surface properties to the collision collection.
 // @retail 0x245270
-void function_245270(real thickness, short count, point3f const *points, plane3f const *plane,
+void collision_add_polygon_prism(real thickness, short count, point3f const *points, plane3f const *plane,
 	real height, long field_00, long field_04, long field_08, byte field_0c,
-	byte field_0d, short field_0e, s_collection_245270 *collection)
+	byte field_0d, short field_0e, s_collision_shape_buffer *collection)
 {
-	function_24526f(thickness, count, points, plane, height, field_00, field_04,
+	collision_store_projected_face(thickness, count, points, plane, height, field_00, field_04,
 		field_08, field_0c, field_0d, field_0e, collection);
 }
 
-struct s_244de0
+struct s_collision_edge_cylinder
 {
 	long field_00;
 	long field_04;
@@ -103,13 +104,13 @@ struct s_244de0
 	real field_28;
 };
 
-PRIVATE __forceinline void function_244de2(real thickness, short count, point3f const *points, real arg_0, real arg_1, real arg_2, real arg_3,
+PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count, point3f const *points, real arg_0, real arg_1, real arg_2, real arg_3,
 	real height, long field_00, long field_04, long field_08, byte field_0c,
-	byte field_0d, short field_0e, s_collection_245270 *collection)
+	byte field_0d, short field_0e, s_collision_shape_buffer *collection)
 {
 	if (collection->field_04 < 256)
 	{
-		s_prism_245270 *prism = &collection->field_4c08[collection->field_04++];
+		s_collision_face_prism *prism = &collection->field_4c08[collection->field_04++];
 		prism->field_00 = field_00;
 		prism->field_04 = field_04;
 		prism->field_08 = field_08;
@@ -122,12 +123,12 @@ PRIVATE __forceinline void function_244de2(real thickness, short count, point3f 
 		normal->k = arg_2;
 		prism->field_10.d = arg_3;
 		prism->field_20 = thickness;
-		prism->field_24 = function_120850(&prism->field_10.n);
+		prism->field_24 = vector3f_get_dominant_axis(&prism->field_10.n);
 		prism->field_26 = prism->field_10.n.n[prism->field_24] > 0.f ? 1 : 0;
 		prism->field_28 = count;
 		for (short i = 0; i < prism->field_28; ++i)
 		{
-			function_245270_project(&points[i], prism->field_24, prism->field_26, &prism->field_2c[i]);
+			collision_project_prism_vertex(&points[i], prism->field_24, prism->field_26, &prism->field_2c[i]);
 		}
 		if (height > 0.f && arg_2 < 0.f)
 		{
@@ -143,7 +144,7 @@ PRIVATE __forceinline void function_244de2(real thickness, short count, point3f 
 }
 
 /* the direction turned a quarter turn in the horizontal plane */
-PRIVATE __forceinline void function_244de0_perpendicular(vector3f const *direction, vector2f *perpendicular)
+PRIVATE __forceinline void collision_edge_horizontal_normal(vector3f const *direction, vector2f *perpendicular)
 {
 	perpendicular->i = -direction->j;
 	perpendicular->j = direction->i;
@@ -152,13 +153,13 @@ PRIVATE __forceinline void function_244de0_perpendicular(vector3f const *directi
 /* records an edge and, given a height, the edge lowered by it and a prism for each side of
    the strip between the two */
 // @retail 0x244de0
-void function_244de0(point3f const *arg_0, vector3f const *arg_1, real arg_2,
+void collision_add_extruded_edge(point3f const *arg_0, vector3f const *arg_1, real arg_2,
 	real arg_3, long arg_4, long arg_5, long arg_6, byte arg_7,
-	byte arg_8, short arg_9, s_collection_245270 *arg_10)
+	byte arg_8, short arg_9, s_collision_shape_buffer *arg_10)
 {
 	if (arg_10->field_02 < 256)
 	{
-		s_244de0 *local_0 = &((s_244de0 *)((byte *)arg_10 + 0x2008))[arg_10->field_02++];
+		s_collision_edge_cylinder *local_0 = &((s_collision_edge_cylinder *)((byte *)arg_10 + 0x2008))[arg_10->field_02++];
 		local_0->field_00 = arg_4;
 		local_0->field_04 = arg_5;
 		local_0->field_08 = arg_6;
@@ -173,7 +174,7 @@ void function_244de0(point3f const *arg_0, vector3f const *arg_1, real arg_2,
 	{
 		if (arg_10->field_02 < 256)
 		{
-			s_244de0 *local_0 = &((s_244de0 *)((byte *)arg_10 + 0x2008))[arg_10->field_02++];
+			s_collision_edge_cylinder *local_0 = &((s_collision_edge_cylinder *)((byte *)arg_10 + 0x2008))[arg_10->field_02++];
 			local_0->field_00 = arg_4;
 			local_0->field_04 = arg_5;
 			local_0->field_08 = arg_6;
@@ -185,7 +186,7 @@ void function_244de0(point3f const *arg_0, vector3f const *arg_1, real arg_2,
 			local_0->field_28 = arg_3;
 		}
 		vector2f local_1;
-		function_244de0_perpendicular(arg_1, &local_1);
+		collision_edge_horizontal_normal(arg_1, &local_1);
 		if (normalize2d_fast(&local_1) != 0.f)
 		{
 			real local_4 = arg_0->y * local_1.j + arg_0->x * local_1.i;
@@ -198,16 +199,16 @@ void function_244de0(point3f const *arg_0, vector3f const *arg_1, real arg_2,
 			local_5[2].z -= arg_2;
 			local_5[3] = *arg_0;
 			local_5[3].z -= arg_2;
-			function_244de2(arg_3, 4, local_5, local_1.i, local_1.j, 0.f, local_4, 0.f, arg_4, arg_5, arg_6, arg_7, arg_8, arg_9, arg_10);
+			collision_add_edge_prism(arg_3, 4, local_5, local_1.i, local_1.j, 0.f, local_4, 0.f, arg_4, arg_5, arg_6, arg_7, arg_8, arg_9, arg_10);
 			point3f local_6 = local_5[1];
 			local_5[1] = local_5[3];
 			local_5[3] = local_6;
-			function_244de2(arg_3, 4, local_5, 0.f - local_1.i, 0.f - local_1.j, 0.f, 0.f - local_4, 0.f, arg_4, arg_5, arg_6, arg_7, arg_8, arg_9, arg_10);
+			collision_add_edge_prism(arg_3, 4, local_5, 0.f - local_1.i, 0.f - local_1.j, 0.f, 0.f - local_4, 0.f, arg_4, arg_5, arg_6, arg_7, arg_8, arg_9, arg_10);
 		}
 	}
 }
 
-struct s_material_245400
+struct s_collision_bsp_face
 {
 	short field_00;
 	short field_02;
@@ -216,7 +217,7 @@ struct s_material_245400
 	short field_06;
 };
 
-struct s_surface_245400
+struct s_collision_bsp_edge
 {
 	word field_00;
 	word field_02;
@@ -225,30 +226,30 @@ struct s_surface_245400
 	short field_0a;
 };
 
-struct s_vertex_245400
+struct s_collision_bsp_vertex
 {
 	point3f field_00;
 	word field_0c;
 	word field_0e;
 };
 
-struct s_source_245400
+struct s_collision_bsp_geometry
 {
 	byte field_00[0xc];
 	plane3f *field_0c;
 	byte field_10[0x1c];
-	s_material_245400 *field_2c;
+	s_collision_bsp_face *field_2c;
 	long field_30;
-	s_surface_245400 *field_34;
+	s_collision_bsp_edge *field_34;
 	long field_38;
-	s_vertex_245400 *field_3c;
+	s_collision_bsp_vertex *field_3c;
 };
 
 struct s_line_list;
-void function_244ca0(real height, real radius, s_line_list *list, long a, long b, long c,
+void collision_add_vertical_capsule(real height, real radius, s_line_list *list, long a, long b, long c,
 	byte d, byte e, point3f const *position, short f);
 
-PRIVATE inline point3f *function_245400_transform(transform4x3f const *matrix,
+PRIVATE inline point3f *collision_transform_vertex(transform4x3f const *matrix,
 	point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -266,37 +267,39 @@ PRIVATE inline point3f *function_245400_transform(transform4x3f const *matrix,
 	return out;
 }
 
+// Adds a sphere or vertical capsule at a transformed BSP vertex with material from an adjacent face.
 // @retail 0x245400
-void function_245400(s_source_245400 const *source, long index,
+void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, long index,
 	transform4x3f const *matrix, real height, real radius, long field_00,
 	long field_04, s_line_list *list)
 {
-	s_vertex_245400 const *vertex = &source->field_3c[index];
-	s_surface_245400 const *surface = &source->field_34[vertex->field_0c];
-	s_material_245400 const *material = &source->field_2c[surface->field_08];
+	s_collision_bsp_vertex const *vertex = &source->field_3c[index];
+	s_collision_bsp_edge const *surface = &source->field_34[vertex->field_0c];
+	s_collision_bsp_face const *material = &source->field_2c[surface->field_08];
 	point3f transformed;
 	point3f const *point = matrix ?
-		function_245400_transform(matrix, &vertex->field_00, &transformed) : &vertex->field_00;
-	function_244ca0(height, radius, list, field_00, field_04, surface->field_08,
+		collision_transform_vertex(matrix, &vertex->field_00, &transformed) : &vertex->field_00;
+	collision_add_vertical_capsule(height, radius, list, field_00, field_04, surface->field_08,
 		material->field_04, material->field_05, point, material->field_06);
 }
 
+// Checks the planes on both sides of a BSP edge and adds the transformed edge if their angle permits it.
 // @retail 0x245540
-void function_245540(s_source_245400 const *arg_1, long arg_0,
+void collision_bsp_add_edge(s_collision_bsp_geometry const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
-	long arg_5, long arg_6, s_collection_245270 *arg_7)
+	long arg_5, long arg_6, s_collision_shape_buffer *arg_7)
 {
-	s_surface_245400 const *local_0 = &arg_1->field_34[arg_0];
-	s_material_245400 const *materials = arg_1->field_2c;
-	s_material_245400 const *second_mat = &materials[local_0->field_0a];
+	s_collision_bsp_edge const *local_0 = &arg_1->field_34[arg_0];
+	s_collision_bsp_face const *materials = arg_1->field_2c;
+	s_collision_bsp_face const *second_mat = &materials[local_0->field_0a];
 	short second_material = second_mat->field_00;
 	long local_1 = local_0->field_08;
-	s_material_245400 const *first_mat = &materials[local_1];
+	s_collision_bsp_face const *first_mat = &materials[local_1];
 	short first_material = first_mat->field_00;
 	if (first_material != second_material)
 	{
-		s_vertex_245400 const *vertices = arg_1->field_3c;
-		s_vertex_245400 const *v0 = &vertices[local_0->field_00];
+		s_collision_bsp_vertex const *vertices = arg_1->field_3c;
+		s_collision_bsp_vertex const *v0 = &vertices[local_0->field_00];
 		point3f const *local_4 = &v0->field_00;
 		point3f const *local_5 = &vertices[local_0->field_02].field_00;
 		long local_2 = first_material;
@@ -363,7 +366,7 @@ void function_245540(s_source_245400 const *arg_1, long arg_0,
 			local_14.z = rz + arg_2->position.z;
 			local_4 = &local_14;
 		}
-		function_244de0(local_4, &local_6, arg_3, arg_4, arg_5, arg_6, local_1,
+		collision_add_extruded_edge(local_4, &local_6, arg_3, arg_4, arg_5, arg_6, local_1,
 			first_mat->field_04, first_mat->field_05,
 			first_mat->field_06, arg_7);
 	}

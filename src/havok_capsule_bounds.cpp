@@ -3,14 +3,14 @@
 // radius, placed by a transform.
 #include "physics_part_tables.h"
 
-struct transform_2de0f0
+struct s_havok_shape_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
 // a vector updated in place
-struct vector_2de0f0
+struct s_havok_bounds_corner
 {
 	__m128 value;
 
@@ -20,10 +20,10 @@ struct vector_2de0f0
 	void subtract(__m128 const &a) { value = _mm_sub_ps(value, a); }
 };
 
-struct bounds_2de0f0
+struct s_havok_shape_bounds
 {
-	vector_2de0f0 lower;
-	vector_2de0f0 upper;
+	s_havok_bounds_corner lower;
+	s_havok_bounds_corner upper;
 };
 
 // both ends placed by the transform, the box around them grown by the radius
@@ -31,7 +31,7 @@ struct bounds_2de0f0
 // (the lower corner is finished before the upper one is started: with the
 // four steps interleaved the compiler stores the corners in the other order)
 // @retail 0x2de0f0
-void c_part_c::get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const
+void c_part_c::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 {
 	__m128 const grow = _mm_set1_ps(tolerance + radius);
 	__m128 points[2];

@@ -1,14 +1,14 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_07F190.CPP: the trimmed mean of a set of samples (lane D: called
+/* NETWORK_BANDWIDTH_ESTIMATE.CPP: the trimmed mean of a set of samples (lane D: called
    by the session's member latency summary and the observer) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_075870.h"
-#include "unknown_0662e0.h"
-#include "unknown_120d80.h"
-#include "unknown_0259d0.h"
+#include "session_channel_observer.h"
+#include "network_configuration_records.h"
+#include "saved_preferences.h"
+#include "real_math_types.h"
 #include <xtl.h>
 #include <string.h>
 
@@ -68,8 +68,9 @@ long samples_trimmed_mean(const long *samples, long count)
 	return total / used;
 }
 
+// Clears the bandwidth estimate and keeps the observer and the settings it works with.
 // @retail 0x7f020
-bool function_7f020(s_network_observer *observer, real *trim)
+bool bandwidth_estimate_initialize(s_network_observer *observer, real *trim)
 {
 	g_4cf8e4 = observer;
 	g_4cf95c = false;
@@ -83,8 +84,9 @@ bool function_7f020(s_network_observer *observer, real *trim)
 	return true;
 }
 
+// Starts a measurement: restarts the bandwidth counters of the observer and notes the time.
 // @retail 0x7f260
-void function_7f260(void)
+void bandwidth_estimate_begin_measurement(void)
 {
 	if (g_4cf8e0)
 	{
@@ -98,7 +100,7 @@ void function_7f260(void)
 }
 
 #define g_51099c (global_preferences_globals.current.bandwidth_samples)
-void function_7a740(s_network_observer *observer);
+void network_observer_set_voice_capacities(s_network_observer *observer);
 
 struct s_estimate_configuration
 {
@@ -113,10 +115,10 @@ struct s_estimate_configuration
 	long step;
 };
 
-#if !GAME_BUILD // a field of the saved preferences in the whole game (unknown_120d80.h)
+#if !GAME_BUILD // a field of the saved preferences in the whole game (saved_preferences.h)
 extern bool g_510819;
 #endif
-void function_7f410(void);
+void bandwidth_estimate_recalculate(void);
 
 struct s_bandwidth_sample
 {
@@ -124,15 +126,16 @@ struct s_bandwidth_sample
 	long value;
 };
 
+// Adds the upstream rate of a probe to the saved samples and works the estimate out again.
 // @retail 0x7f0d0
-void __stdcall function_7f0d0(const byte *data)
+void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
 {
 	const s_bandwidth_sample *sample = (const s_bandwidth_sample *)data;
 	if (!g_4cf8ec)
 	{
 		memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
 		g_4cf8ec = true;
-		function_7f410();
+		bandwidth_estimate_recalculate();
 	}
 	if (g_4cf8f0[0] >= 8)
 	{
@@ -141,11 +144,11 @@ void __stdcall function_7f0d0(const byte *data)
 	}
 	g_4cf8f0[1 + g_4cf8f0[0]] = sample->value;
 	g_4cf8f0[0]++;
-	function_7f410();
+	bandwidth_estimate_recalculate();
 	if (g_4cf964 && sample->value > g_4cf968 + ((s_estimate_configuration *)g_4cf8e8)->unknown1c)
 	{
 		g_4cf8f0[26]++;
-		function_7f410();
+		bandwidth_estimate_recalculate();
 	}
 	memcpy(g_51099c, g_4cf8f0, sizeof(g_4cf8f0));
 	g_510819 = true;
@@ -153,8 +156,9 @@ void __stdcall function_7f0d0(const byte *data)
 
 bool network_observer_get_bandwidth(s_network_observer *observer, long *sent, real *ratio, long *received);
 
+// Ends a measurement and saves its two rates as a sample if it ran long enough and can be relied on.
 // @retail 0x7f2a0
-void function_7f2a0(void)
+void bandwidth_estimate_end_measurement(void)
 {
 	if (g_4cf95d)
 	{
@@ -171,7 +175,7 @@ void function_7f2a0(void)
 			{
 				memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
 				g_4cf8ec = true;
-				function_7f410();
+				bandwidth_estimate_recalculate();
 			}
 			if (elapsed && (acceptable || (sent >= g_4cf968 && received >= g_4cf968)))
 			{
@@ -187,7 +191,7 @@ void function_7f2a0(void)
 				g_4cf8f0[26] = 0;
 				memcpy(g_51099c, g_4cf8f0, sizeof(g_4cf8f0));
 				g_510819 = true;
-				function_7f410();
+				bandwidth_estimate_recalculate();
 			}
 		}
 		network_observer_reset_bandwidth(g_4cf8e4);
@@ -195,8 +199,9 @@ void function_7f2a0(void)
 	}
 }
 
+// Starts a measurement when this machine hosts an online game and ends it when it no longer does.
 // @retail 0x7f070
-void function_7f070(void)
+void bandwidth_estimate_update(void)
 {
 	if (g_4cf95c && g_4e6948 && g_4e6948->flag1120)
 	{
@@ -210,13 +215,13 @@ void function_7f070(void)
 				break;
 			default:
 				if (!g_4cf95d)
-					function_7f260();
+					bandwidth_estimate_begin_measurement();
 				return;
 			}
 		}
 	}
 	if (g_4cf95d)
-		function_7f2a0();
+		bandwidth_estimate_end_measurement();
 }
 
 /* stores a bandwidth estimate in the observer, pinned between the observer's
@@ -236,11 +241,12 @@ static inline void observer_pin_rate(s_network_observer *observer, long bandwidt
 		observer->unknown4e01[0] = reliable;
 	}
 	network_observer_reset_bandwidth(observer);
-	function_7a740(observer);
+	network_observer_set_voice_capacities(observer);
 }
 
+// Works out the bandwidth and its level from the saved samples and gives it to the observer.
 // @retail 0x7f410
-void function_7f410(void)
+void bandwidth_estimate_recalculate(void)
 {
 	long estimate = NONE;
 	long level = 16;
@@ -249,7 +255,7 @@ void function_7f410(void)
 	{
 		memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
 		g_4cf8ec = true;
-		function_7f410();
+		bandwidth_estimate_recalculate();
 	}
 	if (g_4cf95c)
 	{

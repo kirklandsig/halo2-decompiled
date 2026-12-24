@@ -2,8 +2,8 @@
 #include "constraint_helpers_314090.h"
 
 // Opaque registration records have a 0x28-byte stride in this type group.
-struct joint_registration_3140b0 { unsigned char opaque[0x28]; };
-joint_registration_3140b0 g_4806d0, g_480720, g_480748;
+struct s_havok_joint_factory_descriptor { unsigned char opaque[0x28]; };
+s_havok_joint_factory_descriptor g_4806d0, g_480720, g_480748;
 
 // @retail 0x3140b0
 void *lane_a_ball_socket::v3() { return &g_4806d0; }
@@ -12,18 +12,21 @@ void *lane_a_spring::v3() { return &g_480720; }
 // @retail 0x314ba0
 void *lane_a_prismatic::v3() { return &g_480748; }
 
+// Constructs a ball and socket joint from its body and pivot settings.
 // @retail 0x3140e0
-lane_a_ball_socket *__cdecl allocate_ball_socket_3140e0(c_component_joint_snapshot_4 const *description)
+lane_a_ball_socket *__cdecl havok_ball_socket_create(c_component_joint_snapshot_4 const *description)
 {
 	return new lane_a_ball_socket(description);
 }
+// Constructs a spring constraint from its pivots and rest length.
 // @retail 0x314880
-lane_a_spring *__cdecl allocate_spring_314880(c_component_joint_snapshot_3 const *description)
+lane_a_spring *__cdecl havok_spring_create(c_component_joint_snapshot_3 const *description)
 {
 	return new lane_a_spring(description);
 }
+// Constructs a prismatic joint with the specified frame, direction, travel limits and friction.
 // @retail 0x314c20
-lane_a_prismatic *__cdecl allocate_prismatic_314c20(c_component_joint_snapshot_5 const *description)
+lane_a_prismatic *__cdecl havok_prismatic_joint_create(c_component_joint_snapshot_5 const *description)
 {
 	return new lane_a_prismatic(description);
 }

@@ -2,24 +2,24 @@
 #define PAIR_NOTIFICATIONS_315E70_H
 #include "holder_30dc80.h"
 
-struct flag_315e70
+struct s_havok_overlap_check_flag
 {
 	bool value;
 
-	flag_315e70(bool value_)
+	s_havok_overlap_check_flag(bool value_)
 	{
 		value = value_;
 	}
 
-	flag_315e70(flag_315e70 const &other)
+	s_havok_overlap_check_flag(s_havok_overlap_check_flag const &other)
 	{
 		value = other.value;
 	}
 };
 
-class entity_315e70;
+class c_havok_volume_pair_body;
 
-class handler_315e70
+class c_havok_volume_overlap_receiver
 {
 public:
 	virtual void slot_0() {}
@@ -29,11 +29,11 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 	virtual void slot_6() {}
-	virtual void pair_added(entity_315e70 *other, flag_315e70 flag) {}
-	virtual void pair_removed(entity_315e70 *other) {}
+	virtual void pair_added(c_havok_volume_pair_body *other, s_havok_overlap_check_flag flag) {}
+	virtual void pair_removed(c_havok_volume_pair_body *other) {}
 };
 
-struct head_315e70
+struct s_havok_overlap_body_header
 {
 	long field_0;
 	long field_4;
@@ -41,7 +41,7 @@ struct head_315e70
 	long field_c;
 };
 
-struct collidable_315e70
+struct s_havok_overlap_pair_endpoint
 {
 	long field_0;
 	long field_4;
@@ -49,19 +49,19 @@ struct collidable_315e70
 	long field_c;
 };
 
-class entity_315e70 : public head_315e70, public collidable_315e70
+class c_havok_volume_pair_body : public s_havok_overlap_body_header, public s_havok_overlap_pair_endpoint
 {
 public:
-	handler_315e70 *handler;
+	c_havok_volume_overlap_receiver *handler;
 };
 
-struct pair_315e70
+struct s_havok_volume_overlap_pair
 {
-	collidable_315e70 *a;
-	collidable_315e70 *b;
+	s_havok_overlap_pair_endpoint *a;
+	s_havok_overlap_pair_endpoint *b;
 };
 
-class dispatcher_315e70 : public pair_handler_30dc80
+class c_havok_volume_pair_notifier : public c_havok_broadphase_pair_listener
 {
 public:
 	// The world allocates this four-byte handler with tag 0x1c.
@@ -69,7 +69,7 @@ public:
 	{
 		return g_memory_2d88a0->allocate_block(size, 0x1c);
 	}
-	virtual ~dispatcher_315e70();
+	virtual ~c_havok_volume_pair_notifier();
 	virtual void slot_1(void const *pair);
 	virtual void slot_2(void const *pair);
 };

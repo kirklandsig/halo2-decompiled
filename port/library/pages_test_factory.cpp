@@ -1,5 +1,5 @@
 /* Construct the game's private holder and derived allocator in their declaring unit. */
-#include "unknown_081780.cpp"
+#include "network_memory_initialize.cpp"
 
 extern "C" s_allocator_globals *__cdecl test_holder(void *storage, unsigned bytes, void *arena,
                                                     long size, long **page_counter)

@@ -6,8 +6,9 @@
 class c_allocator;
 c_allocator *g_480118;
 
+// Sets the block and the size that the scratch stack of the allocator starts with.
 // @retail 0x2d6fc0
-void c_havok_abstract_allocator::function_2d6fc0(void *buffer, long size)
+void c_havok_abstract_allocator::havok_allocator_set_stack_buffer(void *buffer, long size)
 {
 	m_unknown08[0] = (long)buffer;
 	m_unknown08[1] = size;

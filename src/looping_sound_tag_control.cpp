@@ -1,13 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_18D290.CPP: marking the object looping sounds (g_4ed28c) that play
+/* LOOPING_SOUND_TAG_CONTROL.CPP: marking the object looping sounds (g_4ed28c) that play
    a sound tag */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
-bool function_18d360(long tag_index);
+bool looping_sound_has_detached_track(long tag_index);
 
 /* an object looping sound (g_4ed28c, 0x18 bytes) */
 struct s_looping_sound_datum
@@ -29,7 +29,7 @@ struct s_looping_sound_datum
 	byte unknown10[8];
 };
 
-long __stdcall function_18d1c0(long tag_index);
+long __stdcall looping_sound_find_by_tag(long tag_index);
 
 static inline s_looping_sound_datum *looping_sound_get(long index)
 {
@@ -39,9 +39,9 @@ static inline s_looping_sound_datum *looping_sound_get(long index)
 /* moves the tag's bit-5 mark from the looping sound found for it to the given one, when
    that one plays the tag (retail's callers load the index register before the tag's) */
 // @retail 0x18d290
-void function_18d290(long tag_index, long looping_sound_index)
+void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 {
-	long index = function_18d1c0(tag_index);
+	long index = looping_sound_find_by_tag(tag_index);
 
 	if (index != NONE)
 	{
@@ -61,19 +61,20 @@ void function_18d290(long tag_index, long looping_sound_index)
 	}
 }
 
+// Unmarks the active loop for a tag and requests a normal, timed or rapid stop.
 // @retail 0x18d2e0
-void function_18d2e0(long tag_index, long mode)
+void looping_sound_stop_with_mode(long tag_index, long mode)
 {
 	if (tag_index != NONE)
 	{
-		long index = function_18d1c0(tag_index);
+		long index = looping_sound_find_by_tag(tag_index);
 		if (index != NONE)
 		{
 			s_looping_sound_datum *looping_sound = looping_sound_get(index);
 			looping_sound->flag5 = false;
 			looping_sound_get(index)->flag1 = true;
 
-			long other_index = function_18d1c0(tag_index);
+			long other_index = looping_sound_find_by_tag(tag_index);
 			if (other_index != NONE)
 			{
 				s_looping_sound_datum *other = looping_sound_get(other_index);
@@ -96,11 +97,12 @@ void function_18d2e0(long tag_index, long mode)
 	}
 }
 
+// Requests a timed fade for active loops whose tracks call for detached playback.
 // @retail 0x18d3d0
-void function_18d3d0(void)
+void looping_sound_fade_detached_sources(void)
 {
 	s_record_pool *array = g_4ed28c;
-	long datum = data_datum_index(array, function_16bc00(array, 0));
+	long datum = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 
 	while (datum != NONE)
 	{
@@ -109,9 +111,9 @@ void function_18d3d0(void)
 		if (looping_sound->state == 0 || looping_sound->state == 4)
 		{
 			long tag_index = looping_sound->tag_index;
-			if (function_18d360(tag_index))
+			if (looping_sound_has_detached_track(tag_index))
 			{
-				function_18d2e0(tag_index, 1);
+				looping_sound_stop_with_mode(tag_index, 1);
 			}
 		}
 
@@ -127,13 +129,14 @@ struct s_player_view
 	byte unknown30[0x21c - 0x30];
 };
 
-long function_155760(long index);
-bool function_bafb0(long ancestor_index, long object_index);
+long camera_get_view_type(long index);
+bool object_is_descendant_of(long ancestor_index, long object_index);
 
-bool function_14ddc0(long local_player_index);
+bool local_player_is_active(long local_player_index);
 
+// Disables spatial playback for a local unit and its parents or children in first-person or following views.
 // @retail 0x18d4f0
-void function_18d4f0(long object_index, char *audible, long *local_player_index)
+void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index)
 {
 	if (local_player_index)
 	{
@@ -144,12 +147,12 @@ void function_18d4f0(long object_index, char *audible, long *local_player_index)
 	{
 		for (long i = 0; i < 4; i++)
 		{
-			bool exists = function_14ddc0(i);
-			bool split = exists && ((1 << function_155760(i)) & 3) != 0;
+			bool exists = local_player_is_active(i);
+			bool split = exists && ((1 << camera_get_view_type(i)) & 3) != 0;
 			if (split)
 			{
-				long unit_index = function_14ddc0(i) ? ((s_player_view *)g_4e8c24->data)[g_4e8c20->entries[i] & 0xffff].unit_index : NONE;
-				if (unit_index != NONE && (function_bafb0(unit_index, object_index) || function_bafb0(object_index, unit_index)))
+				long unit_index = local_player_is_active(i) ? ((s_player_view *)g_4e8c24->data)[g_4e8c20->entries[i] & 0xffff].unit_index : NONE;
+				if (unit_index != NONE && (object_is_descendant_of(unit_index, object_index) || object_is_descendant_of(object_index, unit_index)))
 				{
 					if (local_player_index)
 					{
@@ -168,22 +171,23 @@ struct s_sound_definition_flags
 	byte flags;
 };
 
+// Applies the local player adjustment unless the sound tag requires the requested spatial mode.
 // @retail 0x18d4b0
-char function_18d4b0(long tag_index, char audible, long object_index, long *local_player_index)
+char sound_get_object_spatialization_mode(long tag_index, char audible, long object_index, long *local_player_index)
 {
 	s_sound_definition_flags *sound = (s_sound_definition_flags *)g_4e3b44[tag_index & 0xffff].bytes;
 	char result = audible;
 
 	if (!(sound->flags & 4))
 	{
-		function_18d4f0(object_index, &result, local_player_index);
+		sound_adjust_local_player_spatialization(object_index, &result, local_player_index);
 	}
 	return result;
 }
 
 /* the local player cameras (g_4e6380) */
-struct s_4e6380;
-extern s_4e6380 *g_4e6380;
+struct s_sound_system_clock_view;
+extern s_sound_system_clock_view *g_4e6380;
 
 struct s_local_camera
 {
@@ -208,8 +212,9 @@ static inline real distance_sq3f(point3f const *a, point3f const *b)
 	return length_sq3f(&vector);
 }
 
+// Checks whether any active local camera is within the specified radius of a point.
 // @retail 0x18d670
-bool function_18d670(point3f const *point, real radius)
+bool sound_has_listener_in_range(point3f const *point, real radius)
 {
 	bool result = false;
 	real radius_squared = radius * radius;
@@ -248,8 +253,9 @@ struct s_tag_header_globals_alt_view
 	s_tag_header_alt_view *header_alt;
 };
 
+// Returns the configured fade duration for stopping loops, or four seconds if no sound globals are set.
 // @retail 0x18d6e0
-real function_18d6e0(void)
+real looping_sound_get_fade_duration(void)
 {
 	real result = 4.0f;
 	s_tag_header_globals_alt_view *globals = (s_tag_header_globals_alt_view *)g_4e034c;

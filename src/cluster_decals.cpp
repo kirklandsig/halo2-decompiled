@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_23AA70.CPP: a pass over the structure's clusters */
+/* CLUSTER_DECALS.CPP: a pass over the structure's clusters */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "vector_angles.h"
 #include <math.h>
 
 /* the structure's clusters (0xb0 bytes each), as this file reads them */
-struct s_cluster_23aa
+struct s_cluster_decal_range
 {
 	byte unknown00[0x7c];
 	short value7c;
@@ -15,41 +15,41 @@ struct s_cluster_23aa
 	byte unknown80[0xb0 - 0x80];
 };
 
-struct s_cluster_spawn_23aa;
+struct s_cluster_decal_placement;
 
-struct s_structure_23aa
+struct s_structure_decal_tables
 {
 	byte unknown00[0x9c];
 	long cluster_count;
-	s_cluster_23aa *clusters;
+	s_cluster_decal_range *clusters;
 	byte unknowna4[0xf4 - 0xa4];
 	long valuef4;
-	s_cluster_spawn_23aa *entries;
+	s_cluster_decal_placement *entries;
 };
 
-void function_17d710(short cluster_index);
+void decals_delete_permanent_in_cluster(short cluster_index);
 
 /* calls 0x17d710 on every cluster that has a value7c and a count */
 // @retail 0x23aa70
-void function_23aa70(void)
+void decals_clear_structure_clusters(void)
 {
-	s_structure_23aa *structure = (s_structure_23aa *)g_4e0348;
+	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_4e0348;
 
 	if (structure->valuef4)
 	{
 		for (short i = 0; i < structure->cluster_count; i++)
 		{
-			s_cluster_23aa *cluster = &structure->clusters[i];
+			s_cluster_decal_range *cluster = &structure->clusters[i];
 
 			if (cluster->value7c != NONE && cluster->count7e > 0)
 			{
-				function_17d710(i);
+				decals_delete_permanent_in_cluster(i);
 			}
 		}
 	}
 }
 
-struct s_cluster_spawn_23aa
+struct s_cluster_decal_placement
 {
 	point3f position;
 	byte palette_index;
@@ -58,20 +58,20 @@ struct s_cluster_spawn_23aa
 	char pitch;
 };
 
-struct s_cluster_palette_23aa
+struct s_scenario_decal_reference
 {
 	long unused;
 	long tag_index;
 };
 
-struct s_cluster_palette_globals_23aa
+struct s_decal_types_view
 {
 	byte unknown00[0x144];
-	s_cluster_palette_23aa *types;
+	s_scenario_decal_reference *types;
 };
 
 struct s_effect_source;
-void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
+void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index,
 	vector3f const *direction, real radius, bool first, long second, long third);
 
 /* a cluster's bit in a mask with one bit per cluster */
@@ -79,33 +79,33 @@ void function_17e670(point3f const *point, s_effect_source *source, long tag_ind
 
 /* Starts and stops cluster effects when the active cluster masks change. */
 // @retail 0x23aad0
-void __stdcall function_23aad0(long previous_address, long current_address, long count)
+void __stdcall decals_update_active_clusters(long previous_address, long current_address, long count)
 {
-	s_structure_23aa *structure = (s_structure_23aa *)g_4e0348;
+	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_4e0348;
 	if (structure->valuef4)
 	{
 		for (short i = 0; i < count; i++)
 		{
-			s_cluster_23aa *cluster = &structure->clusters[i];
+			s_cluster_decal_range *cluster = &structure->clusters[i];
 			if (cluster->value7c != NONE && cluster->count7e > 0)
 			{
 				dword const *previous_mask = (dword const *)previous_address;
 				dword const *current_mask = (dword const *)current_address;
 				if (CLUSTER_MASK_TEST(previous_mask, i) && !CLUSTER_MASK_TEST(current_mask, i))
 				{
-					function_17d710(i);
+					decals_delete_permanent_in_cluster(i);
 				}
 				else if (!CLUSTER_MASK_TEST(previous_mask, i) && CLUSTER_MASK_TEST(current_mask, i))
 				{
 					for (long j = 0; j < cluster->count7e; j++)
 					{
-						s_cluster_spawn_23aa *entry = &structure->entries[cluster->value7c + j];
-						long tag_index = ((s_cluster_palette_globals_23aa *)g_4e0350)->types[entry->palette_index].tag_index;
+						s_cluster_decal_placement *entry = &structure->entries[cluster->value7c + j];
+						long tag_index = ((s_decal_types_view *)g_4e0350)->types[entry->palette_index].tag_index;
 						real yaw = entry->yaw * 0.02473695f;
 						real pitch = entry->pitch * 0.012368475f;
 						vector3f direction;
 						direction_from_angles(&direction, yaw, pitch);
-						function_17e670(&entry->position, 0, tag_index, &direction, 1.0f, 1, NONE, 0);
+						decal_place_at_point(&entry->position, 0, tag_index, &direction, 1.0f, 1, NONE, 0);
 					}
 				}
 			}
@@ -113,12 +113,12 @@ void __stdcall function_23aad0(long previous_address, long current_address, long
 	}
 }
 
-struct s_vertex_bounds_23ac30
+struct s_vertex_position_bounds
 {
 	real x0, x1, y0, y1, z0, z1;
 };
 
-struct s_vertex_buffer_23ac30
+struct s_vertex_position_buffer
 {
 	byte format;
 	byte unknown01[7];
@@ -126,25 +126,25 @@ struct s_vertex_buffer_23ac30
 	byte const *data;
 };
 
-struct s_vertex_source_23ac30
+struct s_mesh_vertex_source
 {
 	byte unknown00[0x3c];
-	s_vertex_buffer_23ac30 const *buffer;
+	s_vertex_position_buffer const *buffer;
 };
 
-struct s_vertex_with_node_23ac30
+struct s_vertex_position_node
 {
 	point3f position;
 	byte node;
 	byte unknown0d[3];
 };
 
-struct s_packed_vertex_23ac30
+struct s_packed_vertex_position
 {
 	short x, y, z;
 };
 
-struct s_packed_vertex_with_node_23ac30
+struct s_packed_vertex_position_node
 {
 	short x, y, z;
 	byte node;
@@ -152,7 +152,7 @@ struct s_packed_vertex_with_node_23ac30
 };
 
 PRIVATE __forceinline void vertex_decode_ranges_23ac30(short x, short y, short z,
-	s_vertex_bounds_23ac30 const *bounds, vector3f const *range, point3f *point)
+	s_vertex_position_bounds const *bounds, vector3f const *range, point3f *point)
 {
 	point3f result;
 	result.x = (((real)x * 2.0f + 1.0f) * 0.000007629510946571827f + 0.5f) * range->i + bounds->x0;
@@ -162,7 +162,7 @@ PRIVATE __forceinline void vertex_decode_ranges_23ac30(short x, short y, short z
 }
 
 PRIVATE __forceinline void vertex_decode_23ac30(short x, short y, short z,
-	s_vertex_bounds_23ac30 const *bounds, point3f *point)
+	s_vertex_position_bounds const *bounds, point3f *point)
 {
 	vector3f range = { bounds->x1 - bounds->x0, bounds->y1 - bounds->y0, bounds->z1 - bounds->z0 };
 	vertex_decode_ranges_23ac30(x, y, z, bounds, &range, point);
@@ -171,10 +171,10 @@ PRIVATE __forceinline void vertex_decode_23ac30(short x, short y, short z,
 /* reads one vertex position (and its node, for the formats that store one) from a
    buffer in one of four formats; packed formats decode through the bounds */
 // @retail 0x23ac30
-void function_23ac30(s_vertex_source_23ac30 const *source, long index,
-	s_vertex_bounds_23ac30 const *bounds, point3f *point, long *node)
+void render_model_read_vertex_position(s_mesh_vertex_source const *source, long index,
+	s_vertex_position_bounds const *bounds, point3f *point, long *node)
 {
-	s_vertex_buffer_23ac30 const *buffer = source->buffer;
+	s_vertex_position_buffer const *buffer = source->buffer;
 	switch (buffer->format)
 	{
 	case 1:
@@ -186,21 +186,21 @@ void function_23ac30(s_vertex_source_23ac30 const *source, long index,
 		break;
 	case 2:
 		{
-			s_packed_vertex_23ac30 const *vertices = (s_packed_vertex_23ac30 const *)(buffer->data + buffer->offset);
+			s_packed_vertex_position const *vertices = (s_packed_vertex_position const *)(buffer->data + buffer->offset);
 			vertex_decode_23ac30(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
 			if (node) *node = 0;
 		}
 		break;
 	case 3:
 		{
-			s_vertex_with_node_23ac30 const *vertices = (s_vertex_with_node_23ac30 const *)(buffer->data + buffer->offset);
+			s_vertex_position_node const *vertices = (s_vertex_position_node const *)(buffer->data + buffer->offset);
 			*point = vertices[index].position;
 			if (node) *node = vertices[index].node;
 		}
 		break;
 	case 4:
 		{
-			s_packed_vertex_with_node_23ac30 const *vertices = (s_packed_vertex_with_node_23ac30 const *)(buffer->data + buffer->offset);
+			s_packed_vertex_position_node const *vertices = (s_packed_vertex_position_node const *)(buffer->data + buffer->offset);
 			vertex_decode_23ac30(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
 			if (node) *node = vertices[index].node;
 		}

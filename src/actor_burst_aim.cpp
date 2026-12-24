@@ -1,15 +1,15 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_0259d0.h"
-#include "unknown_20fe20.h"
+#include "real_math_types.h"
+#include "path_point_positions.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 #include <math.h>
 // @flags /O2 /arch:SSE /Gr
 
-bool function_1fdce0(long arg_0, short arg_1);
-void function_1fe410(point3f *arg_0, real arg_1);
+bool actor_can_commit_special_fire(long arg_0, short arg_1);
+void actor_scatter_aim_point(point3f *arg_0, real arg_1);
 
 static __forceinline long real_to_long(real value);
 
@@ -35,11 +35,11 @@ struct s_burst_actor
 	short target_type;
 	long prop_reference;
 	byte unknown728[0x744 - 0x728];
-	s_type_c3b527 aim_position;
+	s_path_node_position aim_position;
 	real target_distance;
 	vector3f aim_direction;
 	real aim_distance;
-	s_type_c3b527 aim_base;
+	s_path_node_position aim_base;
 	point3f aim_point_base;
 	vector3f aim_offset;
 	vector3f aim_offset_step;
@@ -80,19 +80,19 @@ struct s_burst_weapon_entry
 
 /* aims a burst: picks its duration, where it starts beside the target and the way it returns, and stores both on the actor */
 // @retail 0x1fe620
-void function_1fe620(long actor_index, byte const *pattern_data, byte const *entry_bytes)
+void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte const *entry_bytes)
 {
 	s_burst_pattern const *pattern = (s_burst_pattern const *)pattern_data;
 	s_burst_weapon_entry const *entry = (s_burst_weapon_entry const *)entry_bytes;
 	s_burst_actor *actor = (s_burst_actor *)actor_get(actor_index);
 	bool scatter = false;
 
-	if (actor->special_second_barrel && !function_1fdce0(actor_index, entry->special_type))
+	if (actor->special_second_barrel && !actor_can_commit_special_fire(actor_index, entry->special_type))
 		actor->special_second_barrel = false;
 	actor->second_barrel = actor->special_second_barrel;
 	actor->special_second_barrel = false;
 
-	real seconds = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, pattern->duration.lo, pattern->duration.hi);
+	real seconds = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, pattern->duration.lo, pattern->duration.hi);
 	actor->timer = (short)real_to_long(seconds * (real)g_510c54->field_2_3);
 	actor->unknown718 = g_510c54->game_time;
 	actor->unknown714 = actor->unknown5d0;
@@ -115,12 +115,12 @@ void function_1fe620(long actor_index, byte const *pattern_data, byte const *ent
 		scatter = node->unknown24 < 1 || !node->unknown27;
 	}
 
-	s_type_c3b527 const *aim = &actor->aim_position;
+	s_path_node_position const *aim = &actor->aim_position;
 	{
 		point3f target;
 		if (aim->output_index != NONE)
 		{
-			if (!function_2104b0(aim->output_index, &aim->point, &target))
+			if (!path_node_point_to_world(aim->output_index, &aim->point, &target))
 				target = aim->point;
 		}
 		else
@@ -128,7 +128,7 @@ void function_1fe620(long actor_index, byte const *pattern_data, byte const *ent
 			target = aim->point;
 		}
 		if (scatter)
-			function_1fe410(&target, entry->scatter_distance);
+			actor_scatter_aim_point(&target, entry->scatter_distance);
 
 		vector3f direction;
 		vector3f up;
@@ -148,9 +148,9 @@ void function_1fe620(long actor_index, byte const *pattern_data, byte const *ent
 		real return_angle_bound = pattern->return_angle;
 		real radius = pattern->origin_radius;
 		real angular_velocity = pattern->angular_velocity;
-		real origin_angle = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, -origin_angle_bound, origin_angle_bound);
-		real return_angle = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, -return_angle_bound, return_angle_bound) + origin_angle;
-		real length = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, length_low, length_high);
+		real origin_angle = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -origin_angle_bound, origin_angle_bound);
+		real return_angle = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -return_angle_bound, return_angle_bound) + origin_angle;
+		real length = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, length_low, length_high);
 
 		if (radius > 0.0f && distance > 0.0f && (real)atan2(radius, distance) > pattern->maximum_error_angle)
 			radius = (real)tan(pattern->maximum_error_angle) * distance;

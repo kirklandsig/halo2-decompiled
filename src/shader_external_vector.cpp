@@ -1,17 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
 #include "view_context_storage.h"
-/* UNKNOWN_033A0B.CPP: vector getters */
+/* SHADER_EXTERNAL_VECTOR.CPP: vector getters */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
-#include "unknown_0259d0.h"
-#include "unknown_033a0b.h"
+#include "real_math_types.h"
+#include "shader_external_vector.h"
 #include "globals.h"
 #include "normalize3d.h"
 #include "reset_storage.h"
 
-struct s_33a0b_default
+struct s_default_color_view
 {
 	dword unknown0;
 	vector3f vector;
@@ -21,8 +21,8 @@ struct s_33a0b_default
    its reals 24 to 26 and 28 to 30 (0x4859dc and 0x4859ec, verified at 0x33a0d and 0x33a27, inside 0x48597c's 36) */
 #define g_4859dc (*(vector3f *)&g_48597c[24])
 #define g_4859ec (*(vector3f *)&g_48597c[28])
-s_33a0b_view *g_485a58;
-s_33a0b_default *g_4686d4 = (s_33a0b_default *)&g_440a00;
+s_shader_external_vectors *g_485a58;
+s_default_color_view *g_4686d4 = (s_default_color_view *)&g_440a00;
 
 inline PRIVATE real pin_unit(real value)
 {
@@ -38,17 +38,18 @@ inline PRIVATE real pin_unit(real value)
 }
 
 color3f *unpack_color3f(dword pixel, color3f *color);
-real function_33670(long selector);
+real object_get_biped_transparency(long selector);
 
-struct s_4e6950
+struct s_shader_player_values
 {
 	byte unknown00[0x70];
 	real user_values[4];
 };
-extern s_4e6950 g_4e6950;
+extern s_shader_player_values g_4e6950;
 
+// Gives a color or vector shader input by its number: light, fog, object lighting, object or player colors.
 // @retail 0x33980
-void function_33980(long selector, vector3f *out)
+void shader_external_vector_get(long selector, vector3f *out)
 {
 	switch (selector)
 	{
@@ -183,7 +184,7 @@ void function_33980(long selector, vector3f *out)
 	case 39: copy_vector(out, (vector3f *)(g_4e6950.unknown00 + 0x64)); break;
 	case 40:
 	{
-		real value = function_33670(*(long *)g_485a58);
+		real value = object_get_biped_transparency(*(long *)g_485a58);
 		out->i = value;
 		out->j = value;
 		out->k = value;

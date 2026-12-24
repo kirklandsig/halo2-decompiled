@@ -18,25 +18,25 @@ class c_havok_body_group;
 class hkWorld
 {
 public:
-	void function_30ccd0(c_havok_body_group *island);
+	void havok_world_activate_island(c_havok_body_group *island);
 };
 
-class class_30d160
+class c_havok_island_merge_queue
 {
 public:
-	void function_30d160(long first, long second);
+	void havok_world_queue_island_merge(long first, long second);
 };
 
-struct pair_316c50;
+struct s_havok_pending_island_pair;
 
-class class_316c50
+class c_havok_island_membership
 {
 public:
-	void function_316c50(pair_316c50 const *pair);
+	void havok_island_queue_pair(s_havok_pending_island_pair const *pair);
 };
 
 // an object's shape: its type from its sixth slot
-class shape_316dd0
+class c_havok_pair_dispatch_shape
 {
 public:
 	virtual void slot_0() {}
@@ -48,7 +48,7 @@ public:
 };
 
 // how an entity moves: its type from its seventh slot
-class motion_316dd0
+class c_havok_pair_motion_type
 {
 public:
 	virtual void slot_0() {}
@@ -61,7 +61,7 @@ public:
 };
 
 // the island an entity is in
-struct island_316dd0
+struct s_havok_overlap_island_state
 {
 	char unknown0[0x24];
 	long index;
@@ -71,38 +71,38 @@ struct island_316dd0
 	bool field_30;
 };
 
-struct entity_316dd0
+struct s_havok_overlap_pair_entity
 {
 	char unknown0[0x3c];
-	motion_316dd0 *motion;
+	c_havok_pair_motion_type *motion;
 	bool fixed;
 	char unknown41[0x44 - 0x41];
-	island_316dd0 *island;
+	s_havok_overlap_island_state *island;
 	signed char type;
 };
 
-struct shaped_316dd0
+struct s_havok_overlap_shape_link
 {
-	shape_316dd0 *shape;
+	c_havok_pair_dispatch_shape *shape;
 	char unknown4[0x10 - 4];
 };
 
 // the part of an object the pair list holds: its id
-struct handle_316dd0
+struct s_havok_overlap_sort_key
 {
 	long field_0;
 	unsigned long id;
 	char unknown8[0x10 - 8];
 };
 
-struct collidable_316dd0 : shaped_316dd0, handle_316dd0
+struct s_havok_overlap_collidable : s_havok_overlap_shape_link, s_havok_overlap_sort_key
 {
-	entity_316dd0 *entity;
+	s_havok_overlap_pair_entity *entity;
 };
 
 // what the agent's creator hands the agent's constructor, given back when no
 // agent is made
-class agent_info_316dd0
+class c_havok_pair_contact_manager
 {
 public:
 	virtual void slot_0() {}
@@ -112,66 +112,66 @@ public:
 	virtual void release() {}
 };
 
-class creator_316dd0
+class c_havok_pair_manager_factory
 {
 public:
 	virtual void slot_0() {}
-	virtual agent_info_316dd0 *create(collidable_316dd0 *a, collidable_316dd0 *b, void *dispatcher) { return 0; }
+	virtual c_havok_pair_contact_manager *create(s_havok_overlap_collidable *a, s_havok_overlap_collidable *b, void *dispatcher) { return 0; }
 };
 
-struct agent_316dd0
+struct s_havok_overlap_agent
 {
 	char unknown0[8];
 	long field_8;
 };
 
-typedef agent_316dd0 *(__cdecl *handler_316dd0)(collidable_316dd0 *a, collidable_316dd0 *b, void *dispatcher, agent_info_316dd0 *info);
+typedef s_havok_overlap_agent *(__cdecl *t_havok_agent_constructor)(s_havok_overlap_collidable *a, s_havok_overlap_collidable *b, void *dispatcher, c_havok_pair_contact_manager *info);
 
 // the dispatcher's tables: creators by the two entities' types, and agent
 // constructors by the two shapes' types
-struct tables_316dd0
+struct s_havok_pair_dispatch_tables
 {
 	char unknown0[0xc];
-	creator_316dd0 *creators[12][8];
-	handler_316dd0 handlers[32][32];
+	c_havok_pair_manager_factory *creators[12][8];
+	t_havok_agent_constructor handlers[32][32];
 };
 
-struct dispatcher_316dd0
+struct s_havok_pair_dispatcher
 {
-	tables_316dd0 *tables;
+	s_havok_pair_dispatch_tables *tables;
 };
 
 // tells whether two objects collide
-class filter_316dd0
+class c_havok_overlap_pair_filter
 {
 public:
 	virtual void slot_0() {}
-	virtual hkBool collides(collidable_316dd0 *a, collidable_316dd0 *b) { return hkBool(); }
+	virtual hkBool collides(s_havok_overlap_collidable *a, s_havok_overlap_collidable *b) { return hkBool(); }
 };
 
-struct world_316dd0
+struct s_havok_pair_filter_world
 {
 	char unknown0[0x250];
-	filter_316dd0 *filter;
+	c_havok_overlap_pair_filter *filter;
 };
 
-struct handle_pair_316dd0
+struct s_havok_overlap_key_pair
 {
-	handle_316dd0 *a;
-	handle_316dd0 *b;
+	s_havok_overlap_sort_key *a;
+	s_havok_overlap_sort_key *b;
 };
 
 // a pair in the list: the two objects, the agent, and whether it collides
-struct record_316dd0
+struct s_havok_sorted_pair_record
 {
-	handle_316dd0 *a;
-	handle_316dd0 *b;
-	agent_316dd0 *agent;
+	s_havok_overlap_sort_key *a;
+	s_havok_overlap_sort_key *b;
+	s_havok_overlap_agent *agent;
 	long collides;
 };
 
 // whether a pair sorts before another by its objects' ids
-inline bool sorts_before_316dd0(record_316dd0 const *record, handle_pair_316dd0 const *pair)
+inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
 	if (pair->a->id > record->a->id)
 	{
@@ -185,90 +185,90 @@ inline bool sorts_before_316dd0(record_316dd0 const *record, handle_pair_316dd0 
 }
 
 // whether a pair in the list holds the same two objects
-inline bool same_objects_316dd0(record_316dd0 const *record, handle_pair_316dd0 const *pair)
+inline bool havok_overlap_has_same_objects(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
 	return record->a->id == pair->a->id && record->b->id == pair->b->id;
 }
 
 // copies a pair of the list
-inline void copy_316dd0(record_316dd0 &to, record_316dd0 const &from)
+inline void havok_overlap_record_copy(s_havok_sorted_pair_record &to, s_havok_sorted_pair_record const &from)
 {
 	to = from;
 }
 
-inline handler_316dd0 handler_for_316dd0(tables_316dd0 const *tables, long first, long second)
+inline t_havok_agent_constructor havok_dispatcher_get_agent_constructor(s_havok_pair_dispatch_tables const *tables, long first, long second)
 {
 	return tables->handlers[first][second];
 }
 
-class merger_316dd0
+class c_havok_overlap_pair_merger
 {
 public:
 	long field_0;
-	world_316dd0 *world;
+	s_havok_pair_filter_world *world;
 	char unknown8[0x50 - 8];
 	long skip_existing;
 	char unknown54[0x7c - 0x54];
-	dispatcher_316dd0 *dispatcher;
-	record_316dd0 *cursor;
-	record_316dd0 *end;
-	record_316dd0 *out;
+	s_havok_pair_dispatcher *dispatcher;
+	s_havok_sorted_pair_record *cursor;
+	s_havok_sorted_pair_record *end;
+	s_havok_sorted_pair_record *out;
 
-	void function_316dd0(handle_pair_316dd0 const *pair);
+	void havok_island_add_pair(s_havok_overlap_key_pair const *pair);
 };
 
 // The remaining byte differences are the two first-handle loads in the
 // duplicate check. Capture the selected callback before passing its arguments.
 // @retail 0x316dd0
-void merger_316dd0::function_316dd0(handle_pair_316dd0 const *pair)
+void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)
 {
-	while (cursor < end && sorts_before_316dd0(cursor, pair))
+	while (cursor < end && havok_overlap_is_before_insertion(cursor, pair))
 	{
-		copy_316dd0(*out, *cursor);
+		havok_overlap_record_copy(*out, *cursor);
 		out++;
 		cursor++;
 	}
-	if (skip_existing != 0 && cursor != end && same_objects_316dd0(cursor, pair))
+	if (skip_existing != 0 && cursor != end && havok_overlap_has_same_objects(cursor, pair))
 	{
 		return;
 	}
-	record_316dd0 *record = out;
-	collidable_316dd0 *a = static_cast<collidable_316dd0 *>(pair->a);
-	collidable_316dd0 *b = static_cast<collidable_316dd0 *>(pair->b);
+	s_havok_sorted_pair_record *record = out;
+	s_havok_overlap_collidable *a = static_cast<s_havok_overlap_collidable *>(pair->a);
+	s_havok_overlap_collidable *b = static_cast<s_havok_overlap_collidable *>(pair->b);
 	record->a = a;
 	record->b = b;
-	entity_316dd0 *first = a->entity;
-	entity_316dd0 *second = b->entity;
+	s_havok_overlap_pair_entity *first = a->entity;
+	s_havok_overlap_pair_entity *second = b->entity;
 	if (first->island != second->island)
 	{
-		island_316dd0 *const fixed_island = (island_316dd0 *)((char *)this - 0x1c);
+		s_havok_overlap_island_state *const fixed_island = (s_havok_overlap_island_state *)((char *)this - 0x1c);
 		// the island that is not the fixed one, which holds this object
-		island_316dd0 *island = first->island == fixed_island ? second->island : first->island;
+		s_havok_overlap_island_state *island = first->island == fixed_island ? second->island : first->island;
 		if (island->index != -1 && !island->field_29)
 		{
-			((hkWorld *)world)->function_30ccd0((c_havok_body_group *)island);
+			((hkWorld *)world)->havok_world_activate_island((c_havok_body_group *)island);
 		}
 		if (!island->field_30)
 		{
-			((class_316c50 *)island)->function_316c50((pair_316c50 const *)pair);
+			((c_havok_island_membership *)island)->havok_island_queue_pair((s_havok_pending_island_pair const *)pair);
 			return;
 		}
 		if (!first->fixed && !second->fixed)
 		{
-			((class_30d160 *)world)->function_30d160((long)first, (long)second);
+			((c_havok_island_merge_queue *)world)->havok_world_queue_island_merge((long)first, (long)second);
 		}
 	}
-	agent_info_316dd0 *info = dispatcher->tables->creators[first->type][second->type]->create(a, b, dispatcher);
-	dispatcher_316dd0 *dispatch = dispatcher;
-	tables_316dd0 *tables = dispatch->tables;
+	c_havok_pair_contact_manager *info = dispatcher->tables->creators[first->type][second->type]->create(a, b, dispatcher);
+	s_havok_pair_dispatcher *dispatch = dispatcher;
+	s_havok_pair_dispatch_tables *tables = dispatch->tables;
 	long const first_shape = a->shape->type();
 	long const second_shape = b->shape->type();
-	agent_316dd0 *agent = handler_for_316dd0(tables, first_shape, second_shape)(a, b, dispatch, info);
+	s_havok_overlap_agent *agent = havok_dispatcher_get_agent_constructor(tables, first_shape, second_shape)(a, b, dispatch, info);
 	record->agent = agent;
 	if (agent != 0 && agent->field_8 != 0)
 	{
-		entity_316dd0 *first_entity = a->entity;
-		entity_316dd0 *second_entity = b->entity;
+		s_havok_overlap_pair_entity *first_entity = a->entity;
+		s_havok_overlap_pair_entity *second_entity = b->entity;
 		if ((first_entity->motion->type() == 6 || first_entity->fixed) &&
 			(second_entity->motion->type() == 6 || second_entity->fixed))
 		{

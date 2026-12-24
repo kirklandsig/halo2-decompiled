@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_21D110.CPP: the sound effects in g_51ebe0 ("sounds effects",
+/* SOUND_EFFECT_PLAYBACK.CPP: the sound effects in g_51ebe0 ("sounds effects",
    0x10 elements of 0x14 bytes): a sound started through an effect plays from
    the effect's source table g_44a1c0, which wraps the sound's own source and
    keeps a sound record for it */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "sound_sources.h"
 #include "sound_records.h"
@@ -87,8 +87,8 @@ struct s_sound_effect
 	s_sound_effect_definition *definition;
 };
 
-/* a sound's state as unknown_124f90.cpp sees it (the first 0x44 bytes are a
-   s_type_99c531) */
+/* a sound's state as sound_playback.cpp sees it (the first 0x44 bytes are a
+   s_sound_source_location) */
 struct s_sound
 {
 	word flag0 : 1;
@@ -112,7 +112,7 @@ struct s_playing_sound
 	long definition_index;
 	byte unknown10[4];
 	s_sound_source_callbacks const *source;
-	s_type_99c531 location;
+	s_sound_source_location location;
 	s_sound_effect_marker marker;
 	byte unknown8c[0xbc - 0x8c];
 };
@@ -126,25 +126,25 @@ struct s_sound_system_effect_view
 	bool enabled;
 };
 
-struct s_4e6380;
-extern s_4e6380 *g_4e6380;
+struct s_sound_system_clock_view;
+extern s_sound_system_clock_view *g_4e6380;
 extern s_record_pool *g_4e637c;
 extern void *g_51ebd8;
 extern void *g_51ebe0;
 
-void *function_18d090(long tag_index, long handle);
+void *sound_get_platform_playback(long tag_index, long handle);
 struct s_sound_class_definition;
 s_sound_class_definition *sound_get_class(long tag_index);
 real sound_get_minimum_distance(s_sound const *sound, long definition_index);
 real sound_get_maximum_distance(s_sound const *sound, long definition_index);
-s_record_pool *function_11cc20(long maximum_count, const char *name, long size);
+s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *name, long size);
 
-bool function_126c30(s_sound_play_state *state, long tag_index, long *listener_index, long *reason);
-long sound_definition_rate_limited(long definition_index, long *stage_index); /* unknown_124f90.cpp */
-long function_126000(long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage);
-bool sound_playback_update_source(long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags); /* unknown_124f90.cpp */
-void __stdcall function_21d630(long effect_index, long mode);
-void function_18cbc0(long looping_sound_index, s_type_99c531 *location);
+bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listener_index, long *reason);
+long sound_definition_rate_limited(long definition_index, long *stage_index); /* sound_playback.cpp */
+long sound_playback_new(long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage);
+bool sound_playback_update_source(long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags); /* sound_playback.cpp */
+void __stdcall sound_effect_play_entries(long effect_index, long mode);
+void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location);
 
 extern s_sound_source_callbacks const g_44a1c0;
 
@@ -154,14 +154,14 @@ static inline bool sound_system_available(void)
 	return sound_system->initialized && sound_system->hardware_available && sound_system->enabled;
 }
 
-static inline s_record_pool *function_x39bdd5(void)
+static inline s_record_pool *sound_effect_get_pool(void)
 {
 	return (s_record_pool *)g_51ebe0;
 }
 
 static inline s_sound_effect *sound_effect_get(long effect_index)
 {
-	return &((s_sound_effect *)function_x39bdd5()->data)[effect_index & 0xffff];
+	return &((s_sound_effect *)sound_effect_get_pool()->data)[effect_index & 0xffff];
 }
 
 static inline s_playing_sound *playing_sound_get(long sound_index)
@@ -180,7 +180,7 @@ static inline long sound_effect_new(s_sound_effect_definition *definition)
 
 	if (definition->count)
 	{
-		effect_index = record_pool_allocate(function_x39bdd5());
+		effect_index = record_pool_allocate(sound_effect_get_pool());
 		if (effect_index == NONE)
 		{
 			return effect_index;
@@ -200,7 +200,7 @@ static inline long sound_start(s_sound_play_state *state, long tag_index)
 	long listener_index;
 	long rate_limit_stage;
 
-	if (sound_system_available() && function_126c30(state, tag_index, &listener_index, NULL))
+	if (sound_system_available() && sound_can_be_heard(state, tag_index, &listener_index, NULL))
 	{
 		if (sound_definition_rate_limited(tag_index, &rate_limit_stage))
 		{
@@ -208,7 +208,7 @@ static inline long sound_start(s_sound_play_state *state, long tag_index)
 		}
 		else
 		{
-			result = function_126000(tag_index, listener_index, state, rate_limit_stage);
+			result = sound_playback_new(tag_index, listener_index, state, rate_limit_stage);
 		}
 	}
 	return result;
@@ -219,7 +219,7 @@ bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound
 {
 	bool result = false;
 	long const *local_0 = &platform_playback;
-	s_sound_effect_definition_block *playback = (s_sound_effect_definition_block *)function_18d090(tag_index, *local_0);
+	s_sound_effect_definition_block *playback = (s_sound_effect_definition_block *)sound_get_platform_playback(tag_index, *local_0);
 	s_sound_effect_definition_block *sound_class = (s_sound_effect_definition_block *)sound_get_class(tag_index);
 	s_sound_effect_definition_block *block = NULL;
 	if (playback && playback->count)
@@ -267,7 +267,7 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 	else
 	{
 		long key = effect_index | 0x4000;
-		effect->record_index = function_219a90(key);
+		effect->record_index = looping_sound_controller_find_or_new(key);
 		if (effect->record_index != NONE)
 		{
 			state->effect_index = key;
@@ -277,7 +277,7 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 }
 
 #pragma inline_depth(0)
-PRIVATE __forceinline void function_21dcf2(long arg_0, s_record_pool *arg_1)
+PRIVATE __forceinline void sound_effect_release_from_pool(long arg_0, s_record_pool *arg_1)
 {
     s_sound_effect *local_0 = &((s_sound_effect *)arg_1->data)[arg_0 & 0xffff];
     if (local_0->record_index != NONE)
@@ -293,17 +293,18 @@ PRIVATE __forceinline void function_21dcf2(long arg_0, s_record_pool *arg_1)
 // @retail 0x21dcf0
 void __cdecl sound_effect_delete(long effect_index)
 {
-    function_21dcf2(effect_index, (s_record_pool *)g_51ebe0);
+    sound_effect_release_from_pool(effect_index, (s_record_pool *)g_51ebe0);
 }
 #pragma inline_depth(255)
 
 
-/* starts a sound from a play state (src/unknown_124f90.cpp) */
+/* starts a sound from a play state (src/sound_playback.cpp) */
 struct s_looping_detail_request;
-long function_125f70(long definition_index, s_looping_detail_request *request, long *reason);
+long sound_playback_start(long definition_index, s_looping_detail_request *request, long *reason);
 
+// Starts a sound with its optional effect and releases the effect if playback fails.
 // @retail 0x21d110
-long function_21d110(s_sound_play_state *state, long tag_index)
+long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 {
 	long platform_playback = (state->flags & 0x100) ? state->platform_playback : NONE;
 	s_sound_effect_definition *definition = NULL;
@@ -317,21 +318,21 @@ long function_21d110(s_sound_play_state *state, long tag_index)
 	long sound_index;
 	if (effect_index != NONE)
 	{
-		s_sound_effect_class_flags *sound_class = (s_sound_effect_class_flags *)function_18d090(tag_index, platform_playback);
+		s_sound_effect_class_flags *sound_class = (s_sound_effect_class_flags *)sound_get_platform_playback(tag_index, platform_playback);
 		if (sound_class && (sound_class->flags & 1))
 		{
 			state->location.flag8 = true;
 		}
 		sound_effect_attach(effect_index, state);
 
-		sound_index = function_125f70(tag_index, (s_looping_detail_request *)state, NULL);
+		sound_index = sound_playback_start(tag_index, (s_looping_detail_request *)state, NULL);
 		if (sound_index != NONE)
 		{
 			s_sound_effect *effect = sound_effect_get(effect_index);
 			effect->type = 1;
 			effect->sound_index = sound_index;
 			effect->priority = (short)state->priority;
-			function_21d630(effect_index, 0);
+			sound_effect_play_entries(effect_index, 0);
 		}
 		else
 		{
@@ -340,14 +341,14 @@ long function_21d110(s_sound_play_state *state, long tag_index)
 	}
 	else
 	{
-		sound_index = function_125f70(tag_index, (s_looping_detail_request *)state, NULL);
+		sound_index = sound_playback_start(tag_index, (s_looping_detail_request *)state, NULL);
 	}
 	return sound_index;
 }
 
-PRIVATE __forceinline void function_21dcf1(long effect_index)
+PRIVATE __forceinline void sound_effect_release(long effect_index)
 {
-	s_record_pool *effects = function_x39bdd5();
+	s_record_pool *effects = sound_effect_get_pool();
 	s_sound_effect *effect = &((s_sound_effect *)effects->data)[effect_index & 0xffff];
 
 	if (effect->record_index != NONE)
@@ -358,14 +359,14 @@ PRIVATE __forceinline void function_21dcf1(long effect_index)
 	record_pool_release(effects, effect_index);
 }
 
-#define sound_effect_delete function_21dcf1
+#define sound_effect_delete sound_effect_release
 
-PRIVATE __forceinline long function_21d2c1(s_sound_effect_definition *arg_0)
+PRIVATE __forceinline long sound_effect_allocate(s_sound_effect_definition *arg_0)
 {
 	long local_0 = NONE;
 	if (arg_0->count)
 	{
-		local_0 = record_pool_allocate(function_x39bdd5());
+		local_0 = record_pool_allocate(sound_effect_get_pool());
 		if (local_0 != NONE)
 		{
 			s_sound_effect *local_1 = sound_effect_get(local_0);
@@ -376,22 +377,23 @@ PRIVATE __forceinline long function_21d2c1(s_sound_effect_definition *arg_0)
 	return local_0;
 }
 
+// Starts an effect from platform playback settings with the given scale and priority.
 // @retail 0x21d2c0
-long function_21d2c0(long platform_playback, real scale, short priority)
+long sound_effect_start_standalone(long platform_playback, real scale, short priority)
 {
 	long effect_index = NONE;
 	s_sound_effect_definition *definition = NULL;
 
 	if (sound_effect_get_definition(NONE, platform_playback, &definition))
 	{
-		effect_index = function_21d2c1(definition);
+		effect_index = sound_effect_allocate(definition);
 		if (effect_index != NONE)
 		{
 			s_sound_effect *effect = sound_effect_get(effect_index);
 			effect->type = 0;
 			sound_effect_get(effect_index)->scale = scale;
 			effect->priority = priority;
-			function_21d630(effect_index, 0);
+			sound_effect_play_entries(effect_index, 0);
 		}
 	}
 	return effect_index;
@@ -404,12 +406,13 @@ void sound_effect_stop(long effect_index)
 
 	effect->flag3 = true;
 	effect->flag4 = true;
-	function_21d630(effect_index, 2);
+	sound_effect_play_entries(effect_index, 2);
 	effect->flag0 = true;
 }
 
+// Refreshes the attached source when needed and reports whether to update the effect entries.
 // @retail 0x21d5a0
-bool function_21d5a0(long effect_index)
+bool sound_effect_can_update(long effect_index)
 {
 	bool result = false;
 	s_sound_effect *effect = sound_effect_get(effect_index);
@@ -447,7 +450,7 @@ void sound_effects_update(void)
 {
 	struct { s_sound_effect *field_0; s_record_pool_iterator field_4; } local_0;
 
-	local_0.field_4.data = function_x39bdd5();
+	local_0.field_4.data = sound_effect_get_pool();
 	local_0.field_4.index = NONE;
 	local_0.field_4.datum_index = NONE;
 	while ((local_0.field_0 = (s_sound_effect *)data_iterator_next_inlined(&local_0.field_4)) != NULL)
@@ -456,9 +459,9 @@ void sound_effects_update(void)
 		{
 			sound_effect_delete(local_0.field_4.datum_index);
 		}
-		else if (function_21d5a0(local_0.field_4.datum_index))
+		else if (sound_effect_can_update(local_0.field_4.datum_index))
 		{
-			function_21d630(local_0.field_4.datum_index, 1);
+			sound_effect_play_entries(local_0.field_4.datum_index, 1);
 		}
 	}
 }
@@ -466,22 +469,23 @@ void sound_effects_update(void)
 // @retail 0x21d490
 bool sound_effects_initialize(void)
 {
-	g_51ebe0 = function_11cc20(0x10, "sounds effects", sizeof(s_sound_effect));
+	g_51ebe0 = record_pool_new_in_static_memory(0x10, "sounds effects", sizeof(s_sound_effect));
 	if (g_51ebe0)
 	{
-		s_record_pool *effects = function_x39bdd5();
+		s_record_pool *effects = sound_effect_get_pool();
 		effects->valid = true;
 		record_pool_release_all(effects);
 	}
 	return g_51ebe0 != NULL;
 }
 
+// Deletes every active sound effect and releases its controller reference.
 // @retail 0x21d4d0
-void function_21d4d0(void)
+void sound_effects_delete_all(void)
 {
 	struct { byte *field_0; s_record_pool_iterator field_4; } local_0;
 
-	local_0.field_4.data = function_x39bdd5();
+	local_0.field_4.data = sound_effect_get_pool();
 	local_0.field_4.index = NONE;
 	local_0.field_4.datum_index = NONE;
 	while ((local_0.field_0 = data_iterator_next_inlined(&local_0.field_4)) != NULL)
@@ -491,7 +495,7 @@ void function_21d4d0(void)
 }
 
 // @retail 0x21db80
-void sound_effect_update_location(long effect_index, s_type_99c531 *location)
+void sound_effect_update_location(long effect_index, s_sound_source_location *location)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
 
@@ -506,7 +510,7 @@ void sound_effect_update_location(long effect_index, s_type_99c531 *location)
 	case 1:
 		{
 			s_playing_sound *sound = playing_sound_get(sound_effect_get_sound_index(effect_index, effect));
-			s_type_99c531 *arg_26d7e7 = &sound->location;
+			s_sound_source_location *arg_26d7e7 = &sound->location;
 
 			if (location != arg_26d7e7)
 			{
@@ -524,7 +528,7 @@ void sound_effect_update_location(long effect_index, s_type_99c531 *location)
 		}
 		break;
 	case 2:
-		function_18cbc0(sound_effect_get_sound_index(effect_index, effect), location);
+		object_looping_sound_get_location(sound_effect_get_sound_index(effect_index, effect), location);
 		break;
 	}
 }
@@ -535,10 +539,10 @@ static inline s_sound_effect_marker const *sound_effect_marker(void const *marke
 }
 
 // @retail 0x21d970
-bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sound_marker const *marker, s_type_99c531 *location)
+bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
 	long effect_index = sound_effect_marker(marker)->link.effect_index;
-	s_sound_effect *effect = (s_sound_effect *)datum_get_inlined(function_x39bdd5(), effect_index);
+	s_sound_effect *effect = (s_sound_effect *)datum_get_inlined(sound_effect_get_pool(), effect_index);
 	bool result = effect && !TEST_FIELD_BIT(effect->flag0);
 	if (result && !TEST_FIELD_BIT(effect->flag4))
 		sound_effect_update_location(effect_index, location);
@@ -546,7 +550,7 @@ bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sou
 }
 
 // @retail 0x21d9f0
-bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_sound_marker const *marker, s_type_99c531 *location)
+bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
 	long const volatile *local_0 = &sound_effect_marker(marker)->link.effect_index;
 	long effect_index = *local_0;
@@ -651,8 +655,8 @@ typedef char check_effect_looping_size[sizeof(s_effect_looping_view) == 0x18 ? 1
 typedef char check_effect_request_gain_offset[offsetof(s_sound_play_state, gain) == 0x94 ? 1 : -1];
 
 extern void *g_51ebdc;
-bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
-	s_type_99c531 *source, long state, dword flags, real fade_duration);
+bool looping_sound_start_or_continue(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
+	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
 // The looping sound's repeat state and alternate flag, captured together before the entry loop.
 struct s_effect_loop_snapshot
@@ -663,14 +667,14 @@ struct s_effect_loop_snapshot
 
 /* plays the effect's one-shot and looping sound entries at its current location */
 // @retail 0x21d630
-void __stdcall function_21d630(long effect_index, long mode)
+void __stdcall sound_effect_play_entries(long effect_index, long mode)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
 	s_effect_controller_view *controller = (s_effect_controller_view *)g_51ebdc;
 	if (effect->record_index != NONE)
 		controller = &((s_effect_controller_view *)((s_record_pool *)g_51ebd8)->data)[effect->record_index & 0xffff];
 	long controller_definition_index = controller->definition_index;
-	s_type_99c531 location;
+	s_sound_source_location location;
 	location.flags = 0;
 	sound_effect_update_location(effect_index, &location);
 	s_effect_loop_snapshot loop_snapshot;
@@ -712,9 +716,9 @@ void __stdcall function_21d630(long effect_index, long mode)
 				{
 					long listener_index;
 					long rate_limit_stage;
-					if (function_126c30(&state, tag_index, &listener_index, NULL) &&
+					if (sound_can_be_heard(&state, tag_index, &listener_index, NULL) &&
 						!sound_definition_rate_limited(tag_index, &rate_limit_stage))
-						function_126000(tag_index, listener_index, &state, rate_limit_stage);
+						sound_playback_new(tag_index, listener_index, &state, rate_limit_stage);
 				}
 			}
 			break;
@@ -734,9 +738,9 @@ void __stdcall function_21d630(long effect_index, long mode)
 				dword flags = 0;
 				SET_BIT(flags, 0, alternate);
 				SET_BIT(flags, 1, mode == 2);
-				s_type_99c531 source = location;
+				s_sound_source_location source = location;
 				*(real *)&source.unknown08 += entry->gain;
-				function_21a250(tag_index, sound_flags, sound_effect_get_sound_index(effect_index, effect),
+				looping_sound_start_or_continue(tag_index, sound_flags, sound_effect_get_sound_index(effect_index, effect),
 					controller_definition_index, &source, state, flags, 0.0f);
 			}
 			break;

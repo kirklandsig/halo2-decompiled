@@ -4,69 +4,69 @@
 // a radius, which takes its radius from the child and keeps a distance and
 // its square, and a second distance with the square of how far it falls
 // short of the first.
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 #include "reference_counted_2d88a0.h"
 #include <xmmintrin.h>
 #include <stddef.h>
 
-struct object_48027c;
-struct aabb_2dbe10
+struct s_havok_swept_shape_type;
+struct s_havok_swept_bounds
 {
 	__m128 minimum;
 	__m128 maximum;
 };
 
-struct s_2dbe90_result
+struct s_havok_swept_ray_result
 {
 	float values[4];
 };
 
-struct s_2dbe90_range
+struct s_havok_body_key_placement
 {
 	long field_0;
 	long field_4;
 };
 
-struct s_2dbe90_input
+struct s_havok_swept_ray_body
 {
 	long field_0;
-	s_2dbe90_range range;
+	s_havok_body_key_placement range;
 };
 
-struct found_2df110_2dbfc0
+struct s_havok_swept_cast_answer
 {
 	bool value;
 };
 
-struct hit_2df110_2dbfc0
+struct s_havok_swept_ray_hit
 {
 	__m128 point;
 	long field_10;
 	long field_14;
 };
 
-struct motion_2df110_2dbfc0
+struct s_havok_sweep_body_rotation
 {
 	char pad_0[0x20];
 	__m128 rotation[3];
 };
 
-struct body_2df110_2dbfc0
+struct s_havok_sweep_ray_body
 {
 	long field_0;
 	long field_4;
-	motion_2df110_2dbfc0 *motion;
+	s_havok_sweep_body_rotation *motion;
 };
 
-class collector_2df110_2dbfc0
+class c_havok_sweep_hit_collector
 {
 public:
-	virtual void add(body_2df110_2dbfc0 const *body, hit_2df110_2dbfc0 const *hit) {}
+	virtual void add(s_havok_sweep_ray_body const *body, s_havok_swept_ray_hit const *hit) {}
 
 	long field_4;
 };
 
-class shape_2df110_2dbfc0
+class c_havok_swept_cast_view
 {
 public:
 	virtual void slot_0() {}
@@ -77,54 +77,54 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual found_2df110_2dbfc0 find_point(void const *query, __m128 *out) const { found_2df110_2dbfc0 found = { false }; return found; }
+	virtual s_havok_swept_cast_answer find_point(void const *query, __m128 *out) const { s_havok_swept_cast_answer found = { false }; return found; }
 };
 
 // the description it is built from
-struct info_2dbf10
+struct s_havok_swept_shape_description
 {
 	long user_value;
 	float radius;
-	class radius_base_2dbfc0 *child;
+	class c_havok_sweep_radius_base *child;
 	float distance;
 	float second_distance;
 };
 
-// Second copy of shape_2de750 on c_reference_a9f20; can be folded into one
+// Second copy of c_havok_shape_base on c_reference_object; can be folded into one
 // shared class later.
-class shape_2de750_2dbfc0 : public c_reference_a9f20
+class c_havok_sweep_shape_base : public c_reference_object
 {
 public:
 	long user_value;
 
-	shape_2de750_2dbfc0() { user_value = 0; }
-	shape_2de750_2dbfc0(info_2dbf10 const &info) { user_value = info.user_value; }
+	c_havok_sweep_shape_base() { user_value = 0; }
+	c_havok_sweep_shape_base(s_havok_swept_shape_description const &info) { user_value = info.user_value; }
 };
 
-class radius_base_2dbfc0 : public shape_2de750_2dbfc0
+class c_havok_sweep_radius_base : public c_havok_sweep_shape_base
 {
 public:
 	float radius;
 
-	radius_base_2dbfc0(info_2dbf10 const &info) : shape_2de750_2dbfc0(info)
+	c_havok_sweep_radius_base(s_havok_swept_shape_description const &info) : c_havok_sweep_shape_base(info)
 	{
 		radius = info.radius;
 	}
-	radius_base_2dbfc0(float radius_)
+	c_havok_sweep_radius_base(float radius_)
 	{
 		radius = radius_;
 	}
 };
 
-class c_2dbfc0 : public radius_base_2dbfc0
+class c_havok_swept_shape : public c_havok_sweep_radius_base
 {
 public:
 	REFERENCED_SIZED_DELETE(0x22)
 
-	virtual ~c_2dbfc0();
+	virtual ~c_havok_swept_shape();
 	virtual void *v3();
 	virtual long shape_kind() const { return 0x17; }
-	virtual void get_bounds(void *transform, float tolerance, aabb_2dbe10 *out);
+	virtual void get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out);
 	virtual float reach(__m128 const *direction) const
 	{
 		__m128 vertex;
@@ -134,12 +134,12 @@ public:
 		_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d)));
 		return dot + radius;
 	}
-	virtual s_2dbe90_result cast_ray(long a, long b);
-	virtual void collect_hit(void const *query, body_2df110_2dbfc0 const *body, collector_2df110_2dbfc0 *collector) const
+	virtual s_havok_swept_ray_result cast_ray(long a, long b);
+	virtual void collect_hit(void const *query, s_havok_sweep_ray_body const *body, c_havok_sweep_hit_collector *collector) const
 	{
-		hit_2df110_2dbfc0 hit;
+		s_havok_swept_ray_hit hit;
 		hit.field_14 = collector->field_4;
-		if (((shape_2df110_2dbfc0 const *)this)->find_point(query, &hit.point).value)
+		if (((c_havok_swept_cast_view const *)this)->find_point(query, &hit.point).value)
 		{
 			__m128 const point = hit.point;
 			hit.field_10 = body->field_4;
@@ -157,24 +157,24 @@ public:
 	virtual void support_batch(__m128 const *directions, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
 	virtual long slot_15() const { return -1; }
-	virtual void slot_16(long a, const s_2dbe90_input *input, long c);
+	virtual void slot_16(long a, const s_havok_swept_ray_body *input, long c);
 
 	__m128 field_10;
 	float distance_squared;
 	float distance;
 	float second_distance;
 	float shortfall_squared;
-	radius_base_2dbfc0 *child;
+	c_havok_sweep_radius_base *child;
 	long field_34;
 
-	// the declaration game code calls (src/unknown_1d7390.cpp)
-	c_2dbfc0(long arg_0, void *arg_1, float arg_2);
-	c_2dbfc0(info_2dbf10 const &info);
+	// the declaration game code calls (src/havok_swept_shape_creation.cpp)
+	c_havok_swept_shape(long arg_0, void *arg_1, float arg_2);
+	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 
-typedef char assert_c_2dbfc0_field_10[(offsetof(c_2dbfc0, field_10) == 0x10) ? 1 : -1];
-typedef char assert_c_2dbfc0_child[(offsetof(c_2dbfc0, child) == 0x30) ? 1 : -1];
-typedef char assert_c_2dbfc0_field_34[(offsetof(c_2dbfc0, field_34) == 0x34) ? 1 : -1];
-typedef char assert_c_2dbfc0_size[(sizeof(c_2dbfc0) == 0x40) ? 1 : -1];
+typedef char assert_c_2dbfc0_field_10[(offsetof(c_havok_swept_shape, field_10) == 0x10) ? 1 : -1];
+typedef char assert_c_2dbfc0_child[(offsetof(c_havok_swept_shape, child) == 0x30) ? 1 : -1];
+typedef char assert_c_2dbfc0_field_34[(offsetof(c_havok_swept_shape, field_34) == 0x34) ? 1 : -1];
+typedef char assert_c_2dbfc0_size[(sizeof(c_havok_swept_shape) == 0x40) ? 1 : -1];
 
 #endif

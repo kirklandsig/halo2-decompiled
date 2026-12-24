@@ -1,14 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_293070.CPP: the flocks of the scenario: creating one, activating one and
+/* SCENARIO_FLOCKS.CPP: the flocks of the scenario: creating one, activating one and
    finding one by its scenario name (outside functions lane A's script
    functions need) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "slot_handler.h"
-#include "unknown_293070.h"
+#include "scenario_flocks.h"
 #include "data_iterator.h"
 static __forceinline long real_to_long(real value);
 
@@ -57,7 +57,7 @@ struct s_scenario_flocks_view
 
 extern s_record_pool *g_51ecb4;
 
-short __stdcall function_272af0(s_match_globals *arg_0, point3f const *arg_1);
+short __stdcall structure_find_cluster_above_point(s_match_globals *arg_0, point3f const *arg_1);
 
 /* a new flock of a scenario flock definition */
 // @retail 0x293070
@@ -80,7 +80,7 @@ long flock_new(short definition_index)
 
 /* adds an object at the head of a flock's member list */
 // @retail 0x2936b0
-bool function_2936b0(long flock_index, long object_index)
+bool flock_add_member(long flock_index, long object_index)
 {
 	bool result = false;
 	s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
@@ -99,7 +99,7 @@ bool function_2936b0(long flock_index, long object_index)
 
 /* removes one object from a flock's member list */
 // @retail 0x293710
-bool function_293710(long flock_index, long object_index)
+bool flock_remove_member(long flock_index, long object_index)
 {
 	bool result = false;
 	s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
@@ -122,10 +122,11 @@ bool function_293710(long flock_index, long object_index)
 	return result;
 }
 
-point3f *function_b9dd0(long object_index, point3f *result);
+point3f *object_get_world_position(long object_index, point3f *result);
 
+// Removes a dead member and marks its position for avoidance if no other disturbance is active.
 // @retail 0x295210
-void function_295210(long object_index)
+void flock_on_member_death(long object_index)
 {
 	s_flock_object *object = ((s_flock_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	s_flock_member *member = flock_object_get_member(object);
@@ -133,8 +134,8 @@ void function_295210(long object_index)
 	{
 		long flock_index = member->flock_index;
 		point3f position;
-		function_b9dd0(object_index, &position);
-		if (function_293710(flock_index, object_index))
+		object_get_world_position(object_index, &position);
+		if (flock_remove_member(flock_index, object_index))
 		{
 			s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
 			if (flock->unknown24 <= 0)
@@ -147,18 +148,19 @@ void function_295210(long object_index)
 	}
 }
 
+// Removes a deleted object from its flock if it still belongs to one.
 // @retail 0x2952e0
-void function_2952e0(long object_index)
+void flock_on_object_deleted(long object_index)
 {
 	s_flock_object *object = ((s_flock_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member && member->flock_index != NONE)
-		function_293710(member->flock_index, object_index);
+		flock_remove_member(member->flock_index, object_index);
 }
 
 /* advances an iterator while retaining the current object's index */
 // @retail 0x2955b0
-s_flock_object *function_2955b0(s_flock_member_iterator *iterator)
+s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 {
 	long object_index = iterator->next_object_index;
 	s_flock_object *result = NULL;
@@ -175,29 +177,29 @@ s_flock_object *function_2955b0(s_flock_member_iterator *iterator)
 	return result;
 }
 
-void __stdcall function_b8540(long object_index);
+void __stdcall object_request_deletion(long object_index);
 
 /* deletes a flock and every object of it */
 // @retail 0x2937a0
-void function_2937a0(long flock_index)
+void flock_destroy_with_members(long flock_index)
 {
 	s_flock_member_iterator local_0;
 	local_0.next_object_index = ((s_flock *)g_51ecb4->data)[flock_index & 0xffff].unknown04;
 	local_0.object_index = NONE;
 	s_flock_object *local_1;
-	while ((local_1 = function_2937a1(&local_0)) != NULL)
+	while ((local_1 = flock_member_iterator_next_inlined(&local_0)) != NULL)
 	{
 		s_flock_member *local_2 = flock_object_get_member(local_1);
 		if (local_2)
 			local_2->flock_index = NONE;
-		function_b8540(local_0.object_index);
+		object_request_deletion(local_0.object_index);
 	}
 	record_pool_release(g_51ecb4, flock_index);
 }
 
 /* creates the flock of a scenario flock definition */
 // @retail 0x2930c0
-bool function_2930c0(long definition_index)
+bool flock_create_from_definition(long definition_index)
 {
 	bool result = false;
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_4e0350;
@@ -221,13 +223,13 @@ bool function_2930c0(long definition_index)
 
 /* creates the scenario flocks belonging to the current section */
 // @retail 0x292f10
-void function_292f10(void)
+void flock_create_for_current_bsp(void)
 {
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_4e0350;
 	for (short i = 0; i < scenario->flock_count; i++)
 	{
 		if (scenario->flocks[i].field_0_3 == g_4686c4)
-			function_2930c0(i);
+			flock_create_from_definition(i);
 	}
 }
 
@@ -249,12 +251,12 @@ struct s_scenario_flock_volumes_view
 	s_scenario_flock *flocks;
 };
 
-bool function_11c380(long trigger_volume_index, transform4x3f *matrix); /* unknown_11c380.cpp */
+bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix); /* trigger_volumes.cpp */
 
 /* whether a point (within a radius) is inside the trigger volume of a flock's
    scenario definition */
 // @retail 0x295490
-bool function_295490(long flock_index, point3f const *point, real radius)
+bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
 {
 	s_scenario_flock_volumes_view *scenario = (s_scenario_flock_volumes_view *)g_4e0350;
 	s_scenario_flock *definition = &scenario->flocks[((s_flock *)g_51ecb4->data)[flock_index & 0xffff].definition_index];
@@ -264,7 +266,7 @@ bool function_295490(long flock_index, point3f const *point, real radius)
 	{
 		transform4x3f matrix;
 
-		if (function_11c380(definition->trigger_volume_index, &matrix))
+		if (trigger_volume_get_matrix(definition->trigger_volume_index, &matrix))
 		{
 			real const *extents = scenario->trigger_volumes[definition->trigger_volume_index].extents;
 			vector3f vector;
@@ -304,12 +306,12 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 	point->z += axis->k * distance;
 }
 
-real function_30bf0(vector3f *vector);
+real vector3f_normalize_get_length(vector3f *vector);
 
 /* steers a flock member away from its volume's faces, optionally moving
    an outside point back into the volume */
 // @retail 0x293d30
-void function_293d30(s_scenario_flock const *definition, point3f *point, real *strength, vector3f *direction, bool horizontal_only, bool *moved)
+void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength, vector3f *direction, bool horizontal_only, bool *moved)
 {
 	/* Taking the address preserves retail's stack-passed horizontal flag. */
 	bool const *horizontal_reference = &horizontal_only;
@@ -324,7 +326,7 @@ void function_293d30(s_scenario_flock const *definition, point3f *point, real *s
 	if (definition->trigger_volume_index >= 0 && definition->trigger_volume_index < scenario->trigger_volume_count)
 	{
 		transform4x3f matrix;
-		if (function_11c380(definition->trigger_volume_index, &matrix))
+		if (trigger_volume_get_matrix(definition->trigger_volume_index, &matrix))
 		{
 			s_flock_trigger_volume *volume = &scenario->trigger_volumes[definition->trigger_volume_index];
 			real const *extents = volume->extents;
@@ -336,7 +338,7 @@ void function_293d30(s_scenario_flock const *definition, point3f *point, real *s
 			for (; (short)axis_index < axis_count; axis_index++)
 			{
 				vector3f const *axis = &(&matrix.forward)[(short)axis_index];
-				real distance = function_293d31(axis, &relative);
+				real distance = vector3d_dot_product_zyx(axis, &relative);
 				if (boundary_range >= distance)
 				{
 					real value = flock_boundary_clip(boundary_range - distance, boundary_range) / boundary_range * 3.0f;
@@ -362,7 +364,7 @@ void function_293d30(s_scenario_flock const *definition, point3f *point, real *s
 					}
 				}
 			}
-			function_30bf0(direction);
+			vector3f_normalize_get_length(direction);
 			*strength = maximum_strength;
 		}
 	}
@@ -420,8 +422,9 @@ struct s_flock_player_view
 	long object_index;
 };
 
+// Marks players near the flock volume and counts down the remaining disturbance time.
 // @retail 0x293a20
-void function_293a20(long flock_index)
+void flock_update_nearby_players(long flock_index)
 {
 	s_flock *flock = &((s_flock *)g_51ecb4->data)[flock_index & 0xffff];
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_4e0350;
@@ -442,8 +445,8 @@ void function_293a20(long flock_index)
 			if (player->object_index != NONE)
 			{
 				point3f position;
-				function_b9dd0(player->object_index, &position);
-				if (function_295490(flock_index, &position, radius))
+				object_get_world_position(player->object_index, &position);
+				if (flock_point_is_in_volume(flock_index, &position, radius))
 					flock->nearby_player_mask |= 1 << (byte)player_number;
 			}
 			player_number++;
@@ -485,8 +488,9 @@ PRIVATE __forceinline s_flock *flock_datum_walk_next(s_flock_datum_walk *walk, b
 	return flock;
 }
 
+// Makes nearby active flocks avoid the event location for three seconds.
 // @retail 0x295320
-void function_295320(point3f const *point)
+void flock_on_nearby_event(point3f const *point)
 {
 	s_flock_datum_walk flocks;
 	flock_datum_walk_new(&flocks);
@@ -500,7 +504,7 @@ void function_295320(point3f const *point)
 			real radius = 3.0f;
 			if (definition->proximity_radius > 0.0f)
 				radius = definition->proximity_radius;
-			if (function_295490(flocks.flock_index, point, radius + 1.0f))
+			if (flock_point_is_in_volume(flocks.flock_index, point, radius + 1.0f))
 			{
 				long ticks = real_to_long((real)g_510c54->field_2_3 * 3.0f);
 				flock->unknown24 = (short)ticks;
@@ -517,7 +521,7 @@ void function_295320(point3f const *point)
 // writes into the call, and the three callers (0x2a6200, 0x2a6270,
 // 0x2a6330) keep retail's code around it.
 // @retail 0x2958a0
-long function_2958a0(long name)
+long flock_find_by_name(long name)
 {
 	long result = NONE;
 	s_flock_datum_walk flocks;
@@ -534,7 +538,7 @@ long function_2958a0(long name)
 	return result;
 }
 
-struct s_295600_state
+struct s_ai_wander_state
 {
 	short duration;
 	short elapsed;
@@ -542,7 +546,7 @@ struct s_295600_state
 	vector3f previous;
 };
 
-__forceinline real random_295600(real lower, real upper)
+__forceinline real ai_wander_random_real(real lower, real upper)
 {
 	dword *seed = &g_4e7408->unknown0;
 	*seed = 1664525 * *seed + 1013904223;
@@ -550,8 +554,9 @@ __forceinline real random_295600(real lower, real upper)
 	return fraction * (upper - lower) + lower;
 }
 
+// Blends between random vectors over a random duration and optionally limits motion to the horizontal plane.
 // @retail 0x295600
-void function_295600(s_295600_state *state, bool planar, real magnitude,
+void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magnitude,
 	real minimum_time, real maximum_time, vector3f *result)
 {
 	real blend = 0.0f;
@@ -559,13 +564,13 @@ void function_295600(s_295600_state *state, bool planar, real magnitude,
 	if (state->elapsed > state->duration)
 	{
 		state->previous = state->current;
-		state->current.i = random_295600(-magnitude, magnitude);
-		state->current.j = random_295600(-magnitude, magnitude);
+		state->current.i = ai_wander_random_real(-magnitude, magnitude);
+		state->current.j = ai_wander_random_real(-magnitude, magnitude);
 		if (planar)
 			state->current.k = 0.0f;
 		else
-			state->current.k = random_295600(-magnitude, magnitude);
-		real time = random_295600(minimum_time, maximum_time);
+			state->current.k = ai_wander_random_real(-magnitude, magnitude);
+		real time = ai_wander_random_real(minimum_time, maximum_time);
 		state->duration = (short)(real_to_long(g_510c54->field_2_3 * time) < 1 ? 1 :
 			real_to_long(g_510c54->field_2_3 * time));
 		state->elapsed = 0;
@@ -586,8 +591,9 @@ void function_295600(s_295600_state *state, bool planar, real magnitude,
 		result->k = state->previous.k + fraction * (state->current.k - state->previous.k);
 }
 
+// Marks active members and spawn points and returns whether any of them make the flock active.
 // @retail 0x2938c0
-bool function_2938c0(long arg_0)
+bool flock_update_activity(long arg_0)
 {
 	s_flock *local_1 = &((s_flock *)g_51ecb4->data)[arg_0 & 0xffff];
 	bool local_0 = false;
@@ -595,7 +601,7 @@ bool function_2938c0(long arg_0)
 	local_2.next_object_index = local_1->unknown04;
 	local_2.object_index = NONE;
 	s_flock_object *local_5;
-	while ((local_5 = function_2937a1(&local_2)) != NULL)
+	while ((local_5 = flock_member_iterator_next_inlined(&local_2)) != NULL)
 	{
 		s_flock_object_header *local_4 = &((s_flock_object_header *)g_4e0300->data)[local_2.object_index & 0xffff];
 		s_flock_member *local_6 = flock_object_get_member(local_5);
@@ -614,7 +620,7 @@ bool function_2938c0(long arg_0)
 			for (short local_10 = 0; local_10 < *(long *)((byte *)local_9 + 0xc); local_10++)
 			{
 				point3f const *local_11 = (point3f const *)(*(byte **)((byte *)local_9 + 0x10) + local_10 * 0x1c);
-				short local_12 = function_272af0(g_4e0348, local_11);
+				short local_12 = structure_find_cluster_above_point(g_4e0348, local_11);
 				if (((dword *)(mask_base + 0x11b8))[local_12 >> 5] & (1 << (local_12 & 0x1f)))
 				{
 					local_0 = true;

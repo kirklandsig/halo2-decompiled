@@ -8,7 +8,7 @@
 extern __declspec(align(16)) const float g_412420[4];
 extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
-struct ray_input_2fcc80
+struct s_havok_convex_ray_input
 {
 	__m128 from;
 	__m128 to;
@@ -44,7 +44,7 @@ __forceinline __m128 inverse_sqrt_2fcc80(__m128 const &value)
 }
 
 // a vector, which can be normalized in place
-struct vector_2fcc80
+struct s_havok_triangle_hit_normal
 {
 	__m128 value;
 
@@ -56,17 +56,17 @@ struct vector_2fcc80
 	}
 };
 
-struct ray_output_2fcc80
+struct s_havok_convex_ray_output
 {
-	vector_2fcc80 normal;
+	s_havok_triangle_hit_normal normal;
 	long key;
 	float fraction;
 };
 
 // @retail 0x2fcc80
-hit_2fcc80 c_triangle_shape::cast_ray(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const
+s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const
 {
-	hit_2fcc80 hit;
+	s_havok_convex_ray_result hit;
 	__m128 normal = _mm_sub_ps(corners[1], corners[0]);
 	normal = cross_2fcc80(normal, _mm_sub_ps(corners[2], corners[0]));
 	float const offset = dot3_2fcc80(corners[0], normal);

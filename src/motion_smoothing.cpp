@@ -1,17 +1,18 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_11EED0.CPP: motion smoothing and quantization helpers */
+/* MOTION_SMOOTHING.CPP: motion smoothing and quantization helpers */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "vector_products.h"
 #include "box_points.h"
 #include <math.h>
 
-real function_30bf0(vector3f *v);
+real vector3f_normalize_get_length(vector3f *v);
 
+// Moves a value toward a target within speed and acceleration limits; true once it is reached.
 // @retail 0x11eed0
-bool function_11eed0(
+bool real_approach_with_acceleration(
 	real *position,
 	real *velocity,
 	real target,
@@ -61,7 +62,7 @@ bool function_11eed0(
 		/* the speed that stops within the distance at the acceleration limit (v * v = 2 * a * d), capped at the
 		   speed limit; the product is written at both uses, with no named double local: one here makes this
 		   function's LTCG callers keep 8-byte stack parity (a padded frame and register saves at entry, as noted
-		   at function_11f0d0 below), and retail's 0x166d75 shows neither */
+		   at vector3f_turn_with_acceleration below), and retail's 0x166d75 shows neither */
 		real speed = fabs(distance) * acceleration_limit * 2.0f >= speed_limit_squared ? speed_limit :
 			(real)sqrt(fabs(distance) * acceleration_limit * 2.0f);
 		if (0.f > distance)
@@ -96,7 +97,7 @@ bool function_11eed0(
 	return reached;
 }
 
-real function_50650(real cosine);
+real arccosine_clamped(real cosine);
 
 /* the position moved along a direction by a distance kept in double precision */
 static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vector3f const *direction, double distance)
@@ -110,7 +111,7 @@ static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vect
 // the rate); the position step goes through a double-distance helper so that no double local pads
 // this function's frame (a named double here makes its LTCG callers keep 8-byte stack parity).
 // @retail 0x11f0d0
-void function_11f0d0(
+void vector3f_turn_with_acceleration(
 	vector3f *forward,
 	vector3f const *target,
 	real rate,
@@ -135,13 +136,13 @@ void function_11f0d0(
 
 	d = forward->i * target->i + (target->j * forward->j + target->k * forward->k);
 	d = d < -1.f ? -1.f : d > 1.f ? 1.f : d;
-	angle = function_50650(d);
+	angle = arccosine_clamped(d);
 	angle = angle * scale;
 	angle = angle + angle;
 	real limit = angle >= max_angle * max_angle ? max_angle : (real)sqrt(angle);
 
 	cross3f(forward, target, &axis);
-	function_30bf0(&axis);
+	vector3f_normalize_get_length(&axis);
 
 	axis.i = axis.i * limit;
 	axis.j = axis.j * limit;
@@ -168,7 +169,7 @@ void function_11f0d0(
 	}
 
 	vector3f rotation_axis = *position;
-	theta = function_30bf0(&rotation_axis) * rate;
+	theta = vector3f_normalize_get_length(&rotation_axis) * rate;
 	if (theta != 0.f)
 	{
 		real s = (real)sin(theta);
@@ -181,12 +182,13 @@ void function_11f0d0(
 		forward->i = forward->i * c + rotation_axis.i * dot - cz * s;
 		forward->j = forward->j * c + rotation_axis.j * dot - cx * s;
 		forward->k = forward->k * c + rotation_axis.k * dot - cy * s;
-		function_30bf0(forward);
+		vector3f_normalize_get_length(forward);
 	}
 }
 
+// Packs a number between two bounds into a byte that never unpacks to more than the number.
 // @retail 0x11f470
-byte function_11f470(real lo, real hi, real value)
+byte real_pack_byte_rounded_down(real lo, real hi, real value)
 {
 	real range = hi - lo;
 	byte result = 0;
@@ -210,8 +212,9 @@ byte function_11f470(real lo, real hi, real value)
 	return 0;
 }
 
+// Packs three numbers, each within its own bounds, into integers of the given number of bits.
 // @retail 0x11f4f0
-void function_11f4f0(
+void real3_quantize_in_bounds(
 	real const *in,
 	real_bounds const *ranges,
 	long bits,
@@ -240,8 +243,9 @@ void function_11f4f0(
 	while (i < 3);
 }
 
+// Unpacks three integers of the given number of bits into numbers within their bounds.
 // @retail 0x11f580
-void function_11f580(
+void real3_dequantize_in_bounds(
 	real const *ranges,
 	long bits,
 	real *out,
@@ -270,8 +274,9 @@ void function_11f580(
 }
 
 
+// Widens a flat box until it holds all the given points.
 // @retail 0x11f5f0
-void function_11f5f0(
+void box2f_include_points(
 	box2f *bounds,
 	point2f const *points,
 	long count)

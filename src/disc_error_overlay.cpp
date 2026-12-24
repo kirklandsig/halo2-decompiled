@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
-/* UNKNOWN_213760.CPP: queue an asynchronous read from one of the cache files.
+/* DISC_ERROR_OVERLAY.CPP: queue an asynchronous read from one of the cache files.
    The top two bits of a location pick the file. Decompiled by lane F for
    0x12e3a0. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
-#include "unknown_122870.h"
+#include "map_tags_and_load_progress.h"
 #include <string.h>
 #include "map_file_path.h"
 
@@ -65,8 +65,9 @@ static inline HANDLE cache_file_handle(long type)
 	return handle;
 }
 
+// Queues a read from the current or shared cache file at the offset encoded in the location.
 // @retail 0x213760
-long function_213760(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority)
+long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority)
 {
 	HANDLE file = g_557c90.files[g_557c90.current].handle;
 	long local_0 = cache_location_file_type(location);
@@ -86,13 +87,14 @@ long function_213760(dword location, long size, void *buffer, dword *bytes_read,
 	s_file_handle handle;
 
 	handle.handle = file;
-	return function_1a0f10(handle, buffer, size, location & 0x3fffffff, type, priority, bytes_read, done);
+	return async_read_queue_task(handle, buffer, size, location & 0x3fffffff, type, priority, bytes_read, done);
 }
 
 bool cache_header_verify(s_cache_header const *header);
 
+// Opens a map by name, reads its complete header, verifies it and closes the file.
 // @retail 0x213800
-bool function_213800(char const *map_name, s_cache_header *header)
+bool cache_file_read_map_header(char const *map_name, s_cache_header *header)
 {
 	s_map_file_path path;
 	path.text[0] = 0;
@@ -125,7 +127,7 @@ struct s_cleared_string_32
 	s_cleared_string_32() { string[0] = 0; }
 };
 
-/* the header layout of include/unknown_122870.h; only the offsets of the
+/* the header layout of include/map_tags_and_load_progress.h; only the offsets of the
    four cleared strings are known */
 struct s_cache_initial_header
 {
@@ -181,23 +183,24 @@ static struct s_cache_initial_state_init
 
 
 #include "camera_storage.h"
-void function_13d50(short_rectangle2d const *bounds, long mode, long count);
-void function_12d520(long address);
+void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long count);
+void texture_cache_take_back_block(long address);
 long g_51ea04;
 long g_47004c = NONE;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
+// Clears the disc error overlay and returns its image buffer to the texture cache when reclaimed.
 // @retail 0x21357d
-void __stdcall function_21357d(long address, long unused)
+void __stdcall disc_error_on_buffer_reclaim(long address, long unused)
 {
     long local_0 = g_51ea04;
     if (address == local_0)
     {
         short_rectangle2d values;
         memset(&values, 0, sizeof(values));
-        function_13d50(&values, 0, 0x55);
-        function_12d520(local_0);
+        screen_overlay_set_image(&values, 0, 0x55);
+        texture_cache_take_back_block(local_0);
         g_51ea04 = 0;
         g_47004c = NONE;
     }
@@ -1077,7 +1080,7 @@ extern byte const g_448598[2385] = {
 
 byte const *g_470028[9] = { g_445aa8, g_445fe8, g_446a80, g_446f70, g_447510, g_4479b8, g_447e10, g_448598, g_445aa8 };
 
-struct s_image_21350e
+struct s_disc_error_image
 {
     long width;
     long height;
@@ -1087,8 +1090,9 @@ struct s_image_21350e
 };
 
 #pragma optimize("s", on)
+// Fills in the compressed disc warning image and its dimensions for a valid language index.
 // @retail 0x21350e
-long function_21350e(long index, s_image_21350e *image)
+long disc_error_get_image(long index, s_disc_error_image *image)
 {
     if (index != NONE)
     {
@@ -1112,27 +1116,28 @@ bool g_51ea00;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
+// Centers the disc error image on the screen or clears the overlay if the image is unavailable.
 // @retail 0x213484
-void function_213484(void)
+void disc_error_set_overlay(void)
 {
     if (g_51ea00)
     {
         long buffer = g_51ea04;
-        s_image_21350e image;
-        if (buffer && (byte)function_21350e(g_47004c, &image))
+        s_disc_error_image image;
+        if (buffer && (byte)disc_error_get_image(g_47004c, &image))
         {
             short rectangle[4];
             rectangle[1] = (short)((640 - image.width) / 2);
             rectangle[3] = rectangle[1] + (short)image.width;
             rectangle[0] = (short)((480 - image.height) / 2);
             rectangle[2] = rectangle[0] + (short)image.height;
-            function_13d50((short_rectangle2d const *)rectangle, buffer, 0x55);
+            screen_overlay_set_image((short_rectangle2d const *)rectangle, buffer, 0x55);
         }
         else
         {
             short_rectangle2d values;
             memset(&values, 0, sizeof(values));
-            function_13d50(&values, 0, 0x55);
+            screen_overlay_set_image(&values, 0, 0x55);
         }
     }
 }
@@ -1142,7 +1147,7 @@ void function_213484(void)
 #include <string.h>
 
 long cache_file_size_limit(long index);
-void __stdcall function_2138f0(long first, long last);
+void __stdcall cache_files_delete_range(long first, long last);
 void cache_file_path_from_slot(long index, char *path, long path_size);
 bool cache_file_header_read(long index);
 s_cache_file *cache_file_from_type(long type);
@@ -1171,12 +1176,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
    write's other arguments and builds the options zero after them, the order a by-value handle parameter gives;
    the close sits after the whole handle test, reached from the failed resize and the short write alike */
 // @retail 0x213970
-void function_213970(void)
+void cache_files_open_slots(void)
 {
     bool valid_types[3];
     memset(valid_types, 1, sizeof(valid_types));
     bool remove_later = true;
-    function_2138f0(6, 20);
+    cache_files_delete_range(6, 20);
     for (long index = 0; index < 6; index++)
     {
         s_cache_file *file = &g_557c90.files[index];
@@ -1185,24 +1190,24 @@ void function_213970(void)
         dword expected_size = cache_file_size_limit(index);
         bool volatile done;
         s_file_handle *handle = (s_file_handle *)&g_557c90.files[index].handle;
-        function_1a0b40(path, 3, 3, 1, 0, 6, handle, &done);
+        async_open_queue_task(path, 3, 3, 1, 0, 6, handle, &done);
         cache_wait_for_completion(&done);
         bool valid = false;
         bool keep_open = false;
         if (handle->handle != INVALID_HANDLE_VALUE)
         {
             dword size;
-            function_1a15f0(*handle, 0, 6, &size, &done);
+            async_size_queue_task(*handle, 0, 6, &size, &done);
             cache_wait_for_completion(&done);
             if (size != expected_size)
             {
                 if (remove_later)
                 {
-                    function_2138f0(index + 1, 6);
+                    cache_files_delete_range(index + 1, 6);
                     remove_later = false;
                 }
                 bool resized;
-                function_1a1310(*handle, expected_size, 0, 6, &resized, &done);
+                async_resize_queue_task(*handle, expected_size, 0, 6, &resized, &done);
                 cache_wait_for_completion(&done);
                 if (resized)
                 {
@@ -1225,7 +1230,7 @@ void function_213970(void)
                     {
                         s_cache_header header;
                         cache_header_initialize_strings(&header);
-                        valid = function_213800((char const *)file + 0x24, &header);
+                        valid = cache_file_read_map_header((char const *)file + 0x24, &header);
                         if (valid)
                             valid = *(long *)((byte *)file + 0x148) == *(long *)((byte *)&header + 0x144);
                         if (valid && index != 0 && index != 1)
@@ -1248,7 +1253,7 @@ void function_213970(void)
         }
         if (!keep_open && handle->handle != INVALID_HANDLE_VALUE)
         {
-            function_1a1550(*handle, 0, 6, &done);
+            async_close_queue_task(*handle, 0, 6, &done);
             cache_wait_for_completion(&done);
             handle->handle = INVALID_HANDLE_VALUE;
         }
@@ -1266,47 +1271,48 @@ void function_213970(void)
 }
 
 
-long function_11cae0(void);
-long function_12d400(long type, long size, long user_data, long update, long release);
-bool __stdcall function_199740(byte *buffer, long size, byte *destination, long *decompressed_size);
-bool function_23e400(long index);
-void function_2238f4(long page, dword context, dword parameter1, dword parameter2);
+long language_get_current(void);
+long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
+bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
+bool input_is_button_down(long index);
+void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 
 // Retail retains the helper calls in this initializer.
 #pragma auto_inline(off)
 #pragma inline_depth(0)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
+// Unpacks the localized disc warning if needed and opens the dashboard when a player confirms.
 // @retail 0x2133a1
-void function_2133a1(void)
+void disc_error_update(void)
 {
     if (g_51ea00)
     {
-        static long selected = function_11cae0();
+        static long selected = language_get_current();
         if (g_51ea04 && g_47004c != selected)
-            function_21357d(g_51ea04, 0);
+            disc_error_on_buffer_reclaim(g_51ea04, 0);
         g_47004c = selected;
-        s_image_21350e image;
-        if (!g_51ea04 && (byte)function_21350e(selected, &image))
+        s_disc_error_image image;
+        if (!g_51ea04 && (byte)disc_error_get_image(selected, &image))
         {
             do
             {
-                g_51ea04 = function_12d400(2, image.format, 0, 0, (long)function_21357d);
+                g_51ea04 = texture_cache_borrow_memory_with_timeout(2, image.format, 0, 0, (long)disc_error_on_buffer_reclaim);
             }
             while (!g_51ea04);
             long size;
-            if (!function_199740((byte *)image.data, image.size, (byte *)g_51ea04, &size))
-                function_21357d(g_51ea04, 0);
+            if (!zlib_block_decompress((byte *)image.data, image.size, (byte *)g_51ea04, &size))
+                disc_error_on_buffer_reclaim(g_51ea04, 0);
         }
         bool changed = false;
         long indices[2] = { 0, 12 };
         for (unsigned long i = 0; i < 2; ++i)
         {
-            if (function_23e400(indices[i]))
+            if (input_is_button_down(indices[i]))
                 changed = true;
         }
         if (changed)
-            function_2238f4(0, 0, 0, 0);
+            xbox_open_system_menu(0, 0, 0, 0);
     }
 }
 

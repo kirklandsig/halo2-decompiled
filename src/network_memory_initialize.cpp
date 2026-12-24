@@ -1,26 +1,26 @@
 // @flags /O2 /Gr
-/* UNKNOWN_081780.CPP: builds the network memory (released by 0x81f80): the
+/* NETWORK_MEMORY_INITIALIZE.CPP: builds the network memory (released by 0x81f80): the
    connections, their two kinds of stream and the pools, each taken from the
    top of the physical memory map, with the lowest and highest address and the
    total size kept in g_4d87c8, g_4d87cc and g_4d87c4; then the page heap and
    the allocator over it at g_4d87f8. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_12b400.h"
-#include "unknown_0820f0.h"
+#include "physical_memory_stages.h"
+#include "link_connection.h"
 #include "data_array.h"
-#include "unknown_08ad30.h"
-#include "unknown_08b110.h"
+#include "simulation_entity_table.h"
+#include "simulation_event_dispatch_and_controls.h"
 #include "network_streams.h"
-#include "unknown_075870.h"
-#include "unknown_1a1940.h"
+#include "session_channel_observer.h"
+#include "ring_buffer_and_page_heap.h"
 #include "network_lifecycle.h"
 #include <new>
 #include <string.h>
 
-/* src/unknown_081f80.cpp (layouts as declared there) */
-struct s_a0c4_object
+/* src/network_memory_dispose.cpp (layouts as declared there) */
+struct s_simulation_distribution_dispatchers
 {
 	byte unknown00[0x2098];
 	void *vtable2098;
@@ -34,7 +34,7 @@ struct s_flagged
 	bool field29;
 };
 
-extern s_a0c4_object *g_4d87e8;
+extern s_simulation_distribution_dispatchers *g_4d87e8;
 extern s_flagged *g_4d87f0;
 extern s_flagged *g_4d87ec;
 extern void *g_4d87fc;
@@ -129,10 +129,10 @@ public:
 
 /* the two dispatchers of the 0xa0c4 byte object at g_4d87e8 (vtables
    0x450d60 and 0x450cb8) */
-class c_dispatcher_450d60_storage : public c_entry_table
+class c_entity_table_storage : public c_entry_table
 {
 public:
-	__forceinline c_dispatcher_450d60_storage()
+	__forceinline c_entity_table_storage()
 	{
 		initialized = false;
 		unknown08 = 0;
@@ -141,10 +141,10 @@ public:
 	}
 };
 
-class c_dispatcher_450cb8_storage : public c_vtable_450cb8
+class c_event_dispatcher_storage : public c_simulation_event_dispatcher
 {
 public:
-	__forceinline c_dispatcher_450cb8_storage()
+	__forceinline c_event_dispatcher_storage()
 	{
 		unknown04[0] = 0;
 		*(long *)&unknown04[4] = 0;
@@ -154,31 +154,31 @@ public:
 	}
 };
 
-struct s_a0c4_storage
+struct s_simulation_distribution_storage
 {
 	byte unknown00[0x2098];
-	c_dispatcher_450d60_storage first;
-	c_dispatcher_450cb8_storage second;
+	c_entity_table_storage first;
+	c_event_dispatcher_storage second;
 };
 
 /* library base, not decompiled (src/stubs/memory.cpp) */
-class c_library_32a850
+class c_paged_heap_allocator
 {
 public:
-	c_library_32a850(void *a1, void *a2, long a3, long a4, long a5, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13);
+	c_paged_heap_allocator(void *a1, void *a2, long a3, long a4, long a5, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13);
 	virtual void v0() {}
 
 	byte unknown04[0x30];
 };
 
 /* the allocator over the page heap (vtable 0x454980) */
-class c_network_page_allocator : public c_library_32a850
+class c_network_page_allocator : public c_paged_heap_allocator
 {
 public:
 	virtual void v0() {}
 
 	__forceinline c_network_page_allocator(void *heap) :
-		c_library_32a850(g_46e490, g_46e690, 0x800, 0, 0x400, 0x100000, g_46e7a0, heap, 1, 0, 4, 0x400, 0)
+		c_paged_heap_allocator(g_46e490, g_46e690, 0x800, 0, 0x400, 0x100000, g_46e7a0, heap, 1, 0, 4, 0x400, 0)
 	{
 	}
 };
@@ -199,8 +199,8 @@ struct s_allocator_holder
 	}
 };
 
-/* the data array set up in place, as function_16b5f0 and function_16b790
-   (src/unknown_16b570.cpp) do it; retail inlines both here */
+/* the data array set up in place, as record_pool_initialize_in_place and record_pool_activate
+   (src/record_pool.cpp) do it; retail inlines both here */
 static __forceinline void network_data_array_new(s_record_pool *data, const char *name, long maximum_count, long size, c_data_allocator *allocator)
 {
 	byte *elements = (byte *)data + sizeof(s_record_pool);
@@ -251,7 +251,7 @@ static __forceinline void network_memory_track(void *block, long size)
 // stepped after the index: retail adds the reloaded table base and that offset in this order, where the indexed
 // form (`table + i`) adds the compiler's stepped offset first.
 // @retail 0x81780
-void __stdcall function_81780(long stage)
+void __stdcall network_memory_initialize(long stage)
 {
 	long size;
 	long i;
@@ -308,9 +308,9 @@ void __stdcall function_81780(long stage)
 
 	if (g_4d87e4)
 	{
-		g_4d87e8 = (s_a0c4_object *)physical_memory_malloc_fixed(sizeof(s_a0c4_storage), PAGE_READWRITE);
-		network_memory_track(g_4d87e8, sizeof(s_a0c4_storage));
-		new (g_4d87e8) s_a0c4_storage;
+		g_4d87e8 = (s_simulation_distribution_dispatchers *)physical_memory_malloc_fixed(sizeof(s_simulation_distribution_storage), PAGE_READWRITE);
+		network_memory_track(g_4d87e8, sizeof(s_simulation_distribution_storage));
+		new (g_4d87e8) s_simulation_distribution_storage;
 
 		size = sizeof(s_record_pool) + g_4d87e0 * 0xad30 + ((g_4d87e0 + 31) >> 5) * 4;
 		g_4d87f0 = (s_flagged *)physical_memory_malloc_fixed(size, PAGE_READWRITE);

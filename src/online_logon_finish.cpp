@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_06BFF0.CPP: finishing an Xbox Live logon once its connection is
+/* ONLINE_LOGON_FINISH.CPP: finishing an Xbox Live logon once its connection is
    up (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "online_tasks.h"
 #include "pending_messages.h"
 
-/* the services the logon asks for (unknown_06b590.cpp) */
+/* the services the logon asks for (online_logon.cpp) */
 struct s_online_service
 {
 	DWORD service_id;
@@ -32,12 +32,12 @@ extern s_game_variant_globals g_47d8f4;
 extern s_pending_message_header g_479780;
 
 long online_get_logon_users_status(void);
-long online_task_get_change_logon_status(s_type_9df9da *task);
+long online_task_get_change_logon_status(s_online_operation_record *task);
 void online_mutelists_refresh(XONLINE_USER *users);
 void online_presence_clear(XONLINE_USER *users);
 void voice_start_engine(void);
 long player_slot_find_online_user(XONLINE_USER *users);
-void function_8c660(void);
+void bungienet_user_settings_request_all(void);
 bool pending_message_request_receive(s_pending_message_header *header, long value10, s_pending_message_values values, long value06);
 long online_friends_startup(void);
 long online_offering_check_new_content(void);
@@ -51,9 +51,9 @@ static inline void online_file_request_receive(s_pending_message_header *header,
 	pending_message_request_receive(header, controller, values, 0);
 }
 
-/* finishes a logon task once its connection is up; mapped in docs/unknown_06bff0.md */
+/* finishes a logon task once its connection is up; mapped in docs/online_logon_finish.md */
 // @retail 0x6bff0
-bool __stdcall function_6bff0(s_type_9df9da *task)
+bool __stdcall online_logon_finish(s_online_operation_record *task)
 {
 	long result;
 
@@ -98,7 +98,7 @@ bool __stdcall function_6bff0(s_type_9df9da *task)
 			online_presence_clear(users);
 			voice_start_engine();
 			controller = player_slot_find_online_user(users);
-			function_8c660();
+			bungienet_user_settings_request_all();
 			if (task->type == 0)
 			{
 				online_file_request_receive((s_pending_message_header *)&g_477058, controller);

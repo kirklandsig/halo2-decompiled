@@ -128,7 +128,7 @@ def execute(uc, entry, resolver, formatter, data, args):
 def test_agent_registration_against_retail(solver_images, mode, alias):
     retail, compiled, symbols = solver_images
     targets = [address(symbols, name) for name in
-               ['s_1c3a40::function_2e5a90', 'function_2e6220', 'function_2d8ca0']]
+               ['s_havok_collision_dispatcher::havok_agent_table_install_pair', 'havok_shape_type_get_name', 'havok_string_format_with_limit']]
     diagnostics = False
     recursive = False
     for seed in range(128):

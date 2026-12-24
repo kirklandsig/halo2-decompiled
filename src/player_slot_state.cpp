@@ -1,19 +1,19 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_190001.CPP: the four local controllers (g_54e8e0, 0xc70 bytes
+/* PLAYER_SLOT_STATE.CPP: the four local controllers (g_54e8e0, 0xc70 bytes
    each): their sign-in state, profiles, online users, presence and the menu
    input they generate (lane H) */
 
-#include "unknown_120d80.h"
-#include "unknown_11c920.h"
+#include "saved_preferences.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_1248b0.h"
+#include "input_gamepads.h"
 #include "online_presence.h"
-#include "unknown_19b510.h"
-#include "unknown_19b516.h"
-#include "unknown_24b5bc.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
+#include "player_slot_sign_in.h"
 
 #define MAXIMUM_CONTROLLERS 4
 
@@ -175,15 +175,15 @@ struct s_controller_input_globals
 s_controller_input_globals g_55e758;
 
 long player_slot_iterate_next(long value);
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 void network_session_interface_clear_user(long index);
 void online_get_logon_users(XONLINE_USER *users);
-bool function_6c7e0();
+bool online_is_logged_on();
 void online_set_notification_state(const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
 void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
 
-/* the record the session keeps of each local player (unknown_153750.cpp) */
+/* the record the session keeps of each local player (player_configuration_checks.cpp) */
 struct s_profile_record
 {
 	word name[0x20];
@@ -203,17 +203,17 @@ struct s_profile_record
 	long value8c;
 };
 
-void function_1537f0(s_profile_record *record);
+void player_configuration_reset(s_profile_record *record);
 bool network_session_interface_get_user_properties(long index, long *unknown10, byte *properties, long *unknowna4);
 void network_session_interface_set_user_properties(long index, long unknown10, const byte *properties, long unknowna4);
 void network_session_interface_set_user_xuid(long index, const XUID *xuid);
 dword voice_get_player_flags(long unknown14);
-void function_23620d(long string_handle, word *buffer);
-long __stdcall function_64610(dword *xuid);
+void ui_definition_get_string(long string_handle, word *buffer);
+long __stdcall network_session_interface_allocate_user(dword *xuid);
 
 /* the controller's xuid and its session record */
 // @retail 0x18fd94
-void function_18fd94(long index, dword *xuid, s_profile_record *record)
+void player_slot_get_session_record(long index, dword *xuid, s_profile_record *record)
 {
 	s_controller *controller = controller_get(index);
 	bool valid = controller->session_user >= 0 && controller->session_user < MAXIMUM_CONTROLLERS;
@@ -228,10 +228,10 @@ void function_18fd94(long index, dword *xuid, s_profile_record *record)
 		long unknowna4;
 		long team;
 
-		function_1537f0(record);
+		player_configuration_reset(record);
 		if (!valid || !network_session_interface_get_user_properties(controller->session_user, &unknown10, (byte *)record, &unknowna4))
 		{
-			function_1537f0(record);
+			player_configuration_reset(record);
 		}
 		unicode_string_copy(record->name, controller->name, 0x20);
 		memcpy(record->value40, controller->profile.value118, sizeof(record->value40));
@@ -266,7 +266,7 @@ void function_18fd94(long index, dword *xuid, s_profile_record *record)
 
 /* sends the controller's record to the session */
 // @retail 0x18fe9e
-void function_18fe9e(long index)
+void player_slot_send_session_record(long index)
 {
 	s_controller *controller = controller_get(index);
 
@@ -275,7 +275,7 @@ void function_18fe9e(long index)
 		s_profile_record record;
 		dword xuid[3];
 
-		function_18fd94(index, xuid, &record);
+		player_slot_get_session_record(index, xuid, &record);
 		network_session_interface_set_user_properties(controller->session_user, index, (byte *)&record, voice_get_player_flags(index));
 	}
 }
@@ -286,28 +286,28 @@ void player_slot_get_profile(long index, s_player_profile *profile, long *profil
 /* not decompiled yet (src/stubs/lane_e.cpp); screen_widgets.h's
    s_player_profile_settings is the same 0x1e0 profile */
 struct s_player_profile_settings;
-void __stdcall function_2153dd(long player, long profile_index, s_player_profile_settings *settings, long flags);
+void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 
 /* not decompiled yet (src/stubs/lane_h.cpp) */
 void __stdcall player_slot_change_profile(long controller, s_player_profile *profile, long profile_index);
-void function_147dbe(s_controller_event *event);
-bool __stdcall function_148f36(long controller);
+void window_manager_dispatch_controller_event(s_controller_event *event);
+bool __stdcall window_manager_is_controller_required(long controller);
 bool player_profile_store(long profile_index, s_player_profile *profile);
-long function_abc70(long index, XUID const *xuid);
+long online_teams_enumerate(long index, XUID const *xuid);
 
-/* unknown_2172a0.cpp */
-void function_2172a0(long handle);
+/* saved_game_profile_references.cpp */
+void saved_game_forget_profile_index(long handle);
 
 /* forgets the profile the controller holds */
 // @retail 0x18fc08
-void function_18fc08(long index)
+void player_slot_clear_profile(long index)
 {
 	s_controller *controller = controller_get(index);
 
 	if (controller->signed_in)
 	{
 		if (controller->profile_index != NONE)
-			function_2172a0(controller->profile_index);
+			saved_game_forget_profile_index(controller->profile_index);
 		memset(&controller->profile, 0, sizeof(controller->profile));
 		controller->signed_in = false;
 		controller->profile_index = NONE;
@@ -317,7 +317,7 @@ void function_18fc08(long index)
 /* the controller's name: its online user's gamertag (numbered for a
    guest), else its profile's name */
 // @retail 0x190eb3
-void function_190eb3(long index)
+void player_slot_update_name(long index)
 {
 	s_controller *controller = controller_get(index);
 
@@ -332,7 +332,7 @@ void function_190eb3(long index)
 			word format[0x100];
 
 			format[0] = 0;
-			function_23620d(0x2d000231, format);
+			ui_definition_get_string(0x2d000231, format);
 			unicode_string_snprintf(controller->name, 0x20, format, (short)guest_number, online_user_get_gamertag(user));
 		}
 		else
@@ -348,11 +348,12 @@ void function_190eb3(long index)
 	{
 		controller->name[0] = 0;
 	}
-	function_18fe9e(index);
+	player_slot_send_session_record(index);
 }
 
+// Marks whether the slot has an online user, and renames the slot when it no longer has one.
 // @retail 0x190074
-void function_190074(long index, bool active)
+void player_slot_set_online(long index, bool active)
 {
 	s_controller *controller = controller_get(index);
 
@@ -361,27 +362,28 @@ void function_190074(long index, bool active)
 	else
 		controller->active = false;
 	if (!active)
-		function_190eb3(index);
+		player_slot_update_name(index);
 }
 
 /* signs the online user in on the controller */
 // @retail 0x18fee9
-void function_18fee9(XONLINE_USER const *user, long index)
+void player_slot_set_online_user(XONLINE_USER const *user, long index)
 {
 	s_controller *controller = controller_get(index);
 
 	controller->user = *user;
-	function_190eb3(index);
+	player_slot_update_name(index);
 	if (controller->session_user == NONE)
 	{
-		controller->session_user = function_64610(controller->unknown008);
+		controller->session_user = network_session_interface_allocate_user(controller->unknown008);
 	}
 	memcpy(controller->unknown008, online_user_get_xuid(&controller->user), sizeof(controller->unknown008));
 	network_session_interface_set_user_xuid(controller->session_user, (XUID const *)controller->unknown008);
 }
 
+// Writes the gamertag into the slot's profile, if the profile is saved in a file.
 // @retail 0x190001
-void function_190001(long index, char const *name)
+void player_slot_remember_gamertag(long index, char const *name)
 {
 	if (TEST_FIELD_BIT(controller_get(index)->signed_in) && !TEST_FIELD_BIT(controller_get(index)->profile.flag0))
 	{
@@ -400,7 +402,7 @@ void function_190001(long index, char const *name)
 
 /* the controller's online user is a guest */
 // @retail 0x1900a5
-bool function_1900a5(long index)
+bool player_slot_is_guest(long index)
 {
 	XUID const *xuid = online_user_get_xuid(&controller_get(index)->user);
 	bool guest = XOnlineIsUserGuest(xuid->dwUserFlags);
@@ -408,15 +410,16 @@ bool function_1900a5(long index)
 	return guest;
 }
 
+// Counts the slots with an online user that is not a guest.
 // @retail 0x1900be
-short function_1900be(void)
+short player_slots_count_online_accounts(void)
 {
 	long count = 0;
 	long index;
 
 	for (index = 0; index != NONE; index = controller_next(index))
 	{
-		if (TEST_FIELD_BIT(controller_get(index)->active) && !function_1900a5(index))
+		if (TEST_FIELD_BIT(controller_get(index)->active) && !player_slot_is_guest(index))
 		{
 			count++;
 		}
@@ -424,12 +427,13 @@ short function_1900be(void)
 	return (short)count;
 }
 
+// Counts the other slots that are signed in as guests of this slot's account.
 // @retail 0x1900ff
-short function_1900ff(long controller)
+short player_slot_count_guests(long controller)
 {
 	short count = 0;
 
-	if (!function_1900a5(controller))
+	if (!player_slot_is_guest(controller))
 	{
 		long index;
 
@@ -455,12 +459,13 @@ short function_1900ff(long controller)
 	return count;
 }
 
-void function_190d4b(long controller);
+void player_slot_sign_out(long controller);
 
+// Signs out every other slot that is a guest of this slot's account.
 // @retail 0x190186
-void function_190186(long controller)
+void player_slot_sign_out_guests(long controller)
 {
-	if (!function_1900a5(controller))
+	if (!player_slot_is_guest(controller))
 	{
 		long index;
 
@@ -477,7 +482,7 @@ void function_190186(long controller)
 
 					if (a && b && a->qwUserID == b->qwUserID)
 					{
-						function_190d4b(index);
+						player_slot_sign_out(index);
 					}
 				}
 			}
@@ -485,8 +490,9 @@ void function_190186(long controller)
 	}
 }
 
+// Gets a mask of the slots that are signed in with a profile.
 // @retail 0x1901fc
-word function_1901fc(void)
+word player_slots_signed_in_mask(void)
 {
 	dword mask = 0;
 	long index;
@@ -501,8 +507,9 @@ word function_1901fc(void)
 	return (word)mask;
 }
 
+// Gets a mask of the slots that have an online user.
 // @retail 0x19022f
-word function_19022f(void)
+word player_slots_online_mask(void)
 {
 	dword mask = 0;
 	long index;
@@ -517,8 +524,9 @@ word function_19022f(void)
 	return (word)mask;
 }
 
+// Tells whether any of the four slots has an online user.
 // @retail 0x19028d
-bool function_19028d(void)
+bool player_slots_has_online_user(void)
 {
 	bool result = false;
 	long index;
@@ -534,8 +542,9 @@ bool function_19028d(void)
 	return result;
 }
 
+// Gets the name of the slot's player, or NULL if the slot is not signed in.
 // @retail 0x1902c1
-word *function_1902c1(long index)
+word *player_slot_get_name(long index)
 {
 	word *result = NULL;
 
@@ -546,8 +555,9 @@ word *function_1902c1(long index)
 	return result;
 }
 
+// Gets the matchmaking playlist the slot's profile remembers as chosen last, or NONE.
 // @retail 0x1902de
-long function_1902de(long index)
+long player_slot_get_last_playlist(long index)
 {
 	long result = NONE;
 
@@ -558,8 +568,9 @@ long function_1902de(long index)
 	return result;
 }
 
+// Remembers the chosen matchmaking playlist in the slot's profile.
 // @retail 0x1902fc
-void function_1902fc(long index, long value)
+void player_slot_set_last_playlist(long index, long value)
 {
 	if (TEST_FIELD_BIT(controller_get(index)->signed_in))
 	{
@@ -572,8 +583,9 @@ void function_1902fc(long index, long value)
 	}
 }
 
+// Builds what friends are told the slot's player is doing, and marks it to be sent if it changed.
 // @retail 0x19034d
-void function_19034d(long index, long state, long unknown08, long unknown04, short minutes_a, short minutes_b)
+void player_slot_set_presence(long index, long state, long unknown08, long unknown04, short minutes_a, short minutes_b)
 {
 	s_controller *controller = controller_get(index);
 
@@ -598,8 +610,9 @@ void function_19034d(long index, long state, long unknown08, long unknown04, sho
 	}
 }
 
+// Remembers the campaign level chosen last in the slot's profile.
 // @retail 0x1903c2
-void function_1903c2(long index, long value)
+void player_slot_set_campaign_level(long index, long value)
 {
 	if (value != NONE)
 	{
@@ -615,14 +628,15 @@ void function_1903c2(long index, long value)
 	}
 }
 
+// Remembers the campaign level chosen last in every slot's profile and in the global preferences.
 // @retail 0x19040d
-void function_19040d(long value)
+void player_slots_set_campaign_level(long value)
 {
 	long index;
 
 	for (index = 0; index != NONE; index = controller_next(index))
 	{
-		function_1903c2(index, value);
+		player_slot_set_campaign_level(index, value);
 	}
 	global_preferences_globals.current.unknown20 = value;
 	global_preferences_globals.dirty = true;
@@ -630,7 +644,7 @@ void function_19040d(long value)
 
 /* raises the profile's key of the given kind to the value */
 // @retail 0x19043f
-void function_19043f(long index, long kind, long value)
+void player_slot_raise_level_reached(long index, long kind, long value)
 {
 	if (value != NONE)
 	{
@@ -646,8 +660,9 @@ void function_19043f(long index, long kind, long value)
 	}
 }
 
+// Notes in the slot's profile that it holds a saved campaign game.
 // @retail 0x19048c
-void function_19048c(long index)
+void player_slot_mark_campaign_saved(long index)
 {
 	s_player_profile profile;
 	long profile_index;
@@ -660,8 +675,9 @@ void function_19048c(long index)
 	}
 }
 
+// Tells whether the slot's profile holds a saved campaign game.
 // @retail 0x1904cb
-bool function_1904cb(long index)
+bool player_slot_has_saved_campaign(long index)
 {
 	s_player_profile profile;
 	long profile_index;
@@ -675,8 +691,9 @@ bool function_1904cb(long index)
 	return result;
 }
 
+// Gets the campaign level the slot's profile remembers as chosen last, or 1 without a profile.
 // @retail 0x1904ff
-long function_1904ff(long index)
+long player_slot_get_campaign_level(long index)
 {
 	s_player_profile profile;
 	long profile_index;
@@ -694,7 +711,7 @@ void player_profile_get_highest_key(s_player_profile *profile, long *best_key, l
 
 /* the best key of the controller's profile */
 // @retail 0x19052c
-void function_19052c(long index, long *best_key, long *best_index)
+void player_slot_get_furthest_level(long index, long *best_key, long *best_index)
 {
 	s_player_profile profile;
 	long profile_index;
@@ -713,7 +730,7 @@ void function_19052c(long index, long *best_key, long *best_index)
 
 /* the best key of the signed in controllers' profiles */
 // @retail 0x190565
-long function_190565(void)
+long player_slots_get_furthest_level(void)
 {
 	long best = NONE;
 	long index;
@@ -725,7 +742,7 @@ long function_190565(void)
 			long key;
 			long key_index;
 
-			function_19052c(index, &key, &key_index);
+			player_slot_get_furthest_level(index, &key, &key_index);
 			if (key > best)
 			{
 				best = key;
@@ -739,17 +756,18 @@ long function_190565(void)
 bool g_54d5a0;
 #endif
 
-bool function_8d7c0(void);
-c_class_1473c9 *window_manager_open_channel_3_screen(word user_flags, long load);
-c_class_1473c9 *__stdcall profile_mode_screen_load(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall profile_mode_screen_load_online(s_screen_parameters *parameters);
+bool transport_is_started(void);
+c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load);
+c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *parameters);
 
+// Opens the screen where the controller chooses a profile, or a dialog when signing in is not possible.
 // @retail 0x1905bf
-void function_1905bf(long controller, bool flag)
+void player_slot_open_profile_screen(long controller, bool flag)
 {
-	if (g_54d5a0 && !function_8d7c0())
+	if (g_54d5a0 && !transport_is_started())
 	{
-		dialog_ok_show(1, 0x33, 4, function_1901fc(), 0, 0);
+		dialog_ok_show(1, 0x33, 4, player_slots_signed_in_mask(), 0, 0);
 	}
 	else
 	{
@@ -759,19 +777,19 @@ void function_1905bf(long controller, bool flag)
 
 short player_slot_count_active(void);
 bool player_profile_load(long file_index, s_player_profile_settings *settings);
-void function_120df0(long index, wchar_t const *name);
-c_class_1473c9 *__stdcall function_24b4a9(s_screen_parameters *parameters);
+void global_preferences_set_profile_name(long index, wchar_t const *name);
+c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
 
 /* signs the controller in with a saved profile; when online, or when no
    player slot is active yet, opens the gamertag selection screen instead */
 // @retail 0x19060a
-void function_19060a(long controller, long profile_index)
+void player_slot_sign_in_profile(long controller, long profile_index)
 {
 	bool select;
 	s_player_profile_settings settings;
 	s_player_slot_profile *slot;
 
-	if (function_6c7e0() || (function_8d7c0() && !player_slot_count_active()))
+	if (online_is_logged_on() || (transport_is_started() && !player_slot_count_active()))
 		select = true;
 	else
 		select = false;
@@ -779,13 +797,13 @@ void function_19060a(long controller, long profile_index)
 	player_profile_load(profile_index, &settings);
 	slot->initialize(controller);
 	slot->set_profile_index(profile_index);
-	function_120df0(controller, (wchar_t const *)settings.name);
+	global_preferences_set_profile_name(controller, (wchar_t const *)settings.name);
 	if (select)
 	{
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		function_149f49((s_message *)&parameters, 6, 0, 1 << controller, 3, 4, (long)function_24b4a9);
+		screen_parameters_initialize((s_message *)&parameters, 6, 0, 1 << controller, 3, 4, (long)online_open_account_picker);
 		parameters.load(&parameters);
 	}
 	else
@@ -808,29 +826,30 @@ __forceinline bool logon_user_voice_allowed(long index)
 	return false;
 }
 
-void function_6cb60(void);
-void function_199e2e(bool close);
+void online_logon_end(void);
+void session_lobby_leave_both(bool close);
 
 /* signs every controller out */
 // @retail 0x1906b4
-void function_1906b4(void)
+void player_slots_sign_out_all(void)
 {
 	long index;
 
-	function_6cb60();
+	online_logon_end();
 	for (index = 0; index != NONE; index = player_slot_iterate_next(index))
 	{
-		function_190d4b(index);
+		player_slot_sign_out(index);
 	}
-	function_199e2e(false);
+	session_lobby_leave_both(false);
 }
 
+// Tells whether the slot's account may use voice, or the game is on a system link.
 // @retail 0x1906da
-bool function_1906da(long index)
+bool player_slot_can_use_voice(long index)
 {
-	bool function_1999d7(void);
+	bool session_lobby_is_system_link(void);
 
-	if (function_1999d7())
+	if (session_lobby_is_system_link())
 	{
 		return true;
 	}
@@ -844,33 +863,35 @@ bool function_1906da(long index)
 	}
 }
 
+// Drops what is known of the slot's clan and asks the online service for it again.
 // @retail 0x190728
-void function_190728(long index)
+void player_slot_refresh_clan(long index)
 {
 	s_controller *controller = controller_get(index);
 
 	if (controller->task_c14 != NONE)
 	{
-		function_6b640(controller->task_c14);
+		online_task_close(controller->task_c14);
 		controller->task_c14 = NONE;
 	}
 	if (controller->task_c18 != NONE)
 	{
-		function_6b640(controller->task_c18);
+		online_task_close(controller->task_c18);
 		controller->task_c18 = NONE;
 	}
 	memset(&controller->identity, 0, sizeof(controller->identity));
 	memset(controller->unknownb82, 0, sizeof(controller->unknownb82));
-	if (TEST_FIELD_BIT(controller_get(index)->active) && !function_1900a5(index))
+	if (TEST_FIELD_BIT(controller_get(index)->active) && !player_slot_is_guest(index))
 	{
-		controller->task_c14 = function_abc70(index, online_user_get_xuid(&controller->user));
+		controller->task_c14 = online_teams_enumerate(index, online_user_get_xuid(&controller->user));
 	}
 }
 
-inline bool function_1907bf(byte frames_down, word msec_down);
+inline bool controller_button_is_repeating(byte frames_down, word msec_down);
 
+// Tells whether a button was pressed just now or has been held for a quarter of a second.
 // @retail 0x1907bf
-bool function_1907bf(byte frames_down, word msec_down)
+bool controller_button_is_repeating(byte frames_down, word msec_down)
 {
 	bool result = false;
 
@@ -893,8 +914,9 @@ PRIVATE __forceinline long controller_direction_sign(short value)
 	return value >= 0 ? 1 : -1;
 }
 
+// Sends a menu event for a held direction when it is new or a quarter second after the last one.
 // @retail 0x190a3d
-void function_190a3d(long controller, short *direction, dword time, long value)
+void controller_send_direction_event(long controller, short *direction, dword time, long value)
 {
 	if (direction[0] == 0 && direction[1] == 0)
 	{
@@ -926,7 +948,7 @@ void function_190a3d(long controller, short *direction, dword time, long value)
 				}
 				event.type = controller_direction_sign(y) <= 0 ? 3 : 1;
 			}
-			function_147dbe(&event);
+			window_manager_dispatch_controller_event(&event);
 			g_55e758.last_time[controller] = time;
 		}
 	}
@@ -934,8 +956,9 @@ done:
 	*(dword *)g_55e758.last_direction[controller] = *(dword *)direction;
 }
 
+// Sends a menu event for a pressed button of the controller.
 // @retail 0x190b65
-void function_190b65(long controller, byte button)
+void controller_send_button_event(long controller, byte button)
 {
 	s_controller_event event;
 
@@ -983,23 +1006,24 @@ void function_190b65(long controller, byte button)
 		__assume(0);
 	}
 	event.amount = 0xff;
-	function_147dbe(&event);
+	window_manager_dispatch_controller_event(&event);
 }
 
+// Turns new button presses and stick or pad directions of the four controllers into menu events.
 // @retail 0x1907d6
-void function_1907d6(dword time)
+void controllers_update_menu_input(dword time)
 {
 	long controller;
 
 	for (controller = 0; controller != NONE; controller = controller_next(controller))
 	{
-		s_type_ff3a2a const *state;
+		s_input_controller_sample const *state;
 
 		if (!g_4e61cc[(short)controller])
 		{
 			continue;
 		}
-		state = function_1249a0(controller);
+		state = input_current_buttons_and_sticks(controller);
 		if (!state)
 		{
 			continue;
@@ -1010,62 +1034,62 @@ void function_1907d6(dword time)
 
 		if (state->analog_button_frames_down[0] == 1)
 		{
-			function_190b65(controller, 0);
+			controller_send_button_event(controller, 0);
 			return;
 		}
 		if (state->analog_button_frames_down[1] == 1)
 		{
-			function_190b65(controller, 1);
+			controller_send_button_event(controller, 1);
 			return;
 		}
 		if (state->analog_button_frames_down[2] == 1)
 		{
-			function_190b65(controller, 2);
+			controller_send_button_event(controller, 2);
 			return;
 		}
 		if (state->analog_button_frames_down[3] == 1)
 		{
-			function_190b65(controller, 3);
+			controller_send_button_event(controller, 3);
 			return;
 		}
 		if (state->analog_button_frames_down[4] == 1)
 		{
-			function_190b65(controller, 4);
+			controller_send_button_event(controller, 4);
 			return;
 		}
 		if (state->analog_button_frames_down[5] == 1)
 		{
-			function_190b65(controller, 5);
+			controller_send_button_event(controller, 5);
 			return;
 		}
 		if (state->button_frames_down[4] == 1)
 		{
-			function_190b65(controller, 12);
+			controller_send_button_event(controller, 12);
 			return;
 		}
 		if (state->button_frames_down[5] == 1)
 		{
-			function_190b65(controller, 13);
+			controller_send_button_event(controller, 13);
 			return;
 		}
 		if (state->analog_button_frames_down[6] == 1)
 		{
-			function_190b65(controller, 6);
+			controller_send_button_event(controller, 6);
 			return;
 		}
 		if (state->analog_button_frames_down[7] == 1)
 		{
-			function_190b65(controller, 7);
+			controller_send_button_event(controller, 7);
 			return;
 		}
 		if (state->button_frames_down[6] == 1)
 		{
-			function_190b65(controller, 14);
+			controller_send_button_event(controller, 14);
 			return;
 		}
 		if (state->button_frames_down[7] == 1)
 		{
-			function_190b65(controller, 15);
+			controller_send_button_event(controller, 15);
 			return;
 		}
 
@@ -1080,25 +1104,25 @@ void function_1907d6(dword time)
 		{
 			bool pressed = true;
 
-			if (function_1907bf(state->button_frames_down[3], state->button_msec_down[3]))
+			if (controller_button_is_repeating(state->button_frames_down[3], state->button_msec_down[3]))
 			{
 				direction[0] = 1;
 				direction[1] = 0;
 				value = 11;
 			}
-			else if (function_1907bf(state->button_frames_down[2], state->button_msec_down[2]))
+			else if (controller_button_is_repeating(state->button_frames_down[2], state->button_msec_down[2]))
 			{
 				direction[0] = -1;
 				direction[1] = 0;
 				value = 10;
 			}
-			else if (function_1907bf(state->button_frames_down[0], state->button_msec_down[0]))
+			else if (controller_button_is_repeating(state->button_frames_down[0], state->button_msec_down[0]))
 			{
 				direction[1] = 1;
 				value = 8;
 				direction[0] = 0;
 			}
-			else if (function_1907bf(state->button_frames_down[1], state->button_msec_down[1]))
+			else if (controller_button_is_repeating(state->button_frames_down[1], state->button_msec_down[1]))
 			{
 				direction[1] = -1;
 				value = 9;
@@ -1116,19 +1140,20 @@ void function_1907d6(dword time)
 		}
 		if (direction[0] != 0 || direction[1] != 0)
 		{
-			function_190a3d(controller, direction, time, value);
+			controller_send_direction_event(controller, direction, time, value);
 			g_55e758.active[controller] = true;
 		}
 		else if (g_55e758.active[controller])
 		{
-			function_190a3d(controller, direction, time, value);
+			controller_send_direction_event(controller, direction, time, value);
 			g_55e758.active[controller] = false;
 		}
 	}
 }
 
+// Disposes of the two online tasks the slot has running.
 // @retail 0x190d0a
-void function_190d0a(long index)
+void player_slot_dispose_online_tasks(long index)
 {
 	s_controller *controller = controller_get(index);
 
@@ -1136,19 +1161,20 @@ void function_190d0a(long index)
 	{
 		if (controller->task_c14 != NONE)
 		{
-			function_6b640(controller->task_c14);
+			online_task_close(controller->task_c14);
 			controller->task_c14 = NONE;
 		}
 		if (controller->task_c18 != NONE)
 		{
-			function_6b640(controller->task_c18);
+			online_task_close(controller->task_c18);
 			controller->task_c18 = NONE;
 		}
 	}
 }
 
+// Clears the slot's online user, clan and presence, and goes back to the profile's name.
 // @retail 0x190da5
-void function_190da5(long index)
+void player_slot_clear_online_user(long index)
 {
 	s_controller *controller = controller_get(index);
 
@@ -1159,7 +1185,7 @@ void function_190da5(long index)
 	memset(&controller->user, 0, sizeof(controller->user));
 	memset(&controller->identity, 0, sizeof(controller->identity));
 	memset(controller->unknownb82, 0, sizeof(controller->unknownb82));
-	function_190d0a(index);
+	player_slot_dispose_online_tasks(index);
 	controller->notification_dirty = false;
 	memset(&controller->presence, 0, sizeof(controller->presence));
 	controller->has_session = false;
@@ -1167,18 +1193,19 @@ void function_190da5(long index)
 	memcpy(controller->name, controller->profile.name, sizeof(controller->name));
 }
 
+// Clears the slot: its online user, session user, profile and name.
 // @retail 0x190d4b
-void function_190d4b(long index)
+void player_slot_sign_out(long index)
 {
 	s_controller *controller = controller_get(index);
 
-	function_190da5(index);
+	player_slot_clear_online_user(index);
 	if (controller->session_user != NONE)
 	{
 		network_session_interface_clear_user(controller->session_user);
 		controller->session_user = NONE;
 	}
-	function_18fc08(index);
+	player_slot_clear_profile(index);
 	controller->session_user = NONE;
 	*(dword *)controller = 0;
 	memset(controller->unknown008, 0, sizeof(controller->unknown008));
@@ -1188,8 +1215,9 @@ void function_190d4b(long index)
 	controller->name[0] = 0;
 }
 
+// Saves the profile of every signed in slot that changed during the game.
 // @retail 0x190e37
-void function_190e37(void)
+void player_slots_save_changed_profiles(void)
 {
 	long index;
 
@@ -1204,8 +1232,9 @@ void function_190e37(void)
 	}
 }
 
+// Starts saving the changed profiles of the signed in slots, using the given storage requests.
 // @retail 0x190e71
-void function_190e71(long value)
+void player_slots_start_saving_profiles(long value)
 {
 	long index;
 
@@ -1215,12 +1244,12 @@ void function_190e71(long value)
 
 		if ((*(dword *)controller & 0x10) && (*(dword *)controller & 0x40))
 		{
-			function_2153dd(index, controller->profile_index, (s_player_profile_settings *)&controller->profile, value);
+			player_game_store_profile(index, controller->profile_index, (s_player_profile_settings *)&controller->profile, value);
 		}
 	}
 }
 
-/* a controller's gamepad preferences (0x1c bytes; unknown_218420.cpp) */
+/* a controller's gamepad preferences (0x1c bytes; input_gamepad_preferences.cpp) */
 struct s_gamepad_preferences
 {
 	real look_sensitivity_horizontal;
@@ -1233,7 +1262,7 @@ struct s_gamepad_preferences
 
 void input_preferences_set_defaults(s_gamepad_preferences *preferences);
 
-/* the input users' gamepad preferences (unknown_217c20.cpp) */
+/* the input users' gamepad preferences (player_input_lifecycle.cpp) */
 extern byte g_51ea18[];
 
 /* the look speeds of the ten sensitivity settings */
@@ -1244,7 +1273,7 @@ const real g_444c04[10] = { 80.0f, 100.0f, 120.0f, 140.0f, 160.0f, 180.0f, 200.0
 
 /* sets the controller's gamepad preferences from its profile's settings */
 // @retail 0x190c34
-void function_190c34(long index)
+void player_slot_apply_gamepad_settings(long index)
 {
 	s_controller_settings *settings = (s_controller_settings *)((byte *)controller_get(index) + 0x114);
 	s_gamepad_preferences preferences;
@@ -1278,8 +1307,9 @@ void function_190c34(long index)
 	((s_gamepad_preferences *)g_51ea18)[index] = preferences;
 }
 
+// Gets the index of the window that belongs to a controller, or 4 for the one all share.
 // @retail 0x1910b8
-long function_1910b8(long controller)
+long controller_get_window_index(long controller)
 {
 	switch (controller)
 	{
@@ -1295,8 +1325,9 @@ long function_1910b8(long controller)
 	return 4;
 }
 
+// Gets the campaign level chosen last, from the first signed in slot or the global preferences.
 // @retail 0x1910d9
-long function_1910d9(void)
+long player_slots_get_campaign_level(void)
 {
 	long index;
 
@@ -1304,7 +1335,7 @@ long function_1910d9(void)
 	{
 		if (TEST_FIELD_BIT(controller_get(index)->signed_in))
 		{
-			long result = function_1904ff(index);
+			long result = player_slot_get_campaign_level(index);
 			if (result != NONE)
 			{
 				return result;
@@ -1319,13 +1350,14 @@ long function_1910d9(void)
 	return global_preferences_globals.current.unknown20;
 }
 
+// Notes that an unplugged controller must reconnect, if it is signed in or a window needs it.
 // @retail 0x191234
-void function_191234(long index)
+void controller_flag_for_reconnect(long index)
 {
 	bool result = true;
 	if (!TEST_FIELD_BIT(controller_get(index)->signed_in))
 	{
-		if (!function_148f36(index))
+		if (!window_manager_is_controller_required(index))
 			result = false;
 	}
 	if (result)
@@ -1337,14 +1369,14 @@ void function_191234(long index)
 /* the choice callback of a dialog: false while a controller that is signed
    in (or 148f36) has no 4e61cc value */
 // @retail 0x191135
-bool __stdcall function_191135(long controller_index)
+bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 {
 	bool result = true;
 	long index;
 
 	for (index = 0; index != NONE; index = controller_next(index))
 	{
-		if ((TEST_FIELD_BIT(controller_get(index)->signed_in) || function_148f36(index)) && !g_4e61cc[(short)index])
+		if ((TEST_FIELD_BIT(controller_get(index)->signed_in) || window_manager_is_controller_required(index)) && !g_4e61cc[(short)index])
 		{
 			result = false;
 			goto done;
@@ -1361,14 +1393,14 @@ done:
 /* the closed callback of the same dialog: shows the next controller's
    message instead */
 // @retail 0x19119c
-bool __stdcall function_19119c(c_class_1473c9 *screen, long dialog_id)
+bool __stdcall controller_reconnect_dialog_closed(c_ui_screen *screen, long dialog_id)
 {
 	long index;
 
 	for (index = 0; index != NONE; index = controller_next(index))
 	{
 		s_controller const *controller = controller_get(index);
-		if ((TEST_FIELD_BIT(((s_controller const volatile *)controller)->signed_in) || function_148f36(index)) && !g_4e61cc[(short)index])
+		if ((TEST_FIELD_BIT(((s_controller const volatile *)controller)->signed_in) || window_manager_is_controller_required(index)) && !g_4e61cc[(short)index])
 		{
 			((c_dialog_screen *)screen)->set_dialog(controller_dialog_id(index), false);
 			screen->set_user_flags(1 << index);
@@ -1381,13 +1413,13 @@ bool __stdcall function_19119c(c_class_1473c9 *screen, long dialog_id)
 	return false;
 }
 
-char const *function_19c970(long campaign_id, long map_id);
+char const *level_get_scenario_path(long campaign_id, long map_id);
 
 bool window_manager_window_has_dialog(long channel, long index, long dialog_id);
 
 /* one of the controllers' reconnect dialogs is showing */
 // @retail 0x18f973
-bool function_18f973(void)
+bool controller_reconnect_dialog_is_shown(void)
 {
 	if (window_manager_window_has_dialog(0, 4, 0x1c)
 		|| window_manager_window_has_dialog(0, 4, 0x1d)
@@ -1407,13 +1439,13 @@ struct s_scenario_type_view
 };
 
 bool controller_reconnect_dialog_allowed(void);
-long function_146840(void);
-void function_125a90(long value);
+long game_time_is_paused(void);
+void sound_system_pause_or_resume(long value);
 
 /* asks the first controller that lost its connection to reconnect, and
    pauses the game */
 // @retail 0x18f9be
-void function_18f9be(void)
+void controller_reconnect_dialog_update(void)
 {
 	dword index;
 
@@ -1421,16 +1453,16 @@ void function_18f9be(void)
 	{
 		if (g_551ae0[index])
 		{
-			if (!function_18f973() && controller_reconnect_dialog_allowed())
+			if (!controller_reconnect_dialog_is_shown() && controller_reconnect_dialog_allowed())
 			{
 				short type;
 
-				dialog_ok_show(0, controller_dialog_id(index), 4, 1 << index, function_191135, function_19119c);
+				dialog_ok_show(0, controller_dialog_id(index), 4, 1 << index, controller_reconnect_dialog_accepted, controller_reconnect_dialog_closed);
 				type = g_4e0350 ? ((s_scenario_type_view *)g_4e0350)->type : NONE;
-				if (type == 0 && !(byte)function_146840())
+				if (type == 0 && !(byte)game_time_is_paused())
 				{
 					g_510c54->unknown01 = true;
-					function_125a90(0);
+					sound_system_pause_or_resume(0);
 				}
 			}
 			return;
@@ -1438,14 +1470,15 @@ void function_18f9be(void)
 	}
 }
 
+// Gets the scenario path of the campaign level chosen last, or an empty string.
 // @retail 0x191117
-char const *function_191117(void)
+char const *player_slots_campaign_level_path(void)
 {
-	long map_id = function_1910d9();
+	long map_id = player_slots_get_campaign_level();
 
 	if (map_id != NONE)
 	{
-		char const *path = function_19c970(1, map_id);
+		char const *path = level_get_scenario_path(1, map_id);
 
 		if (path)
 			return path;
@@ -1457,14 +1490,14 @@ char const *function_191117(void)
 struct s_long_pair;
 s_long_pair *network_session_interface_get_data_4999(void);
 bool voice_port_can_talk(long port);
-bool function_19a015(void);
+bool session_party_can_add_player(void);
 
 /* updates the friends' view of the controller's user: online, playing,
    joinable, with voice, and the session to join */
 // @retail 0x190f9b
-void function_190f9b(long index)
+void player_slot_update_friends_status(long index)
 {
-	if (!function_1900a5(index) && function_6c7e0())
+	if (!player_slot_is_guest(index) && online_is_logged_on())
 	{
 		s_controller *controller = controller_get(index);
 		XNKID const *session_id = (XNKID const *)network_session_interface_get_data_4999();
@@ -1489,7 +1522,7 @@ void function_190f9b(long index)
 			}
 			if (controller->presence & 0xc0000000)
 				flags |= XONLINE_FRIENDSTATE_FLAG_PLAYING;
-			if (function_19a015())
+			if (session_party_can_add_player())
 				flags |= XONLINE_FRIENDSTATE_FLAG_JOINABLE;
 		}
 		if (voice_port_can_talk(index))

@@ -1,15 +1,15 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include "engine_peer.h"
 #include "language.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <string.h>
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 #include "view_context_storage.h"
 
-/* UNKNOWN_19DE80.CPP: the game engine events. An event names a cause (a
+/* GAME_ENGINE_EVENT_RESPONSES.CPP: the game engine events. An event names a cause (a
    player and a team) and an effect (a player and a team); each player is
    shown the response the multiplayer globals define for the event's type and
    subtype, chosen by how the player relates to the event (the cause player,
@@ -105,32 +105,32 @@ struct s_player_iterator
 };
 
 bool player_iterator_next(long *iterator);
-long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count);
-void function_19e890(long player_index, s_event_response *response, s_event *event);
+long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count);
+void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event);
 /* a wide-string buffer filled by the event player- and team-name helpers */
 struct s_event_name_buffer
 {
 	word text[0x100];
-	void function_19ea60(long player_index);
-	void function_19eae0(long team);
+	void game_engine_event_player_name(long player_index);
+	void game_engine_event_team_name(long team);
 };
 
-void function_1a0180(long tag_index, long string_handle, word *buffer);
-long function_19fd00(long index);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
+long string_get_text_handle(long index);
 int unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
-word *function_1630e0(word *buffer, const word *format, ...);
-long function_14de70(long local_player_index);
-bool function_15eaf0();
-bool function_161e10(long team);
-long function_1587b0(long player_index);
-long function_1587f0(long team);
-void function_159130(long score, word *buffer);
+word *unicode_string_format(word *buffer, const word *format, ...);
+long player_get_index(long local_player_index);
+bool game_engine_is_team_game();
+bool game_engine_team_has_players(long team);
+long game_engine_get_individual_score(long player_index);
+long statborg_get_team_score(long team);
+void game_engine_score_to_text(long score, word *buffer);
 void game_engine_format_time(long seconds, word *text);
-void function_22d2ee(word *string, long maximum_length);
-void function_23ef80(long sound_index, long delay, s_event *event, bool flag);
-void function_24caac(long player_index, word const *text, word const *plural_text, long count);
-void function_24cbee(long player_index, word const *text);
-void function_24cc73(long player_index, word const *text, long value);
+void parse_text_substitutions(word *string, long maximum_length);
+void game_event_sound_request(long sound_index, long delay, s_event *event, bool flag);
+void hud_message_add_count(long player_index, word const *text, word const *plural_text, long count);
+void hud_message_queue_text(long player_index, word const *text);
+void hud_set_timed_event_text(long player_index, word const *text, long value);
 
 
 inline long game_seconds_to_ticks_round(real seconds)
@@ -146,8 +146,9 @@ inline long game_seconds_to_ticks_round(real seconds)
 }
 
 
+// Finds the first response for an event subtype and audience that meets the player and team restrictions.
 // @retail 0x19df10
-s_event_response *function_19df10(s_event *event, long player_index, long audience)
+s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
 	s_event_response *result = 0;
 	s_event_globals *globals = ((s_event_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes)->globals;
@@ -239,26 +240,27 @@ s_event_response *function_19df10(s_event *event, long player_index, long audien
 	return result;
 }
 
+// Chooses a response for one player, trying individual roles before team roles and the general audience.
 // @retail 0x19de80
-void function_19de80(s_event *event, long player_index)
+void game_engine_event_notify_player(s_event *event, long player_index)
 {
 	s_event_player *player = event_player_get(player_index);
 	s_event_response *response;
 
-	if (player_index == event->cause_player_index && (response = function_19df10(event, player_index, 0)) != 0 ||
-		player_index == event->effect_player_index && (response = function_19df10(event, player_index, 2)) != 0 ||
-		player->team == event->cause_team && (response = function_19df10(event, player_index, 1)) != 0 ||
-		player->team == event->effect_team && (response = function_19df10(event, player_index, 3)) != 0 ||
-		(response = function_19df10(event, player_index, 4)) != 0)
+	if (player_index == event->cause_player_index && (response = game_engine_event_find_response(event, player_index, 0)) != 0 ||
+		player_index == event->effect_player_index && (response = game_engine_event_find_response(event, player_index, 2)) != 0 ||
+		player->team == event->cause_team && (response = game_engine_event_find_response(event, player_index, 1)) != 0 ||
+		player->team == event->effect_team && (response = game_engine_event_find_response(event, player_index, 3)) != 0 ||
+		(response = game_engine_event_find_response(event, player_index, 4)) != 0)
 	{
-		function_19e890(player_index, response, event);
+		game_engine_event_present_response(player_index, response, event);
 	}
 }
 
 /* copies the source into the buffer, replacing each token (a '#' and the
    lower-case letters and underscores after it) by its text for the event */
 // @retail 0x19e0f0
-void function_19e0f0(word const *string, long size, word *buffer, s_event *event)
+void game_engine_event_format_text(word const *string, long size, word *buffer, s_event *event)
 {
 	word const *source = string;
 	word *destination = buffer;
@@ -285,7 +287,7 @@ void function_19e0f0(word const *string, long size, word *buffer, s_event *event
 			destination += prefix_length;
 			remaining -= prefix_length;
 
-			long (__fastcall *const expand_token)(s_event *, long, word const *, word *, long) = function_19e1c0;
+			long (__fastcall *const expand_token)(s_event *, long, word const *, word *, long) = game_engine_event_expand_token;
 			written = expand_token(event, token_length, token, destination, remaining);
 			destination += written;
 			remaining -= written;
@@ -314,7 +316,7 @@ static inline bool teams_enabled_19e1c0()
 
 /* writes the text of one token for the event, returning its length */
 // @retail 0x19e1c0
-long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
+long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count)
 {
 	/* count comes in as the room left at destination and goes out as the count written */
 	long remaining = count;
@@ -325,7 +327,7 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 	if (!wcsncmp(L"#cause_player", token, token_length) && event && event->cause_player_index != NONE)
 	{
 		buffer.text[0] = 0;
-		buffer.function_19ea60(event->cause_player_index);
+		buffer.game_engine_event_player_name(event->cause_player_index);
 		long length = wcslen(buffer.text);
 		count = remaining > length ? length : remaining;
 		wcsncpy(destination, buffer.text, count);
@@ -333,7 +335,7 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 	else if (!wcsncmp(L"#effect_player", token, token_length) && event && event->effect_player_index != NONE)
 	{
 		buffer.text[0] = 0;
-		buffer.function_19ea60(event->effect_player_index);
+		buffer.game_engine_event_player_name(event->effect_player_index);
 		long length = wcslen(buffer.text);
 		count = remaining > length ? length : remaining;
 		wcsncpy(destination, buffer.text, count);
@@ -343,7 +345,7 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || event->cause_team != NONE)
 		{
 			buffer.text[0] = 0;
-			buffer.function_19eae0(event->cause_team);
+			buffer.game_engine_event_team_name(event->cause_team);
 			long length = wcslen(buffer.text);
 			count = remaining > length ? length : remaining;
 			wcsncpy(destination, buffer.text, count);
@@ -354,7 +356,7 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || event->effect_team != NONE)
 		{
 			buffer.text[0] = 0;
-			buffer.function_19eae0(event->effect_team);
+			buffer.game_engine_event_team_name(event->effect_team);
 			long length = wcslen(buffer.text);
 			count = remaining > length ? length : remaining;
 			wcsncpy(destination, buffer.text, count);
@@ -363,7 +365,7 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 	else if (!wcsncmp(L"#cause_team_score", token, token_length) && event && event->cause_team != NONE)
 	{
 		buffer.text[0] = 0;
-		function_159130(function_1587f0(event->cause_team), buffer.text);
+		game_engine_score_to_text(statborg_get_team_score(event->cause_team), buffer.text);
 		count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
 		if (count < 0)
 			count = remaining;
@@ -378,15 +380,15 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 		best_score = 0x80000000;
 		for (team = 0; team < 8; team++)
 		{
-			if (function_161e10(team) && team != event->cause_team && best_score <= function_1587f0(team))
-				best_score = function_1587f0(team);
+			if (game_engine_team_has_players(team) && team != event->cause_team && best_score <= statborg_get_team_score(team))
+				best_score = statborg_get_team_score(team);
 		}
 
 		mode = g_4e6948->mode_180;
 		if (mode >= 3 && (mode <= 4 || mode == 8))
 			game_engine_format_time(best_score, buffer.text);
 		else
-			function_1630e0(buffer.text, L"%d", best_score);
+			unicode_string_format(buffer.text, L"%d", best_score);
 
 		count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
 		if (count < 0)
@@ -400,16 +402,16 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 			if (player_index != NONE)
 			{
 				buffer.text[0] = 0;
-				function_159130(function_1587b0(player_index), buffer.text);
+				game_engine_score_to_text(game_engine_get_individual_score(player_index), buffer.text);
 				count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
 				if (count < 0)
 					count = remaining;
 			}
 		}
 	}
-	else if (!wcsncmp(L"#local_team_score", token, token_length) && function_15eaf0())
+	else if (!wcsncmp(L"#local_team_score", token, token_length) && game_engine_is_team_game())
 	{
-		long player_index = function_14de70(g_4b9ed8);
+		long player_index = player_get_index(g_4b9ed8);
 		if (player_index != NONE)
 		{
 			s_event_player *player = event_player_get(player_index);
@@ -417,7 +419,7 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 			{
 				long team = player->team;
 				buffer.text[0] = 0;
-				function_159130(function_1587f0(team), buffer.text);
+				game_engine_score_to_text(statborg_get_team_score(team), buffer.text);
 				count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
 				if (count < 0)
 					count = remaining;
@@ -428,14 +430,14 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 	{
 		long score = g_4e6948->score_to_win;
 		buffer.text[0] = 0;
-		function_159130(score, buffer.text);
+		game_engine_score_to_text(score, buffer.text);
 		count = unicode_string_vsnprintf(destination, remaining, L"%s", buffer.text);
 		if (count < 0)
 			count = remaining;
 	}
 	else if (!wcsncmp(L"#local_spawn_time", token, token_length))
 	{
-		long player_index = function_14de70(g_4b9ed8);
+		long player_index = player_get_index(g_4b9ed8);
 		if (player_index != NONE)
 		{
 			s_event_player *player = event_player_get(player_index);
@@ -446,7 +448,7 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 	}
 	else if (!wcsncmp(L"#local_lives_remaining", token, token_length))
 	{
-		long player_index = function_14de70(g_4b9ed8);
+		long player_index = player_get_index(g_4b9ed8);
 		if (player_index != NONE)
 		{
 			long lives = event_player_get(player_index)->lives;
@@ -479,7 +481,7 @@ long function_19e1c0(s_event *event, long token_length, word const *token, word 
 
 /* plays the response's sound for the event, or one of its random sounds */
 // @retail 0x19e770
-void function_19e770(s_event_response *response, s_event *event)
+void game_engine_event_play_sound(s_event_response *response, s_event *event)
 {
 	long delay;
 	long sound_index;
@@ -494,7 +496,7 @@ void function_19e770(s_event_response *response, s_event *event)
 
 	if (response->permutation_count > 0)
 	{
-		real random = function_x82e52f(&g_4e7408->seed, __FILE__, __LINE__);
+		real random = random_next_real(&g_4e7408->seed, __FILE__, __LINE__);
 		real sum = 0.0f;
 		long i;
 
@@ -513,12 +515,12 @@ void function_19e770(s_event_response *response, s_event *event)
 	}
 
 	if (sound_index != NONE)
-		function_23ef80(sound_index, delay, event, flag);
+		game_event_sound_request(sound_index, delay, event, flag);
 }
 
 /* shows a player the response's text and timer and plays its sound */
 // @retail 0x19e890
-void function_19e890(long player_index, s_event_response *response, s_event *event)
+void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
 	s_event_player *player = event_player_get(player_index);
 	s_event_globals *globals = ((s_event_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes)->globals;
@@ -534,18 +536,18 @@ void function_19e890(long player_index, s_event_response *response, s_event *eve
 			word plural_text[0x100];
 
 			string[0] = 0;
-			function_1a0180(globals->strings, response->string_handle, string);
-			function_19e0f0(string, 0x100, text, event);
+			localized_text_copy(globals->strings, response->string_handle, string);
+			game_engine_event_format_text(string, 0x100, text, event);
 			if (TEST_FIELD_BIT(response->flags.plural))
 			{
 				plural_string[0] = 0;
-				function_1a0180(globals->strings, response->plural_string_id, plural_string);
-				function_19e0f0(plural_string, 0x100, plural_text, event);
-				function_24caac(player->local_index, text, plural_text, event->f);
+				localized_text_copy(globals->strings, response->plural_string_id, plural_string);
+				game_engine_event_format_text(plural_string, 0x100, plural_text, event);
+				hud_message_add_count(player->local_index, text, plural_text, event->f);
 			}
 			else
 			{
-				function_24cbee(player->local_index, text);
+				hud_message_queue_text(player->local_index, text);
 			}
 		}
 
@@ -556,18 +558,18 @@ void function_19e890(long player_index, s_event_response *response, s_event *eve
 			word text[0x100];
 
 			string[0] = 0;
-			function_1a0180(globals->strings, response->timer_string_id, string);
-			function_19e0f0(string, 0x100, text, event);
-			function_24cc73(player->local_index, text, game_seconds_to_ticks_round((real)seconds));
+			localized_text_copy(globals->strings, response->timer_string_id, string);
+			game_engine_event_format_text(string, 0x100, text, event);
+			hud_set_timed_event_text(player->local_index, text, game_seconds_to_ticks_round((real)seconds));
 		}
 
-		function_19e770(response, event);
+		game_engine_event_play_sound(response, event);
 	}
 }
 
 /* the player's name, as the text shows it */
 // @retail 0x19ea60
-void s_event_name_buffer::function_19ea60(long player_index)
+void s_event_name_buffer::game_engine_event_player_name(long player_index)
 {
 	word temp[0x100];
 
@@ -575,7 +577,7 @@ void s_event_name_buffer::function_19ea60(long player_index)
 	text[0xff] = 0;
 	wcsncpy(temp, text, 0xff);
 	temp[0xff] = 0;
-	function_22d2ee(temp, 0x100);
+	parse_text_substitutions(temp, 0x100);
 	wcsncpy(text, temp, 0xff);
 	text[0xff] = 0;
 }
@@ -584,7 +586,7 @@ void s_event_name_buffer::function_19ea60(long player_index)
    0x1608e0's team rows (the name buffer cleared twice) while its callers here and in
    the postgame statistics keep the call */
 // @retail 0x19eae0
-inline void s_event_name_buffer::function_19eae0(long team)
+inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {
 	s_event_universal_globals *universal = ((s_event_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes)->universal;
 	long team_names;
@@ -593,12 +595,13 @@ inline void s_event_name_buffer::function_19eae0(long team)
 	team_names = universal->team_names;
 	if (team_names != NONE)
 	{
-		function_1a0180(team_names, function_19fd00(team == NONE ? 8 : team), text);
+		localized_text_copy(team_names, string_get_text_handle(team == NONE ? 8 : team), text);
 	}
 }
 
+// Delivers the event to the designated player or to all players when no recipient is specified.
 // @retail 0x19eb30
-void function_19eb30(s_event *event)
+void game_engine_event_dispatch(s_event *event)
 {
 	if (event->a == NONE)
 	{
@@ -608,16 +611,17 @@ void function_19eb30(s_event *event)
 		iterator.absolute_index = NONE;
 		iterator.index = NONE;
 		while (player_iterator_next((long *)&iterator))
-			function_19de80(event, iterator.index);
+			game_engine_event_notify_player(event, iterator.index);
 	}
 	else
 	{
-		function_19de80(event, event->a);
+		game_engine_event_notify_player(event, event->a);
 	}
 }
 
+// Sends the event through the simulation when needed and delivers it locally when the game mode permits.
 // @retail 0x19eb90
-void function_19eb90(s_event *event)
+void game_engine_event_send(s_event *event)
 {
 	game_engine_event_send_inline(event);
 }

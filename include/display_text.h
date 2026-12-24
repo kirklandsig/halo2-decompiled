@@ -5,7 +5,7 @@
 #define DISPLAY_TEXT_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the shown string, and how long it has been shown (it fades in over the
    first 1.5) */

@@ -5,28 +5,28 @@
 #include <xmmintrin.h>
 #include "growable_array_2d91d0.h"
 
-struct s_2fc4e0
+struct s_havok_rounded_shape_values
 {
 	long field_0;
 	long field_4;
 };
 
-class class_2fc4e0
+class c_havok_rounded_shape_view
 {
 public:
-	void function_2fc4e0(s_2fc4e0 *out) const;
+	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
 
-ELEMENTS_2D91D0_ALIGNED(vectors_2fd8d0, __m128);
+ELEMENTS_2D91D0_ALIGNED(s_havok_hull_export_array, __m128);
 
-struct description_2fd8d0 : s_2fc4e0
+struct s_havok_convex_hull_description : s_havok_rounded_shape_values
 {
-	vectors_2fd8d0 vertices;
-	vectors_2fd8d0 planes;
+	s_havok_hull_export_array vertices;
+	s_havok_hull_export_array planes;
 };
 
 // four vertices, one lane each
-struct vertex_block_2fd8d0
+struct s_havok_hull_export_block
 {
 	__m128 x;
 	__m128 y;
@@ -67,12 +67,12 @@ inline void copy_2fd8d0(__m128 *destination, __m128 const *source, int count)
 }
 
 // a vector of three floats and a zero
-union point_2fd8d0
+union s_havok_hull_export_point
 {
 	__m128 quad;
 	float xyz[4];
 
-	point_2fd8d0(float x, float y, float z)
+	s_havok_hull_export_point(float x, float y, float z)
 	{
 		xyz[0] = x;
 		xyz[1] = y;
@@ -81,23 +81,24 @@ union point_2fd8d0
 	}
 };
 
-class blocked_convex_2fd8d0
+class c_havok_hull_description_source
 {
 public:
 	char unknown0[0x30];
-	vertex_block_2fd8d0 *blocks;
+	s_havok_hull_export_block *blocks;
 	char unknown34[0xd0 - 0x34];
 	int vertex_count;
 	__m128 *planes;
 	int planes_wanted;
 
-	void function_2fd8d0(description_2fd8d0 *out) const;
+	void havok_hull_export_description(s_havok_convex_hull_description *out) const;
 };
 
+// Copies the user value, radius and planes and unpacks the hull vertices into a description.
 // @retail 0x2fd8d0
-void blocked_convex_2fd8d0::function_2fd8d0(description_2fd8d0 *out) const
+void c_havok_hull_description_source::havok_hull_export_description(s_havok_convex_hull_description *out) const
 {
-	((class_2fc4e0 const *)this)->function_2fc4e0(out);
+	((c_havok_rounded_shape_view const *)this)->havok_shape_export_common_fields(out);
 	long capacity = out->planes.capacity_and_flags & 0x7fffffff;
 	if (capacity < planes_wanted)
 	{
@@ -115,7 +116,7 @@ void blocked_convex_2fd8d0::function_2fd8d0(description_2fd8d0 *out) const
 	for (int i = 0; i < vertex_count; i++)
 	{
 		int lane = i & 3;
-		point_2fd8d0 point(lane_2fd8d0(blocks[i / 4].x, lane), lane_2fd8d0(blocks[i / 4].y, lane), lane_2fd8d0(blocks[i / 4].z, lane));
+		s_havok_hull_export_point point(lane_2fd8d0(blocks[i / 4].x, lane), lane_2fd8d0(blocks[i / 4].y, lane), lane_2fd8d0(blocks[i / 4].z, lane));
 		out->vertices.data[i] = point.quad;
 	}
 }

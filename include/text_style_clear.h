@@ -1,12 +1,12 @@
 #pragma once
-/* Clearing the text style (g_4e73a0, src/unknown_13e8a0.cpp). Retail
+/* Clearing the text style (g_4e73a0, src/text_layout.cpp). Retail
    inlines it into 0x15e530 and calls the out-of-line copy (0x13e8a0)
    elsewhere. */
 
 #include "globals.h"
 #include <string.h>
 
-void function_13ec70(color4f const *color);
+void text_set_color(color4f const *color);
 
 /* clears the text style (font, tab stops, flags, justification) and selects the first global colour */
 inline void text_style_clear()
@@ -18,5 +18,5 @@ inline void text_style_clear()
 	g_4e73a0.justification = 0;
 	g_4e73a0.unknown5e = 0;
 	g_4e73a0.unknown60 = 0;
-	function_13ec70(g_4686cc);
+	text_set_color(g_4686cc);
 }

@@ -11,10 +11,10 @@
 // The wrapper pairs share 0x2f4380. It tears down the reference before
 // releasing the sized block with tag 0x1a. Their constructors name this
 // base lane_a_agent_base.
-class c_wrapper_pair_base : public class_2f4380
+class c_wrapper_pair_base : public c_havok_pair_agent_base
 {
 public:
-	explicit c_wrapper_pair_base(void *manager) : class_2f4380(count_untouched), contact_manager(manager) {}
+	explicit c_wrapper_pair_base(void *manager) : c_havok_pair_agent_base(count_untouched), contact_manager(manager) {}
 	void *contact_manager;
 };
 
@@ -23,17 +23,17 @@ class lane_b_wrapper_agent : public c_wrapper_pair_base
 {
 	typedef c_wrapper_pair_base lane_a_agent_base;
 public:
-	lane_b_wrapper_agent(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager);
-	virtual void get_penetrations(body_2ea940 const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(body_2ea940 const *a, void const *b, void const *input, void *collector);
-	virtual void linear_cast(body_2ea940 const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void process_collision(body_2ea940 const *a, void const *b, void const *input, void *collector);
+	lane_b_wrapper_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager);
+	virtual void get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
+	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	// tells the child agent, then destroys itself (retail slot 0x2ecc60)
 	virtual void cleanup();
 	// whether this is the kind used with the two bodies the other way round
 	// (retail slot 0x2fe820)
 	virtual void is_symmetric(bool *result);
-	virtual void update_filter(body_2ea940 const *a, void const *b, void const *input);
+	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 
 	lane_a_child_agent *agent;
 };
@@ -42,26 +42,26 @@ public:
 class lane_b_symmetric_wrapper_agent : public lane_b_wrapper_agent
 {
 public:
-	lane_b_symmetric_wrapper_agent(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager)
+	lane_b_symmetric_wrapper_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager)
 		: lane_b_wrapper_agent(b, a, input, manager)
 	{
 	}
-	virtual void get_penetrations(body_2ea940 const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(body_2ea940 const *a, void const *b, void const *input, void *collector);
-	virtual void linear_cast(body_2ea940 const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void process_collision(body_2ea940 const *a, void const *b, void const *input, void *collector);
+	virtual void get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
+	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	// retail slot 0x31bc80
 	virtual void is_symmetric(bool *result);
-	virtual void update_filter(body_2ea940 const *a, void const *b, void const *input);
+	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 };
 
-void __cdecl function_2e64a0(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *collector);
-void __cdecl function_2e6560(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *collector);
-void __cdecl function_2e6620(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *collector, void *start_collector);
-lane_b_wrapper_agent *__cdecl function_2e66e0(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager);
-void __cdecl function_2e6780(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, lane_b_cd_body_pair_collector *collector);
-void __cdecl function_2e67e0(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, lane_b_cd_point_collector *collector);
-void __cdecl function_2e6a20(body_2ea940 const *a, body_2ea940 const *b, lane_b_linear_cast_input const *input, lane_b_cd_point_collector *collector, lane_b_cd_point_collector *start_collector);
-lane_b_wrapper_agent *__cdecl function_2e6c60(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager);
-void __cdecl function_2e6cd0(s_1c3a40 *table);
+void __cdecl havok_wrapped_child_query_penetrations(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *collector);
+void __cdecl havok_wrapped_child_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *collector);
+void __cdecl havok_wrapped_child_query_linear_cast(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *collector, void *start_collector);
+lane_b_wrapper_agent *__cdecl havok_wrapped_child_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager);
+void __cdecl havok_wrapped_child_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, lane_b_cd_body_pair_collector *collector);
+void __cdecl havok_wrapped_child_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, lane_b_cd_point_collector *collector);
+void __cdecl havok_wrapped_child_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_b_linear_cast_input const *input, lane_b_cd_point_collector *collector, lane_b_cd_point_collector *start_collector);
+lane_b_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager);
+void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *table);
 #endif

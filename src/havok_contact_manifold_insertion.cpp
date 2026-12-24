@@ -24,8 +24,9 @@ inline __m128 cross_302a10(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
+// Selects up to four widely spaced points from five and returns the discarded contact IDs to their owner.
 // @retail 0x302a10
-int __cdecl function_302a10(point_302a10 **points, void *arg_1, void *arg_2, owner_302a10 *owner)
+int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *arg_1, void *arg_2, c_havok_manifold_contact_owner *owner)
 {
 	int count = 5;
 	bool used[5];
@@ -35,7 +36,7 @@ int __cdecl function_302a10(point_302a10 **points, void *arg_1, void *arg_2, own
 	}
 	int best = 0;
 
-	point_302a10 const *first = points[0];
+	s_havok_contact_manifold_point const *first = points[0];
 	float largest = 0.0f;
 	for (int i = 0; i < 5; i++)
 	{
@@ -53,7 +54,7 @@ int __cdecl function_302a10(point_302a10 **points, void *arg_1, void *arg_2, own
 	used[best] = true;
 
 	largest = 0.0f;
-	point_302a10 const *second = points[second_index];
+	s_havok_contact_manifold_point const *second = points[second_index];
 	for (int i = 0; i < 5; i++)
 	{
 		if (!used[i])
@@ -69,7 +70,7 @@ int __cdecl function_302a10(point_302a10 **points, void *arg_1, void *arg_2, own
 	used[best] = true;
 
 	int third_index = best;
-	point_302a10 const *third = points[best];
+	s_havok_contact_manifold_point const *third = points[best];
 	__m128 edge = _mm_sub_ps(points[second_index]->position, points[third_index]->position);
 	largest = 0.0f;
 	for (int i = 0; i < 5; i++)
@@ -86,7 +87,7 @@ int __cdecl function_302a10(point_302a10 **points, void *arg_1, void *arg_2, own
 	}
 	used[best] = true;
 
-	point_302a10 const *fourth = points[best];
+	s_havok_contact_manifold_point const *fourth = points[best];
 	largest = 0.0f;
 	for (int i = 0; i < 5; i++)
 	{
@@ -107,8 +108,8 @@ int __cdecl function_302a10(point_302a10 **points, void *arg_1, void *arg_2, own
 		if (!used[i])
 		{
 			owner->release_id(points[i]->id);
-			point_302a10 const *source = points[count - 1];
-			point_302a10 *dest = points[i];
+			s_havok_contact_manifold_point const *source = points[count - 1];
+			s_havok_contact_manifold_point *dest = points[i];
 			dest->position = source->position;
 			dest->normal = source->normal;
 			dest->field_20 = source->field_20;
@@ -133,35 +134,35 @@ struct c_transformed_point
 extern __declspec(align(16)) const float g_412420[4];
 
 // where a body sits: two vectors, then its transform
-struct placement_302c70
+struct s_havok_contact_body_frame
 {
 	__m128 field_0;
 	__m128 field_10;
 	char transform[0x40];
 };
 
-struct body_302c70
+struct s_havok_contact_body
 {
 	void const *shape;
 	long key;
-	placement_302c70 const *placement;
+	s_havok_contact_body_frame const *placement;
 };
 
-struct tolerance_302c70
+struct s_havok_contact_merge_tolerance
 {
 	long field_0;
 	float tolerance;
 };
 
-struct input_302c70
+struct s_havok_contact_merge_input
 {
 	char unknown0[0xc];
-	tolerance_302c70 const *tolerances;
+	s_havok_contact_merge_tolerance const *tolerances;
 };
 
 // a new contact point: the points in the two bodies' frames, the separation,
 // the fraction between them, and the normal
-struct candidate_302c70
+struct s_havok_contact_candidate
 {
 	char unknown0[0x10];
 	__m128 position;
@@ -176,9 +177,9 @@ struct candidate_302c70
 // with much the same normal replaces it; otherwise it is added, the owner
 // giving it an id, and five points are cut down to four
 // @retail 0x302c70
-void __cdecl function_302c70(void const *a, void const *b, void const *input, candidate_302c70 const *candidate, owner_302a10 *owner, point_302a10 *points, int *count)
+void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void const *input, s_havok_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner, s_havok_contact_manifold_point *points, int *count)
 {
-	float const tolerance = ((input_302c70 const *)input)->tolerances->tolerance;
+	float const tolerance = ((s_havok_contact_merge_input const *)input)->tolerances->tolerance;
 	float nearest = tolerance * tolerance;
 	int found = -1;
 	int i;
@@ -196,7 +197,7 @@ void __cdecl function_302c70(void const *a, void const *b, void const *input, ca
 	}
 	if (found >= 0)
 	{
-		point_302a10 *point = &points[found];
+		s_havok_contact_manifold_point *point = &points[found];
 		float const id = point->normal.m128_f32[3];
 		point->position = candidate->position;
 		point->normal = candidate->other;
@@ -206,15 +207,15 @@ void __cdecl function_302c70(void const *a, void const *b, void const *input, ca
 		point->normal.m128_f32[3] = id;
 		return;
 	}
-	point_302a10 spare;
-	point_302a10 *slot = i < 4 ? &points[i] : &spare;
+	s_havok_contact_manifold_point spare;
+	s_havok_contact_manifold_point *slot = i < 4 ? &points[i] : &spare;
 	slot->position = candidate->position;
 	slot->normal = candidate->other;
 	slot->field_20 = candidate->normal;
 	slot->position.m128_f32[3] = candidate->fraction;
 	slot->field_20.m128_f32[3] = candidate->distance;
-	void const *frame_b = ((body_302c70 const *)b)->placement->transform;
-	void const *frame_a = ((body_302c70 const *)a)->placement->transform;
+	void const *frame_b = ((s_havok_contact_body const *)b)->placement->transform;
+	void const *frame_a = ((s_havok_contact_body const *)a)->placement->transform;
 	c_transformed_point on_a;
 	on_a.transform(frame_a, &slot->position);
 	c_transformed_point on_b;
@@ -222,7 +223,7 @@ void __cdecl function_302c70(void const *a, void const *b, void const *input, ca
 	float const fraction = candidate->fraction;
 	__m128 const scale = _mm_set_ss(fraction);
 	__m128 const splat = _mm_shuffle_ps(scale, scale, 0);
-	contact_302a10 contact;
+	s_havok_manifold_contact_request contact;
 	contact.position = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, splat), on_b.value), _mm_mul_ps(splat, on_a.value));
 	contact.position.m128_f32[3] = slot->field_20.m128_f32[3];
 	contact.normal = slot->field_20;
@@ -232,13 +233,13 @@ void __cdecl function_302c70(void const *a, void const *b, void const *input, ca
 		slot->id_and_flags = id | 0x3f000000;
 		if (++*count > 4)
 		{
-			point_302a10 *list[5];
+			s_havok_contact_manifold_point *list[5];
 			list[0] = &points[0];
 			list[1] = &points[1];
 			list[2] = &points[2];
 			list[3] = &points[3];
 			list[4] = slot;
-			*count = function_302a10(list, (void *)a, (void *)b, owner);
+			*count = havok_contact_manifold_reduce(list, (void *)a, (void *)b, owner);
 		}
 	}
 }

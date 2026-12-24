@@ -5,29 +5,29 @@
    signatures.
 
    Values the game's code shows:
-   - XGetLanguage: function_11ca80 maps 1 English, 2 Japanese, 3 German,
+   - XGetLanguage: language_from_console_setting maps 1 English, 2 Japanese, 3 German,
      4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese (to
      English), anything else to English.
-   - XGetAutoLogonFlag (declared by the game in unknown_249fa3.cpp):
-     function_24aae8 signs in automatically when it is 1.
-   - XGetGameRegion: function_11cbb0 knows NA 1, Japan 2, rest of world 4
+   - XGetAutoLogonFlag (declared by the game in profile_selection_callbacks.cpp):
+     online_can_sign_in_automatically signs in automatically when it is 1.
+   - XGetGameRegion: console_get_region knows NA 1, Japan 2, rest of world 4
      and manufacturing 0x80000000.
-   - XGetVideoStandard and XGetVideoFlags: function_123b0 treats standard 3
+   - XGetVideoStandard and XGetVideoFlags: video_settings_read treats standard 3
      as the 50 Hz one (60 Hz with flag 0x40) and reads flags 1, 8 and 0x10.
-   - XGetLaunchInfo: function_12200 wants ERROR_SUCCESS, LDT_TITLE and the
+   - XGetLaunchInfo: launch_data_check_demo wants ERROR_SUCCESS, LDT_TITLE and the
      text "XDEMOS" before it marks a demo launch.
    - XCreateSaveGame: ERROR_SUCCESS (0) on success, anything else a failure
-     (function_215c00, function_216b60, unknown_2accd0.cpp); the game passes
+     (saved_game_file_allocate_disk_slot, function_216b60, saved_game_file_tasks.cpp); the game passes
      CREATE_NEW (1) for a new save and OPEN_EXISTING (3) for an old one. The
      directory it returns, and szSaveGameDirectory, get file names appended
-     with no separator (function_216d70, file_copy_open), so they end in a
+     with no separator (saved_game_compose_file_path, file_copy_open), so they end in a
      backslash; the game keeps at most 19 characters of them
-     (function_2164c0).
+     (saved_game_storage_list_files).
    - The content search: content_find_first treats INVALID_HANDLE_VALUE with
      ERROR_FILE_NOT_FOUND as "no content" and anything else as an error.
    - Signatures: XCalculateSignatureBegin returns INVALID_HANDLE_VALUE on
-     failure (unknown_120d80.cpp), Update and End return ERROR_SUCCESS, End
-     with NULL abandons one (unknown_2accd0.cpp), and the game compares a
+     failure (saved_preferences.cpp), Update and End return ERROR_SUCCESS, End
+     with NULL abandons one (saved_game_file_tasks.cpp), and the game compares a
      computed signature with a stored one byte for byte. */
 
 #ifdef _WIN32
@@ -64,7 +64,7 @@ static DWORD port_setting(const char *name, DWORD fallback)
 	return *end ? fallback : (DWORD)number;
 }
 
-/* the languages the game has, by function_11ca80's numbers; 0 for one it
+/* the languages the game has, by language_from_console_setting's numbers; 0 for one it
    has not */
 static DWORD port_language_of(const char *locale)
 {
@@ -124,7 +124,7 @@ DWORD WINAPI port_XGetVideoStandard(void)
 	return port_setting("HALO2_PORT_VIDEO_STANDARD", 1);
 }
 
-/* the video flags: $HALO2_PORT_VIDEO_FLAGS (function_123b0's bits 1, 8,
+/* the video flags: $HALO2_PORT_VIDEO_FLAGS (video_settings_read's bits 1, 8,
    0x10, 0x40), else 0 */
 PORT_EXPORT(XGetVideoFlags, "_XGetVideoFlags@0");
 DWORD WINAPI port_XGetVideoFlags(void)
@@ -132,7 +132,7 @@ DWORD WINAPI port_XGetVideoFlags(void)
 	return port_setting("HALO2_PORT_VIDEO_FLAGS", 0);
 }
 
-/* the game's own reading of the two (function_123b0) */
+/* the game's own reading of the two (video_settings_read) */
 int port_video_fifty(void)
 {
 	return port_XGetVideoStandard() == 3 && !(port_XGetVideoFlags() & 0x40);
@@ -145,7 +145,7 @@ DWORD WINAPI port_XGetGameRegion(void)
 	return port_setting("HALO2_PORT_GAME_REGION", XC_GAME_REGION_NA);
 }
 
-/* automatic sign-in to the online service (function_24aae8 signs in when
+/* automatic sign-in to the online service (online_can_sign_in_automatically signs in when
    it is 1): never on the port, which is offline (0), unless
    $HALO2_PORT_AUTO_LOGON says otherwise */
 unsigned long __stdcall port_XGetAutoLogonFlag(void) __asm__("_XGetAutoLogonFlag@0");
@@ -157,7 +157,7 @@ unsigned long __stdcall port_XGetAutoLogonFlag(void)
 /* ---- launching ---- */
 
 /* launch data: none on the port, unless $HALO2_PORT_LAUNCH_DATA gives a
-   title's text (function_12200 looks for "XDEMOS"); without it the call
+   title's text (launch_data_check_demo looks for "XDEMOS"); without it the call
    fails, as for a program started from nothing */
 PORT_EXPORT(XGetLaunchInfo, "_XGetLaunchInfo@8");
 DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
@@ -172,20 +172,20 @@ DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
 }
 
 /* the game launches the demo player or the downloader by path and, if that
-   returns, the dashboard (NULL) (unknown_22376b.cpp). The port cannot run
+   returns, the dashboard (NULL) (xbox_image_launch.cpp). The port cannot run
    console programs, so a path returns at once; the dashboard ends the
    program through exit with status 0, the host's way of leaving a game
    (the port's choice), saying so on the standard error with the launch
-   data's first four words as function_2238f4 fills them for the dashboard
+   data's first four words as xbox_open_system_menu fills them for the dashboard
    (the page's reason, a context, two parameters; zeros after a demo or
    downloader launch) and the page the reason names, so a run's log tells
    this end from others, and why the game asked: a "no" to the legal
-   text, changed settings (unknown_213760.cpp), too little room for saves,
+   text, changed settings (disc_error_overlay.cpp), too little room for saves,
    the network problems dialog's troubleshooter or the online menu
-   (dialog_callbacks.cpp), the new account sign up (unknown_24ae45.cpp). */
+   (dialog_callbacks.cpp), the new account sign up (online_account_picker.cpp). */
 static const char *port_dashboard_page(unsigned long reason)
 {
-	/* function_2238f4's table: each page (include/dialog_callbacks.h) and
+	/* xbox_open_system_menu's table: each page (include/dialog_callbacks.h) and
 	   its reason */
 	switch (reason)
 	{
@@ -257,8 +257,8 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 /* ---- sections ---- */
 
 /* every part of the port's image is always in memory, so a section loads
-   at once; the game only tests the result for NULL (function_191300,
-   function_1915f0) before the sound device reads the DSP image by name.
+   at once; the game only tests the result for NULL (sound_effects_load_image,
+   sound_effects_reload_image) before the sound device reads the DSP image by name.
    The result is a stand-in address (the port's choice). */
 static char port_section_stand_in[16];
 
@@ -279,7 +279,7 @@ void WINAPI port_XFreeSection(const char *name)
 	(void)name;
 }
 
-/* ---- the floating-point state (function_24970 wraps a callback in these) ---- */
+/* ---- the floating-point state (exposure_histogram_read_back wraps a callback in these) ---- */
 
 /* each thread's own stack of saved states (fxsave's 512 bytes, 16-byte
    aligned) */
@@ -690,7 +690,7 @@ static int port_save_directory(const char *root, const char *folder_name, char *
    A save gets another name in this order: the game makes a new one, with a
    file of zeros and a copy of the campaign, deletes the old one, and only
    then writes the new one's file (saved_game_file_copy_update,
-   unknown_2accd0.cpp). A program that ended after the delete left neither.
+   saved_game_file_tasks.cpp). A program that ended after the delete left neither.
    So a delete that comes while a save made just before has nothing in its
    file but zeros only takes the old save's name away: its name file becomes
    PORT_SAVE_OLD and the new save's folder. The old save goes when the new
@@ -1190,7 +1190,7 @@ unsigned long port_saves_count(const char *folder, uint64_t *bytes)
    their folders' names (byte by byte). The host's own order of a folder's
    entries is not the same on every host (a Linux file system's, Wine's),
    and the game lists a drive's profiles in the order the search gives
-   them (function_2163d0 sorts them by that place), so one drive would list
+   them (saved_game_compare_file_indices sorts them by that place), so one drive would list
    its profiles in one order on Linux and in another on Windows. The
    runtime names a new save's folder by the first free number in 8 hex
    digits (XCreateSaveGame), so this is the order the saves were made in,
@@ -1270,7 +1270,7 @@ static int port_save_list(struct port_save_search *search, const char *root, con
 	return search->count > 0;
 }
 
-/* INVALID_HANDLE_VALUE when the root holds no save (function_217590 counts
+/* INVALID_HANDLE_VALUE when the root holds no save (saved_game_storage_count_directories counts
    none then) */
 PORT_EXPORT(XFindFirstSaveGame, "_XFindFirstSaveGame@8");
 HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
@@ -1334,7 +1334,7 @@ BOOL WINAPI port_XFindNextSaveGame(HANDLE handle, XGAME_FIND_DATA *data)
 	return more;
 }
 
-/* closes a saved-game or content search (function_217590, content_find_next) */
+/* closes a saved-game or content search (saved_game_storage_count_directories, content_find_next) */
 PORT_EXPORT(XFindClose, "_XFindClose@4");
 void WINAPI port_XFindClose(HANDLE handle)
 {
@@ -1346,8 +1346,8 @@ void WINAPI port_XFindClose(HANDLE handle)
 
    The game lists the content on its drive (content_find_first:
    XFindFirstContent("t:\\", 0, ...)) and, for each package, reads
-   "<directory>\\patch.lvl" (function_19bfd0) and opens its maps as
-   "<directory>\\<name>" (function_19be00 prints "%s\\%s"), so a
+   "<directory>\\patch.lvl" (level_load_map_patch) and opens its maps as
+   "<directory>\\<name>" (level_apply_map_package prints "%s\\%s"), so a
    package's directory has no backslash at its end. "None" must fail with
    ERROR_FILE_NOT_FOUND and the end of the list with ERROR_NO_MORE_FILES:
    content_find_first and content_find_next take any other error as a

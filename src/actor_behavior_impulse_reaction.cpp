@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 
 /* slot type 0x80 */
@@ -13,7 +13,7 @@ struct s_slot_80
 	byte unknown1c[0x40 - 0x1c];
 };
 
-/* the bounds of the actor's tag (function_1e4a10) */
+/* the bounds of the actor's tag (character_vitality_settings_get) */
 struct s_bounds_view
 {
 	byte unknown00[0x54];
@@ -21,10 +21,11 @@ struct s_bounds_view
 	real upper;
 };
 
-long function_1e4a10(long index);
+long character_vitality_settings_get(long index);
 
+// Returns priority three if the actor has received an impulse above its reaction threshold.
 // @retail 0x1b7740
-short __stdcall function_1b7740(long actor_index)
+short __stdcall actor_behavior_impulse_priority(long actor_index)
 {
 	short result = 0;
 
@@ -35,20 +36,21 @@ short __stdcall function_1b7740(long actor_index)
 
 static __forceinline long real_to_long(real value);
 
+// Saves the impulse direction and uses its strength to scale a random reaction duration.
 // @retail 0x1b7770
-bool __stdcall function_1b7770(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->unknown3b8)
 	{
-		s_bounds_view *bounds = (s_bounds_view *)function_1e4a10(actor->unknown054);
+		s_bounds_view *bounds = (s_bounds_view *)character_vitality_settings_get(actor->unknown054);
 
 		if (bounds->upper > 0.0f)
 		{
 			s_slot_80 *state = (s_slot_80 *)slot;
-			real offset = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, 0.0f, bounds->upper - bounds->lower);
+			real offset = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 0.0f, bounds->upper - bounds->lower);
 			real seconds = bounds->lower + offset * actor->unknown3bc;
 			state->ticks = (short)real_to_long(seconds * g_510c54->field_2_3);
 			state->vector = actor->unknown3c0;
@@ -58,16 +60,18 @@ bool __stdcall function_1b7770(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Subtracts one tick from the remaining impulse reaction time.
 // @retail 0x1b7850
-void __stdcall function_1b7850(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 {
 	s_slot_80 *state = (s_slot_80 *)slot;
 
 	state->ticks--;
 }
 
+// Requests the reaction pose, prevents firing and uses the impulse direction if it points ahead.
 // @retail 0x1b7860
-void __stdcall function_1b7860(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_80 *state = (s_slot_80 *)slot;
@@ -83,8 +87,9 @@ void __stdcall function_1b7860(long actor_index, s_slot *slot)
 	actor->unknown420 = 0;
 }
 
+// Ends the impulse reaction when the timer reaches zero.
 // @retail 0x1b7900
-short __stdcall function_1b7900(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_impulse_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	long result = (long)g_46fbe8;
 	s_slot_80 *state = (s_slot_80 *)slot;
@@ -101,9 +106,9 @@ s_slot_handler_2 g_47e7f8 =
 {
 	{
 		0x80, 2, 0, -2, 0,
-		function_1b7740, function_1b7900, function_1b7770, 0, NONE, {0},
+		actor_behavior_impulse_priority, actor_behavior_impulse_evaluate, actor_behavior_impulse_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, function_1b7850, function_1b7860
+	0, actor_behavior_impulse_tick, actor_behavior_impulse_shake_set_pose
 };
 static c_slot_mask_initializer initialize_mask_47e7f8(g_47e7f8.head.mask, g_46fb7c);

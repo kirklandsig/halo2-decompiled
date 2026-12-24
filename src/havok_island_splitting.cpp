@@ -10,15 +10,15 @@
 #include "owner_317280.h"
 
 // an array of 4-byte values whose storage comes from the allocator's stack
-// area (its constructor and destructor are in unknown_2e18e0.cpp)
-struct array_longs_2e1ab0
+// area (its constructor and destructor are in havok_axis_sweep.cpp)
+struct s_havok_long_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	array_longs_2e1ab0() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_longs_2e1ab0()
+	s_havok_long_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_long_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -27,27 +27,27 @@ struct array_longs_2e1ab0
 	}
 };
 
-struct longs_2e1ab0 : array_longs_2e1ab0
+struct s_havok_stack_long_array : s_havok_long_array
 {
 	long *stack_block;
 	long stack_capacity;
 
-	longs_2e1ab0(long capacity);
-	~longs_2e1ab0();
+	s_havok_stack_long_array(long capacity);
+	~s_havok_stack_long_array();
 };
 
-struct id_pairs_317d90;
+struct s_havok_body_connection_list;
 
-class class_317d90
+class c_havok_island_connectivity
 {
 public:
-	void function_317d90(id_pairs_317d90 *pairs) const;
+	void havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const;
 };
 
-class island_30e720;
+class c_havok_split_island;
 
 // what a body holds that says how much it adds to its island
-class shape_30e720
+class c_havok_motion_output_size
 {
 public:
 	virtual void slot_0() {}
@@ -58,40 +58,40 @@ public:
 	virtual long slot_5() { return 0; }
 };
 
-struct body_30e720
+struct s_havok_island_member
 {
 	char unknown0[0x3c];
-	shape_30e720 *shape;
+	c_havok_motion_output_size *shape;
 	char unknown40[4];
-	island_30e720 *island;
+	c_havok_split_island *island;
 	char unknown48[0x58 - 0x48];
 	long index;
 };
 
-ELEMENTS_2D91D0(bodies_30e720, body_30e720 *);
+ELEMENTS_2D91D0(s_havok_island_bodies, s_havok_island_member *);
 
 // a list of bodies with room for sixteen inside it
-struct listed_bodies_30e720
+struct s_havok_action_body_list
 {
-	body_30e720 **data;
+	s_havok_island_member **data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	listed_bodies_30e720() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~listed_bodies_30e720()
+	s_havok_action_body_list() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_action_body_list()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(body_30e720 *), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_member *), 0x12);
 		}
 	}
 };
 
-struct inline_bodies_30e720 : listed_bodies_30e720
+struct s_havok_inline_body_list : s_havok_action_body_list
 {
-	body_30e720 *storage[16];
+	s_havok_island_member *storage[16];
 
-	inline_bodies_30e720()
+	s_havok_inline_body_list()
 	{
 		data = storage;
 		size = 0;
@@ -101,7 +101,7 @@ struct inline_bodies_30e720 : listed_bodies_30e720
 
 // an action on bodies: it lists them, and is kept by the island of the first
 // one still in an island
-class action_30e720
+class c_havok_island_action
 {
 public:
 	virtual void slot_0() {}
@@ -110,22 +110,22 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	virtual void list_bodies(listed_bodies_30e720 *bodies) {}
+	virtual void list_bodies(s_havok_action_body_list *bodies) {}
 
 	char unknown4[0xc];
-	island_30e720 *island;
+	c_havok_split_island *island;
 };
 
-ELEMENTS_2D91D0(actions_30e720, action_30e720 *);
+ELEMENTS_2D91D0(s_havok_island_actions, c_havok_island_action *);
 
 // what a join hands its islands when it moves
-struct join_info_30e720
+struct s_havok_constraint_move_info
 {
 	long values[4];
 };
 
 // a join between two bodies
-class join_30e720
+class c_havok_island_constraint
 {
 public:
 	virtual void slot_0() {}
@@ -138,49 +138,49 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void fill_move_info(join_info_30e720 *info) {}
+	virtual void fill_move_info(s_havok_constraint_move_info *info) {}
 
 	char unknown4[8];
-	body_30e720 *first;
-	body_30e720 *second;
-	island_30e720 *island;
+	s_havok_island_member *first;
+	s_havok_island_member *second;
+	c_havok_split_island *island;
 };
 
-ELEMENTS_2D91D0(joins_30e720, join_30e720 *);
+ELEMENTS_2D91D0(s_havok_island_constraints, c_havok_island_constraint *);
 
 // a linked pair's side: a part 0x10 into the object that holds the body
-struct head_30e720
+struct s_havok_collidable_prefix
 {
 	char unknown0[0x10];
 };
 
-struct side_30e720
+struct s_havok_link_endpoint
 {
 	char unknown0[0x10];
 };
 
-struct linked_30e720 : head_30e720, side_30e720
+struct s_havok_linked_collidable : s_havok_collidable_prefix, s_havok_link_endpoint
 {
-	body_30e720 *body;
+	s_havok_island_member *body;
 };
 
-struct link_30e720
+struct s_havok_island_link
 {
-	side_30e720 *first;
-	side_30e720 *second;
+	s_havok_link_endpoint *first;
+	s_havok_link_endpoint *second;
 	long field_8;
 	long field_c;
 };
 
-ELEMENTS_2D91D0_ALIGNED(links_30e720, link_30e720);
+ELEMENTS_2D91D0_ALIGNED(s_havok_island_links, s_havok_island_link);
 
-class island_30e720
+class c_havok_split_island
 {
 public:
-	virtual ~island_30e720() {}
+	virtual ~c_havok_split_island() {}
 	virtual void slot_1() {}
-	virtual void join_added(join_30e720 *join, join_info_30e720 *info) {}
-	virtual void join_removed(join_30e720 *join, join_info_30e720 *info) {}
+	virtual void join_added(c_havok_island_constraint *join, s_havok_constraint_move_info *info) {}
+	virtual void join_removed(c_havok_island_constraint *join, s_havok_constraint_move_info *info) {}
 
 	char unknown4[0x10];
 	long weight;
@@ -190,12 +190,12 @@ public:
 	char unknown29[0x30 - 0x29];
 	char field_30;
 	char unknown31[0x3c - 0x31];
-	bodies_30e720 bodies;
+	s_havok_island_bodies bodies;
 	char unknown48[4];
-	actions_30e720 actions;
-	joins_30e720 joins;
+	s_havok_island_actions actions;
+	s_havok_island_constraints joins;
 	char unknown64[4];
-	links_30e720 links;
+	s_havok_island_links links;
 	char unknown74[0xae - 0x74];
 	char flag_ae;
 
@@ -207,48 +207,48 @@ public:
 	}
 };
 
-ELEMENTS_2D91D0(islands_30e720, island_30e720 *);
+ELEMENTS_2D91D0(s_havok_island_pointer_array, c_havok_split_island *);
 
-class c_311100
+class c_havok_world_stepper
 {
 public:
 	char unknown0[8];
-	islands_30e720 islands;
+	s_havok_island_pointer_array islands;
 
-	void function_30e720();
-	void split_island_30e720(island_30e720 *island);
+	void havok_world_split_disconnected_islands();
+	void split_island_30e720(c_havok_split_island *island);
 };
 
 
 
 // an island's pairs: room for four for each action, one for each join and link
-struct island_pairs_30e720 : pairs_30d870
+struct s_havok_island_body_pairs : s_havok_stack_pair_array
 {
-	island_pairs_30e720(long links, long joins, long actions) : pairs_30d870(actions * 4 + joins + links) {}
+	s_havok_island_body_pairs(long links, long joins, long actions) : s_havok_stack_pair_array(actions * 4 + joins + links) {}
 };
 
-inline long capacity_30e720(islands_30e720 const &list)
+inline long havok_island_array_capacity(s_havok_island_pointer_array const &list)
 {
 	return list.capacity_and_flags & 0x7fffffff;
 }
 
-inline long size_30e720(islands_30e720 const &list)
+inline long havok_island_list_size(s_havok_island_pointer_array const &list)
 {
 	return list.size;
 }
 
-static __forceinline void append_island_30e720(islands_30e720 &list, island_30e720 *value)
+static __forceinline void havok_world_append_island(s_havok_island_pointer_array &list, c_havok_split_island *value)
 {
-	if (size_30e720(list) == capacity_30e720(list))
+	if (havok_island_list_size(list) == havok_island_array_capacity(list))
 	{
-		function_2d91d0(&list, sizeof(island_30e720 *));
+		havok_array_double_capacity(&list, sizeof(c_havok_split_island *));
 	}
 	list.data[list.size] = value;
 	list.size++;
 }
 
 // whether the grouping left every body in one group, as a stored flag
-static __forceinline bool one_group_30e720(grouping_3720a0 const &grouping)
+static __forceinline bool havok_island_is_connected(c_havok_island_union_find const &grouping)
 {
 	long const count = grouping.parents->size;
 	bool const single = ((long *)grouping.parents->data)[0] == -count;
@@ -256,90 +256,91 @@ static __forceinline bool one_group_30e720(grouping_3720a0 const &grouping)
 }
 
 // the island of the body a linked pair's side belongs to
-static __forceinline body_30e720 *side_body_30e720(side_30e720 *side)
+static __forceinline s_havok_island_member *havok_link_get_body(s_havok_link_endpoint *side)
 {
 	char *address = (char *)side;
-	address -= sizeof(head_30e720);
-	return ((linked_30e720 *)address)->body;
+	address -= sizeof(s_havok_collidable_prefix);
+	return ((s_havok_linked_collidable *)address)->body;
 }
 
-static __forceinline void set_index_30e720(island_30e720 *island, long index)
+static __forceinline void havok_island_set_index(c_havok_split_island *island, long index)
 {
 	island->index = index;
 }
 
 // slot `index` of an island list's data given the element at `last`
-static __forceinline void move_island_30e720(island_30e720 **const &data, long last, long index)
+static __forceinline void havok_island_fill_vacancy(c_havok_split_island **const &data, long last, long index)
 {
 	data[index] = data[last];
 }
 
 // the number of bodies in an island
-static __forceinline long body_count_30e720(island_30e720 const *island)
+static __forceinline long havok_island_body_count(c_havok_split_island const *island)
 {
 	return island->bodies.size;
 }
 
 // an island's action at `index`
-static __forceinline action_30e720 *action_at_30e720(island_30e720 const *island, long index)
+static __forceinline c_havok_island_action *havok_island_get_action(c_havok_split_island const *island, long index)
 {
 	return island->actions.data[index];
 }
 
 // the number of joins in a list
-inline long size_30e720(joins_30e720 const &list)
+inline long havok_island_list_size(s_havok_island_constraints const &list)
 {
 	return list.size;
 }
 
 // the second body of a join
-static __forceinline body_30e720 *second_of_30e720(join_30e720 const *join)
+static __forceinline s_havok_island_member *havok_constraint_second_body(c_havok_island_constraint const *join)
 {
 	return join->second;
 }
 
 // the first body of a join
-static __forceinline body_30e720 *first_of_30e720(join_30e720 const *join)
+static __forceinline s_havok_island_member *havok_constraint_first_body(c_havok_island_constraint const *join)
 {
 	return join->first;
 }
 
+// Deletes empty active islands and splits marked islands into connected groups of bodies and their links.
 // @retail 0x30e720
-void c_311100::function_30e720()
+void c_havok_world_stepper::havok_world_split_disconnected_islands()
 {
 	int original_count = islands.size;
 	for (int i = original_count - 1; i >= 0; i--)
 	{
-		island_30e720 *island = islands.data[i];
+		c_havok_split_island *island = islands.data[i];
 		if (island->bodies.size == 0)
 		{
-			move_island_30e720(islands.data, islands.size - 1, i);
+			havok_island_fill_vacancy(islands.data, islands.size - 1, i);
 			islands.data[i]->index = i;
 			islands.size--;
 			delete island;
 		}
 		else if (island->needs_split)
 		{
-			island_pairs_30e720 pairs(island->links.size, island->joins.size, island->actions.size);
-			((class_317d90 *)island)->function_317d90((id_pairs_317d90 *)&pairs);
-			longs_2e1ab0 parents(body_count_30e720(island));
-			longs_2e1ab0 scratch(pairs.size);
-			grouping_3720a0 grouping((array_2d91d0 *)&parents, (array_2d91d0 *)&scratch);
-			grouping.function_372200((array_2d91d0 const *)&pairs, body_count_30e720(island));
-			if (!one_group_30e720(grouping))
+			s_havok_island_body_pairs pairs(island->links.size, island->joins.size, island->actions.size);
+			((c_havok_island_connectivity *)island)->havok_island_list_connected_bodies((s_havok_body_connection_list *)&pairs);
+			s_havok_stack_long_array parents(havok_island_body_count(island));
+			s_havok_stack_long_array scratch(pairs.size);
+			c_havok_island_union_find grouping((s_havok_growable_array *)&parents, (s_havok_growable_array *)&scratch);
+			grouping.havok_island_group_linked_bodies((s_havok_growable_array const *)&pairs, havok_island_body_count(island));
+			if (!havok_island_is_connected(grouping))
 			{
-				groups_372300 groups;
-				grouping.function_372390(&groups);
+				s_havok_island_split_groups groups;
+				grouping.havok_island_export_groups(&groups);
 				for (int g = 1; g < groups.size; g++)
 				{
-					island_30e720 *created = (island_30e720 *)new owner_317280((long)this);
-					append_island_30e720(islands, created);
-					set_index_30e720(created, islands.size - 1);
+					c_havok_split_island *created = (c_havok_split_island *)new c_havok_simulation_island((long)this);
+					havok_world_append_island(islands, created);
+					havok_island_set_index(created, islands.size - 1);
 					created->field_30 = island->field_30;
-					bodies_30e720 &moved = created->bodies;
+					s_havok_island_bodies &moved = created->bodies;
 					if ((moved.capacity_and_flags & 0x7fffffff) < groups.data[g].size)
 					{
-						function_2d9160(&moved, groups.data[g].size, sizeof(body_30e720 *));
+						havok_array_set_capacity(&moved, groups.data[g].size, sizeof(s_havok_island_member *));
 					}
 					moved.resize(groups.data[g].size);
 					if (island->flag_ae)
@@ -348,7 +349,7 @@ void c_311100::function_30e720()
 					}
 					for (int j = 0; j < groups.data[g].size; j++)
 					{
-						body_30e720 *body = island->bodies.data[groups.data[g].data[j]];
+						s_havok_island_member *body = island->bodies.data[groups.data[g].data[j]];
 						body->island = created;
 						body->index = j;
 						long weight = body->shape->slot_5();
@@ -362,7 +363,7 @@ void c_311100::function_30e720()
 				{
 					for (; k < island->bodies.size;)
 					{
-						body_30e720 *body = island->bodies.data[k];
+						s_havok_island_member *body = island->bodies.data[k];
 						if (body->island != island)
 						{
 							island->bodies.remove_at(k);
@@ -376,9 +377,9 @@ void c_311100::function_30e720()
 				}
 				for (int a = island->actions.size - 1; a >= 0; a--)
 				{
-					inline_bodies_30e720 listed;
+					s_havok_inline_body_list listed;
 					island->actions.data[a]->list_bodies(&listed);
-					island_30e720 *owner = 0;
+					c_havok_split_island *owner = 0;
 					int n = 0;
 					if (0 < listed.size)
 					{
@@ -391,25 +392,25 @@ void c_311100::function_30e720()
 							}
 						}
 					}
-					action_at_30e720(island, a)->island = owner;
-					island_30e720 *kept_by = island->actions.data[a]->island;
+					havok_island_get_action(island, a)->island = owner;
+					c_havok_split_island *kept_by = island->actions.data[a]->island;
 					if (kept_by != island)
 					{
 						kept_by->actions.append_copy(island->actions[a]);
 						island->actions.remove_at(a);
 					}
 				}
-				for (int c = size_30e720(island->joins) - 1; c >= 0; c--)
+				for (int c = havok_island_list_size(island->joins) - 1; c >= 0; c--)
 				{
-					island_30e720 *owner = first_of_30e720(island->joins[c])->island;
+					c_havok_split_island *owner = havok_constraint_first_body(island->joins[c])->island;
 					if (owner->taken_out_of_world())
 					{
-						owner = second_of_30e720(island->joins[c])->island;
+						owner = havok_constraint_second_body(island->joins[c])->island;
 					}
 					if (owner != island)
 					{
-						join_info_30e720 info;
-						join_30e720 *join = island->joins[c];
+						s_havok_constraint_move_info info;
+						c_havok_island_constraint *join = island->joins[c];
 						island->joins.remove_at(c);
 						owner->joins.append(join);
 						join->island = owner;
@@ -419,18 +420,18 @@ void c_311100::function_30e720()
 					}
 				}
 
-				links_30e720 &links = island->links;
+				s_havok_island_links &links = island->links;
 				long kept = 0;
 				int l = 0;
 				if (0 < links.size)
 				{
 					for (; l < links.size; l++)
 					{
-						link_30e720 &link = links.data[l];
-						island_30e720 *owner = side_body_30e720(link.first)->island;
+						s_havok_island_link &link = links.data[l];
+						c_havok_split_island *owner = havok_link_get_body(link.first)->island;
 						if (owner->taken_out_of_world())
 						{
-							owner = side_body_30e720(links.data[l].second)->island;
+							owner = havok_link_get_body(links.data[l].second)->island;
 						}
 						if (owner != island)
 						{

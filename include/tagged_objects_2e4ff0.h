@@ -5,12 +5,12 @@
 // when deleted (the size of the block is the word at +4).
 #include "entity_registry_30beb0.h"
 #include "reference_counted_2d88a0.h"
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 
 #include "axis_sweep_2e1090.h"
 
-struct block_30c150;
-void __cdecl function_30c150(block_30c150 *block);
+struct s_havok_entity_allocation_header;
+void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 
 // The short array owned by a grid entry gives its block back when destroyed.
 #define ARRAY_2E4FF0(name, type) \
@@ -26,7 +26,7 @@ void __cdecl function_30c150(block_30c150 *block);
 			{ \
 				long count = capacity & 0x7fffffff; \
 				type *block = data; \
-				memory_2d88a0 *allocator = g_memory_2d88a0; \
+				c_havok_memory_allocator *allocator = g_memory_2d88a0; \
 				allocator->release_block(block, count * sizeof(type), 0x12); \
 			} \
 		} \
@@ -37,24 +37,24 @@ ARRAY_2E4FF0(shorts_2e4ff0, short)
 inline shorts_2e4ff0::shorts_2e4ff0() : data(0), size(0), capacity(0x80000000) {}
 
 // an entry of the object's block: two 2-byte values and an array of them
-struct entry_2e4ff0
+struct s_havok_sweep_grid_entry
 {
 	long field_0;
 	shorts_2e4ff0 values;
 };
 
-typedef class_2e1090 class_2e4ff0;
-typedef char assert_sweep_size[(sizeof(class_2e1090) == 0x80) ? 1 : -1];
+typedef c_havok_axis_sweep class_2e4ff0;
+typedef char assert_sweep_size[(sizeof(c_havok_axis_sweep) == 0x80) ? 1 : -1];
 
-struct s_311340;
+struct s_havok_body_description;
 
-class class_30bf50
+class c_havok_physics_entity
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x28, block_30c150, function_30c150)
+	REFERENCED_NEW_WITH_RELEASE(0x28, s_havok_entity_allocation_header, havok_entity_free_block)
 	// built from a body's description (0x30beb0)
-	class_30bf50(s_311340 const *description);
-	virtual ~class_30bf50();
+	c_havok_physics_entity(s_havok_body_description const *description);
+	virtual ~c_havok_physics_entity();
 	ENTITY_REGISTRY_30BEB0
 };
 

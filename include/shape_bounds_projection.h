@@ -3,10 +3,10 @@
 
 #include <xmmintrin.h>
 
-struct transform_2df220;
-struct bounds_2df220;
+struct s_havok_bounds_transform;
+struct s_havok_local_bounds;
 
-class shape_2df220
+class c_havok_bounded_shape
 {
 public:
 	virtual void slot_0() {}
@@ -16,9 +16,9 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 	// the bounding box under a transform, grown by a tolerance
-	virtual void slot_6(transform_2df220 const &transform, float tolerance, bounds_2df220 &out) const {}
+	virtual void slot_6(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
 
-	float function_2df220(__m128 const &direction) const;
+	float havok_shape_reach_from_bounds(__m128 const &direction) const;
 };
 
 #endif

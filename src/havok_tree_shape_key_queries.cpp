@@ -22,28 +22,28 @@ struct s_query_bounds
 	__m128 minimum, maximum;
 };
 
-class class_3008d0
+class c_havok_tree_sphere_query
 {
 public:
 	__m128 storage[2];
 
-	void function_3008d0(void const *tree, const __m128 *sphere, s_surface_key_array *keys);
+	void havok_tree_query_sphere(void const *tree, const __m128 *sphere, s_surface_key_array *keys);
 };
 
-class class_2fff90
+class c_havok_tree_box_query
 {
 public:
 	__m128 storage[4];
 
-	void function_2fff90(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
+	void havok_tree_query_transformed_box(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
 };
 
-class class_300150
+class c_havok_tree_bounds_query
 {
 public:
 	__m128 storage[4];
 
-	void function_300150(void const *tree, const s_query_bounds *bounds, s_surface_key_array *keys);
+	void havok_tree_query_bounds(void const *tree, const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
 struct c_surface_query_library
@@ -59,20 +59,20 @@ struct c_surface_query_library
 // @retail 0x2df5e0
 void c_surface_query_library::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
-	class_3008d0 query;
-	query.function_3008d0(tree, sphere, keys);
+	c_havok_tree_sphere_query query;
+	query.havok_tree_query_sphere(tree, sphere, keys);
 }
 
 // @retail 0x2df610
 void c_surface_query_library::query_box(const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys)
 {
-	class_2fff90 query;
-	query.function_2fff90(tree, matrix, extent, tolerance, keys);
+	c_havok_tree_box_query query;
+	query.havok_tree_query_transformed_box(tree, matrix, extent, tolerance, keys);
 }
 
 // @retail 0x2df640
 void c_surface_query_library::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {
-	class_300150 query;
-	query.function_300150(tree, bounds, keys);
+	c_havok_tree_bounds_query query;
+	query.havok_tree_query_bounds(tree, bounds, keys);
 }

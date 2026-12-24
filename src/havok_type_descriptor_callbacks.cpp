@@ -3,7 +3,7 @@
 // building the eight-value object from a structure.
 #include "eight_values_2d96c0.h"
 
-struct s_2d9570
+struct s_havok_type_description
 {
 	long field_0;
 	long field_4;
@@ -15,7 +15,7 @@ struct s_2d9570
 	long field_1c;
 };
 
-class class_2d9570
+class c_havok_type_descriptor_values
 {
 public:
 	long field_0;
@@ -29,17 +29,19 @@ public:
 	long field_20;
 	long field_24;
 
-	void get(s_2d9570 *out) const;
+	void get(s_havok_type_description *out) const;
 };
 
+// Copies the values of a type descriptor out to a plain record.
 // @retail 0x2da000
-void __cdecl function_2da000(class_2d9570 const *object, s_2d9570 *out)
+void __cdecl havok_type_descriptor_get_description(c_havok_type_descriptor_values const *object, s_havok_type_description *out)
 {
 	object->get(out);
 }
 
+// Creates a type descriptor from a plain record.
 // @retail 0x2da070
-eight_values_2d96c0 *__cdecl function_2da070(values_2d96c0 const &values)
+c_havok_type_descriptor *__cdecl havok_type_descriptor_create(s_havok_type_descriptor_settings const &values)
 {
-	return new eight_values_2d96c0(values);
+	return new c_havok_type_descriptor(values);
 }

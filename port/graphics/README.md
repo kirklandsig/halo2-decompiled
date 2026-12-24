@@ -273,8 +273,8 @@ A hole is left out before the alpha, stencil and depth tests, so it changes no
 stencil and counts in no visibility test. The pattern is the one set when the
 draw is made.
 
-How this is known: `function_1c1b0` fills 17 patterns, a word a row, and
-`function_1c290` picks one by the opacity times 16, full opacity being all
+How this is known: `stipple_patterns_build` fills 17 patterns, a word a row, and
+`opacity_mask_for_value` picks one by the opacity times 16, full opacity being all
 ones; so words are rows and a 1 is drawn. Which end of a word is column 0 the
 game does not say, as its patterns repeat every four columns; public open
 drivers for related chips put the leftmost column at the highest bit. A wrong
@@ -283,7 +283,7 @@ compared with a console, nor was whether points and lines take the pattern.
 
 ### The object shadow pass and its corners of no number
 
-`function_32350` draws each object's shadow with no depth test, by a vertex
+`object_shadow_render` draws each object's shadow with no depth test, by a vertex
 program whose constants come from the light's far distance. When that distance
 is 0 the constants are infinite and every corner is no number. That happened
 while the game's light frame had no starting values in the source; it has
@@ -311,10 +311,10 @@ that all go to the same method) and its words:
 
 | Writer | Method | What it does |
 | --- | --- | --- |
-| `function_1ef70`, `function_1ed70` | 0x17fc with 0; 0x1964 | ends a debug line list; a colour before an outline's points |
-| `function_20bb0` | 0x17c8, 0x17cc | clears the pixel count and turns it on |
-| `function_4b220` | 0x17fc, 0x1818 | a primitive with its vertices inline |
-| `function_23ed30` | 0x1a00, 0x1880, 0x1940, 0x17fc, 0x1818 | a sprite: constant inputs, then four corners |
+| `immediate_primitive_end`, `immediate_draw_line_strip` | 0x17fc with 0; 0x1964 | ends a debug line list; a colour before an outline's points |
+| `visibility_slots_draw` | 0x17c8, 0x17cc | clears the pixel count and turns it on |
+| `push_buffer_draw_vertices` | 0x17fc, 0x1818 | a primitive with its vertices inline |
+| `effect_sprite_draw_quad` | 0x1a00, 0x1880, 0x1940, 0x17fc, 0x1818 | a sprite: constant inputs, then four corners |
 
 `HALO2_PORT_PUSH_RECORD` names a file with a table of all such words and who
 wrote them.

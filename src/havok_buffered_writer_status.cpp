@@ -5,7 +5,7 @@
 #include "buffered_writer_2d9e40.h"
 
 // @retail 0x2d9e00
-bool_2d9e00 buffered_writer_2d9e40::status()
+s_havok_stream_status c_havok_buffered_writer::status()
 {
-	return stream ? stream->status() : bool_2d9e00(size != capacity);
+	return stream ? stream->status() : s_havok_stream_status(size != capacity);
 }

@@ -1,9 +1,10 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 // @flags /O2 /Gr
 
+// Maps a preset engine index to the saved game file type used by the variant settings menu.
 // @retail 0x216ab0
-long function_216ab0(long index)
+long game_variant_get_file_type(long index)
 {
 	switch (index)
 	{
@@ -18,8 +19,9 @@ long function_216ab0(long index)
 	}
 }
 
+// Maps a saved game file type to the zero-based variant index used to build default settings.
 // @retail 0x216b00
-long function_216b00(long type)
+long saved_game_get_variant_index(long type)
 {
 	switch (type)
 	{

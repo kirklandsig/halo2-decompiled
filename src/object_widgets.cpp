@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "render_view_storage.h"
 #include "data_array.h"
@@ -21,8 +21,8 @@ struct s_sort_record
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 typedef void (__stdcall *t_41490_callback)(void *);
 
-long function_15d70(long tag, long stage, long pass, bool first, bool second);
-void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
+long material_stage_choose_variant(long tag, long stage, long pass, bool first, bool second);
+void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
 	dword value, t_41490_callback callback, void *context, point3f const *position);
 
 // @flags /O2 /Gr
@@ -85,33 +85,33 @@ struct s_widget_object
 	long widget_head;
 };
 
-void __stdcall function_115d10(void);
-void __stdcall function_115d50(void);
-void __stdcall function_115d70(void);
-void __stdcall function_115d80(void);
-long __stdcall function_115da0(long, long);
-void __stdcall function_115ff0(long);
-void __stdcall function_1160c0(real);
-void __stdcall function_116010(long, long);
-void __stdcall function_116080(short, long);
-void __stdcall function_116a10(void);
-void __stdcall function_116a50(void);
-void __stdcall function_116a70(void);
-void __stdcall function_116a80(void);
-long __stdcall function_116980(long, long);
-void __stdcall function_1169f0(long);
-void __stdcall function_1168a0(real);
-void __stdcall function_116b00(long, long, long, long, long, long, void *);
-void __stdcall function_117060(void *);
-long __stdcall function_116ac0(long);
-void function_c3a40(void);
-void function_c3a80(void);
-void function_c3aa0(void);
-void function_c3ab0(void);
-long __stdcall function_c3ad0(long, long);
-void __stdcall function_c3cc0(long);
-void __stdcall function_c3f90(real);
-/* folded with retail 0x24dc50 (ret 8; c_game_engine::v2(long, long) in src/unknown_072c70.cpp) */
+void __stdcall antennas_pool_create(void);
+void __stdcall antennas_activate(void);
+void __stdcall antennas_deactivate(void);
+void __stdcall antennas_pool_forget(void);
+long __stdcall antenna_chain_create(long, long);
+void __stdcall antenna_chain_release(long);
+void __stdcall antennas_chains_advance_all(real);
+void __stdcall antenna_catch_up(long, long);
+void __stdcall antenna_queue_draw(short, long);
+void __stdcall cloths_initialize(void);
+void __stdcall cloths_activate(void);
+void __stdcall cloths_deactivate(void);
+void __stdcall cloths_dispose(void);
+long __stdcall cloth_new(long, long);
+void __stdcall cloth_delete(long);
+void __stdcall cloths_update(real);
+void __stdcall cloth_draw_pass(long, long, long, long, long, long, void *);
+void __stdcall cloth_draw_transparent_layers(void *);
+long __stdcall cloth_get_material(long);
+void liquids_initialize(void);
+void liquids_activate(void);
+void liquids_deactivate(void);
+void liquids_dispose(void);
+long __stdcall liquid_create_or_retarget(long, long);
+void __stdcall liquid_delete(long);
+void __stdcall liquids_update(real);
+/* folded with retail 0x24dc50 (ret 8; c_game_engine::v2(long, long) in src/game_engine_defaults.cpp) */
 static void __stdcall widget_null_callback(long, long) {}
 
 s_widget_type g_467498[3] =
@@ -119,45 +119,45 @@ s_widget_type g_467498[3] =
 	{
 		0x616e7421,
 		0x0,
-		(void (*)(void))function_115d10,
-		(void (*)(void))function_115d50,
-		(void (*)(void))function_115d70,
-		(void *)function_115d80,
-		(long (__stdcall *)(long, long))function_115da0,
-		(void (__stdcall *)(long))function_115ff0,
-		(void (__stdcall *)(long))function_1160c0,
-		(long)function_116010,
+		(void (*)(void))antennas_pool_create,
+		(void (*)(void))antennas_activate,
+		(void (*)(void))antennas_deactivate,
+		(void *)antennas_pool_forget,
+		(long (__stdcall *)(long, long))antenna_chain_create,
+		(void (__stdcall *)(long))antenna_chain_release,
+		(void (__stdcall *)(long))antennas_chains_advance_all,
+		(long)antenna_catch_up,
 		0,
 		0,
 		0,
-		(void (__stdcall *)(short, long))function_116080
+		(void (__stdcall *)(short, long))antenna_queue_draw
 	},
 	{
 		0x636c7764,
 		0x0,
-		(void (*)(void))function_116a10,
-		(void (*)(void))function_116a50,
-		(void (*)(void))function_116a70,
-		(void *)function_116a80,
-		(long (__stdcall *)(long, long))function_116980,
-		(void (__stdcall *)(long))function_1169f0,
-		(void (__stdcall *)(long))function_1168a0,
+		(void (*)(void))cloths_initialize,
+		(void (*)(void))cloths_activate,
+		(void (*)(void))cloths_deactivate,
+		(void *)cloths_dispose,
+		(long (__stdcall *)(long, long))cloth_new,
+		(void (__stdcall *)(long))cloth_delete,
+		(void (__stdcall *)(long))cloths_update,
 		(long)widget_null_callback,
-		(long)function_116b00,
-		(t_41490_callback)function_117060,
-		(long (__stdcall *)(long))function_116ac0,
+		(long)cloth_draw_pass,
+		(t_41490_callback)cloth_draw_transparent_layers,
+		(long (__stdcall *)(long))cloth_get_material,
 		(void (__stdcall *)(short, long))widget_null_callback
 	},
 	{
 		0x7464746c,
 		0x0,
-		(void (*)(void))function_c3a40,
-		(void (*)(void))function_c3a80,
-		(void (*)(void))function_c3aa0,
-		(void *)function_c3ab0,
-		(long (__stdcall *)(long, long))function_c3ad0,
-		(void (__stdcall *)(long))function_c3cc0,
-		(void (__stdcall *)(long))function_c3f90,
+		(void (*)(void))liquids_initialize,
+		(void (*)(void))liquids_activate,
+		(void (*)(void))liquids_deactivate,
+		(void *)liquids_dispose,
+		(long (__stdcall *)(long, long))liquid_create_or_retarget,
+		(void (__stdcall *)(long))liquid_delete,
+		(void (__stdcall *)(long))liquids_update,
 		0,
 		0,
 		0,
@@ -179,8 +179,9 @@ PRIVATE short widget_type_find(long key)
 	return NONE;
 }
 
+// Allocates the widget pool and initializes each registered widget type.
 // @retail 0xd4830
-void function_d4830(void)
+void object_widgets_initialize(void)
 {
 	short i;
 
@@ -193,8 +194,9 @@ void function_d4830(void)
 	}
 }
 
+// Empties and enables the widget pool and activates each widget type for a new map.
 // @retail 0xd4890
-void function_d4890(void)
+void object_widgets_on_map_load(void)
 {
 	short i;
 
@@ -208,8 +210,9 @@ void function_d4890(void)
 	}
 }
 
+// Deactivates the widget types and marks the widget pool invalid when a map ends.
 // @retail 0xd48d0
-void function_d48d0(void)
+void object_widgets_on_map_unload(void)
 {
 	short i;
 
@@ -222,8 +225,9 @@ void function_d48d0(void)
 	g_4e0320->valid = 0;
 }
 
+// Passes the elapsed frame time to each widget type with an update callback.
 // @retail 0xd4db0
-void __stdcall function_d4db0(long object_index)
+void __stdcall object_widgets_update_frame(long object_index)
 {
 	long const *index_reference = &object_index;
 	s_widget_type *entry = g_467498;
@@ -355,15 +359,16 @@ void object_widget_delete(long object_index, long handle)
     }
 }
 
+// Selects a shader variant and fills the material sort record for a drawable pass and stage.
 // @retail 0xd4bc0
-bool __stdcall function_d4bc0(long tag, long context, long pass, long stage,
+bool __stdcall render_queue_fill_surface_record(long tag, long context, long pass, long stage,
 	long entry, long handle, void *record)
 {
 	s_sort_record *out = (s_sort_record *)record;
 	out->group = 0;
 	out->value0c = NONE;
 	out->subkey = 0xffff;
-	out->unknown04 = function_15d70(tag, stage, pass, true, false);
+	out->unknown04 = material_stage_choose_variant(tag, stage, pass, true, false);
 	if (stage == 3)
 		out->unknown04 = 2;
 	else if (stage == 10)
@@ -374,7 +379,7 @@ bool __stdcall function_d4bc0(long tag, long context, long pass, long stage,
 		long const *reference;
 		dword kind = *(dword *)g_4e3b44[(short)tag].unknown00;
 		if (kind == 0x5052544d || kind == 0x70727433)
-			reference = function_137bd0(tag)->function_x947334();
+			reference = particle_get_tag_interface(tag)->particle_get_material_parameters();
 		else
 			reference = *(long **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
 		byte *groups = *(byte **)(g_4e3b44[*reference & 0xffff].bytes + 0x5c);
@@ -391,8 +396,9 @@ bool __stdcall function_d4bc0(long tag, long context, long pass, long stage,
 
 
 
+// Queues or draws the widgets attached to an object when the current render group allows them.
 // @retail 0xd4cf0
-void __stdcall function_d4cf0(long object_index, short group, dword flags)
+void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {
     dword const *flags_reference = &flags;
     s_widget_object_header *header = (s_widget_object_header *)(g_4e0300->data + (object_index & 0xffff) * 12);
@@ -407,8 +413,8 @@ void __stdcall function_d4cf0(long object_index, short group, dword flags)
         {
             if (type->tag_index)
             {
-                function_41490(group, type->get_kind(widget->handle), NONE, 640.0f,
-                    (t_record_fill)function_d4bc0, type->tag_index, type->callback,
+                render_queue_add_surface(group, type->get_kind(widget->handle), NONE, 640.0f,
+                    (t_record_fill)render_queue_fill_surface_record, type->tag_index, type->callback,
                     (void *)widget->handle, (point3f const *)((byte *)object + 0x30));
             }
             if (type->draw)

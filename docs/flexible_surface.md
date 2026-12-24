@@ -11,7 +11,7 @@ of `0x1258`. Calls from those callbacks reach the remaining helpers through
 is outside this claim.
 
 There are 21 discovered entries and 7,138 retail bytes in the range. Six
-lifecycle/accessor routines already live in `src/unknown_1169f0.cpp` and
+lifecycle/accessor routines already live in `src/cloth_pool.cpp` and
 are preserved: `0x1169f0`, `0x116a10`, `0x116a50`, `0x116a70`,
 `0x116a80`, and `0x116ac0`. This pass recovers the remaining 15 functions.
 The shared callback table now includes their four recovered entries.
@@ -99,7 +99,7 @@ Important retail details preserved:
 
 ## Dependencies and shared changes
 
-`src/unknown_1169f0.cpp` gains declarations and callback entries for
+`src/cloth_pool.cpp` gains declarations and callback entries for
 `0x116980`, `0x1168a0`, `0x116b00`, and `0x117060`. Its six existing
 function bodies are unchanged. The two out-of-range callback slots are
 unchanged.

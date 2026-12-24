@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_218E50.CPP: a sample of a sound permutation's promotion data.
+/* SOUND_PERMUTATION_SAMPLES.CPP: a sample of a sound permutation's promotion data.
    Decompiled by lane F for 0x18c720. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "sound_promotions.h"
 
@@ -14,8 +14,9 @@ static inline s_sound_permutation_set *sound_permutation_set_get(s_sound_promoti
 	return &((s_sound_globals_promotion_view *)g_51ebd4)->sets[sound->permutation_base + set_index];
 }
 
+// Clamps the sample index and converts the permutation byte to a unit animation weight from zero to one.
 // @retail 0x218e50
-real function_218e50(long tag_index, short set_index, short permutation_index, long sample_index)
+real sound_permutation_sample_weight(long tag_index, short set_index, short permutation_index, long sample_index)
 {
 	s_sound_promotion_tag *sound = (s_sound_promotion_tag *)g_4e3b44[tag_index & 0xffff].bytes;
 	s_sound_permutation_set *set = sound_permutation_set_get(sound, set_index);

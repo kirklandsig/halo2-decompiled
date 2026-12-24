@@ -5,7 +5,7 @@ and none starts the game.
     python3 port/checks/test.py
 
 The pools. A small program is made of the game's own pool code
-(src/unknown_16b570.cpp) and its calls round a load (src/game_state_modules.cpp),
+(src/record_pool.cpp) and its calls round a load (src/game_state_modules.cpp),
 built as port/checks/run.py builds the game's files, with checks.c in front
 of the pool functions as in the game's link. Each case of pools_test.cpp does
 one thing with a record or with a block, and the test reads what the checkers
@@ -213,8 +213,8 @@ def test_pools(checks, probe, log):
     driver, link_words, game_words = checked_words(found)
     game = game_command(probe) + driver + game_words
     objects = []
-    for source in (CHECKS / "pools_test.cpp", CHECKS / "pools_test_state.cpp", ROOT / "src" / "unknown_16b570.cpp",
-                   ROOT / "src" / "unknown_16b5d0.cpp", ROOT / "src" / "unknown_13d170.cpp",
+    for source in (CHECKS / "pools_test.cpp", CHECKS / "pools_test_state.cpp", ROOT / "src" / "record_pool.cpp",
+                   ROOT / "src" / "record_pool_dispose.cpp", ROOT / "src" / "physical_memory.cpp",
                    ROOT / "src" / "physical_memory_candidates.cpp", ROOT / "src" / "game_state_modules.cpp",
                    ROOT / "src" / "loop_allocator.cpp"):
         obj = OUT / (source.stem + ".o")
@@ -253,7 +253,7 @@ def test_pools(checks, probe, log):
 # a fault mended: its number in faults_test.cpp, the checker's word that found it, the kind of
 # finding that must not come any more, and what it was
 FAULTS = (
-    (1, "bool", "bool", "a sound's count of pitch ranges read as a bool (src/unknown_124f90.cpp, function_126bd0)"),
+    (1, "bool", "bool", "a sound's count of pitch ranges read as a bool (src/sound_playback.cpp, sound_definition_can_play)"),
 )
 
 

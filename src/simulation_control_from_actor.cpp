@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 #include <math.h>
-struct s_082b70_object
+struct s_control_unit_view
 {
 	byte unknown000[0xc];
 	long next;
@@ -24,15 +24,15 @@ struct s_082b70_object
 	long driver;
 };
 
-struct s_082b70_object_header
+struct s_control_unit_header_view
 {
 	byte unknown00[8];
-	s_082b70_object *object;
+	s_control_unit_view *object;
 };
 
-static inline s_082b70_object *object_get_082b70(long object_index)
+static inline s_control_unit_view *control_unit_get(long object_index)
 {
-	return ((s_082b70_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_control_unit_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
 struct s_object_relevance_source;
@@ -43,7 +43,7 @@ struct s_object_relevance_result
  long object_index;
  long identifier;
 };
-void function_82ac0(s_object_relevance_source *source, s_object_relevance_result *result);
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
 
 struct s_weapon_activity_result
 {
@@ -73,11 +73,12 @@ struct s_weapon_definition_view
  byte *barrels;
 };
 
-void function_82d20(long object_index, s_object_relevance_source *source, s_weapon_activity_result *result);
+void simulation_control_read_weapon_triggers(long object_index, s_object_relevance_source *source, s_weapon_activity_result *result);
+// Builds the control to send from the control state of an actor and the weapons of its unit.
 // @retail 0x824d0
-void function_824d0(const byte *input, s_weapon_activity_result *output, long object_index)
+void simulation_control_from_actor_state(const byte *input, s_weapon_activity_result *output, long object_index)
 {
- byte *object = (byte *)object_get_082b70(object_index);
+ byte *object = (byte *)control_unit_get(object_index);
  byte *result = (byte *)output;
  memset(output, 0, 0x34);
  *(real *)result = (real)atan2(*(const real *)(input + 0x38), *(const real *)(input + 0x34));
@@ -98,5 +99,5 @@ void function_824d0(const byte *input, s_weapon_activity_result *output, long ob
  if (*(const short *)(input + 6) == *(short *)(result + 0x12))
   *(long *)(result + 0x12) = *(const long *)(input + 6);
  *(short *)(result + 0x16) = *(const short *)(input + 0xc);
- function_82d20(object_index, (s_object_relevance_source *)(input + 0x58), output);
+ simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)(input + 0x58), output);
 }

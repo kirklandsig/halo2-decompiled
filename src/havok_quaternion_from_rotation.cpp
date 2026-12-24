@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a rotation held as four floats (an
 // axis part and a scalar part), set from a 3x3 rotation matrix held as three
 // columns of four floats.
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include <math.h>
 
 class c_component_rotation

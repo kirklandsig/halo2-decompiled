@@ -1,7 +1,7 @@
 #ifndef PHYSICS_CONSTRAINT_ITERATOR_H
 #define PHYSICS_CONSTRAINT_ITERATOR_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* walks the constraints of a physics model, of six kinds */
 struct s_physics_constraint_iterator
@@ -17,8 +17,8 @@ struct s_physics_constraint_block
 	byte *elements;
 };
 
-void function_1eb110(s_physics_constraint_iterator *iterator);
-void function_1eb160(s_physics_constraint_iterator *iterator);
+void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator);
+void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *iterator);
 struct s_physics_model_shape_key;
 struct s_impact_tag_block;
 s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);

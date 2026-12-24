@@ -14,7 +14,7 @@ static __forceinline float lane_a_dot3(__m128 a, __m128 b)
 	return value;
 }
 // @retail 0x312bf0
-bool_result_2da7f0 lane_a_ragdoll::valid() const
+s_havok_matrix_comparison_result lane_a_ragdoll::valid() const
 {
 	if (!(fabs(lane_a_dot3(twist_a, twist_a) - 1.0f) < 1.0e-5f)) return false;
 	if (!(fabs(lane_a_dot3(twist_b, twist_b) - 1.0f) < 1.0e-5f)) return false;
@@ -26,7 +26,7 @@ bool_result_2da7f0 lane_a_ragdoll::valid() const
 	return true;
 }
 // @retail 0x313cc0
-bool_result_2da7f0 lane_a_hinge::valid() const
+s_havok_matrix_comparison_result lane_a_hinge::valid() const
 {
 	if (!(fabs(fabs(lane_a_dot3(axle_a, perpendicular_a))) < 1.0e-5f)) return false;
 	if (!(fabs(lane_a_dot3(axle_a, axle_a) - 1.0f) < 1.0e-5f)) return false;
@@ -35,7 +35,7 @@ bool_result_2da7f0 lane_a_hinge::valid() const
 	return true;
 }
 // @retail 0x3135f0
-bool_result_2da7f0 lane_a_limited_hinge::valid() const
+s_havok_matrix_comparison_result lane_a_limited_hinge::valid() const
 {
 	if (!(fabs(fabs(lane_a_dot3(perp_a, perp_b))) < 1.0e-5f)) return false;
 	if (!(fabs(fabs(lane_a_dot3(reference_b, axle_b))) < 1.0e-5f)) return false;

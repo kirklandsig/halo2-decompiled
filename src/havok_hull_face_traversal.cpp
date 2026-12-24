@@ -4,57 +4,57 @@
 // of, until no edge leads on or a face is reached twice.
 #include <xmmintrin.h>
 
-struct flag_30aac0
+struct s_havok_face_walk_stop
 {
 	char value;
-	flag_30aac0() {}
-	flag_30aac0(bool input) : value(input) {}
+	s_havok_face_walk_stop() {}
+	s_havok_face_walk_stop(bool input) : value(input) {}
 	operator bool() const { return value != 0; }
 };
 
-struct face_30aac0;
+struct s_havok_penetration_hull_face;
 
-struct edge_30aac0
+struct s_havok_hull_half_edge
 {
 	__m128 const *vertex;
-	edge_30aac0 const *next;
-	edge_30aac0 const *twin;
-	face_30aac0 *face;
+	s_havok_hull_half_edge const *next;
+	s_havok_hull_half_edge const *twin;
+	s_havok_penetration_hull_face *face;
 };
 
-struct face_30aac0
+struct s_havok_penetration_hull_face
 {
 	__m128 normal;
 	float distance;
-	edge_30aac0 edges[3];
+	s_havok_hull_half_edge edges[3];
 	char mark;
 
-	void function_30a9d0();
+	void havok_hull_compute_face_plane();
 };
 
 // a face seen as the plane that narrows an interval
-class slab_30a770
+class c_havok_hull_clipping_plane
 {
 public:
-	int function_30a770(__m128 const *point, float *low, float *high) const;
+	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
 };
 
-class class_30a810
+class c_havok_penetration_hull
 {
 public:
 	float low;
 	float high;
 
 	void clear_marks();
-	int function_30a880(int *count, edge_30aac0 const **found, face_30aac0 *face, __m128 const *point);
-	face_30aac0 *function_30aac0(face_30aac0 *start);
-	int function_30abe0(int *count, edge_30aac0 const **found, face_30aac0 *face, __m128 const *point);
+	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
+	s_havok_penetration_hull_face *havok_hull_walk_to_projection(s_havok_penetration_hull_face *start);
+	int havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
 };
 
 // the face's plane from its three vertices: the unit normal of the edges'
 // cross product, and the distance along it of the first vertex
 // @retail 0x30a9d0
-void face_30aac0::function_30a9d0()
+void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 {
 	__m128 const v1 = *edges[1].vertex;
 	__m128 const a = _mm_sub_ps(*edges[0].vertex, v1);
@@ -75,20 +75,21 @@ void face_30aac0::function_30a9d0()
 	distance = d;
 }
 
+// Walks across neighboring faces toward the triangle containing the projection of the origin.
 // @retail 0x30aac0
-face_30aac0 *class_30a810::function_30aac0(face_30aac0 *start)
+s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_projection(s_havok_penetration_hull_face *start)
 {
 	clear_marks();
-	face_30aac0 *face = start;
-	edge_30aac0 const *entered = 0;
-	flag_30aac0 done = false;
+	s_havok_penetration_hull_face *face = start;
+	s_havok_hull_half_edge const *entered = 0;
+	s_havok_face_walk_stop done = false;
 	while (!done)
 	{
 		face->mark = 3;
 		int i;
 		for (i = 0; i < 3; i++)
 		{
-			edge_30aac0 const *edge = &face->edges[i];
+			s_havok_hull_half_edge const *edge = &face->edges[i];
 			if (edge == entered)
 			{
 				continue;
@@ -104,7 +105,7 @@ face_30aac0 *class_30a810::function_30aac0(face_30aac0 *start)
 			_mm_store_ss(&side, _mm_add_ss(_mm_shuffle_ps(p, p, 0xaa), _mm_add_ss(_mm_shuffle_ps(p, p, 0x55), p)));
 			if (side < -1e-4f)
 			{
-				face_30aac0 *neighbour = edge->twin->face;
+				s_havok_penetration_hull_face *neighbour = edge->twin->face;
 				if (!(start->distance > 0.0f) || !(start->distance * 0.9f > neighbour->distance))
 				{
 					entered = face->edges[i].twin;
@@ -126,17 +127,17 @@ face_30aac0 *class_30a810::function_30aac0(face_30aac0 *start)
 // starts the walk from a face with the whole interval ahead of the point;
 // 2 when the face itself rules the interval out
 // @retail 0x30abe0
-int class_30a810::function_30abe0(int *count, edge_30aac0 const **found, face_30aac0 *face, __m128 const *point)
+int c_havok_penetration_hull::havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {
 	*found = 0;
 	*count = 0;
 	high = 3.40282347e+38f;
 	low = 1e-05f;
-	char const mark = (char)((slab_30a770 const *)face)->function_30a770(point, &low, &high);
+	char const mark = (char)((c_havok_hull_clipping_plane const *)face)->havok_hull_clip_projection_interval(point, &low, &high);
 	face->mark = mark;
 	if (mark == 1)
 	{
-		return function_30a880(count, found, face, point);
+		return havok_hull_collect_horizon_edges(count, found, face, point);
 	}
 	return 2;
 }

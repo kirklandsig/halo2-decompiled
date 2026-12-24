@@ -6,7 +6,7 @@
 // Local views through the accessed extent; unknown ranges omit other fields.
 // The 0x90 record and 0x1b0 object assertions describe modelled prefixes,
 // not proven allocation sizes.
-struct record_30c330
+struct s_havok_world_settings_input
 {
 	__m128 vector_0;
 	char unknown10[0x34];
@@ -18,7 +18,7 @@ struct record_30c330
 	long field_8c;
 };
 
-class class_30c330
+class c_havok_world_settings_writer
 {
 public:
 	char unknown0[0x30];
@@ -38,34 +38,34 @@ public:
 	float field_1a8;
 	float reciprocal_1ac;
 
-	void function_30c330(void const *record);
+	void havok_world_apply_description(void const *record);
 };
 
-typedef char assert_record_vector_0[(offsetof(record_30c330, vector_0) == 0) ? 1 : -1];
-typedef char assert_record_field_44[(offsetof(record_30c330, field_44) == 0x44) ? 1 : -1];
-typedef char assert_record_field_48[(offsetof(record_30c330, field_48) == 0x48) ? 1 : -1];
-typedef char assert_record_count_4c[(offsetof(record_30c330, count_4c) == 0x4c) ? 1 : -1];
-typedef char assert_record_field_88[(offsetof(record_30c330, field_88) == 0x88) ? 1 : -1];
-typedef char assert_record_field_8c[(offsetof(record_30c330, field_8c) == 0x8c) ? 1 : -1];
-typedef char assert_record_size[(sizeof(record_30c330) == 0x90) ? 1 : -1];
-typedef char assert_object_field_30[(offsetof(class_30c330, field_30) == 0x30) ? 1 : -1];
-typedef char assert_object_field_34[(offsetof(class_30c330, field_34) == 0x34) ? 1 : -1];
-typedef char assert_object_vector_e0[(offsetof(class_30c330, vector_e0) == 0xe0) ? 1 : -1];
-typedef char assert_object_field_164[(offsetof(class_30c330, field_164) == 0x164) ? 1 : -1];
-typedef char assert_object_field_168[(offsetof(class_30c330, field_168) == 0x168) ? 1 : -1];
-typedef char assert_object_half_16c[(offsetof(class_30c330, half_16c) == 0x16c) ? 1 : -1];
-typedef char assert_object_field_178[(offsetof(class_30c330, field_178) == 0x178) ? 1 : -1];
-typedef char assert_object_count_17c[(offsetof(class_30c330, count_17c) == 0x17c) ? 1 : -1];
-typedef char assert_object_reciprocal_180[(offsetof(class_30c330, reciprocal_180) == 0x180) ? 1 : -1];
-typedef char assert_object_field_1a8[(offsetof(class_30c330, field_1a8) == 0x1a8) ? 1 : -1];
-typedef char assert_object_reciprocal_1ac[(offsetof(class_30c330, reciprocal_1ac) == 0x1ac) ? 1 : -1];
-typedef char assert_object_size[(sizeof(class_30c330) == 0x1b0) ? 1 : -1];
+typedef char assert_record_vector_0[(offsetof(s_havok_world_settings_input, vector_0) == 0) ? 1 : -1];
+typedef char assert_record_field_44[(offsetof(s_havok_world_settings_input, field_44) == 0x44) ? 1 : -1];
+typedef char assert_record_field_48[(offsetof(s_havok_world_settings_input, field_48) == 0x48) ? 1 : -1];
+typedef char assert_record_count_4c[(offsetof(s_havok_world_settings_input, count_4c) == 0x4c) ? 1 : -1];
+typedef char assert_record_field_88[(offsetof(s_havok_world_settings_input, field_88) == 0x88) ? 1 : -1];
+typedef char assert_record_field_8c[(offsetof(s_havok_world_settings_input, field_8c) == 0x8c) ? 1 : -1];
+typedef char assert_record_size[(sizeof(s_havok_world_settings_input) == 0x90) ? 1 : -1];
+typedef char assert_object_field_30[(offsetof(c_havok_world_settings_writer, field_30) == 0x30) ? 1 : -1];
+typedef char assert_object_field_34[(offsetof(c_havok_world_settings_writer, field_34) == 0x34) ? 1 : -1];
+typedef char assert_object_vector_e0[(offsetof(c_havok_world_settings_writer, vector_e0) == 0xe0) ? 1 : -1];
+typedef char assert_object_field_164[(offsetof(c_havok_world_settings_writer, field_164) == 0x164) ? 1 : -1];
+typedef char assert_object_field_168[(offsetof(c_havok_world_settings_writer, field_168) == 0x168) ? 1 : -1];
+typedef char assert_object_half_16c[(offsetof(c_havok_world_settings_writer, half_16c) == 0x16c) ? 1 : -1];
+typedef char assert_object_field_178[(offsetof(c_havok_world_settings_writer, field_178) == 0x178) ? 1 : -1];
+typedef char assert_object_count_17c[(offsetof(c_havok_world_settings_writer, count_17c) == 0x17c) ? 1 : -1];
+typedef char assert_object_reciprocal_180[(offsetof(c_havok_world_settings_writer, reciprocal_180) == 0x180) ? 1 : -1];
+typedef char assert_object_field_1a8[(offsetof(c_havok_world_settings_writer, field_1a8) == 0x1a8) ? 1 : -1];
+typedef char assert_object_reciprocal_1ac[(offsetof(c_havok_world_settings_writer, reciprocal_1ac) == 0x1ac) ? 1 : -1];
+typedef char assert_object_size[(sizeof(c_havok_world_settings_writer) == 0x1b0) ? 1 : -1];
 
 // Copy the record, halve its float at +0x44, and cache the reciprocal count.
 // @retail 0x30c330
-void class_30c330::function_30c330(void const *record)
+void c_havok_world_settings_writer::havok_world_apply_description(void const *record)
 {
-	record_30c330 const *state = static_cast<record_30c330 const *>(record);
+	s_havok_world_settings_input const *state = static_cast<s_havok_world_settings_input const *>(record);
 	vector_e0 = state->vector_0;
 	field_164 = state->field_44;
 	field_168 = state->field_48;

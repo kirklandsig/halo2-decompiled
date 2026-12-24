@@ -47,24 +47,24 @@ struct lane_b_collision_output
 class lane_b_symmetric_multisphere_agent : public lane_a_multisphere_agent
 {
 public:
-	lane_b_symmetric_multisphere_agent(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager)
+	lane_b_symmetric_multisphere_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager)
 		: lane_a_multisphere_agent(b, a, input, manager)
 	{
 	}
 	// the queries with the bodies swapped and the collector flipped
 	// (retail 0x2e8ce0, 0x2e8d40, 0x2e8e90)
-	virtual void function_2e8560(body_2ea940 const *a, void const *b, void const *input, void *collector);
-	virtual void function_2e7f30(body_2ea940 const *a, void const *b, void const *input, void *collector);
-	virtual void function_2e8240(body_2ea940 const *a, void const *b, void const *input, void *collector, void *start_collector);
+	virtual void havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	// the collision step with the bodies swapped (retail 0x2e8da0)
-	virtual void function_2e7dc0(body_2ea940 const *a, void const *b, void const *input, void *collector);
+	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void is_symmetric(bool *result) { *result = true; }
 };
 
-void __cdecl function_2e8880(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, lane_b_cd_body_pair_collector *collector);
-void __cdecl function_2e88e0(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, lane_b_cd_point_collector *collector);
-void __cdecl function_2e8940(body_2ea940 const *a, body_2ea940 const *b, lane_b_linear_cast_input const *input, lane_b_cd_point_collector *collector, lane_b_cd_point_collector *start_collector);
+void __cdecl havok_multisphere_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, lane_b_cd_body_pair_collector *collector);
+void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, lane_b_cd_point_collector *collector);
+void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_b_linear_cast_input const *input, lane_b_cd_point_collector *collector, lane_b_cd_point_collector *start_collector);
 
-lane_a_multisphere_agent *__cdecl function_2e8e00(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager);
-lane_a_multisphere_agent *__cdecl function_2e8fc0(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager);
+lane_a_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager);
+lane_a_multisphere_agent *__cdecl havok_multisphere_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager);
 #endif

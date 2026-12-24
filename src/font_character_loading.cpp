@@ -1,21 +1,21 @@
 // @flags /O2 /Gr
 #include "font_loading_storage.h"
 #include "glyphs_storage.h"
-/* UNKNOWN_1406B0.CPP: the font character cache. Characters are looked up by
+/* FONT_CHARACTER_LOADING.CPP: the font character cache. Characters are looked up by
    (font file, character) in a hash table, loaded asynchronously from the font
    cache file in three steps (the offset of the character's header, the
    header, then its pixels) and their pixels are kept in a physical memory
    allocator over a 0x7800 byte buffer. */
 
-#include "unknown_11c920.h"
-#include "unknown_13eeb0.h"
+#include "base_definitions.h"
+#include "font_prediction_argument.h"
 #include "data_array.h"
 #include "data_iterator.h"
 #include "physical_memory.h"
 #include "job_queue.h"
 #include "font_loading.h"
 #include "async.h"
-#include "unknown_120d80.h"
+#include "saved_preferences.h"
 #include <xtl.h>
 #include <string.h>
 
@@ -41,18 +41,18 @@ struct hash_table
 	hash_node *buckets[1];
 };
 
-__declspec(noinline) hash_table *function_13e1a0(const char *name, long data_size, long bucket_count,
+__declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	dword (__stdcall *hash_proc)(const void *key), bool (__stdcall *compare_proc)(const void *key_a, const void *key_b),
 	long maximum_count, c_data_allocator *allocator);
-bool function_13e270(hash_table *table, void *key, const void *data);
-hash_node *function_13e2d0(hash_table *table, void *key);
+bool hash_table_insert_copy(hash_table *table, void *key, const void *data);
+hash_node *hash_table_lookup_node(hash_table *table, void *key);
 bool hash_table_remove(hash_table *table, void *key);
 
 /* the font files (font_loading.cpp) and their asynchronous reads */
-bool function_120ce0(long job, long priority);
-long function_120bf0(void);
+bool async_task_set_priority(long job, long priority);
+long async_count_pending_tasks(void);
 void global_preferences_flush(void);
-long function_122610(long size, void const *pixels, void *destination);
+long font_character_decode_pixels(long size, void const *pixels, void *destination);
 
 extern c_data_allocator *g_468758;
 
@@ -102,7 +102,7 @@ static __forceinline void async_wait(bool volatile *done)
 	}
 }
 
-/* function_16b790, which retail inlines here */
+/* record_pool_activate, which retail inlines here */
 static inline void data_make_valid_inlined(s_record_pool *data)
 {
 	data->valid = true;
@@ -111,7 +111,7 @@ static inline void data_make_valid_inlined(s_record_pool *data)
 
 static inline bool hash_table_find_data(hash_table *table, void *key, void *data)
 {
-	hash_node *node = function_13e2d0(table, key);
+	hash_node *node = hash_table_lookup_node(table, key);
 
 	if (node && NULL != data)
 	{
@@ -286,7 +286,7 @@ bool font_cache_character_copy_pixels(long datum_index, void *destination)
 	{
 		s_font_character *character = FONT_CHARACTER(datum_index);
 
-		function_122610(character->header.pixels_size, font_cache_pixels_get_buffer(character->pixels_index), destination);
+		font_character_decode_pixels(character->header.pixels_size, font_cache_pixels_get_buffer(character->pixels_index), destination);
 	}
 
 	return result;
@@ -300,7 +300,7 @@ void font_cache_initialize(void)
 {
 	g_54d574 = data_new_inlined("character data", 0x200, sizeof(s_font_character), 0, g_468758);
 	g_54d578 = data_new_inlined("predicted data", 0x100, sizeof(s_font_prediction), 0, g_468758);
-	g_54d570 = function_13e1a0("font character hash table", sizeof(long), 0x400, font_cache_hash, font_cache_compare, 0x200, g_468758);
+	g_54d570 = fixed_hash_table_allocate("font character hash table", sizeof(long), 0x400, font_cache_hash, font_cache_compare, 0x200, g_468758);
 
 	data_make_valid_inlined(g_54d574);
 	data_make_valid_inlined(g_54d578);
@@ -398,7 +398,7 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 			local_d3550b->last_used_frame = *(long const *)&g_54d588;
 			local_d3550b->render_index = NONE;
 
-			function_13e270(*(hash_table *const *)&g_54d570, &local_d3550b->key, &datum_index);
+			hash_table_insert_copy(*(hash_table *const *)&g_54d570, &local_d3550b->key, &datum_index);
 		}
 	}
 
@@ -476,7 +476,7 @@ PRIVATE void font_cache_character_wait_header_offset(s_font_character *character
 {
 	if (!character->header_offset_ready && wait)
 	{
-		function_120ce0(character->task, 6);
+		async_task_set_priority(character->task, 6);
 		async_wait(&character->header_offset_ready);
 	}
 
@@ -500,7 +500,7 @@ PRIVATE void font_cache_character_wait_header(s_font_character *character, bool 
 {
 	if (!character->header_ready && wait)
 	{
-		function_120ce0(character->task, 6);
+		async_task_set_priority(character->task, 6);
 		async_wait(&character->header_ready);
 	}
 
@@ -567,7 +567,7 @@ PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index);
 static __forceinline s_physical_object *font_pixels_memory_create(c_data_allocator *allocator)
 {
     s_physical_object *physical = (s_physical_object *)allocator->allocate(0x30fc);
-    function_13d170(physical, "font pixel data", 0x780, 4, 0x200,
+    physical_memory_allocator_setup(physical, "font pixel data", 0x780, 4, 0x200,
         font_cache_pixels_delete, font_cache_pixels_locked, 0, allocator);
     return physical;
 }
@@ -617,7 +617,7 @@ PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 
 	while (font_cache_pixels_locked(pixels_index))
 	{
-		async_globals.tasks_added = function_120bf0();
+		async_globals.tasks_added = async_count_pending_tasks();
 	}
 
 	character->pixels_index = NONE;
@@ -648,7 +648,7 @@ PRIVATE void *font_cache_pixels_get(long pixels_index, bool wait)
 
 		if (!pixels->ready && wait)
 		{
-			function_120ce0(pixels->task, 7);
+			async_task_set_priority(pixels->task, 7);
 			async_wait(&pixels->ready);
 		}
 
@@ -674,7 +674,7 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 	else if (character->state == _font_character_state_ready)
 	{
 		long size = character->header.pixels_size;
-		long block_index = function_13d370(g_54d580, size, 1);
+		long block_index = physical_memory_allocator_reserve(g_54d580, size, 1);
 
 		if (block_index != NONE)
 		{
@@ -722,11 +722,11 @@ PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword off
 		file = g_4e2920[font_index].file;
 	}
 
-	return function_1a0f10(file, buffer, size, offset, 7, read_priority, bytes_read, done);
+	return async_read_queue_task(file, buffer, size, offset, 7, read_priority, bytes_read, done);
 }
 
 // @retail 0x1414d0
-bool font_cache_predict_character(s_13eeb1 font_index, s_13eeb1 character)
+bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_prediction_argument character)
 {
 	bool result = false;
 	s_font_cache_flags flags = { false, true };

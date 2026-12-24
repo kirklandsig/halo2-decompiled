@@ -4,7 +4,7 @@
 #include <xmmintrin.h>
 
 // the cross product of two vectors' first three terms
-inline __m128 cross_319300(__m128 const &a, __m128 const &b)
+inline __m128 havok_quaternion_vector_cross(__m128 const &a, __m128 const &b)
 {
 	__m128 b_yzx = _mm_shuffle_ps(b, b, 0xc9);
 	__m128 b_zxy = _mm_shuffle_ps(b, b, 0xd2);
@@ -15,27 +15,28 @@ inline __m128 cross_319300(__m128 const &a, __m128 const &b)
 }
 
 // all four terms set to one value
-inline __m128 broadcast_319300(float value)
+inline __m128 havok_quaternion_broadcast_scalar(float value)
 {
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-class quaternion_319300
+class c_havok_rotation_quaternion
 {
 public:
 	__m128 vector;
 
 	// this = a * b
-	void function_319300(quaternion_319300 const &a, quaternion_319300 const &b);
+	void havok_quaternion_multiply(c_havok_rotation_quaternion const &a, c_havok_rotation_quaternion const &b);
 };
 
+// Sets this quaternion to the product of two others.
 // @retail 0x319300
-void quaternion_319300::function_319300(quaternion_319300 const &a, quaternion_319300 const &b)
+void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &a, c_havok_rotation_quaternion const &b)
 {
-	vector = cross_319300(a.vector, b.vector);
-	vector = _mm_add_ps(vector, _mm_mul_ps(broadcast_319300(a.vector.m128_f32[3]), b.vector));
-	vector = _mm_add_ps(vector, _mm_mul_ps(broadcast_319300(b.vector.m128_f32[3]), a.vector));
+	vector = havok_quaternion_vector_cross(a.vector, b.vector);
+	vector = _mm_add_ps(vector, _mm_mul_ps(havok_quaternion_broadcast_scalar(a.vector.m128_f32[3]), b.vector));
+	vector = _mm_add_ps(vector, _mm_mul_ps(havok_quaternion_broadcast_scalar(b.vector.m128_f32[3]), a.vector));
 	__m128 products = _mm_mul_ps(a.vector, b.vector);
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(products, products, 0xaa),

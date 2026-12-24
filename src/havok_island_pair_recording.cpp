@@ -5,31 +5,31 @@
 #include "holder_30dc80.h"
 
 // @retail 0x30dad0
-void holder_30dc80::slot_1(void const *input)
+void c_havok_pair_island_recorder::slot_1(void const *input)
 {
-	pair_30dc30 const *pair = (pair_30dc30 const *)input;
-	entity_30dad0 *entity = (entity_30dad0 *)body;
-	link_30dad0 *link = pair->first == static_cast<link_30dad0 *>(entity) ? pair->second : pair->first;
-	owner_30dad0 *owner = static_cast<entity_30dad0 *>(link)->owner;
+	s_havok_removed_collision_pair const *pair = (s_havok_removed_collision_pair const *)input;
+	s_havok_pair_collidable *entity = (s_havok_pair_collidable *)body;
+	s_havok_broadphase_pair_link *link = pair->first == static_cast<s_havok_broadphase_pair_link *>(entity) ? pair->second : pair->first;
+	s_havok_pair_owner_entity *owner = static_cast<s_havok_pair_collidable *>(link)->owner;
 	if (!owner->fixed)
 	{
-		group_30dad0 *group = owner->group;
+		s_havok_island_pair_queue *group = owner->group;
 		group->pairs.append_copy(*pair);
-		((groups_30dad0 *)&values)->add(group);
+		((s_havok_affected_island_list *)&values)->add(group);
 	}
 }
 
 // @retail 0x30dba0
-void holder_30dc80::slot_2(void const *input)
+void c_havok_pair_island_recorder::slot_2(void const *input)
 {
-	pair_30dc30 const *pair = (pair_30dc30 const *)input;
-	entity_30dad0 *entity = (entity_30dad0 *)body;
-	link_30dad0 *link = pair->first == static_cast<link_30dad0 *>(entity) ? pair->second : pair->first;
-	owner_30dad0 *owner = static_cast<entity_30dad0 *>(link)->owner;
+	s_havok_removed_collision_pair const *pair = (s_havok_removed_collision_pair const *)input;
+	s_havok_pair_collidable *entity = (s_havok_pair_collidable *)body;
+	s_havok_broadphase_pair_link *link = pair->first == static_cast<s_havok_broadphase_pair_link *>(entity) ? pair->second : pair->first;
+	s_havok_pair_owner_entity *owner = static_cast<s_havok_pair_collidable *>(link)->owner;
 	if (!owner->fixed)
 	{
-		group_30dad0 *group = owner->group;
-		((class_30dc30 *)group)->function_30dc30(pair);
-		((groups_30dad0 *)&values)->add(group);
+		s_havok_island_pair_queue *group = owner->group;
+		((c_havok_island_pair_removals *)group)->havok_island_queue_pair_removal(pair);
+		((s_havok_affected_island_list *)&values)->add(group);
 	}
 }

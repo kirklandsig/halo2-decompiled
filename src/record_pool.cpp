@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include <string.h>
 
@@ -11,15 +11,16 @@ s_record_pool *data_new(const char *name, long maximum_count, long size, long al
 
 	if (data)
 	{
-		function_16b5f0(data, name, maximum_count, size, alignment_bits, allocator);
+		record_pool_initialize_in_place(data, name, maximum_count, size, alignment_bits, allocator);
 		data->allocated = 1;
 	}
 
 	return data;
 }
 
+// Sets up a pool in memory whose records and used bits follow its header.
 // @retail 0x16b5f0
-void function_16b5f0(s_record_pool *data, const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator)
+void record_pool_initialize_in_place(s_record_pool *data, const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator)
 {
 	long alignment_mask = (1 << alignment_bits) - 1;
 	byte *elements = (byte *)(((dword)data + sizeof(s_record_pool) + alignment_mask) & ~alignment_mask);
@@ -49,8 +50,9 @@ void data_array_construct(s_record_pool *data, const char *name, long maximum_co
 	data->allocator = allocator;
 }
 
+// Makes a pool use an existing array of records and works out its used bits, count and first free index.
 // @retail 0x16b6b0
-void function_16b6b0(s_record_pool *data, long maximum_count, byte *elements)
+void record_pool_adopt_records(s_record_pool *data, long maximum_count, byte *elements)
 {
 	long index = 0;
 
@@ -96,8 +98,9 @@ void function_16b6b0(s_record_pool *data, long maximum_count, byte *elements)
 	}
 }
 
+// Marks a pool as valid and frees all its records.
 // @retail 0x16b790
-void function_16b790(s_record_pool *data)
+void record_pool_activate(s_record_pool *data)
 {
 	data->valid = 1;
 	record_pool_release_all(data);
@@ -200,7 +203,7 @@ long datum_new_at_index_with_salt(s_record_pool *data, long datum_index)
 			data->high_water_index = index + 1;
 		}
 
-		function_16ba00(data, datum);
+		record_pool_clear_new_record(data, datum);
 		*(short *)datum = salt;
 		return (salt << 16) | index;
 	}
@@ -208,8 +211,9 @@ long datum_new_at_index_with_salt(s_record_pool *data, long datum_index)
 	return NONE;
 }
 
+// Allocates the record at a given index and returns its datum index, or -1 if it is in use.
 // @retail 0x16b990
-long function_16b990(s_record_pool *data, long index)
+long record_pool_allocate_at_index(s_record_pool *data, long index)
 {
 	byte *datum;
 
@@ -228,15 +232,16 @@ long function_16b990(s_record_pool *data, long index)
 			data->high_water_index = index + 1;
 		}
 
-		function_16ba00(data, datum);
+		record_pool_clear_new_record(data, datum);
 		return (*(short *)datum << 16) | index;
 	}
 
 	return NONE;
 }
 
+// Clears a record and gives it the pool's next salt.
 // @retail 0x16ba00
-void function_16ba00(s_record_pool *data, byte *datum)
+void record_pool_clear_new_record(s_record_pool *data, byte *datum)
 {
 	memset(datum, 0, data->size);
 	*(word *)datum = data->next_salt;
@@ -337,7 +342,7 @@ long index_to_datum_index(s_record_pool *data, long index)
 byte *record_pool_iterator_step(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
-	long index = function_16bc00(data, iterator->index + 1);
+	long index = record_pool_get_next_used_index(data, iterator->index + 1);
 	byte *result;
 
 	if (index != NONE)
@@ -372,7 +377,7 @@ long record_pool_next_used(s_record_pool *data, long datum_index)
 		start = (datum_index & 0xffff) + 1;
 	}
 
-	index = function_16bc00(data, start);
+	index = record_pool_get_next_used_index(data, start);
 	result = NONE;
 	if (index != NONE)
 	{
@@ -382,8 +387,9 @@ long record_pool_next_used(s_record_pool *data, long datum_index)
 	return result;
 }
 
+// Returns the first index in use at or after the given one, or -1.
 // @retail 0x16bc00
-long function_16bc00(s_record_pool *data, long index)
+long record_pool_get_next_used_index(s_record_pool *data, long index)
 {
 	long result = NONE;
 

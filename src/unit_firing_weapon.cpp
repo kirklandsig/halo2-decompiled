@@ -1,16 +1,17 @@
 // @flags /O2 /Gr
-/* UNKNOWN_0E5280.CPP: the weapon a unit fires: the weapon of the vehicle it
+/* UNIT_FIRING_WEAPON.CPP: the weapon a unit fires: the weapon of the vehicle it
    drives, else its own (an outside function lane I's firing position
    evaluators call) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1e1f20.h"
+#include "unit_weapon_views.h"
 
-long __stdcall function_cbd80(long object_index, long *holder_index);
+long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
 
+// Returns the weapon of a vehicle the unit drives if available, otherwise the weapon the unit holds.
 // @retail 0xe5280
-long function_e5280(long unit_index)
+long unit_find_controlled_weapon(long unit_index)
 {
 	s_unit_weapon_view *unit = unit_weapon_view_get(unit_index);
 
@@ -21,7 +22,7 @@ long function_e5280(long unit_index)
 		char parent_type = parent->type;
 		if (((1 << parent_type) & 3) && parent->driver_index == unit_index)
 		{
-			long weapon_index = function_cbd80(unit->parent_index, 0);
+			long weapon_index = unit_find_usable_weapon(unit->parent_index, 0);
 
 			if (weapon_index != NONE)
 			{

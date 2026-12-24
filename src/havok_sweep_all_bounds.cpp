@@ -6,21 +6,22 @@
 
 // the boxes of all the elements, in order
 // @retail 0x2e1020
-void class_2e1090::function_2e1020(bounds_array_2e1020 *out)
+void c_havok_axis_sweep::havok_sweep_get_all_bounds(bounds_array_2e1020 *out)
 {
 	if ((out->capacity_and_flags & 0x7fffffff) < elements.size)
 	{
-		function_2d9160(out, elements.size, sizeof(bounds_2e0020));
+		havok_array_set_capacity(out, elements.size, sizeof(s_havok_sweep_bounds));
 	}
 	out->size = elements.size;
 	for (int i = 0; i < elements.size; i++)
 	{
-		function_2e0020(&elements.data[i], &out->data[i]);
+		havok_sweep_get_box_bounds(&elements.data[i], &out->data[i]);
 	}
 }
 
+// Gives the world bounds of the box whose index the owner holds.
 // @retail 0x2e1090
-void class_2e1090::function_2e1090(long const *index, bounds_2e0020 *bounds)
+void c_havok_axis_sweep::havok_sweep_get_owner_bounds(long const *index, s_havok_sweep_bounds *bounds)
 {
-	function_2e0020(&elements.data[*index], bounds);
+	havok_sweep_get_box_bounds(&elements.data[*index], bounds);
 }

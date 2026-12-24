@@ -1,9 +1,10 @@
 // @flags /O1 /Gr
-#include "unknown_11c920.h"
-#include "unknown_03d380.h"
+#include "base_definitions.h"
+#include "game_state_module_callbacks.h"
 
+// Discards queued messages for all local players after a game state load.
 // @retail 0x24c829
-void __stdcall function_24c829(dword flags)
+void __stdcall hud_messages_after_load(dword flags)
 {
-	function_24cdaf();
+	hud_messages_clear_all();
 }

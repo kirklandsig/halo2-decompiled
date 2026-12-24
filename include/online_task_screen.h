@@ -5,7 +5,7 @@ class c_online_task_screen;
 typedef void (__stdcall *online_task_screen_callback)(c_online_task_screen *screen);
 
 /* the screen (0x624 bytes, screen id 0xb6) */
-class c_online_task_screen : public c_class_1473c9
+class c_online_task_screen : public c_ui_screen
 {
 public:
 	c_online_task_screen(long a, long b, word user_flags);

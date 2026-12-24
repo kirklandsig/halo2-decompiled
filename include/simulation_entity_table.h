@@ -1,11 +1,11 @@
 #pragma once
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_bitstream;
 struct s_entry;
 struct s_relevance_observers;
 
-/* what an entity's update was last sent with (as src/unknown_0aa4d0.cpp
+/* what an entity's update was last sent with (as src/simulation_relevance.cpp
    defines it) */
 struct s_update_state
 {
@@ -85,8 +85,8 @@ struct s_update_source
 
 /* the simulation entity table (vtable 0x450d60, 16 slots, stored by 0x81780
    and 0x81f80). The five entries ahead of it (0x450d4c..0x450d5c) are slots
-   3 to 7 of the link connection's own client (c_base_450d40,
-   include/unknown_08b110.h), and the three after it (0x450da0..0x450da8)
+   3 to 7 of the link connection's own client (c_link_connection_own_client,
+   include/simulation_event_dispatch_and_controls.h), and the three after it (0x450da0..0x450da8)
    are slots 0 to 2 of the world's watcher (c_lifecycle_watcher,
    include/network_lifecycle.h, vtable 0x450da0) */
 struct c_entry_table
@@ -104,9 +104,9 @@ struct c_entry_table
 	virtual void v15(dword identifier);
 	virtual void slot16(long, long, long, long) {}
 	virtual void v17(dword identifier);
-	virtual bool function_08ad30(dword identifier);
-	virtual void function_08ad70();
-	virtual dword function_08add0(dword identifier);
+	virtual bool is_entity_valid(dword identifier);
+	virtual void advance_identifiers();
+	virtual dword get_initial_update_mask(dword identifier);
 	bool initialized;
 	bool busy;
 	byte unknown06[2];
@@ -115,10 +115,10 @@ struct c_entry_table
 	struct { long count; c_entry_handler *handlers[1]; } *handlers;
 	s_entry entries[1024];
 
-	void function_08ae80(dword identifier, long handler_index, long a, long b, long c, long d);
-	void function_08aed0(dword identifier);
-	bool function_08af70(long handler_index, long *size, void **data);
-	bool function_08b010(long handler_index, long *size, void **data);
-	void function_08a030();
-	void function_08a400(dword identifier);
+	void fill_entry(dword identifier, long handler_index, long a, long b, long c, long d);
+	void release_entity_blocks(dword identifier);
+	bool allocate_creation_data(long handler_index, long *size, void **data);
+	bool allocate_state(long handler_index, long *size, void **data);
+	void reset_entries();
+	void capture_from_game(dword identifier);
 };

@@ -3,15 +3,16 @@
 // and recording the shape types handled as other ones.
 #include "agent_table_2e5d50.h"
 
+// Selects collision routines by shape pair and tracks response objects, fallback types and registrations.
 // @retail 0x2e6160 deleting
 // @retail 0x2e6080
-s_1c3a40::~s_1c3a40()
+s_havok_collision_dispatcher::~s_havok_collision_dispatcher()
 {
 	for (int i = 0; i < 8; i++)
 	{
 		for (int j = 0; j < 8; j++)
 		{
-			c_sized_reference_a9ef0 *object = response_objects[i][j];
+			c_sized_reference_base *object = response_objects[i][j];
 			if (object)
 			{
 				object->reference_count--;
@@ -22,19 +23,20 @@ s_1c3a40::~s_1c3a40()
 	}
 }
 
+// Declares which specific shape types are handled as convex, collection, tree and height field shapes.
 // @retail 0x2e6190
-void __cdecl function_2e6190(s_1c3a40 *table)
+void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher *table)
 {
-	table->function_2e5e70(4, 1);
-	table->function_2e5e70(5, 1);
-	table->function_2e5e70(6, 1);
-	table->function_2e5e70(7, 1);
-	table->function_2e5e70(8, 1);
-	table->function_2e5e70(0x17, 1);
-	table->function_2e5e70(0xb, 2);
-	table->function_2e5e70(0xa, 2);
-	table->function_2e5e70(0x13, 3);
-	table->function_2e5e70(1, 0x10);
-	table->function_2e5e70(0x12, 0xd);
-	table->function_2e5e70(0xe, 0xd);
+	table->havok_dispatcher_add_alternate_type(4, 1);
+	table->havok_dispatcher_add_alternate_type(5, 1);
+	table->havok_dispatcher_add_alternate_type(6, 1);
+	table->havok_dispatcher_add_alternate_type(7, 1);
+	table->havok_dispatcher_add_alternate_type(8, 1);
+	table->havok_dispatcher_add_alternate_type(0x17, 1);
+	table->havok_dispatcher_add_alternate_type(0xb, 2);
+	table->havok_dispatcher_add_alternate_type(0xa, 2);
+	table->havok_dispatcher_add_alternate_type(0x13, 3);
+	table->havok_dispatcher_add_alternate_type(1, 0x10);
+	table->havok_dispatcher_add_alternate_type(0x12, 0xd);
+	table->havok_dispatcher_add_alternate_type(0xe, 0xd);
 }

@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
-#include "unknown_059ad0.h"
-#include "unknown_0662e0.h"
+#include "network_session_records.h"
+#include "network_configuration_records.h"
 #include <math.h>
 
 inline long count_bits(dword value);
@@ -26,8 +26,9 @@ static __forceinline bool session_member_score_order(const s_session_member *fir
   return score > 0.3f;
  }
 
+// Tells whether the first member would host better: peers reached, fewer players, bandwidth and latency.
 // @retail 0x619b0
-bool function_619b0(const s_session_member *members, long first_index, long second_index, long player_count)
+bool network_session_member_is_better_host(const s_session_member *members, long first_index, long second_index, long player_count)
 {
  const s_session_member *first = &members[first_index];
  const s_session_member *second = &members[second_index];

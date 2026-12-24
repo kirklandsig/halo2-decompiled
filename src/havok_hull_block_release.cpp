@@ -6,8 +6,9 @@
 #include "allocated_hull_shape.h"
 #include "physics_allocator.h"
 
+// Manages packed vertex blocks with space for three blocks inside the hull.
 // @retail 0x316da0
-inline blocks_2fdaa0::~blocks_2fdaa0()
+inline s_havok_hull_vertex_array::~s_havok_hull_vertex_array()
 {
 	if ((capacity & 0x80000000) == 0)
 	{

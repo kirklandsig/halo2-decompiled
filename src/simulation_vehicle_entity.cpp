@@ -1,7 +1,7 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include "globals.h"
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 
 c_vehicle_type g_479814;
 
@@ -9,7 +9,7 @@ c_vehicle_type g_479814;
 
 /* the vehicle type (vtable at 0x4520f0) and the base-class methods whose
    retail copy is first reached through it; the hierarchy is in
-   unknown_0a58d0.h */
+   simulation_objects.h */
 
 /* the object header array of g_4e0300 (12 bytes each, the object pointer at
    +8), read as bytes */
@@ -92,17 +92,17 @@ long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d,
 	s_object_data_view creation;
 	long index;
 
-	function_a5d90(&creation, info, c, e, this);
+	simulation_object_fill_placement(&creation, info, c, e, this);
 	creation.field_0c = info->identifier;
 	if (info->field0 != NONE)
-		index = function_a73b0(info);
+		index = simulation_object_create_from_scenario(info);
 	else
-		index = function_b7b40(&creation);
+		index = object_new_from_placement(&creation);
 	if (index != NONE)
 	{
 		byte *object = OBJECT_FROM_INDEX(index);
 		object[0xaf] = info->byte8;
-		function_b9b90(index, true);
+		object_set_physics_at_rest(index, true);
 	}
 	return index;
 }
@@ -110,16 +110,16 @@ long c_object_type_definition::v29(long a, s_entity_info *info, long *c, long d,
 // @retail 0xa0900
 void c_object_type_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
-	function_a6660(info, stream, this);
-	function_1955d0(stream, info->vehicle_data, 0x20);
+	simulation_object_write_creation(info, stream, this);
+	bitstream_write_buffer(stream, info->vehicle_data, 0x20);
 }
 
 // @retail 0xa0a60
 bool c_object_type_definition::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
-	bool ok = function_a6810(info, stream, this);
+	bool ok = simulation_object_read_creation(info, stream, this);
 
-	function_195820(stream, info->vehicle_data, 0x20);
+	bitstream_read_buffer(stream, info->vehicle_data, 0x20);
 	if (stream->bit_position <= (stream->size_in_bytes << 3) && ok)
     {
         return true;
@@ -134,8 +134,8 @@ void c_vehicle_type::v10(s_creation_request *request, long parameter, long size,
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0x2bcc80

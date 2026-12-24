@@ -10,7 +10,7 @@ public:
 	char m_bool;
 };
 
-struct group_30bc40
+struct s_havok_body_island_activity
 {
 	char unknown0[0x29];
 	char active;
@@ -20,7 +20,7 @@ class hkRigidBody
 {
 public:
 	char unknown0[0x44];
-	group_30bc40 *group;
+	s_havok_body_island_activity *group;
 
 	hkBool body_is_simulating(void) const;
 };

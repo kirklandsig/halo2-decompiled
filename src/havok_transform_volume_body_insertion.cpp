@@ -6,28 +6,29 @@
 #include "growable_array_2d91d0.h"
 #include "listeners_30af20.h"
 
-struct item_30bab0
+struct s_havok_entering_volume_body
 {
 	long field_0;
 };
 
-ELEMENTS_2D91D0(items_30bab0, item_30bab0 *);
+ELEMENTS_2D91D0(s_havok_transform_volume_bodies, s_havok_entering_volume_body *);
 
-class class_30bab0 : public class_30af20
+class c_havok_transform_volume_admission : public c_havok_overlap_admission_query
 {
 public:
 	char unknown44[0xc0 - 0x44];
-	items_30bab0 items;
+	s_havok_transform_volume_bodies items;
 
-	void function_30bab0(item_30bab0 *item, bool check);
+	void havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check);
 };
 
+// Adds a body with a shape if it passes the optional duplicate check and the listeners accept it.
 // @retail 0x30bab0
-void class_30bab0::function_30bab0(item_30bab0 *item, bool check)
+void c_havok_transform_volume_admission::havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check)
 {
 	if (item->field_0 != 0)
 	{
-		flag_30af20 found;
+		s_havok_prior_overlap_flag found;
 		found.value = false;
 		if (check)
 		{
@@ -40,7 +41,7 @@ void class_30bab0::function_30bab0(item_30bab0 *item, bool check)
 				}
 			}
 		}
-		if (function_30af20((long)item, found) == 0 && !found.value)
+		if (havok_volume_is_overlap_rejected((long)item, found) == 0 && !found.value)
 		{
 			items.next_slot() = item;
 		}
@@ -49,5 +50,5 @@ void class_30bab0::function_30bab0(item_30bab0 *item, bool check)
 
 void c_contact_query_transform_volume::add_body(void *item, bool check)
 {
-	((class_30bab0 *)this)->function_30bab0((item_30bab0 *)item, check);
+	((c_havok_transform_volume_admission *)this)->havok_transform_volume_add_body((s_havok_entering_volume_body *)item, check);
 }

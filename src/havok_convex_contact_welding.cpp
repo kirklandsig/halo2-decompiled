@@ -14,7 +14,7 @@
 // a mark in the timing stream, when there is room for it
 __forceinline void timer_add_2fa2f0(char const *label)
 {
-	timer_mark_2ebc80 *mark = (timer_mark_2ebc80 *)g_480154;
+	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154;
 	bool const room = (char *)mark < g_480158;
 	if (room)
 	{
@@ -38,7 +38,7 @@ struct c_query_transform
 };
 
 // where a body sits: two vectors, then its transform
-struct placement_2fa2f0
+struct s_havok_weld_placement
 {
 	__m128 field_0;
 	__m128 field_10;
@@ -47,14 +47,14 @@ struct placement_2fa2f0
 
 // a vector, copied a lane group at a time (its assignment returns nothing),
 // with its lanes as floats; it can be a direction turned back by a
-// transform's axes (src/unknown_2da610.cpp)
-struct vector_2da6e0
+// transform's axes (src/havok_transform_points.cpp)
+struct s_havok_turned_direction
 {
 	__m128 value;
 
-	vector_2da6e0() {}
-	vector_2da6e0(vector_2da6e0 const &other) : value(other.value) {}
-	void operator=(vector_2da6e0 const &other)
+	s_havok_turned_direction() {}
+	s_havok_turned_direction(s_havok_turned_direction const &other) : value(other.value) {}
+	void operator=(s_havok_turned_direction const &other)
 	{
 		value = other.value;
 	}
@@ -67,7 +67,7 @@ struct vector_2da6e0
 
 // a shape: its kind, and for a container, its parts; a shape that wraps
 // another holds it in its fourth word
-class shape_2fa2f0
+class c_havok_weld_shape
 {
 public:
 	virtual void slot_0() {}
@@ -84,22 +84,22 @@ public:
 	virtual void slot_11() {}
 	virtual void slot_12() {}
 	// a container's part, built in the buffer given when it must be
-	virtual shape_2fa2f0 const *part(long key, char *buffer) const { return 0; }
+	virtual c_havok_weld_shape const *part(long key, char *buffer) const { return 0; }
 
 	char unknown4[8];
-	shape_2fa2f0 const *child;
+	c_havok_weld_shape const *child;
 };
 
 // one side of a query: a shape, a key, where it sits, and its parent side
-struct body_2fa2f0
+struct s_havok_weld_body
 {
-	shape_2fa2f0 const *shape;
+	c_havok_weld_shape const *shape;
 	long key;
-	placement_2fa2f0 const *placement;
-	body_2fa2f0 const *parent;
+	s_havok_weld_placement const *placement;
+	s_havok_weld_body const *parent;
 
-	body_2fa2f0() {}
-	void set_shape(shape_2fa2f0 const *shape_, long key_)
+	s_havok_weld_body() {}
+	void set_shape(c_havok_weld_shape const *shape_, long key_)
 	{
 		shape = shape_;
 		key = key_;
@@ -107,85 +107,85 @@ struct body_2fa2f0
 };
 
 // whether a dispatcher's table has a convex handler for a pair of kinds
-// (src/unknown_2daec0.cpp)
-struct result_2f98a0
+// (src/havok_swept_pair_queries.cpp)
+struct s_havok_pair_test_result
 {
 	char value;
 
-	result_2f98a0(bool value_) : value((char)value_) {}
+	s_havok_pair_test_result(bool value_) : value((char)value_) {}
 };
 
-struct dispatcher_2f98a0;
-typedef result_2f98a0 (__cdecl *pair_test_2daf00)(dispatcher_2f98a0 const *dispatcher, long first, long second);
-extern pair_test_2daf00 g_461f0c;
+struct s_havok_pair_create_table;
+typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
+extern t_havok_pair_test_callback g_461f0c;
 
-struct limits_2f97e0;
+struct s_havok_weld_limits;
 
-struct input_2fa2f0
+struct s_havok_weld_input
 {
-	dispatcher_2f98a0 const *dispatcher;
+	s_havok_pair_create_table const *dispatcher;
 	long field_4;
 	float tolerance;
-	limits_2f97e0 const *limits;
+	s_havok_weld_limits const *limits;
 };
 
 // a part's contact as its agent finds it
-struct contact_2fa2f0
+struct s_havok_convex_part_contact
 {
-	vector_2da6e0 field_0;
-	vector_2da6e0 field_10;
+	s_havok_turned_direction field_0;
+	s_havok_turned_direction field_10;
 	float field_20;
 	float field_24;
-	vector_2da6e0 field_30;
-	vector_2da6e0 field_40;
+	s_havok_turned_direction field_30;
+	s_havok_turned_direction field_40;
 };
 
-// a ray: a point and a direction (src/unknown_2fa0d0.cpp)
-struct ray_2f97e0
+// a ray: a point and a direction (src/havok_weld_contact_culling.cpp)
+struct s_havok_welding_surface_ray
 {
 	__m128 start;
 	__m128 direction;
 };
 
-struct surface_2f97e0
+struct s_havok_weld_surface
 {
-	vector_2da6e0 point;
-	vector_2da6e0 direction;
+	s_havok_turned_direction point;
+	s_havok_turned_direction direction;
 };
 
-class part_agent_2fa2f0;
+class c_havok_weld_part_agent;
 
 // a part's contact as the welding keeps it: the contact, its surface in the
 // container's frame, the part's agent, shape and key, whether it is a
 // surface that hides others, and whether it was found
-struct entry_2fa0d0
+struct s_havok_weld_candidate
 {
-	contact_2fa2f0 contact;
-	surface_2f97e0 surface;
-	part_agent_2fa2f0 *agent;
-	shape_2fa2f0 const *shape;
+	s_havok_convex_part_contact contact;
+	s_havok_weld_surface surface;
+	c_havok_weld_part_agent *agent;
+	c_havok_weld_shape const *shape;
 	long key;
 	char state;
 	char found;
 };
 
-struct entries_2fa0d0
+struct s_havok_weld_range
 {
-	entry_2fa0d0 *data;
+	s_havok_weld_candidate *data;
 };
 
-class ray_test_2f97e0
+class c_havok_contact_welding_test
 {
 public:
-	int function_2fa0d0(ray_2f97e0 const *ray, entries_2fa0d0 *entries, int first, int end, limits_2f97e0 const *limits);
+	int havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits);
 };
 
-typedef char assert_welded_contact_entry[sizeof(entry_2fa0d0) == 0x80 ? 1 : -1];
+typedef char assert_welded_contact_entry[sizeof(s_havok_weld_candidate) == 0x80 ? 1 : -1];
 
 
 // a kept point of a pair: its points in the two bodies' frames and the normal
-// (src/unknown_302eb0.cpp)
-struct kept_point_2fa2f0
+// (src/havok_contact_manifold_refresh.cpp)
+struct s_havok_retained_contact
 {
 	__m128 first;
 	__m128 second;
@@ -194,16 +194,16 @@ struct kept_point_2fa2f0
 
 // whether a part's agent found a contact: the flag in the first of the
 // answer's four bytes (the caller keeps a four-byte cell for it)
-struct found_2fa2f0
+struct s_havok_contact_found_flag
 {
 	char value;
 	char unknown1[3];
 
-	found_2fa2f0(bool value_) : value((char)value_) {}
+	s_havok_contact_found_flag(bool value_) : value((char)value_) {}
 };
 
 // the agent kept for a part: its kind, and the points it keeps
-class part_agent_2fa2f0
+class c_havok_weld_part_agent
 {
 public:
 	virtual void slot_0() {}
@@ -214,7 +214,7 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual found_2fa2f0 slot_8(void const *a, void const *b, void const *input, contact_2fa2f0 *contact) { return false; }
+	virtual s_havok_contact_found_flag slot_8(void const *a, void const *b, void const *input, s_havok_convex_part_contact *contact) { return false; }
 
 	char unknown4[0x11];
 	char kind;
@@ -222,94 +222,95 @@ public:
 	int count;
 	char unknown1c[0x14];
 	// up to four kept points, the first at 0x30
-	char points[4 * sizeof(kept_point_2fa2f0)];
+	char points[4 * sizeof(s_havok_retained_contact)];
 };
 
-struct agent_entry_2fa2f0
+struct s_havok_weld_agent_entry
 {
 	long key;
 	long field_4;
-	part_agent_2fa2f0 *agent;
+	c_havok_weld_part_agent *agent;
 };
 
-class owner_302a10;
+class c_havok_manifold_contact_owner;
 
 // the agents of the parts: an array, and its size
-struct agent_entries_2fa2f0
+struct s_havok_weld_agent_array
 {
-	agent_entry_2fa2f0 *data;
+	s_havok_weld_agent_entry *data;
 	long size;
 	long capacity_and_flags;
 
 	long count() const { return size; }
 };
 
-class agents_2fa2f0
+class c_havok_weld_agent_set
 {
 public:
 	char unknown0[8];
-	owner_302a10 *owner;
-	agent_entries_2fa2f0 entries;
+	c_havok_manifold_contact_owner *owner;
+	s_havok_weld_agent_array entries;
 };
 
-// the agent that stands for none (src/unknown_301a40.cpp)
-struct object_4805a4;
-object_4805a4 *__cdecl function_301a40();
+// the agent that stands for none (src/havok_empty_agent_singleton.cpp)
+struct s_havok_empty_agent_storage;
+s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
-struct candidate_302c70;
-struct point_302a10;
-struct body_302eb0;
-struct input_302eb0;
-struct contact_302eb0;
-struct world_contacts_302eb0;
-class id_owner_302eb0;
+struct s_havok_contact_candidate;
+struct s_havok_contact_manifold_point;
+struct s_havok_manifold_body;
+struct s_havok_manifold_refresh_input;
+struct s_havok_manifold_contact;
+struct s_havok_world_contact_list;
+class c_havok_contact_id_owner;
 
-void __cdecl function_302c70(void const *a, void const *b, void const *input, candidate_302c70 const *candidate, owner_302a10 *owner, point_302a10 *points, int *count);
-void __cdecl function_302eb0(body_302eb0 const *a, body_302eb0 const *b, input_302eb0 const *input, float minimum,
-	contact_302eb0 *contacts, int *count, world_contacts_302eb0 **out_list, id_owner_302eb0 *ids);
+void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void const *input, s_havok_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner, s_havok_contact_manifold_point *points, int *count);
+void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_havok_manifold_body const *b, s_havok_manifold_refresh_input const *input, float minimum,
+	s_havok_manifold_contact *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids);
 
-inline void swap_2fa2f0(entry_2fa0d0 &first, entry_2fa0d0 &second)
+inline void swap_2fa2f0(s_havok_weld_candidate &first, s_havok_weld_candidate &second)
 {
-	entry_2fa0d0 const held = first;
+	s_havok_weld_candidate const held = first;
 	first = second;
 	second = held;
 }
 
+// Collects contacts from convex parts, removes hidden contacts and updates each part manifold.
 // @retail 0x2fa2f0
-void class_2fa2f0::function_2fa2f0(void const *a_, void const *b_, void const *input_, void *collector)
+void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void const *a_, void const *b_, void const *input_, void *collector)
 {
 	timer_add_2fa2f0("TtConvexWelder");
-	body_2fa2f0 const *a = (body_2fa2f0 const *)a_;
-	body_2fa2f0 const *b = (body_2fa2f0 const *)b_;
-	input_2fa2f0 const *input = (input_2fa2f0 const *)input_;
-	agents_2fa2f0 *agents = (agents_2fa2f0 *)this;
-	body_2ea940 container_side((body_2ea940 const *)b, b->placement, (wrapper_2f9950 const *)b->shape);
-	((class_2e96a0 *)this)->function_2e96a0(a, &container_side, input, function_2e90f0);
-	welded_2fa2f0 welded;
-	stack_array_2f9c10 buffers(agents->entries.count());
+	s_havok_weld_body const *a = (s_havok_weld_body const *)a_;
+	s_havok_weld_body const *b = (s_havok_weld_body const *)b_;
+	s_havok_weld_input const *input = (s_havok_weld_input const *)input_;
+	c_havok_weld_agent_set *agents = (c_havok_weld_agent_set *)this;
+	s_havok_child_query_body container_side((s_havok_child_query_body const *)b, b->placement, (s_havok_child_shape_wrapper const *)b->shape);
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, &container_side, input, havok_create_pair_agent);
+	s_havok_inline_weld_array welded;
+	s_havok_part_buffer_stack buffers(agents->entries.count());
 	buffers.size = agents->entries.count();
 
 	// each part's contact through its agent, or the part passed on
 	{
-	body_2fa2f0 part;
+	s_havok_weld_body part;
 	part.parent = b;
 	part.placement = b->placement;
-	shape_2fa2f0 const *container = (shape_2fa2f0 const *)container_side.shape;
+	c_havok_weld_shape const *container = (c_havok_weld_shape const *)container_side.shape;
 	for (long i = 0; i < agents->entries.count(); i++)
 	{
-		agent_entry_2fa2f0 const *entry = &agents->entries.data[i];
-		if ((object_4805a4 *)entry->agent == function_301a40())
+		s_havok_weld_agent_entry const *entry = &agents->entries.data[i];
+		if ((s_havok_empty_agent_storage *)entry->agent == havok_get_empty_pair_agent())
 		{
 			continue;
 		}
-		shape_2fa2f0 const *shape = container->child->part(entry->key, buffers.data[i].bytes);
+		c_havok_weld_shape const *shape = container->child->part(entry->key, buffers.data[i].bytes);
 		part.set_shape(shape, entry->key);
 		if (g_461f0c(input->dispatcher, a->shape->kind(), shape->kind()).value)
 		{
-			part_agent_2fa2f0 *agent = entry->agent;
-			contact_2fa2f0 contact;
-			found_2fa2f0 const found = agent->slot_8(a, &part, input, &contact);
-			welded.function_2f9e80();
+			c_havok_weld_part_agent *agent = entry->agent;
+			s_havok_convex_part_contact contact;
+			s_havok_contact_found_flag const found = agent->slot_8(a, &part, input, &contact);
+			welded.havok_weld_entry_append();
 			welded.data[welded.size - 1].agent = agent;
 			long const key = entry->key;
 			welded.data[welded.size - 1].shape = shape;
@@ -318,9 +319,9 @@ void class_2fa2f0::function_2fa2f0(void const *a_, void const *b_, void const *i
 			if (found.value)
 			{
 				welded.data[welded.size - 1].contact = contact;
-				vector_2da6e0 direction;
+				s_havok_turned_direction direction;
 				direction.inverse_rotate(&part.placement->transform, &contact.field_40.value);
-				surface_2f97e0 *surface = &welded.data[welded.size - 1].surface;
+				s_havok_weld_surface *surface = &welded.data[welded.size - 1].surface;
 				float const separation = contact.field_20;
 				surface->point = contact.field_30;
 				surface->direction = direction;
@@ -341,7 +342,7 @@ void class_2fa2f0::function_2fa2f0(void const *a_, void const *b_, void const *i
 	long count = welded.size;
 	for (long i = 0; i < count; i++)
 	{
-		entry_2fa0d0 *first = &welded.data[i];
+		s_havok_weld_candidate *first = &welded.data[i];
 		float closest_distance = first->contact.field_20;
 		long closest = i;
 		for (long j = i; j < count; j++)
@@ -353,11 +354,11 @@ void class_2fa2f0::function_2fa2f0(void const *a_, void const *b_, void const *i
 			}
 		}
 		swap_2fa2f0(welded.data[closest], *first);
-		surface_2f97e0 const *surface = &welded.data[i].surface;
+		s_havok_weld_surface const *surface = &welded.data[i].surface;
 		if (welded.data[i].found)
 		{
-			count = ((ray_test_2f97e0 *)this)->function_2fa0d0((ray_2f97e0 const *)surface,
-				(entries_2fa0d0 *)&welded, i + 1, count, input->limits);
+			count = ((c_havok_contact_welding_test *)this)->havok_weld_cull_hidden_contacts((s_havok_welding_surface_ray const *)surface,
+				(s_havok_weld_range *)&welded, i + 1, count, input->limits);
 		}
 	}
 
@@ -365,18 +366,18 @@ void class_2fa2f0::function_2fa2f0(void const *a_, void const *b_, void const *i
 	long const total = welded.size;
 	for (long k = 0; k < total; k++)
 	{
-		part_agent_2fa2f0 *agent = welded.data[k].agent;
-		kept_point_2fa2f0 const *point = (kept_point_2fa2f0 const *)agent->points;
+		c_havok_weld_part_agent *agent = welded.data[k].agent;
+		s_havok_retained_contact const *point = (s_havok_retained_contact const *)agent->points;
 		for (int remaining = agent->count; remaining > 0; remaining--)
 		{
 			float const distance = point->normal.m128_f32[3];
-			ray_2f97e0 ray;
+			s_havok_welding_surface_ray ray;
 			ray.start = point->second;
 			ray.start.m128_f32[3] = distance;
-			vector_2da6e0 direction;
+			s_havok_turned_direction direction;
 			direction.inverse_rotate(&b->placement->transform, &point->normal);
 			ray.direction = direction.value;
-			count = ((ray_test_2f97e0 *)this)->function_2fa0d0(&ray, (entries_2fa0d0 *)&welded, 0, count, input->limits);
+			count = ((c_havok_contact_welding_test *)this)->havok_weld_cull_hidden_contacts(&ray, (s_havok_weld_range *)&welded, 0, count, input->limits);
 			point++;
 		}
 	}
@@ -385,21 +386,21 @@ void class_2fa2f0::function_2fa2f0(void const *a_, void const *b_, void const *i
 	// up to date
 	for (long k = 0; k < total; k++)
 	{
-		body_2fa2f0 part;
+		s_havok_weld_body part;
 		part.parent = b;
 		part.placement = b->placement;
-		entry_2fa0d0 const *entry = &welded.data[k];
+		s_havok_weld_candidate const *entry = &welded.data[k];
 		part.set_shape(entry->shape, entry->key);
-		part_agent_2fa2f0 *agent = entry->agent;
+		c_havok_weld_part_agent *agent = entry->agent;
 		if (k < count && entry->found)
 		{
-			function_302c70(a, &part, input, (candidate_302c70 const *)entry, agents->owner,
-				(point_302a10 *)agent->points, &agent->count);
+			havok_contact_manifold_insert(a, &part, input, (s_havok_contact_candidate const *)entry, agents->owner,
+				(s_havok_contact_manifold_point *)agent->points, &agent->count);
 		}
 		float const minimum = welded.data[k].contact.field_20 - 0.001f;
-		function_302eb0((body_302eb0 const *)a, (body_302eb0 const *)&part, (input_302eb0 const *)input,
-			minimum, (contact_302eb0 *)agent->points, &agent->count,
-			(world_contacts_302eb0 **)collector, (id_owner_302eb0 *)agents->owner);
+		havok_contact_manifold_refresh((s_havok_manifold_body const *)a, (s_havok_manifold_body const *)&part, (s_havok_manifold_refresh_input const *)input,
+			minimum, (s_havok_manifold_contact *)agent->points, &agent->count,
+			(s_havok_world_contact_list **)collector, (c_havok_contact_id_owner *)agents->owner);
 	}
 	timer_add_2fa2f0("Et");
 }

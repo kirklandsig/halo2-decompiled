@@ -1,17 +1,17 @@
 // @flags /O2 /Gr
-/* UNKNOWN_0C7070.CPP: object queries */
+/* UNIT_SEAT_ENTRY_ANIMATION.CPP: object queries */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-struct s_object_c7070
+struct s_unit_animation_offset_view
 {
 	byte unknown00[0x12a];
 	short index;
 	byte unknown12c[0x7c - 0x12c + 0x12c];
 };
 
-struct s_object_c7070_header
+struct s_seat_entry_object_header
 {
 	byte unknown00[8];
 	byte *object;
@@ -20,8 +20,9 @@ struct s_object_c7070_header
 // retail's table at 0x467430
 extern const long g_467430[5] = { 0x5000049, 0x7000679, 0x700067a, 0x700067b, 0x700067c };
 
+// Checks whether the current unit animation is one of the five seat entry states.
 // @retail 0xc7070
-bool function_0c7070(long object_index)
+bool unit_animation_is_seat_entry(long object_index)
 {
 	bool found = false;
 	byte *object = *(byte **)((byte *)g_4e0300->data + 8 + (object_index & 0xffff) * 12);

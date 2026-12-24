@@ -1,19 +1,19 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0E5300.CPP: the push a biped gives the vehicle it enters, leaves
+/* BIPED_INTERACTIONS.CPP: the push a biped gives the vehicle it enters, leaves
    or boards (the unit actions call it), and whether a player's unit and a
    friendly AI unit can swap weapons (an outside function, 0x1515e0, calls
    it) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_1cec30.h"
-#include "unknown_1eb550.h"
-#include "unknown_1e1f20.h"
-#include "unknown_0259d0.h"
+#include "havok_components.h"
+#include "physics_globals.h"
+#include "unit_weapon_views.h"
+#include "real_math_types.h"
 
 /* an object header of g_4e0300 (12 bytes) */
-struct s_e5300_object_header
+struct s_biped_interaction_header
 {
 	short salt;
 	byte flags;
@@ -23,7 +23,7 @@ struct s_e5300_object_header
 };
 
 /* the object fields read here */
-struct s_e5300_object
+struct s_biped_interaction_object
 {
 	long definition_index;
 	byte unknown004[0x14 - 0x4];
@@ -35,13 +35,13 @@ struct s_e5300_object
 	long actor_index;
 };
 
-#define E5300_OBJECT_HEADER_GET(index) (&((s_e5300_object_header *)g_4e0300->data)[(index) & 0xffff])
-#define E5300_OBJECT_GET(index) ((s_e5300_object *)E5300_OBJECT_HEADER_GET(index)->object)
+#define E5300_OBJECT_HEADER_GET(index) (&((s_biped_interaction_header *)g_4e0300->data)[(index) & 0xffff])
+#define E5300_OBJECT_GET(index) ((s_biped_interaction_object *)E5300_OBJECT_HEADER_GET(index)->object)
 
 extern vector3f *g_4687bc;
 
-point3f *function_b9dd0(long object_index, point3f *result);
-long function_1cfe70(s_havok_component *component, long node_index);
+point3f *object_get_world_position(long object_index, point3f *result);
+long havok_component_last_mapped_body(s_havok_component *component, long node_index);
 real havok_component_rigid_body_mass_get(long rigid_body_index, s_havok_component *component);
 void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_havok_component *component,
 	point3f const *point, vector3f const *velocity);
@@ -53,18 +53,18 @@ void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_hav
    leaving (+0x278, entering 0). Only a vehicle that is itself attached to
    another object is pushed */
 // @retail 0xe5300
-void function_e5300(long arg_159e6d_4, long entering)
+void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 {
-	s_e5300_object *biped = E5300_OBJECT_GET(arg_159e6d_4);
+	s_biped_interaction_object *biped = E5300_OBJECT_GET(arg_159e6d_4);
 
 	if (biped->parent_index != NONE)
 	{
-		s_e5300_object_header *vehicle_header = E5300_OBJECT_HEADER_GET(biped->parent_index);
+		s_biped_interaction_header *vehicle_header = E5300_OBJECT_HEADER_GET(biped->parent_index);
 
 		if ((1 << vehicle_header->type) & 2)
 		{
 			byte *local_0d520e = g_4e3b44[biped->definition_index & 0xffff].bytes;
-			s_e5300_object *vehicle = (s_e5300_object *)vehicle_header->object;
+			s_biped_interaction_object *vehicle = (s_biped_interaction_object *)vehicle_header->object;
 
 			if (vehicle->parent_index != NONE)
 			{
@@ -72,7 +72,7 @@ void function_e5300(long arg_159e6d_4, long entering)
 				point3f position;
 				real factor;
 
-				function_b9dd0(arg_159e6d_4, &position);
+				object_get_world_position(arg_159e6d_4, &position);
 				switch (entering)
 				{
 				case 0:
@@ -87,7 +87,7 @@ void function_e5300(long arg_159e6d_4, long entering)
 				if (factor > 0.0f && vehicle->havok_component_index != NONE)
 				{
 					s_havok_component *component = havok_component_get(vehicle->havok_component_index);
-					long rigid_body_index = function_1cfe70(component, biped->parent_node);
+					long rigid_body_index = havok_component_last_mapped_body(component, biped->parent_node);
 
 					if (rigid_body_index != NONE)
 					{
@@ -109,26 +109,26 @@ void function_e5300(long arg_159e6d_4, long entering)
 }
 
 /* a player (0x21c bytes; the fields read here) */
-struct s_e5470_player
+struct s_weapon_trade_player
 {
 	byte unknown000[0x2c];
 	long unit_index;
 	byte unknown030[0x21c - 0x30];
 };
 
-void function_caf60(long unit_index, point3f *position);
-void function_cb7e0(long unit_index, vector3f *vector);
-void function_118e80(long object_index, vector3f *forward);
-real function_30bf0(vector3f *vector);
-bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes);
+void unit_locate_head(long unit_index, point3f *position);
+void unit_get_aim_direction(long unit_index, vector3f *vector);
+void object_get_facing_vector(long object_index, vector3f *forward);
+real vector3f_normalize_get_length(vector3f *vector);
+bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
 
 /* an object, with its header's address formed as well although nothing
    reads it: that keeps a later lookup of the same object from reusing this
-   one, as in retail (see function_e5470) */
-PRIVATE inline s_e5300_object *e5470_object_get(long object_index)
+   one, as in retail (see player_can_trade_weapons) */
+PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)
 {
-	s_e5300_object *object = E5300_OBJECT_GET(object_index);
-	s_e5300_object_header *local_header = E5300_OBJECT_HEADER_GET(object_index);
+	s_biped_interaction_object *object = E5300_OBJECT_GET(object_index);
+	s_biped_interaction_header *local_header = E5300_OBJECT_HEADER_GET(object_index);
 
 	return object;
 }
@@ -141,7 +141,7 @@ PRIVATE inline s_e5300_object *e5470_object_get(long object_index)
 	do \
 	{ \
 		s_unit_weapon_view *local_unit = (s_unit_weapon_view *)E5300_OBJECT_GET(unit_index_expr); \
-		s_e5300_object_header *local_header = E5300_OBJECT_HEADER_GET(unit_index_expr); \
+		s_biped_interaction_header *local_header = E5300_OBJECT_HEADER_GET(unit_index_expr); \
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
@@ -150,13 +150,13 @@ PRIVATE inline s_e5300_object *e5470_object_get(long object_index)
    unit aims at the other and the other faces it, and each accepts the
    other's weapon (inferred). */
 // @retail 0xe5470
-bool __stdcall function_e5470(long player_index, long unit_index)
+bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 {
 	bool result = false;
 
 	if (e5470_object_get(unit_index)->actor_index != NONE)
 	{
-		s_e5470_player *player = (s_e5470_player *)g_4e8c24->data + (player_index & 0xffff);
+		s_weapon_trade_player *player = (s_weapon_trade_player *)g_4e8c24->data + (player_index & 0xffff);
 		long unit_weapon_index;
 		long player_weapon_index;
 
@@ -170,26 +170,26 @@ bool __stdcall function_e5470(long player_index, long unit_index)
 			vector3f direction;
 			real distance;
 
-			function_caf60(player->unit_index, &player_position);
-			function_caf60(unit_index, &unit_position);
+			unit_locate_head(player->unit_index, &player_position);
+			unit_locate_head(unit_index, &unit_position);
 			vector3d_from_points3d(&player_position, &unit_position, &direction);
-			distance = function_30bf0(&direction);
+			distance = vector3f_normalize_get_length(&direction);
 			if (distance > 0.0f && distance < 1.0f)
 			{
 				vector3f aim;
 
-				function_cb7e0(player->unit_index, &aim);
+				unit_get_aim_direction(player->unit_index, &aim);
 				if (dot3f(&direction, &aim) > 0.8f)
 				{
 					vector3f forward;
 
-					function_118e80(unit_index, &forward);
+					object_get_facing_vector(unit_index, &forward);
 					if (dot3f(&forward, &direction) < 0.0f)
 					{
 						bool modes[4];
 
-						if (function_cd7b0(unit_index, player_weapon_index, modes) && modes[2] &&
-							function_cd7b0(player->unit_index, unit_weapon_index, modes) && modes[2])
+						if (unit_get_weapon_pickup_options(unit_index, player_weapon_index, modes) && modes[2] &&
+							unit_get_weapon_pickup_options(player->unit_index, unit_weapon_index, modes) && modes[2])
 						{
 							result = true;
 						}

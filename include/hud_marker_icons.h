@@ -1,9 +1,9 @@
-#ifndef UNKNOWN_24ECAE_H
-#define UNKNOWN_24ECAE_H
+#ifndef HUD_MARKER_ICONS_H
+#define HUD_MARKER_ICONS_H
 
-#include "unknown_13927e.h"
+#include "map_marker_lists.h"
 
-struct s_24ecae_placement
+struct s_hud_marker_icon_placement
 {
 	real forward_i, forward_j;
 	point2f position;
@@ -17,7 +17,7 @@ struct s_24ecae_placement
 	real scale;
 };
 
-struct s_24ecae_kind
+struct s_hud_marker_icon_definition
 {
 	long unknown00;
 	long bitmap_index;
@@ -29,7 +29,7 @@ struct s_24ecae_kind
 	short unknown16;
 };
 
-struct s_24f0fc_kind
+struct s_hud_marker_label_definition
 {
 	long unknown00;
 	long bitmap_index;
@@ -39,32 +39,32 @@ struct s_24f0fc_kind
 	long border_bitmap;
 };
 
-struct s_24ecae_globals
+struct s_hud_marker_definitions
 {
 	byte unknown00[0x408];
 	long label_count;
-	s_24f0fc_kind *labels;
+	s_hud_marker_label_definition *labels;
 	long image_count;
-	s_24ecae_kind *images;
+	s_hud_marker_icon_definition *images;
 };
 
-struct s_24ecae_sprite
+struct s_hud_marker_sprite
 {
 	byte unknown00[8];
 	box2f bounds;
 	byte unknown18[0x20 - 0x18];
 };
 
-struct s_24ecae_sequence
+struct s_hud_marker_sequence
 {
 	byte unknown00[0x20];
 	short first_bitmap;
 	byte unknown22[0x34 - 0x22];
 	long sprite_count;
-	s_24ecae_sprite *sprites;
+	s_hud_marker_sprite *sprites;
 };
 
-struct s_24ecae_bitmap
+struct s_hud_marker_bitmap
 {
 	byte unknown00[4];
 	short width, height;
@@ -73,20 +73,20 @@ struct s_24ecae_bitmap
 	byte unknown14[0x74 - 0x14];
 };
 
-struct s_24ecae_bitmap_group
+struct s_hud_marker_bitmap_group
 {
 	byte unknown00[0x3c];
 	long sequence_count;
-	s_24ecae_sequence *sequences;
+	s_hud_marker_sequence *sequences;
 	long bitmap_count;
-	s_24ecae_bitmap *bitmaps;
+	s_hud_marker_bitmap *bitmaps;
 };
 
 #include "interface_draw_inputs.h"
 
 struct s_float_rect;
-struct s_widget_quad_2b11;
-void function_22a664(s_widget_quad_2b11 const *, s_float_rect const *, long, long, long);
-void function_1392c5(long);
+struct s_widget_quad;
+void interface_render_textured_widget(s_widget_quad const *, s_float_rect const *, long, long, long);
+void new_hud_set_colored_player(long);
 
 #endif

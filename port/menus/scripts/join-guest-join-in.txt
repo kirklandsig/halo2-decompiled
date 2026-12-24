@@ -11,14 +11,14 @@
 # join-guest.txt): its lobby as a member. There the second gamepad's A (a
 # controller not signed in) opens its own profile choice
 # (c_session_lobby_screen's v10, while the session manager is before its game),
-# which has no new-profile entry with a session there (function_24a190), so its
+# which has no new-profile entry with a session there (profile_list_rebuild), so its
 # A signs the second player in on the member's copy with a profile no player is
 # using (the host's session: two members, three players). Its B on the lobby
 # signs it out (and not the guest's first player: lobby-join-in.txt says what
 # decides it), so the second gamepad's A opens its profile choice again, its A
 # signs it in again and its B out again. Then the first player's B, with the
-# host's copy still in, asks whether to leave (function_2511b6,
-# function_2512f8: two members, choice dialog 0x8b); up and A leave, and B goes
+# host's copy still in, asks whether to leave (session_lobby_back_pressed,
+# session_lobby_leader_ask_to_leave: two members, choice dialog 0x8b); up and A leave, and B goes
 # back out of the games list and the sign-in, B on the main menu opens the
 # sign-out dialog and B keeps the profile signed in. The host's B comes at 840
 # s, after this copy has left. A step for the second gamepad has "pad 2"

@@ -3,46 +3,47 @@
 // their islands joined: each pair in different islands has them joined, with
 // the first island guarded meanwhile; then the list is emptied.
 
-struct s_278e80_state;
-void __cdecl function_278eb0(void *context);
-void __cdecl function_278ed0(s_278e80_state *state);
+struct s_havok_island_overflow_state;
+void __cdecl havok_island_merge_begin_tracking(void *context);
+void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *state);
 
-struct entity_30f6b0
+struct s_havok_merge_entity
 {
 	char unknown0[0x44];
 	void *island;
 };
 
-struct pair_30f6b0
+struct s_havok_queued_entity_pair
 {
-	entity_30f6b0 *a;
-	entity_30f6b0 *b;
+	s_havok_merge_entity *a;
+	s_havok_merge_entity *b;
 };
 
-class class_30f030
+class c_havok_island_merger
 {
 public:
 	char unknown0[0x20];
-	pair_30f6b0 *pending;
+	s_havok_queued_entity_pair *pending;
 	int pending_count;
 
-	void *function_30f030(void *island, void *other);
-	void function_30f6b0();
+	void *havok_world_merge_islands(void *island, void *other);
+	void havok_world_flush_island_merges();
 };
 
+// Merges distinct islands for queued body pairs, tracks memory use during each merge and clears the queue.
 // @retail 0x30f6b0
-void class_30f030::function_30f6b0()
+void c_havok_island_merger::havok_world_flush_island_merges()
 {
 	for (int i = 0; i < pending_count; i++)
 	{
-		pair_30f6b0 *pair = &pending[i];
+		s_havok_queued_entity_pair *pair = &pending[i];
 		void *island = pair->a->island;
 		void *other = pair->b->island;
 		if (island != other)
 		{
-			function_278eb0(island);
-			function_30f030(island, other);
-			function_278ed0((s_278e80_state *)island);
+			havok_island_merge_begin_tracking(island);
+			havok_world_merge_islands(island, other);
+			havok_island_merge_end_tracking((s_havok_island_overflow_state *)island);
 		}
 	}
 	pending_count = 0;

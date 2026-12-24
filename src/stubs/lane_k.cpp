@@ -1,6 +1,6 @@
 // stubs for lane K (0x220000..0x22bfff): callees outside the region that are
 // not decompiled yet
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-struct s_223240;
+struct s_render_frame_view;

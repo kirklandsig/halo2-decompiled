@@ -1,11 +1,11 @@
-/* TIMED_EFFECT.H: the timed effect globals (g_5093e0; unknown_01fbb0.cpp,
-   unknown_020560.cpp) */
+/* TIMED_EFFECT.H: the timed effect globals (g_5093e0; timed_effects.cpp,
+   render_filters_and_visibility.cpp) */
 
 #ifndef TIMED_EFFECT_H
 #define TIMED_EFFECT_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 /* a timed effect state: each timed value has a start time and an end time
    (in seconds against the global time g_4858a0) */
@@ -91,8 +91,8 @@ struct s_timed_effect_globals
 	real unknown3f8;
 };
 
-/* the per-frame parameter block function_12a50 copies in one piece (0x485898..0x4858b0) */
-struct s_frame_parameters_12a50
+/* the per-frame parameter block frame_apply_parameters copies in one piece (0x485898..0x4858b0) */
+struct s_render_frame_parameters
 {
     long mode;
     dword identifier;
@@ -100,9 +100,9 @@ struct s_frame_parameters_12a50
     dword unknown10, unknown14;
 };
 
-typedef char assert_frame_parameters_size[(sizeof(s_frame_parameters_12a50) == 0x18) ? 1 : -1];
+typedef char assert_frame_parameters_size[(sizeof(s_render_frame_parameters) == 0x18) ? 1 : -1];
 
-extern s_frame_parameters_12a50 g_frame_parameters;
+extern s_render_frame_parameters g_frame_parameters;
 #define g_485898 (g_frame_parameters.mode)
 #define g_48589c (g_frame_parameters.identifier)
 #define g_4858a0 (g_frame_parameters.time)

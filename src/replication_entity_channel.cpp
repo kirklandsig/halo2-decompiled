@@ -1,8 +1,8 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
-#include "unknown_08b110.h"
-#include "unknown_096ed0.h"
+#include "simulation_event_dispatch_and_controls.h"
+#include "replication_entity_channel.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -14,7 +14,7 @@ void replication_table_release(s_handle_peers *peers, long handle);
 void replication_table_release_chain(s_handle_peers *peers, long count, long const *handles);
 
 // @retail 0x98150
-long c_handle_table_450cd0::v1(long a1, long max_count, void *output)
+long c_replication_entity_channel::v1(long a1, long max_count, void *output)
 {
 	long count = 0;
 	if (unknown09)
@@ -22,7 +22,7 @@ long c_handle_table_450cd0::v1(long a1, long max_count, void *output)
 		long index = unknown5024;
 		if (index != NONE)
 		{
-			s_entry_450c94 *cursor = (s_entry_450c94 *)output;
+			s_replication_update_candidate *cursor = (s_replication_update_candidate *)output;
 			for (; index != NONE && count < max_count; index = entries[index].unknown0a)
 			{
 				if (entries[index].state)
@@ -119,7 +119,7 @@ long c_handle_table_450cd0::v1(long a1, long max_count, void *output)
 						continue;
 					if (priority > 0.0f)
 					{
-						s_entry_450c94 *out = cursor;
+						s_replication_update_candidate *out = cursor;
 						count++;
 						cursor++;
 						out->unknown00 = *(long *)unknown04;
@@ -135,8 +135,9 @@ long c_handle_table_450cd0::v1(long a1, long max_count, void *output)
 	return count;
 }
 
+// Clears the slot a new entity needs if an older one is in it; returns false if that one is not older.
 // @retail 0x991d0
-bool function_991d0(c_handle_table_450cd0 *self, long handle, long size, void const *data)
+bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long size, void const *data)
 {
 	long index = handle & 0x3ff;
 	bool result = false;
@@ -160,12 +161,12 @@ bool function_991d0(c_handle_table_450cd0 *self, long handle, long size, void co
 				else
 					count = replication_table_find_in_chains(peers, handles, old_handle);
 				for (long i = 0; i < count; i++)
-					function_99690(self, handles[i], 0);
+					replication_entity_set_state(self, handles[i], 0);
 				replication_table_release_chain(self->table, count, handles);
 			}
 			else
 			{
-				function_99690(self, old_handle, 0);
+				replication_entity_set_state(self, old_handle, 0);
 				replication_table_release(self->table, old_handle);
 			}
 			result = true;
@@ -185,12 +186,12 @@ static inline void free_block(void *block)
 	allocator_globals_release(g_4d87f8, block);
 }
 
-__declspec(noinline) long function_98480(long handle, c_handle_table_450cd0 *self);
+__declspec(noinline) long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
 /* the next live handle after `handle` (NONE starts at the first), or NONE;
    retail keeps it out of line in has_pending_entity, which otherwise inlines it */
 // @retail 0x98480
-long function_98480(long handle, c_handle_table_450cd0 *self)
+long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self)
 {
 	long i;
 	if (handle == NONE)
@@ -209,10 +210,11 @@ long function_98480(long handle, c_handle_table_450cd0 *self)
 	return result;
 }
 
-__declspec(noinline) bool function_99640(c_handle_table_450cd0 *self, long handle);
+__declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle);
 
+// Checks that the other machine has the entity, so that an update may refer to it.
 // @retail 0x99640
-bool function_99640(c_handle_table_450cd0 *self, long handle)
+bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle)
 {
 	long index = handle & 0x3ff;
 	bool result = false;
@@ -224,20 +226,21 @@ bool function_99640(c_handle_table_450cd0 *self, long handle)
 	return result;
 }
 
+// Queues the deletion of an entity for the other machine, or drops it if its creation was never sent.
 // @retail 0x995c0
-void function_995c0(c_handle_table_450cd0 *self, long handle)
+void replication_entity_queue_deletion(c_replication_entity_channel *self, long handle)
 {
 	long index = handle & 0x3ff;
 	s_handle_peer *peer = &self->table->peers[index];
 	s_handle_entry *entry = &self->entries[index];
 	if (self->entries[index].state == 1 && !(self->entries[index].unknown10 & self->entries[index].state))
 	{
-		function_99690(self, handle, 0);
+		replication_entity_set_state(self, handle, 0);
 		self->unknown5038++;
 		return;
 	}
 	if (self->entries[index].state == 1)
-		function_99690(self, handle, 3);
+		replication_entity_set_state(self, handle, 3);
 	peer->mask |= (word)(1 << self->shift);
 	if (entry->state == 3)
 	{
@@ -246,8 +249,9 @@ void function_995c0(c_handle_table_450cd0 *self, long handle)
 		self->unknown503c++;
 	}
 }
+// Records in the packet being written that it creates an entity, which now waits to be confirmed.
 // @retail 0x98ac0
-void function_98ac0(c_handle_table_450cd0 *self, long handle)
+void replication_entity_record_creation_sent(c_replication_entity_channel *self, long handle)
 {
 	s_handle_item *item = new s_handle_item;
 	long index = handle & 0x3ff;
@@ -261,11 +265,12 @@ void function_98ac0(c_handle_table_450cd0 *self, long handle)
 	else
 		self->unknown0a = 1;
 	self->entries[index].unknown10 |= 1;
-	function_99690(self, handle, 2);
+	replication_entity_set_state(self, handle, 2);
 }
 
+// Records in the packet being written that it deletes an entity, which now waits to be confirmed.
 // @retail 0x98b60
-void function_98b60(c_handle_table_450cd0 *self, long handle)
+void replication_entity_record_deletion_sent(c_replication_entity_channel *self, long handle)
 {
 	s_handle_item *item = new s_handle_item;
 	if (item != 0)
@@ -277,11 +282,12 @@ void function_98b60(c_handle_table_450cd0 *self, long handle)
 	}
 	else
 		self->unknown0a = 1;
-	function_99690(self, handle, 4);
+	replication_entity_set_state(self, handle, 4);
 }
 
+// Records which parts of an entity the packet being written carries, and takes them off those still to send.
 // @retail 0x98bf0
-void function_98bf0(long handle, c_handle_table_450cd0 *self, dword mask)
+void replication_entity_record_update_sent(long handle, c_replication_entity_channel *self, dword mask)
 {
 	s_handle_record *record = new s_handle_record;
 	long index = handle & 0x3ff;
@@ -314,7 +320,7 @@ void function_98bf0(long handle, c_handle_table_450cd0 *self, dword mask)
 	if (self->entries[index].state == 3 && self->entries[index].unknown04 == 0)
 		self->unknown5034--;
 }
-/* ---- the sender state of 0x450d1c (see c_vtable_450d1c in unknown_08b110.h) ---- */
+/* ---- the sender state of 0x450d1c (see c_replication_event_channel in simulation_event_dispatch_and_controls.h) ---- */
 struct s_sender_node;
 
 class c_sender_manager
@@ -370,7 +376,7 @@ struct s_sender
 	long unknown24;
 };
 
-static __forceinline void function_96ed1(void *arg_0)
+static __forceinline void replication_node_data_free(void *arg_0)
 {
 	long local_0;
 	if (!g_4d87f8->allocator->get_info(arg_0, &local_0))
@@ -382,8 +388,9 @@ static __forceinline void function_96ed1(void *arg_0)
 		local_2->count--;
 }
 
+// Forgets the packets sent to a machine and takes it off every event, freeing events nobody else waits for.
 // @retail 0x96ed0
-void function_96ed0(s_sender *self)
+void replication_event_channel_clear(s_sender *self)
 {
 	s_sender_request *request = self->requests;
 	self->requests = 0;
@@ -444,7 +451,7 @@ void function_96ed0(s_sender *self)
 					}
 					owner->count--;
 					if (node->block != 0)
-						function_96ed1(node->block);
+						replication_node_data_free(node->block);
 					free_block(node);
 				}
 			}
@@ -468,8 +475,9 @@ struct s_priority_entry
 	long index;
 };
 
+// Compares two items to send, for sorting them from the highest priority to the lowest.
 // @retail 0x97a80
-int __cdecl function_97a80(const void *a, const void *b)
+int __cdecl replication_item_compare_priority(const void *a, const void *b)
 {
 	real difference = ((const s_priority_entry *)b)->priority - ((const s_priority_entry *)a)->priority;
 	if (difference > 0.0f)
@@ -496,7 +504,7 @@ static inline void stream_initialize(s_bitstream *stream, void *buffer, long siz
 	}
 	else if (stream->mode == 3 || stream->mode == 4)
 	{
-		if (function_1959c0(stream, 0x20) == 0x64656267)
+		if (bitstream_read_number(stream, 0x20) == 0x64656267)
 			stream->error = true;
 		else
 		{
@@ -508,7 +516,7 @@ static inline void stream_initialize(s_bitstream *stream, void *buffer, long siz
 
 /* retail inlines the end of a stream here: its size is rounded up to the
    alignment, and its bits are appended to the output */
-static __forceinline void function_97ab1(s_bitstream *arg_0, s_bitstream *arg_1)
+static __forceinline void bitstream_finish_and_append(s_bitstream *arg_0, s_bitstream *arg_1)
 {
 	long *local_0 = &arg_0->size_in_bytes;
 	long local_1 = local_0[3];
@@ -519,13 +527,13 @@ static __forceinline void function_97ab1(s_bitstream *arg_0, s_bitstream *arg_1)
 	if (local_4)
 		local_0[0] = local_3 - local_4 + local_2;
 	local_0[2] = 2;
-	function_1955d0(arg_1, (void *)local_0[-1], local_1);
+	bitstream_write_buffer(arg_1, (void *)local_0[-1], local_1);
 	arg_1->unknown2c += local_0[10];
 	arg_1->unknown30 += local_0[11];
 }
 
 // @retail 0x97ab0
-bool c_vtable_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
+bool c_replication_packet_client::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
 {
 	s_priority_entry_raw list_raw[2000];
 	s_priority_entry *list = (s_priority_entry *)list_raw;
@@ -536,11 +544,11 @@ bool c_vtable_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
 	long source_value = ((c_handle_source *)source)->v0();
 	for (long i = 0; i < 3; i++)
 	{
-		c_handle_table_450cd0 *child = (c_handle_table_450cd0 *)children[i];
+		c_replication_entity_channel *child = (c_replication_entity_channel *)children[i];
 		if (child != 0 && child->v0())
 			total += child->v1(source_value, 2000 - total, &list[total]);
 	}
-	qsort(list, total, sizeof(s_priority_entry), function_97a80);
+	qsort(list, total, sizeof(s_priority_entry), replication_item_compare_priority);
 	if (total > 0x100)
 		total = 0x100;
 
@@ -567,7 +575,7 @@ bool c_vtable_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
 			long which = local_0[-1];
 			if (local_0[1] <= budget)
 			{
-				c_handle_table_450cd0 *child = (c_handle_table_450cd0 *)children[which];
+				c_replication_entity_channel *child = (c_replication_entity_channel *)children[which];
 				s_bitstream *stream = &streams[which];
 				if (child != 0)
 				{
@@ -585,7 +593,7 @@ bool c_vtable_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
 
 	for (long i = 0; i < 3; i++)
 	{
-		c_handle_table_450cd0 *local_1 = (c_handle_table_450cd0 *)children[i];
+		c_replication_entity_channel *local_1 = (c_replication_entity_channel *)children[i];
 		if (local_1)
 			local_1->v4(a1, &streams[i]);
 	}
@@ -593,7 +601,7 @@ bool c_vtable_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
 	for (long i = 0; i < 3; i++)
 	{
 		if (children[i] != 0)
-			function_97ab1(&streams[i], out);
+			bitstream_finish_and_append(&streams[i], out);
 	}	return overflowed;
 }
 /* the part of 0x992d0 that points the records of earlier nodes, which referred
@@ -617,7 +625,7 @@ static inline void records_relink(s_handle_node *head, s_handle_node *stop, long
 }
 
 // @retail 0x992d0
-void c_handle_table_450cd0::v8(long handle, bool flag)
+void c_replication_entity_channel::v8(long handle, bool flag)
 {
 	s_handle_node **head_link = &head;
 	s_handle_node **link = &head;
@@ -676,21 +684,21 @@ void c_handle_table_450cd0::v8(long handle, bool flag)
 						if (!flag)
 						{
 							if (peer->mask & (1 << shift))
-								function_99690(this, item_handle, 3);
+								replication_entity_set_state(this, item_handle, 3);
 							else
-								function_99690(this, item_handle, 1);
+								replication_entity_set_state(this, item_handle, 1);
 						}
 						else
 						{
-							function_99690(this, item_handle, 3);
+							replication_entity_set_state(this, item_handle, 3);
 							unknown5028++;
 						}
 					}
 					else if (!flag)
-						function_99690(this, item_handle, 3);
+						replication_entity_set_state(this, item_handle, 3);
 					else
 					{
-						function_99690(this, item_handle, 0);
+						replication_entity_set_state(this, item_handle, 0);
 						peer->mask &= ~(1 << shift);
 						s_handle_peers *peers = table;
 						if (((s_handle_peer *)((byte *)peers->peers + offset))->mask == 0)
@@ -716,7 +724,7 @@ void c_handle_table_450cd0::v8(long handle, bool flag)
 	}
 }
 // @retail 0x98cf0
-long c_handle_table_450cd0::v5(dword a1, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out)
+long c_replication_entity_channel::v5(dword a1, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out)
 {
 	long error = 0;
 	long count = 0;
@@ -727,7 +735,7 @@ long c_handle_table_450cd0::v5(dword a1, s_bitstream *stream, long max_blocks, s
 		s_handle_block *cursor = blocks;
 		do
 		{
-			dword type = function_1959c0(stream, 3);
+			dword type = bitstream_read_number(stream, 3);
 			long n;
 			if (type >= 6)
 			{
@@ -738,7 +746,7 @@ long c_handle_table_450cd0::v5(dword a1, s_bitstream *stream, long max_blocks, s
 			{
 				if (type > 2 && type <= 4)
 				{
-					n = function_1959c0(stream, 2) + 2;
+					n = bitstream_read_number(stream, 2) + 2;
 					if (n < 1 || n > 4)
 					{
 						error = 3;
@@ -769,8 +777,8 @@ long c_handle_table_450cd0::v5(dword a1, s_bitstream *stream, long max_blocks, s
 			{
 				if (error != 0)
 					break;
-				dword low = function_1959c0(stream, 10);
-				dword item = low | ((byte)function_1959c0(stream, 4) << 28);
+				dword low = bitstream_read_number(stream, 10);
+				dword item = low | ((byte)bitstream_read_number(stream, 4) << 28);
 				long index = item & 0x3ff;
 				info.items[i] = item;
 				switch (type)

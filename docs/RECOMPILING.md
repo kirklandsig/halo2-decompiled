@@ -322,13 +322,13 @@ the values. Since Codex lane P's rounds 752 to 754 a startup initializer sets
 the other seven, as retail does.
 `g_480bb8` no longer differs since #1992: retail's is zero in the image and
 built by a startup initializer that calls `0x3192c0`, and ours now is too,
-because it is defined in `src/unknown_311690.cpp` beside the function that
+because it is defined in `src/havok_entity_deactivator_selection.cpp` beside the function that
 uses it. `g_44f6a4`, a script function definition, no longer counts as
 differing: retail's definition is 20 bytes (its fixed fields and three
 parameter types), and the 6 bytes after it that differed are the start of
 the next definition. The 7 that are zero where retail's are not are
 `g_415440` to `g_4154d8`, `g_445470` and `g_46fbf0`, all in
-`src/unknown_31c540.cpp` and `src/unknown_31c7d0.cpp`. They are the physics
+`src/havok_solver_startup_values.cpp` and `src/havok_solver_startup.cpp`. They are the physics
 library's license data, which this project leaves out on purpose: it is
 third-party data, not game code, so it stays zero in our source. On 2026-12-06 the counts were 2309, 140, 78 and 7
 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of 2499.
@@ -456,7 +456,7 @@ pointers are right (see
   release functions, which took the count to 46 on 2026-12-08. Its round 619
   (batch 567, #1974) builds the 17-slot list table at `0x455e00` from one
   class, `c_physics_shape_list`, whose constructors and destructor are the
-  table's entries, and names the release function of `owner_317280`'s
+  table's entries, and names the release function of `c_havok_simulation_island`'s
   allocation, so its unwind entries reach `0x30c110`. That brought three
   functions into the image (38 to 35): `0x2fc420`, the deleting entry
   `0x1eb3e0` and `0x30c110`.
@@ -509,14 +509,14 @@ pointers are right (see
     startup list the way retail's initialisers do (#1909), which brought those
     five functions into the image along with their three tables and the eight
     functions they call (16 in all). The 41 behaviour slot handlers in
-    `src/unknown_1a83b0.cpp` to `src/unknown_1bf990.cpp` now start with mask 0
+    `src/actor_behavior_evasion.cpp` to `src/actor_behavior_vehicle_board.cpp` now start with mask 0
     and copy it at startup from a constant at its retail address, as retail's
     initialisers at `0x3779a0` to `0x377de0` do (#1929), and the last four
-    handlers in `src/unknown_256260.cpp` and `src/unknown_257630.cpp` the same
+    handlers in `src/swarm_behaviors.cpp` and `src/actor_behavior_provoke_ally.cpp` the same
     way (#1932): globals that differ from retail 74 to 29, then 25. `g_55c2d0`
     is computed at startup the way retail's initialiser at `0x378170` does, and
     `g_4f938c` starts at zero as in retail (#1936). The Havok table at
-    `0x414fd0` comes from its class `owner_317280`, which has retail's six
+    `0x414fd0` comes from its class `c_havok_simulation_island`, which has retail's six
     virtuals in order and its five slot bodies as members, with the code
     unchanged (#1941); the image carries the table with all six slots agreeing
     with retail, which brought eight functions into the image (102 to 94).
@@ -526,7 +526,7 @@ pointers are right (see
     unchanged (#1945); slots 1, 2, 4 and 6 agree with retail, and slots 0,
     3, 5 and 7 come from the shared base, which still differs from retail's
     shared functions. The box-box manifold pair agent at `0x412c90` comes
-    from its class `manifold_pair_2ef2f0`, in its own header with retail's
+    from its class `c_havok_box_pair_agent`, in its own header with retail's
     eight slots in order and its three entries as members with the same
     bytes (#1947), which brought those three functions into the image (62 to
     59); slots 0, 3 and 7 are the same shared forwarders. The Havok clock
@@ -550,10 +550,10 @@ pointers are right (see
     table pointers (#1907), and the cache file table at `0x557c90` built by a
     static initializer that calls `0x2135c0`, as retail's initializer at
     `0x377f00` does (#1917), which brought `0x2135c0` into the image. The
-    Havok table at `0x4122f0` comes from the class `c_2dbfc0`, with retail's
+    Havok table at `0x4122f0` comes from the class `c_havok_swept_shape`, with retail's
     17 virtuals in order and its matched entries as members (#1943). With
     #1945, that brought 17 functions into the image (79 to 62). The script
-    tables in `src/unknown_209520.cpp` give `g_47137c` external linkage, fill
+    tables in `src/hs_script_execution.cpp` give `g_47137c` external linkage, fill
     its 49 nonzero address fields with retail's targets, and name the 14
     usage strings of the type entries `g_44b098` to `g_44b218` at retail's
     addresses (#1963). The measurement after it compares 36 more globals than
@@ -896,8 +896,8 @@ rewriting them would change matched source, which the port does not do.
 
 Two files clang used to reject were questions about the game source
 itself: three `inline` declarations after their functions' definitions
-(`src/unknown_12a1b0.cpp`), and a `FILE *` compared with 0 by `>`
-(`src/unknown_2d7aa0.cpp`). Both are fixed in the source (2026-12-12), and
+(`src/looping_sounds.cpp`), and a `FILE *` compared with 0 by `>`
+(`src/havok_stdio_writer.cpp`). Both are fixed in the source (2026-12-12), and
 every function in them still matches, so clang now takes every game file.
 They held the 17 game names the image lacked, among them the controllers the
 sound start-up needs.

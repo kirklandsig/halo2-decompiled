@@ -58,7 +58,7 @@ struct s_actor_behavior_64_data
 	bool unknown17;
 	bool arrived;
 	byte unknown19[3];
-	s_type_c3b527 destination;
+	s_path_node_position destination;
 	byte unknown2c[4];
 	real radius;            /* movement stops inside it */
 	byte unknown34[0x40 - 0x34];
@@ -101,7 +101,7 @@ struct s_actor_behavior_15_data
 };
 typedef char assert_behavior_15_state_size[(sizeof(s_actor_behavior_15_data) == 0x40) ? 1 : -1];
 
-/* behavior type 0x82 (unknown_1c10a0.cpp): the value at +0x10 */
+/* behavior type 0x82 (actor_behavior_deploy_weapon.cpp): the value at +0x10 */
 struct s_actor_behavior_82_data
 {
 	s_slot_header header;
@@ -116,7 +116,7 @@ struct s_prop_position_state
 	point3f position;
 };
 
-/* the block of the actor's character tag that function_1e5030 returns: a
+/* the block of the actor's character tag that actor_get_character_wait_range returns: a
    range of seconds */
 struct s_character_wait_range
 {
@@ -132,7 +132,7 @@ struct s_actor_move_command
 	byte unknown03;
 	real value04;
 	real value08;
-	s_type_c3b527 destination;
+	s_path_node_position destination;
 	long path_index;
 	real value20;
 	real value24;

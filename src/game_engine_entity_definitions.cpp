@@ -9,7 +9,7 @@
    true`) is written as that code here; the linker folds the two, as retail's
    did. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "object_types_21_1.h"
@@ -27,9 +27,9 @@ void game_engine_globals_describe_update(c_game_engine_entity_definition const *
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 class c_game_engine_entity_definition;
-long function_a4950(c_game_engine_entity_definition const *definition, dword *flags_pointer);
-void __stdcall function_1e98e0(void *statborg, long b, void *data);
-bool __stdcall function_1e9ad0(void *statborg, long b, void *data);
+long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition const *definition, dword *flags_pointer);
+void __stdcall game_engine_build_statistics_update(void *statborg, long b, void *data);
+bool __stdcall game_engine_apply_statistics_update(void *statborg, long b, void *data);
 
 /* the multiplayer globals, as the statborg sees them */
 struct s_statborg_globals_view
@@ -229,7 +229,7 @@ long c_slayer_globals_entity_definition::v5()
 // @retail 0x9a150
 void c_slayer_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
-	*size = function_a4950(this, flags);
+	*size = game_engine_globals_minimum_update_bits(this, flags);
 }
 
 // @retail 0x9a200
@@ -264,8 +264,8 @@ void c_slayer_globals_entity_definition::v26(long a, dword *flags, long size, ch
 	long period = 0;
 	char flags_string[1024];
 	game_engine_globals_describe_update(this, flags, sizeof(flags_string), flags_string);
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "slayer update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "slayer update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
 // ---- ctf ----
@@ -286,7 +286,7 @@ long c_ctf_globals_entity_definition::v2()
 void c_ctf_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
 	dword update_flags = *flags;
-	long result = function_a4950(this, flags) + 6;
+	long result = game_engine_globals_minimum_update_bits(this, flags) + 6;
 	if (update_flags & 0x20)
 		result = MIN(result, 0xf);
 	if (update_flags & 0x40)
@@ -309,8 +309,8 @@ void c_ctf_globals_entity_definition::v26(long a, dword *flags, long size, char 
 	long period = 0;
 	char flags_string[1024];
 	game_engine_globals_describe_update(this, flags, sizeof(flags_string), flags_string);
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "ctf update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "ctf update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
 // @retail 0x999f0
@@ -382,9 +382,9 @@ bool c_ctf_globals_entity_definition::v15(long a, dword *flags, long c, void *da
 	dword read = 0;
 	bool valid = game_engine_globals_read_update(this, &update->globals, stream, &read) != 0;
 	long k;
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->defensive_team = function_1959c0(stream, 4) - 1;
+		update->defensive_team = bitstream_read_number(stream, 4) - 1;
 		if (update->defensive_team != NONE)
 		{
 			if (valid && update->defensive_team >= 0 && update->defensive_team < 8)
@@ -394,21 +394,21 @@ bool c_ctf_globals_entity_definition::v15(long a, dword *flags, long c, void *da
 		}
 		read |= 0x20;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->flag_swap_timer = function_1959c0(stream, 16);
+		update->flag_swap_timer = bitstream_read_number(stream, 16);
 		if (valid && (long)update->flag_swap_timer >= 0)
 			valid = true;
 		else
 			valid = false;
 		read |= 0x40;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
 		for (k = 0; k < 9; k++)
 		{
 			if (stream_read_bit(stream))
-				update->flag_reset_timers[k] = (short)function_1959c0(stream, 8);
+				update->flag_reset_timers[k] = (short)bitstream_read_number(stream, 8);
 			else
 				update->flag_reset_timers[k] = NONE;
 		}
@@ -419,7 +419,7 @@ bool c_ctf_globals_entity_definition::v15(long a, dword *flags, long c, void *da
 		for (k = 0; k < 9; k++)
 		{
 			if (stream_read_bit(stream))
-				update->flag_arming_timers[k] = (short)function_1959c0(stream, 9);
+				update->flag_arming_timers[k] = (short)bitstream_read_number(stream, 9);
 			else
 				update->flag_arming_timers[k] = NONE;
 		}
@@ -430,7 +430,7 @@ bool c_ctf_globals_entity_definition::v15(long a, dword *flags, long c, void *da
 		for (k = 0; k < 9; k++)
 		{
 			if (stream_read_bit(stream))
-				update->flag_weapon_flags[k] = (byte)function_1959c0(stream, 4);
+				update->flag_weapon_flags[k] = (byte)bitstream_read_number(stream, 4);
 			else
 				update->flag_weapon_flags[k] = 0;
 		}
@@ -439,7 +439,7 @@ bool c_ctf_globals_entity_definition::v15(long a, dword *flags, long c, void *da
 	if (stream_read_bit(stream))
 	{
 		for (k = 0; k < 9; k++)
-			update->bomb_placers[k] = function_1959c0(stream, 5) - 1;
+			update->bomb_placers[k] = bitstream_read_number(stream, 5) - 1;
 		read |= 0x400;
 	}
 	bool result;
@@ -466,8 +466,8 @@ void c_oddball_globals_entity_definition::v26(long a, dword *flags, long size, c
 	long period = 0;
 	char flags_string[1024];
 	game_engine_globals_describe_update(this, flags, sizeof(flags_string), flags_string);
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "oddball update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "oddball update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
 // ---- king ----
@@ -494,7 +494,7 @@ long c_king_globals_entity_definition::v5()
 void c_king_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
 	dword update_flags = *flags;
-	long result = function_a4950(this, flags) + 2;
+	long result = game_engine_globals_minimum_update_bits(this, flags) + 2;
 	if (update_flags & 0x20)
 		result = MIN(result, 0xb);
 	if (update_flags & 0x40)
@@ -533,14 +533,14 @@ bool c_king_globals_entity_definition::v15(long a, dword *flags, long c, void *d
 	s_king_globals_update *update = (s_king_globals_update *)data;
 	dword read = 0;
 	bool valid = game_engine_globals_read_update(this, &update->globals, stream, &read) ? true : false;
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->hill_id = (short)(function_1959c0(stream, 4) - 1);
+		update->hill_id = (short)(bitstream_read_number(stream, 4) - 1);
 		read |= 0x20;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->players_in_hill = (word)function_1959c0(stream, 16);
+		update->players_in_hill = (word)bitstream_read_number(stream, 16);
 		read |= 0x40;
 	}
 	bool result;
@@ -559,8 +559,8 @@ void c_king_globals_entity_definition::v26(long a, dword *flags, long size, char
 	long period = 0;
 	char flags_string[1024];
 	game_engine_globals_describe_update(this, flags, sizeof(flags_string), flags_string);
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "king update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "king update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
 // ---- territories ----
@@ -587,7 +587,7 @@ long c_territories_globals_entity_definition::v5()
 void c_territories_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
 	dword update_flags = *flags;
-	long result = function_a4950(this, flags) + 0x11;
+	long result = game_engine_globals_minimum_update_bits(this, flags) + 0x11;
 	if (update_flags & 0x20)
 		result = MIN(result, 0x3e);
 	for (long i = 0; i < 16; i++)
@@ -638,12 +638,12 @@ bool c_territories_globals_entity_definition::v15(long a, dword *flags, long c, 
 	s_territories_globals_update *update = (s_territories_globals_update *)data;
 	dword read = 0;
 	bool valid = game_engine_globals_read_update(this, &update->globals, stream, &read) != 0;
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
 		long k = 0;
 		do
 		{
-			update->controller_indices[k] = function_1959c0(stream, 5) - 1;
+			update->controller_indices[k] = bitstream_read_number(stream, 5) - 1;
 			k++;
 		}
 		while (k < 8);
@@ -653,8 +653,8 @@ bool c_territories_globals_entity_definition::v15(long a, dword *flags, long c, 
 	{
 		if (stream_read_bit(stream))
 		{
-			update->player_teams[i] = (char)(function_1959c0(stream, 4) - 1);
-			update->player_counts[i] = (byte)function_1959c0(stream, 6);
+			update->player_teams[i] = (char)(bitstream_read_number(stream, 4) - 1);
+			update->player_counts[i] = (byte)bitstream_read_number(stream, 6);
 			read |= 1 << (i + 6);
 		}
 	}
@@ -674,8 +674,8 @@ void c_territories_globals_entity_definition::v26(long a, dword *flags, long siz
 	long period = 0;
 	char flags_string[1024];
 	game_engine_globals_describe_update(this, flags, sizeof(flags_string), flags_string);
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "territories update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "territories update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
 // ---- juggernaut ----
@@ -695,7 +695,7 @@ long c_juggernaut_globals_entity_definition::v2()
 // @retail 0x9aa00
 void c_juggernaut_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
-	long result = function_a4950(this, flags) + 1;
+	long result = game_engine_globals_minimum_update_bits(this, flags) + 1;
 	if (*flags & 0x20)
 		result = MIN(result, 0x16);
 	*size = result;
@@ -729,9 +729,9 @@ bool c_juggernaut_globals_entity_definition::v15(long a, dword *flags, long c, v
 	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)data;
 	dword read = 0;
 	bool valid = game_engine_globals_read_update(this, &update->globals, stream, &read) != 0;
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->juggernaut_bitvector = (word)function_1959c0(stream, 16);
+		update->juggernaut_bitvector = (word)bitstream_read_number(stream, 16);
 		read |= 0x20;
 	}
 	bool result;
@@ -750,8 +750,8 @@ void c_juggernaut_globals_entity_definition::v26(long a, dword *flags, long size
 	long period = 0;
 	char flags_string[1024];
 	game_engine_globals_describe_update(this, flags, sizeof(flags_string), flags_string);
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "juggernaut update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "juggernaut update: %s relevance=%5.3f: period=%d", flags_string, relevance, period);
 }
 
 // ---- the game engine statborg ----
@@ -784,8 +784,8 @@ void c_game_engine_statborg_entity_definition::v10(s_creation_request *request, 
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "statborg creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "statborg creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0x9ba30
@@ -793,8 +793,8 @@ void c_game_engine_statborg_entity_definition::v26(long a, dword *flags, long si
 {
 	real relevance = 0.0f;
 	long period = 0;
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "statborg update: relevance=%5.3f:period=%d", relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "statborg update: relevance=%5.3f:period=%d", relevance, period);
 }
 
 // @retail 0x9b9d0
@@ -826,7 +826,7 @@ bool c_game_engine_statborg_entity_definition::v19(long a, long b, long c, void 
 // @retail 0x9bb70
 bool c_game_engine_statborg_entity_definition::v20(s_entity_slot *entity, long b, long c, void *data)
 {
-	function_1e98e0(statborg_get(), b, data);
+	game_engine_build_statistics_update(statborg_get(), b, data);
 	return true;
 }
 
@@ -857,7 +857,7 @@ bool c_game_engine_statborg_entity_definition::v22(s_entity_slot *entity, long b
 bool c_game_engine_statborg_entity_definition::v23(s_entity_slot *entity, long b, long c, void *data)
 {
 	bool result = false;
-	if (function_1e9ad0(statborg_get(), b, data))
+	if (game_engine_apply_statistics_update(statborg_get(), b, data))
 		result = true;
 	return result;
 }
@@ -893,7 +893,7 @@ struct s_statborg_data
 /* writes a signed value of the given size */
 static inline void stream_write_signed(s_bitstream *stream, long value, long size)
 {
-	function_195720(stream, value & ((1 << size) - 1), size);
+	bitstream_write_number(stream, value & ((1 << size) - 1), size);
 }
 
 // @retail 0x9bbf0
@@ -934,7 +934,7 @@ bool c_game_engine_statborg_entity_definition::v14(long a1, long a2, long a3, lo
 /* reads a signed value of the given size */
 static inline long stream_read_signed(s_bitstream *stream, long size)
 {
-	long value = function_1959c0(stream, size);
+	long value = bitstream_read_number(stream, size);
 	if (value & (1 << (size - 1)))
 		value |= ~((1 << size) - 1);
 	return value;
@@ -1059,8 +1059,8 @@ void c_game_engine_entity_definition::v10(s_creation_request *request, long para
  real relevance = -1.0f;
  s_creation_weight *entry = &g_4cef68[request->definition_index];
  if (!(entry->weight > g_45dbd8))
-  relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
- function_11c9c0(buffer, size, "game engine global creation: relevance=%5.3f", relevance);
+  relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+ string_format_bounded(buffer, size, "game engine global creation: relevance=%5.3f", relevance);
 }
 
 

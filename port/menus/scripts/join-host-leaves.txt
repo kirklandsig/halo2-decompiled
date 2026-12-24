@@ -4,7 +4,7 @@
 # python3 port/menus/run.py join-host-leaves join-guest-stays --parallel; the
 # bases and tags of join-host.txt). As join-host.txt to a new game's lobby;
 # once the other copy has joined, B there with a member in the lobby asks
-# whether to leave (the choice dialog 0x8b: function_2511b6, function_2512f8
+# whether to leave (the choice dialog 0x8b: session_lobby_back_pressed, session_lobby_leader_ask_to_leave
 # with two players; with three or more it opens the squad leader screen, 0xb1,
 # instead), so one up and A take the first choice (leave) while the member is
 # still in the lobby. Then B back out of the games list and the sign-in to the

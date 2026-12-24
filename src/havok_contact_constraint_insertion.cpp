@@ -2,7 +2,7 @@
 // Contact storage insertion and its material/notification path.
 #include "contact_manager_318c10.h"
 
-static __forceinline lane_b_contact_point *append_contact_point_31be80(
+static __forceinline lane_b_contact_point *havok_constraint_append_contact_point(
 	lane_b_contact_constraint_prefix::point_array &points)
 {
 	long index = points.size;
@@ -11,25 +11,25 @@ static __forceinline lane_b_contact_point *append_contact_point_31be80(
 	if (capacity < count)
 	{
 		capacity *= 2;
-		function_2d9160(&points, count >= capacity ? count : capacity, sizeof(lane_b_contact_point));
+		havok_array_set_capacity(&points, count >= capacity ? count : capacity, sizeof(lane_b_contact_point));
 	}
 	points.size = count;
 	return points.data + index;
 }
 
 // room for at least `request` properties, at least twice the old room
-static __forceinline void reserve_properties_31be80(contact_properties_315510 *elements, long request)
+static __forceinline void havok_contact_properties_reserve(contact_properties_315510 *elements, long request)
 {
 	long const capacity = elements->capacity_and_flags & 0x7fffffff;
 	if (capacity < request)
 	{
 		long const doubled = capacity * 2;
-		function_2d9160(elements, request < doubled ? doubled : request, sizeof(lane_b_contact_property));
+		havok_array_set_capacity(elements, request < doubled ? doubled : request, sizeof(lane_b_contact_property));
 	}
 }
 
 // copies `count` properties, the last first
-static __forceinline void copy_properties_down_31be80(lane_b_contact_property *to,
+static __forceinline void havok_contact_properties_copy_backward(lane_b_contact_property *to,
 	lane_b_contact_property const *from, long count)
 {
 	for (long i = count - 1; i >= 0; i--)
@@ -39,7 +39,7 @@ static __forceinline void copy_properties_down_31be80(lane_b_contact_property *t
 }
 
 // the property `offset` bytes into the storage
-static __forceinline lane_b_contact_property *property_at_31be80(contact_properties_315510 *elements, long offset)
+static __forceinline lane_b_contact_property *havok_contact_property_at_offset(contact_properties_315510 *elements, long offset)
 {
 	return (lane_b_contact_property *)((char *)elements->data + offset);
 }
@@ -47,20 +47,20 @@ static __forceinline lane_b_contact_property *property_at_31be80(contact_propert
 // makes room for `count` properties at `index`, the later ones moving up;
 // gives the first of them (the same insertion as 0x2e96a0's: the outer test
 // against the capacity and the reserve's own test are both kept)
-static __forceinline lane_b_contact_property *open_gap_31be80(contact_properties_315510 *elements,
+static __forceinline lane_b_contact_property *havok_contact_properties_insert_space(contact_properties_315510 *elements,
 	long index, long count)
 {
 	long const new_size = count + elements->size;
 	long const tail = elements->size - index;
 	if (new_size > (elements->capacity_and_flags & 0x7fffffff))
 	{
-		reserve_properties_31be80(elements, new_size);
+		havok_contact_properties_reserve(elements, new_size);
 	}
 	long const offset = index * (long)sizeof(lane_b_contact_property);
-	copy_properties_down_31be80(property_at_31be80(elements, offset) + count,
-		property_at_31be80(elements, offset), tail);
+	havok_contact_properties_copy_backward(havok_contact_property_at_offset(elements, offset) + count,
+		havok_contact_property_at_offset(elements, offset), tail);
 	elements->size = new_size;
-	return property_at_31be80(elements, offset);
+	return havok_contact_property_at_offset(elements, offset);
 }
 
 // the property insert is written like 0x2e96a0's (a capacity test around the
@@ -88,8 +88,8 @@ long lane_b_contact_constraint_prefix::add(lane_b_contact_point **point,
 	owner->add(this, &sizes);
 	solver_data.flags |= 6;
 	long index = points.size;
-	lane_b_contact_point *added_point = append_contact_point_31be80(points);
-	lane_b_contact_property *added_property = open_gap_31be80(
+	lane_b_contact_point *added_point = havok_constraint_append_contact_point(points);
+	lane_b_contact_property *added_property = havok_contact_properties_insert_space(
 		(contact_properties_315510 *)&properties, index, 1);
 	added_property->impulse = 0;
 	added_property->bias = 0;

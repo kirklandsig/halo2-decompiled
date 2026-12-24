@@ -6,43 +6,43 @@
 // @retail 0x314fc0
 void lane_a_prismatic::build(lane_a_solver_input const *input, lane_a_solver_output *output)
 {
-	function_31e770((s_ops_input_31e770 const *)input, (s_ops_cursors_31e740 *)output, (long)results, 8);
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	void *second = body_b;
 	void *first = body_a;
 	c_query_transform const *second_frame = constraint_transform_314220(second);
 	{
-		s_2da8c0 frame;
-		frame.function_2da8c0((hkRotation const *)constraint_transform_314220(first), (hkRotation const *)frame_b);
-		solver_angular_error_31e7b0 angular;
+		s_havok_rotation_matrix frame;
+		frame.havok_rotation_multiply((hkRotation const *)constraint_transform_314220(first), (hkRotation const *)frame_b);
+		s_havok_angular_alignment_input angular;
 		angular.error_a = frame.field_0.m_col0.m_quad;
 		angular.error_b = second_frame->axes[1];
 		angular.axis = frame.field_0.m_col2.m_quad;
-		build_angular_error_31e7b0(&angular, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
-		solver_angular_error_31e7b0 other;
+		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		s_havok_angular_alignment_input other;
 		other.error_a = frame.field_0.m_col1.m_quad;
 		other.error_b = second_frame->axes[2];
 		other.axis = angular.error_a;
-		build_angular_error_31e7b0(&other, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
+		havok_solver_add_angular_correction(&other, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 		other.axis = other.error_a;
 		other.error_a = angular.axis;
 		other.error_b = second_frame->axes[0];
-		build_angular_error_31e7b0(&other, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
+		havok_solver_add_angular_correction(&other, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
 	c_transformed_point point_a, point_b;
 	point_a.transform(constraint_transform_314220(first), &pivot_a);
 	point_b.transform(constraint_transform_314220(second), &pivot_b);
-	vector_2da6e0 axis;
+	s_havok_turned_direction axis;
 	axis.rotate(constraint_transform_314220(second), &axis_b);
 	__m128 product = _mm_mul_ps(_mm_sub_ps(point_a.value, point_b.value), axis.value);
 	__m128 y = _mm_shuffle_ps(product, product, 0x55);
 	__m128 z = _mm_shuffle_ps(product, product, 0xaa);
 	__m128 projection = _mm_add_ss(z, _mm_add_ss(y, product));
 	{
-		solver_linear_axis_31ec30 linear;
+		s_havok_linear_axis_input linear;
 		linear.point_a = point_a.value;
 		linear.point_b = _mm_add_ps(point_b.value, _mm_mul_ps(_mm_shuffle_ps(projection, projection, 0), axis.value));
-		((vector_2da6e0 *)&linear.axis)->rotate(constraint_transform_314220(second), &perpendicular_b);
-		build_linear_axis_31ec30(&linear, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
+		((s_havok_turned_direction *)&linear.axis)->rotate(constraint_transform_314220(second), &perpendicular_b);
+		havok_solver_add_linear_correction(&linear, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 		__m128 a = linear.axis, b = axis.value;
 		__m128 ac = _mm_shuffle_ps(a, a, 0xc9);
 		__m128 bd = _mm_shuffle_ps(b, b, 0xd2);
@@ -50,24 +50,24 @@ void lane_a_prismatic::build(lane_a_solver_input const *input, lane_a_solver_out
 		__m128 ad = _mm_shuffle_ps(a, a, 0xd2);
 		__m128 bc = _mm_shuffle_ps(b, b, 0xc9);
 		linear.axis = _mm_sub_ps(_mm_mul_ps(bc, ad), first_product);
-		build_linear_axis_31ec30(&linear, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
+		havok_solver_add_linear_correction(&linear, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
 	{
-		solver_linear_range_31ee10 range;
+		s_havok_linear_limit_input range;
 		range.point_a = point_a.value;
 		range.point_b = point_b.value;
 		range.minimum = minimum;
 		range.maximum = maximum;
 		range.axis = axis.value;
-		build_linear_range_31ee10(&range, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
+		havok_solver_add_linear_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
 	if (friction > 0.0f)
 	{
-		solver_linear_velocity_31ea90 velocity;
+		s_havok_linear_friction_input velocity;
 		velocity.point = point_a.value;
 		velocity.axis = axis.value;
 		velocity.velocity = friction;
 		velocity.result = &results[6].impulse;
-		build_linear_velocity_31ea90(&velocity, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
+		havok_solver_add_linear_friction(&velocity, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
 }

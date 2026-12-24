@@ -2,21 +2,21 @@
 /* MISSION_OBJECTIVES.CPP: the campaign objectives' states, kept in the game state,
    and the strings the pause screen shows for them */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "mission_objectives.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-void *function_123d40(char const *name, char const *type, long size);
+void *game_state_reserve_block(char const *name, char const *type, long size);
 
-/* each objective's e_mission_objective_state (unknown_29f5b0.cpp) */
+/* each objective's e_mission_objective_state (hs_game_evaluators.cpp) */
 extern long *g_502248;
 
 /* allocates the objectives' states in the game state */
 // @retail 0x22c033
 void mission_objectives_init()
 {
-	g_502248 = (long *)function_123d40("unknown 22c033", NULL, k_mission_objective_count * sizeof(long));
+	g_502248 = (long *)game_state_reserve_block("unknown 22c033", NULL, k_mission_objective_count * sizeof(long));
 }
 
 /* shows every hidden objective up to and including this one (script

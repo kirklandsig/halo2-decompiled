@@ -3,8 +3,8 @@
 
 #include <string.h>
 
-/* a candidate place function_261d20 lists for an actor (0x78 bytes) */
-struct s_261d20_entry
+/* a candidate place firing_position_collect_candidates lists for an actor (0x78 bytes) */
+struct s_firing_position_candidate_view
 {
 	byte unknown00[0xc];
 	point3f point;
@@ -14,7 +14,7 @@ struct s_261d20_entry
 };
 
 /* what the actor looks for (0x758 bytes; the first word is its kind) */
-struct s_2605d0_request
+struct s_firing_position_request
 {
 	short type;
 	byte unknown002[0x8 - 0x2];
@@ -72,7 +72,7 @@ struct s_2605d0_request
 };
 
 /* the defaults of a request (inlined by its users) */
-inline void request_initialize(s_2605d0_request *request)
+inline void request_initialize(s_firing_position_request *request)
 {
 	memset(request, 0, sizeof(*request));
 	request->unknown015 = true;
@@ -80,8 +80,8 @@ inline void request_initialize(s_2605d0_request *request)
 	request->unknown698 = true;
 }
 
-short __stdcall function_261d20(long actor_index, s_261d20_entry *entries, long maximum_count, s_2605d0_request const *request);
+short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count, s_firing_position_request const *request);
 /* picks the reference the actor should follow, or g_470fa0 */
-s_reference function_2605d0(long actor_index, s_2605d0_request const *request, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
+s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
 
 #endif

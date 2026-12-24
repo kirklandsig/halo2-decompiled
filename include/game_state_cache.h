@@ -1,10 +1,10 @@
-#ifndef UNKNOWN_5020DC_STORAGE_H
-#define UNKNOWN_5020DC_STORAGE_H
+#ifndef GAME_STATE_CACHE_H
+#define GAME_STATE_CACHE_H
 
 #include "job_queue.h"
 #include <stddef.h>
 
-/* the game state's cache-file copies (0x5020dc, unknown_214f10.cpp): one
+/* the game state's cache-file copies (0x5020dc, game_state_cache.cpp): one
    global, so stores into it reload the lock's address */
 struct s_game_state_cache
 {

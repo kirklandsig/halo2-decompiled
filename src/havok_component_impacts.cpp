@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1D5460.CPP: the impacts of a havok component: each component may
+/* HAVOK_COMPONENT_IMPACTS.CPP: the impacts of a havok component: each component may
    own a list (g_51ec00) of up to 15 impacts (g_51ebfc, at most 0x20) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_1cec30.h"
-#include "unknown_2055f0.h"
+#include "havok_components.h"
+#include "havok_component_impact_list.h"
 
 #define MAXIMUM_IMPACTS 0x20
 
@@ -29,7 +29,7 @@ struct s_havok_impact_contact;
 struct s_impact;
 struct s_impact_data;
 bool impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);
-void function_2266a0(long impact_index);
+void impact_delete(long impact_index);
 long impacts_last_sorted(void);
 
 static inline s_havok_impact *havok_impact_get(long impact_index)
@@ -86,7 +86,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 		}
 		if (weakest != NONE)
 		{
-			function_2266a0(havok_impact_list_get(component->unknown20)->impact_indices[weakest]);
+			impact_delete(havok_impact_list_get(component->unknown20)->impact_indices[weakest]);
 		}
 		else if (g_51ebfc->actual_count == MAXIMUM_IMPACTS)
 		{
@@ -94,7 +94,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 
 			if (impact_index != NONE && havok_impact_get(impact_index)->unknown04 > strength)
 			{
-				function_2266a0(impact_index);
+				impact_delete(impact_index);
 				if (g_502138 > 0)
 				{
 					g_502138--;

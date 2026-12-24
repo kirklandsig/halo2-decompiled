@@ -1,5 +1,5 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
 
@@ -13,7 +13,7 @@ struct s_gamepad_preferences
     bool unknown1b;
 };
 
-struct s_217c40
+struct s_mapped_gamepad_state
 {
     byte field_0[16];
     word field_10[16];
@@ -30,7 +30,7 @@ struct s_217c40
     byte field_4f;
 };
 
-bool function_218510(long arg_0);
+bool input_is_using_flight_controls(long arg_0);
 
 PRIVATE real const g_4570a0[4] =
 {
@@ -52,7 +52,7 @@ PRIVATE real const k_stick_step = 1.0f / 32767.0f; /* verified at 0x43ba70 */
 PRIVATE real const k_stick_step = k_stick_limit / 32767.0f;
 #endif
 
-PRIVATE __forceinline real function_217c41(real arg_0)
+PRIVATE __forceinline real input_clamp_stick_axis(real arg_0)
 {
     return arg_0 < -k_stick_limit ? -k_stick_limit : (arg_0 > k_stick_limit ? k_stick_limit : arg_0);
 }
@@ -65,7 +65,7 @@ PRIVATE __forceinline real function_217c41(real arg_0)
    address, and its caller 0x12b450 is LTCG code. With the marker 0x12b450 and
    0x12b690 match; without it they don't. */
 // @retail 0x217c40 standard
-void function_217c40(void)
+void input_apply_layouts(void)
 {
     long local_0 = 0;
     while (local_0 != NONE)
@@ -77,20 +77,20 @@ void function_217c40(void)
         {
             point2f first_axes;
             point2f second_axes;
-            s_217c40 *local_21 = &((s_217c40 *)(g_51ea18 + 0x70))[local_0];
+            s_mapped_gamepad_state *local_21 = &((s_mapped_gamepad_state *)(g_51ea18 + 0x70))[local_0];
             s_gamepad_preferences *local_20 = &((s_gamepad_preferences *)g_51ea18)[local_0];
             real first_angle = (real)atan2((real)local_1->thumbsticks[1], (real)local_1->thumbsticks[0]);
             real local_6 = (real)fabs(sin(first_angle));
             real local_7 = (real)fabs(cos(first_angle));
             real axis_scale = k_stick_limit / (local_6 > local_7 ? local_6 : local_7);
-            first_axes.x = function_217c41(((real)local_1->thumbsticks[0] * axis_scale) * k_stick_step);
-            first_axes.y = function_217c41(((real)local_1->thumbsticks[1] * axis_scale) * k_stick_step);
+            first_axes.x = input_clamp_stick_axis(((real)local_1->thumbsticks[0] * axis_scale) * k_stick_step);
+            first_axes.y = input_clamp_stick_axis(((real)local_1->thumbsticks[1] * axis_scale) * k_stick_step);
             real second_angle = (real)atan2((real)local_1->thumbsticks[3], (real)local_1->thumbsticks[2]);
             real local_15 = (real)fabs(sin(second_angle));
             real local_16 = (real)fabs(cos(second_angle));
             axis_scale = k_stick_limit / (local_15 > local_16 ? local_15 : local_16);
-            second_axes.x = function_217c41(((real)local_1->thumbsticks[2] * axis_scale) * k_stick_step);
-            second_axes.y = function_217c41(((real)local_1->thumbsticks[3] * axis_scale) * k_stick_step);
+            second_axes.x = input_clamp_stick_axis(((real)local_1->thumbsticks[2] * axis_scale) * k_stick_step);
+            second_axes.y = input_clamp_stick_axis(((real)local_1->thumbsticks[3] * axis_scale) * k_stick_step);
             for (long local_22 = 0; local_22 < 16; local_22++)
             {
                 long local_23 = (byte)local_20->button_map[local_22];
@@ -157,8 +157,8 @@ void function_217c40(void)
                     first_axes.y = (first_axes.y < 0.0f ? -1 : 1) * first_magnitude;
                     first_axes.x = 0.0f;
                 }
-                first_axes.x = function_217c41(first_axes.x);
-                first_axes.y = function_217c41(first_axes.y);
+                first_axes.x = input_clamp_stick_axis(first_axes.x);
+                first_axes.y = input_clamp_stick_axis(first_axes.y);
                 if ((real)fabs(second_offset) < 0.1745329201221466f)
                 {
                     real second_absolute_angle = (real)fabs(second_angle);
@@ -183,12 +183,12 @@ void function_217c40(void)
                     second_axes.y = (second_axes.y < 0.0f ? -1 : 1) * second_magnitude;
                     second_axes.x = 0.0f;
                 }
-                second_axes.x = function_217c41(second_axes.x);
-                second_axes.y = function_217c41(second_axes.y);
+                second_axes.x = input_clamp_stick_axis(second_axes.x);
+                second_axes.y = input_clamp_stick_axis(second_axes.y);
             }
             bool local_28 = local_20->unknown1a;
             if (!local_28 && local_20->unknown1b)
-                local_28 = function_218510(local_0);
+                local_28 = input_is_using_flight_controls(local_0);
             switch (local_27)
             {
             case 0:

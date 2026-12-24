@@ -15,33 +15,33 @@
 #define MOTION_UNROUNDED
 #endif
 
-// the game's quaternion normalization (src/unknown_1d8d60.cpp)
-struct s_1d8d60
+// the game's quaternion normalization (src/havok_quaternion_normalization.cpp)
+struct s_havok_rotation_quaternion
 {
 	__m128 field_0;
-	void function_1d8d60();
+	void havok_quaternion_normalize();
 };
 
-class quaternion_319300
+class c_havok_rotation_quaternion
 {
 public:
 	__m128 vector;
 
 	// this = a * b
-	void function_319300(quaternion_319300 const &a, quaternion_319300 const &b);
+	void havok_quaternion_multiply(c_havok_rotation_quaternion const &a, c_havok_rotation_quaternion const &b);
 };
 
-// a quaternion, and a vector it turns (src/unknown_2db630.cpp)
-struct rotation_2db630
+// a quaternion, and a vector it turns (src/havok_quaternion_rotation.cpp)
+struct s_havok_quaternion
 {
 	__m128 v;
 };
 
-struct vector_2db7a0
+struct s_havok_quaternion_rotated_vector
 {
 	__m128 v;
 
-	void function_2db7a0(rotation_2db630 const &rotation, vector_2db7a0 const &vector);
+	void havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
 };
 
 // the first three lanes
@@ -59,7 +59,7 @@ inline __m128 broadcast_319f70(float value)
 }
 
 // a vector turned by a rotation matrix
-inline __m128 rotate_319f70(rotation_372500 const &rotation, __m128 const &vector)
+inline __m128 rotate_319f70(s_havok_motion_rotation_matrix const &rotation, __m128 const &vector)
 {
 	__m128 z = _mm_mul_ps(rotation.column[2], _mm_shuffle_ps(vector, vector, 0xaa));
 	__m128 y = _mm_mul_ps(rotation.column[1], _mm_shuffle_ps(vector, vector, 0x55));
@@ -68,7 +68,7 @@ inline __m128 rotate_319f70(rotation_372500 const &rotation, __m128 const &vecto
 }
 
 // a vector worked on in place; its lanes are reached by reference
-struct vector4_319f70
+struct s_havok_motion_vector
 {
 	__m128 v;
 
@@ -87,9 +87,9 @@ struct vector4_319f70
 	}
 };
 
-inline vector4_319f70 &as_vector_319f70(__m128 &v)
+inline s_havok_motion_vector &as_vector_319f70(__m128 &v)
 {
-	return *(vector4_319f70 *)&v;
+	return *(s_havok_motion_vector *)&v;
 }
 
 // the step's methods, for a class with the fields of 0x3114d0 and the
@@ -105,14 +105,14 @@ inline vector4_319f70 &as_vector_319f70(__m128 &v)
 		field_60 = field_70; \
 		as_vector_319f70(field_70).add_mul(broadcast_319f70(*step), field_40); \
 		as_vector_319f70(field_60)(3) = MOTION_UNROUNDED field_c * *step * as_vector_319f70(field_50).xyz_length(); \
-		quaternion_319300 spin; \
+		c_havok_rotation_quaternion spin; \
 		as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), field_50); \
 		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_415120); \
-		quaternion_319300 change; \
-		change.function_319300(spin, *(quaternion_319300 const *)&rotation); \
+		c_havok_rotation_quaternion change; \
+		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation); \
 		rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(*step), change.vector)); \
-		((s_1d8d60 *)&rotation)->function_1d8d60(); \
-		transform_rotation.function_372500(&rotation); \
+		((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize(); \
+		transform_rotation.havok_rotation_from_quaternion(&rotation); \
 	} \
 	__forceinline void step_319f70(float const *step) \
 	{ \
@@ -124,8 +124,8 @@ inline vector4_319f70 &as_vector_319f70(__m128 &v)
 	{ \
 		turn_319f70(step); \
 		{ \
-			vector_2db7a0 centre; \
-			centre.function_2db7a0(*(rotation_2db630 const *)&rotation, *(vector_2db7a0 const *)&field_20); \
+			s_havok_quaternion_rotated_vector centre; \
+			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&field_20); \
 			transform_translation = _mm_sub_ps(field_70, centre.v); \
 		} \
 		as_vector_319f70(field_70)(3) = 1.0f; \

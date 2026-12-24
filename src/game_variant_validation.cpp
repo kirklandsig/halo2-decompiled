@@ -1,18 +1,19 @@
 // @flags /O2 /Gr
-/* UNKNOWN_19D220.CPP: game variant defaults and checks (lane H) */
+/* GAME_VARIANT_VALIDATION.CPP: game variant defaults and checks (lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include <wchar.h>
 #include "globals.h"
-#include "unknown_19d220.h"
+#include "game_variant_validation.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-__declspec(noinline) s_game_variant *__stdcall function_19d220(s_game_variant *variant, long type);
+__declspec(noinline) s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long type);
 
+// Fills a variant with the default name, engine and settings for the selected game type.
 // @retail 0x19d220
-s_game_variant *__stdcall function_19d220(s_game_variant *variant, long type)
+s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long type)
 {
 	return variant_defaults_initialize(variant, type);
 }
@@ -54,7 +55,7 @@ static __forceinline void king_settings_verify(s_game_variant_king_settings *set
 /* clamps every setting of a variant into its range; a variant that needed
    any change is replaced by the slayer defaults */
 // @retail 0x19d650
-bool function_19d650(s_game_variant *variant)
+bool game_variant_validate_or_reset(s_game_variant *variant)
 {
 	bool valid = true;
 	s_game_variant original = *variant;
@@ -138,9 +139,9 @@ bool function_19d650(s_game_variant *variant)
 
 /* whether the variant is valid as it is: checks a copy */
 // @retail 0x19d620
-bool function_19d620(s_game_variant *variant)
+bool game_variant_is_valid(s_game_variant *variant)
 {
 	s_game_variant copy = *variant;
 
-	return function_19d650(&copy);
+	return game_variant_validate_or_reset(&copy);
 }

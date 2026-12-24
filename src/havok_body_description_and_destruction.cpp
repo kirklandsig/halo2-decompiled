@@ -4,23 +4,24 @@
 #include <new>
 #include "rigid_body_311ba0.h"
 
-struct s_311340
+struct s_havok_body_description
 {
-	s_311340();
+	s_havok_body_description();
 };
 
+// Constructs a default rigid body description in the supplied storage.
 // @retail 0x3113d0
-void __cdecl function_3113d0(void *memory)
+void __cdecl havok_body_description_initialize(void *memory)
 {
-	new (memory) s_311340;
+	new (memory) s_havok_body_description;
 }
 
 // the object held at 0x3c: types 6 and 7 own a further object, which the
 // accessor 0x30c180 returns
-class typed_311410
+class c_havok_body_motion_type
 {
 public:
-	virtual ~typed_311410() {}
+	virtual ~c_havok_body_motion_type() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
@@ -29,33 +30,33 @@ public:
 	virtual long type() { return 0; }
 };
 
-class owned_311410
+class c_havok_saved_motion
 {
 public:
-	virtual ~owned_311410() {}
+	virtual ~c_havok_saved_motion() {}
 };
 
-struct class_30c180
+struct s_havok_saved_motion_slot
 {
 	char unknown0[0xc0];
 	long field_c0;
 
-	long function_30c180() const;
+	long havok_get_saved_dynamic_motion() const;
 };
 
 // deletes the held object, and first, for types 6 and 7, the object it owns
 // @retail 0x311410
-c_311ba0::~c_311ba0()
+c_havok_rigid_body::~c_havok_rigid_body()
 {
-	typed_311410 *held = field_3c;
+	c_havok_body_motion_type *held = field_3c;
 	if (field_3c->type() == 6)
 	{
-		owned_311410 *owned = (owned_311410 *)((class_30c180 *)held)->function_30c180();
+		c_havok_saved_motion *owned = (c_havok_saved_motion *)((s_havok_saved_motion_slot *)held)->havok_get_saved_dynamic_motion();
 		delete owned;
 	}
 	if (field_3c->type() == 7)
 	{
-		owned_311410 *owned = (owned_311410 *)((class_30c180 *)held)->function_30c180();
+		c_havok_saved_motion *owned = (c_havok_saved_motion *)((s_havok_saved_motion_slot *)held)->havok_get_saved_dynamic_motion();
 		delete owned;
 	}
 	delete held;

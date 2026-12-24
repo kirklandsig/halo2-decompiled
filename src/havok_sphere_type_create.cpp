@@ -3,16 +3,17 @@
 // description.
 #include "shape_2de750.h"
 
-class radius_only_2deff0 : public radius_shape_2de750
+class c_havok_allocated_sphere : public c_havok_rounded_shape_base
 {
 public:
 	REFERENCED_NEW_2D88A0(0x22)
 
-	radius_only_2deff0(radius_info_2de750 const &info);
+	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
 };
 
+// Creates a sphere from its description, as an operation of its type descriptor.
 // @retail 0x2df400
-radius_only_2deff0 *__cdecl function_2df400(radius_info_2de750 const &info)
+c_havok_allocated_sphere *__cdecl havok_sphere_type_create(s_havok_rounded_primitive_settings const &info)
 {
-	return new radius_only_2deff0(info);
+	return new c_havok_allocated_sphere(info);
 }

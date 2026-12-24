@@ -1,11 +1,11 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "effects.h"
 #include "particle_tag_views.h"
 #include <math.h>
 
 // @flags /O2 /arch:SSE /Gr
 
-struct s_247141
+struct s_particle_emitter_chain_entry
 {
     short field_0;
     word field_2;
@@ -14,7 +14,7 @@ struct s_247141
     byte field_c[0x40];
 };
 
-struct s_247142
+struct s_particle_simulation_state
 {
     short field_0;
     union
@@ -40,7 +40,7 @@ struct s_247142
     long field_3c;
 };
 
-struct s_247143
+struct s_particle_emitter_dynamics
 {
     byte field_0[4];
     long field_4;
@@ -49,7 +49,7 @@ struct s_247143
     byte field_58[0xb8 - 0x58];
 };
 
-struct s_247144
+struct s_particle_position_bounds
 {
     real field_0;
     real field_4;
@@ -59,7 +59,7 @@ struct s_247144
     real field_14;
 };
 
-class c_247140
+class c_particle_rest_policy
 {
 public:
     virtual void function_24714a() = 0;
@@ -78,15 +78,15 @@ public:
     virtual bool function_247157() = 0;
 };
 
-struct s_object_246eb0;
-struct s_emitter_248340;
-struct s_particle_entry_group_2ba;
-void function_248340(s_particle_system_datum *arg_0, s_object_246eb0 *arg_1,
-    s_emitter_248340 *arg_2);
-void function_2ba3a0(s_particle_entry_group_2ba const *arg_0, long arg_1,
+struct s_particle_velocity_view;
+struct s_particle_emitter_count;
+struct s_particle_motion_rules;
+void particle_on_death(s_particle_system_datum *arg_0, s_particle_velocity_view *arg_1,
+    s_particle_emitter_count *arg_2);
+void particle_apply_motion_rules(s_particle_motion_rules const *arg_0, long arg_1,
     void *arg_2, void const *arg_3, real arg_4);
 
-struct s_247145
+struct s_particle_system_activity_flags
 {
     byte field_0 : 1;
     byte : 2;
@@ -97,7 +97,7 @@ struct s_247145
 };
 
 /* the same flags read as a word */
-struct s_247146
+struct s_particle_system_simulation_flags
 {
     word field_0 : 1;
     word : 2;
@@ -107,23 +107,24 @@ struct s_247146
     word : 9;
 };
 
+// Advances ages and motion, removes dead particles, expands the bounds and applies motion rules to survivors.
 // @retail 0x247140
-void function_247140(s_247141 *arg_1,
+void particle_emitter_update_particles(s_particle_emitter_chain_entry *arg_1,
     s_particle_system_datum *arg_2, byte *arg_3,
-    s_effect_particle_system_definition const *arg_4, real arg_5, s_247144 *arg_6, s_247143 const *arg_0)
+    s_effect_particle_system_definition const *arg_4, real arg_5, s_particle_position_bounds *arg_6, s_particle_emitter_dynamics const *arg_0)
 {
-    s_247145 const *local_20 = (s_247145 const *)((byte const *)arg_2 + 0xc);
-    s_247146 const *local_21 = (s_247146 const *)((byte const *)arg_2 + 0xc);
+    s_particle_system_activity_flags const *local_20 = (s_particle_system_activity_flags const *)((byte const *)arg_2 + 0xc);
+    s_particle_system_simulation_flags const *local_21 = (s_particle_system_simulation_flags const *)((byte const *)arg_2 + 0xc);
     byte *local_0 = arg_0->field_4 != NONE ? g_4e3b44[arg_0->field_4 & 0xffff].bytes : 0;
-    c_247140 *local_1 = (c_247140 *)function_137bd0(arg_4->tag_index);
+    c_particle_rest_policy *local_1 = (c_particle_rest_policy *)particle_get_tag_interface(arg_4->tag_index);
     if (TEST_FIELD_BIT(local_21->field_3))
     {
         long local_2 = arg_1->field_4;
-        s_247142 *local_3 = 0;
+        s_particle_simulation_state *local_3 = 0;
         bool local_4 = false;
         while (local_2 != NONE)
         {
-            s_247142 *local_5 = &((s_247142 *)g_51ec84->data)[local_2 & 0xffff];
+            s_particle_simulation_state *local_5 = &((s_particle_simulation_state *)g_51ec84->data)[local_2 & 0xffff];
             long local_6 = local_5->field_4;
             local_5->field_8 += local_5->field_c * arg_5;
             if (local_5->field_8 > 1.0f)
@@ -172,7 +173,7 @@ void function_247140(s_247141 *arg_1,
             }
             else
             {
-                function_248340(arg_2, (s_object_246eb0 *)local_5, (s_emitter_248340 *)arg_1);
+                particle_on_death(arg_2, (s_particle_velocity_view *)local_5, (s_particle_emitter_count *)arg_1);
                 record_pool_release(g_51ec84, local_2);
                 if (local_3)
                     local_3->field_4 = local_6;
@@ -182,7 +183,7 @@ void function_247140(s_247141 *arg_1,
             local_2 = local_6;
         }
         if (local_0 && arg_1->field_4 != NONE)
-            function_2ba3a0((s_particle_entry_group_2ba *)local_0, arg_1->field_4, arg_2, arg_3, arg_5);
+            particle_apply_motion_rules((s_particle_motion_rules *)local_0, arg_1->field_4, arg_2, arg_3, arg_5);
         if (((byte const *)arg_4)[0x16] & 1 && local_4)
             arg_2->flag3 = false;
     }
@@ -190,7 +191,7 @@ void function_247140(s_247141 *arg_1,
 
 
 struct s_particle_emitter_datum;
-void function_2483b0(s_particle_emitter_datum *arg_0);
+void particle_emitter_clear_particles(s_particle_emitter_datum *arg_0);
 extern dword g_4ba034;
 
 struct s_248751
@@ -202,10 +203,10 @@ struct s_248751
     real field_8;
 };
 
-class c_248750
+class c_particle_size_interface
 {
 public:
-    virtual void function_248750() = 0;
+    virtual void particle_location_update_particles() = 0;
     virtual void function_248751() = 0;
     virtual void function_248752() = 0;
     virtual void function_248753() = 0;
@@ -227,18 +228,19 @@ public:
     virtual real function_248763() = 0;
 };
 
-class c_248767 : public s_effect_particle_system_definition
+class c_particle_location_updater : public s_effect_particle_system_definition
 {
 public:
-    void function_248750(s_particle_system_datum *arg_2, real arg_3, byte *arg_1);
+    void particle_location_update_particles(s_particle_system_datum *arg_2, real arg_3, byte *arg_1);
 };
 
+// Steps the particles in each emitter, clears stale particles when allowed and updates the bounding sphere.
 // @retail 0x248750
-void c_248767::function_248750(s_particle_system_datum *arg_2, real arg_3, byte *arg_1)
+void c_particle_location_updater::particle_location_update_particles(s_particle_system_datum *arg_2, real arg_3, byte *arg_1)
 {
     s_effect_particle_system_definition const *arg_0 = this;
     real local_0 = 0.0f;
-    s_247144 local_1;
+    s_particle_position_bounds local_1;
     local_1.field_0 = local_1.field_4 = *(real *)(arg_1 + 0x10);
     local_1.field_8 = local_1.field_c = *(real *)(arg_1 + 0x14);
     local_1.field_10 = local_1.field_14 = *(real *)(arg_1 + 0x18);
@@ -246,15 +248,15 @@ void c_248767::function_248750(s_particle_system_datum *arg_2, real arg_3, byte 
     long local_3 = *(long *)(arg_1 + 4);
     while (local_3 != NONE)
     {
-        s_247141 *local_4 = &((s_247141 *)g_51ec88->data)[local_3 & 0xffff];
+        s_particle_emitter_chain_entry *local_4 = &((s_particle_emitter_chain_entry *)g_51ec88->data)[local_3 & 0xffff];
         if (local_2 < arg_0->unknown30)
         {
-            s_247143 *local_5 = &(*(s_247143 **)arg_0->unknown34)[local_2];
+            s_particle_emitter_dynamics *local_5 = &(*(s_particle_emitter_dynamics **)arg_0->unknown34)[local_2];
             real local_10 = local_5->range.get_range_maximum();
             if (local_10 > local_0)
                 local_0 = local_10;
         }
-        function_247140(local_4, arg_2, arg_1, arg_0, arg_3, &local_1, &(*(s_247143 const **)arg_0->unknown34)[local_2]);
+        particle_emitter_update_particles(local_4, arg_2, arg_1, arg_0, arg_3, &local_1, &(*(s_particle_emitter_dynamics const **)arg_0->unknown34)[local_2]);
         local_3 = local_4->field_8;
         ++local_2;
     }
@@ -262,8 +264,8 @@ void c_248767::function_248750(s_particle_system_datum *arg_2, real arg_3, byte 
     {
         for (long local_11 = *(long *)(arg_1 + 4); local_11 != NONE; )
         {
-            s_247141 *local_12 = &((s_247141 *)g_51ec88->data)[local_11 & 0xffff];
-            function_2483b0((s_particle_emitter_datum *)local_12);
+            s_particle_emitter_chain_entry *local_12 = &((s_particle_emitter_chain_entry *)g_51ec88->data)[local_11 & 0xffff];
+            particle_emitter_clear_particles((s_particle_emitter_datum *)local_12);
             local_11 = local_12->field_8;
         }
     }
@@ -274,7 +276,7 @@ void c_248767::function_248750(s_particle_system_datum *arg_2, real arg_3, byte 
     local_13.i = local_1.field_4 - *(real *)(arg_1 + 0x20);
     local_13.j = local_1.field_c - *(real *)(arg_1 + 0x24);
     local_13.k = local_1.field_14 - *(real *)(arg_1 + 0x28);
-    c_248750 *local_14 = (c_248750 *)particle_object_for_tag(arg_0->tag_index);
+    c_particle_size_interface *local_14 = (c_particle_size_interface *)particle_object_for_tag(arg_0->tag_index);
     *(real *)(arg_1 + 0x2c) = local_14->function_248763() * local_0 +
         (real)sqrt(local_13.i * local_13.i + local_13.j * local_13.j + local_13.k * local_13.k);
 }

@@ -13,7 +13,7 @@
 # screen's first entry (quit): the dialog of a copy that does not lead (0x37),
 # B closes it; again, and up and A on its first choice: the host's copy leaves.
 # The host's part goes to the guest the host's own measure puts first, and a
-# copy with fewer players comes before one with more (function_619b0), so the
+# copy with fewer players comes before one with more (network_session_member_is_better_host), so the
 # third copy is expected to take it while the second copy leads on. Then B four
 # times on the main menu and its sign-out dialog. Needs the player's executable
 # (port/menus/README.md, "A game start").

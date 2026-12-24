@@ -1,14 +1,14 @@
-/* UNKNOWN_195720.CPP: the bit stream module, the packet encoding every
+/* BITSTREAM_READING_AND_WRITING.CPP: the bit stream module, the packet encoding every
    network message codec uses: bit reads and writes, buffers, checkpoints,
    and the direction, logarithmic real and wide string codecs built on them.
    Retail never inlines these, hence /Ob1; the codecs that inline the small
-   helpers are in unknown_1946f0.cpp */
+   helpers are in bitstream_vectors.cpp */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "bitstream.h"
-#include "unknown_1946f0.h"
+#include "bitstream_vectors.h"
 #include "x87_round.h"
 #include <math.h>
 #include <string.h>
@@ -16,8 +16,9 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
 
 
+// Tells whether the stream went past the end of its data or met an error.
 // @retail 0x1946f0
-bool function_1946f0(s_bitstream *stream)
+bool bitstream_has_failed(s_bitstream *stream)
 {
 	bool result = stream->bit_position > (stream->size_in_bytes << 3);
 	if (stream->error)
@@ -29,7 +30,7 @@ bool function_1946f0(s_bitstream *stream)
    written since. A member of the stream: the byte index is `saved / 8` at each
    use, which puts it ahead of the data pointer in both address sums. */
 // @retail 0x194710
-void s_bitstream::function_194710(bool discard)
+void s_bitstream::bitstream_pop_saved_position(bool discard)
 {
 	long saved = checkpoints[--checkpoint_count];
 	if (discard)
@@ -51,14 +52,15 @@ void s_bitstream::function_194710(bool discard)
 	}
 }
 
+// Sets the stream to read from its start, and fails it if the data starts with the marker of a checked stream.
 // @retail 0x1947a0
-void function_1947a0(s_bitstream *stream)
+void bitstream_begin_reading(s_bitstream *stream)
 {
 	stream->mode = 3;
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (function_1959c0(stream, 32) == k_debug_marker)
+	if (bitstream_read_number(stream, 32) == k_debug_marker)
 	{
 		stream->error = true;
 		return;
@@ -67,8 +69,9 @@ void function_1947a0(s_bitstream *stream)
 	stream->error = false;
 }
 
+// Writes a number in the given number of bits, and words a message when it does not fit.
 // @retail 0x1947e0
-void function_1947e0(s_bitstream *stream, dword value, long bits)
+void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < 32 && value >= (dword)(1 << bits))
 	{
@@ -76,7 +79,7 @@ void function_1947e0(s_bitstream *stream, dword value, long bits)
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
-	function_195720(stream, value, bits);
+	bitstream_write_number(stream, value, bits);
 }
 
 PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const *axis, vector3f *out)
@@ -89,31 +92,34 @@ PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const 
 	out->k = k;
 }
 
+// Builds two unit vectors that are perpendicular to a direction and to each other.
 // @retail 0x194870
-real function_194870(vector3f const *v, vector3f *a, vector3f *b)
+real vector3f_build_perpendicular_axes(vector3f const *v, vector3f *a, vector3f *b)
 {
 	if ((real)fabs(g_4687a8->i * v->i + g_4687a8->j * v->j + g_4687a8->k * v->k) < (real)fabs(g_4687ac->i * v->i + g_4687ac->j * v->j + g_4687ac->k * v->k))
 		vector_basis_cross(v, g_4687a8, a);
 	else
 		vector_basis_cross(g_4687ac, v, a);
-	function_30bf0(a);
+	vector3f_normalize_get_length(a);
 	vector_basis_cross(v, a, b);
-	return function_30bf0(b);
+	return vector3f_normalize_get_length(b);
 }
 
+// Computes the angle of a vector around a direction, measured from the direction's reference axis.
 // @retail 0x1949b0
-real function_1949b0(vector3f const *v, vector3f const *w)
+real direction_get_roll_angle(vector3f const *v, vector3f const *w)
 {
 	vector3f a, b;
-	function_194870(v, &a, &b);
+	vector3f_build_perpendicular_axes(v, &a, &b);
 	return (real)atan2(b.i * w->i + b.k * w->k + b.j * w->j, a.i * w->i + a.j * w->j + a.k * w->k);
 }
 
+// Turns the reference axis of a direction around it by an angle, which gives back the up vector.
 // @retail 0x194a10
-real function_194a10(vector3f const *axis, real angle, vector3f *out)
+real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out)
 {
 	vector3f a, b;
-	function_194870(axis, &a, &b);
+	vector3f_build_perpendicular_axes(axis, &a, &b);
 	real s = (real)sin(angle);
 	*out = a;
 	real c = (real)cos(angle);
@@ -124,39 +130,42 @@ real function_194a10(vector3f const *axis, real angle, vector3f *out)
 	out->i = axis->i * k + out->i * c - cross_i * s;
 	out->j = out->j * c + axis->j * k - cross_j * s;
 	out->k = out->k * c + axis->k * k - cross_k * s;
-	return function_30bf0(out);
+	return vector3f_normalize_get_length(out);
 }
 
+// Writes a real between two bounds in the given number of bits, on a logarithmic scale.
 // @retail 0x194b60
-void function_194b60(s_bitstream *stream, real value, real lo, real hi, long bits)
+void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits)
 {
 	long n = (1 << bits) - 1;
 	real log_lo = (real)log(lo);
 	real a = (real)log(value) - log_lo;
 	real b = (real)log(hi) - log_lo;
-	function_195720(stream, real_to_long(a / (b / (real)n)), bits);
+	bitstream_write_number(stream, real_to_long(a / (b / (real)n)), bits);
 }
 
+// Writes a unit vector as the index of the nearest of the directions that can be encoded.
 // @retail 0x194bc0
-void function_194bc0(s_bitstream *stream, vector3f const *direction)
+void bitstream_write_direction(s_bitstream *stream, vector3f const *direction)
 {
-	long index = function_24f590(direction);
+	long index = direction_pack_unit_vector(direction);
 	if ((dword)index >= k_direction_limit)
 	{
 		char message[256];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", index, k_direction_limit);
 	}
-	function_195720(stream, index, k_direction_bits);
+	bitstream_write_number(stream, index, k_direction_bits);
 }
 
+// Reads a string of 16-bit characters up to its zero, and fails the stream if it does not end in time.
 // @retail 0x194fa0
-void function_194fa0(s_bitstream *stream, word *buffer, long count)
+void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count)
 {
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		buffer[i] = (word)function_1959c0(stream, 16);
+		buffer[i] = (word)bitstream_read_number(stream, 16);
 		if (buffer[i] == 0)
 			break;
 	}
@@ -167,10 +176,11 @@ void function_194fa0(s_bitstream *stream, word *buffer, long count)
 	}
 }
 
+// Reads a real between two bounds that was written on a logarithmic scale.
 // @retail 0x194ff0
-real function_194ff0(s_bitstream *stream, real lo, real hi, long bits)
+real bitstream_read_logarithmic_real(s_bitstream *stream, real lo, real hi, long bits)
 {
-	long value = (long)function_1959c0(stream, bits);
+	long value = (long)bitstream_read_number(stream, bits);
 	if (value != 0)
 	{
 		if (value >= (1 << bits) - 1)
@@ -180,14 +190,15 @@ real function_194ff0(s_bitstream *stream, real lo, real hi, long bits)
 	return lo;
 }
 
+// Reads a forward direction and the angle around it, and rebuilds the up vector.
 // @retail 0x195240
-void function_195240(s_bitstream *stream, vector3f *up, vector3f *forward)
+void bitstream_read_forward_and_up(s_bitstream *stream, vector3f *up, vector3f *forward)
 {
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 		*forward = *g_4687b0;
 	else
-		function_24f6b0(function_1959c0(stream, k_direction_bits), forward);
-	long value = (long)function_1959c0(stream, 8);
+		direction_unpack_unit_vector(bitstream_read_number(stream, k_direction_bits), forward);
+	long value = (long)bitstream_read_number(stream, 8);
 	real angle;
 	if (value == 0)
 		angle = -k_pi;
@@ -195,11 +206,12 @@ void function_195240(s_bitstream *stream, vector3f *up, vector3f *forward)
 		angle = ((real)value * k_pi - (real)(254 - value) * k_pi) * (1.f / 254.f);
 	else
 		angle = k_pi;
-	function_194a10(forward, angle, up);
+	direction_roll_to_up_vector(forward, angle, up);
 }
 
+// Tells whether two reals are less than one step apart on the logarithmic scale they are written on.
 // @retail 0x1952f0
-bool function_1952f0(real a1, real a2, real a3, real a4, long bits)
+bool logarithmic_reals_match(real a1, real a2, real a3, real a4, long bits)
 {
 	bool result = false;
 	if (a1 >= 0.f && a2 >= 0.f)
@@ -211,14 +223,15 @@ bool function_1952f0(real a1, real a2, real a3, real a4, long bits)
 	return result;
 }
 
+// Tells whether two pairs of forward and up vectors are the same once written to a stream.
 // @retail 0x195560
-bool function_195560(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b)
+bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b)
 {
 	bool result = false;
 	if (a->quantized_equal(b))
 	{
-		real angle_a = function_1949b0(a, up_a);
-		real angle_b = function_1949b0(a, up_b);
+		real angle_a = direction_get_roll_angle(a, up_a);
+		real angle_b = direction_get_roll_angle(a, up_b);
 		real difference = (real)fabs(angle_b - angle_a);
 		if (difference < 0.024736950173974037f)
 			result = true;
@@ -228,8 +241,9 @@ bool function_195560(vector3f const *up_a, vector3f const *a, vector3f const *up
 	return result;
 }
 
+// Writes the given number of bits from a buffer, as far as there is room.
 // @retail 0x1955d0
-void function_1955d0(s_bitstream *stream, void const *source, long bits)
+void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 {
 	long position = stream->bit_position;
 	long remaining = stream->size_in_bytes * 8 - position;
@@ -273,8 +287,9 @@ void function_1955d0(s_bitstream *stream, void const *source, long bits)
 	stream->bit_position += bits;
 }
 
+// Writes a number in the given number of bits, as far as there is room.
 // @retail 0x195720
-void function_195720(s_bitstream *stream, dword value, long count)
+void bitstream_write_number(s_bitstream *stream, dword value, long count)
 {
 	long remaining = (stream->size_in_bytes << 3) - stream->bit_position;
 	long n;
@@ -301,8 +316,9 @@ void function_195720(s_bitstream *stream, dword value, long count)
 	stream->bit_position += count;
 }
 
+// Reads one bit as true or false.
 // @retail 0x1957d0
-bool function_1957d0(s_bitstream *stream)
+bool bitstream_read_flag(s_bitstream *stream)
 {
 	long position = stream->bit_position;
 	bool bit = false;
@@ -312,8 +328,9 @@ bool function_1957d0(s_bitstream *stream)
 	return bit;
 }
 
+// Reads the given number of bits into a buffer, as far as there is data.
 // @retail 0x195820
-void function_195820(s_bitstream *stream, void *destination, long bits)
+void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 {
 	long remaining = stream->size_in_bytes * 8 - stream->bit_position;
 	long n = remaining > bits ? bits : remaining;
@@ -358,8 +375,9 @@ void function_195820(s_bitstream *stream, void *destination, long bits)
 	stream->bit_position += bits;
 }
 
+// Reads a number of the given number of bits.
 // @retail 0x1959c0
-dword function_1959c0(s_bitstream *stream, long count)
+dword bitstream_read_number(s_bitstream *stream, long count)
 {
 	long position = stream->bit_position;
 	long remaining = (stream->size_in_bytes << 3) - position;

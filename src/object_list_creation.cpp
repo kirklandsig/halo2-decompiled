@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_1DED60.CPP: the script engine's object lists. A list (g_4f55d8, 12
+/* OBJECT_LIST_CREATION.CPP: the script engine's object lists. A list (g_4f55d8, 12
    bytes each) heads a chain of references (g_4f55d4), each naming one object. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
@@ -28,8 +28,9 @@ extern s_record_pool *g_4f55d4;
 
 void object_lists_garbage_collect(void);
 
+// Creates an empty list, retrying after garbage collection if the first allocation fails.
 // @retail 0x1ded60
-long function_1ded60(void)
+long object_list_create(void)
 {
 	s_record_pool *lists = g_4f55d8;
 	long list_index = record_pool_allocate(lists);
@@ -50,8 +51,9 @@ long function_1ded60(void)
 	return list_index;
 }
 
+// Adds an object at the head if a link is available and increments the count even if allocation fails.
 // @retail 0x1dedb0
-void function_1dedb0(long list_index, long object_index)
+void object_list_prepend(long list_index, long object_index)
 {
 	s_object_list *list = &((s_object_list *)g_4f55d8->data)[list_index & 0xffff];
 	long reference_index = record_pool_allocate(g_4f55d4);

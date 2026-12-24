@@ -1,26 +1,27 @@
 // @flags /O2 /Gr
-/* UNKNOWN_137C20.CPP: allocates the 0x1200-byte game globals from the game
+/* GAME_STARTUP.CPP: allocates the 0x1200-byte game globals from the game
    state, sets the floating-point control word, then runs every subsystem's
    first callback */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "allocator_storage.h"
 #include "crc.h"
-#include "unknown_440dd8.h"
+#include "game_subsystem_callbacks.h"
 #include <string.h>
 #include <float.h>
 
-void function_123b30(void);
+void game_state_allocate_storage(void);
 
+// Allocates the game globals from the game state and calls the startup function of every subsystem.
 // @retail 0x137c20
-void function_137c20(void)
+void game_start_subsystems(void)
 {
-    function_123b30();
+    game_state_allocate_storage();
     long size = 0x1200;
     byte *result = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
     game_state_globals.cpu_allocation_size += size;
-    function_163ba0(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+    crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
     memset(result, 0, 0x1200);
     g_4e6948 = (s_game_options_view *)result;
     g_4e6948->index = NONE;

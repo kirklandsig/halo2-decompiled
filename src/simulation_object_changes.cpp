@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0A5E70.CPP: object state synchronization (compares an object's state
+/* SIMULATION_OBJECT_CHANGES.CPP: object state synchronization (compares an object's state
    with the previous state and returns the mask of what changed) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <math.h>
 #include <string.h>
 
@@ -45,7 +45,7 @@ struct s_object_state
 	word words_b;
 };
 
-struct s_object_a5e70
+struct s_object_replicated_fields_view
 {
 	dword tag_index;
 	byte unknown04[0x10];
@@ -73,20 +73,20 @@ struct s_object_a5e70
 	short offset11a;
 };
 
-struct s_tag_definition_a5e70
+struct s_object_state_definition_view
 {
 	byte unknown00[0x38];
 	long child_tag_index;
 };
 
-struct s_child_definition_a5e70
+struct s_model_constraint_info_view
 {
 	byte unknown00[0x60];
 	long count;
 	byte *entries;
 };
 
-#define OBJECT(index) (*(s_object_a5e70 **)((byte *)g_4e0300->data + 8 + ((index) & 0xffff) * 12))
+#define OBJECT(index) (*(s_object_replicated_fields_view **)((byte *)g_4e0300->data + 8 + ((index) & 0xffff) * 12))
 
 #define PIN_REAL(value, minimum, maximum) ((minimum) > (value) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
@@ -109,10 +109,10 @@ class c_object_type_definition;
 /* the definition is not read here; each of the five callers (the object types' v27) stores its `this`
    to a stack slot ahead of the call, the way the callers of 0xa4950 store theirs */
 // @retail 0xa5e70
-long function_a5e70(long object_index, long flags, long state_pointer, c_object_type_definition const *definition)
+long simulation_object_collect_changes(long object_index, long flags, long state_pointer, c_object_type_definition const *definition)
 {
 	s_object_state *state = (s_object_state *)state_pointer;
-	s_object_a5e70 *object = OBJECT(object_index);
+	s_object_replicated_fields_view *object = OBJECT(object_index);
 	long changed = 0;
 
 	if (flags & 0x1)
@@ -211,7 +211,7 @@ long function_a5e70(long object_index, long flags, long state_pointer, c_object_
 
 	if (flags & 0x100)
 	{
-		s_object_a5e70 *current = OBJECT(object_index);
+		s_object_replicated_fields_view *current = OBJECT(object_index);
 		signed char *entry = (signed char *)current + *(short volatile *)&current->offset11a;
 		long count = current->count118 / 10;
 		if (state->count == count && count > 0)
@@ -233,11 +233,11 @@ long function_a5e70(long object_index, long flags, long state_pointer, c_object_
 
 	if (flags & 0x200)
 	{
-		s_tag_definition_a5e70 *definition = (s_tag_definition_a5e70 *)g_4e3b44[object->tag_index & 0xffff].bytes;
+		s_object_state_definition_view *definition = (s_object_state_definition_view *)g_4e3b44[object->tag_index & 0xffff].bytes;
 		long value = 0;
 		if (definition->child_tag_index != NONE)
 		{
-			s_child_definition_a5e70 *child = (s_child_definition_a5e70 *)g_4e3b44[definition->child_tag_index & 0xffff].bytes;
+			s_model_constraint_info_view *child = (s_model_constraint_info_view *)g_4e3b44[definition->child_tag_index & 0xffff].bytes;
 			if (child->count > 0)
 			{
 				value = *(long *)(child->entries + 0xe0);
@@ -261,18 +261,19 @@ long function_a5e70(long object_index, long flags, long state_pointer, c_object_
 }
 
 byte simulation_positions_close(long bits, real const *a, real const *b);
-bool function_195560(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b);
-bool __fastcall function_195370(vector3f const *a, vector3f const *b, real lo, real hi, long bits);
+bool forward_and_up_match(vector3f const *up_a, vector3f const *a, vector3f const *up_b, vector3f const *b);
+bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits);
 
+// Tells whether two states are equal at the precision they are sent with, and clears the fields compared.
 // @retail 0xa7180
-bool function_a7180(long state_a, long state_b, c_object_type_definition const *definition)
+bool simulation_object_states_match(long state_a, long state_b, c_object_type_definition const *definition)
 {
     s_object_state *a = (s_object_state *)state_a;
     s_object_state *b = (s_object_state *)state_b;
     bool result = simulation_positions_close(16, (real const *)&a->position, (real const *)&b->position);
     b->position = *g_468788;
     a->position = b->position;
-    result = result && function_195560(&a->forward, &a->up, &b->forward, &b->up);
+    result = result && forward_and_up_match(&a->forward, &a->up, &b->forward, &b->up);
     b->forward = *g_4687a4;
     a->forward = *g_4687a4;
     b->up = *g_4687a4;
@@ -280,10 +281,10 @@ bool function_a7180(long state_a, long state_b, c_object_type_definition const *
     result = result && fabs(b->scalar - a->scalar) < 0.07874015718698502f;
     b->scalar = 0.0f;
     a->scalar = 0.0f;
-    result = result && function_195370(&a->vector_a, &b->vector_a, 0.03f, 350.0f, 10);
+    result = result && vectors_match_when_encoded(&a->vector_a, &b->vector_a, 0.03f, 350.0f, 10);
     b->vector_a = *g_4687a4;
     a->vector_a = *g_4687a4;
-    result = result && function_195370(&a->vector_b, &b->vector_b, 0.03f, 30.0f, 8);
+    result = result && vectors_match_when_encoded(&a->vector_b, &b->vector_b, 0.03f, 30.0f, 8);
     b->vector_b = *g_4687a4;
     a->vector_b = *g_4687a4;
     result = result && fabs(b->bounded_a - a->bounded_a) < 0.007874015718698502f;

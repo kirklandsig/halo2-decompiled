@@ -6,14 +6,16 @@
 
 #include "sphere_capsule_pair.h"
 
+// Creates the agent that keeps the contact of a sphere and a capsule.
 // @retail 0x2f00a0
-indexed_2f00a0 *__cdecl function_2f00a0(long arg_0, long arg_1, long arg_2, long value)
+c_havok_sphere_capsule_agent *__cdecl havok_sphere_capsule_agent_create(long arg_0, long arg_1, long arg_2, long value)
 {
-	return new indexed_2f00a0(value);
+	return new c_havok_sphere_capsule_agent(value);
 }
 
+// Creates the agent that keeps the contact of a capsule and a sphere, in that order.
 // @retail 0x2f00d0
-indexed_2f00d0 *__cdecl function_2f00d0(long arg_0, long arg_1, long arg_2, long value)
+c_havok_capsule_sphere_agent *__cdecl havok_capsule_sphere_agent_create(long arg_0, long arg_1, long arg_2, long value)
 {
-	return new indexed_2f00d0(value);
+	return new c_havok_capsule_sphere_agent(value);
 }

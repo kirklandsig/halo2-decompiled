@@ -9,80 +9,80 @@
 #include <xmmintrin.h>
 #include "pair_agent_2ed170.h"
 
-struct triangle_measures_308a50
+struct s_havok_triangle_measures
 {
 	float inverse_edge_lengths[3];
 	float inverse_double_area;
 	float double_area;
 };
 
-void __cdecl function_308a50(__m128 const *vertices, triangle_measures_308a50 *measures);
+void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures);
 
 // a shape whose three corners start at its 16th byte
-struct triangle_2f42f0
+struct s_havok_capsule_query_triangle
 {
 	char field_0[0x10];
 	__m128 vertices[3];
 };
 
-class triangle_agent_2f42f0 : public c_shape_pair_queries
+class c_havok_capsule_triangle_agent : public c_shape_pair_queries
 {
 public:
 	unsigned short field_c;
 	unsigned short field_e;
 	unsigned short field_10;
-	triangle_measures_308a50 measures;
+	s_havok_triangle_measures measures;
 
-	__forceinline triangle_agent_2f42f0(triangle_2f42f0 const **triangle, long arg_3) :
+	__forceinline c_havok_capsule_triangle_agent(s_havok_capsule_query_triangle const **triangle, long arg_3) :
 		c_shape_pair_queries(arg_3)
 	{
 		field_c = 0xffff;
 		field_e = 0xffff;
 		field_10 = 0xffff;
-		function_308a50((*triangle)->vertices, &measures);
+		havok_triangle_get_normalization_factors((*triangle)->vertices, &measures);
 	}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
-		((class_2f63d0 *)this)->function_2f63d0(a, b, input, collector);
+		((c_havok_capsule_triangle_overlap *)this)->havok_capsule_triangle_agent_penetrations(a, b, input, collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector)
 	{
-		((class_2f4f00 *)this)->function_2f4f00(a, b, input, collector);
+		((c_havok_capsule_triangle_distance *)this)->havok_capsule_triangle_agent_closest(a, b, input, collector);
 	}
-	virtual void process_contacts(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 	{
-		((class_2f4440 *)this)->function_2f4440(a, b, input, collector);
+		((c_havok_capsule_triangle_update *)this)->havok_capsule_triangle_agent_update(a, b, input, collector);
 	}
 	virtual void cleanup();
 
 protected:
-	void function_2f63d0(void const *a, void const *b, void const *input, void *collector)
+	void havok_capsule_triangle_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
-		triangle_agent_2f42f0::get_penetrations(a, b, input, collector);
+		c_havok_capsule_triangle_agent::get_penetrations(a, b, input, collector);
 	}
-	void function_2f4f00(void const *a, void const *b, void const *input, void *collector)
+	void havok_capsule_triangle_agent_closest(void const *a, void const *b, void const *input, void *collector)
 	{
-		triangle_agent_2f42f0::get_closest_points(a, b, input, collector);
+		c_havok_capsule_triangle_agent::get_closest_points(a, b, input, collector);
 	}
-	void function_2f4440(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+	void havok_capsule_triangle_agent_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 	{
-		triangle_agent_2f42f0::process_contacts(a, b, input, collector);
+		c_havok_capsule_triangle_agent::process_contacts(a, b, input, collector);
 	}
 };
 
 // the same with the two shapes the other way round
-class swapped_triangle_agent_2f42f0 : public triangle_agent_2f42f0
+class c_havok_triangle_capsule_agent : public c_havok_capsule_triangle_agent
 {
 public:
-	__forceinline swapped_triangle_agent_2f42f0(triangle_2f42f0 const **triangle, long arg_3) :
-		triangle_agent_2f42f0(triangle, arg_3)
+	__forceinline c_havok_triangle_capsule_agent(s_havok_capsule_query_triangle const **triangle, long arg_3) :
+		c_havok_capsule_triangle_agent(triangle, arg_3)
 	{
 	}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector);
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
-typedef char assert_triangle_measures_offset[(offsetof(triangle_agent_2f42f0, measures) == 0x14) ? 1 : -1];
-typedef char assert_triangle_agent_size[(sizeof(triangle_agent_2f42f0) == 0x28) ? 1 : -1];
+typedef char assert_triangle_measures_offset[(offsetof(c_havok_capsule_triangle_agent, measures) == 0x14) ? 1 : -1];
+typedef char assert_triangle_agent_size[(sizeof(c_havok_capsule_triangle_agent) == 0x28) ? 1 : -1];
 #endif

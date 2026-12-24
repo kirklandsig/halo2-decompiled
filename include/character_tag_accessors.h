@@ -7,7 +7,7 @@
 #ifndef CHARACTER_TAG_ACCESSORS_H
 #define CHARACTER_TAG_ACCESSORS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 #include <stddef.h>
 

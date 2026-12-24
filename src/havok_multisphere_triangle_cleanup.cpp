@@ -4,7 +4,7 @@
 
 #include "triangle_terms_2f7b20.h"
 
-class class_2f7ae0_owner
+class c_havok_multisphere_cleanup_owner
 {
 public:
 	virtual void slot0() = 0;
@@ -12,21 +12,22 @@ public:
 	virtual void release_id(unsigned short id) = 0;
 };
 
-class class_2f7ae0
+class c_havok_multisphere_cleanup_view
 {
 public:
-	virtual ~class_2f7ae0() {}
+	virtual ~c_havok_multisphere_cleanup_view() {}
 
 	long field_4;
-	class_2f7ae0_owner *owner;
+	c_havok_multisphere_cleanup_owner *owner;
 	char unknown_c[0x1c - 0xc];
 	unsigned short ids[8];
 
-	void function_2f7ae0();
+	void havok_multisphere_triangle_agent_cleanup();
 };
 
+// Hands back each of the eight contact ids the agent holds and deletes the agent.
 // @retail 0x2f7ae0
-void class_2f7ae0::function_2f7ae0()
+void c_havok_multisphere_cleanup_view::havok_multisphere_triangle_agent_cleanup()
 {
 	for (int i = 0; i < 8; i++)
 	{
@@ -39,7 +40,7 @@ void class_2f7ae0::function_2f7ae0()
 	delete this;
 }
 
-void triangle_terms_2f7b20::cleanup()
+void c_havok_multisphere_triangle_agent::cleanup()
 {
-	((class_2f7ae0 *)this)->function_2f7ae0();
+	((c_havok_multisphere_cleanup_view *)this)->havok_multisphere_triangle_agent_cleanup();
 }

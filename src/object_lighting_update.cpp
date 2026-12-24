@@ -1,22 +1,22 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_3dfe0.h"
-#include "unknown_0259d0.h"
+#include "object_lighting_update.h"
+#include "real_math_types.h"
 #include "object_tag_definitions.h"
 
 extern s_record_pool *g_509434;
 extern dword g_4ba034;
 extern bool g_467464;
-long function_d1850(long object_index, bool value, s_effect_color_query *query);
-void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
+void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 real magnitude3d(vector3f const *vector);
 real distance3d(point3f const *first, point3f const *second);
 struct s_object;
-s_object *function_badc0(long object_index, dword mask);
-void function_3e5a0(vector3f *current, vector3f const *target, real step);
-void function_3e4e0(dword *current, dword const *target, real step);
+s_object *object_try_get(long object_index, dword mask);
+void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step);
+void packed_color_approach(dword *current, dword const *target, real step);
 
 /* Refreshes one object's cached lighting: takes a new sample at an interval set by the priority (always when the
    cache has to be rebuilt), then moves the current record toward the target, or copies it outright when the cache
@@ -24,14 +24,14 @@ void function_3e4e0(dword *current, dword const *target, real step);
    after it: retail reloads the object pointer in the rebuild arm only, which shows a byte register busy through
    that arm. */
 // @retail 0x3dfe0
-void function_3dfe0(long cache_index, long object_index, real priority)
+void object_render_state_update_lighting(long cache_index, long object_index, real priority)
 {
-    s_3dfe0_cache *cache = (s_3dfe0_cache *)(g_509434->data + (cache_index & 0xffff) * 0x100);
+    s_object_lighting_cache *cache = (s_object_lighting_cache *)(g_509434->data + (cache_index & 0xffff) * 0x100);
     long elapsed = g_4ba034 - cache->sample_time;
     if (!elapsed) return;
     bool update = false;
     long update_elapsed = g_4ba034 - cache->update_time;
-    byte *object = ((s_3dd10_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    byte *object = ((s_object_render_header_view *)g_4e0300->data)[object_index & 0xffff].object;
     bool force = !cache->initialized || !cache->valid;
     if (elapsed < 0) elapsed = 1;
     bool sample;
@@ -64,7 +64,7 @@ void function_3dfe0(long cache_index, long object_index, real priority)
         if (!stationary)
         {
             cache->sample_time = g_4ba034;
-            if ((byte)function_d1850(object_index, force, &cache->target))
+            if ((byte)object_lighting_sample_environment(object_index, force, &cache->target))
             {
                 cache->valid = true;
                 cache->position = *(point3f *)(object + 0x30);
@@ -77,18 +77,18 @@ void function_3dfe0(long cache_index, long object_index, real priority)
         s_effect_color_query *current = &cache->current;
         s_effect_color_query const *target = &cache->target;
         vector3f velocity;
-        function_ba1d0(object_index, &velocity, 0);
+        object_root_read_velocities(object_index, &velocity, 0);
         real blend = (magnitude3d(&velocity) - 0.15000000596046448f) * 0.03350083902478218f;
         if (blend < 0.0f) blend = 0.0f;
         else if (blend > 1.0f) blend = 1.0f;
         if (blend > 0.0f ||
             (distance3d(&cache->position, (point3f *)(object + 0x30)) > 0.05000000074505806f && blend > 0.0f) ||
-            function_badc0(object_index, 0x80))
+            object_try_get(object_index, 0x80))
         {
             real half = blend * 0.5f;
-            function_3e5a0((vector3f *)current, (vector3f const *)target, blend * 0.009999999776482582f);
-            function_3e4e0(&current->color_b, &target->color_b, half);
-            function_3e4e0(&current->color_a, &target->color_a, half);
+            vector3d_approach_direction_and_length((vector3f *)current, (vector3f const *)target, blend * 0.009999999776482582f);
+            packed_color_approach(&current->color_b, &target->color_b, half);
+            packed_color_approach(&current->color_a, &target->color_a, half);
         }
     }
     else
@@ -97,12 +97,12 @@ void function_3dfe0(long cache_index, long object_index, real priority)
     long type = NONE;
     if (cache->parent != NONE)
     {
-        byte *parent = ((s_3dd10_object_header *)g_4e0300->data)[cache->parent & 0xffff].object;
+        byte *parent = ((s_object_render_header_view *)g_4e0300->data)[cache->parent & 0xffff].object;
         s_object_definition *definition = (s_object_definition *)g_4e3b44[*(long *)parent & 0xffff].bytes;
         type = definition->object_type;
         if ((bool)(((*(dword *)(parent + 4)) >> 13) & 1)) special = 1;
         if ((bool)((definition->flags >> 1) & 1)) special |= 1;
     }
-    function_d4080(type, &cache->current, special, &cache->lighting);
+    object_lighting_build_record(type, &cache->current, special, &cache->lighting);
     cache->initialized = true;
 }

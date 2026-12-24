@@ -2,7 +2,7 @@
 // Havok (third-party physics library): clearing an entry of a list of
 // pointers (the entry before the list when the pointer is not in it).
 
-class c_1d1261
+class c_havok_component_removal_view
 {
 public:
 	char unknown0[0x70];
@@ -21,11 +21,12 @@ public:
 		return -1;
 	}
 
-	void function_30bd10(void *arg_0);
+	void havok_body_remove_activation_listener(void *arg_0);
 };
 
+// Clears the slot of a registered listener for body activation and deactivation.
 // @retail 0x30bd10
-void c_1d1261::function_30bd10(void *arg_0)
+void c_havok_component_removal_view::havok_body_remove_activation_listener(void *arg_0)
 {
 	entries[find(arg_0)] = 0;
 }

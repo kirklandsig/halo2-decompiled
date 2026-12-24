@@ -3,7 +3,7 @@
    in the middle of a save.
 
    A thread writes a save the way the game does (signed_file_write_work,
-   unknown_2accd0.cpp): opened for writing alone over the old one, its
+   saved_game_file_tasks.cpp): opened for writing alone over the old one, its
    pieces in place, its mark last, then closed; then a new save, whose
    folder comes first and whose file a moment later. When it is half way
    through the first, the main thread ends the program.

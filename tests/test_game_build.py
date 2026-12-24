@@ -6,16 +6,16 @@ import build
 import game_build
 from game_build import unresolved
 
-LINK = '''unknown_0d0690.obj : error LNK2001: unresolved external symbol "void __fastcall function_13450(void)" (?function_13450@@YIXXZ)
-unknown_12a1b0.obj : error LNK2001: unresolved external symbol "void __fastcall function_13450(void)" (?function_13450@@YIXXZ)
-game_main.obj : error LNK2019: unresolved external symbol _external_routine@8 referenced in function "void __fastcall function_12190(void)" (?function_12190@@YIXXZ)
+LINK = '''object_surface_lighting.obj : error LNK2001: unresolved external symbol "void __fastcall depth_range_apply_parameters(void)" (?depth_range_apply_parameters@@YIXXZ)
+looping_sounds.obj : error LNK2001: unresolved external symbol "void __fastcall depth_range_apply_parameters(void)" (?depth_range_apply_parameters@@YIXXZ)
+game_main.obj : error LNK2019: unresolved external symbol _external_routine@8 referenced in function "void __fastcall program_run(void)" (?program_run@@YIXXZ)
 game.exe : fatal error LNK1120: 2 unresolved externals
 '''
 
 
 def test_unresolved_reads_quoted_and_plain_symbols():
     assert unresolved(LINK) == {
-        '?function_13450@@YIXXZ': 'void __fastcall function_13450(void)',
+        '?depth_range_apply_parameters@@YIXXZ': 'void __fastcall depth_range_apply_parameters(void)',
         '_external_routine@8': '_external_routine@8',
     }
 

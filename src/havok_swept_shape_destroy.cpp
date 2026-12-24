@@ -3,22 +3,23 @@
 // another lets go of it when it is destroyed.
 #include "child_shape_2dbfc0.h"
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
-class deletable_2dbc40
+class c_havok_shape_deletion_view
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// Wraps a child shape and extends its bounds along the motion of the owning body.
 // @retail 0x2dbc40
-c_2dbfc0::~c_2dbfc0()
+c_havok_swept_shape::~c_havok_swept_shape()
 {
-	referenced_2d88a0 *object = (referenced_2d88a0 *)child;
+	c_havok_referenced_object *object = (c_havok_referenced_object *)child;
 	object->reference_count--;
 	if (object->reference_count == 0)
 	{
-		if (function_279740((long)object))
+		if (havok_object_is_cache_resident((long)object))
 		{
 			object->reference_count = 1;
 		}
@@ -26,7 +27,7 @@ c_2dbfc0::~c_2dbfc0()
 		{
 			// the deleting destructor, first in the vtable, without the null
 			// test `delete` adds
-			((deletable_2dbc40 *)object)->destroy(1);
+			((c_havok_shape_deletion_view *)object)->destroy(1);
 		}
 	}
 }

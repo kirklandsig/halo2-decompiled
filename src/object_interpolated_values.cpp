@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_10AAC0.CPP: the interpolated values of g_5107f4
-   (unknown_10a980.cpp): each of its 32 entries blends from one value to
+/* OBJECT_INTERPOLATED_VALUES.CPP: the interpolated values of g_5107f4
+   (object_interpolated_values_setup.cpp): each of its 32 entries blends from one value to
    another over a time, for one object and name */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_10a980.h"
+#include "object_interpolated_values_setup.h"
 
 
 struct s_interpolated_value
@@ -23,8 +23,9 @@ struct s_interpolated_values
 	long object_indices[32];
 };
 
+// Gets an object's named value at this moment and its place in the table; false when it is not blended.
 // @retail 0x10aac0
-bool function_10aac0(long object_index, long name, real *value, long *index)
+bool object_interpolated_value_get(long object_index, long name, real *value, long *index)
 {
 	bool result = false;
 
@@ -56,7 +57,7 @@ bool function_10aac0(long object_index, long name, real *value, long *index)
 	return result;
 }
 
-struct s_object_10ab80
+struct s_interpolating_object_view
 {
 	byte unknown000[0xc1];
 	byte unknown0c1 : 1;
@@ -64,10 +65,10 @@ struct s_object_10ab80
 	byte : 6;
 };
 
-struct s_object_header_10ab80
+struct s_interpolating_object_header
 {
 	byte unknown00[8];
-	s_object_10ab80 *object;
+	s_interpolating_object_view *object;
 };
 
 /* the interpolated values, read through the global at each use */
@@ -89,7 +90,7 @@ static inline long real_to_long(real value)
    over `frames` (30 per second), reusing the entry it already has, else a free
    one, else the oldest */
 // @retail 0x10ab80
-void function_10ab80(long object_index, long name, real value, real frames)
+void object_interpolated_value_start(long object_index, long name, real value, real frames)
 {
 	real seconds = frames * (1.0f / 30.0f);
 
@@ -97,7 +98,7 @@ void function_10ab80(long object_index, long name, real value, real frames)
 	{
 		long index = NONE;
 		real current_value;
-		real initial_value = function_10aac0(object_index, name, &current_value, &index) ? current_value : value;
+		real initial_value = object_interpolated_value_get(object_index, name, &current_value, &index) ? current_value : value;
 
 		if (index == NONE)
 		{
@@ -121,7 +122,7 @@ void function_10ab80(long object_index, long name, real value, real frames)
 				index = oldest_index;
 		}
 
-		s_object_10ab80 *object = ((s_object_header_10ab80 *)g_4e0300->data)[object_index & 0xffff].object;
+		s_interpolating_object_view *object = ((s_interpolating_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 
 		INTERPOLATED_VALUES->object_indices[index] = object_index;
 		INTERPOLATED_VALUES->entries[index].name = name;

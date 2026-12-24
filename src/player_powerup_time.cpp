@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 struct s_effect_player
@@ -33,11 +33,12 @@ static inline s_effect_unit *effect_unit_get(long object_index)
     return ((s_effect_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
-void function_152240(long player_index, short effect);
-void function_1522b0(long player_index, short effect);
+void player_powerup_effect_begin(long player_index, short effect);
+void player_extend_timed_effect(long player_index, short effect);
 
+// Adds time to a timed power-up and starts it; false if it is camouflage and the unit has that already.
 // @retail 0x152000
-bool function_152000(long player_index, short effect, short ticks)
+bool player_powerup_add_time(long player_index, short effect, short ticks)
 {
 	short const *ticks_reference = &ticks;
 	s_effect_player *player = effect_player_get(player_index);
@@ -49,18 +50,19 @@ bool function_152000(long player_index, short effect, short ticks)
 	}
 	short *timer = &player->effect_timers[effect];
 	if (*timer == 0)
-		function_152240(player_index, effect);
+		player_powerup_effect_begin(player_index, effect);
 	else if (g_4e6948->state != 2)
-		function_1522b0(player_index, effect);
+		player_extend_timed_effect(player_index, effect);
 	*timer += *ticks_reference;
 	return true;
 }
 
+// Starts a timed power-up if it is not running and makes it last at least the given ticks.
 // @retail 0x1520a0
-void function_1520a0(long player_index, short effect, short ticks)
+void player_powerup_ensure_time(long player_index, short effect, short ticks)
 {
 	s_effect_player *player = effect_player_get(player_index);
 	if (player->effect_timers[effect] == 0)
-		function_152240(player_index, effect);
+		player_powerup_effect_begin(player_index, effect);
 	player->effect_timers[effect] = player->effect_timers[effect] > ticks ? player->effect_timers[effect] : ticks;
 }

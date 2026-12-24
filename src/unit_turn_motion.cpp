@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_0C7750.CPP: a three-phase motion stepped for a time.
+/* UNIT_TURN_MOTION.CPP: a three-phase motion stepped for a time.
 
 The file is built /Ob1. Retail keeps this body out of line at both of its
 sites (the `call 0xc7750` at 0xc7e73 and 0xc7e9c in 0xc7840), where the same
@@ -12,7 +12,7 @@ sites (the `call 0xc7750` at 0xc7e73 and 0xc7e9c in 0xc7840), where the same
    position and the velocity: retail's two calls load the velocity (xmm4),
    the position (xmm5) and then the time (xmm3), last to first. */
 // @retail 0xc7750
-bool function_c7750(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
+bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
 	real *out_position)
 {
 	real integrated_position = position;

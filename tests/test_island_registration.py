@@ -237,15 +237,15 @@ class Run:
 @pytest.mark.parametrize('mutate', [False, True])
 def test_island_registration(solver_images, precision, grow, overflow, mutate):
     retail, compiled, mapping = solver_images
-    entries = [0x30f380, symbol(mapping, 'owner_30c8e0::function_30f380')]
+    entries = [0x30f380, symbol(mapping, 'c_havok_entity_inserter::havok_world_reinsert_constrained_entity')]
     allocators = [0x480118, symbol(mapping, 'g_480118')]
     boundaries = [{0x30c8e0: 'setup_first', 0x30df80: 'setup_second'},
-                  {symbol(mapping, 'owner_30c8e0::function_30c8e0'): 'setup_first',
-                   symbol(mapping, 'owner_30c8e0::function_30df80'): 'setup_second'}]
-    names = {'grow': 'function_2d9160', 'double': 'function_2d91d0',
-             'copy': 'function_2d8db0', 'attach': 'class_316c50::function_316d60',
-             'detach': 'list_owner_3169c0::function_3169c0',
-             'construct': 'longs_30d740::longs_30d740', 'destroy': 'longs_30d740::~longs_30d740'}
+                  {symbol(mapping, 'c_havok_entity_inserter::havok_world_assign_entity_island'): 'setup_first',
+                   symbol(mapping, 'c_havok_entity_inserter::havok_broadphase_insert_entity'): 'setup_second'}]
+    names = {'grow': 'havok_array_set_capacity', 'double': 'havok_array_double_capacity',
+             'copy': 'havok_memory_copy_bytes', 'attach': 'c_havok_island_membership::havok_island_add_action',
+             'detach': 'c_havok_island_action_remover::havok_island_remove_action',
+             'construct': 's_havok_stack_word_array::s_havok_stack_word_array', 'destroy': 's_havok_stack_word_array::~s_havok_stack_word_array'}
     helpers = [dict(zip((0x2d9160, 0x2d91d0, 0x2d8db0, 0x316d60, 0x3169c0, 0x30d740, 0x30d7d0), names)),
                {symbol(mapping, name): kind for kind, name in names.items()}]
     invoked, kinds, self_pair = set(), set(), False

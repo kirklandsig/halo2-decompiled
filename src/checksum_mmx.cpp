@@ -2,7 +2,7 @@
 /* CHECKSUM_MMX.CPP: an MMX exclusive-or checksum of a buffer, 8 bytes at a
    time (written in assembly, as retail's prefetchnta and MMX code shows). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 #pragma warning(disable: 4035)
 

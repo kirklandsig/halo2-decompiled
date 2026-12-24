@@ -18,7 +18,7 @@ struct c_query_transform
 };
 
 // a point taken out of a transform's frame (0x2da610, inlined here)
-inline __m128 transform_point_2f7c40(c_query_transform const *m, __m128 const *point)
+inline __m128 havok_multisphere_update_place_point(c_query_transform const *m, __m128 const *point)
 {
 	__m128 p = *point;
 	__m128 z = _mm_add_ps(_mm_mul_ps(m->axes[2], _mm_shuffle_ps(p, p, 0xaa)), m->position);
@@ -28,7 +28,7 @@ inline __m128 transform_point_2f7c40(c_query_transform const *m, __m128 const *p
 }
 
 // where a body sits: two vectors, then its transform
-struct placement_2f7c40
+struct s_havok_multisphere_update_placement
 {
 	__m128 field_0;
 	__m128 field_10;
@@ -36,7 +36,7 @@ struct placement_2f7c40
 };
 
 // a triangle with a radius
-struct triangle_2f7c40
+struct s_havok_multisphere_update_triangle
 {
 	void const *table;
 	long field_4;
@@ -46,7 +46,7 @@ struct triangle_2f7c40
 };
 
 // spheres, each a centre with its radius in the fourth lane
-struct spheres_2f7c40
+struct s_havok_multisphere_update_shape
 {
 	void const *table;
 	long field_4;
@@ -57,15 +57,15 @@ struct spheres_2f7c40
 
 // one side of a query: a shape, the key of the part concerned, where it sits,
 // and the side it is a part of
-struct body_2f7c40
+struct s_havok_multisphere_update_body
 {
 	void const *shape;
 	long key;
-	placement_2f7c40 const *placement;
-	body_2f7c40 const *parent;
+	s_havok_multisphere_update_placement const *placement;
+	s_havok_multisphere_update_body const *parent;
 };
 
-struct input_2f7c40
+struct s_havok_multisphere_update_input
 {
 	long field_0;
 	long field_4;
@@ -74,7 +74,7 @@ struct input_2f7c40
 
 // a contact: its point, with the separation in the fourth lane, its normal,
 // and its id
-struct contact_2f7c40
+struct s_havok_multisphere_kept_contact
 {
 	union
 	{
@@ -85,29 +85,30 @@ struct contact_2f7c40
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(contacts_2f7c40, contact_2f7c40);
+ELEMENTS_2D91D0_ALIGNED(s_havok_multisphere_kept_contacts, s_havok_multisphere_kept_contact);
 
-struct results_2f7c40
+struct s_havok_multisphere_results
 {
-	contacts_2f7c40 *contacts;
+	s_havok_multisphere_kept_contacts *contacts;
 };
 
-class contact_owner_2f7c40
+class c_havok_multisphere_contact_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, contact_2f7c40 *contact) { return 0; }
+	virtual unsigned short add_contact(void const *a, void const *b, void const *input, s_havok_multisphere_kept_contact *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 
+// Adds a contact for each sphere near the triangle and hands back the ids of spheres that moved away.
 // @retail 0x2f7c40
-void class_2f7c40::function_2f7c40(void const *a, void const *b, void const *input, void *collector)
+void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *a, void const *b, void const *input, void *collector)
 {
 	timer_add_2ebc80("TtMultiSphereTri");
-	body_2f7c40 const *side_a = (body_2f7c40 const *)a;
-	body_2f7c40 const *side_b = (body_2f7c40 const *)b;
-	spheres_2f7c40 const *spheres = (spheres_2f7c40 const *)side_a->shape;
-	triangle_2f7c40 const *triangle = (triangle_2f7c40 const *)side_b->shape;
+	s_havok_multisphere_update_body const *side_a = (s_havok_multisphere_update_body const *)a;
+	s_havok_multisphere_update_body const *side_b = (s_havok_multisphere_update_body const *)b;
+	s_havok_multisphere_update_shape const *spheres = (s_havok_multisphere_update_shape const *)side_a->shape;
+	s_havok_multisphere_update_triangle const *triangle = (s_havok_multisphere_update_triangle const *)side_b->shape;
 	__m128 corners[3];
 	{
 		c_query_transform const *frame = &side_b->placement->transform;
@@ -115,7 +116,7 @@ void class_2f7c40::function_2f7c40(void const *a, void const *b, void const *inp
 		__m128 *placed = corners;
 		for (int count = 3; count != 0; count--)
 		{
-			*placed = transform_point_2f7c40(frame, corner);
+			*placed = havok_multisphere_update_place_point(frame, corner);
 			placed++;
 			corner++;
 		}
@@ -129,12 +130,12 @@ void class_2f7c40::function_2f7c40(void const *a, void const *b, void const *inp
 		__m128 *placed = centres;
 		for (int i = sphere_count - 1; i >= 0; i--)
 		{
-			*placed = transform_point_2f7c40(frame, sphere);
+			*placed = havok_multisphere_update_place_point(frame, sphere);
 			placed++;
 			sphere++;
 		}
 	}
-	results_2f7c40 *results = (results_2f7c40 *)collector;
+	s_havok_multisphere_results *results = (s_havok_multisphere_results *)collector;
 	__m128 const *centre = centres;
 	results->contacts->ensure_capacity(results->contacts->size + sphere_count);
 	__m128 const *sphere = first_sphere;
@@ -142,14 +143,14 @@ void class_2f7c40::function_2f7c40(void const *a, void const *b, void const *inp
 	{
 		float const radius = sphere->m128_f32[3];
 		float const radii = radius + triangle->radius;
-		closest_308d90 closest;
-		function_308d90(centre, corners, terms, &closest);
-		if (radii + ((input_2f7c40 const *)input)->tolerance > closest.distance)
+		s_havok_point_triangle_distance closest;
+		havok_triangle_get_point_distance(centre, corners, terms, &closest);
+		if (radii + ((s_havok_multisphere_update_input const *)input)->tolerance > closest.distance)
 		{
-			contacts_2f7c40 *contacts = results->contacts;
+			s_havok_multisphere_kept_contacts *contacts = results->contacts;
 			int const index = contacts->size;
 			contacts->size = index + 1;
-			contact_2f7c40 *contact = &contacts->data[index];
+			s_havok_multisphere_kept_contact *contact = &contacts->data[index];
 			__m128 const single = _mm_set_ss(-radius);
 			__m128 const scale = _mm_shuffle_ps(single, single, 0);
 			contact->position = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));

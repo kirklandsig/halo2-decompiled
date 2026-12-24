@@ -1,22 +1,22 @@
 #ifndef LANE_A_MULTISPHERE_QUERY_H
 #define LANE_A_MULTISPHERE_QUERY_H
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 #include "child_query_2f9950.h"
 #include "pair_agent_2ed170.h"
 #include "sized_reference_a9ef0.h"
 #include "physics_allocator.h"
 
-// Same external constructor and prefix used by unknown_183910.cpp.
-class c_2def90 : public c_a
+// Same external constructor and prefix used by havok_component_closest_point.cpp.
+class c_havok_sphere_shape : public c_a
 {
 public:
-	c_2def90(real radius_);
+	c_havok_sphere_shape(real radius_);
 	virtual long type();
 	long user_value;
 	real radius;
 };
 
-// The six-vector motion state already modelled in pair_agent_2ed170.h.
+// The six-vector motion state already modelled in c_havok_transform_agent.h.
 // A multisphere shape has its count at +0xc and sphere vectors at +0x10.
 struct lane_a_multisphere : c_a
 {
@@ -25,7 +25,7 @@ struct lane_a_multisphere : c_a
 	__m128 spheres[8];
 };
 
-// The same child-agent interface used by unknown_2ea410.cpp. These view
+// The same child-agent interface used by havok_tree_agent_contacts_and_cast.cpp. These view
 // methods are only used through an existing object's virtual dispatch.
 class lane_a_child_agent
 {
@@ -63,7 +63,7 @@ struct lane_a_entry_storage
 };
 // Agent construction preserves the allocation header; unlike the normal
 // reference constructor it does not initialize the count (retail 2e8a40).
-class lane_a_agent_base : public c_sized_reference_a9ef0
+class lane_a_agent_base : public c_sized_reference_base
 {
 public:
 	static void *operator new(unsigned int size)
@@ -77,27 +77,27 @@ public:
 		g_memory_2d88a0->release_block(object, ((lane_a_agent_base *)object)->memory_size, 0x1a);
 	}
 	void *contact_manager;
-	lane_a_agent_base(void *manager) : c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()), contact_manager(manager) {}
+	lane_a_agent_base(void *manager) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
 };
 class lane_a_multisphere_agent : public lane_a_agent_base
 {
 public:
-	lane_a_multisphere_agent(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager);
-	virtual void function_2e8560(body_2ea940 const *a, void const *b, void const *input, void *collector);
-	virtual void function_2e7f30(body_2ea940 const *a, void const *b, void const *input, void *collector);
-	virtual void function_2e8240(body_2ea940 const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void function_2e7dc0(body_2ea940 const *a, void const *b, void const *input, void *collector);
+	lane_a_multisphere_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager);
+	virtual void havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
+	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void cleanup();
 	virtual void is_symmetric(bool *result) { *result = false; }
-	virtual void update_filter(body_2ea940 const *, void const *, void const *) {}
+	virtual void update_filter(s_havok_child_query_body const *, void const *, void const *) {}
 
 	lane_a_entry_storage agents;
 };
 
 // A query side for a sphere belonging to its parent shape.
-struct lane_a_sphere_body : body_2ea940
+struct lane_a_sphere_body : s_havok_child_query_body
 {
-	lane_a_sphere_body(body_2ea940 const *parent_, void const *placement_)
+	lane_a_sphere_body(s_havok_child_query_body const *parent_, void const *placement_)
 	{
 		parent = parent_;
 		placement = placement_;

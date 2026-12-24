@@ -5,33 +5,34 @@
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-struct description_2ecc80;
+struct s_havok_transform_query_side;
 
-struct hit_2ed460
+struct s_havok_transform_contact
 {
 	__m128 field_0;
 	__m128 normal;
 	__m128 field_20;
 };
 
-struct hits_2ed460
+struct s_havok_transform_contact_array
 {
-	hit_2ed460 *data;
+	s_havok_transform_contact *data;
 	long size;
 };
 
-class class_2ecc80
+class c_havok_transform_agent_view
 {
 public:
-	void function_2ecc80(description_2ecc80 const *description, long arg_1, long arg_2, long arg_3);
-	void function_2ed460(long arg_1, description_2ecc80 const *description, long arg_3, hits_2ed460 **hits);
+	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long arg_1, long arg_2, long arg_3);
+	void havok_transform_agent_collect_contacts_swapped(long arg_1, s_havok_transform_query_side const *description, long arg_3, s_havok_transform_contact_array **hits);
 };
 
+// Collects contacts through the agent of a transform shape given second and flips their normals.
 // @retail 0x2ed460
-void class_2ecc80::function_2ed460(long arg_1, description_2ecc80 const *description, long arg_3, hits_2ed460 **hits)
+void c_havok_transform_agent_view::havok_transform_agent_collect_contacts_swapped(long arg_1, s_havok_transform_query_side const *description, long arg_3, s_havok_transform_contact_array **hits)
 {
 	long i = (*hits)->size;
-	function_2ecc80(description, arg_1, arg_3, (long)hits);
+	havok_transform_agent_collect_contacts(description, arg_1, arg_3, (long)hits);
 	for (; i < (*hits)->size; i++)
 	{
 		(*hits)->data[i].normal = _mm_xor_ps((*hits)->data[i].normal, *(const __m128 *)g_4124a0);

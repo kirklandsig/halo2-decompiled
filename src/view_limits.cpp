@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* Values assigned by retail startup initializers 377670, 377690, 3776b0, 3776d0: the default
    field of view (70 degrees), its range (1 to 110 degrees) and the largest scale. */
@@ -26,7 +26,7 @@ static c_view_limits_initializer initialize_view_limits;
 #include "slot_handler.h"
 #include "pending_messages.h"
 
-/* the behaviors' masks, each copied from its own constant (as unknown_1bf990.cpp has it) */
+/* the behaviors' masks, each copied from its own constant (as actor_behavior_vehicle_board.cpp has it) */
 extern s_slot_handler_1 g_47d930;
 extern s_slot_handler_2x g_47df60;
 extern s_slot_handler_2x g_47e648;

@@ -3,21 +3,21 @@
    the main menu: a press of start (its button's handler) accepts a pending
    game invitation, or signs the user in */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <stddef.h>
 #include "globals.h"
 #include "screen_widgets.h"
-#include "unknown_19b510.h"
-#include "unknown_234c64.h"
-#include "unknown_2312b4.h"
+#include "dialog_screens.h"
+#include "window_channels.h"
+#include "online_y_menu.h"
 
 struct s_message;
-void function_149f49(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void function_236299(long sound);
-long function_1480ff(long screen_id);
-s_screen_definition *function_22f871(c_class_1473c9 *screen);
+void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
+void ui_play_sound(long sound);
+long ui_definition_get_screen_tag(long screen_id);
+s_screen_definition *screen_get_definition(c_ui_screen *screen);
 struct s_bitmap_view
 {
 	byte unknown00[0x74];
@@ -31,7 +31,7 @@ struct s_bitmap_group_view
 };
 typedef char assert_bitmap_group_view_bitmaps[(offsetof(s_bitmap_group_view, bitmaps) == 0x48) ? 1 : -1];
 
-D3DTexture *function_12360(s_bitmap_view *bitmap, real priority);
+D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
 
 /* loads every bitmap of a bitmap tag (retail's copy of 0x23625d) */
 static __forceinline void bitmap_tag_load(long tag_index)
@@ -43,25 +43,25 @@ static __forceinline void bitmap_tag_load(long tag_index)
 
 		for (long i = 0; i < count; i++)
 		{
-			function_12360(&group->bitmaps[i], 0.0f);
+			bitmap_request_texture(&group->bitmaps[i], 0.0f);
 		}
 	}
 }
 class c_widget;
-bool function_22f0ff(c_widget *widget);
+bool widget_is_transitioning(c_widget *widget);
 long player_slot_iterate_next(long value);
-word function_1901fc(void);
+word player_slots_signed_in_mask(void);
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite);
 long minimal_storage_size_in_blocks();
 bool saved_game_storage_has_free_blocks(long blocks);
-bool function_8d7c0(void);
-void function_1905bf(long controller, bool flag);
+bool transport_is_started(void);
+void player_slot_open_profile_screen(long controller, bool flag);
 bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long controller);
-void function_6cb60(void);
-void function_1906b4(void);
+void online_logon_end(void);
+void player_slots_sign_out_all(void);
 void window_manager_reset_windows_except_channels_1_and_5(void);
-c_class_1473c9 *__stdcall main_menu_open(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_252481(s_screen_parameters *parameters);
+c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters);
+c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *parameters);
 
 extern dword g_51ebec;
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
@@ -76,7 +76,7 @@ struct s_name_request
 	byte unknown[0x78 - 4 - sizeof(XONLINE_FRIEND)];
 };
 
-void __stdcall function_148893(s_name_request *request, long flag);
+void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
 /* a user's slot: whether the user is signed in */
 struct s_player_slot_signed_in_view
@@ -111,7 +111,7 @@ public:
 };
 
 /* the press start screen (vtable 0x4587d0) */
-class c_press_start_screen : public c_class_1473c9
+class c_press_start_screen : public c_ui_screen
 {
 public:
 	c_press_start_screen(long a, long b, word user_flags);
@@ -123,11 +123,11 @@ public:
 
 	void handle_start(s_controller_reference **controller, long *item);
 
-	c_class_19b8b1 button;
+	c_menu_push_button button;
 	c_press_start_handler handler;
 };
 
-c_class_1473c9 *__stdcall press_start_screen_open(s_screen_parameters *parameters);
+c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
 
 /* the screen's load proc */
 // @retail 0x22f118
@@ -138,21 +138,21 @@ screen_load_proc c_press_start_screen::get_load_proc()
 
 /* loads the press start screen */
 // @retail 0x22f11e
-c_class_1473c9 *__stdcall press_start_screen_open(s_screen_parameters *parameters)
+c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 {
 	c_press_start_screen *screen;
 
 	parameters->type_bit2 = true;
 	screen = new c_press_start_screen(parameters->a, parameters->b, parameters->user_flags);
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
 /* the screen holds one button, which the handler ties to handle_start */
 // @retail 0x22f15d
 c_press_start_screen::c_press_start_screen(long a, long b, word user_flags) :
-	c_class_1473c9(9, a, b, user_flags),
+	c_ui_screen(9, a, b, user_flags),
 	button(0, user_flags),
 	handler(this, &c_press_start_screen::handle_start)
 {
@@ -165,33 +165,33 @@ c_press_start_screen::c_press_start_screen(long a, long b, word user_flags) :
 // @retail 0x22f4c8
 bool c_press_start_screen::v10(s_widget_event *event)
 {
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 /* builds the screen around its button */
 // @retail 0x22f1f7
 void c_press_start_screen::v18(void *parameters)
 {
-	c_class_1a2c81 *volatile widget = (c_class_1a2c81 *)function_1480ff(screen_id);
+	c_ui_widget *volatile widget = (c_ui_widget *)ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
 		0,
 		1,
 		{
-			{ 1, (c_class_1a2c81 **)&widget, 0, 0 }
+			{ 1, (c_ui_widget **)&widget, 0, 0 }
 		}
 	};
 
 	widget = &button;
 	build(&layout);
 	delegate_register(&button.handlers, &handler);
-	c_class_1a2c81::v1();
+	c_ui_widget::v1();
 	if (button.parent == this)
 	{
 		v7(&button);
 	}
-	function_6cb60();
-	function_1906b4();
+	online_logon_end();
+	player_slots_sign_out_all();
 	g_51ebec = g_54d5b8;
 	window_manager_reset_windows_except_channels_1_and_5();
 }
@@ -204,7 +204,7 @@ void c_press_start_screen::v3()
 	s_screen_definition *definition;
 	long bitmap_index;
 
-	if (!function_1473b6(&g_54d598.windows_3[4]) && !function_22f0ff((c_widget *)this))
+	if (!window_channel_has_screen(&g_54d598.windows_3[4]) && !widget_is_transitioning((c_widget *)this))
 	{
 		long user_index = 0;
 
@@ -215,22 +215,22 @@ void c_press_start_screen::v3()
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				function_149f49((s_message *)&parameters, 0, 0, 1 << user_index, 5, 4, (long)main_menu_open);
+				screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << user_index, 5, 4, (long)main_menu_open);
 				parameters.load(&parameters);
-				function_236299(5);
+				ui_play_sound(5);
 				break;
 			}
 			user_index = player_slot_iterate_next(user_index);
 		} while (user_index != NONE);
 	}
-	definition = function_22f871(this);
+	definition = screen_get_definition(this);
 	for (bitmap_index = 0; bitmap_index < definition->bitmap_count; bitmap_index++)
 	{
 		s_tag_reference volatile *bitmap = &definition->bitmaps[bitmap_index];
 
 		bitmap_tag_load(bitmap->tag_index);
 	}
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 }
 
 /* the invitation dialog's yes: opens the sign in screen (in its mode 4)
@@ -241,7 +241,7 @@ bool __stdcall press_start_join_invite_confirmed(void *data)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 0, 0, function_1901fc(), 5, 4, (long)function_252481);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, player_slots_signed_in_mask(), 5, 4, (long)signin_screen_load_join_invite);
 	parameters.load(&parameters);
 	return true;
 }
@@ -250,7 +250,7 @@ bool __stdcall press_start_join_invite_confirmed(void *data)
 // @retail 0x22f3a1
 bool __stdcall press_start_sign_in(long controller_index)
 {
-	function_1905bf(controller_index, function_8d7c0());
+	player_slot_open_profile_screen(controller_index, transport_is_started());
 	return true;
 }
 
@@ -274,7 +274,7 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 			request.type = 2;
 			request.field_xb3bdcf = invite.InvitingFriend;
 			request.field_xb3bdcf.gameinviteTime = invite.InviteAcceptTime;
-			function_148893(&request, 1);
+			window_manager_set_target_player(&request, 1);
 			dialog_choice_show(3, 0x7d, 4, 1 << (*controller)->controller_index, (dialog_choice_callback)press_start_join_invite_confirmed, 0, 0);
 			return;
 		}

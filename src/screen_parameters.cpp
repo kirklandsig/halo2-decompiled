@@ -2,9 +2,9 @@
 /* SCREEN_PARAMETERS.CPP: filling in what a screen is loaded with
    (s_screen_parameters, screen_widgets.h) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
-#include "unknown_19b516.h"
+#include "ui_widget_base.h"
 #include "screen_widgets.h"
 
 /* fills in a screen's parameters: its type, the controllers it is for, the
@@ -12,7 +12,7 @@
    buffer, the parameters' id is copied out to it; otherwise the id is set
    to all NONE. */
 // @retail 0x149f49
-void function_149f49(s_message *message, word type, dword *id, short user_flags, long channel, long window_slot, long load_proc)
+void screen_parameters_initialize(s_message *message, word type, dword *id, short user_flags, long channel, long window_slot, long load_proc)
 {
 	s_screen_parameters *parameters = (s_screen_parameters *)message;
 

@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_1E3480.CPP: the actor of an object (lane I's outside function,
+/* ACTOR_OBJECT_LOOKUP.CPP: the actor of an object (lane I's outside function,
    called by the props) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* the object as 0x1e3480 reads it: a unit keeps its actor at +0x12c, a
@@ -31,8 +31,9 @@ struct s_actor_creature
 	long actor_index;
 };
 
+// Returns the actor index of a unit or creature, or -1 if the object has no actor.
 // @retail 0x1e3480
-long function_1e3480(long object_index)
+long actor_get_for_object(long object_index)
 {
 	long result = NONE;
 	s_actor_object *object = ((s_actor_object_header *)g_4e0300->data)[object_index & 0xffff].object;

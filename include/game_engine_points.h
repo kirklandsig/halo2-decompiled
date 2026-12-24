@@ -4,7 +4,7 @@
 /* GAME_ENGINE_POINTS.H: a player as game_engine_points.cpp reads it; the
    scores themselves are s_game_engine_scores in globals.h */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 /* a player (0x21c bytes, the g_4e8c24 data) */

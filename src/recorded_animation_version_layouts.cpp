@@ -1,7 +1,7 @@
-/* UNKNOWN_2C4E10.CPP: reading a recorded unit control from a recording, by
+/* RECORDED_ANIMATION_VERSION_LAYOUTS.CPP: reading a recorded unit control from a recording, by
    the field lists of each recording version */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
 // @flags /O2 /Gr
@@ -86,8 +86,9 @@ struct playback_unit_control_view
 	byte unknown0e[0x7c - 0xe];
 };
 
+// Initializes unit controls, copies the fields stored by the recording version and advances the cursor.
 // @retail 0x2c4e10
-void function_2c4e10(playback_unit_control_view *control, byte const **cursor, byte version)
+void recorded_animation_read_unit_control(playback_unit_control_view *control, byte const **cursor, byte version)
 {
 	memset(control, 0, sizeof(*control));
 	control->value0c = NONE;

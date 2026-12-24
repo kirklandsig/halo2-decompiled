@@ -13,14 +13,14 @@ inline __m128 splat_306b90(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-struct transform_306b90
+struct s_havok_relative_box_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
 // a point placed by a transform
-inline __m128 transform_point_306b90(transform_306b90 const *transform, __m128 const *point)
+inline __m128 transform_point_306b90(s_havok_relative_box_transform const *transform, __m128 const *point)
 {
 	__m128 const p = *point;
 	__m128 const z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
@@ -31,7 +31,7 @@ inline __m128 transform_point_306b90(transform_306b90 const *transform, __m128 c
 
 // a face of one of two boxes: its normal in both frames, which side it lies
 // on and which axis it is (0 to 2 for the first box, 3 to 5 for the second)
-struct face_306b90
+struct s_havok_box_face_candidate
 {
 	__m128 first_frame_normal;
 	__m128 second_frame_normal;
@@ -46,23 +46,24 @@ inline __m128 spread_306d00(__m128 const single)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-class box_306b90
+class c_havok_box_face_support
 {
 public:
 	char unknown0[0x20];
 	__m128 second_direction;
 	__m128 first_direction;
 	char unknown40[0x30];
-	transform_306b90 transform;
+	s_havok_relative_box_transform transform;
 	__m128 axis_values_b0;
 	__m128 axis_values_c0;
 
-	void function_306b90(face_306b90 *face, int axis) const;
-	void function_306d00(face_306b90 *face, int axis) const;
+	void havok_box_first_face_support(s_havok_box_face_candidate *face, int axis) const;
+	void havok_box_second_face_support(s_havok_box_face_candidate *face, int axis) const;
 };
 
+// Selects the corner of the second box facing a given face of the first and locates it in both frames.
 // @retail 0x306b90
-void box_306b90::function_306b90(face_306b90 *face, int axis) const
+void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_candidate *face, int axis) const
 {
 	face->axis = (unsigned short)axis;
 	__m128 &normal = face->second_frame_normal;
@@ -94,8 +95,9 @@ void box_306b90::function_306b90(face_306b90 *face, int axis) const
 	face->first_frame_normal = transform_point_306b90(&transform, &face->second_frame_normal);
 }
 
+// Selects the corner of the first box facing a given face of the second and locates it in both frames.
 // @retail 0x306d00
-void box_306b90::function_306d00(face_306b90 *face, int axis) const
+void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_candidate *face, int axis) const
 {
 	face->axis = (unsigned short)(axis + 3);
 	__m128 const axis_direction = transform.axes[axis];

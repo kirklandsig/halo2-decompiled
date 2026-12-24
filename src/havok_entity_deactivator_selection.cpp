@@ -7,12 +7,12 @@
 #include "reference_counted_2d88a0.h"
 #include "constraint_helpers_314090.h"
 
-kind_object_3192b0 g_480bb8;
+c_havok_shared_deactivator g_480bb8;
 
 class hkEntity;
 
 // the object an entity keeps for its kind, with the query of that kind
-class kind_311690 : public c_havok_reference_counted
+class c_havok_deactivator_type : public c_havok_reference_counted
 {
 public:
 	virtual void slot_1() {}
@@ -26,23 +26,23 @@ public:
 
 // the entity as the game's 0x1d8df0 sees it: it takes a reference to the new
 // object and drops the old one
-struct s_1d8df0
+struct s_havok_body_deactivator_slot
 {
 	byte field_0[0x54];
 	c_havok_reference_counted *field_54;
-	void function_1d8df0(c_havok_reference_counted *arg_0);
+	void havok_body_set_deactivator(c_havok_reference_counted *arg_0);
 };
 
-class c_library_311690 : public s_1d8df0
+class c_havok_entity_deactivator_view : public s_havok_body_deactivator_slot
 {
 public:
 	void update(long value);
 };
 
 // @retail 0x311690
-void c_library_311690::update(long value)
+void c_havok_entity_deactivator_view::update(long value)
 {
-	kind_311690 *kind = (kind_311690 *)field_54;
+	c_havok_deactivator_type *kind = (c_havok_deactivator_type *)field_54;
 	if (kind && kind->kind() == value)
 	{
 		return;
@@ -59,8 +59,8 @@ void c_library_311690::update(long value)
 		break;
 	case 2:
 		{
-			c_314710 *object = new c_314710((hkEntity *)this);
-			function_1d8df0((c_havok_reference_counted *)object);
+			c_havok_motion_deactivator *object = new c_havok_motion_deactivator((hkEntity *)this);
+			havok_body_set_deactivator((c_havok_reference_counted *)object);
 			havok_reference_remove((c_havok_reference_counted *)object);
 		}
 		break;

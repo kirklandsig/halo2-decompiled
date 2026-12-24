@@ -1,21 +1,22 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_1EDBC0.CPP: a caller optimized for speed, which has
-function_123d40 inlined. /Ob1 keeps this function out of line in its
-caller function_1c25a0 (0x1c25a0), as retail does. */
+/* HAVOK_SCENERY_MAP_SETUP.CPP: a caller optimized for speed, which has
+game_state_reserve_block inlined. /Ob1 keeps this function out of line in its
+caller havok_allocate_simulation_resources (0x1c25a0), as retail does. */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "globals.h"
 #include <string.h>
 
 extern long *g_51e9cc;
 
+// Allocates space in the game state for 2000 scenery object indices if the table is absent.
 // @retail 0x1edbc0
-void game_state_initialize_1edbc0(void)
+void havok_scenery_map_allocate(void)
 {
 	if (!g_51e9cc)
 	{
-		g_51e9cc = (long *)function_123d40("unknown", "unknown", 8000);
+		g_51e9cc = (long *)game_state_reserve_block("unknown", "unknown", 8000);
 	}
 }
 
@@ -48,11 +49,12 @@ struct s_mapping_scenario
 	s_mapping_definition *definitions;
 };
 
-struct s_type_4f0dcc;
-bool function_d5910(const s_type_4f0dcc *datum, bool force);
+struct s_scenario_object_placement;
+bool object_placement_can_spawn_here(const s_scenario_object_placement *datum, bool force);
 
+// Clears the table and maps eligible scenery placements in the active BSP to their object indices.
 // @retail 0x1edc10
-void function_1edc10()
+void havok_scenery_map_rebuild()
 {
 	s_record_pool *data = g_4e0300;
 	memset(g_51e9cc, 0xff, 8000);
@@ -70,7 +72,7 @@ void function_1edc10()
 			if (object->scenario_index != NONE)
 			{
 				s_mapping_definition *definition = &((s_mapping_scenario *)g_4e0350)->definitions[object->scenario_index];
-				if (function_d5910((const s_type_4f0dcc *)definition, true))
+				if (object_placement_can_spawn_here((const s_scenario_object_placement *)definition, true))
 				{
 					long mapping_index = definition->mapping_index - 1;
 					if (mapping_index != NONE)

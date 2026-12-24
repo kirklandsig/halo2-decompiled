@@ -1,8 +1,8 @@
 /* port/runtime/paths.c: console paths to host paths.
 
    The game names files by console paths: a drive letter, a colon and
-   backslashes ("d:\maps\%s.map" in unknown_213d20.cpp, "z:\preferences.dat"
-   in unknown_120d80.cpp, "t:\" for downloaded content in online_feedback.cpp,
+   backslashes ("d:\maps\%s.map" in cache_copy_requests.cpp, "z:\preferences.dat"
+   in saved_preferences.cpp, "t:\" for downloaded content in online_feedback.cpp,
    "n:\sgf" in saved_game_storage.cpp). The port puts each drive in its own
    folder under one host folder, chosen at run time:
 

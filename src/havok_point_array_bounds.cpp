@@ -3,7 +3,7 @@
 // of points.
 #include <xmmintrin.h>
 
-struct bounds_2fe730
+struct s_havok_point_array_bounds
 {
 	__m128 lower;
 	__m128 upper;
@@ -22,10 +22,10 @@ inline float smaller_2fe730(float a, float b)
 // the box starts as the first point (fourth float 0) and grows to take in
 // every point, stride bytes apart
 // @retail 0x2fe730
-void __cdecl function_2fe730(const void *points, long count, long stride, void *output)
+void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output)
 {
 	float const *point = (float const *)points;
-	bounds_2fe730 &out = *(bounds_2fe730 *)output;
+	s_havok_point_array_bounds &out = *(s_havok_point_array_bounds *)output;
 	out.lower.m128_f32[0] = point[0];
 	out.lower.m128_f32[1] = point[1];
 	out.lower.m128_f32[2] = point[2];

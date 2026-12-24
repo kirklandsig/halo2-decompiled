@@ -6,21 +6,21 @@
 
    What the callers rely on:
    - A resource's data word is a physical address: the game reads it at
-     data | 0x80000000 (function_439d0, function_015cd0 for a
-     palette's colours, function_1df20's surfaces at data + offset) and
-     reads locked bits at bits | 0xf0000000 (function_13f10, function_13d80).
+     data | 0x80000000 (decal_vertex_cache_get_vertices, lightmap_palette_get_color for a
+     palette's colours, render_target_create's surfaces at data + offset) and
+     reads locked bits at bits | 0xf0000000 (back_buffer_swap, screen_overlay_draw).
      So the device's memory lives at 0x80000000 + p, with the same memory
      at 0xf0000000 + p, for p from 0x3145000 to 0x4000000: the part of the
-     console's 64 MB above the game's own (function_12b400 maps 0x61000 to
+     console's 64 MB above the game's own (physical_memory_reserve_game_range maps 0x61000 to
      0x3145000 for itself, kept by port/runtime).
    - Sizes come from the game's own tables: g_450768 maps the game's
      bitmap formats to the device's (row 0 swizzled, row 1 linear) and
-     g_453550 gives each bitmap format's bits per pixel; function_1d4b0
+     g_453550 gives each bitmap format's bits per pixel; bitmap_format_from_surface_format
      lists the linear formats; the compressed ones are those whose bitmaps
-     round their sizes up to 4 (function_1d2f0 flags bitmap formats 14 to
-     16, function_1364e0 rounds when that flag is set).
+     round their sizes up to 4 (bitmap_from_surface flags bitmap formats 14 to
+     16, bitmap_level_count_pixels rounds when that flag is set).
    - A linear header's size word holds the width - 1, the height - 1 and
-     the pitch / 64 - 1 (function_12d6d0; function_14600's 0x271df27f is
+     the pitch / 64 - 1 (texture_cache_level_build_texture; frame_buffers_create's 0x271df27f is
      640 x 480 at 2560 bytes a row). */
 
 #define _GNU_SOURCE
@@ -199,13 +199,13 @@ void *port_video_pointer(DWORD physical)
 
 /* ---- formats ---- */
 
-/* g_450768 (unknown_0158f0.cpp): the device format of each of the game's
+/* g_450768 (texture_creation.cpp): the device format of each of the game's
    24 bitmap formats, swizzled (row 0) and linear (row 1), -1 for none */
 static long const port_format_table[2][24] = {
 	{0x19, 0, 1, 0x1a, -1, -1, 5, -1, 2, 4, 7, 6, -1, -1, 0xc, 0xe, 0xf, 0xb, 0xb, -1, -1, -1, 0x28, 0x28},
 	{0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
-/* g_453550 (unknown_136490.cpp): bits per pixel of each bitmap format */
+/* g_453550 (bitmap_pixels.cpp): bits per pixel of each bitmap format */
 static short const port_bitmap_bits[24] = {8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16};
 
 int port_format_bits(DWORD format)
@@ -216,9 +216,9 @@ int port_format_bits(DWORD format)
 			if (port_format_table[row][b] == (long)format && port_bitmap_bits[b])
 				return port_bitmap_bits[b];
 	/* formats no table lists: the game's 32-bit ones (texture_cache_bitmap_build_texture
-	   and function_12d6d0 use 0x33 and 0x36 for 32-bit bitmaps, function_14600
-	   0x3f for its view of the 32-bit depth buffer, function_12490 0x2a for the
-	   depth buffer itself, which function_13f10 reads at 4 bytes a pixel); any
+	   and texture_cache_level_build_texture use 0x33 and 0x36 for 32-bit bitmaps, frame_buffers_create
+	   0x3f for its view of the 32-bit depth buffer, render_device_create_basic 0x2a for the
+	   depth buffer itself, which back_buffer_swap reads at 4 bytes a pixel); any
 	   other is taken as 32 bits, the widest the tables give a device format */
 	return 32;
 }

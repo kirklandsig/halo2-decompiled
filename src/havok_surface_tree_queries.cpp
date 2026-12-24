@@ -40,7 +40,7 @@ __forceinline int round_300150(float value)
 }
 
 // a tree's grid: its origin, its scale, and its nodes
-struct tree_300150
+struct s_havok_bounds_tree
 {
 	float origin[3];
 	float scale;
@@ -51,7 +51,7 @@ struct tree_300150
 // a range of cells, in whole cells of the current level, and the walk's
 // state: the corner of the current cell, the first key of the cell's subtree,
 // how many levels the walk went down, and values the commands set
-struct cell_box_2ff8b0
+struct s_havok_bounds_walk
 {
 	long upper[3];
 	long unknownc;
@@ -64,11 +64,11 @@ struct cell_box_2ff8b0
 };
 
 // the same, as the queries build it
-struct __declspec(align(16)) cell_range_2ff8b0 : cell_box_2ff8b0
+struct __declspec(align(16)) s_havok_cell_range : s_havok_bounds_walk
 {
 };
 
-class class_300150
+class c_havok_tree_bounds_query
 {
 public:
 	s_surface_key_array *keys;
@@ -77,43 +77,43 @@ public:
 	long unknown1c;
 	long lower[3];
 	long unknown2c;
-	tree_300150 const *tree;
+	s_havok_bounds_tree const *tree;
 
-	void function_300150(void const *tree, const s_query_bounds *bounds, s_surface_key_array *keys);
-	void function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char const *node);
+	void havok_tree_query_bounds(void const *tree, const s_query_bounds *bounds, s_surface_key_array *keys);
+	void havok_tree_walk_bounds_cells(s_havok_cell_range const *range, unsigned char const *node);
 };
 
 // the same query for a box given by its half extents and a transform
-class class_2fff90 : public class_300150
+class c_havok_tree_box_query : public c_havok_tree_bounds_query
 {
 public:
-	void function_2fff90(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
+	void havok_tree_query_transformed_box(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
 };
 
 // what reports a stream's errors: its second slot gives the stream to write
-// the message to, which also ends the report (src/unknown_2fefd0.cpp)
-class reporter_2ff210
+// the message to, which also ends the report (src/havok_convex_search_initialization.cpp)
+class c_havok_output_stream_source
 {
 public:
 	virtual void slot_0() {}
-	virtual stream_holder_2d8e70 *slot_1() { return 0; }
+	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-extern reporter_2ff210 *g_48017c;
+extern c_havok_output_stream_source *g_48017c;
 
-struct class_2d9060
+struct c_havok_text_stream_flush_view
 {
-	long function_2d9060();
+	long havok_text_stream_flush_target();
 };
 
-ELEMENTS_2D91D0(keys_300290, long);
+ELEMENTS_2D91D0(s_havok_surface_key_list, long);
 
 // a big-endian number of two, three or four bytes
 #define READ_2_300290(p) (((p)[0] << 8) + (p)[1])
 #define READ_3_300290(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define READ_4_300290(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
-inline reporter_2ff210 *reporter_2ff8b0()
+inline c_havok_output_stream_source *reporter_2ff8b0()
 {
 	return g_48017c;
 }
@@ -123,9 +123,9 @@ inline reporter_2ff210 *reporter_2ff8b0()
 // plane (the first side by recursion), cut it off where the range misses a
 // slab, move the key base, or give a key to add to the list
 // @retail 0x2ff8b0
-void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char const *node)
+void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range const *range, unsigned char const *node)
 {
-	cell_box_2ff8b0 copy;
+	s_havok_bounds_walk copy;
 	long offset;
 	long value;
 	long below;
@@ -233,7 +233,7 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 					node += skip;
 					continue;
 				}
-				function_2ff8b0(range, node);
+				havok_tree_walk_bounds_cells(range, node);
 				node += skip;
 			}
 			continue;
@@ -261,7 +261,7 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 			{
 				continue;
 			}
-			function_2ff8b0(range, node - skip);
+			havok_tree_walk_bounds_cells(range, node - skip);
 			continue;
 		}
 
@@ -283,7 +283,7 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 			{
 				continue;
 			}
-			function_2ff8b0(range, node - skip);
+			havok_tree_walk_bounds_cells(range, node - skip);
 			continue;
 		}
 		// two planes across an axis, both sides' starts given
@@ -312,7 +312,7 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 			{
 				continue;
 			}
-			function_2ff8b0(range, node - second_skip + first_skip);
+			havok_tree_walk_bounds_cells(range, node - second_skip + first_skip);
 			continue;
 		}
 		// a slab across an axis the range must touch
@@ -374,7 +374,7 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 			copy.upper[2] -= copy.corner[2];
 			copy.values[0] = range->values[0];
 			copy.key_base = range->key_base;
-			range = (cell_range_2ff8b0 const *)&copy;
+			range = (s_havok_cell_range const *)&copy;
 			node += 4;
 			continue;
 		}
@@ -384,7 +384,7 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 			if (range != &copy)
 			{
 				copy = *range;
-				range = (cell_range_2ff8b0 const *)&copy;
+				range = (s_havok_cell_range const *)&copy;
 			}
 			copy.key_base += delta;
 			node += 2;
@@ -396,7 +396,7 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 			if (range != &copy)
 			{
 				copy = *range;
-				range = (cell_range_2ff8b0 const *)&copy;
+				range = (s_havok_cell_range const *)&copy;
 			}
 			copy.key_base += delta;
 			node += 3;
@@ -408,7 +408,7 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 			if (range != &copy)
 			{
 				copy = *range;
-				range = (cell_range_2ff8b0 const *)&copy;
+				range = (s_havok_cell_range const *)&copy;
 			}
 			copy.key_base = start;
 			node += 5;
@@ -442,8 +442,8 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 			node += 5;
 			break;
 		default:
-			reporter_2ff8b0()->slot_1()->function_2d9000("unknown command %i\n", op);
-			((class_2d9060 *)reporter_2ff8b0()->slot_1())->function_2d9060();
+			reporter_2ff8b0()->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)reporter_2ff8b0()->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:
@@ -471,21 +471,21 @@ void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char
 		if (range != &copy)
 		{
 			copy = *range;
-			range = (cell_range_2ff8b0 const *)&copy;
+			range = (s_havok_cell_range const *)&copy;
 		}
 		copy.values[0] = value;
 	}
 found:
-	((keys_300290 *)keys)->append(range->key_base + offset);
+	((s_havok_surface_key_list *)keys)->append(range->key_base + offset);
 }
 
 // the box's bounds in the world, widened by the tolerance, in the tree's
 // fixed-point grid, and the walk of the tree from its root
 // @retail 0x2fff90
-void class_2fff90::function_2fff90(void const *tree_, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys_)
+void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys_)
 {
 	keys = keys_;
-	tree = (tree_300150 const *)tree_;
+	tree = (s_havok_bounds_tree const *)tree_;
 	__m128 const e = *extent;
 	__m128 const magnitude_mask = *(__m128 const *)g_455940;
 	__m128 const x = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, 0x00), matrix->axes[0]), magnitude_mask);
@@ -505,7 +505,7 @@ void class_2fff90::function_2fff90(void const *tree_, const c_query_transform *m
 	upper[1] = round_300150((maximum[1] - tree->origin[1]) * tree->scale) - 1;
 	lower[2] = round_300150((minimum[2] - tree->origin[2]) * tree->scale) - 1;
 	upper[2] = round_300150((maximum[2] - tree->origin[2]) * tree->scale) - 1;
-	cell_range_2ff8b0 range;
+	s_havok_cell_range range;
 	range.lower[0] = lower[0] >> 16;
 	range.upper[0] = (upper[0] >> 16) + 1;
 	range.lower[1] = lower[1] >> 16;
@@ -518,16 +518,16 @@ void class_2fff90::function_2fff90(void const *tree_, const c_query_transform *m
 	range.key_base = 0;
 	range.depth = 0;
 	range.values[0] = 0;
-	function_2ff8b0(&range, ((tree_300150 const *)tree_)->nodes);
+	havok_tree_walk_bounds_cells(&range, ((s_havok_bounds_tree const *)tree_)->nodes);
 }
 
 // the bounds' corners in the tree's fixed-point grid, and the walk of the
 // tree from its root
 // @retail 0x300150
-void class_300150::function_300150(void const *tree_, const s_query_bounds *bounds, s_surface_key_array *keys_)
+void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const s_query_bounds *bounds, s_surface_key_array *keys_)
 {
 	keys = keys_;
-	tree = (tree_300150 const *)tree_;
+	tree = (s_havok_bounds_tree const *)tree_;
 	float const *minimum = (float const *)&bounds->minimum;
 	float const *maximum = (float const *)&bounds->maximum;
 	lower[0] = round_300150((minimum[0] - tree->origin[0]) * tree->scale) - 1;
@@ -536,7 +536,7 @@ void class_300150::function_300150(void const *tree_, const s_query_bounds *boun
 	upper[1] = round_300150((maximum[1] - tree->origin[1]) * tree->scale) - 1;
 	lower[2] = round_300150((minimum[2] - tree->origin[2]) * tree->scale) - 1;
 	upper[2] = round_300150((maximum[2] - tree->origin[2]) * tree->scale) - 1;
-	cell_range_2ff8b0 range;
+	s_havok_cell_range range;
 	range.lower[0] = lower[0] >> 16;
 	range.upper[0] = (upper[0] >> 16) + 1;
 	range.lower[1] = lower[1] >> 16;
@@ -549,14 +549,14 @@ void class_300150::function_300150(void const *tree_, const s_query_bounds *boun
 	range.key_base = 0;
 	range.depth = 0;
 	range.values[0] = 0;
-	function_2ff8b0(&range, ((tree_300150 const *)tree_)->nodes);
+	havok_tree_walk_bounds_cells(&range, ((s_havok_bounds_tree const *)tree_)->nodes);
 }
 
 // a box of cells around the sphere, in whole cells of the current level: the
 // sphere's centre from the cell's corner and its radius, the corner, the
 // first key of the cell's subtree, how many bits of the fixed-point grid the
 // level leaves, and a value the commands set
-struct cell_box_300290
+struct s_havok_sphere_walk
 {
 	long centre[3];
 	long radius;
@@ -579,7 +579,7 @@ __forceinline int round_3008d0(float value)
 }
 
 // a tree's grid: its origin, its scale, and its nodes
-struct tree_3008d0
+struct s_havok_sphere_tree
 {
 	float origin[3];
 	float scale;
@@ -587,7 +587,7 @@ struct tree_3008d0
 	unsigned char nodes[1];
 };
 
-class class_3008d0
+class c_havok_tree_sphere_query
 {
 public:
 	s_surface_key_array *keys;
@@ -596,8 +596,8 @@ public:
 	long centre[3];
 	long radius;
 
-	void function_3008d0(void const *tree, const __m128 *sphere, s_surface_key_array *keys);
-	void function_300290(cell_box_300290 const *box, unsigned char const *node);
+	void havok_tree_query_sphere(void const *tree, const __m128 *sphere, s_surface_key_array *keys);
+	void havok_tree_walk_sphere_cells(s_havok_sphere_walk const *box, unsigned char const *node);
 };
 
 // runs a tree's command stream for a sphere: commands narrow the box to a
@@ -605,9 +605,9 @@ public:
 // (the first side by recursion), cut it off where the sphere misses a slab,
 // move the key base, or give a key to add to the list
 // @retail 0x300290
-void class_3008d0::function_300290(cell_box_300290 const *box, unsigned char const *node)
+void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk const *box, unsigned char const *node)
 {
-	cell_box_300290 copy;
+	s_havok_sphere_walk copy;
 	long offset;
 	long value;
 	long position;
@@ -704,7 +704,7 @@ void class_3008d0::function_300290(cell_box_300290 const *box, unsigned char con
 			{
 				continue;
 			}
-			function_300290(box, node - skip);
+			havok_tree_walk_sphere_cells(box, node - skip);
 			continue;
 		}
 
@@ -727,7 +727,7 @@ void class_3008d0::function_300290(cell_box_300290 const *box, unsigned char con
 			{
 				continue;
 			}
-			function_300290(box, node - skip);
+			havok_tree_walk_sphere_cells(box, node - skip);
 			continue;
 		}
 		// two planes across an axis, both sides' starts given
@@ -752,7 +752,7 @@ void class_3008d0::function_300290(cell_box_300290 const *box, unsigned char con
 			{
 				continue;
 			}
-			function_300290(box, node - second_skip + first_skip);
+			havok_tree_walk_sphere_cells(box, node - second_skip + first_skip);
 			continue;
 		}
 		// a slab across an axis the sphere must touch
@@ -885,8 +885,8 @@ void class_3008d0::function_300290(cell_box_300290 const *box, unsigned char con
 			node += 5;
 			break;
 		default:
-			reporter_2ff8b0()->slot_1()->function_2d9000("unknown command %i\n", op);
-			((class_2d9060 *)reporter_2ff8b0()->slot_1())->function_2d9060();
+			reporter_2ff8b0()->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)reporter_2ff8b0()->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:
@@ -919,15 +919,15 @@ void class_3008d0::function_300290(cell_box_300290 const *box, unsigned char con
 		copy.values[0] = value;
 	}
 found:
-	((keys_300290 *)keys)->append(box->key_base + offset);
+	((s_havok_surface_key_list *)keys)->append(box->key_base + offset);
 }
 
 // the sphere's centre and radius in the tree's fixed-point grid, and the
 // walk of the tree from its root
 // @retail 0x3008d0
-void class_3008d0::function_3008d0(void const *tree_, const __m128 *sphere, s_surface_key_array *keys_)
+void c_havok_tree_sphere_query::havok_tree_query_sphere(void const *tree_, const __m128 *sphere, s_surface_key_array *keys_)
 {
-	tree_3008d0 const *tree = (tree_3008d0 const *)tree_;
+	s_havok_sphere_tree const *tree = (s_havok_sphere_tree const *)tree_;
 	unsigned char const *const &nodes = tree->nodes;
 	keys = keys_;
 	float const *sphere_centre = (float const *)sphere;
@@ -935,7 +935,7 @@ void class_3008d0::function_3008d0(void const *tree_, const __m128 *sphere, s_su
 	centre[1] = round_3008d0((sphere_centre[1] - tree->origin[1]) * tree->scale) - 1;
 	centre[2] = round_3008d0((sphere_centre[2] - tree->origin[2]) * tree->scale) - 1;
 	radius = round_3008d0(sphere_centre[3] * tree->scale);
-	cell_box_300290 box;
+	s_havok_sphere_walk box;
 	box.centre[0] = centre[0] >> 16;
 	box.centre[1] = centre[1] >> 16;
 	box.centre[2] = centre[2] >> 16;
@@ -946,19 +946,20 @@ void class_3008d0::function_3008d0(void const *tree_, const __m128 *sphere, s_su
 	box.key_base = 0;
 	box.values[0] = 0;
 	box.shift = 0x10;
-	function_300290(&box, nodes);
+	havok_tree_walk_sphere_cells(&box, nodes);
 }
 
-struct class_3009b0
+struct c_havok_tree_reference
 {
     char unknown0[0x24];
     long field_24;
 
-    void function_3009b0();
+    void havok_tree_add_reference();
 };
 
+// Increments the reference count of the shared surface tree when a shape acquires it.
 // @retail 0x3009b0
-void class_3009b0::function_3009b0()
+void c_havok_tree_reference::havok_tree_add_reference()
 {
     field_24++;
 }

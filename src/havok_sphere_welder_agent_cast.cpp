@@ -10,22 +10,22 @@
 // it, and the two sides the other way round: its direction turned around, and
 // each collector wrapped in one that turns its results back
 // @retail 0x2fb790
-void class_2ea530::function_2fb790(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void c_havok_tree_linear_cast::havok_reversed_sphere_welder_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	query_2ed2a0 const *query = (query_2ed2a0 const *)input;
-	query_2ed2a0 swapped;
+	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
+	s_havok_swapped_cast_query swapped;
 	swap_query_2ed2a0(&swapped, query);
 	swapped_collector_2ed2a0 first(query->direction, collector);
-	body_2ea940 const *side = (body_2ea940 const *)a;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
 	if (second_collector)
 	{
 		swapped_collector_2ed2a0 second(query->direction, second_collector);
-		body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
-		function_2ea530(b, &child, &swapped, &first, &second);
+		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
+		havok_tree_agent_linear_cast(b, &child, &swapped, &first, &second);
 	}
 	else
 	{
-		body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
-		function_2ea530(b, &child, &swapped, &first, 0);
+		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
+		havok_tree_agent_linear_cast(b, &child, &swapped, &first, 0);
 	}
 }

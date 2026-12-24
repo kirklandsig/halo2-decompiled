@@ -1,6 +1,6 @@
-#include "unknown_4cf790.h"
-#include "unknown_11c920.h"
-#include "unknown_2312b4.h"
+#include "transport_and_player_cache.h"
+#include "base_definitions.h"
+#include "online_y_menu.h"
 
 // @flags /O2 /Oi /arch:SSE /Gr
 
@@ -36,10 +36,11 @@ struct s_cache_property_record
 	s_cache_property *properties;
 };
 
-long __stdcall function_7fc80(const void *identity, long *position);
+long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
+// Clears the changed mark of every cached player whose statistics were written.
 // @retail 0x80d70
-void function_80d70(s_cache_property_record *records, long count)
+void player_configuration_cache_finish_write(s_cache_property_record *records, long count)
 {
 	long position;
 	for (long i = 0; i < count; i++)
@@ -47,7 +48,7 @@ void function_80d70(s_cache_property_record *records, long count)
 		s_cache_property_record *record = &records[i];
 		if (record->type == 0x61 && record->count == 4)
 		{
-			long index = function_7fc80(record->identity, &position);
+			long index = player_configuration_cache_find(record->identity, &position);
 			if (index != NONE)
 			{
 				s_cache_property *properties = record->properties;

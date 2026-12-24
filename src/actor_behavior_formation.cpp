@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_26e370.h"
-#include "unknown_11cc90.h"
+#include "ai_joint_behaviors.h"
+#include "vector_magnitudes.h"
 #include "vector2f_products.h"
-#include "unknown_272b70.h"
+#include "ai_script_commands.h"
 
 /* slot type 0x7e: the actors of a group take the positions of a formation
    around their leader */
@@ -26,10 +26,10 @@ struct s_slot_7e
 	byte unknown30[0x40 - 0x30];
 };
 
-bool __stdcall function_1f4280(long actor_index);
+bool __stdcall actor_hold_position(long actor_index);
 real normalize2d(point2f *v);
 
-/* the points function_25ab50 validates: g_4e0350 + 0x1dc */
+/* the points command_script_point_is_valid validates: g_4e0350 + 0x1dc */
 struct s_point_block
 {
 	byte unknown00[0x24];
@@ -43,7 +43,7 @@ struct s_point_globals
 	s_point_block *blocks;
 };
 
-struct s_4e0350_point_view
+struct s_scenario_formation_points
 {
 	byte unknown000[0x1dc];
 	s_point_globals *points;
@@ -52,14 +52,14 @@ struct s_4e0350_point_view
 struct s_point_entry
 {
 	byte unknown00[0x20];
-	s_type_c3b527 location;
+	s_path_node_position location;
 	long unknown30;
 	byte unknown34[0x3c - 0x34];
 };
 
 __forceinline s_point_entry *point_entry_get(long reference)
 {
-	s_point_block *block = &((s_4e0350_point_view *)g_4e0350)->points->blocks[(reference >> 16) & 0xffff];
+	s_point_block *block = &((s_scenario_formation_points *)g_4e0350)->points->blocks[(reference >> 16) & 0xffff];
 
 	return (s_point_entry *)block->points + (reference & 0xffff);
 }
@@ -81,11 +81,12 @@ static inline real distance2d(point2f const *a, point2f const *b)
 	return (real)sqrt(distance);
 }
 
-short __stdcall function_1b0cd0(long actor_index);
-bool __stdcall function_1b13b0(long actor_index, s_slot *slot, long index);
+short __stdcall actor_behavior_formation_priority(long actor_index);
+bool __stdcall actor_behavior_formation_move(long actor_index, s_slot *slot, long index);
 
+// Returns priority three when the actor has a formation invitation.
 // @retail 0x1b0cd0
-short __stdcall function_1b0cd0(long actor_index)
+short __stdcall actor_behavior_formation_priority(long actor_index)
 {
 	s_slot_entry_iterator iterator;
 	long result = 0;
@@ -93,13 +94,14 @@ short __stdcall function_1b0cd0(long actor_index)
 	iterator.actor_index = actor_index;
 	iterator.reference.unknown2 = 0x7e;
 	iterator.reference.unknown0 = NONE;
-	if (function_26f0c0(&iterator))
+	if (joint_next_unexpired_invitation(&iterator))
 		result = 3;
 	return result;
 }
 
+// Ends the formation behavior when the leader is gone.
 // @retail 0x1b0d10
-short __stdcall function_1b0d10(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_formation_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_7e *state = (s_slot_7e *)slot;
 	short result = g_46fbe8;
@@ -112,7 +114,7 @@ short __stdcall function_1b0d10(long actor_index, s_slot *slot, bool active)
 /* returns the element index the slot keeps: the remembered entry's, or the
    newly chosen one (NONE when there is none) */
 // @retail 0x1b0d50
-long __stdcall function_1b0d50(long actor_index, s_slot *slot)
+long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 {
 	s_slot_7e *state = (s_slot_7e *)slot;
 	s_slot_entry_iterator iterator;
@@ -120,9 +122,9 @@ long __stdcall function_1b0d50(long actor_index, s_slot *slot)
 	iterator.actor_index = actor_index;
 	iterator.reference.unknown2 = 0x7e;
 	iterator.reference.unknown0 = NONE;
-	for (s_slot_memory_entry *entry = function_26f0c0(&iterator); entry; entry = function_26f0c0(&iterator))
+	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 	{
-		if (function_26ecc0(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+		if (joint_accept_invitation(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
 		{
 			long entry_value = entry->unknown4;
 			state->position_index = NONE;
@@ -132,7 +134,7 @@ long __stdcall function_1b0d50(long actor_index, s_slot *slot)
 		}
 	}
 
-	long element_index = function_26e940(actor_index);
+	long element_index = joint_create(actor_index);
 
 	if (element_index != NONE)
 	{
@@ -161,7 +163,7 @@ long __stdcall function_1b0d50(long actor_index, s_slot *slot)
 }
 
 
-PRIVATE __forceinline void function_1b0e41(short arg_0, vector2f const *arg_1,
+PRIVATE __forceinline void actor_formation_wedge_position(short arg_0, vector2f const *arg_1,
     vector2f const *arg_2, point2f const *arg_3, point2f *arg_4)
 {
 	real row = (real)(short)((arg_0 + 1) / 2);
@@ -179,7 +181,7 @@ PRIVATE __forceinline void function_1b0e41(short arg_0, vector2f const *arg_1,
 /* the position of a formation slot: in a line behind the leader, or (mode 5)
    in two staggered lines */
 // @retail 0x1b0e40
-bool function_1b0e40(short index, point2f const *origin, vector2f const *forward, point2f *point,
+bool actor_formation_place_member(short index, point2f const *origin, vector2f const *forward, point2f *point,
 	short mode, vector2f const *left)
 {
 	switch (mode)
@@ -193,16 +195,17 @@ bool function_1b0e40(short index, point2f const *origin, vector2f const *forward
 		break;
 	}
 	case 5:
-		function_1b0e41(index, left, forward, origin, point);
+		actor_formation_wedge_position(index, left, forward, origin, point);
 		break;
 	}
 	return true;
 }
 
+// Gets the heading from the route points or leader and falls back to the default if the vector is zero.
 // @retail 0x1b0f20
-void function_1b0f20(s_slot_target_list *list, vector2f *direction)
+void actor_formation_get_direction(s_slot_target_list *list, vector2f *direction)
 {
-	if (function_25ab50(list->unknown84) && function_25ab50(list->unknown88))
+	if (command_script_point_is_valid(list->unknown84) && command_script_point_is_valid(list->unknown88))
 	{
 		point2f *end = point_get(*(long volatile *)&list->unknown88);
 		point2f *start = point_get(*(long volatile *)&list->unknown84);
@@ -223,8 +226,9 @@ void function_1b0f20(s_slot_target_list *list, vector2f *direction)
 	*direction = *g_468778;
 }
 
+// Returns the current behavior slot of an accepted participant, or null if unavailable.
 // @retail 0x1b1080
-s_slot *function_1b1080(short index, s_slot_target_list *list)
+s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *list)
 {
 	s_slot *result = NULL;
 
@@ -243,11 +247,12 @@ s_slot *function_1b1080(short index, s_slot_target_list *list)
 	return result;
 }
 
+// Returns the formation place assigned to a member, or -1 if it has no active slot.
 // @retail 0x1b10e0
-short function_1b10e0(short index, s_slot_target_list *list)
+short actor_formation_get_place_index(short index, s_slot_target_list *list)
 {
 	short result = NONE;
-	s_slot_7e *state = (s_slot_7e *)function_1b1080(index, list);
+	s_slot_7e *state = (s_slot_7e *)actor_formation_get_member_slot(index, list);
 
 	if (state)
 		result = state->position_index;
@@ -256,7 +261,7 @@ short function_1b10e0(short index, s_slot_target_list *list)
 
 /* chooses the free formation position nearest the actor */
 // @retail 0x1b1100
-short function_1b1100(long actor_index, s_slot_7e *state, s_slot_target_list *list, point2f const *origin,
+short actor_formation_choose_position(long actor_index, s_slot_7e *state, s_slot_target_list *list, point2f const *origin,
 	vector2f const *forward, vector2f const *left, point2f *position)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -276,7 +281,7 @@ short function_1b1100(long actor_index, s_slot_7e *state, s_slot_target_list *li
 
 		for (short i = 1; i < count; i++)
 		{
-			if (function_1b0e40(i, origin, forward, &points[i], list->mode, left))
+			if (actor_formation_place_member(i, origin, forward, &points[i], list->mode, left))
 			{
 				vector2f delta;
 
@@ -305,7 +310,7 @@ short function_1b1100(long actor_index, s_slot_7e *state, s_slot_target_list *li
 
 			for (short j = 0; j < 10; j++)
 			{
-				s_slot_7e *other = (s_slot_7e *)function_1b1080(j, list);
+				s_slot_7e *other = (s_slot_7e *)actor_formation_get_member_slot(j, list);
 
 				if (other && other->position_index == best_index)
 				{
@@ -353,7 +358,7 @@ short function_1b1100(long actor_index, s_slot_7e *state, s_slot_target_list *li
 
 /* whether the actor stands on the right side of its formation position */
 // @retail 0x1b1970
-bool function_1b1970(long actor_index, short index, short mode, vector2f const *forward,
+bool actor_formation_can_fire(long actor_index, short index, short mode, vector2f const *forward,
 	vector2f const *left)
 {
 	bool result = false;
@@ -395,8 +400,9 @@ bool function_1b1970(long actor_index, short index, short mode, vector2f const *
 	return result;
 }
 
+// Aligns members with the formation and limits their fire according to target direction.
 // @retail 0x1b1a90
-void __stdcall function_1b1a90(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -419,12 +425,12 @@ void __stdcall function_1b1a90(long actor_index, s_slot *slot, s_slot_target_lis
 		if (!state->unknown0c)
 		{
 			if (actor->unknown50c)
-				function_1f4280(actor_index);
+				actor_hold_position(actor_index);
 			if (leader->unknown5d0)
 			{
 				point3f point;
 
-				if (function_1b0e40(state->position_index, origin, &forward, (point2f *)&point,
+				if (actor_formation_place_member(state->position_index, origin, &forward, (point2f *)&point,
 					list->mode, &left))
 				{
 					point2f direction;
@@ -434,7 +440,7 @@ void __stdcall function_1b1a90(long actor_index, s_slot *slot, s_slot_target_lis
 					normalize2d(&direction);
 					if (dot_product2d((vector2f const *)&leader->unknown290, (vector2f const *)&direction) < 0.5f)
 					{
-						function_1f4280(actor_index);
+						actor_hold_position(actor_index);
 					}
 					else
 					{
@@ -451,7 +457,7 @@ void __stdcall function_1b1a90(long actor_index, s_slot *slot, s_slot_target_lis
 		if (actor->unknown086 >= 7)
 		{
 			if (state->position_index != NONE)
-				actor->unknown488 = function_1b1970(actor_index, state->position_index, list->mode, &forward, &left);
+				actor->unknown488 = actor_formation_can_fire(actor_index, state->position_index, list->mode, &forward, &left);
 			else
 				actor->unknown488 = false;
 			actor->unknown41c = 3;
@@ -467,7 +473,7 @@ void __stdcall function_1b1a90(long actor_index, s_slot *slot, s_slot_target_lis
 		{
 			vector3f direction;
 
-			function_1b0f20(list, (vector2f *)&direction);
+			actor_formation_get_direction(list, (vector2f *)&direction);
 			direction.k = 0.0f;
 			actor->unknown420 = 4;
 			actor->unknown424.vector = direction;
@@ -485,7 +491,7 @@ void __stdcall function_1b1a90(long actor_index, s_slot *slot, s_slot_target_lis
 
 /* invites the actors of the actor's group (or squad) of the same team */
 // @retail 0x1b1d90
-short __stdcall function_1b1d90(long actor_index, long leader_index, s_slot *slot, long unknown)
+short __stdcall actor_behavior_formation_invite(long actor_index, long leader_index, s_slot *slot, long unknown)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -499,7 +505,7 @@ short __stdcall function_1b1d90(long actor_index, long leader_index, s_slot *slo
 			other = (s_actor_view *)ai_actor_iterator_next(&group_iterator))
 		{
 			if (other != actor && actor->unknown004 == other->unknown004 &&
-				function_26eae0(leader_index, group_iterator.actor_index, 3, 1.0f))
+				joint_add_candidate(leader_index, group_iterator.actor_index, 3, 1.0f))
 			{
 				count++;
 			}
@@ -509,14 +515,14 @@ short __stdcall function_1b1d90(long actor_index, long leader_index, s_slot *slo
 	{
 		s_squad_actor_iterator squad_walk;
 
-		function_204d30(&squad_walk, actor->unknown030);
+		squad_begin_member_walk(&squad_walk, actor->unknown030);
 		s_actor_view *other;
 
 		while ((other = (s_actor_view *)squad_actors_next(&squad_walk)) != NULL)
 		{
 			long index = squad_walk.actor_index;
 			if (other != actor && actor->unknown004 == other->unknown004 &&
-				function_26eae0(leader_index, index, 3, 1.0f))
+				joint_add_candidate(leader_index, index, 3, 1.0f))
 			{
 				count++;
 			}
@@ -530,25 +536,26 @@ s_slot_handler_2x g_47df60 =
 	{
 		{
 			0x7e, 2, 0, -2, 0,
-			function_1b0cd0, function_1b0d10, joint_initiate, joint_leave, NONE, {0},
+			actor_behavior_formation_priority, actor_behavior_formation_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, 0, 0, 0, 0, 1
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
-	(t_slot_proc)function_1b0d50, 0, (t_slot_release)function_1b13b0, 0, function_1b1a90, (t_slot_proc4)function_1b1d90,
+	(t_slot_proc)actor_behavior_formation_join, 0, (t_slot_release)actor_behavior_formation_move, 0, actor_behavior_formation_steer_and_aim, (t_slot_proc4)actor_behavior_formation_invite,
 	3, 10, 1.0f, 0
 };
 
-#include "unknown_2605d0.h"
-#include "unknown_2626b0.h"
-#include "unknown_1f4460.h"
-bool function_1f86f0(long arg_0);
-long function_1fa7f0(void);
-long __stdcall function_26d0e0(point3f const *arg_0, s_type_c3b527 *arg_1, long arg_2);
-void function_210be0(s_type_c3b527 const *arg_0, s_type_c3b527 const *arg_1, vector3f *arg_2);
+#include "actor_firing_position_request.h"
+#include "firing_position_ownership.h"
+#include "actor_movement_goals.h"
+bool actor_has_arrived(long arg_0);
+long pathfinding_get_current_block(void);
+long __stdcall path_find_sector_below(point3f const *arg_0, s_path_node_position *arg_1, long arg_2);
+void path_point_vector_between(s_path_node_position const *arg_0, s_path_node_position const *arg_1, vector3f *arg_2);
 
+// Moves members into place and sends the leader ahead once everyone is in position and facing forward.
 // @retail 0x1b13b0
-bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
+bool __stdcall actor_behavior_formation_move(long arg_0, s_slot *arg_1, long arg_2)
 {
     bool local_3 = true;
     {
@@ -564,16 +571,16 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
         {
             if (!local_1->unknown0c || !local_0->unknown040)
                 goto done;
-            if (function_25ab50(local_2->unknown88))
+            if (command_script_point_is_valid(local_2->unknown88))
             {
                 s_point_entry *local_5 = point_entry_get(local_2->unknown88);
-                if (!function_1f4460(arg_0, &local_5->location, local_5->unknown30, NONE, false))
+                if (!actor_set_point_goal(arg_0, &local_5->location, local_5->unknown30, NONE, false))
                     local_3 = false;
                 goto done;
             }
-            if (!REFERENCE_EQUAL(local_0->unknown418, g_470fa0) && function_1f86f0(arg_0))
-                function_262800(arg_0, local_0->unknown418, false);
-            s_2605d0_request local_6;
+            if (!REFERENCE_EQUAL(local_0->unknown418, g_470fa0) && actor_has_arrived(arg_0))
+                actor_remember_firing_position(arg_0, local_0->unknown418, false);
+            s_firing_position_request local_6;
             memset(&local_6, 0, sizeof(local_6));
             local_6.type = 4;
             local_6.unknown015 = true;
@@ -582,8 +589,8 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
             byte *local_7 = ai_scratch_buffer_get();
             long local_8;
             bool local_9;
-            s_reference local_10 = function_2605d0(arg_0, &local_6, 0, &local_8, local_7, &local_9);
-            local_10 = function_2626b0(arg_0, local_10, local_8, local_7, local_9, true);
+            s_reference local_10 = actor_find_firing_position(arg_0, &local_6, 0, &local_8, local_7, &local_9);
+            local_10 = actor_adopt_firing_position(arg_0, local_10, local_8, local_7, local_9, true);
             if (REFERENCE_EQUAL(local_10, g_470fa0))
                 local_3 = false;
             ai_scratch_buffer_release(local_7);
@@ -592,17 +599,17 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
         else
         {
             s_actor_view *local_11 = actor_get(local_4);
-            s_type_c3b527 local_12;
+            s_path_node_position local_12;
             vector2f local_13;
             long local_14;
             bool local_15 = false;
-            if (local_2->unknown84 != NONE && function_25ab50(local_2->unknown84) &&
-                function_25ab50(local_2->unknown88))
+            if (local_2->unknown84 != NONE && command_script_point_is_valid(local_2->unknown84) &&
+                command_script_point_is_valid(local_2->unknown88))
             {
                 s_point_entry *local_16 = point_entry_get(local_2->unknown84);
-                s_type_c3b527 *local_17 = (s_type_c3b527 *)point_get(local_2->unknown88);
+                s_path_node_position *local_17 = (s_path_node_position *)point_get(local_2->unknown88);
                 vector3f local_18;
-                function_210be0(&local_16->location, local_17, &local_18);
+                path_point_vector_between(&local_16->location, local_17, &local_18);
                 local_13.i = local_18.i;
                 local_13.j = local_18.j;
                 if (normalize2d((point2f *)&local_13) == 0.0f)
@@ -619,7 +626,7 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
             }
             else
             {
-                function_26c180(local_4);
+                actor_update_path_location(local_4);
                 local_12 = local_11->unknown27c.point;
                 local_13.i = local_11->unknown290.i;
                 local_13.j = local_11->unknown290.j;
@@ -628,7 +635,7 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
                 local_14 = NONE;
             }
             point3f local_19;
-            function_210850(&local_12, &local_19);
+            path_point_get_world_position(&local_12, &local_19);
             vector2f local_20;
             local_20.i = 0.0f - local_13.j;
             local_20.j = local_13.i;
@@ -643,7 +650,7 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
                         1.0 - dot_product2d(&local_13, (vector2f const *)&local_11->unknown290) > 0.05f)
                     {
                         local_21 = false;
-                        if (local_0->unknown040 && !function_1f4460(arg_0, &local_12, local_14, NONE, false))
+                        if (local_0->unknown040 && !actor_set_point_goal(arg_0, &local_12, local_14, NONE, false))
                             local_3 = false;
                     }
                 }
@@ -654,7 +661,7 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
                         s_slot_target_entry *local_25 = &local_2->entries[local_24];
                         if (local_25->type == 3 && local_25->actor_index != arg_0)
                         {
-                            short local_26 = function_1b10e0(local_24, local_2);
+                            short local_26 = actor_formation_get_place_index(local_24, local_2);
                             if (local_26 == NONE)
                             {
                                 local_21 = false;
@@ -662,7 +669,7 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
                             }
                             s_actor_view *local_27 = actor_get(local_25->actor_index);
                             point2f local_28;
-                            if (function_1b0e40(local_26, (point2f *)&local_19, &local_13, &local_28,
+                            if (actor_formation_place_member(local_26, (point2f *)&local_19, &local_13, &local_28,
                                 local_2->mode, &local_20))
                             {
                                 real local_29 = local_27->position.x - local_28.x;
@@ -687,21 +694,21 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
                 bool local_34 = false;
                 if (local_1->position_index == NONE)
                 {
-                    if (function_1b1100(arg_0, local_1, local_2, (point2f *)&local_19, &local_13,
+                    if (actor_formation_choose_position(arg_0, local_1, local_2, (point2f *)&local_19, &local_13,
                         &local_20, (point2f *)&local_31) != NONE)
                         local_34 = true;
                 }
                 else
-                    local_34 = function_1b0e40(local_1->position_index, (point2f *)&local_19, &local_13,
+                    local_34 = actor_formation_place_member(local_1->position_index, (point2f *)&local_19, &local_13,
                         (point2f *)&local_31, local_2->mode, &local_20);
                 if (!local_34)
                     { local_3 = false; goto done; }
                 local_31.z = local_0->position.z;
-                s_type_c3b527 local_32;
-                long local_33 = function_26d0e0(&local_31, &local_32, function_1fa7f0());
+                s_path_node_position local_32;
+                long local_33 = path_find_sector_below(&local_31, &local_32, pathfinding_get_current_block());
                 if (local_33 == NONE)
                     { local_3 = false; goto done; }
-                if (!function_1f4460(arg_0, &local_32, local_33, NONE, false))
+                if (!actor_set_point_goal(arg_0, &local_32, local_33, NONE, false))
                     local_3 = false;
                 goto done;
             }

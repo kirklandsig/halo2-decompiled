@@ -3,54 +3,55 @@
 #include "error_handler_2d8030.h"
 #include "buffered_reader_2d9c00.h"
 #include "stdio_writer_2d7aa0.h"
-#include "unknown_146a20.h"
+#include "havok_memory_pools.h"
 
-static __forceinline void initialize_service_array(array_2d91d0 *array)
+static __forceinline void initialize_service_array(s_havok_growable_array *array)
 {
 	array->data = 0;
 	array->size = 0;
 	array->capacity_and_flags = 0x80000000;
 }
-inline error_handler_2d8030::error_handler_2d8030()
+inline c_havok_default_error_handler::c_havok_default_error_handler()
 {
-	initialize_service_array((array_2d91d0 *)&counts);
-	initialize_service_array((array_2d91d0 *)&silenced);
+	initialize_service_array((s_havok_growable_array *)&counts);
+	initialize_service_array((s_havok_growable_array *)&silenced);
 }
 
-class bootstrap_service_2d8780
+class c_havok_startup_service
 {
 public:
 	virtual void slot0() = 0;
 	virtual void initialize() = 0;
 };
 // Populated by service registration; its registration records are not modeled here.
-bootstrap_service_2d8780 *g_480148;
+c_havok_startup_service *g_480148;
 extern unsigned char g_48014c;
-class reporter_2ff210;
-class error_handler_2d97d0;
-c_havok_abstract_allocator *__fastcall function_1473b0();
-void __cdecl function_2d6fe0(c_havok_abstract_allocator *);
-void __cdecl function_2d74d0(c_sized_reference_a9ef0 *);
-void __cdecl function_2d7460(reporter_2ff210 *);
-void __cdecl function_2d73f0(error_handler_2d97d0 *);
-void __cdecl initialize_registered_services_2d7ca0();
+class c_havok_output_stream_source;
+class c_havok_error_handler_interface;
+c_havok_abstract_allocator *__fastcall havok_get_game_allocator();
+void __cdecl havok_set_memory_allocator(c_havok_abstract_allocator *);
+void __cdecl havok_set_stream_factory(c_sized_reference_base *);
+void __cdecl havok_set_output_streams(c_havok_output_stream_source *);
+void __cdecl havok_set_error_handler(c_havok_error_handler_interface *);
+void __cdecl havok_registered_services_create();
 
 // The error handler's destructor is the implicit one: the compiler emits it,
 // and the deleting form, in this file, which constructs the handler. It
 // releases the silenced ids, then the location counts.
-// @retail 0x2d84e0 deleting error_handler_2d8030
-// @retail 0x2d8510 destructor error_handler_2d8030
+// @retail 0x2d84e0 deleting c_havok_default_error_handler
+// @retail 0x2d8510 destructor c_havok_default_error_handler
 
+// Installs the allocator, streams and error handler, then the registered services, unless started.
 // @retail 0x2d8780
-int __cdecl function_2d8780()
+int __cdecl havok_library_start_up()
 {
-	if (flag_2d8e70(g_48014c == 0).value)
+	if (s_havok_boolean_flag(g_48014c == 0).value)
 	{
-		function_2d6fe0(function_1473b0());
-		function_2d74d0((c_sized_reference_a9ef0 *)new debug_stream_factory_2d76f0);
-		function_2d7460((reporter_2ff210 *)new c_stream_pair_2d7650);
-		function_2d73f0((error_handler_2d97d0 *)new error_handler_2d8030);
-		initialize_registered_services_2d7ca0();
+		havok_set_memory_allocator(havok_get_game_allocator());
+		havok_set_stream_factory((c_sized_reference_base *)new c_havok_file_stream_factory);
+		havok_set_output_streams((c_havok_output_stream_source *)new c_havok_standard_streams);
+		havok_set_error_handler((c_havok_error_handler_interface *)new c_havok_default_error_handler);
+		havok_registered_services_create();
 		g_480148->initialize();
 		g_48014c = 1;
 	}

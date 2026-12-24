@@ -5,16 +5,17 @@
 #include "lane_a_motion_leaves.h"
 
 // @retail 0x31a6a0
-char const *class_31a6b0::next_result(lane_a_motion_step const *, float, char const *base)
+char const *c_havok_fixed_motion::next_result(lane_a_motion_step const *, float, char const *base)
 {
     return base + 0x80;
 }
 
+// Keeps a body stationary and supplies zero velocities and inverse inertia to the solver.
 // @retail 0x31a6b0
-class_31a6b0::class_31a6b0(void const *position, void const *orientation)
-	: class_3193c0(position, orientation)
+c_havok_fixed_motion::c_havok_fixed_motion(void const *position, void const *orientation)
+	: c_havok_keyframed_motion(position, orientation)
 {
 	field_10 = 0;
-	function_319740(0);
+	havok_motion_set_inverse_mass(0);
 	field_70.m128_f32[3] = 1.0f;
 }

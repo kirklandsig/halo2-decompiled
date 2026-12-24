@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 #include "pool_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "sound_driver.h"
-#include "unknown_21e230.h"
+#include "sound_mixbins.h"
 #include "globals.h"
 #include "crc.h"
 #include <float.h>
@@ -49,7 +49,7 @@ public:
 
 c_sound_effects g_47f088;
 
-struct s_47f0d0
+struct s_sound_wma_codec_view
 {
 	void *vtable;
 	long field04;
@@ -81,18 +81,18 @@ struct s_sound_driver_counts
 };
 
 typedef char check_effects_instance_size[sizeof(c_sound_effects) == 0x48 ? 1 : -1];
-typedef char check_codec_view_size[sizeof(s_47f0d0) == 0x18 ? 1 : -1];
+typedef char check_codec_view_size[sizeof(s_sound_wma_codec_view) == 0x18 ? 1 : -1];
 typedef char check_driver_voice_count_offset[offsetof(s_sound_driver_counts, voices) == 0xc ? 1 : -1];
 
-bool function_191300(LPDIRECTSOUND direct_sound);
-void function_191420(LPDIRECTSOUND direct_sound);
-void function_12c040(void);
-void function_21eae0(void);
-void function_21e3b0(c_sound_driver_effects *effects);
-bool function_21f4e0(long channel_index, long type);
-void function_220790(s_sound_listener const *listener);
+bool sound_effects_load_image(LPDIRECTSOUND direct_sound);
+void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound);
+void sound_driver_static_block_initialize(void);
+void sound_driver_dispose(void);
+void sound_driver_set_effects(c_sound_driver_effects *effects);
+bool sound_driver_create_channel(long channel_index, long type);
+void sound_driver_set_listener(s_sound_listener const *listener);
 bool sound_driver_voice_create_buffer(long voice_index);
-void function_221490(LPDIRECTSOUNDBUFFER *buffer_reference);
+void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference);
 
 // Reads the speaker configuration and records whether surround output is available;
 // false when the query fails.
@@ -105,15 +105,16 @@ PRIVATE __forceinline bool sound_driver_query_surround(void)
 	return true;
 }
 
+// Initializes the sound device, builds streams and voice buffers and sets up effects and impulse playback.
 // @retail 0x21e4b0
-bool function_21e4b0(s_sound_driver_counts const *counts)
+bool sound_driver_initialize(s_sound_driver_counts const *counts)
 {
 	byte *top = (byte *)(g_510804_pool_size + g_510800_pool_base);
 	byte *memory = (byte *)(((dword)top + 3) & ~3);
 	long allocated_size = (memory - top) + sizeof(s_sound_driver_globals);
 	bool result = false;
 	g_510804_pool_size += allocated_size;
-	function_163ba0(&g_510808_pool_checksum, &allocated_size, sizeof(allocated_size));
+	crc32_add_bytes(&g_510808_pool_checksum, &allocated_size, sizeof(allocated_size));
 	memset(memory, 0, sizeof(s_sound_driver_globals));
 	g_51ebe4 = (s_bink_sound_settings *)memory;
 	SOUND_DRIVER_GLOBALS->unknown0000 = false;
@@ -128,18 +129,18 @@ bool function_21e4b0(s_sound_driver_counts const *counts)
 				SOUND_DRIVER_GLOBALS->direct_sound->SetMixBinHeadroom(mixbin, 0);
 			SOUND_DRIVER_GLOBALS->direct_sound->SetRolloffFactor(0.0f, DS3D_DEFERRED);
 			DirectSoundUseLightHRTF4Channel();
-			if (function_191300(SOUND_DRIVER_GLOBALS->direct_sound))
+			if (sound_effects_load_image(SOUND_DRIVER_GLOBALS->direct_sound))
 			{
 				s_sound_listener listener;
 				memset(&listener, 0, sizeof(listener));
 				listener.forward = *g_4687a8;
 				listener.up = *g_4687b0;
-				function_220790(&listener);
+				sound_driver_set_listener(&listener);
 				result = true;
-				function_12c040();
-				((s_47f0d0 *)&g_47f0d0)->field04 = 0;
-				((s_47f0d0 *)&g_47f0d0)->field14 = NULL;
-				((s_47f0d0 *)&g_47f0d0)->field10 = 0x10000;
+				sound_driver_static_block_initialize();
+				((s_sound_wma_codec_view *)&g_47f0d0)->field04 = 0;
+				((s_sound_wma_codec_view *)&g_47f0d0)->field14 = NULL;
+				((s_sound_wma_codec_view *)&g_47f0d0)->field10 = 0x10000;
 				for (long type = 0; type < 3; type++)
 				{
 					long first = SOUND_DRIVER_GLOBALS->channel_count;
@@ -147,7 +148,7 @@ bool function_21e4b0(s_sound_driver_counts const *counts)
 					SOUND_DRIVER_GLOBALS->channel_count += counts->channels[type];
 					for (long i = 0; result && i < counts->channels[type]; i++)
 					{
-						result = result && function_21f4e0(first + i, type);
+						result = result && sound_driver_create_channel(first + i, type);
 					}
 					SOUND_DRIVER_GLOBALS->unknown1a12[type] = SOUND_DRIVER_GLOBALS->channel_count - 1;
 				}
@@ -156,7 +157,7 @@ bool function_21e4b0(s_sound_driver_counts const *counts)
 				SOUND_DRIVER_GLOBALS->unknown0008 = voices;
 				for (long voice = 0; result && voice < counts->voices; voice++)
 					result = result && sound_driver_voice_create_buffer(voice);
-				function_191420(SOUND_DRIVER_GLOBALS->direct_sound);
+				sound_effects_create_input_voices(SOUND_DRIVER_GLOBALS->direct_sound);
 				SOUND_DRIVER_GLOBALS->effect_levels_a[0] = 0;
 				SOUND_DRIVER_GLOBALS->effect_levels_a[1] = 0xc0c0a8c1;
 				SOUND_DRIVER_GLOBALS->effect_levels_b[0] = 0;
@@ -196,7 +197,7 @@ bool function_21e4b0(s_sound_driver_counts const *counts)
 						}
 					}
 				}
-				function_21e3b0((c_sound_driver_effects *)&g_47f088);
+				sound_driver_set_effects((c_sound_driver_effects *)&g_47f088);
 				long input_mixbins[8] = {15, 16, 17, 18, 19, 20, 21, 22};
 				long output_mixbins[4] = {6, 7, 8, 9};
 				for (long group = 0; group < 2; group++)
@@ -225,7 +226,7 @@ bool function_21e4b0(s_sound_driver_counts const *counts)
 				}
 				for (long impulse = 0; impulse < 2; impulse++)
 				{
-					function_221490(&SOUND_DRIVER_GLOBALS->impulse_buffers[impulse]);
+					sound_driver_create_impulse_buffer(&SOUND_DRIVER_GLOBALS->impulse_buffers[impulse]);
 					SOUND_DRIVER_GLOBALS->impulse_ids[impulse] = NONE;
 				}
 				SOUND_DRIVER_GLOBALS->volume_a = 1.0f;
@@ -240,6 +241,6 @@ bool function_21e4b0(s_sound_driver_counts const *counts)
 	if (result)
 		SOUND_DRIVER_GLOBALS->unknown0000 = true;
 	else
-		function_21eae0();
+		sound_driver_dispose();
 	return result;
 }

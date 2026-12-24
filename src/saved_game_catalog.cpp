@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_19d220.h"
+#include "base_definitions.h"
+#include "game_variant_validation.h"
 #include "saved_game_storage.h"
 #include <string.h>
 
@@ -20,7 +20,7 @@ struct s_location_record_table
 };
 
 extern void *g_51ea14;
-bool function_216800(long file_index, void *location);
+bool saved_game_file_get_location(long file_index, void *location);
 
 // @retail 0x215b40
 c_location_record::c_location_record()
@@ -29,8 +29,9 @@ c_location_record::c_location_record()
 	name[0] = 0;
 }
 
+// Checks whether a nonempty proposed name differs from the stored display name.
 // @retail 0x216060
-bool function_216060(long file_index, word const *name)
+bool saved_game_has_name_change(long file_index, word const *name)
 {
 	bool result = false;
 	struct
@@ -40,7 +41,7 @@ bool function_216060(long file_index, word const *name)
 	} location;
 	location.path[0] = 0;
 	location.name[0] = 0;
-	if (function_216800(file_index, &location) && name && name[0])
+	if (saved_game_file_get_location(file_index, &location) && name && name[0])
 	{
 		if (wcsncmp(location.name, name, 0x80))
 			result = true;
@@ -48,8 +49,9 @@ bool function_216060(long file_index, word const *name)
 	return result;
 }
 
+// Appends a file location to the device list if space remains and returns its slot through the output pointer.
 // @retail 0x216990
-bool function_216990(long unit, c_location_record const *record, long *index)
+bool saved_game_storage_add_location(long unit, c_location_record const *record, long *index)
 {
 	bool result = false;
 	if (g_51ea14)
@@ -89,8 +91,9 @@ void saved_game_storage_remove_location(long file_index)
 	}
 }
 
+// Decreases the slot and refreshes the generation when an earlier file on the same device was removed.
 // @retail 0x217300
-long function_217300(long file_index, long removed_index)
+long saved_game_reindex_after_removal(long file_index, long removed_index)
 {
 	if (!((bool)(((dword)file_index >> 21) & 1)))
 	{
@@ -134,8 +137,9 @@ PRIVATE __forceinline word *copy_location_name(word *destination, word const *so
 	return destination;
 }
 
+// Copies the display name of a built-in or stored file, leaving an empty string if unavailable.
 // @retail 0x215b50
-word *function_215b50(long file_index, word *name)
+word *saved_game_copy_file_title(long file_index, word *name)
 {
 	word *result = name;
 	s_cached_location_table *files = (s_cached_location_table *)g_51ea14;
@@ -171,7 +175,7 @@ word *function_215b50(long file_index, word *name)
 		} location;
 		location.path[0] = 0;
 		location.name[0] = 0;
-		if (function_216800(file_index, &location))
+		if (saved_game_file_get_location(file_index, &location))
 		{
 			return copy_location_name(result, location.name);
 		}
@@ -180,11 +184,12 @@ word *function_215b50(long file_index, word *name)
 }
 
 struct s_player_profile;
-void function_1a0750(s_player_profile *profile);
+void player_profile_clear_to_defaults(s_player_profile *profile);
 const word *saved_game_storage_get_default_profile_name(long language);
 
+// Appends a default player profile with its localized name to the built-in file list.
 // @retail 0x216760
-void function_216760(void)
+void saved_game_add_default_profile(void)
 {
 	if (g_51ea14 && ((s_cached_location_table *)g_51ea14)->count != 0x65)
 	{
@@ -196,7 +201,7 @@ void function_216760(void)
 		word const *const *name_reference = &default_name;
 		wcsncpy(name, *name_reference, 0xff);
 		name[0xff] = 0;
-		function_1a0750((s_player_profile *)entry.data);
+		player_profile_clear_to_defaults((s_player_profile *)entry.data);
 		wcsncpy((word *)(entry.data + 8), name, 0x1f);
 		((word *)(entry.data + 8))[0x1f] = 0;
 		s_cached_location_table *files = (s_cached_location_table *)g_51ea14;
@@ -207,8 +212,9 @@ void function_216760(void)
 
 long saved_game_file_type_from_variant(s_game_variant *variant);
 
+// Stores a game variant and its file type in the built-in file list if there is space.
 // @retail 0x217080
-void __stdcall function_217080(s_game_variant const *variant)
+void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 {
 	s_game_variant const *const *variant_reference = &variant;
 	if (g_51ea14 && ((s_cached_location_table *)g_51ea14)->count != 0x65)
@@ -228,10 +234,11 @@ void __stdcall function_217080(s_game_variant const *variant)
 }
 
 #include "array_sort.h"
-bool function_1249f0(long memory_unit, char *drive_letter);
+bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 
+// Tests whether the first file sorts after the second, placing built-ins last and ordering each group by index.
 // @retail 0x2163d0
-bool __stdcall function_2163d0(long first, long second, void const *context)
+bool __stdcall saved_game_compare_file_indices(long first, long second, void const *context)
 {
 	bool result;
 	dword first_cached = (dword)first >> 21;
@@ -243,8 +250,9 @@ bool __stdcall function_2163d0(long first, long second, void const *context)
 	return result;
 }
 
+// Lists files of a type on the hard disk and controller memory units, optionally including built-ins.
 // @retail 0x215900
-void __stdcall function_215900(long controller, long type, word *capacity, long *indices, bool include_cached)
+void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached)
 {
 	long count;
 	if (g_51ea14)
@@ -255,7 +263,7 @@ void __stdcall function_215900(long controller, long type, word *capacity, long 
 		for (long pass = 0; pass < units && count < *capacity; pass++)
 		{
 			char drive_letter;
-			if (function_1249f0(unit, &drive_letter))
+			if (memory_unit_get_drive_letter(unit, &drive_letter))
 			{
 				/* walks the memory unit's list of files */
 				s_saved_game_location_iterator iterator;
@@ -299,7 +307,7 @@ void __stdcall function_215900(long controller, long type, word *capacity, long 
 				}
 			}
 			c_array_sorter sorter;
-			sorter.sort_4byte(indices, count, function_2163d0, NULL);
+			sorter.sort_4byte(indices, count, saved_game_compare_file_indices, NULL);
 		}
 	}
 	else
@@ -309,14 +317,15 @@ void __stdcall function_215900(long controller, long type, word *capacity, long 
 	*capacity = (word)count;
 }
 
-bool function_2161d0(long file_index, void *buffer, long size);
-bool function_19d650(s_game_variant *variant);
+bool saved_game_file_read_blocking(long file_index, void *buffer, long size);
+bool game_variant_validate_or_reset(s_game_variant *variant);
 
+// Reads a game variant by file index and validates a copy so the loaded settings remain unchanged.
 // @retail 0x212bc0
-bool function_212bc0(long file_index, s_game_variant *variant)
+bool game_variant_load(long file_index, s_game_variant *variant)
 {
 	bool result = false;
-	if (file_index != NONE && function_2161d0(file_index, variant, sizeof(*variant)))
+	if (file_index != NONE && saved_game_file_read_blocking(file_index, variant, sizeof(*variant)))
 	{
 		union
 		{
@@ -324,13 +333,14 @@ bool function_212bc0(long file_index, s_game_variant *variant)
 			unsigned __int64 words[0x130 / 8];
 		} copy;
 		copy.value = *variant;
-		result = function_19d650(&copy.value);
+		result = game_variant_validate_or_reset(&copy.value);
 	}
 	return result;
 }
 
+// Finds a variant by name without regard to case, optionally loading it, or uses defaults for an empty name.
 // @retail 0x212c20
-bool __stdcall function_212c20(word const *name, s_game_variant *variant, long *file_index)
+bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index)
 {
 	bool result = false;
 	if (file_index)
@@ -342,15 +352,15 @@ bool __stdcall function_212c20(word const *name, s_game_variant *variant, long *
 			word candidate[0x80];
 			long indices[0x1000];
 			long capacity = 0x1000;
-			function_215900(0xff, type, (word *)&capacity, indices, true);
+			saved_game_list_by_type(0xff, type, (word *)&capacity, indices, true);
 			for (long index = 0; index < (word)capacity; index++)
 			{
-				word const *candidate_name = function_215b50(indices[index], candidate);
+				word const *candidate_name = saved_game_copy_file_title(indices[index], candidate);
 				if (!_wcsicmp(candidate_name, name))
 				{
 					result = true;
 					if (variant)
-						result = function_212bc0(indices[index], variant);
+						result = game_variant_load(indices[index], variant);
 					if (result && file_index)
 						*file_index = indices[index];
 					break;
@@ -367,8 +377,8 @@ bool __stdcall function_212c20(word const *name, s_game_variant *variant, long *
 }
 
 
-struct s_variant_preset_212f40 { word const *name; long index; long type; };
-PRIVATE s_variant_preset_212f40 const g_445958[28] =
+struct s_matchmaking_ruleset_entry { word const *name; long index; long type; };
+PRIVATE s_matchmaking_ruleset_entry const g_445958[28] =
 {
     { L"Slayer Duel", 0, 0 },
     { L"Rumble Slayer", 1, 0 },
@@ -400,14 +410,15 @@ PRIVATE s_variant_preset_212f40 const g_445958[28] =
     { L"Land Grab", 27, 6 },
 };
 
-void function_0bfe20(dword *flags, long bit, bool value);
+void dword_flag_set(dword *flags, long bit, bool value);
 
+// Builds one of 28 named matchmaking variants by applying preset rules to the game type defaults.
 // @retail 0x212f40
-void function_212f40(long preset, s_game_variant *variant)
+void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 {
-    s_variant_preset_212f40 const *entry = &g_445958[preset];
+    s_matchmaking_ruleset_entry const *entry = &g_445958[preset];
     word const *source = entry->name;
-    function_19d220(variant, entry->type);
+    game_variant_initialize_defaults(variant, entry->type);
     wchar_t *name = variant->name;
     wcsncpy(name, source, 31);
     name[31] = 0;
@@ -416,17 +427,17 @@ void function_212f40(long preset, s_game_variant *variant)
     switch (preset)
     {
     case 0: variant->unknown50 = 10; break;
-    case 2: function_0bfe20(&variant->flags48, 0, true); break;
+    case 2: dword_flag_set(&variant->flags48, 0, true); break;
     case 7:
         variant->unknown50 = 10; variant->unknownd4 = 11; variant->unknownd6 = 13; variant->unknownd7 = 4;
         variant->unknowncf = 4; variant->unknownd0 = 4; variant->unknownd1 = 4;
         break;
     case 3:
     case 4:
-        function_0bfe20(&variant->flags48, 0, preset == 4);
+        dword_flag_set(&variant->flags48, 0, preset == 4);
         variant->unknown54 = 360;
         variant->unknownd4 = 2;
-        function_0bfe20(&variant->flags48, 1, false);
+        dword_flag_set(&variant->flags48, 1, false);
         variant->unknown84 = 0;
         variant->unknownd6 = 8;
         variant->unknownd7 = 1;
@@ -444,17 +455,17 @@ void function_212f40(long preset, s_game_variant *variant)
     case 6: variant->unknownd4 = 14; variant->unknownd6 = 4; variant->unknownd7 = 1; break;
     case 8: variant->unknownd4 = 5; variant->unknownd6 = 11; variant->unknownd7 = 1; break;
     case 10:
-        variant->unknownd4 = 12; function_0bfe20(&variant->flags48, 1, false); variant->unknownd7 = 4; variant->unknownd6 = 10;
+        variant->unknownd4 = 12; dword_flag_set(&variant->flags48, 1, false); variant->unknownd7 = 4; variant->unknownd6 = 10;
         variant->unknowncd = 7; variant->unknownce = 7; variant->unknowncf = 4; variant->unknownd0 = 4;
         variant->unknownd1 = 4; variant->unknownd2 = 6; variant->unknownd3 = 6;
         break;
     case 11: variant->unknown50 = 0; variant->unknown4c = 5; variant->unknown7c = 1; break;
     case 1: variant->unknown54 = 360; break;
     case 24: variant->unknown54 = 360; break;
-    case 25: function_0bfe20(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown80 = 10; break;
+    case 25: dword_flag_set(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown80 = 10; break;
     case 22: variant->unknowna8 = 0; variant->unknown54 = 360; break;
     case 23:
-        function_0bfe20(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown80 = 10;
+        dword_flag_set(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown80 = 10;
         variant->engine_flags |= 1; variant->unknown50 = 60;
         break;
     case 13: variant->engine_flags |= 12; break;
@@ -481,11 +492,11 @@ void function_212f40(long preset, s_game_variant *variant)
     case 17: variant->unknown54 = 720; break;
     case 20: variant->flag.unknown104 = 2; variant->flag.unknown108 = 10; variant->unknown54 = 720; break;
     case 26:
-        function_0bfe20(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown84 = 5;
+        dword_flag_set(&variant->flags48, 0, true); variant->unknowna8 = 0; variant->unknown84 = 5;
         variant->territories.unknownf2 = 3; variant->unknown50 = 180;
         break;
     case 27:
-        function_0bfe20(&variant->flags48, 0, true); variant->unknown54 = 720; variant->territories.unknownf0 = 5; variant->unknowna8 = 0;
+        dword_flag_set(&variant->flags48, 0, true); variant->unknown54 = 720; variant->territories.unknownf0 = 5; variant->unknowna8 = 0;
         break;
     }
 }
@@ -493,11 +504,12 @@ void function_212f40(long preset, s_game_variant *variant)
 
 #include <xtl.h>
 
-void function_125d60(void);
-void function_120d50(bool volatile *done, bool idle);
+void sound_system_update_while_waiting(void);
+void async_wait_until_done(bool volatile *done, bool idle);
 
+// Waits for storage to be ready and copies the directory path for a file on a device.
 // @retail 0x2160b0
-bool function_2160b0(long file_index, char *path)
+bool saved_game_get_directory(long file_index, char *path)
 {
     bool result = false;
     if (!((bool)(((dword)file_index >> 21) & 1)))
@@ -509,8 +521,8 @@ bool function_2160b0(long file_index, char *path)
         } location;
         location.path[0] = 0;
         location.name[0] = 0;
-        function_120d50(&g_55c14c, true);
-        if (function_216800(file_index, &location))
+        async_wait_until_done(&g_55c14c, true);
+        if (saved_game_file_get_location(file_index, &location))
         {
             strncpy(path, location.path, 0x100);
             path[0xff] = 0;
@@ -522,15 +534,16 @@ bool function_2160b0(long file_index, char *path)
 
 
 
-char *function_216400(long memory_unit, char *buffer, short capacity);
-bool function_216da0(long type, wchar_t *name, wchar_t const *display_name, long language);
+char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity);
+bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
 
+// Deletes a save from its storage device and removes the cached location.
 // @retail 0x215e60
-void __stdcall function_215e60(long file_index)
+void __stdcall saved_game_file_remove_from_storage(long file_index)
 {
     if (file_index != NONE)
     {
-        function_120d50(&g_55c14c, true);
+        async_wait_until_done(&g_55c14c, true);
         long unit = (file_index >> 4) & 15;
         struct
         {
@@ -541,19 +554,19 @@ void __stdcall function_215e60(long file_index)
         s_saved_game_file_location &location = local_0.location;
         location.name[0] = 0;
         location.display_name[0] = 0;
-        if (function_216800(file_index, &location))
+        if (saved_game_file_get_location(file_index, &location))
         {
             if (!((bool)(((dword)file_index >> 21) & 1)))
             {
                 char root[8] = "";
                 char drive;
-                if (function_1249f0(unit, &drive))
+                if (memory_unit_get_drive_letter(unit, &drive))
                 {
                     local_0.name.text[0] = 0;
                     long type = file_index & 15;
                     long const &kept = type;
                     local_0.name.fill(kept, location.display_name, location.language);
-                    XDeleteSaveGame(function_216400(unit, root, 8), local_0.name.text);
+                    XDeleteSaveGame(saved_game_storage_get_root(unit, root, 8), local_0.name.text);
                 }
             }
             saved_game_storage_remove_location(file_index);
@@ -564,21 +577,22 @@ void __stdcall function_215e60(long file_index)
 
 #include "files.h"
 
-long function_217590(long memory_unit);
-bool function_216d70(const char *directory, char *path, long type);
-s_type_acf665 *file_ref_create(s_type_acf665 *file, bool replace, const char *name);
+long saved_game_storage_count_directories(long memory_unit);
+bool saved_game_compose_file_path(const char *directory, char *path, long type);
+s_file_path_record *file_ref_create(s_file_path_record *file, bool replace, const char *name);
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location);
 long saved_game_file_type_size_in_blocks(long type);
 bool saved_game_storage_has_free_blocks(long blocks);
 
+// Creates a hard disk save, writes its image, caches its location and returns its file index or -1.
 // @retail 0x215c00
-long function_215c00(long type, wchar_t const *display_name)
+long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 {
     long result = NONE;
-    function_120d50(&g_55c14c, true);
+    async_wait_until_done(&g_55c14c, true);
     if (g_51ea14)
     {
-        long count = function_217590(0);
+        long count = saved_game_storage_count_directories(0);
         if ((!g_51ea14 || *(long *)((byte *)g_51ea14 + 0xbef8) < 0x1000) && count < 0x1000)
         {
             long index = g_55c280;
@@ -588,7 +602,7 @@ long function_215c00(long type, wchar_t const *display_name)
             {
                 char directory[256] = "";
                 char root[8];
-                function_216400(0, root, 8);
+                saved_game_storage_get_root(0, root, 8);
                 if (!XCreateSaveGame(root, name.text, 1, 0, directory, sizeof(directory)))
                 {
                     struct
@@ -606,7 +620,7 @@ long function_215c00(long type, wchar_t const *display_name)
                     location.language = (char)index;
                     strncpy(location.name, directory, sizeof(location.name));
                     location.name[sizeof(location.name) - 1] = 0;
-                    function_216d70(location.name, path, type);
+                    saved_game_compose_file_path(location.name, path, type);
                     struct
                     {
                         dword signature;
@@ -615,10 +629,10 @@ long function_215c00(long type, wchar_t const *display_name)
                         char path[256];
                         __int64 state;
                     } file;
-                    if (file_ref_create((s_type_acf665 *)&file, false, path) &&
-                        function_1367d0((s_type_acf665 *)&file) &&
+                    if (file_ref_create((s_file_path_record *)&file, false, path) &&
+                        file_ref_create_on_disk((s_file_path_record *)&file) &&
                         saved_game_file_write_save_image(type, (s_saved_game_file_location *)directory) &&
-                        function_216990(0, (c_location_record const *)&location, &index))
+                        saved_game_storage_add_location(0, (c_location_record const *)&location, &index))
                     {
                         long generation = *(long *)((byte *)g_51ea14 + 0x4befc);
                         result = (((generation & 0x1ff) << 14 | (index & 0x1fff)) << 8) | (type & 15);
@@ -648,33 +662,35 @@ long function_215c00(long type, wchar_t const *display_name)
 
 struct s_saved_game_read;
 struct s_saved_game_file_task;
-char *function_122810(char *path, const char *suffix);
+char *string_append_suffix(char *path, const char *suffix);
 bool signed_file_read_begin(const char *path, void *header, dword header_size, void *body, dword body_size, bool non_roamable, s_saved_game_file_task *task);
 bool signed_file_write_begin(const char *path, void *header, dword header_size, void *body, dword body_size, bool non_roamable, s_saved_game_file_task *task);
 
+// Starts a signed read of the auxiliary file header and body in a saved game directory.
 // @retail 0x2174b0
-bool __stdcall function_2174b0(long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task)
+bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task)
 {
     bool result = false;
     char path[256];
     path[0] = 0;
-    if (function_2160b0(file_index, path))
+    if (saved_game_get_directory(file_index, path))
     {
-        function_122810(path, "auxilary.bin");
+        string_append_suffix(path, "auxilary.bin");
         result = signed_file_read_begin(path, header, header_size, body, body_size, false, (s_saved_game_file_task *)task);
     }
     return result;
 }
 
+// Starts a signed write of the auxiliary file header and body in a saved game directory.
 // @retail 0x217520
-bool __stdcall function_217520(long file_index, void const *header, long header_size, void const *body, long body_size, s_saved_game_read *task)
+bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body, long body_size, s_saved_game_read *task)
 {
     bool result = false;
     char path[256];
     path[0] = 0;
-    if (function_2160b0(file_index, path))
+    if (saved_game_get_directory(file_index, path))
     {
-        function_122810(path, "auxilary.bin");
+        string_append_suffix(path, "auxilary.bin");
         result = signed_file_write_begin(path, (void *)header, header_size, (void *)body, body_size, false, (s_saved_game_file_task *)task);
     }
     return result;
@@ -682,14 +698,15 @@ bool __stdcall function_217520(long file_index, void const *header, long header_
 
 bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name);
 
+// Validates the variant and waits for a copy to be saved, returning success immediately if no file is given.
 // @retail 0x212ec0
-bool function_212ec0(s_game_variant *arg_0, long arg_1)
+bool game_variant_store(s_game_variant *arg_0, long arg_1)
 {
     long const *local_0 = &arg_1;
     bool local_1 = true;
     if (*local_0 != NONE)
     {
-        function_19d650(arg_0);
+        game_variant_validate_or_reset(arg_0);
         union
         {
             s_game_variant field_0;

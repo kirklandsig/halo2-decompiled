@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "object_iterator.h"
 
@@ -43,8 +43,9 @@ real g_547634 = g_43f17c;
 // retail sets this at start-up (0x376c90) from the constant at 0x45dddc
 real g_547638 = g_45dddc;
 
+// Finds the structure's stored lighting entry for an object by its placement identifier, or -1.
 // @retail 0xbfd20
-void function_0bfd20(long object_index)
+void object_match_baked_lighting(long object_index)
 {
 	s_object_header *headers = (s_object_header *)g_4e0300->data;
 	s_match_globals *globals = g_4e0348;
@@ -75,8 +76,9 @@ void function_0bfd20(long object_index)
 	}
 }
 
+// Sets or clears one bit of a 32-bit flags word.
 // @retail 0xbfe20
-inline void function_0bfe20(dword *flags, long bit, bool value)
+inline void dword_flag_set(dword *flags, long bit, bool value)
 {
 	if (value)
 		*flags |= 1 << bit;
@@ -84,8 +86,9 @@ inline void function_0bfe20(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
+// Sets or clears one bit of a 16-bit flags word.
 // @retail 0xbfe40
-void function_0bfe40(word *flags, long bit, bool value)
+void word_flag_set(word *flags, long bit, bool value)
 {
 	bool const *value_reference = &value;
 	if (*value_reference)
@@ -95,10 +98,11 @@ void function_0bfe40(word *flags, long bit, bool value)
 }
 
 /* retail never inlines this bit test */
-__declspec(noinline) bool function_0bfe60(const dword *flags, long bit);
+__declspec(noinline) bool bit_vector_has_bit(const dword *flags, long bit);
 
+// Checks whether one bit of a bit vector is set.
 // @retail 0xbfe60
-inline bool function_0bfe60(const dword *flags, long bit)
+inline bool bit_vector_has_bit(const dword *flags, long bit)
 {
 	return (flags[bit >> 5] & (1 << (bit & 31))) != 0;
 }
@@ -107,14 +111,14 @@ struct s_bit_vector
 {
 	dword bits[8];
 
-	__declspec(noinline) void function_0bfe80();
-	__declspec(noinline) void function_0bfed0(long count);
+	__declspec(noinline) void invert_all_bits();
+	__declspec(noinline) void clear_bits_from(long count);
 	bool is_empty() const;
 };
 
 /* inverts the bits, keeping only the first 8 bits of the last word */
 // @retail 0xbfe80
-inline void s_bit_vector::function_0bfe80()
+inline void s_bit_vector::invert_all_bits()
 {
 	for (long i = 0; i < 8; i++)
 		bits[i] = ~bits[i];
@@ -123,7 +127,7 @@ inline void s_bit_vector::function_0bfe80()
 
 /* clears every bit from count on */
 // @retail 0xbfed0
-inline void s_bit_vector::function_0bfed0(long count)
+inline void s_bit_vector::clear_bits_from(long count)
 {
 	long last = ((count + 31) >> 5) - 1;
 	for (long i = last + 1; i < 8; i++)
@@ -150,8 +154,9 @@ bool s_bit_vector::is_empty() const
 	return result;
 }
 
+// Returns the difference of two angles, wrapped to half a turn either way.
 // @retail 0xbff60
-inline real function_0bff60(real a, real b)
+inline real angle_subtract_wrapped(real a, real b)
 {
 	real d = a - b;
 	if (d >= g_547638)
@@ -161,8 +166,9 @@ inline real function_0bff60(real a, real b)
 	return d;
 }
 
+// Checks whether the countdown that keeps a new object awake is still running.
 // @retail 0xbfc90
-bool function_bfc90(long object_index)
+bool object_is_settling_after_creation(long object_index)
 {
 	bool result = false;
 	if (object_index != NONE)
@@ -183,25 +189,27 @@ static __forceinline void object_short_set_ab(long object_index, short value)
     object->value104 = (short)clamped;
 }
 
+// Sets an object's shield and the ticks its recharge is held back for.
 // @retail 0xbf830
-void function_bf830(long object_index, real shield, short value)
+void object_set_shield_vitality(long object_index, real shield, short value)
 {
     s_record_pool *objects = g_4e0300;
     ((s_object_header *)objects->data)[object_index & 0xffff].object->shield = shield;
     object_short_set_ab(object_index, value);
 }
 
+// Finds the stored lighting entry of every object.
 // @retail 0xbfcc0
-void function_bfcc0(void)
+void objects_match_baked_lighting(void)
 {
 	struct
 	{
 		s_object *object;
-		s_type_f1af8e iterator;
+		s_object_table_cursor iterator;
 	} state;
-	function_bae80(&state.iterator, 0, 0);
-	while ((state.object = function_baeb0(&state.iterator)) != 0)
-		function_0bfd20(state.iterator.object_index);
+	object_iterator_new(&state.iterator, 0, 0);
+	while ((state.object = object_advance_walk(&state.iterator)) != 0)
+		object_match_baked_lighting(state.iterator.object_index);
 }
 
 
@@ -225,8 +233,9 @@ struct s_render_blocks_ab
     long count_b;
 };
 
+// Gets the render model of an object and a second tag its model names; returns if both can be used.
 // @retail 0xbf9a0
-bool function_bf9a0(long object_index, long *render_index, long *animation_index)
+bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index)
 {
     bool result = false;
     s_object_hdr *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;

@@ -6,12 +6,12 @@
 // fourth argument moved from ebx to the stack, and matched 0x1cfd10 and 0x277ec0 were lost (the earlier BLOCKED-BY
 // 0x182b90). A helper's locals join this frame only after inlining: the body matches retail (frame aligned to 16 as in
 // retail, 600 of 600 bytes) and 0x182b90 keeps its ebx argument.
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
-struct s_2792c0_context;
+struct s_havok_contact_alignment_test;
 struct s_component_contact_pair;
-bool function_2792c0(s_2792c0_context *);
-void function_1cfd10(s_component_contact_pair const *, s_havok_component *, real);
+bool havok_contact_is_face_on(s_havok_contact_alignment_test *);
+void havok_component_record_impact_speed(s_component_contact_pair const *, s_havok_component *, real);
 
 /* an entity's property value written to an output slot (0 when it has no such property) */
 static __forceinline void havok_entity_property_out(hkEntity const *entity, dword key, long *out)
@@ -64,7 +64,7 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 
 /* decides whether a contact records an impact for the moving entity based on contact speed and object state */
 // @retail 0x279410
-bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
+bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)
 {
     long slot = havok_entity_property_get(moving, 0x2001);
@@ -105,7 +105,7 @@ bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *mov
         if (projected > speed)
             projected = speed;
         result = projected > limit;
-        if (!result && speed > limit && !function_2792c0((s_2792c0_context *)pair))
+        if (!result && speed > limit && !havok_contact_is_face_on((s_havok_contact_alignment_test *)pair))
             result = true;
     }
     else if (speed > limit)
@@ -113,6 +113,6 @@ bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *mov
     else
         return false;
     if (result)
-        function_1cfd10(pair, part, speed - reduction);
+        havok_component_record_impact_speed(pair, part, speed - reduction);
     return result;
 }

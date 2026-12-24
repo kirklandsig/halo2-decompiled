@@ -1,5 +1,5 @@
 #pragma once
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_key
 {

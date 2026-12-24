@@ -4,10 +4,10 @@
 #include "dispatcher_views_2e5990.h"
 #include "agent_table_2e5d50.h"
 
-static inline void assign_2e5a20(referenced_2d88a0 *&slot, referenced_2d88a0 *object)
+static inline void assign_2e5a20(c_havok_referenced_object *&slot, c_havok_referenced_object *object)
 {
 	object->reference_count++;
-	referenced_2d88a0 *old = slot;
+	c_havok_referenced_object *old = slot;
 	if (--old->reference_count == 0)
 	{
 		delete old;
@@ -16,7 +16,7 @@ static inline void assign_2e5a20(referenced_2d88a0 *&slot, referenced_2d88a0 *ob
 }
 
 // @retail 0x2e5a20
-void table_2e5a20::set_all(referenced_2d88a0 *object, long index)
+void c_havok_contact_factory_table::set_all(c_havok_referenced_object *object, long index)
 {
 	for (int i = 0; i < 8; i++)
 	{
@@ -28,25 +28,25 @@ void table_2e5a20::set_all(referenced_2d88a0 *object, long index)
 #include "agent_table_2e5d50.h"
 #include "string_helpers_2d8c90.h"
 
-char const *__cdecl function_2e6220(long type);
+char const *__cdecl havok_shape_type_get_name(long type);
 
 // Expands alternate shape types before replacing the selected handler rows.
 // Diagnostics describe this recursive pair; the record keeps the original
 // registration pair. Resolve the four names in retail call order.
 // @retail 0x2e5a90
-void s_1c3a40::function_2e5a90(handlers_2e5d50 const *handlers, long first_type, long second_type,
+void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type,
 	long first_type_again, long second_type_again, long level)
 {
 	field_4d8c = 1;
 	for (long index = 0; index < alternate_types.size; ++index)
 	{
-		alternate_type_2e5d50 const &alternate = alternate_types.data[index];
+		s_havok_alternate_shape_type const &alternate = alternate_types.data[index];
 		if (alternate.alternate == first_type || alternate.alternate == second_type)
 		{
 			if (alternate.alternate == first_type)
-				function_2e5a90(handlers, alternate.type, second_type, first_type_again, second_type_again, level + 1);
+				havok_agent_table_install_pair(handlers, alternate.type, second_type, first_type_again, second_type_again, level + 1);
 			else
-				function_2e5a90(handlers, first_type, alternate.type, first_type_again, second_type_again, level + 1);
+				havok_agent_table_install_pair(handlers, first_type, alternate.type, first_type_again, second_type_again, level + 1);
 		}
 	}
 	long first_begin = first_type;
@@ -72,15 +72,15 @@ void s_1c3a40::function_2e5a90(handlers_2e5d50 const *handlers, long first_type,
 		{
 			for (long slot = 0; slot < 4; ++slot)
 				handler_tables[slot][first][second] = handlers->handler[slot];
-			pair_record_2e5a90 &record = pair_records[first][second];
+			s_havok_agent_pair_record &record = pair_records[first][second];
 			if (field_4d8d && registration_level > record.level)
 			{
 				char buffer[1024];
-				char const *old_first = function_2e6220(record.first_type);
-				char const *old_second = function_2e6220(record.second_type);
-				char const *new_first = function_2e6220(first_type);
-				char const *new_second = function_2e6220(second_type);
-				function_2d8ca0(buffer, 1000,
+				char const *old_first = havok_shape_type_get_name(record.first_type);
+				char const *old_second = havok_shape_type_get_name(record.second_type);
+				char const *new_first = havok_shape_type_get_name(first_type);
+				char const *new_second = havok_shape_type_get_name(second_type);
+				havok_string_format_with_limit(buffer, 1000,
 					"Agent handling types <%s-%s> would override more specialized agent <%s-%s>\n"
 					"Maybe the order of registering your collision agent is wrong, make sure you register your alternate type agents first",
 					new_first, new_second, old_first, old_second);
@@ -92,16 +92,17 @@ void s_1c3a40::function_2e5a90(handlers_2e5d50 const *handlers, long first_type,
 	}
 }
 
+// Adds the mask of one shape type to another and to every type recorded as handled like that one.
 // @retail 0x2e5ce0
-void table_2e5a20::function_2e5ce0(long target, long source, long depth)
+void c_havok_contact_factory_table::havok_agent_table_merge_masks(long target, long source, long depth)
 {
 	masks[target] |= masks[source];
 	for (long i = 0; i < alternate_types.size; i++)
 	{
-		alternate_type_2e5d50 const &edge = alternate_types[i];
+		s_havok_alternate_shape_type const &edge = alternate_types[i];
 		if (edge.alternate == target)
 		{
-			function_2e5ce0(edge.type, edge.alternate, depth + 1);
+			havok_agent_table_merge_masks(edge.type, edge.alternate, depth + 1);
 		}
 	}
 }

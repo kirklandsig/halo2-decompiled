@@ -3,19 +3,19 @@
 #include "kind_object_3192b0.h"
 
 // @retail 0x3192a0
-s_query_result_3192a0 kind_object_3192b0::query(void const *) const
+s_havok_deactivation_result c_havok_shared_deactivator::query(void const *) const
 {
 	return false;
 }
 
-s_query_result_3192a0 kind_object_3192b0::slot_6(void const *context) const
+s_havok_deactivation_result c_havok_shared_deactivator::slot_6(void const *context) const
 {
-	return kind_object_3192b0::query(context);
+	return c_havok_shared_deactivator::query(context);
 }
 
-void *__cdecl function_31c4a0();
+void *__cdecl havok_shared_deactivator_get_class();
 
-void *kind_object_3192b0::v3()
+void *c_havok_shared_deactivator::v3()
 {
-	return function_31c4a0();
+	return havok_shared_deactivator_get_class();
 }

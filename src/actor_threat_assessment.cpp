@@ -1,20 +1,20 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_265CB0.CPP: the props an actor knows (0x265cb0..) */
+/* ACTOR_THREAT_ASSESSMENT.CPP: the props an actor knows (0x265cb0..) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "props.h"
 #include <math.h>
-#include "unknown_26b230.h"
+#include "ai_clumps.h"
 #include "object_markers.h"
-#include "unknown_1fb7e0.h"
+#include "ai_dialogue_requests.h"
 #include "object_queries.h"
-#include "unknown_249e20.h"
+#include "sound_cluster_audibility.h"
 #include "units.h"
-#include "unknown_2729b0.h"
+#include "actor_character_variants.h"
 #include "data_array.h"
-#include "unknown_25d020.h"
+#include "prop_tracking_samples.h"
 #include "vector_products.h"
 #include "game_engine_events.h"
 #include "player_queries.h"
@@ -22,12 +22,12 @@
 
 
 __forceinline void object_get_forward(long object_index, vector3f *forward);
-point3f *function_b9dd0(long object_index, point3f *result);
-long function_1469f0(real seconds);
-long function_1e4a90(long index);
-long function_25d810(long object_index, long actor_index, bool create);
-void function_118e10(long object_index, point3f *point);
-real function_20e190(long object_index);
+point3f *object_get_world_position(long object_index, point3f *result);
+long game_time_seconds_to_ticks(real seconds);
+long character_get_player_stare_delays(long index);
+long actor_resolve_object_prop(long object_index, long actor_index, bool create);
+void creature_get_head_position(long object_index, point3f *point);
+real vocalization_get_player_weight(long object_index);
 
 
 struct s_object_motion_view
@@ -39,8 +39,9 @@ struct s_object_motion_view
 	vector3f velocity;
 };
 
+// Gets the sight point and center of an object along with the location and velocity of its root.
 // @retail 0x2640c0
-void function_2640c0(long object_index, s_object_motion_view *result)
+void prop_sample_object_motion(long object_index, s_object_motion_view *result)
 {
 	long const *object_reference = &object_index;
 	s_slot_object_view *object = object_get(object_index);
@@ -48,24 +49,25 @@ void function_2640c0(long object_index, s_object_motion_view *result)
 	for (long index = object_index; index != NONE; index = object_get(index)->parent_index)
 		root_index = index;
 	s_slot_object_view *root = object_get(root_index);
-	function_b9dd0(object_index, &result->center);
+	object_get_world_position(object_index, &result->center);
 	result->velocity = root->velocity;
 	result->location[0] = *(long *)((byte *)root + 0x28);
 	result->location[1] = *(long *)((byte *)root + 0x2c);
 	if ((1 << object->type) & 3)
 	{
 		s_object_marker marker;
-		function_b8d30(*object_reference, 0x4000095, &marker, 1, false);
+		object_find_markers(*object_reference, 0x4000095, &marker, 1, false);
 		result->point = *(point3f *)((byte *)&marker + 0x60);
 	}
 	else if (object->type == 12)
-		function_118e10(*object_reference, &result->point);
+		creature_get_head_position(*object_reference, &result->point);
 	else
 		result->point = result->center;
 }
 
+// Requests a line about a target that has dealt repeated damage, once per target and only with multiple enemies.
 // @retail 0x266540
-void function_266540(long actor_index)
+void actor_call_out_attacker(long actor_index)
 {
 	long const *actor_reference = &actor_index;
 	s_actor_view *actor = actor_get(actor_index);
@@ -76,15 +78,15 @@ void function_266540(long actor_index)
 		if (object_index != NONE && *(char *)((byte *)actor + 0x324) >= 2)
 		{
 			s_prop_node *node = (s_prop_node *)prop_ref_get(index);
-			s_type_76cf92 *prop = prop_get(node->prop_index);
+			s_ai_prop *prop = prop_get(node->prop_index);
 			if (!prop->unknown35 && prop->unknown23 && *(real *)((byte *)prop + 0x2c) >= 2.0f)
 			{
-				s_type_f95cd3 *view = function_25d740(node);
+				s_prop_tracking_view *view = prop_view_get_from_node(node);
 				if (view->unknown14 != NONE && *(short *)view < 9 &&
 					(real)(g_510c54->game_time - view->unknown14) > g_510c54->rate * 8.0f &&
-					function_20e190(object_index) > 0.0f)
+					vocalization_get_player_weight(object_index) > 0.0f)
 				{
-					function_1fb7e0(0xb7, *actor_reference, NULL, node->object_index, NONE);
+					ai_dialogue_request_actor_line(0xb7, *actor_reference, NULL, node->object_index, NONE);
 					prop->unknown35 = 1;
 				}
 			}
@@ -92,25 +94,26 @@ void function_266540(long actor_index)
 	}
 }
 
-bool function_25d9b0(long prop_index);
-bool function_1e2030(long actor_index);
-void *function_1e4f90(long actor_index);
-void *function_1e5240(long actor_index);
-long function_1b9190(long object_index, long *rider_index);
+bool prop_is_marked_unreachable(long prop_index);
+bool actor_can_fire(long actor_index);
+void *actor_get_character_melee_settings(long actor_index);
+void *actor_get_current_weapon_settings(long actor_index);
+long vehicle_find_player_rider(long object_index, long *rider_index);
 
+// Scores an enemy as a target by range, visibility, relative strength and whether it is already targeted.
 // @retail 0x265d30
-real __stdcall function_265d30(long actor_index, long prop_index)
+real __stdcall actor_score_target(long actor_index, long prop_index)
 {
 	long const *actor_reference = &actor_index;
 	long const *prop_reference = &prop_index;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_datum *node = prop_ref_get(prop_index);
-	s_type_76cf92 *prop = prop_get(node->prop_index);
-	s_type_5cfb45 *state = function_25d690(node);
-	s_type_f95cd3 *view = NULL;
+	s_ai_prop *prop = prop_get(node->prop_index);
+	s_actor_object_observation *state = prop_state_get_from_ref(node);
+	s_prop_tracking_view *view = NULL;
 	if (node->tracking_index != NONE)
 	{
-		s_type_e5ff81 *tracking = tracking_get(node->tracking_index);
+		s_prop_tracking *tracking = tracking_get(node->tracking_index);
 		if (tracking) view = &tracking->view;
 	}
 	if (*(bool *)((byte *)prop + 0x26) || !prop->unknown23 || node->state <= 0 ||
@@ -125,14 +128,14 @@ real __stdcall function_265d30(long actor_index, long prop_index)
 	real direction_bonus = 0.0f;
 	if (actor->unknown007)
 		range_score = 0;
-	else if (function_25d9b0(*prop_reference))
+	else if (prop_is_marked_unreachable(*prop_reference))
 		range_score = 0;
 	else if (*(bool *)((byte *)actor + 0x269))
 		range_score = *(long *)((byte *)actor + 0x26c) == state->unknown3c ? 10 : 0;
-	else if (!function_1e2030(*actor_reference))
+	else if (!actor_can_fire(*actor_reference))
 	{
 		real minimum = 0.0f;
-		byte *settings = (byte *)function_1e4f90(actor_index);
+		byte *settings = (byte *)actor_get_character_melee_settings(actor_index);
 		if (settings) minimum = *(real *)(settings + 4);
 		if (node->unknown28 < 1.0f && !(node->state == 3 && view && view->unknown88))
 			range_score = 10;
@@ -145,16 +148,16 @@ real __stdcall function_265d30(long actor_index, long prop_index)
 	}
 	else
 	{
-		byte *settings = (byte *)function_1e5240(actor_index);
+		byte *settings = (byte *)actor_get_current_weapon_settings(actor_index);
 		if (node->unknown28 < 1.0f && !(node->state == 3 && view && view->unknown88))
 			range_score = 7;
 		else if (settings)
 		{
 			real minimum = *(real *)(settings + 0x18);
-			s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+			s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 			if (variant)
 			{
-				switch (function_272ad0(variant))
+				switch (character_variant_weapon_range_index(variant))
 				{
 				case 1: minimum = *(real *)(settings + 0x28); break;
 				case 2: minimum = *(real *)(settings + 0x30); break;
@@ -188,7 +191,7 @@ real __stdcall function_265d30(long actor_index, long prop_index)
 	if (*(long *)((byte *)actor + 0x26c) != NONE && actor->unknown024 != NONE && !team_is_enemy(actor->unknown024, 1))
 	{
 		long rider_index;
-		function_1b9190(*(long *)((byte *)actor + 0x26c), &rider_index);
+		vehicle_find_player_rider(*(long *)((byte *)actor + 0x26c), &rider_index);
 		if (rider_index != NONE)
 		{
 			s_slot_object_view *rider = object_get(rider_index);
@@ -205,7 +208,7 @@ real __stdcall function_265d30(long actor_index, long prop_index)
 }
 
 void *actor_get_character_situation_entry(long actor_index);
-bool function_11bf30(s_location const *location);
+bool location_is_hard_to_see_in(s_location const *location);
 
 struct s_perception_origin_view
 {
@@ -215,8 +218,9 @@ struct s_perception_origin_view
 	s_location location;
 };
 
+// Rates a sound using its type, the alertness and facing of the listener and the sound path between clusters.
 // @retail 0x263ed0
-short function_263ed0(long actor_index, s_perception_origin_view const *origin, point3f const *point,
+short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
 	s_location const *location, short type, short mode)
 {
 	short const *type_reference = &type;
@@ -242,7 +246,7 @@ short function_263ed0(long actor_index, s_perception_origin_view const *origin, 
 			range *= 0.45f;
 		else if (*type_reference == 3)
 			range *= 0.7f;
-		if (function_11bf30(&origin->location) || function_11bf30(location))
+		if (location_is_hard_to_see_in(&origin->location) || location_is_hard_to_see_in(location))
 			range *= 0.25f;
 		if (*mode_reference != 0 && *mode_reference != 1)
 			range *= 0.7f;
@@ -251,9 +255,9 @@ short function_263ed0(long actor_index, s_perception_origin_view const *origin, 
 			long cluster_a = origin->location.cluster_index;
 			long cluster_b = location->cluster_index;
 			s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_4e0348;
-			if (!function_249c20(bsp, cluster_b, cluster_a))
+			if (!sound_cluster_pair_is_blocked(bsp, cluster_b, cluster_a))
 			{
-				real distance = function_249d60(bsp, cluster_b, cluster_a) * 1.3333333730697632f;
+				real distance = sound_cluster_pair_distance(bsp, cluster_b, cluster_a) * 1.3333333730697632f;
 				real direct_distance = (real)sqrt(distance_squared);
 				distance = distance > direct_distance ? distance : direct_distance;
 				if (range > distance)
@@ -275,8 +279,9 @@ struct s_distance_rates_view
 	real far_rate;
 };
 
+// Interpolates two sight ranges by horizontal angle and returns zero for both beyond the field of view.
 // @retail 0x263d70
-void function_263d70(long actor_index, real distance, real rate, real scale, real *secondary, real *primary)
+void actor_interpolate_sight_ranges(long actor_index, real distance, real rate, real scale, real *secondary, real *primary)
 {
 	s_distance_rates_view *settings = (s_distance_rates_view *)actor_get_character_situation_entry(actor_index);
 	real a = 0.0f;
@@ -343,8 +348,9 @@ PRIVATE inline real basis_dot3f(vector3f const *a, vector3f const *b)
 	return a->i * b->i + a->j * b->j + a->k * b->k;
 }
 
+// Computes two sight ranges for a direction, rejecting points over 30 degrees up or 45 degrees down.
 // @retail 0x263740
-void function_263740(long actor_index, vector3f const *direction, vector3f const *axis_a,
+void actor_get_directional_sight_ranges(long actor_index, vector3f const *direction, vector3f const *axis_a,
 	vector3f const *axis_b, vector3f const *axis_c, real rate, real scale, real *secondary, real *primary)
 {
 	vector3f components;
@@ -358,18 +364,18 @@ void function_263740(long actor_index, vector3f const *direction, vector3f const
 		*primary = 0.0f;
 	}
 	else
-		function_263d70(actor_index, (real)fabs(atan2(components.j, components.i)), rate, scale, secondary, primary);
+		actor_interpolate_sight_ranges(actor_index, (real)fabs(atan2(components.j, components.i)), rate, scale, secondary, primary);
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
-short __stdcall function_c8b80(long object_index, s_object_seat *seats, short maximum_count);
-bool function_26d370(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
-real function_30bf0(vector3f *vector);
+short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count);
+bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
+real vector3f_normalize_get_length(vector3f *vector);
 
 // The occupant's object is read straight from the object pool, as this file's other pool lookups are; through
 // object_get the first seat cross's subtracted j-row product takes its two loads the other way round.
 // @retail 0x263810
-short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
+short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
 {
 	long result = 0;
 	if (mode == 0 || mode == 1)
@@ -393,7 +399,7 @@ short function_263810(point3f const *origin, long actor_index, point3f const *po
 					plane.n = *(vector3f *)((byte *)actor + 0x2c0);
 					plane.d = origin->y * plane.n.j + origin->z * plane.n.k + origin->x * plane.n.i;
 					real amount;
-					if (function_26d370(point, &motion, &plane, &amount))
+					if (line_plane_intersection_parameter(point, &motion, &plane, &amount))
 					{
 						amount = PIN(amount, 0.0f, 1.0f);
 						if (amount > 0.0f)
@@ -425,18 +431,18 @@ short function_263810(point3f const *origin, long actor_index, point3f const *po
 					real secondary, primary;
 					if (!actor->unknown007 && use_facing)
 					{
-						function_263740(actor_index, &delta, (vector3f *)((byte *)actor + 0x2a8),
+						actor_get_directional_sight_ranges(actor_index, &delta, (vector3f *)((byte *)actor + 0x2a8),
 							(vector3f *)((byte *)actor + 0x2b4), (vector3f *)((byte *)actor + 0x2c0),
 							range, scale, &secondary, &primary);
 						long object_index = *(long *)((byte *)actor + 0x26c);
 						if (object_index != NONE)
 						{
 							s_object_seat seats[64];
-							short count = function_c8b80(object_index, seats, 64);
+							short count = unit_get_seat_list(object_index, seats, 64);
 							for (short i = 0; i < count; ++i)
 							{
 								s_object_seat const *seat = &seats[i];
-								long occupant = function_c8f60(seat->object_index, seat->seat_index);
+								long occupant = unit_seat_find_seated_child(seat->object_index, seat->seat_index);
 								if (occupant != NONE)
 								{
 									s_slot_object_view *object = (s_slot_object_view *)((s_object_header_view *)g_4e0300->data)[occupant & 0xffff].object;
@@ -444,10 +450,10 @@ short function_263810(point3f const *origin, long actor_index, point3f const *po
 									{
 										vector3f side, up;
 										cross3f(g_4687b0, &object->unknown18c, &side);
-										function_30bf0(&side);
+										vector3f_normalize_get_length(&side);
 										cross3f(&object->unknown18c, &side, &up);
 										real a, b;
-										function_263740(actor_index, &delta, &object->unknown18c, &side, &up, range, scale, &a, &b);
+										actor_get_directional_sight_ranges(actor_index, &delta, &object->unknown18c, &side, &up, range, scale, &a, &b);
 										if (a > secondary) secondary = a;
 										if (b > primary) primary = b;
 									}
@@ -490,11 +496,12 @@ short g_470fe0[3] = { 1, 2, 3 };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-void *function_272a00(long actor_index);
-bool function_1a8220(long index, short a, short b, long unknown, short c, short d, short e);
+void *actor_get_character_variant(long actor_index);
+bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
+// Adjusts alertness using threats, orders, group activity and time spent at the current level.
 // @retail 0x2662f0
-void function_2662f0(long actor_index)
+void actor_update_alert_state(long actor_index)
 {
 	long const *actor_reference = &actor_index;
 	s_actor_view *actor = actor_get(*actor_reference);
@@ -544,7 +551,7 @@ void function_2662f0(long actor_index)
 				desired = *(short *)(definition + 0x28) - 1;
 			else
 			{
-				byte *variant = (byte *)function_272a00(*actor_reference);
+				byte *variant = (byte *)actor_get_character_variant(*actor_reference);
 				if (variant)
 				{
 					short level = g_470fe0[*(short *)(variant + 0x20)];
@@ -579,7 +586,7 @@ update:
 	if (actor->unknown086 != desired)
 	{
 		if (desired >= 3 && actor->unknown086 < 2)
-			function_1a8220(*actor_reference, 7, 2, 3, 1, 42, 3);
+			actor_behavior_queue_request(*actor_reference, 7, 2, 3, 1, 42, 3);
 		*(long *)actor->unknown088 = 0;
 		actor->unknown086 = desired;
 	}
@@ -589,8 +596,9 @@ update:
 		*(bool *)((byte *)actor + 0x8c) = true;
 }
 
+// Maps the alert and perception states to one of three levels used to determine how fast props are noticed.
 // @retail 0x263d30
-long function_263d30(long actor_index)
+long actor_get_detection_tier(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long result;
@@ -601,35 +609,37 @@ long function_263d30(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline s_type_f95cd3 *actor_tracked_prop_view(long prop_index)
+PRIVATE __forceinline s_prop_tracking_view *actor_tracked_prop_view(long prop_index)
 {
 	s_prop_node_view *node = prop_node_get(prop_index);
-	s_type_f95cd3 *result = NULL;
+	s_prop_tracking_view *result = NULL;
 	if (node->view_index != NONE)
 	{
-		byte *base = g_502414->data + (node->view_index & 0xffff) * sizeof(s_type_e5ff81);
+		byte *base = g_502414->data + (node->view_index & 0xffff) * sizeof(s_prop_tracking);
 		if (base)
-			result = (s_type_f95cd3 *)(base + 0x70);
+			result = (s_prop_tracking_view *)(base + 0x70);
 	}
 	return result;
 }
 
+// Sets or clears the time of a failed approach to the prop and recalculates its target score.
 // @retail 0x265c30
-void function_265c30(long prop_index, long actor_index, bool active)
+void prop_mark_unreachable(long prop_index, long actor_index, bool active)
 {
-	s_type_f95cd3 *view = actor_tracked_prop_view(prop_index);
+	s_prop_tracking_view *view = actor_tracked_prop_view(prop_index);
 	if (view)
 	{
 		if (active)
 			view->unknown50 = g_510c54->game_time;
 		else
 			view->unknown50 = NONE;
-		*(real *)((byte *)view + 0x3c) = function_265d30(actor_index, prop_index);
+		*(real *)((byte *)view + 0x3c) = actor_score_target(actor_index, prop_index);
 	}
 }
 
+// Changes or clears the current target and recalculates the scores of both the old and new targets.
 // @retail 0x267770
-void function_267770(long prop_index, long actor_index)
+void actor_change_combat_focus(long prop_index, long actor_index)
 {
 	long const *actor_reference = &actor_index;
 	s_actor_view *actor = actor_get(actor_index);
@@ -637,23 +647,24 @@ void function_267770(long prop_index, long actor_index)
 	*(long *)((byte *)actor + 0x338) = prop_index;
 	if (previous != NONE)
 	{
-		s_type_f95cd3 *view = actor_tracked_prop_view(previous);
-		if (view) *(real *)((byte *)view + 0x3c) = function_265d30(*actor_reference, previous);
+		s_prop_tracking_view *view = actor_tracked_prop_view(previous);
+		if (view) *(real *)((byte *)view + 0x3c) = actor_score_target(*actor_reference, previous);
 	}
 	if (prop_index != NONE)
 	{
-		s_type_f95cd3 *view = actor_tracked_prop_view(prop_index);
-		if (view) *(real *)((byte *)view + 0x3c) = function_265d30(*actor_reference, *(long *)((byte *)actor + 0x338));
+		s_prop_tracking_view *view = actor_tracked_prop_view(prop_index);
+		if (view) *(real *)((byte *)view + 0x3c) = actor_score_target(*actor_reference, *(long *)((byte *)actor + 0x338));
 	}
 }
 
+// Rates a prop by recent damage, visibility, distance, facing and how well the actor remembers it.
 // @retail 0x267180
-short function_267180(s_prop_datum *node)
+short prop_update_threat_level(s_prop_datum *node)
 {
-	s_type_f95cd3 *view = NULL;
+	s_prop_tracking_view *view = NULL;
 	if (node->tracking_index != NONE)
 	{
-		s_type_e5ff81 *tracking = tracking_get(node->tracking_index);
+		s_prop_tracking *tracking = tracking_get(node->tracking_index);
 		if (tracking)
 			view = &tracking->view;
 	}
@@ -663,7 +674,7 @@ short function_267180(s_prop_datum *node)
 		result = 0;
 	else if (node->type != 1 && node->type != 6)
 		result = 0;
-	else if (function_25d690(node)->unknown5e)
+	else if (prop_state_get_from_ref(node)->unknown5e)
 		result = 1;
 	else if (view->unknown2a)
 		result = 12;
@@ -682,7 +693,7 @@ short function_267180(s_prop_datum *node)
 				if (level <= 2)
 				{
 					result = 8;
-					if (function_25d690(node)->unknown63)
+					if (prop_state_get_from_ref(node)->unknown63)
 					{
 						result = 9;
 						if (level <= 1)
@@ -727,8 +738,9 @@ PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_actor_prop_iterator *i
 	return node;
 }
 
+// Recalculates the target score for every prop the actor tracks.
 // @retail 0x265cb0
-void function_265cb0(long actor_index)
+void actor_refresh_target_scores(long actor_index)
 {
 	s_actor_prop_iterator iterator;
 	iterator.next = actor_get(actor_index)->first_prop_index;
@@ -737,19 +749,20 @@ void function_265cb0(long actor_index)
 	{
 		s_prop_view_fields *view = prop_node_view(node);
 		if (view)
-			view->unknown3c = function_265d30(actor_index, iterator.index);
+			view->unknown3c = actor_score_target(actor_index, iterator.index);
 	}
 }
 
+// Clears the recent attacker flag and its timer for every prop the actor tracks.
 // @retail 0x265bb0
-void function_265bb0(long actor_index)
+void actor_clear_recent_attacker_flags(long actor_index)
 {
 	s_actor_prop_iterator iterator;
 	iterator.next = actor_get(actor_index)->first_prop_index;
 	s_prop_node_view *node;
 	while ((node = actor_next_prop(&iterator)) != NULL)
 	{
-		s_type_f95cd3 *view = actor_tracked_prop_view(iterator.index);
+		s_prop_tracking_view *view = actor_tracked_prop_view(iterator.index);
 		if (view)
 		{
 			view->unknown2a = false;
@@ -772,10 +785,10 @@ struct s_prop_threshold_table
 	s_prop_thresholds *entries;
 };
 
-long function_1e4990(long index);
+long character_general_settings_get(long index);
 
-long function_1e1f20(long actor_index);
-long function_cbd50(long unit_index, short weapon_index);
+long actor_find_active_weapon(long actor_index);
+long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
 struct s_object_activity_flags
 {
@@ -790,7 +803,7 @@ struct s_object_activity_flags
    value, the tag values of the two objects looked up for it and, when the actor's flag 0x225 is
    set, the settings' second value */
 // @retail 0x267370
-real function_267370(long object_index)
+real unit_get_combat_strength(long object_index)
 {
 	real result = 0.0f;
 	if (object_index != NONE)
@@ -808,16 +821,16 @@ real function_267370(long object_index)
 			long first;
 			if (actor)
 			{
-				result = *(real *)((byte *)function_1e4990(actor->unknown054) + 8);
-				first = function_1e1f20(actor_index);
+				result = *(real *)((byte *)character_general_settings_get(actor->unknown054) + 8);
+				first = actor_find_active_weapon(actor_index);
 			}
 			else
 			{
-				first = function_cbd50(object_index, *(char *)((byte *)object + 0x212));
+				first = unit_inventory_weapon_index(object_index, *(char *)((byte *)object + 0x212));
 				if (object->player_index != NONE && settings)
 					result = *(real *)(settings + 0x160);
 			}
-			long second = function_cbd50(object_index, *(char *)((byte *)object + 0x213));
+			long second = unit_inventory_weapon_index(object_index, *(char *)((byte *)object + 0x213));
 			if (object->parent_index != NONE)
 			{
 				s_slot_object_view *parent = object_get(object->parent_index);
@@ -839,8 +852,9 @@ real function_267370(long object_index)
 	return result;
 }
 
+// Stores how much stronger the enemy is than the actor, with a minimum of zero.
 // @retail 0x267700
-void function_267700(long actor_index, s_prop_datum *node, s_type_76cf92 *prop, s_type_f95cd3 *view)
+void prop_update_strength_advantage(long actor_index, s_prop_datum *node, s_ai_prop *prop, s_prop_tracking_view *view)
 {
 	s_prop_datum *const *node_reference = &node;
 	s_actor_view *actor = actor_get(actor_index);
@@ -848,7 +862,7 @@ void function_267700(long actor_index, s_prop_datum *node, s_type_76cf92 *prop, 
 	if (prop->actor_index != NONE)
 		value = *(real *)((byte *)actor_get(prop->actor_index) + 0x2cc);
 	else
-		value = function_267370((*node_reference)->object_index);
+		value = unit_get_combat_strength((*node_reference)->object_index);
 	value -= *(real *)((byte *)actor + 0x2cc);
 	if (value < 0.0f)
 		view->unknown60 = 0.0f;
@@ -856,8 +870,9 @@ void function_267700(long actor_index, s_prop_datum *node, s_type_76cf92 *prop, 
 		view->unknown60 = value;
 }
 
+// Rates how close a point is to a line of fire and optionally returns horizontal distance and offset.
 // @retail 0x267a80
-short function_267a80(point3f const *point, vector3f const *direction, point3f const *position, real *distance, vector3f *unknown)
+short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direction, point3f const *position, real *distance, vector3f *unknown)
 {
 	long result = 0;
 	vector3f *offset = (vector3f *)unknown;
@@ -920,21 +935,22 @@ done:
 
 short ai_player_index_get(long player_index);
 s_ai_player *ai_player_get(long player_index);
-void function_cb7e0(long unit_index, vector3f *vector);
-bool function_1e1e50(long actor_index, vector3f *direction);
-void function_26be00(long actor_index, s_iterator *iterator);
-real function_30bf0(vector3f *vector);
+void unit_get_aim_direction(long unit_index, vector3f *vector);
+bool actor_get_firing_direction(long actor_index, vector3f *direction);
+void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
+real vector3f_normalize_get_length(vector3f *vector);
 
 struct s_node_view;
-s_node_view *function_26be30(s_iterator *iterator);
+s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
+// Gets an aim direction for an actor or a player who recently fired or faces a known enemy.
 // @retail 0x267840
-bool function_267840(long actor_index, long prop_index, vector3f *direction)
+bool prop_get_firing_direction(long actor_index, long prop_index, vector3f *direction)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_datum *node = prop_ref_get(prop_index);
-	s_type_76cf92 *prop = prop_get(node->prop_index);
-	s_type_5cfb45 *state = function_25d690(node);
+	s_ai_prop *prop = prop_get(node->prop_index);
+	s_actor_object_observation *state = prop_state_get_from_ref(node);
 	bool result = false;
 	if (!prop->unknown22)
 	{
@@ -954,20 +970,20 @@ bool function_267840(long actor_index, long prop_index, vector3f *direction)
 					result = false;
 					if (elapsed < rounded) result = true;
 				}
-				function_cb7e0(node->object_index, direction);
+				unit_get_aim_direction(node->object_index, direction);
 				if (!result && *(char *)((byte *)actor + 0x324) > 0)
 				{
 					s_iterator iterator;
-					function_26be00(actor_index, &iterator);
+					actor_prop_iterator_begin(actor_index, &iterator);
 					s_prop_datum *other;
-					while ((other = (s_prop_datum *)function_26be30(&iterator)) != NULL)
+					while ((other = (s_prop_datum *)actor_advance_contact_walk(&iterator)) != NULL)
 					{
 						if (other->state >= 1 && prop_get(other->prop_index)->unknown23)
 						{
-							s_type_5cfb45 *other_state = function_25d690(other);
+							s_actor_object_observation *other_state = prop_state_get_from_ref(other);
 							vector3f delta;
 							vector3d_from_points3d(&state->position, &other_state->position, &delta);
-							if (function_30bf0(&delta) > 0.0f &&
+							if (vector3f_normalize_get_length(&delta) > 0.0f &&
 								direction->i * delta.i + direction->j * delta.j + direction->k * delta.k > 0.5f)
 							{
 								result = true;
@@ -979,17 +995,18 @@ bool function_267840(long actor_index, long prop_index, vector3f *direction)
 			}
 		}
 		else if (prop->actor_index != NONE)
-			result = function_1e1e50(prop->actor_index, direction);
+			result = actor_get_firing_direction(prop->actor_index, direction);
 	}
 	else
 		result = false;
 	return result;
 }
 
+// Checks whether the base strength of the character meets the global actor threshold.
 // @retail 0x267550
-bool function_267550(long actor_index)
+bool actor_has_high_base_strength(long actor_index)
 {
-	byte *definition = (byte *)function_1e4990(actor_get(actor_index)->unknown054);
+	byte *definition = (byte *)character_general_settings_get(actor_get(actor_index)->unknown054);
 	bool result = false;
 	if (definition && ((s_prop_threshold_table *)g_4e034c)->count > 0)
 		result = *(real *)(definition + 8) >= ((s_prop_threshold_table *)g_4e034c)->entries->actor_threshold;
@@ -1007,8 +1024,9 @@ struct s_equipped_object_view
 
 /* The held-object lookup rereads the pool's data field. */
 
+// Checks whether the selected weapon of a unit meets the global weapon strength threshold.
 // @retail 0x2675f0
-bool function_2675f0(long object_index)
+bool unit_weapon_is_high_threat(long object_index)
 {
 	s_equipped_object_view *object = (s_equipped_object_view *)object_get(object_index);
 	long held_index = NONE;
@@ -1027,8 +1045,9 @@ bool function_2675f0(long object_index)
 
 // Keep the prop lookup out of line in this accessor.
 #pragma inline_depth(0)
+// Returns the threat level of the current target or zero if there is no tracked target.
 // @retail 0x2684f0
-short function_2684f0(s_actor_view *actor)
+short actor_get_target_threat_level(s_actor_view *actor)
 {
 	if (actor->prop_index != NONE)
 	{
@@ -1040,17 +1059,18 @@ short function_2684f0(s_actor_view *actor)
 }
 #pragma inline_depth(255)
 
-long function_1e4a10(long index);
+long character_vitality_settings_get(long index);
 short actor_behavior_find_level(long owner_index, short type);
 struct s_node_view;
-s_node_view *function_26be30(s_iterator *iterator);
-void function_1f86a0(long actor_index);
-void function_262800(long actor_index, s_reference reference, bool unknown);
+s_node_view *actor_advance_contact_walk(s_iterator *iterator);
+void actor_reset_movement_goal(long actor_index);
+void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
 
-long function_146650(void);
+long game_time_clock_tick_count(void);
 
+// Smooths the threat response, checks for crossing friendly lines of fire and updates the perception state.
 // @retail 0x267c50
-void function_267c50(long actor_index)
+void actor_assess_friendly_fire_risk(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	byte *data = (byte *)actor;
@@ -1063,7 +1083,7 @@ void function_267c50(long actor_index)
 		if (level >= 12)
 		{
 			real threshold_a = 0.25f, threshold_b = 0.25f;
-			byte *settings = (byte *)function_1e4a10(actor->unknown054);
+			byte *settings = (byte *)character_vitality_settings_get(actor->unknown054);
 			if (settings)
 			{
 				if (*(real *)(settings + 0x60) > 0.0f) threshold_a = *(real *)(settings + 0x60);
@@ -1094,31 +1114,31 @@ void function_267c50(long actor_index)
 		actor_behavior_find_level(actor_index, 0x11) == NONE)
 	{
 		bool moving_toward = false, nearby_player = false;
-		bool check_target = function_2684f0(actor) > 6;
+		bool check_target = actor_get_target_threat_level(actor) > 6;
 		vector3f target_direction;
 		if (check_target)
 		{
-			s_type_f95cd3 *view = function_25d700(*(long *)(data + 0x338));
+			s_prop_tracking_view *view = prop_view_get_by_index(*(long *)(data + 0x338));
 			if (view) target_direction = *(vector3f *)((byte *)view + 0x2c);
 		}
 		if (actor->unknown086 > 5)
 		{
 			s_iterator iterator;
-			function_26be00(actor_index, &iterator);
+			actor_prop_iterator_begin(actor_index, &iterator);
 			s_prop_datum *node;
-			while ((node = (s_prop_datum *)function_26be30(&iterator)) != NULL)
+			while ((node = (s_prop_datum *)actor_advance_contact_walk(&iterator)) != NULL)
 			{
-				s_type_5cfb45 *state = function_25d690(node);
-				if (!prop_get(node->prop_index)->unknown23 && !function_25d690(node)->unknown5e &&
+				s_actor_object_observation *state = prop_state_get_from_ref(node);
+				if (!prop_get(node->prop_index)->unknown23 && !prop_state_get_from_ref(node)->unknown5e &&
 					!prop_get(node->prop_index)->unknown22 &&
 					(prop_get(node->prop_index)->unknown25 || state->unknown3c == NONE))
 				{
 					vector3f direction;
-					if (function_267840(actor_index, iterator.index, &direction))
+					if (prop_get_firing_direction(actor_index, iterator.index, &direction))
 					{
 						bool active = false;
 						vector3f offset = {0.0f, 0.0f, 0.0f};
-						short proximity = function_267a80(&state->position, &direction,
+						short proximity = ai_rate_firing_line_proximity(&state->position, &direction,
 							(point3f *)(data + 0x238), NULL, &offset);
 						if (proximity >= 1)
 						{
@@ -1135,7 +1155,7 @@ void function_267c50(long actor_index)
 							long player_index = object_get(node->object_index)->player_index;
 							s_ai_player *player;
 							if (player_index != NONE && (player = ai_player_get(player_index)) != NULL)
-								active = function_146650() - player->unknown0c < real_to_long((real)g_510c54->field_2_3 * 2.5f);
+								active = game_time_clock_tick_count() - player->unknown0c < real_to_long((real)g_510c54->field_2_3 * 2.5f);
 						}
 						if (prop_get(node->prop_index)->unknown25 && active)
 						{
@@ -1143,13 +1163,13 @@ void function_267c50(long actor_index)
 							if (distance_squared < 1.0f && *(bool *)(data + 0x5d0))
 							{
 								vector3f movement = *(vector3f *)(data + 0x5ec);
-								if (function_30bf0(&movement) > 0.0f)
+								if (vector3f_normalize_get_length(&movement) > 0.0f)
 								{
 									point3f ahead;
 									ahead.x = movement.i * 0.4f + *(real *)(data + 0x238);
 									ahead.y = movement.j * 0.4f + *(real *)(data + 0x23c);
 									ahead.z = movement.k * 0.4f + *(real *)(data + 0x240);
-									short projected = function_267a80(&state->position, &direction, &ahead, NULL, 0);
+									short projected = ai_rate_firing_line_proximity(&state->position, &direction, &ahead, NULL, 0);
 									if ((projected > proximity ? projected : proximity) >= 1)
 									{
 										real dot = movement.k * offset.k + movement.j * offset.j + movement.i * offset.i;
@@ -1163,15 +1183,15 @@ void function_267c50(long actor_index)
 							}
 						}
 					}
-					if (check_target && function_267a80((point3f *)(data + 0x238), &target_direction, &state->position, NULL, 0) >= 2)
+					if (check_target && ai_rate_firing_line_proximity((point3f *)(data + 0x238), &target_direction, &state->position, NULL, 0) >= 2)
 						*(bool *)(data + 0x3df) = true;
 				}
 			}
 		}
 		if (moving_toward)
 		{
-			function_262800(actor_index, *(s_reference *)(data + 0x418), true);
-			function_1f86a0(actor_index);
+			actor_remember_firing_position(actor_index, *(s_reference *)(data + 0x418), true);
+			actor_reset_movement_goal(actor_index);
 			*(short *)(data + 0x3e2) = (short)real_to_long((real)g_510c54->field_2_3);
 		}
 		else if (*(short *)(data + 0x3e2) > 0)
@@ -1203,43 +1223,46 @@ void function_267c50(long actor_index)
 	else actor->unknown084 = actor->unknown086 >= 1 ? 3 : 1;
 }
 
+// Checks whether the actor behind a prop meets the global threshold for base strength.
 // @retail 0x2675b0
-bool function_2675b0(long node_index)
+bool prop_has_strong_actor(long node_index)
 {
 	s_prop_node_view *node = prop_node_get(node_index);
-	s_type_76cf92 *prop = prop_get(node->unknown08);
+	s_ai_prop *prop = prop_get(node->unknown08);
 	bool result = false;
 	if (prop->actor_index != NONE)
-		result = function_267550(prop->actor_index);
+		result = actor_has_high_base_strength(prop->actor_index);
 	return result;
 }
 
 /* These wrappers read the handle after resolving the complete record address. */
 // @retail 0x267680
-bool function_267680(long node_index)
+bool prop_has_powerful_weapon(long node_index)
 {
 	s_prop_node_view volatile *node = prop_node_get(node_index);
 	long object_index = node->object_index;
 	long type = ((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].type;
 	bool result = false;
 	if ((1 << type) & 3)
-		result = function_2675f0(object_index);
+		result = unit_weapon_is_high_threat(object_index);
 	return result;
 }
 
+// Checks whether the actor controls a unit whose selected weapon meets the strength threshold.
 // @retail 0x2676d0
-bool function_2676d0(long actor_index)
+bool actor_has_powerful_weapon(long actor_index)
 {
 	s_actor_view volatile *actor = actor_get(actor_index);
 	long object_index = actor->unknown018;
 	bool result = false;
 	if (object_index != NONE)
-		result = function_2675f0(object_index);
+		result = unit_weapon_is_high_threat(object_index);
 	return result;
 }
 
+// Estimates enemy attention from recent hits and which way the enemy faces, letting it decline slowly.
 // @retail 0x2672e0
-void function_2672e0(s_type_f95cd3 *view, s_prop_node_view const *node)
+void prop_update_enemy_attention(s_prop_tracking_view *view, s_prop_node_view const *node)
 {
 	s_prop_node_view const *const *node_reference = &node;
 	if (view->unknown54 > 1.0f)
@@ -1262,20 +1285,21 @@ void function_2672e0(s_type_f95cd3 *view, s_prop_node_view const *node)
 }
 
 
-PRIVATE inline s_type_f95cd3 *countdown_prop_view(s_prop_datum *node)
+PRIVATE inline s_prop_tracking_view *countdown_prop_view(s_prop_datum *node)
 {
-	s_type_f95cd3 *result = NULL;
+	s_prop_tracking_view *result = NULL;
 	if (node->tracking_index != NONE)
 	{
-		s_type_e5ff81 *tracking = tracking_get(node->tracking_index);
+		s_prop_tracking *tracking = tracking_get(node->tracking_index);
 		if (tracking)
 			result = &tracking->view;
 	}
 	return result;
 }
 
+// Updates event, death, recent damage and sight timers and clears expired events and attacker flags.
 // @retail 0x263670
-void function_263670(s_prop_datum *node)
+void prop_ref_tick_timers(s_prop_datum *node)
 {
 	short *countdown = (short *)node->unknown1e;
 	if (*countdown > 0)
@@ -1284,8 +1308,8 @@ void function_263670(s_prop_datum *node)
 		if (*countdown == 0)
 			node->unknown1c = NONE;
 	}
-	s_type_5cfb45 *state = function_25d690(node);
-	s_type_f95cd3 *view = countdown_prop_view(node);
+	s_actor_object_observation *state = prop_state_get_from_ref(node);
+	s_prop_tracking_view *view = countdown_prop_view(node);
 	if (state->unknown5e)
 		++*(short *)((byte *)state + 0x5c);
 	else
@@ -1345,7 +1369,7 @@ struct s_prop_object_link
 
 /* The optional output pointer stays on the stack until the scan is complete. */
 // @retail 0x2651e0
-bool function_2651e0(long object_index, short *output_index)
+bool object_has_pending_region_damage(long object_index, short *output_index)
 {
 	s_prop_object_links_view *object = (s_prop_object_links_view *)((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 	bool result = false;
@@ -1381,8 +1405,9 @@ bool function_2651e0(long object_index, short *output_index)
 }
 
 
+// Rates how directly a prop faces the actor using the angle and lateral distance from its line of aim.
 // @retail 0x264260
-long function_264260(vector3f const *direction, vector3f const *facing, real distance)
+long prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance)
 {
 	real cosine = 0.0f - (direction->k * facing->k + direction->j * facing->j + direction->i * facing->i);
 	real lateral;
@@ -1421,8 +1446,9 @@ struct s_prop_rate_definition
 	real durations[3];
 };
 
+// Returns the fraction of detection completed per tick for this prop type, alert state and perception level.
 // @retail 0x2683f0
-real function_2683f0(long actor_index, long node_index, short type)
+real actor_get_prop_notice_increment(long actor_index, long node_index, short type)
 {
 	real result = 0.0f;
 	s_prop_rate_definition *definition = (s_prop_rate_definition *)actor_get_character_situation_entry(actor_index);
@@ -1444,7 +1470,7 @@ real function_2683f0(long actor_index, long node_index, short type)
 			result = 1.0f;
 			break;
 		case 1:
-			if (function_25d690(node)->unknown3c != NONE)
+			if (prop_state_get_from_ref(node)->unknown3c != NONE)
 			{
 				result = 1.0f;
 				break;
@@ -1452,7 +1478,7 @@ real function_2683f0(long actor_index, long node_index, short type)
 		case 5:
 		case 6:
 		case 7:
-			switch (g_44ae58[(short)function_263d30(actor_index)][type])
+			switch (g_44ae58[(short)actor_get_detection_tier(actor_index)][type])
 			{
 			case 0:
 				break;
@@ -1497,7 +1523,7 @@ static __forceinline void announce_player_unit(short type, long actor_index, sho
 {
 	long player_index = g_4f55cc[slot].player_index;
 	s_player_datum *player = (s_player_datum *)event_player_get(player_index);
-	function_1fb7e0(type, actor_index, NULL, player->unit_index, NONE);
+	ai_dialogue_request_actor_line(type, actor_index, NULL, player->unit_index, NONE);
 }
 
 static inline long rounded_wait_in_ticks(real seconds)
@@ -1534,14 +1560,15 @@ static inline void reset_choice(s_actor_view *actor)
 
 static inline bool project_movement(vector3f *velocity, vector3f const *direction, real *component)
 {
-	if (!(function_30bf0(velocity) > 0.0f))
+	if (!(vector3f_normalize_get_length(velocity) > 0.0f))
 		return false;
 	*component = dot3f(velocity, direction);
 	return true;
 }
 
+// Counts nearby allies and known enemies, selects a target, updates alertness and tracks player interactions.
 // @retail 0x266640
-void function_266640(long actor_index)
+void actor_assess_combat_situation(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long strongest_node = NONE, best_node = NONE;
@@ -1550,21 +1577,21 @@ void function_266640(long actor_index)
 	real strongest = 0.0f;
 	memset(data + 0x324, 0, 0x10);
 	s_iterator iterator;
-	function_26be00(actor_index, &iterator);
+	actor_prop_iterator_begin(actor_index, &iterator);
 	s_node_view *entry;
-	while ((entry = function_26be30(&iterator)) != NULL)
+	while ((entry = actor_advance_contact_walk(&iterator)) != NULL)
 	{
 		s_prop_datum *node = (s_prop_datum *)entry;
 		long index = iterator.index;
-		s_type_f95cd3 *view = function_25d740((s_prop_node *)node);
-		s_type_5cfb45 *state = function_25d690(node);
-		s_type_76cf92 *prop = prop_get(node->prop_index);
+		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
+		s_actor_object_observation *state = prop_state_get_from_ref(node);
+		s_ai_prop *prop = prop_get(node->prop_index);
 		if (node->state >= 1)
 		{
 			if (!view) continue;
-			if (!function_25d690(node)->unknown5e)
+			if (!prop_state_get_from_ref(node)->unknown5e)
 			{
-				short level = function_267180(node);
+				short level = prop_update_threat_level(node);
 				if (level > best_level)
 				{
 					best_level = level;
@@ -1572,8 +1599,8 @@ void function_266640(long actor_index)
 				}
 				if (prop_get(node->prop_index)->unknown23)
 				{
-					function_2672e0(view, (s_prop_node_view *)node);
-					function_267700(actor_index, node, prop, view);
+					prop_update_enemy_attention(view, (s_prop_node_view *)node);
+					prop_update_strength_advantage(actor_index, node, prop, view);
 					count_prop((char *)(data + 0x325), node->unknown27 >= 1);
 					++*(char *)(data + 0x324);
 				}
@@ -1603,23 +1630,23 @@ void function_266640(long actor_index)
 	}
 	*(short *)(data + 0x328) = best_level;
 	*(long *)(data + 0x32c) = best_node;
-	if (strongest_node != actor->prop_index) function_267770(strongest_node, actor_index);
-	function_266540(actor_index);
+	if (strongest_node != actor->prop_index) actor_change_combat_focus(strongest_node, actor_index);
+	actor_call_out_attacker(actor_index);
 	*(bool *)(data + 0x340) = false;
-	function_2662f0(actor_index);
+	actor_update_alert_state(actor_index);
 	if (*(bool *)(data + 0x30c) && *(short *)(data + 0x310) >= 0 &&
 		*(short *)(data + 0x310) < 2 && actor->unknown086 < 8)
 	{
 		s_ai_player *player = &g_4f55cc[*(short *)(data + 0x310)];
-		if (player->unknown0c <= 0 || function_146650() - player->unknown0c > wait_in_ticks(3))
+		if (player->unknown0c <= 0 || game_time_clock_tick_count() - player->unknown0c > wait_in_ticks(3))
 		{
 			short first = wait_in_ticks(3);
 			short second = wait_in_ticks(15);
-			real *settings = (real *)function_1e4a90(*(long *)(data + 0x54));
+			real *settings = (real *)character_get_player_stare_delays(*(long *)(data + 0x54));
 			if (settings)
 			{
-				first = (short)function_1469f0(settings[0]);
-				second = (short)function_1469f0(settings[1]);
+				first = (short)game_time_seconds_to_ticks(settings[0]);
+				second = (short)game_time_seconds_to_ticks(settings[1]);
 			}
 			short elapsed = ++*(short *)(data + 0x30e);
 			if (elapsed == first)
@@ -1672,15 +1699,15 @@ void function_266640(long actor_index)
 				vector3f forward;
 				object_get_forward(unit_index, &forward);
 				point3f point;
-				function_b9dd0(unit_index, &point);
+				object_get_world_position(unit_index, &point);
 				vector3f direction;
 				vector3d_from_points3d(&point, &actor->position, &direction);
-				real distance = function_30bf0(&direction);
+				real distance = vector3f_normalize_get_length(&direction);
 				bool established = slot_chosen(actor, player_slot) && actor->unknown31e > (short)threshold;
 				bool retain = true;
 				if (!(distance > 0.0f)) continue;
 				bool visible = true;
-				long reference = function_25d810(unit_index, actor_index, false);
+				long reference = actor_resolve_object_prop(unit_index, actor_index, false);
 				vector3f velocity = unit->velocity;
 				vector3f relative;
 				vector3d_from_points3d((point3f const *)&vehicle->velocity, (point3f const *)&unit->velocity, &relative);
@@ -1742,26 +1769,28 @@ void function_266640(long actor_index)
 }
 
 struct s_actor_object_sample;
-bool function_28fa60(long perception_index, point3f const *point, s_actor_object_sample *sample);
+bool swarm_sample_nearest_creature(long perception_index, point3f const *point, s_actor_object_sample *sample);
 
+// Gets the cached observer state of the actor or samples the swarm member nearest the given point.
 // @retail 0x2641c0
-bool __stdcall function_2641c0(long actor_index, s_2641c0 *sample, point3f const *point)
+bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {
     s_actor_view *actor = actor_get(actor_index);
     if (*((byte *)actor + 7) && *(long *)((byte *)actor + 0x1c) != NONE)
-        return function_28fa60(*(long *)((byte *)actor + 0x1c), point, (s_actor_object_sample *)sample);
+        return swarm_sample_nearest_creature(*(long *)((byte *)actor + 0x1c), point, (s_actor_object_sample *)sample);
     memcpy(sample, (byte *)actor + 0x22c, sizeof(*sample));
     return true;
 }
 
 // Keep 0x2641c0 out of line here: retail expands it only in 0x262ba0.
 #pragma inline_depth(0)
+// Updates one prop at once, using the observer chosen for its last known position.
 // @retail 0x264210
-void function_264210(long actor_index, long prop_ref_index)
+void actor_force_prop_update(long actor_index, long prop_ref_index)
 {
     s_prop_datum *reference = (s_prop_datum *)(g_502418->data + (prop_ref_index & 0xffff) * 0x3c);
-    s_2641c0 context;
-    if (function_2641c0(actor_index, &context, &function_25d690(reference)->position))
-        function_264330(actor_index, prop_ref_index, &context, 0, true);
+    s_actor_perception_origin context;
+    if (actor_get_perception_origin(actor_index, &context, &prop_state_get_from_ref(reference)->position))
+        prop_ref_update_tracking(actor_index, prop_ref_index, &context, 0, true);
 }
 #pragma inline_depth(255)

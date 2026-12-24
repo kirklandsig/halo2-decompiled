@@ -1,69 +1,69 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_12B450.CPP: one pass of the main loop: the requests the loop
+/* MAIN_LOOP_FRAME.CPP: one pass of the main loop: the requests the loop
    keeps (core loads, level resets, saves, quitting, bsp switches), the
    background services, then the game time and the systems it advances */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
 #include "main_globals.h"
 #include "cache_copy_globals.h"
 #include "saved_game_storage.h"
 
-void function_2237d4(void);
-void __stdcall function_18f1c0(long reason);
-void function_18e810(void);
-bool function_12bad0(void);
-void function_12ba30(void);
-void function_12ba90(void);
-void function_12bd40(void);
-void function_12bb20(void);
-void function_12bbd0(void);
-void function_124380(char const *name);
-void function_12bdf0(void);
-void function_124950(void);
-void function_217c40(void);
-struct s_save_list_2164c0;
-void function_2164c0(long memory_unit, s_save_list_2164c0 *list);
-void function_121120(void);
+void xbox_start_disc_demo_menu(void);
+void __stdcall main_menu_request(long reason);
+void main_perform_pending_map_change(void);
+bool main_start_player_revert(void);
+void main_perform_revert(void);
+void main_perform_level_restart(void);
+void main_perform_change_bsp(void);
+void main_perform_checkpoint_save(void);
+void main_perform_quit(void);
+void game_state_restore_from_core_file(char const *name);
+void main_perform_profile_save(void);
+void input_update_all(void);
+void input_apply_layouts(void);
+struct s_saved_game_directory_list;
+void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list);
+void global_preferences_write_if_changed(void);
 void font_cache_update(void);
-long function_120bf0(void);
-bool function_2141f0(void);
+long async_count_pending_tasks(void);
+bool cache_copy_advance(void);
 void map_load_request_update(void);
-real function_12b0e0(void);
-void __stdcall function_1479c3(real elapsed);
-void function_155f80(bool synchronous);
-class c_class_93590;
-void network_link_receive(c_class_93590 *link);
-void function_8df50(void);
-void function_680f0(void);
-void function_59940(void);
-bool function_68250(void);
-void function_146660(real seconds, real *elapsed, long *ticks_due);
-void __stdcall function_1870a0(real arg_0, real arg_1);
+real main_time_advance_frame(void);
+void __stdcall window_manager_update(real elapsed);
+void bink_playback_poll_frame_and_skip(bool synchronous);
+class c_packet_link;
+void network_link_receive(c_packet_link *link);
+void network_update_services(void);
+void simulation_update(void);
+void network_session_manager_update(void);
+bool simulation_is_running(void);
+void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due);
+void __stdcall player_control_submit_local_actions(real arg_0, real arg_1);
 void game_loop_run_ticks(long arg_1, real *arg_2);
-void function_8dfc0(void);
+void network_send_frame_updates(void);
 void game_loop_frame_update(real arg_1);
-void function_1554b0(real elapsed);
-void __stdcall function_16f280(real dt);
-void function_222a70(real seconds);
-void function_223240(void);
-void function_125b40(void);
-void function_681e0(void);
+void camera_modes_update(real elapsed);
+void __stdcall camera_observer_update_all(real dt);
+void rumble_advance_gamepad_effects(real seconds);
+void render_draw_and_present_frame(void);
+void sound_system_update(void);
+void simulation_flush_watcher_changes(void);
 void rumble_clear_all(void);
-void function_12b450(void);
+void main_loop_run_frame(void);
 
 extern long g_4ed294;
 extern bool g_4ed39d;
 extern void *g_51ea14;
 #if GAME_BUILD // a field of the saved preferences in the whole game
-#include "unknown_120d80.h"
+#include "saved_preferences.h"
 #else
 extern bool g_510819;
 #endif
 extern bool g_509340;
 extern bool g_4d8ba0;
-extern c_class_93590 *g_510560;
+extern c_packet_link *g_510560;
 
 /* the number of jobs the async queue still holds, as of this pass: the async queue's last field (async_globals +
    0x259c, include/async.h), which 0x120ba0 and the other queue functions read and write at 0x4e28f0 as well (verified
@@ -71,59 +71,60 @@ extern c_class_93590 *g_510560;
 #include "async.h"
 #define g_4e28f0 (async_globals.tasks_added)
 
+// Runs one pass of the main loop: waiting requests, background work, game ticks, drawing and sound.
 // @retail 0x12b450
-void function_12b450(void)
+void main_loop_run_frame(void)
 {
 	if (main_globals.unknown2a[0])
 	{
 		main_globals.unknown2a[0] = false;
-		function_2237d4();
+		xbox_start_disc_demo_menu();
 	}
 	if (g_4ed294 != 2 && g_4ed294 != 5 && !g_4ed39d)
-		function_18f1c0(0);
-	function_18e810();
+		main_menu_request(0);
+	main_perform_pending_map_change();
 	if (main_globals.unknown72)
-		function_12bad0();
+		main_start_player_revert();
 	if (main_globals.unknown6f)
-		function_12ba30();
+		main_perform_revert();
 	if (main_globals.reset_map)
-		function_12ba90();
+		main_perform_level_restart();
 	if (main_globals.switch_structure_bsp)
-		function_12bd40();
+		main_perform_change_bsp();
 	if (main_globals.save_map)
-		function_12bb20();
+		main_perform_checkpoint_save();
 	if (main_globals.quit_game)
-		function_12bbd0();
+		main_perform_quit();
 	if (main_globals.field_5 && g_4e6948 && g_4e6948->flag1120)
 	{
-		function_124380(main_globals.field_6_2);
+		game_state_restore_from_core_file(main_globals.field_6_2);
 		main_globals.field_5 = false;
 	}
 	if (main_globals.unknown76)
-		function_12bdf0();
-	function_124950();
-	function_217c40();
+		main_perform_profile_save();
+	input_update_all();
+	input_apply_layouts();
 	if (g_55c14d && g_51ea14 && (g_55c150 & 1))
 	{
-		function_2164c0(0, (s_save_list_2164c0 *)((byte *)g_51ea14 + 0xbef8));
+		saved_game_storage_list_files(0, (s_saved_game_directory_list *)((byte *)g_51ea14 + 0xbef8));
 		g_55c150 &= ~1;
 	}
 	if (g_510819)
-		function_121120();
+		global_preferences_write_if_changed();
 	font_cache_update();
-	g_4e28f0 = function_120bf0();
+	g_4e28f0 = async_count_pending_tasks();
 	if (g_55b4f0.done)
-		function_2141f0();
+		cache_copy_advance();
 	map_load_request_update();
 	if (!g_509340)
 	{
 		real elapsed = 0.0f;
 		long ticks = 0;
-		real dt = function_12b0e0();
+		real dt = main_time_advance_frame();
 		real seconds = g_509340 ? 0.0f : dt;
 
-		function_1479c3(dt);
-		function_155f80(false);
+		window_manager_update(dt);
+		bink_playback_poll_frame_and_skip(false);
 		if (g_4d8ba0)
 		{
 			g_510548 = true;
@@ -132,27 +133,27 @@ void function_12b450(void)
 			g_510548 = false;
 			g_51054c = GetTickCount();
 		}
-		function_8df50();
-		function_680f0();
-		function_59940();
-		if (function_68250())
+		network_update_services();
+		simulation_update();
+		network_session_manager_update();
+		if (simulation_is_running())
 		{
-			function_146660(seconds, &elapsed, &ticks);
-			function_1870a0(seconds, elapsed);
+			game_time_compute_frame_ticks(seconds, &elapsed, &ticks);
+			player_control_submit_local_actions(seconds, elapsed);
 			game_loop_run_ticks(ticks, &elapsed);
-			function_8dfc0();
+			network_send_frame_updates();
 			game_loop_frame_update(elapsed);
-			function_1554b0(seconds);
-			function_16f280(seconds);
-			function_222a70(seconds);
+			camera_modes_update(seconds);
+			camera_observer_update_all(seconds);
+			rumble_advance_gamepad_effects(seconds);
 		}
 		else
 		{
-			function_681e0();
-			function_8dfc0();
+			simulation_flush_watcher_changes();
+			network_send_frame_updates();
 			rumble_clear_all();
 		}
-		function_223240();
-		function_125b40();
+		render_draw_and_present_frame();
+		sound_system_update();
 	}
 }

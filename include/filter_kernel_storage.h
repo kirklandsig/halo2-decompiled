@@ -1,7 +1,7 @@
 #ifndef FILTER_KERNEL_STORAGE_H
 #define FILTER_KERNEL_STORAGE_H
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* 0x4b9c74-0x4b9da0: the filter's five 14-real rows and the settings that follow
    them, one object (0x27aa0 fills it in one pass) */

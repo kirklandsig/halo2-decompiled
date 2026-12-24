@@ -1,14 +1,14 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): an array of 48-byte elements whose
 // storage comes from the allocator's stack area: its constructor and
-// destructor (the same shape as the arrays in unknown_2e18e0.cpp).
+// destructor (the same shape as the arrays in havok_axis_sweep.cpp).
 #include "reference_counted_2d88a0.h"
 
 // a block from the top of the allocator's stack area, or from its slot 9 when
 // the area is too small
-inline void *stack_allocate_317060(long size)
+inline void *havok_contact_stack_allocate(long size)
 {
-	memory_2d88a0 *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_memory_2d88a0;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -20,50 +20,51 @@ inline void *stack_allocate_317060(long size)
 	return block;
 }
 
-struct element_317060
+struct s_havok_contact_buffer_entry
 {
 	char bytes[0x30];
 };
 
-struct array_317060
+struct s_havok_contact_scratch_array
 {
-	element_317060 *data;
+	s_havok_contact_buffer_entry *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	array_317060() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_317060()
+	s_havok_contact_scratch_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_contact_scratch_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(element_317060), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_contact_buffer_entry), 0x12);
 		}
 	}
 };
 
-struct stack_array_317060 : array_317060
+struct s_havok_stack_contact_array : s_havok_contact_scratch_array
 {
-	element_317060 *stack_block;
+	s_havok_contact_buffer_entry *stack_block;
 	long stack_capacity;
 
-	stack_array_317060(long capacity);
-	~stack_array_317060();
+	s_havok_stack_contact_array(long capacity);
+	~s_havok_stack_contact_array();
 };
 
+// Keeps the original stack allocation and capacity alongside a resizable array of contacts.
 // @retail 0x317060
-stack_array_317060::stack_array_317060(long capacity)
+s_havok_stack_contact_array::s_havok_stack_contact_array(long capacity)
 {
-	void *block = stack_allocate_317060((capacity * sizeof(element_317060) + 15) & ~15);
+	void *block = havok_contact_stack_allocate((capacity * sizeof(s_havok_contact_buffer_entry) + 15) & ~15);
 	capacity_and_flags = capacity | 0x80000000;
 	stack_capacity = capacity;
-	data = (element_317060 *)block;
-	stack_block = (element_317060 *)block;
+	data = (s_havok_contact_buffer_entry *)block;
+	stack_block = (s_havok_contact_buffer_entry *)block;
 }
 
 // the block goes back to the allocator's stack area, then the array's own
 // storage is given back
 // @retail 0x317100
-stack_array_317060::~stack_array_317060()
+s_havok_stack_contact_array::~s_havok_stack_contact_array()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(element_317060) + 15) & ~15);
+	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(s_havok_contact_buffer_entry) + 15) & ~15);
 }

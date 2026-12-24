@@ -1,12 +1,12 @@
-/* UNIT_REQUESTS.H: the requests sent to a unit (src/unknown_0e6900.cpp) */
+/* UNIT_REQUESTS.H: the requests sent to a unit (src/unit_request_dispatch.cpp) */
 
 #ifndef UNIT_REQUESTS_H
 #define UNIT_REQUESTS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-/* the request function_e6900 passes to the actor's unit: its type, then
+/* the request unit_request_dispatch passes to the actor's unit: its type, then
    arguments by type (0x20 bytes) */
 struct s_unit_request
 {
@@ -77,8 +77,8 @@ struct s_unit_request
 	};
 };
 
-bool function_e6900(long unit_index, s_unit_request *request);
+bool unit_request_dispatch(long unit_index, s_unit_request *request);
 /* a request with no arguments */
-bool function_e68c0(long unit_index, long type);
+bool unit_request_by_type(long unit_index, long type);
 
 #endif

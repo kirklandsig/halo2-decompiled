@@ -10,7 +10,7 @@
 # on the settings (c_main_menu_screen::v19 selects the last choice): two ups to
 # split screen, the sign-in, the lobby's squad settings, the game types, three
 # ups to the fifth type, and A on its first variant: the saved one (a type's
-# saved variants sort before its built-in ones, function_2163d0). One left to
+# saved variants sort before its built-in ones, saved_game_compare_file_indices). One left to
 # the start entry and A: the countdown. In the game (steps from the level's
 # start, each a tap): start, three downs to the pause list's fourth entry,
 # which is end game now (no change teams, 0xc6, in the list: the edit cleared

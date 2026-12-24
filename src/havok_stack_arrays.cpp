@@ -2,11 +2,12 @@
 // Havok (third-party physics library): arrays whose storage comes from the
 // allocator's stack area, for elements of 4, 8 and 16 bytes: their
 // constructors and destructors (the same shape as the arrays in
-// unknown_2e18e0.cpp).
+// havok_axis_sweep.cpp).
 #include "stack_array_30d740.h"
 
+// Reserves stack storage for words and returns it when the array is destroyed.
 // @retail 0x30d740
-longs_30d740::longs_30d740(long capacity)
+s_havok_stack_word_array::s_havok_stack_word_array(long capacity)
 {
 	void *block = stack_allocate_30d740((capacity * sizeof(long) + 15) & ~15);
 	data = (long *)block;
@@ -15,32 +16,36 @@ longs_30d740::longs_30d740(long capacity)
 	stack_capacity = capacity;
 }
 
+// Reserves stack storage for words and returns it when the array is destroyed.
 // @retail 0x30d7d0
-longs_30d740::~longs_30d740()
+s_havok_stack_word_array::~s_havok_stack_word_array()
 {
 	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
 }
 
 
+// Reserves stack storage for pairs of words and releases the block on destruction.
 // @retail 0x30d870
-pairs_30d870::pairs_30d870(long capacity)
+s_havok_stack_pair_array::s_havok_stack_pair_array(long capacity)
 {
-	void *block = stack_allocate_30d740((capacity * sizeof(pair_30d870) + 15) & ~15);
-	data = (pair_30d870 *)block;
+	void *block = stack_allocate_30d740((capacity * sizeof(s_havok_stack_pair_entry) + 15) & ~15);
+	data = (s_havok_stack_pair_entry *)block;
 	capacity_and_flags = capacity | 0x80000000;
-	stack_block = (pair_30d870 *)block;
+	stack_block = (s_havok_stack_pair_entry *)block;
 	stack_capacity = capacity;
 }
 
+// Reserves stack storage for pairs of words and releases the block on destruction.
 // @retail 0x30d900
-pairs_30d870::~pairs_30d870()
+s_havok_stack_pair_array::~s_havok_stack_pair_array()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(pair_30d870) + 15) & ~15);
+	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(s_havok_stack_pair_entry) + 15) & ~15);
 }
 
 
+// Reserves stack storage for vectors and releases the block on destruction.
 // @retail 0x30d9a0
-vectors_30d9a0::vectors_30d9a0(long capacity)
+s_havok_stack_vector_buffer::s_havok_stack_vector_buffer(long capacity)
 {
 	void *block = stack_allocate_30d740((capacity * sizeof(__m128) + 15) & ~15);
 	data = (__m128 *)block;
@@ -49,8 +54,9 @@ vectors_30d9a0::vectors_30d9a0(long capacity)
 	stack_capacity = capacity;
 }
 
+// Reserves stack storage for vectors and releases the block on destruction.
 // @retail 0x30da30
-vectors_30d9a0::~vectors_30d9a0()
+s_havok_stack_vector_buffer::~s_havok_stack_vector_buffer()
 {
 	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(__m128) + 15) & ~15);
 }

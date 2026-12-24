@@ -1,10 +1,10 @@
 // @flags /O1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
-#include "unknown_03bcb0.h"
+#include "bitmap_texture_fetch.h"
 
-struct s_bitmap_widget_22ae21
+struct s_new_hud_bitmap_widget
 {
 	byte unknown00[0x1c];
 	word mode;
@@ -15,11 +15,12 @@ struct s_bitmap_widget_22ae21
 	char sequences[3];
 };
 
-void function_22ae21(long local_player_index, s_bitmap_widget_22ae21 const *widget,
+void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget const *widget,
 	long *bitmap_index, long *width, long *height, box2f *bounds);
 
+// Requests the selected widget texture and returns false only if that texture is unavailable.
 // @retail 0x22af8d
-bool function_22af8d(long index, byte const *unused, s_bitmap_widget_22ae21 const *widget)
+bool new_hud_bitmap_is_ready(long index, byte const *unused, s_new_hud_bitmap_widget const *widget)
 {
 	// Keep the unused parameter in its retail stack slot.
 	byte const *const *unused_reference = &unused;
@@ -30,11 +31,11 @@ bool function_22af8d(long index, byte const *unused, s_bitmap_widget_22ae21 cons
 		long width;
 		long height;
 		box2f bounds;
-		function_22ae21(index, widget, &index, &width, &height, &bounds);
+		new_hud_get_widget_bitmap(index, widget, &index, &width, &height, &bounds);
 		if (index != NONE)
 		{
 			byte *tag = g_4e3b44[widget->bitmap_tag & 0xffff].bytes;
-			if (!function_3bcb0((s_bitmap_data *)(*(byte **)(tag + 0x48) + index * 0x74)))
+			if (!bitmap_predict_texture((s_bitmap_data *)(*(byte **)(tag + 0x48) + index * 0x74)))
 				result = false;
 		}
 	}

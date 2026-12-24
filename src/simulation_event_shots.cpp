@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0A7D50.CPP: sending the action and collision events of an object to
+/* SIMULATION_EVENT_SHOTS.CPP: sending the action and collision events of an object to
    the clients (built with SSE, apart from its neighbours in
-   unknown_0a7c50.cpp) */
+   simulation_event_senders.cpp) */
 
-#include "unknown_11c920.h"
-#include "unknown_0662e0.h"
+#include "base_definitions.h"
+#include "network_configuration_records.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
 
-void __stdcall function_b5a70(long a, long type, long b, long c, long size, void const *data, long d);
+void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
 
 PRIVATE inline bool event_mode_sends(long mode)
 {
@@ -30,8 +30,8 @@ struct s_event_object_header
 };
 #define EVENT_OBJECT(index) (((s_event_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 
-bool function_a76b0(long index, long which);
-long function_a5930(long index);
+bool simulation_unit_is_local_on_client(long index, long which);
+long simulation_object_get_owned_entity(long index);
 
 PRIVATE __forceinline long event_player(s_event_object_header const *headers, long index, long mode)
 {
@@ -49,7 +49,7 @@ PRIVATE __forceinline long event_player(s_event_object_header const *headers, lo
     return player;
 }
 
-struct s_collision_result_1697c0;
+struct s_collision_test_result;
 struct s_collision_event_data
 {
     long definition;
@@ -78,12 +78,12 @@ struct s_object_relevance_result
     long object_index;
     long identifier;
 };
-void function_82ac0(s_object_relevance_source *source, s_object_relevance_result *result);
-void function_cb7e0(long index, vector3f *vector);
-long function_101f50(long index);
-long function_1b8c80(long index);
-long function_a5980(long index);
-bool function_138880();
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
+void unit_get_aim_direction(long index, vector3f *vector);
+long weapon_get_inventory_slot(long index);
+long vehicle_get_outermost(long index);
+long simulation_object_get_received_entity(long index);
+bool game_is_distributed_client();
 
 struct s_action_event_data
 {
@@ -102,8 +102,9 @@ struct s_action_event_data
     long linked_slot;
 };
 
+// Sends that a barrel fires, with its direction, target and any object it is linked to.
 // @retail 0xa7d50
-void function_a7d50(long index, long group, long target, long node, point3f const *point)
+void simulation_event_send_weapon_fire(long index, long group, long target, long node, point3f const *point)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5)
@@ -117,7 +118,7 @@ void function_a7d50(long index, long group, long target, long node, point3f cons
             long parent = NONE;
             if (object[0x12c] & 1)
                 parent = *(long *)(object + 0x154);
-            long slot = function_101f50(index);
+            long slot = weapon_get_inventory_slot(index);
             long objects[2] = {NONE, NONE};
             long source = NONE;
             if (parent != NONE)
@@ -137,7 +138,7 @@ void function_a7d50(long index, long group, long target, long node, point3f cons
             {
                 long linked = *(long *)(header->object + 0x24c);
                 if (linked == NONE || *(long *)(headers[linked & 0xffff].object + 0x13c) == NONE)
-                    subject = function_1b8c80(subject);
+                    subject = vehicle_get_outermost(subject);
             }
             if (subject != NONE)
             {
@@ -147,7 +148,7 @@ void function_a7d50(long index, long group, long target, long node, point3f cons
                     player = event_player(headers, subject, mode);
                 else
                 {
-                    send = function_a76b0(subject, 1);
+                    send = simulation_unit_is_local_on_client(subject, 1);
                     player = NONE;
                 }
                 if (send)
@@ -171,15 +172,15 @@ void function_a7d50(long index, long group, long target, long node, point3f cons
                     }
                     if (source != NONE)
                     {
-                        function_82ac0((s_object_relevance_source *)(EVENT_OBJECT(source) + 0x1c8), &data.relevance);
-                        function_cb7e0(source, &data.direction);
+                        simulation_aim_target_to_entity((s_object_relevance_source *)(EVENT_OBJECT(source) + 0x1c8), &data.relevance);
+                        unit_get_aim_direction(source, &data.direction);
                     }
                     if ((bool)((*(dword *)entry >> 13) & 1))
                     {
                         long linked = *(long *)(object + 0x194);
                         if (linked != NONE)
                         {
-                            long identifier = function_138880() ? function_a5980(linked) : function_a5930(linked);
+                            long identifier = game_is_distributed_client() ? simulation_object_get_received_entity(linked) : simulation_object_get_owned_entity(linked);
                             if (identifier != NONE)
                             {
                                 data.linked_identifier = identifier;
@@ -188,15 +189,16 @@ void function_a7d50(long index, long group, long target, long node, point3f cons
                             }
                         }
                     }
-                    function_b5a70(player, 0xc, 2, (long)objects, sizeof(data), &data, g_4cee54);
+                    simulation_event_send_excluding_player(player, 0xc, 2, (long)objects, sizeof(data), &data, g_4cee54);
                 }
             }
         }
     }
 }
+// Sends the effect of a projectile that hits an object or the world.
 // @retail 0xa85c0
-void function_a85c0(long index, vector3f const *direction,
-    s_collision_result_1697c0 const *collision, bool flag, real first_scale, real second_scale)
+void simulation_event_send_projectile_impact(long index, vector3f const *direction,
+    s_collision_test_result const *collision, bool flag, real first_scale, real second_scale)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
@@ -220,7 +222,7 @@ void function_a85c0(long index, vector3f const *direction,
                 data.material = *(short const *)(input + 0x24);
                 data.node = *(short const *)(input + 0x46);
                 data.flag = flag;
-                function_b5a70(NONE, 6, 1, (long)&packet.target, sizeof(data), &data, g_4ceddc);
+                simulation_event_send_excluding_player(NONE, 6, 1, (long)&packet.target, sizeof(data), &data, g_4ceddc);
             }
             else
             {
@@ -233,7 +235,7 @@ void function_a85c0(long index, vector3f const *direction,
                 data.normal = *(vector3f const *)(input + 0x28);
                 data.point = *(point3f const *)(input + 8);
                 data.material = *(short const *)(input + 0x24);
-                function_b5a70(NONE, 5, 0, 0, sizeof(data), &data, g_4cedc8);
+                simulation_event_send_excluding_player(NONE, 5, 0, 0, sizeof(data), &data, g_4cedc8);
             }
         }
     }

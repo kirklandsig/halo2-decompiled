@@ -1,14 +1,14 @@
-#ifndef UNKNOWN_184250_H
-#define UNKNOWN_184250_H
+#ifndef BREAKABLE_SURFACE_DESTRUCTION_H
+#define BREAKABLE_SURFACE_DESTRUCTION_H
 
-struct s_184251
+struct s_havok_tree_reuse_flag
 {
-	s_184251(bool value) : field_0(value) {}
-	s_184251(s_184251 const &other) : field_0(other.field_0) {}
+	s_havok_tree_reuse_flag(bool value) : field_0(value) {}
+	s_havok_tree_reuse_flag(s_havok_tree_reuse_flag const &other) : field_0(other.field_0) {}
 
 	bool field_0;
 };
 
-void __cdecl function_2e90a0(s_184251 arg_0);
+void __cdecl havok_set_tree_agent_reuse(s_havok_tree_reuse_flag arg_0);
 
 #endif

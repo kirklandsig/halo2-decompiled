@@ -3,11 +3,11 @@
 #ifndef OBJECT_ITERATOR_H
 #define OBJECT_ITERATOR_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_object;
 
-struct s_type_f1af8e
+struct s_object_table_cursor
 {
 	dword type_mask;
 	byte flags;
@@ -17,7 +17,7 @@ struct s_type_f1af8e
 	long signature;
 };
 
-void function_bae80(s_type_f1af8e *iterator, dword type_mask, byte flags);
-s_object *function_baeb0(s_type_f1af8e *iterator);
+void object_iterator_new(s_object_table_cursor *iterator, dword type_mask, byte flags);
+s_object *object_advance_walk(s_object_table_cursor *iterator);
 
 #endif

@@ -1,9 +1,9 @@
-#include "unknown_4e8c38.h"
+#include "camera_modes.h"
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
-/* UNKNOWN_155760.CPP: entry classification */
+/* CAMERA_MODES.CPP: entry classification */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "local_players.h"
 #include <string.h>
@@ -13,47 +13,50 @@
 byte g_51ec10;
 
 struct s_observer_command;
-void __stdcall function_23c110(void *state, void *input, s_observer_command *command);
-void __stdcall function_23cbb0(void *state, void *input, s_observer_command *command);
-void __stdcall function_16c840(long user_index, long unused, s_observer_command *command);
-void __stdcall function_23d090(void *state, void *input, s_observer_command *command);
-void __stdcall function_23de50(void *state, void *input, s_observer_command *command);
+void __stdcall camera_apply_player_look(void *state, void *input, s_observer_command *command);
+void __stdcall camera_follow_update(void *state, void *input, s_observer_command *command);
+void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command);
+void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
+void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *command);
 
-void function_155c60(long local_index, bool reset);
+void camera_update_player_mode(long local_index, bool reset);
 
+// Clears the seat state and restores first-person view for a new local player in normal play.
 // @retail 0x155710
-void function_155710(long index)
+void camera_reset_player_view(long index)
 {
 	if (g_4e8c3c == 0)
 	{
 		g_4e8c44[index].word58 = 0;
-		function_155c60(index, true);
+		camera_update_player_mode(index, true);
 	}
 }
 
+// Returns whether the local player is using the observer camera.
 // @retail 0x155d60
-bool function_155d60(long index)
+bool camera_is_observer(long index)
 {
-	return g_4e8c44[index].proc == function_23de50;
+	return g_4e8c44[index].proc == camera_spectator_on_update;
 }
 
+// Classifies the current view as first-person, following, scripted or other.
 // @retail 0x155760
-long function_155760(long index)
+long camera_get_view_type(long index)
 {
-	s_entry_155760 *entry = g_4e8c44 + index;
+	s_camera_mode_state *entry = g_4e8c44 + index;
 	long result = 3;
-	if (entry->proc == function_23c110)
+	if (entry->proc == camera_apply_player_look)
 	{
 		if (entry->value == g_45dbd8)
 		{
 			result = 0;
 		}
 	}
-	else if (entry->proc == function_23cbb0)
+	else if (entry->proc == camera_follow_update)
 	{
 		result = 1;
 	}
-	else if (entry->proc == function_16c840 || (entry->proc == function_23d090 && g_51ec10))
+	else if (entry->proc == camera_scripting_on_director_update || (entry->proc == camera_director_on_update && g_51ec10))
 	{
 		result = 2;
 	}
@@ -75,10 +78,11 @@ struct s_camera_globals_view
 	s_camera_defaults *defaults;
 };
 
+// Installs the camera update callback, resets its controls and optionally sets the default transition time.
 // @retail 0x155dd0
-void function_155dd0(long index, void *proc, bool use_defaults)
+void camera_install_update_callback(long index, void *proc, bool use_defaults)
 {
-	s_entry_155760 *entry = &g_4e8c44[index];
+	s_camera_mode_state *entry = &g_4e8c44[index];
 
 	entry->proc = proc;
 	entry->value10c = 1.0f;
@@ -88,11 +92,11 @@ void function_155dd0(long index, void *proc, bool use_defaults)
 		s_camera_defaults *defaults = ((s_camera_globals_view *)g_4e034c)->defaults;
 		real value;
 
-		if (proc == function_23cbb0)
+		if (proc == camera_follow_update)
 		{
 			value = defaults->value10;
 		}
-		else if (proc == function_23c110)
+		else if (proc == camera_apply_player_look)
 		{
 			value = defaults->value0c;
 		}
@@ -152,21 +156,22 @@ struct s_camera_player
 };
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-bool function_0c7070(long object_index);
-long function_10f5f0(long object_index);
+s_object *object_try_get(long object_index, dword type_mask);
+bool unit_animation_is_seat_entry(long object_index);
+long unit_animation_get_name(long object_index);
 
+// Selects first-person or following view from seat flags and records the seat animation phase.
 // @retail 0x155810
-short function_155810(long unit_index, short *mode)
+short camera_choose_unit_view(long unit_index, short *mode)
 {
 	short result = 0;
-	s_camera_object *unit = (s_camera_object *)function_badc0(unit_index, 3);
+	s_camera_object *unit = (s_camera_object *)object_try_get(unit_index, 3);
 
 	*mode = 0;
 	if (unit && unit->parent_index != NONE)
 	{
 		s_camera_object *parent = ((s_camera_object_header *)g_4e0300->data)[unit->parent_index & 0xffff].object;
-		long label = function_10f5f0(unit_index);
+		long label = unit_animation_get_name(unit_index);
 
 		if ((1 << parent->type) & 3)
 		{
@@ -182,7 +187,7 @@ short function_155810(long unit_index, short *mode)
 			{
 				bool mode_selected = false;
 
-				if (function_0c7070(unit_index))
+				if (unit_animation_is_seat_entry(unit_index))
 				{
 					*mode = 1;
 					mode_selected = true;
@@ -206,7 +211,7 @@ done:
 }
 
 /* the state of the camera procs at +0x10 */
-struct s_camera_state_23cbb0
+struct s_camera_follow_state
 {
 	byte value10;
 	byte value11;
@@ -223,12 +228,13 @@ struct s_camera_state_23cbb0
 	real value28;
 };
 
-void function_155dd0(long index, void *proc, bool use_defaults);
+void camera_install_update_callback(long index, void *proc, bool use_defaults);
 
+// Switches between first-person and following cameras when the seat state changes or a reset is asked for.
 // @retail 0x155920
-void function_155920(long local_index, bool force)
+void camera_update_seat_view(long local_index, bool force)
 {
-	s_entry_155760 *entry = &g_4e8c44[local_index];
+	s_camera_mode_state *entry = &g_4e8c44[local_index];
 	long unit_index;
 	short mode;
 	short result;
@@ -241,14 +247,14 @@ void function_155920(long local_index, bool force)
 	{
 		unit_index = NONE;
 	}
-	result = function_155810(unit_index, &mode);
+	result = camera_choose_unit_view(unit_index, &mode);
 	if (force || entry->word58 != (word)mode)
 	{
 		if (result == 1)
 		{
-			if (force || entry->proc == function_23c110)
+			if (force || entry->proc == camera_apply_player_look)
 			{
-				s_camera_state_23cbb0 *state = (s_camera_state_23cbb0 *)&entry->value10;
+				s_camera_follow_state *state = (s_camera_follow_state *)&entry->value10;
 
 				state->value10 = 0;
 				state->value11 = 0;
@@ -261,14 +267,14 @@ void function_155920(long local_index, bool force)
 				state->value20 = 0.0f;
 				state->value28 = 1.0f;
 				state->value14 = 0;
-				function_155dd0(local_index, function_23cbb0, !force);
+				camera_install_update_callback(local_index, camera_follow_update, !force);
 			}
 		}
-		else if (force || entry->proc == function_23cbb0)
+		else if (force || entry->proc == camera_follow_update)
 		{
 			entry->value10 = 0.0f;
 			entry->value14 = 0.0f;
-			function_155dd0(local_index, function_23c110, !force);
+			camera_install_update_callback(local_index, camera_apply_player_look, !force);
 		}
 		entry->word58 = mode;
 	}
@@ -277,23 +283,24 @@ void function_155920(long local_index, bool force)
 struct s_unknown_78;
 extern s_unknown_78 *g_510c6c;
 
+// Switches all local cameras to scripted control or restores the view appropriate to each unit.
 // @retail 0x155a30
-void __stdcall function_155a30(byte value)
+void __stdcall camera_scripting_set_enabled(byte value)
 {
 	byte const *value_reference = &value;
 	*g_4e8c34 = *value_reference;
 	for (long index = 0; index < 4; index++)
 	{
-		s_entry_155760 *entry = &g_4e8c44[index];
+		s_camera_mode_state *entry = &g_4e8c44[index];
 		if (*value_reference)
 		{
-			entry->proc = function_16c840;
+			entry->proc = camera_scripting_on_director_update;
 			entry->value10c = 1.0f;
 			entry->flag108 = 0;
 		}
 		else
 		{
-			function_155920(index, true);
+			camera_update_seat_view(index, true);
 		}
 		((byte *)g_510c6c)[0] = *value_reference;
 		((byte *)g_510c6c)[1] = 1;
@@ -302,29 +309,31 @@ void __stdcall function_155a30(byte value)
 
 struct s_view_state;
 struct s_observer_state;
-void function_23cea0(s_view_state *state, long local_index);
-void function_23da00(s_observer_state *observer, long local_index, long target);
+void camera_director_initialize(s_view_state *state, long local_index);
+void camera_spectator_initialize(s_observer_state *observer, long local_index, long target);
 
+// Initializes the free or orbit camera when switching to it or when asked to reset it.
 // @retail 0x155d80
-void function_155d80(long local_index, bool force)
+void camera_activate_free_view(long local_index, bool force)
 {
-    s_entry_155760 *entry = &g_4e8c44[local_index];
-    if (force || entry->proc != function_23d090)
+    s_camera_mode_state *entry = &g_4e8c44[local_index];
+    if (force || entry->proc != camera_director_on_update)
     {
-        function_23cea0((s_view_state *)&entry->value10, local_index);
-        function_155dd0(local_index, function_23d090, false);
+        camera_director_initialize((s_view_state *)&entry->value10, local_index);
+        camera_install_update_callback(local_index, camera_director_on_update, false);
     }
 }
 
+// Resets to first person or chooses a unit or observer camera according to local player state.
 // @retail 0x155c60
-void function_155c60(long local_index, bool reset)
+void camera_update_player_mode(long local_index, bool reset)
 {
-    s_entry_155760 *entry = &g_4e8c44[local_index];
+    s_camera_mode_state *entry = &g_4e8c44[local_index];
     if (reset)
     {
         entry->value10 = 0.0f;
         entry->value14 = 0.0f;
-        function_155dd0(local_index, function_23c110, false);
+        camera_install_update_callback(local_index, camera_apply_player_look, false);
     }
     else
     {
@@ -337,29 +346,30 @@ void function_155c60(long local_index, bool reset)
             observer = observer && !(((byte *)player)[2] & 8);
         if (!*g_4e8c34 && g_510c54->scale > 0.0f)
         {
-            function_155920(local_index, false);
+            camera_update_seat_view(local_index, false);
             if (observer)
             {
-                if (entry->proc != function_23de50)
+                if (entry->proc != camera_spectator_on_update)
                 {
-                    function_23da00((s_observer_state *)&entry->value10, local_index, NONE);
-                    function_155dd0(local_index, function_23de50, true);
+                    camera_spectator_initialize((s_observer_state *)&entry->value10, local_index, NONE);
+                    camera_install_update_callback(local_index, camera_spectator_on_update, true);
                 }
             }
-            else if (entry->proc == function_23de50)
-                function_155920(local_index, true);
+            else if (entry->proc == camera_spectator_on_update)
+                camera_update_seat_view(local_index, true);
         }
     }
 }
 
+// Starts an observer view for the player in a fatal fall and sets a two-second delay.
 // @retail 0x155b60
-void function_155b60(long unit_index)
+void camera_start_fall_observer(long unit_index)
 {
-    byte *unit = (byte *)function_badc0(unit_index, 3);
+    byte *unit = (byte *)object_try_get(unit_index, 3);
     long owner = unit ? *(long *)(unit + 0x13c) : NONE;
     if (owner != NONE)
     {
-        unit = (byte *)function_badc0(unit_index, 3);
+        unit = (byte *)object_try_get(unit_index, 3);
         long player_index = NONE;
         if (unit)
             player_index = *(long *)(unit + 0x13c);
@@ -367,20 +377,20 @@ void function_155b60(long unit_index)
         long local_index = *(short *)((byte *)player + 0x28);
         if (local_index != NONE)
         {
-            s_entry_155760 *entry = &g_4e8c44[local_index];
+            s_camera_mode_state *entry = &g_4e8c44[local_index];
             s_observer_state *state = (s_observer_state *)&entry->value10;
-            function_23da00(state, local_index, NONE);
+            camera_spectator_initialize(state, local_index, NONE);
             *(real *)((byte *)state + 0x38) = 2.0f;
-            g_4e8c44[local_index].proc = function_23de50;
+            g_4e8c44[local_index].proc = camera_spectator_on_update;
             g_4e8c44[local_index].value10c = 1.0f;
             g_4e8c44[local_index].flag108 = 0;
             if (g_4e0350)
             {
                 s_camera_defaults *defaults = ((s_camera_globals_view *)g_4e034c)->defaults;
                 real value;
-                if ((void *)function_23de50 == (void *)function_23cbb0)
+                if ((void *)camera_spectator_on_update == (void *)camera_follow_update)
                     value = defaults->value10;
-                else if ((void *)function_23de50 == (void *)function_23c110)
+                else if ((void *)camera_spectator_on_update == (void *)camera_apply_player_look)
                     value = defaults->value0c;
                 else
                     value = defaults->value08;
@@ -433,22 +443,23 @@ static c_camera_axis_defaults_initializer initialize_camera_axis_defaults;
 /* The camera reads the initial value at +0x10 with an eight-word stride. */
 #define g_47fca0 ((dword const (*)[8])&g_47fc90[0].initial_value)
 
-struct s_camera_slot_155380
+struct s_camera_axis_state
 {
     dword value;
     real current;
     real target;
 };
 
+// Initializes all local camera modes and control axes and clears the scripted camera target.
 // @retail 0x155380
-void function_155380(void)
+void camera_modes_reset(void)
 {
     memset(g_4e8c38, 0, sizeof(g_4e8c38));
     g_4e8c3c = 0;
     g_4e8c40 = 0;
     for (long index = 0; index < 4; index++)
     {
-        s_entry_155760 *entry = &g_4e8c44[index];
+        s_camera_mode_state *entry = &g_4e8c44[index];
         if (!entry->unknown00[0])
         {
             long *field = (long *)((byte *)entry + 0x50);
@@ -463,19 +474,19 @@ void function_155380(void)
                 real *value14 = &entry->value14;
                 *value14 = 0.0f;
                 entry->value10 = 0.0f;
-                function_155dd0(index, function_23c110, false);
+                camera_install_update_callback(index, camera_apply_player_look, false);
                 break;
             }
             case 2:
-                function_23cea0((s_view_state *)&entry->value10, index);
-                function_155dd0(index, function_23d090, false);
+                camera_director_initialize((s_view_state *)&entry->value10, index);
+                camera_install_update_callback(index, camera_director_on_update, false);
                 break;
             case 4:
             {
                 real *value14 = &entry->value14;
                 *value14 = 0.0f;
                 entry->value10 = 0.0f;
-                function_155dd0(index, function_23c110, false);
+                camera_install_update_callback(index, camera_apply_player_look, false);
                 break;
             }
             case 3:
@@ -519,17 +530,18 @@ struct s_camera_update_input
     byte unknown0c[0x2c - 0xc];
 };
 
-__declspec(noinline) void function_16f190(long user_index, s_observer_command *command);
-// retail calls 0x155d80 from function_1554b0; the build would inline it there
-__declspec(noinline) void function_155d80(long local_index, bool force);
+__declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
+// retail calls 0x155d80 from camera_modes_update; the build would inline it there
+__declspec(noinline) void camera_activate_free_view(long local_index, bool force);
 
+// Runs the active camera for each local player, applies transition timing and submits the view command.
 // @retail 0x1554b0
-void function_1554b0(real elapsed)
+void camera_modes_update(real elapsed)
 {
     *(real *)g_4e8c38 = elapsed;
     for (long index = 0; index < 4; index++)
     {
-        s_entry_155760 *entry = &g_4e8c44[index];
+        s_camera_mode_state *entry = &g_4e8c44[index];
         bool valid = false;
         if (index != NONE)
             valid = g_4e8c20->entries[index] != NONE;
@@ -545,10 +557,10 @@ void function_1554b0(real elapsed)
             {
             case 0:
             case 1:
-                function_155c60(index, g_4e8c40);
+                camera_update_player_mode(index, g_4e8c40);
                 break;
             case 2:
-                function_155d80(index, g_4e8c40);
+                camera_activate_free_view(index, g_4e8c40);
                 break;
             case 3:
                 break;
@@ -557,7 +569,7 @@ void function_1554b0(real elapsed)
                 {
                     entry->value10 = 0.0f;
                     entry->value14 = 0.0f;
-                    entry->proc = function_23c110;
+                    entry->proc = camera_apply_player_look;
                     entry->value10c = 1.0f;
                     entry->flag108 = 0;
                 }
@@ -568,7 +580,7 @@ void function_1554b0(real elapsed)
             memset(&command, 0, sizeof(command));
             if (entry->proc)
             {
-                if (entry->proc == function_16c840)
+                if (entry->proc == camera_scripting_on_director_update)
                 {
                     long first = NONE;
                     for (long user = 0; user < 4; user++)
@@ -588,7 +600,7 @@ void function_1554b0(real elapsed)
             {
                 if (entry->value != 0.0f)
                 {
-                    if (entry->value < 0.2f && entry->proc == function_23c110)
+                    if (entry->value < 0.2f && entry->proc == camera_apply_player_look)
                     {
                         entry->value = 0.0f;
                         command.unknown94.i = 0.0f;
@@ -606,22 +618,23 @@ void function_1554b0(real elapsed)
             }
             else
                 ((s_observer_command *)((byte *)entry + 0x5c))->flags &= ~1;
-            function_16f190(index, (s_observer_command *)((byte *)entry + 0x5c));
+            camera_observer_submit_command(index, (s_observer_command *)((byte *)entry + 0x5c));
         }
     }
 }
 
-void function_23bc90(long unit_index, point3f *position, vector3f *forward);
-void function_23ca20(long unit_index, point3f *position, vector3f *forward);
+void camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward);
+void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
 
+// Gets the unit camera position and direction and returns the selected view type.
 // @retail 0x1557c0
-short function_1557c0(long unit_index, point3f *position, vector3f *forward)
+short camera_compute_pose(long unit_index, point3f *position, vector3f *forward)
 {
     short mode;
-    short result = function_155810(unit_index, &mode);
+    short result = camera_choose_unit_view(unit_index, &mode);
     if (result == 0)
-        function_23bc90(unit_index, position, forward);
+        camera_get_first_person_view(unit_index, position, forward);
     else
-        function_23ca20(unit_index, position, forward);
+        camera_get_follow_view(unit_index, position, forward);
     return result;
 }

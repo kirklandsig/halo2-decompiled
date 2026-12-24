@@ -4,15 +4,15 @@
 // Save both bodies' inverse masses, build using the requested scales, and
 // restore immediately as well as recording the corresponding solver callbacks.
 // @retail 0x315740
-void contact_sizes_315720::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_mass_scaled_contact::build(lane_a_solver_input const *input, lane_a_solver_output *output)
 {
 	lane_a_accumulator_prefix *a = *(lane_a_accumulator_prefix * const *)input;
 	lane_a_accumulator_prefix *b = ((lane_a_accumulator_prefix * const *)input)[1];
-	s_ops_output_31f5e0 *cursors = (s_ops_output_31f5e0 *)output;
-	function_31f5e0((s_ops_pair_31f5e0 const *)input, cursors);
+	s_havok_contact_operation_cursors *cursors = (s_havok_contact_operation_cursors *)output;
+	havok_solver_begin_contact_modifier((s_havok_contact_modifier_pair const *)input, cursors);
 	float first_scale = modifier.scale_a, second_scale = scale_b;
-	lane_a_mass_restore *record = (lane_a_mass_restore *)function_320290(
-		(solver_callback_320290)lane_a_scale_masses, 0x30, input, cursors);
+	lane_a_mass_restore *record = (lane_a_mass_restore *)havok_solver_append_callback(
+		(t_havok_solver_callback)lane_a_scale_masses, 0x30, input, cursors);
 	record->scale_a = first_scale;
 	record->scale_b = second_scale;
 	record->a = a;
@@ -22,8 +22,8 @@ void contact_sizes_315720::build(lane_a_solver_input const *input, lane_a_solver
 	for (int i = 0; i < 4; ++i) saved[i + 4] = b->inverse_mass[i];
 	for (int i = 0; i < 4; ++i) a->inverse_mass[i] = first_scale * a->inverse_mass[i];
 	for (int i = 0; i < 4; ++i) b->inverse_mass[i] = second_scale * b->inverse_mass[i];
-	contact_default_31c000::build(input, output);
-	record = (lane_a_mass_restore *)function_320290((solver_callback_320290)lane_a_restore_masses, 0x30, input, cursors);
+	c_havok_default_contact_constraint::build(input, output);
+	record = (lane_a_mass_restore *)havok_solver_append_callback((t_havok_solver_callback)lane_a_restore_masses, 0x30, input, cursors);
 	for (int i = 0; i < 8; ++i) record->saved[i] = saved[i];
 	for (int i = 0; i < 4; ++i) a->inverse_mass[i] = saved[i];
 	for (int i = 0; i < 4; ++i) b->inverse_mass[i] = saved[i + 4];

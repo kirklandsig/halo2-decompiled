@@ -1,54 +1,57 @@
 // @flags /O2 /Ob1 /Gr /GL-
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 
+// Returns the fixed-size block for a transformed child shape to the allocator.
 // @retail 0x1c2480
-void __cdecl function_1c2480(void *arg_0)
+void __cdecl havok_child_transform_free(void *arg_0)
 {
 	g_480118->allocate((long)arg_0, 0x50, 0x22);
 }
 
-struct s_1c24d0
+struct s_havok_allocation_header
 {
 	long field_0;
 	word field_4;
 };
 
+// Frees a three-axis sweep object using the size recorded in its header.
 // @retail 0x1c24d0
-void __cdecl function_1c24d0(void *arg_0)
+void __cdecl havok_axis_sweep_free(void *arg_0)
 {
-	g_480118->allocate((long)arg_0, ((s_1c24d0 *)arg_0)->field_4, 0x1c);
+	g_480118->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->field_4, 0x1c);
 }
 
+// Returns a collision shape block to the allocator using its stored size.
 // @retail 0x1c2560
-void __cdecl function_1c2560(void *arg_0)
+void __cdecl havok_shape_block_free(void *arg_0)
 {
-	g_480118->allocate((long)arg_0, ((s_1c24d0 *)arg_0)->field_4, 0x22);
+	g_480118->allocate((long)arg_0, ((s_havok_allocation_header *)arg_0)->field_4, 0x22);
 }
 
-class c_1c2520
+class c_havok_collection_filter
 {
 public:
 	virtual void function_1c2520() = 0;
-	virtual ~c_1c2520() {}
+	virtual ~c_havok_collection_filter() {}
 };
 
-// The marked interface destructors are emitted from unknown_1c2520.cpp.
+// The marked interface destructors are emitted from havok_filter_destructors.cpp.
 
-class c_1c2540
+class c_havok_ray_collection_filter
 {
 public:
 	virtual void function_1c2540() = 0;
-	virtual ~c_1c2540() {}
+	virtual ~c_havok_ray_collection_filter() {}
 };
 
-struct s_1c3450 : c_a
+struct s_havok_filter_base : c_a
 {
 	long field_8;
 };
 
-class c_1c3450 : public s_1c3450, public c_1c2520, public c_1c2540
+class c_havok_collision_filter_base : public s_havok_filter_base, public c_havok_collection_filter, public c_havok_ray_collection_filter
 {
 public:
 	virtual void function_1c2520() = 0;
@@ -56,23 +59,23 @@ public:
 };
 
 // Keep the existing external helpers for their public callers. Their
-// complete-destructor retail identities are marked in unknown_1c2520.cpp.
-void function_1c3450(c_1c3450 *arg_0)
+// complete-destructor retail identities are marked in havok_filter_destructors.cpp.
+void havok_filter_destroy_bases(c_havok_collision_filter_base *arg_0)
 {
-	static_cast<c_1c2540 *>(arg_0)->c_1c2540::~c_1c2540();
-	static_cast<c_1c2520 *>(arg_0)->c_1c2520::~c_1c2520();
+	static_cast<c_havok_ray_collection_filter *>(arg_0)->c_havok_ray_collection_filter::~c_havok_ray_collection_filter();
+	static_cast<c_havok_collection_filter *>(arg_0)->c_havok_collection_filter::~c_havok_collection_filter();
 	static_cast<c_a *>(arg_0)->c_a::~c_a();
 }
 
-void function_1c3440(c_1c3450 *arg_0)
+void havok_mask_filter_destroy(c_havok_collision_filter_base *arg_0)
 {
-	function_1c3450(arg_0);
+	havok_filter_destroy_bases(arg_0);
 }
 
 #include "havok_reference.h"
 
-struct s_47f048_object;
-extern s_47f048_object *g_47f048;
+struct s_havok_body_observer_list;
+extern s_havok_body_observer_list *g_47f048;
 /* the bsp shape 0x1c2910 makes */
 c_havok_reference_counted *g_4f55b0;
 
@@ -80,7 +83,7 @@ c_havok_reference_counted *g_4f55b0;
    clears both; retail builds it without link-time code generation (with
    it, the second release folds its count address into the object) */
 // @retail 0x1c2890
-void function_1c2890(void)
+void havok_bsp_release_references(void)
 {
 	c_havok_reference_counted *shape = g_4f55b0;
 	if (shape)

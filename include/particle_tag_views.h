@@ -10,7 +10,7 @@
 struct s_effect_particle_system_definition;
 
 /* the flags every particle and particle model definition starts with; the
-   render functions (src/unknown_2243c0.cpp) take a definition by this name */
+   render functions (src/particle_render_passes.cpp) take a definition by this name */
 struct s_interface_definition
 {
 	unsigned long flag0 : 1;

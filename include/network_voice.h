@@ -4,7 +4,7 @@
 #ifndef NETWORK_VOICE_H
 #define NETWORK_VOICE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "network_voice_state.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -48,7 +48,7 @@ struct s_voice_effects
 	dword effects[4][2];
 };
 
-/* unknown_191270.cpp */
+/* sound_effects_image.cpp */
 extern s_voice_effects *g_510c90;
 
 extern c_voice_xhv g_476fc8;

@@ -37,9 +37,9 @@ unsigned char test_sessions[0x4000] __asm__("?g_527330@@3Us_session_states@@A");
 static struct { unsigned char rest[0x741c]; int state; } session_a, session_b;
 static int machines, left, left_at_once;
 static double leave_takes = 1.0, left_at;
-int __attribute__((fastcall)) test_machines(void) __asm__("?function_199f34@@YIJXZ");
+int __attribute__((fastcall)) test_machines(void) __asm__("?session_party_machine_count@@YIJXZ");
 int __attribute__((fastcall)) test_machines(void) { return machines; }
-void __attribute__((fastcall)) test_leave(_Bool at_once) __asm__("?function_199e2e@@YIX_N@Z");
+void __attribute__((fastcall)) test_leave(_Bool at_once) __asm__("?session_lobby_leave_both@@YIX_N@Z");
 
 static int failed, closes, says, notes;
 static char said[600];

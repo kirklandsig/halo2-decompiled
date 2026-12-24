@@ -1,10 +1,10 @@
-#ifndef UNKNOWN_01DCC0_H
-#define UNKNOWN_01DCC0_H
-// The 0x98-byte entries of the table at 0x4b4b58 (src/unknown_01dcc0.cpp).
+#ifndef RENDER_TARGETS_H
+#define RENDER_TARGETS_H
+// The 0x98-byte entries of the table at 0x4b4b58 (src/render_targets.cpp).
 // Entry 18 holds the timed effect's target: retail reads its data and flag95
 // fields at 0x4b5690 and 0x4b569d.
 
-struct s_unknown_01dcc0
+struct s_render_target
 {
 	byte unknown00[4];
 	long sub_header[5];                         /* +0x04 */
@@ -20,6 +20,6 @@ struct s_unknown_01dcc0
 	byte unknown96[2];
 };
 
-extern s_unknown_01dcc0 g_4b4b58[39];
+extern s_render_target g_4b4b58[39];
 
 #endif

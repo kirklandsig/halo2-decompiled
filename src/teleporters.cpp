@@ -1,7 +1,7 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_19ec40.h"
+#include "real_math_types.h"
+#include "marker_search.h"
 #include "data_array.h"
 #include "game_engine_events.h"
 #include "object_default_placement.h"
@@ -21,8 +21,8 @@
    as blocking and the waiting player sees the blocked constants every 4
    seconds. Moved here from unknown_19ca10.cpp. */
 
-void function_1a0180(long tag_index, long string_handle, word *buffer);
-void function_24cbee(long player_index, word const *text);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
+void hud_message_queue_text(long player_index, word const *text);
 
 /* shows a player the multiplayer globals' "teleporter blocked" message */
 // @retail 0x19ca10
@@ -43,9 +43,9 @@ void teleporter_display_blocked_message(long player_index)
 
 		text[0] = 0;
 		if (g_510c94 && g_510c94->string_list != NONE)
-			function_1a0180(g_510c94->string_list, string_handle, text);
+			localized_text_copy(g_510c94->string_list, string_handle, text);
 	}
-	function_24cbee(player->local_index, text);
+	hud_message_queue_text(player->local_index, text);
 }
 
 /* finds the first entrance and exit markers that carry a key; true when
@@ -56,10 +56,10 @@ bool teleporter_find_markers(s_teleporter *teleporter, long key)
 	long marker_index;
 
 	marker_index = NONE;
-	function_19ec40(NULL, 0.0f, 7, NONE, (short)key, 1, &marker_index, 0.0f);
+	marker_find_matching(NULL, 0.0f, 7, NONE, (short)key, 1, &marker_index, 0.0f);
 	teleporter->entrance_marker_index = marker_index;
 	marker_index = NONE;
-	function_19ec40(NULL, 0.0f, 8, NONE, (short)key, 1, &marker_index, 0.0f);
+	marker_find_matching(NULL, 0.0f, 8, NONE, (short)key, 1, &marker_index, 0.0f);
 	teleporter->exit_marker_index = marker_index;
 	teleporter->recharge_ticks = 0;
 	teleporter->blocked_message_ticks = 0;
@@ -108,7 +108,7 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 			point3f unit_position;
 			vector3f delta;
 
-			function_b9dd0(unit_index, &unit_position);
+			object_get_world_position(unit_index, &unit_position);
 			vector3d_from_points3d(&position, &unit_position, &delta);
 			if (((s_teleporter_object_header *)g_4e0300->data)[unit_index & 0xffff].object->parent_index == NONE &&
 				delta.j * delta.j + delta.i * delta.i + delta.k * delta.k < g_teleporter_entrance_radius_squared)
@@ -121,11 +121,11 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 
 struct s_shapes;
 struct s_shape_result;
-void __stdcall function_df5f0(long object_index, point3f *center, real *height, real *radius);
-bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height, real radius,
+void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
+bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real extent, real height, real radius,
 	long ignore_object, long ignore_parent, s_shapes *shapes);
-bool function_245ef0(s_shapes const *shapes, point3f const *point, s_shape_result *result);
-void __stdcall function_a7840(short player_index, dword mask);
+bool collision_find_deepest_penetration(s_shapes const *shapes, point3f const *point, s_shape_result *result);
+void __stdcall game_engine_player_mark_changed(short player_index, dword mask);
 
 /* whether a shape fills the exit where the player's unit would stand; a
    player's unit there is flagged as blocking the teleporter */
@@ -139,17 +139,17 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	point3f center;
 	real radius;
 	real height;
-	function_df5f0(player->unit_index, &center, &height, &radius);
+	biped_get_collision_capsule(player->unit_index, &center, &height, &radius);
 	real extent = height * 0.5f + radius;
 	point3f origin = destination;
 	origin.z += extent;
 	byte shapes_storage[0xb808];
-	if (function_16a440(0x500038, &origin, extent, height, radius, player->unit_index, NONE, (s_shapes *)shapes_storage))
+	if (collision_gather_shapes_in_sphere(0x500038, &origin, extent, height, radius, player->unit_index, NONE, (s_shapes *)shapes_storage))
 	{
 	point3f point = destination;
 	point.z += radius;
 	s_teleporter_exit_shape shape;
-	if (function_245ef0((s_shapes *)shapes_storage, &point, (s_shape_result *)&shape))
+	if (collision_find_deepest_penetration((s_shapes *)shapes_storage, &point, (s_shape_result *)&shape))
 	{
 	long object_index = shape.object_index;
 	if (object_index != NONE)
@@ -162,7 +162,7 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 			{
 				byte *blocking_player = g_4e8c24->data + (blocking_player_index & 0xffff) * sizeof(s_teleporter_player);
 				((s_teleporter_player *)blocking_player)->blocking_teleporter = true;
-				function_a7840(object->player_index_short, 8);
+				game_engine_player_mark_changed(object->player_index_short, 8);
 			}
 		}
 	}
@@ -173,9 +173,9 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 }
 
 void marker_get_position_and_angle(long index, point3f *position, real *angle);
-real function_30bf0(vector3f *vector);
-void function_1874b0(long player_index, vector3f const *forward);
-void function_a8aa0(long unit_index);
+real vector3f_normalize_get_length(vector3f *vector);
+void player_control_point_view(long player_index, vector3f const *forward);
+void simulation_event_send_teleporter_blocked(long unit_index);
 
 /* sends the nearest player at the entrance to the exit, or, when the exit is
    blocked, shows them the blocked message */
@@ -197,7 +197,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 		{
 			long unit_index = iterator.player->unit_index;
 			point3f unit_position;
-			function_b9dd0(unit_index, &unit_position);
+			object_get_world_position(unit_index, &unit_position);
 			vector3f delta;
 			vector3d_from_points3d(&position, &unit_position, &delta);
 			real distance = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k;
@@ -225,16 +225,16 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 					game_engine_event_initialize_inline(&event, 0, 0x16);
 					event.cause_player_index = closest_player;
 					event.a = closest_player;
-					function_19eb90(&event);
+					game_engine_event_send(&event);
 					real angle = (real)atan2(forward.j, forward.i) + exit_angle - entrance_angle;
 					forward.i = (real)cos(angle);
 					forward.j = (real)sin(angle);
 					forward.k = 0.0f;
-					function_30bf0(&forward);
-					function_b9a50(player->unit_index);
-					function_b75a0(player->unit_index, &destination, &forward, g_4687b0, NULL, false);
+					vector3f_normalize_get_length(&forward);
+					object_detach_by_type(player->unit_index);
+					object_set_position_and_axes(player->unit_index, &destination, &forward, g_4687b0, NULL, false);
 					if (player->local_index != NONE)
-						function_1874b0(player->local_index, &forward);
+						player_control_point_view(player->local_index, &forward);
 					s_teleporter_globals_definition *definition = (s_teleporter_globals_definition *)g_4e3b44[g_4e034c->index & 0xffff].bytes;
 					teleporter->recharge_ticks = real_to_long(g_510c54->field_2_3 * definition->runtime->constants->recharge_seconds);
 				}
@@ -248,7 +248,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 						teleporter->blocked_message_ticks = g_510c54->field_2_3 * 4;
 						if (player->local_index != NONE)
 							teleporter_display_blocked_message(closest_player);
-						function_a8aa0(player->unit_index);
+						simulation_event_send_teleporter_blocked(player->unit_index);
 					}
 					return;
 				}

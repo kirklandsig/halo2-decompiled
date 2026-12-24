@@ -3,18 +3,19 @@
 // shape type 0x11 against any shape type, both ways round.
 #include "lane_b_bv_agents.h"
 
+// Registers the collision routines for a shape inside a bounding volume against any shape, both ways round.
 // @retail 0x2e7d10
-void __cdecl function_2e7d10(s_1c3a40 *table)
+void __cdecl havok_bounding_volume_agent_register(s_havok_collision_dispatcher *table)
 {
-	handlers_2e5d50 handlers;
-	handlers.handler[0] = (handler_2e5d50)function_2e7ca0;
-	handlers.handler[1] = (handler_2e5d50)function_2e7850;
-	handlers.handler[2] = (handler_2e5d50)function_2e78b0;
-	handlers.handler[3] = (handler_2e5d50)function_2e7ab0;
-	table->function_2e5d50(&handlers, -1, 0x11);
-	handlers.handler[0] = (handler_2e5d50)function_2e6e30;
-	handlers.handler[1] = (handler_2e5d50)function_2e7710;
-	handlers.handler[2] = (handler_2e5d50)function_2e7510;
-	handlers.handler[3] = (handler_2e5d50)function_2e71f0;
-	table->function_2e5d50(&handlers, 0x11, -1);
+	s_havok_agent_callbacks handlers;
+	handlers.handler[0] = (handler_2e5d50)havok_bounding_volume_agent_create_swapped;
+	handlers.handler[1] = (handler_2e5d50)havok_bounding_volume_query_penetrations_swapped;
+	handlers.handler[2] = (handler_2e5d50)havok_bounding_volume_query_closest_points_swapped;
+	handlers.handler[3] = (handler_2e5d50)havok_bounding_volume_query_linear_cast_swapped;
+	table->havok_agent_table_register_pair(&handlers, -1, 0x11);
+	handlers.handler[0] = (handler_2e5d50)havok_bounding_volume_agent_create;
+	handlers.handler[1] = (handler_2e5d50)havok_bounding_volume_query_penetrations;
+	handlers.handler[2] = (handler_2e5d50)havok_bounding_volume_query_closest_points;
+	handlers.handler[3] = (handler_2e5d50)havok_bounding_volume_query_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, 0x11, -1);
 }

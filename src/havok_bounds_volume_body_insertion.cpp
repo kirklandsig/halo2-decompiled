@@ -3,10 +3,11 @@
 // unless a listener objects or (when asked to check) it is there already.
 #include "contact_query_bounds_30b480.h"
 
+// Checks for duplicates when requested and adds the body if the overlap listeners allow it.
 // @retail 0x30b2a0
-void c_contact_query_bounds_volume::function_30b2a0(value_30b2a0 *value, bool check)
+void c_contact_query_bounds_volume::havok_bounds_volume_add_body(value_30b2a0 *value, bool check)
 {
-	flag_30af20 found;
+	s_havok_prior_overlap_flag found;
 	found.value = false;
 	if (check)
 	{
@@ -19,7 +20,7 @@ void c_contact_query_bounds_volume::function_30b2a0(value_30b2a0 *value, bool ch
 			}
 		}
 	}
-	if (function_30af20((long)value, found) == 0 && !found.value)
+	if (havok_volume_is_overlap_rejected((long)value, found) == 0 && !found.value)
 	{
 		values.append(value);
 	}

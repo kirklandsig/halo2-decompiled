@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "cache_copy_globals.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -8,8 +8,9 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
+// Reports whether a map copy is queued or active and optionally returns its progress from zero to one.
 // @retail 0x2148b0
-bool function_2148b0(real *progress)
+bool cache_copy_is_pending(real *progress)
 {
 	bool result = false;
 	real fraction = 0.0f;
@@ -61,7 +62,7 @@ real cache_copy_progress_for_map(char const *map_name)
 	{
 		if (map_names_equal(g_55b4f0.path, map_name))
 		{
-			function_2148b0(&result);
+			cache_copy_is_pending(&result);
 		}
 		return result;
 	}

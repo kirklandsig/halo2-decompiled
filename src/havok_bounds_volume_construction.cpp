@@ -3,7 +3,7 @@
 // box volume that contact queries add to the world: an empty collidable
 // that owns itself, the box's corners, and an empty list of bodies found.
 #include "contact_query_bounds_30b480.h"
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 
 // @retail 0x30b480
 c_contact_query_bounds_volume::c_contact_query_bounds_volume(c_contact_query_bounds_info const *info)

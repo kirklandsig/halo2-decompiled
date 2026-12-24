@@ -1,10 +1,10 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
-#include "unknown_11cb00.h"
-#include "unknown_11cc90.h"
+#include "havok_components.h"
+#include "quaternion_and_segment_math.h"
+#include "vector_magnitudes.h"
 #include "slot_handler.h"
-#include "unknown_1e1f20.h"
+#include "unit_weapon_views.h"
 #include "normalize3d.h"
 #include "object_tag_definitions.h"
 #include "units.h"
@@ -12,7 +12,7 @@
 #include <string.h>
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_186ab2
+struct s_aim_target
 {
     long field_0;
     long field_4;
@@ -23,7 +23,7 @@ struct s_186ab2
     real field_1c;
     real field_20;
 };
-struct s_186ab3
+struct s_player_input_sample
 {
     real field_0;
     real field_4;
@@ -36,14 +36,14 @@ struct s_186ab3
     word field_20;
     byte field_22[2];
     real field_24;
-    s_186ab2 field_28;
+    s_aim_target field_28;
 };
-struct s_186ab4
+struct s_player_control_input_context
 {
     s_input_state *field_0;
     byte *field_4;
 };
-struct s_185be0
+struct s_player_control_gamepad_state
 {
     byte field_0[0x10];
     word field_10[0x10];
@@ -59,7 +59,7 @@ struct s_185be0
     bool field_4e;
     byte field_4f;
 };
-struct s_185be6
+struct s_player_control_input_state
 {
     long field_0;
     byte field_4[8];
@@ -86,33 +86,33 @@ struct s_185be6
 };
 struct s_small_index;
 struct s_havok_component;
-struct s_unknown_13bf00;
+struct s_cutscene_globals;
 struct s_player_action;
 struct s_player_action_triggers;
-extern s_unknown_13bf00 *g_510c50;
+extern s_cutscene_globals *g_510c50;
 extern byte g_51ea18[];
 real magnitude3d(vector3f const *arg_0);
-real function_185b30(short arg_0, real const *arg_1, real arg_2);
-real function_c8880(long arg_0, short arg_1);
-short function_0b67a0(s_small_index const *arg_0);
-bool function_e4050(long arg_0);
-bool function_100f70(long arg_0);
-vector2f *function_11df30(vector2f *arg_0, vector3f const *arg_1);
-void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2);
+real player_control_sample_response_curve(short arg_0, real const *arg_1, real arg_2);
+real unit_zoom_level_scale(long arg_0, short arg_1);
+short havok_component_main_body_index(s_small_index const *arg_0);
+bool biped_is_airborne(long arg_0);
+bool weapon_can_zoom(long arg_0);
+vector2f *vector3f_get_yaw_and_pitch(vector2f *arg_0, vector3f const *arg_1);
+void __stdcall player_find_aim_target(long arg_0, s_aim_target *arg_1, vector3f *arg_2);
 void player_control_update_action_flags(s_player_action *arg_0, s_player_action_triggers const *arg_1);
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
-__forceinline byte *function_185be2(long arg_0)
+__forceinline byte *player_control_lookup_object_record(long arg_0)
 {
     return *(byte **)(g_4e0300->data + (arg_0 & 0xffff) * 12 + 8);
 }
-__forceinline bool function_185be3(long arg_0)
+__forceinline bool player_control_is_biped(long arg_0)
 {
     return arg_0 != NONE && ((1 << g_4e0300->data[(arg_0 & 0xffff) * 12 + 3]) & 1);
 }
-__forceinline void function_185be5(s_186ab2 *arg_0)
+__forceinline void player_control_reset_aim_target(s_aim_target *arg_0)
 {
     arg_0->field_1c = 0.0f;
     arg_0->field_20 = 0.0f;
@@ -122,7 +122,7 @@ __forceinline void function_185be5(s_186ab2 *arg_0)
     arg_0->field_18 = 0;
 }
 
-union s_185be7
+union s_player_control_angle_pair
 {
     real field_0[2];
     vector2f field_8;
@@ -141,16 +141,17 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
     else *hold_time = 0.0f;
 }
 
+// Maps sticks, triggers and buttons to actions, adjusting look for seat speed, zoom and aim assistance.
 // @retail 0x185be0
-void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
+void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, real arg_3, s_player_control_input_context *arg_4, s_player_input_sample *arg_5)
 {
     byte *local_0 = *(byte **)((byte *)g_4e034c + 0xf4);
-    s_185be6 *local_1 = (s_185be6 *)((byte *)g_4ed284 + 0x14) + arg_1;
-    s_185be0 local_2;
+    s_player_control_input_state *local_1 = (s_player_control_input_state *)((byte *)g_4ed284 + 0x14) + arg_1;
+    s_player_control_gamepad_state local_2;
     memset(&local_2, 0, sizeof(local_2));
     memset(arg_5, 0, sizeof(*arg_5));
-    s_186ab2 *aim = &arg_5->field_28;
-    function_185be5(aim);
+    s_aim_target *aim = &arg_5->field_28;
+    player_control_reset_aim_target(aim);
     if (arg_0 != NONE && g_4e61cc[(short)arg_0])
     {
         s_input_state *gamepad = g_4e61b9 ? &g_4e630c : &g_4e61dc[(short)arg_0];
@@ -159,21 +160,21 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
         word local_4[16];
         memset(local_3, 0, sizeof(local_3));
         memset(local_4, 0, sizeof(local_4));
-        s_185be0 const *state = &((s_185be0 *)(g_51ea18 + 0x70))[arg_0];
+        s_player_control_gamepad_state const *state = &((s_player_control_gamepad_state *)(g_51ea18 + 0x70))[arg_0];
         local_2 = *state;
-        s_185be7 local_5;
+        s_player_control_angle_pair local_5;
         local_5.field_0[0] = *(real *)(g_51ea18 + arg_0 * 0x1c) * 0.01745329238474369f;
         local_5.field_0[1] = *(real *)(g_51ea18 + arg_0 * 0x1c + 4) * 0.01745329238474369f;
         long local_7 = local_1->field_0;
         if (local_7 != NONE)
         {
-            byte *local_8 = function_185be2(local_7);
+            byte *local_8 = player_control_lookup_object_record(local_7);
             long local_9 = *(long *)(local_8 + 0x14);
             if (local_9 != NONE)
             {
                 if (*(short *)(local_8 + 0x1fc) != NONE)
                 {
-                    byte *local_11 = function_185be2(local_9);
+                    byte *local_11 = player_control_lookup_object_record(local_9);
                     s_unit_seat_definition *local_13 = (s_unit_seat_definition *)((s_unit_definition *)g_4e3b44[*(long *)local_11 & 0xffff].data)->unit.seats.address + *(short *)(local_8 + 0x1fc);
                     real local_14 = local_13->blend_speed_lower;
                     real local_15 = local_13->blend_speed_upper - local_14;
@@ -208,26 +209,26 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
             else local_10 = 1.0f;
             real local_11 = PIN(local_10 * local_2.field_40, -1.0f, 1.0f);
             real local_12 = PIN(local_10 * local_2.field_44, -1.0f, 1.0f);
-            s_185be7 local_13;
-            local_13.field_0[0] = function_185b30(*(short *)(local_0 + 0x74), *(real **)(local_0 + 0x78), local_11) * local_5.field_0[0];
-            local_13.field_0[1] = function_185b30(*(short *)(local_0 + 0x74), *(real **)(local_0 + 0x78), local_12) * local_5.field_0[1];
+            s_player_control_angle_pair local_13;
+            local_13.field_0[0] = player_control_sample_response_curve(*(short *)(local_0 + 0x74), *(real **)(local_0 + 0x78), local_11) * local_5.field_0[0];
+            local_13.field_0[1] = player_control_sample_response_curve(*(short *)(local_0 + 0x74), *(real **)(local_0 + 0x78), local_12) * local_5.field_0[1];
             turn_hold_scale_185be0(&local_13.field_0[0], &local_1->field_78, local_11, (real *)(local_0 + 0x48), (real *)(local_0 + 0x4c), arg_2);
             turn_hold_scale_185be0(&local_13.field_0[1], &local_1->field_7c, local_12, (real *)(local_0 + 0x48), (real *)(local_0 + 0x54), arg_2);
             if (local_1->field_0 != NONE && local_1->field_2e != NONE)
             {
-                real local_15 = 1.0f / function_c8880(local_1->field_0, local_1->field_2e);
+                real local_15 = 1.0f / unit_zoom_level_scale(local_1->field_0, local_1->field_2e);
                 local_13.field_0[0] *= local_15;
                 local_13.field_0[1] *= local_15;
             }
             if (local_1->field_0 != NONE)
             {
-                real local_15 = 1.0f - *(real *)(function_185be2(local_1->field_0) + 0x2e4) *
+                real local_15 = 1.0f - *(real *)(player_control_lookup_object_record(local_1->field_0) + 0x2e4) *
                     *(real *)(*(byte **)((byte *)g_4e034c + 0x134) + 0x7c);
                 local_13.field_0[0] *= local_15;
                 local_13.field_0[1] *= local_15;
             }
             vector3f local_15;
-            function_1a4900(arg_1, aim, &local_15);
+            player_find_aim_target(arg_1, aim, &local_15);
             local_1->field_68 = local_15.k > 0.0f;
             real local_16;
             real local_17;
@@ -262,12 +263,12 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
                     long local_18 = *(long *)(header->object + 0x3e4);
                     if (local_18 != NONE)
                     {
-                        byte *const &parent = function_185be2(local_18);
+                        byte *const &parent = player_control_lookup_object_record(local_18);
                         long local_19 = *(long *)(parent + 0xb4);
                         if (local_19 != NONE)
                         {
                             s_havok_component *local_20 = havok_component_get(local_19);
-                            long local_24 = function_0b67a0((s_small_index *)local_20);
+                            long local_24 = havok_component_main_body_index((s_small_index *)local_20);
                             if (local_24 != NONE)
                             {
                                 transform4x3f local_21;
@@ -275,8 +276,8 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
                                 local_15 = local_21.forward;
                                 if (local_18 == local_1->field_40)
                                 {
-                                    function_11df30(&local_5.field_8, &local_15);
-                                    function_11df30(&local_13.field_8, &local_1->field_34);
+                                    vector3f_get_yaw_and_pitch(&local_5.field_8, &local_15);
+                                    vector3f_get_yaw_and_pitch(&local_13.field_8, &local_1->field_34);
                                     arg_5->field_10 += local_5.field_8.i - local_13.field_8.i;
                                     arg_5->field_14 += local_5.field_8.j - local_13.field_8.j;
                                 }
@@ -314,7 +315,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
                 local_4[local_24] = local_2.field_10[local_24];
             }
         }
-        bool local_9 = function_185be3(local_1->field_0) && function_e4050(local_1->field_0);
+        bool local_9 = player_control_is_biped(local_1->field_0) && biped_is_airborne(local_1->field_0);
         if (local_3[10] == 1)
         {
             if (local_9 || arg_5->field_4 * arg_5->field_4 + arg_5->field_0 * arg_5->field_0 < 0.25f) local_1->field_88 = 1;
@@ -328,7 +329,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
             if (local_1->field_0 != NONE) local_11 = unit_get_current_weapon(local_1->field_0);
             else local_11 = NONE;
             if (arg_4->field_0->analog_buttons[6] > 0x7f || arg_4->field_0->analog_buttons[7] > 0x7f) local_10 = false;
-            if (local_11 != NONE && !function_100f70(local_11) && (local_2.field_44 * local_2.field_44) + local_2.field_40 * local_2.field_40 > 0.64000004529953f) local_10 = false;
+            if (local_11 != NONE && !weapon_can_zoom(local_11) && (local_2.field_44 * local_2.field_44) + local_2.field_40 * local_2.field_40 > 0.64000004529953f) local_10 = false;
         }
         SET_FLAG(arg_5->field_1c, 2, local_10);
         SET_FLAG(arg_5->field_1c, 3, local_3[11] != 0);
@@ -344,7 +345,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
         }
         long local_11 = local_3[local_2.field_4c];
         byte *local_12 = &local_3[local_2.field_4c];
-        if (local_1->field_0 != NONE && *(char *)(function_185be2(local_1->field_0) + 0x212) != NONE && *(char *)(function_185be2(local_1->field_0) + 0x213) != NONE)
+        if (local_1->field_0 != NONE && *(char *)(player_control_lookup_object_record(local_1->field_0) + 0x212) != NONE && *(char *)(player_control_lookup_object_record(local_1->field_0) + 0x213) != NONE)
         {
             *local_12 = 0;
             local_1->field_90 = local_11 > 0;

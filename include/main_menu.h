@@ -2,7 +2,7 @@
 #define MAIN_MENU_H
 /* MAIN_MENU.H: the data the main menu screen (src/main_menu.cpp) builds */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* a button press the main menu makes for a controller to finish an Xbox Live
    choice the screen was waiting for: an input event (s_widget_event) with its

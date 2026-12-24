@@ -4,151 +4,151 @@
 // box's corners are quantized to 16 bits; each axis keeps the boxes'
 // endpoints sorted, and each box records where its endpoints sit. An
 // optional grid of cells, each standing for a box, holds the boxes inside it.
-// (src/unknown_2e1020.cpp, src/unknown_2e24b0.cpp, which also removes a box)
+// (src/havok_sweep_all_bounds.cpp, src/havok_sweep_box_membership.cpp, which also removes a box)
 #include <xmmintrin.h>
 #include <stddef.h>
 #include "growable_array_2d91d0.h"
 #include "sized_reference_a9ef0.h"
 
-void __cdecl function_1c24d0(void *block);
+void __cdecl havok_axis_sweep_free(void *block);
 
 // a box: where its endpoints sit on the y and z axes (lower y, lower z,
 // upper y, upper z) and on the x axis, and its owner, whose low bit set
 // means the owner is a grid cell (the rest its byte offset among the cells)
-struct element_2e1090
+struct s_havok_sweep_box
 {
 	unsigned short slots[6];
 	long owner;
 };
 
-struct elements_2e1090
+struct s_havok_sweep_box_array
 {
-	ELEMENTS_2D91D0_MEMBERS(element_2e1090)
-	elements_2e1090() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~elements_2e1090()
+	ELEMENTS_2D91D0_MEMBERS(s_havok_sweep_box)
+	s_havok_sweep_box_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_sweep_box_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(element_2e1090), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_sweep_box), 0x12);
 	}
 };
 
 // one end of a box's interval on an axis: its value, whose low bit says
-// whether it is the upper end, and the box's index (src/unknown_2e0f80.cpp)
-struct endpoint_2e0f80
+// whether it is the upper end, and the box's index (src/havok_sweep_axis_insert.cpp)
+struct s_havok_sweep_endpoint
 {
 	unsigned short value;
 	unsigned short id;
 };
 
-struct endpoints_2e0f80
+struct s_havok_sweep_axis
 {
-	endpoint_2e0f80 *data;
+	s_havok_sweep_endpoint *data;
 	long size;
 	union { long capacity_and_flags; unsigned long capacity; };
-	ELEMENTS_2D91D0_OPERATIONS(endpoint_2e0f80)
-	endpoints_2e0f80();
-	~endpoints_2e0f80()
+	ELEMENTS_2D91D0_OPERATIONS(s_havok_sweep_endpoint)
+	s_havok_sweep_axis();
+	~s_havok_sweep_axis()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(endpoint_2e0f80), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_sweep_endpoint), 0x12);
 	}
 
-	void function_2e0f80(long unused, long id, unsigned short low, unsigned short high,
+	void havok_sweep_axis_insert_interval(long unused, long id, unsigned short low, unsigned short high,
 		unsigned short *first_slot, unsigned short *second_slot);
 };
 
-// the first entry of a sorted range not below a key (src/unknown_2dfec0.cpp)
-struct entry_2dfec0
+// the first entry of a sorted range not below a key (src/havok_sweep_queries.cpp)
+struct s_havok_sweep_sort_entry
 {
 	unsigned short key;
 	unsigned short value;
 };
 
-class sorted_2dfec0
+class c_havok_sweep_endpoint_search
 {
 public:
-	entry_2dfec0 *first_not_below(entry_2dfec0 *begin, entry_2dfec0 *end, unsigned short key) const;
+	s_havok_sweep_sort_entry *first_not_below(s_havok_sweep_sort_entry *begin, s_havok_sweep_sort_entry *end, unsigned short key) const;
 };
 
 // a grid cell: the box standing for it and the boxes it holds
 ELEMENTS_2D91D0(shorts_2e1090, unsigned short);
 
-struct cell_2e1090
+struct s_havok_sweep_grid_cell
 {
 	unsigned short box;
 	shorts_2e1090 boxes;
 };
 
 // an overlapping pair: the first box's owner (or none) and the other's
-struct pair_2e1090
+struct s_havok_sweep_overlap_pair
 {
 	long *first;
 	long second;
 };
 
-ELEMENTS_2D91D0(pairs_2e1090, pair_2e1090);
+ELEMENTS_2D91D0(pairs_2e1090, s_havok_sweep_overlap_pair);
 
 // a box given by its two corners
-struct bounds_2e0020
+struct s_havok_sweep_bounds
 {
 	__m128 lower;
 	__m128 upper;
 };
 
-ELEMENTS_2D91D0_ALIGNED(bounds_array_2e1020, bounds_2e0020);
+ELEMENTS_2D91D0_ALIGNED(bounds_array_2e1020, s_havok_sweep_bounds);
 
 // three lists of endpoints and their storage (src/unknown_2e3370.cpp)
-struct overlap_endpoints_2e3370;
+struct s_havok_overlap_endpoints;
 
 // a box swept along a segment, and what takes the boxes it reaches
-// (src/unknown_2e3d40.cpp)
-struct ray_2e4660;
-class ray_collector_2e4660;
-// segments from one point (src/unknown_2e3d40.cpp)
-struct rays_2e3d40;
+// (src/havok_sweep_casts.cpp)
+struct s_havok_sweep_box_cast;
+class c_havok_sweep_cast_collector;
+// segments from one point (src/havok_sweep_casts.cpp)
+struct s_havok_sweep_ray_bundle;
 
-struct entry_2e4ff0;
-struct owners_2e50d0;
-struct pointers_2e1640;
+struct s_havok_sweep_grid_entry;
+struct s_havok_sweep_owner_array;
+struct s_havok_clamped_owner_array;
 
 // The three-axis sweep installs these operations in retail order at 0x412600.
-class class_2e1090 : public c_sized_reference_a9ef0
+class c_havok_axis_sweep : public c_sized_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x1c, void, function_1c24d0)
-	class_2e1090(long arg_0, long arg_1, int bits);
-	virtual ~class_2e1090();
+	REFERENCED_NEW_WITH_RELEASE(0x1c, void, havok_axis_sweep_free)
+	c_havok_axis_sweep(long arg_0, long arg_1, int bits);
+	virtual ~c_havok_axis_sweep();
 
 	// added to the lower and upper corners before scaling
 	__m128 lower_offset;
 	__m128 upper_offset;
 	__m128 scale;
-	elements_2e1090 elements;
-	endpoints_2e0f80 axes[3];
+	s_havok_sweep_box_array elements;
+	s_havok_sweep_axis axes[3];
 	union { long cells_used; long entry_count; };
 	long cell_shift;
-	union { cell_2e1090 *cells; entry_2e4ff0 *entries; };
+	union { s_havok_sweep_grid_cell *cells; s_havok_sweep_grid_entry *entries; };
 	float field_7c;
 
-	void function_2e0020(element_2e1090 const *element, bounds_2e0020 *bounds);
-	virtual void function_2e24b0(long *owner, bounds_2e0020 const *bounds, pairs_2e1090 *pairs);
-	virtual void insert_boxes(owners_2e50d0 const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs);
-	virtual void function_2e29b0(long *owner, pairs_2e1090 *pairs);
-	virtual void remove_boxes(owners_2e50d0 const *owners, pairs_2e1090 *pairs);
-	virtual void function_2e0350(long *const *owners, bounds_2e0020 const *bounds, long count, pairs_2e1090 *added, pairs_2e1090 *removed);
-	virtual void function_2e3b00();
-	virtual void function_2e1020(bounds_array_2e1020 *out);
-	virtual void function_2e1090(long const *index, bounds_2e0020 *bounds);
-	virtual void function_2e10b0(bounds_2e0020 const *bounds, pairs_2e1090 *pairs);
-	virtual void shift_endpoints(__m128 const *offset, __m128 *applied, pointers_2e1640 *clamped);
+	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds);
+	virtual void havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, pairs_2e1090 *pairs);
+	virtual void insert_boxes(s_havok_sweep_owner_array const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs);
+	virtual void havok_sweep_remove_box(long *owner, pairs_2e1090 *pairs);
+	virtual void remove_boxes(s_havok_sweep_owner_array const *owners, pairs_2e1090 *pairs);
+	virtual void havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, pairs_2e1090 *added, pairs_2e1090 *removed);
+	virtual void havok_sweep_reorder_boxes();
+	virtual void havok_sweep_get_all_bounds(bounds_array_2e1020 *out);
+	virtual void havok_sweep_get_owner_bounds(long const *index, s_havok_sweep_bounds *bounds);
+	virtual void havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, pairs_2e1090 *pairs);
+	virtual void shift_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 	virtual void shift_origin(__m128 const *offset, __m128 *applied, void *clamped);
-	virtual void function_2e3d40(rays_2e3d40 const *rays, ray_collector_2e4660 *collectors, long collector_stride);
+	virtual void havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride);
 	virtual long entry_total() const;
-	virtual void function_2e3370(bounds_2e0020 const *bounds, overlap_endpoints_2e3370 *out);
-	virtual void function_2e4660(ray_2e4660 const *ray, ray_collector_2e4660 *collector);
+	virtual void havok_sweep_collect_endpoints(s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *out);
+	virtual void havok_sweep_cast_box(s_havok_sweep_box_cast const *ray, c_havok_sweep_cast_collector *collector);
 };
 
-class class_2e0000
+class c_havok_sweep_size_view
 {
 public:
 	char unknown0[0x44];
@@ -159,8 +159,8 @@ public:
 	long entry_total() const;
 };
 
-typedef char assert_sweep_element_count[(offsetof(class_2e1090, elements.size) == offsetof(class_2e0000, field_44)) ? 1 : -1];
-typedef char assert_sweep_cell_count[(offsetof(class_2e1090, cells_used) == offsetof(class_2e0000, field_70)) ? 1 : -1];
+typedef char assert_sweep_element_count[(offsetof(c_havok_axis_sweep, elements.size) == offsetof(c_havok_sweep_size_view, field_44)) ? 1 : -1];
+typedef char assert_sweep_cell_count[(offsetof(c_havok_axis_sweep, cells_used) == offsetof(c_havok_sweep_size_view, field_70)) ? 1 : -1];
 
 // the quantizing constants: the corner words' ceiling and floor, and the
 // bias that puts a value's integer part in its float's low bits

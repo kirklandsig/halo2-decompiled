@@ -4,13 +4,13 @@
 #ifndef OBJECT_RENDER_CACHE_H
 #define OBJECT_RENDER_CACHE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 
 extern s_record_pool *g_509434;
 extern dword g_4ba034;
 extern long g_4ba050;
-long __stdcall function_3ddd0(long object_index);
+long __stdcall object_cached_state_acquire(long object_index);
 
 /* whether the current view belongs to one of the four players */
 inline bool current_view_is_player(void)
@@ -37,7 +37,7 @@ inline signed char cached_level_get(long object_index)
     if (current_view_is_player())
     {
         signed char *levels = NULL;
-        long cache_index = function_3ddd0(object_index);
+        long cache_index = object_cached_state_acquire(object_index);
         if (cache_index != NONE)
             levels = (signed char *)cache_record_get(cache_index) + 0xbc;
         level = levels[g_4ba050];

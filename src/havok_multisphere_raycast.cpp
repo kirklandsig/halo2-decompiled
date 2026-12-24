@@ -16,7 +16,7 @@ inline float dot3_2fc670(__m128 const &a, __m128 const &b)
 }
 
 // the one-byte answer of a cast, returned through a hidden pointer
-struct segment_2fc670
+struct s_havok_multisphere_segment
 {
 	__m128 start;
 	__m128 end;
@@ -24,7 +24,7 @@ struct segment_2fc670
 
 // where a cast hit: the surface normal, the sphere hit and the fraction of
 // the segment travelled
-struct hit_2fc670
+struct s_havok_multisphere_ray_hit
 {
 	__m128 normal;
 	long part;
@@ -32,25 +32,25 @@ struct hit_2fc670
 };
 
 // a sphere: its centre, with the radius as the fourth term
-struct sphere_2fc670
+struct s_havok_multisphere_element
 {
 	float centre[3];
 	float radius;
 };
 
-class spheres_2fc670
+class c_havok_multisphere_ray_query
 {
 public:
 	char unknown0[0xc];
 	int sphere_count;
-	sphere_2fc670 spheres[1];
+	s_havok_multisphere_element spheres[1];
 
-	answer_2fc670 function_2fc670(segment_2fc670 const *segment, hit_2fc670 *hit) const;
+	s_havok_sphere_set_hit havok_multisphere_cast_ray(s_havok_multisphere_segment const *segment, s_havok_multisphere_ray_hit *hit) const;
 };
 
 // only a hit nearer than the one already in the hit record is kept
 // @retail 0x2fc670
-answer_2fc670 spheres_2fc670::function_2fc670(segment_2fc670 const *segment, hit_2fc670 *hit) const
+s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray(s_havok_multisphere_segment const *segment, s_havok_multisphere_ray_hit *hit) const
 {
 	bool found = false;
 	for (int i = 0; i < sphere_count; i++)
@@ -93,11 +93,11 @@ answer_2fc670 spheres_2fc670::function_2fc670(segment_2fc670 const *segment, hit
 			hit->normal = _mm_mul_ps(_mm_shuffle_ps(inverse_radius, inverse_radius, 0), point);
 		}
 	}
-	return answer_2fc670(found);
+	return s_havok_sphere_set_hit(found);
 }
 
-answer_2fc670 c_sphere_set_shape::find_point(void const *query, __m128 *out) const
+s_havok_sphere_set_hit c_sphere_set_shape::find_point(void const *query, __m128 *out) const
 {
-	return ((spheres_2fc670 const *)this)->function_2fc670(
-		(segment_2fc670 const *)query, (hit_2fc670 *)out);
+	return ((c_havok_multisphere_ray_query const *)this)->havok_multisphere_cast_ray(
+		(s_havok_multisphere_segment const *)query, (s_havok_multisphere_ray_hit *)out);
 }

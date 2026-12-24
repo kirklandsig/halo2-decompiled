@@ -2,41 +2,41 @@
 /* NETWORK_SESSION_MEMBERSHIP.CPP: the players, members and reservations of a
    network session (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
+#include "network_session_records.h"
 #include "bitstream.h"
 
-/* the reservation search (unknown_062f40.cpp) */
+/* the reservation search (network_session_reservation_find.cpp) */
 struct s_reservation;
 struct s_reservation_session;
-bool function_062f40(s_reservation_session *session, const void *identity, s_reservation **reservation_out);
+bool network_session_find_reservation(s_reservation_session *session, const void *identity, s_reservation **reservation_out);
 
-static inline long function_75870(void)
+static inline long network_clock_now(void)
 {
 	if (g_510548)
 		return g_51054c;
 	return GetTickCount();
 }
 
-static inline long function_75890(long time)
+static inline long network_clock_elapsed(long time)
 {
-	return function_75870() - time;
+	return network_clock_now() - time;
 }
 
-static inline bool session_find_reservation(c_class_58d20 *session, const void *identity, s_network_session_reservation **reservation)
+static inline bool session_find_reservation(c_network_game_session *session, const void *identity, s_network_session_reservation **reservation)
 {
-	return function_062f40((s_reservation_session *)session, identity, (s_reservation **)reservation);
+	return network_session_find_reservation((s_reservation_session *)session, identity, (s_reservation **)reservation);
 }
 
 #define SESSION_STATE_IS_HOSTING(state) ((state) == 5 || (state) == 6 || (state) == 7 || (state) == 8)
 
 
 // @retail 0x600f0
-void network_session_add_player(c_class_58d20 *session, long member_index, const XUID *xuid, long player_index, long slot)
+void network_session_add_player(c_network_game_session *session, long member_index, const XUID *xuid, long player_index, long slot)
 {
 	s_network_session_player *player = &session->players[player_index];
 	*(XUID *)player = *xuid;
@@ -64,7 +64,7 @@ void network_session_add_player(c_class_58d20 *session, long member_index, const
 	}
 }
 
-PRIVATE __forceinline bool function_60201(long arg_0)
+PRIVATE __forceinline bool session_state_is_hosting(long arg_0)
 {
 	if (arg_0 == 5 || arg_0 == 6 || arg_0 == 7 || arg_0 == 8)
 		return true;
@@ -73,12 +73,12 @@ PRIVATE __forceinline bool function_60201(long arg_0)
 }
 
 // @retail 0x60200
-void network_session_remove_player(c_class_58d20 *session, long player_index)
+void network_session_remove_player(c_network_game_session *session, long player_index)
 {
 	s_network_session_player *player = &session->players[player_index];
 
 	long state = session->state;
-	if (function_60201(state))
+	if (session_state_is_hosting(state))
 	{
 		s_network_session_reservation *reservation = 0;
 		if (session_find_reservation(session, player, &reservation))
@@ -91,7 +91,7 @@ void network_session_remove_player(c_class_58d20 *session, long player_index)
 }
 
 // @retail 0x60fa0
-void network_session_reset_membership(c_class_58d20 *session, bool reset_limits)
+void network_session_reset_membership(c_network_game_session *session, bool reset_limits)
 {
 	memset(&session->value24e0, 0, 0x2494);
 	session->value24e0 = NONE;
@@ -116,13 +116,13 @@ void network_session_reset_membership(c_class_58d20 *session, bool reset_limits)
 }
 
 // @retail 0x616b0
-void network_session_disconnect(c_class_58d20 *session, long reason)
+void network_session_disconnect(c_network_game_session *session, long reason)
 {
 	network_session_enter_state_with_data(session, 10, &reason, sizeof(reason));
 }
 
 // @retail 0x61950
-void network_session_clear_peer(c_class_58d20 *session, long peer_index)
+void network_session_clear_peer(c_network_game_session *session, long peer_index)
 {
 	session->mask7424 &= ~(1 << peer_index);
 	if (session->index742c == peer_index)
@@ -130,12 +130,12 @@ void network_session_clear_peer(c_class_58d20 *session, long peer_index)
 		session->flag743c = false;
 		session->flag7430 = false;
 		session->index742c = NONE;
-		session->time7428 = function_75870();
+		session->time7428 = network_clock_now();
 	}
 }
 
 // @retail 0x62b40
-void network_session_reset_7620(c_class_58d20 *session)
+void network_session_reset_7620(c_network_game_session *session)
 {
 	session->update7650++;
 	memset(session->data761c, 0, sizeof(session->data761c));
@@ -165,18 +165,18 @@ struct s_session_peer_map
 	dword connected_mask;
 };
 
-static inline s_session_member_header *session_get_member_header(c_class_58d20 *session, long member_index)
+static inline s_session_member_header *session_get_member_header(c_network_game_session *session, long member_index)
 {
 	return (s_session_member_header *)session->members[member_index].words;
 }
 
-static __forceinline void function_62b71(s_session_machine *arg_0, const s_session_member_header *arg_1)
+static __forceinline void session_machine_copy_from_member(s_session_machine *arg_0, const s_session_member_header *arg_1)
 {
  memcpy(arg_0, &arg_1->address, sizeof(*arg_0));
 }
 
 // @retail 0x62b70
-long network_session_build_peer_map(c_class_58d20 *session, s_session_peer_map *map)
+long network_session_build_peer_map(c_network_game_session *session, s_session_peer_map *map)
 {
 	memset(map, 0, sizeof(s_session_peer_map));
 	map->local_member = *(s_session_member_header *)session->members[session->member_index].words;
@@ -184,7 +184,7 @@ long network_session_build_peer_map(c_class_58d20 *session, s_session_peer_map *
 	map->unknown48 = session->value4c;
 	map->host_member_index = session->current_member;
 	map->unknown50 = session->members[session->current_member].unknown94;
-	function_62b71(&map->machines[0], session_get_member_header(session, session->current_member));
+	session_machine_copy_from_member(&map->machines[0], session_get_member_header(session, session->current_member));
 	map->machine_count = 1;
 	map->reachable_mask = 1;
 	map->connected_mask = 1;
@@ -192,21 +192,21 @@ long network_session_build_peer_map(c_class_58d20 *session, s_session_peer_map *
 }
 
 // @retail 0x62de0
-void network_session_expire_reservations(c_class_58d20 *session)
+void network_session_expire_reservations(c_network_game_session *session)
 {
 	s_network_session_reservation *reservations = session->reservations;
 	for (s_network_session_reservation *reservation = reservations; reservation < reservations + 16; reservation++)
 	{
 		if (reservation->active && reservation->timeout != NONE)
 		{
-			if ((dword)function_75890(reservation->time) > (dword)reservation->timeout)
+			if ((dword)network_clock_elapsed(reservation->time) > (dword)reservation->timeout)
 				reservation->active = false;
 		}
 	}
 }
 
 // @retail 0x62e30
-long network_session_get_open_slot_count(c_class_58d20 *session)
+long network_session_get_open_slot_count(c_network_game_session *session)
 {
 	long pending = 0;
 	s_network_session_reservation *reservations = session->reservations;
@@ -218,10 +218,10 @@ long network_session_get_open_slot_count(c_class_58d20 *session)
 	return session->value4994 - session->player_count - pending;
 }
 
-__declspec(noinline) long network_session_cancel_reservations(c_class_58d20 *session, const s_session_id *id);
+__declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
 
 // @retail 0x62fa0
-long network_session_cancel_reservations(c_class_58d20 *session, const s_session_id *id)
+long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id)
 {
 	long count = 0;
 	s_network_session_reservation *reservations = session->reservations;
@@ -308,8 +308,9 @@ struct s_session_summary
 	bool remove_machine(s_session_id *id);
 };
 
+// Finds the player with this user id in the summary, or -1.
 // @retail 0x63190
-long __stdcall function_063190(void *p, long a)
+long __stdcall session_summary_find_player(void *p, long a)
 {
 	s_session_summary *summary = (s_session_summary *)p;
 	const XUID *user = (const XUID *)a;
@@ -346,8 +347,9 @@ long session_summary_find_machine_user(s_session_summary *summary, const XUID *u
 	return result;
 }
 
+// Finds the machine with this id in the summary, or -1.
 // @retail 0x632e0
-long __stdcall function_0632e0(void *p, void *q)
+long __stdcall session_summary_find_machine(void *p, void *q)
 {
 	s_session_summary *summary = (s_session_summary *)p;
 	const s_session_id *id = (const s_session_id *)q;
@@ -374,21 +376,22 @@ bool session_summary_valid(const s_session_summary *summary)
 	return valid;
 }
 
+// Returns whether the summary already holds any of the given players.
 // @retail 0x63510
-bool function_063510(void *p, void *a, long x)
+bool session_summary_has_any_player(void *p, void *a, long x)
 {
 	XUID *users = (XUID *)a;
 	bool found = false;
 	for (long i = 0; i < x && !found; i++)
 	{
-		if (function_063190(p, (long)&users[i]) != NONE)
+		if (session_summary_find_player(p, (long)&users[i]) != NONE)
 			found = true;
 	}
 	return found;
 }
 
 // @retail 0x601e0
-void network_session_remove_player_and_update(c_class_58d20 *session, long player_index)
+void network_session_remove_player_and_update(c_network_game_session *session, long player_index)
 {
 	network_session_remove_player(session, player_index);
 	session->value4c++;
@@ -396,7 +399,7 @@ void network_session_remove_player_and_update(c_class_58d20 *session, long playe
 }
 
 // @retail 0x61390
-void network_session_enter_state_5(c_class_58d20 *session)
+void network_session_enter_state_5(c_network_game_session *session)
 {
 	long state = session->state;
 	if (!SESSION_STATE_IS_HOSTING(state))
@@ -415,7 +418,7 @@ void network_session_enter_state_5(c_class_58d20 *session)
 		{
 			session->value7660 = session->type;
 			session->flag765c = true;
-			session->time7664 = function_75870();
+			session->time7664 = network_clock_now();
 		}
 		session->member_index = session->current_member;
 	}
@@ -438,13 +441,13 @@ struct s_session_state_9_data
 };
 
 // @retail 0x616e0
-void network_session_enter_state_9(c_class_58d20 *session)
+void network_session_enter_state_9(c_network_game_session *session)
 {
 	s_session_state_9_data data;
 	memset(&data, 0, sizeof(data));
-	data.time = function_75870();
+	data.time = network_clock_now();
 	data.host_member_index = network_session_build_peer_map(session, &data.map);
-	data.time2 = function_75870();
+	data.time2 = network_clock_now();
 	data.host_mask = 1 << session->current_member;
 	data.local_mask = 1 << session->member_index;
 	network_session_reset_7620(session);
@@ -456,7 +459,7 @@ void network_session_enter_state_9(c_class_58d20 *session)
 // @retail 0x633c0
 bool s_session_summary::remove_machine(s_session_id *id)
 {
-	long machine_index = function_0632e0(this, id);
+	long machine_index = session_summary_find_machine(this, id);
 	if (machine_index != NONE)
 	{
 	s_session_summary old = *this;
@@ -496,7 +499,7 @@ bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, c
     bool local_0 = false;
 	if (summary->player_count + player_count > 16 || summary->machine_count >= 16)
 		goto local_1;
-	if (function_0632e0(summary, id) != NONE || function_063510(summary, players, player_count))
+	if (session_summary_find_machine(summary, id) != NONE || session_summary_has_any_player(summary, players, player_count))
 		goto local_1;
 
 	for (long i = 0; i < player_count; i++)
@@ -509,7 +512,7 @@ bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, c
 	}
 	summary->machine_ids[summary->machine_count] = *id;
 	summary->machine_users[summary->machine_count] = *machine_user;
-	summary->machine_times[summary->machine_count] = function_75870();
+	summary->machine_times[summary->machine_count] = network_clock_now();
 	summary->machine_count++;
     local_0 = true;
 local_1:
@@ -582,10 +585,10 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 }
 
 /* the update that carries the session parameters that changed
-   (s_session_parameters is in unknown_059ad0.h) */
+   (s_session_parameters is in network_session_records.h) */
 
 
-static inline void function_xd81076(wchar_t *dest, const wchar_t *source, long count)
+static inline void wide_string_copy_bounded(wchar_t *dest, const wchar_t *source, long count)
 {
 	wcsncpy(dest, source, count - 1);
 	dest[count - 1] = 0;
@@ -598,8 +601,8 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 	if (!old_parameters || wcsncmp(parameters->name, old_parameters->name, 16) || wcsncmp(parameters->description, old_parameters->description, 32))
 	{
 		update->name_changed = true;
-		function_xd81076(update->name, parameters->name, 16);
-		function_xd81076(update->description, parameters->description, 32);
+		wide_string_copy_bounded(update->name, parameters->name, 16);
+		wide_string_copy_bounded(update->description, parameters->description, 32);
 	}
 	if (!old_parameters || parameters->unknown60 != old_parameters->unknown60 || parameters->unknown64 != old_parameters->unknown64)
 	{
@@ -627,26 +630,27 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 	}
 }
 
+// Writes the summary's machines and players to a bit stream.
 // @retail 0x63690
-void __stdcall function_063690(void *part, s_bitstream *stream)
+void __stdcall session_summary_encode(void *part, s_bitstream *stream)
 {
 	s_session_summary *summary = (s_session_summary *)part;
 
 	stream_write_checked(stream, summary->machine_count, 5);
 	for (long i = 0; i < summary->machine_count; i++)
 	{
-		function_1955d0(stream, &summary->machine_ids[i], 64);
+		bitstream_write_buffer(stream, &summary->machine_ids[i], 64);
 		bool has_user = memcmp(&summary->machine_users[i], g_440070, sizeof(XUID)) != 0;
 		stream_write_bit(stream, has_user);
 		if (has_user)
-			function_1955d0(stream, &summary->machine_users[i], 96);
-		function_1955d0(stream, &summary->machine_times[i], 32);
+			bitstream_write_buffer(stream, &summary->machine_users[i], 96);
+		bitstream_write_buffer(stream, &summary->machine_times[i], 32);
 	}
 
 	stream_write_checked(stream, summary->player_count, 5);
 	for (long j = 0; j < summary->player_count; j++)
 	{
-		function_1955d0(stream, &summary->player_users[j], 96);
+		bitstream_write_buffer(stream, &summary->player_users[j], 96);
 		stream_write_checked(stream, summary->player_machines[j], 5);
 		stream_write_bit(stream, summary->player_values248[j] != NONE);
 		if (summary->player_values248[j] != NONE)
@@ -657,33 +661,34 @@ void __stdcall function_063690(void *part, s_bitstream *stream)
 	}
 }
 
+// Reads a summary's machines and players from a bit stream and returns whether it is valid.
 // @retail 0x63980
-byte function_063980(s_bitstream *stream, void *part)
+byte session_summary_decode(s_bitstream *stream, void *part)
 {
 	s_session_summary *summary = (s_session_summary *)part;
 
-	summary->machine_count = function_1959c0(stream, 5);
+	summary->machine_count = bitstream_read_number(stream, 5);
 	for (long i = 0; i < summary->machine_count; i++)
 	{
-		function_195820(stream, &summary->machine_ids[i], 64);
+		bitstream_read_buffer(stream, &summary->machine_ids[i], 64);
 		if (stream_read_bit(stream))
-			function_195820(stream, &summary->machine_users[i], 96);
+			bitstream_read_buffer(stream, &summary->machine_users[i], 96);
 		else
 			memset(&summary->machine_users[i], 0, sizeof(XUID));
-		function_195820(stream, &summary->machine_times[i], 32);
+		bitstream_read_buffer(stream, &summary->machine_times[i], 32);
 	}
 
-	summary->player_count = function_1959c0(stream, 5);
+	summary->player_count = bitstream_read_number(stream, 5);
 	for (long j = 0; j < summary->player_count; j++)
 	{
-		function_195820(stream, &summary->player_users[j], 96);
-		summary->player_machines[j] = function_1959c0(stream, 5);
+		bitstream_read_buffer(stream, &summary->player_users[j], 96);
+		summary->player_machines[j] = bitstream_read_number(stream, 5);
 		if (stream_read_bit(stream))
-			summary->player_values248[j] = function_1959c0(stream, 7);
+			summary->player_values248[j] = bitstream_read_number(stream, 7);
 		else
 			summary->player_values248[j] = NONE;
 		if (stream_read_bit(stream))
-			summary->player_values288[j] = function_1959c0(stream, 30);
+			summary->player_values288[j] = bitstream_read_number(stream, 30);
 		else
 			summary->player_values288[j] = NONE;
 	}
@@ -691,8 +696,8 @@ byte function_063980(s_bitstream *stream, void *part)
 }
 
 struct s_surface_description;
-s_surface_description *function_192e60(long index);
-long function_1931a0(long count, s_surface_description *p);
+s_surface_description *matchmaking_hopper_get(long index);
+long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description *p);
 
 #define SUMMARY_MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -703,19 +708,20 @@ long session_summary_get_player_value(s_session_summary *summary, long player_in
 	long result = value;
 	if (value != NONE)
 	{
-		s_surface_description *variant = function_192e60(variant_index);
+		s_surface_description *variant = matchmaking_hopper_get(variant_index);
 		if (variant_index)
 		{
 			long highest = session_summary_get_machine_highest_value(summary, summary->player_machines[player_index]);
 			if (highest != NONE)
-				result = SUMMARY_MAX(value, function_1931a0(highest, variant));
+				result = SUMMARY_MAX(value, matchmaking_hopper_lowest_matched_rating(highest, variant));
 		}
 	}
 	return result;
 }
 
+// Fills in an update with the members and players added, moved, changed or gone since the previous list.
 // @retail 0x60400
-void __stdcall function_60400(c_class_58d20 *session, const byte *current, const byte *previous, byte *update)
+void __stdcall network_session_build_membership_update(c_network_game_session *session, const byte *current, const byte *previous, byte *update)
 {
  memset(update, 0, 0x489c);
  memcpy(update, &session->unknown1c, 8);

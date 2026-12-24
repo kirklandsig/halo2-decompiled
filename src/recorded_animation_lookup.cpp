@@ -1,7 +1,7 @@
-/* UNKNOWN_2C0BF0.CPP: finding a named entry of the scenario's block at
+/* RECORDED_ANIMATION_LOOKUP.CPP: finding a named entry of the scenario's block at
    +0x110 */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 // @flags /O2 /Gr
 
@@ -20,7 +20,7 @@ struct s_named_entry_owner
 	s_named_entry *entries;
 };
 
-int function_11c920(char const *s1, char const *s2);
+int string_compare_ignore_case(char const *s1, char const *s2);
 
 /* the index of the entry with the name (case aside), or NONE */
 // @retail 0x2c0bf0
@@ -32,7 +32,7 @@ short named_entry_find(s_named_entry_owner const *owner, char const *name)
 	{
 		s_named_entry const *entry = &owner->entries[i];
 
-		if (!function_11c920(entry->name, name))
+		if (!string_compare_ignore_case(entry->name, name))
 		{
 			result = i;
 			break;

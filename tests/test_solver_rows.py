@@ -38,14 +38,14 @@ def machine(img):
     uc.mem_map(STOP, 4096)
     return uc
 NAMES = {
-    0x31e7b0: 'build_angular_error_31e7b0',
-    0x31e900: 'build_angular_array_31e900',
-    0x31ea90: 'build_linear_velocity_31ea90',
-    0x31ec30: 'build_linear_axis_31ec30',
-    0x31ee10: 'build_linear_range_31ee10',
-    0x31f000: 'build_angular_range_31f000',
-    0x31f160: 'build_transformed_points_31f160',
-    0x31f3e0: 'build_point_axes_31f3e0',
+    0x31e7b0: 'havok_solver_add_angular_correction',
+    0x31e900: 'havok_solver_add_angular_friction',
+    0x31ea90: 'havok_solver_add_linear_friction',
+    0x31ec30: 'havok_solver_add_linear_correction',
+    0x31ee10: 'havok_solver_add_linear_limits',
+    0x31f000: 'havok_solver_add_angular_limits',
+    0x31f160: 'havok_solver_constrain_local_pivots',
+    0x31f3e0: 'havok_solver_constrain_world_pivots',
     0x31f620: 'lane_b_contact_build',
 }
 

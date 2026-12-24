@@ -3,9 +3,9 @@
    sections and the floating-point state calls, as the game uses them.
    Part of the platform layer's xtl.h; declarations only.
 
-   Values were read from the game's own compiled code: function_11cbb0
-   (regions), function_2238f4 (dashboard reasons, 0xc00 bytes of launch
-   data), function_12200 (launch information). The game declares the
+   Values were read from the game's own compiled code: console_get_region
+   (regions), xbox_open_system_menu (dashboard reasons, 0xc00 bytes of launch
+   data), launch_data_check_demo (launch information). The game declares the
    automatic sign-in flag call itself. */
 #ifndef PORT_SYSTEM_SETTINGS_H
 #define PORT_SYSTEM_SETTINGS_H

@@ -1,7 +1,7 @@
 #ifndef __UNKNOWN_0D0690_H__
 #define __UNKNOWN_0D0690_H__
 
-/* iterating the units riding an object and its riders (unknown_0d0690.cpp) */
+/* iterating the units riding an object and its riders (object_surface_lighting.cpp) */
 struct s_object_child_iterator
 {
 	long root;
@@ -12,7 +12,7 @@ struct s_object_child_iterator
 	short child_short;
 };
 
-void function_d0620(s_object_child_iterator *iterator, long object_index);
-bool function_d0690(s_object_child_iterator *iterator);
+void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_index);
+bool unit_rider_iterator_next(s_object_child_iterator *iterator);
 
 #endif

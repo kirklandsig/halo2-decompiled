@@ -1,23 +1,23 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1F2FE0.CPP: an actor following its path (the points at +0x548),
+/* ACTOR_PATH_FOLLOWING.CPP: an actor following its path (the points at +0x548),
    and the plane and limits it keeps to while moving */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "normalize3d.h"
-#include "unknown_20fe20.h"
-#include "unknown_1e3920.h"
+#include "path_point_positions.h"
+#include "actor_path_movement.h"
 #include "slot_handler.h"
 
-void function_1caa40(long object_index, point3f *position);
+void ai_object_get_position(long object_index, point3f *position);
 /* retail inlines the object's forward lookup in 0x1f3e40 */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
-bool __stdcall function_1f8a70(long actor_index, long unknown);
+bool __stdcall actor_plan_path(long actor_index, long unknown);
 
 /* aims the actor at its current path point */
 // @retail 0x1f2fe0
-void function_1f2fe0(long actor_index)
+void actor_path_update_direction(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	point3f position;
@@ -28,9 +28,9 @@ void function_1f2fe0(long actor_index)
 	if (actor->unknown229)
 	{
 		if (actor->unknown26c != NONE)
-			function_1caa40(actor->unknown26c, &position);
+			ai_object_get_position(actor->unknown26c, &position);
 		else
-			function_1caa40(actor->unit_index, &position);
+			ai_object_get_position(actor->unit_index, &position);
 	}
 	else
 	{
@@ -46,14 +46,14 @@ void function_1f2fe0(long actor_index)
 	{
 		point3f world;
 
-		function_210850(&point->node, &world);
+		path_point_get_world_position(&point->node, &world);
 		vector3d_from_points3d(&position, &world, &actor->unknown5ec);
 	}
 }
 
 /* moves on to the next path point; false at the end of the path */
 // @retail 0x1f3100
-bool function_1f3100(long actor_index)
+bool actor_path_advance(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
@@ -63,12 +63,12 @@ bool function_1f3100(long actor_index)
 		if (actor->path_index < actor->path_count - 1)
 		{
 			actor->path_index++;
-			function_1f2fe0(actor_index);
+			actor_path_update_direction(actor_index);
 			result = true;
 		}
 		else if (actor->unknown538)
 		{
-			function_1f8780(actor_index, true);
+			actor_on_path_arrival(actor_index, true);
 			actor->unknown5d0 = false;
 		}
 		else
@@ -81,22 +81,23 @@ bool function_1f3100(long actor_index)
 	return result;
 }
 
+// Updates path planning and arrival, then aims at the current point or clears the movement request.
 // @retail 0x1f3190
-void function_1f3190(long actor_index)
+void actor_update_path_following(long actor_index)
 {
 	bool active = actor_moving_get(actor_index)->unknown040;
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
 	if (active && !actor->unknown506)
 	{
-		if (function_1f8660(actor_index) || actor->unknown504 == 3)
-			function_1f8a70(actor_index, 0);
+		if (actor_is_following_path(actor_index) || actor->unknown504 == 3)
+			actor_plan_path(actor_index, 0);
 	}
 
-	function_1f3430(actor_index);
+	actor_path_finish_on_arrival(actor_index);
 	if (actor_moving_get(actor_index)->unknown50c && actor_moving_get(actor_index)->unknown504 == 1)
 	{
-		function_1f2fe0(actor_index);
+		actor_path_update_direction(actor_index);
 	}
 	else
 	{
@@ -108,10 +109,10 @@ void function_1f3190(long actor_index)
 
 /* whether the actor has reached its target point (+0x4ec) */
 // @retail 0x1f3230
-bool function_1f3230(long actor_index, real radius)
+bool actor_has_reached_destination(long actor_index, real radius)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	s_type_c3b527 *target = &actor->unknown4ec;
+	s_path_node_position *target = &actor->unknown4ec;
 	point3f *position = &actor->position;
 	vector3f delta;
 	real distance_squared;
@@ -125,7 +126,7 @@ bool function_1f3230(long actor_index, real radius)
 	{
 		point3f point;
 
-		function_210850(target, &point);
+		path_point_get_world_position(target, &point);
 		vector3d_from_points3d(&point, position, &delta);
 		distance_squared = length_sq3f(&delta);
 	}
@@ -139,10 +140,10 @@ bool function_1f3230(long actor_index, real radius)
 			vector3f offset;
 
 			if (actor->path_index - 1 >= 0)
-				function_210be0(&actor->path[actor->path_index - 1].node, target, &segment);
+				path_point_vector_between(&actor->path[actor->path_index - 1].node, target, &segment);
 			else
-				function_210be0(&actor->path_start, target, &segment);
-			function_210c90(position, target, &offset);
+				path_point_vector_between(&actor->path_start, target, &segment);
+			path_point_vector_from_world(position, target, &offset);
 			result = offset.i * segment.i + segment.j * offset.j + segment.k * offset.k < 0.0f;
 		}
 	}
@@ -158,7 +159,7 @@ bool function_1f3230(long actor_index, real radius)
 			s_moving_object *unit = moving_object_get(actor->unit_index);
 			vector3f offset;
 
-			function_210c90(position, target, &offset);
+			path_point_vector_from_world(position, target, &offset);
 			if (dot3f(&unit->velocity, &offset) < 0.0f)
 				result = true;
 		}
@@ -167,8 +168,9 @@ bool function_1f3230(long actor_index, real radius)
 	return result;
 }
 
+// Reports arrival when the active path is exhausted or the actor has reached its destination.
 // @retail 0x1f3430
-bool function_1f3430(long actor_index)
+bool actor_path_finish_on_arrival(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
@@ -181,11 +183,11 @@ bool function_1f3430(long actor_index)
 		}
 		else
 		{
-			real local_0 = function_1e3920(actor_index);
-			result = function_1f3230(actor_index, local_0);
+			real local_0 = actor_get_arrival_radius(actor_index);
+			result = actor_has_reached_destination(actor_index, local_0);
 		}
 		if (result)
-			function_1f8780(actor_index, true);
+			actor_on_path_arrival(actor_index, true);
 	}
 
 	return result;
@@ -195,7 +197,7 @@ bool function_1f3430(long actor_index)
 // The final product reads the point's x before multiplying by the plane's i,
 // preserving retail's scalar SSE operand order.
 // @retail 0x1f34b0
-bool function_1f34b0(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks)
+bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	plane3f *plane = &actor->unknown608;
@@ -209,8 +211,9 @@ bool function_1f34b0(long actor_index, point3f const *point, vector3f const *nor
 	return true;
 }
 
+// Supplies the movement direction until the actor passes the distance limit, runs out of time or gets stuck.
 // @retail 0x1f3540
-bool function_1f3540(long actor_index, vector3f *normal)
+bool actor_get_movement_override(long actor_index, vector3f *normal)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
@@ -237,8 +240,9 @@ bool function_1f3540(long actor_index, vector3f *normal)
 	return result;
 }
 
+// Keeps the actor from moving for at least the requested number of ticks.
 // @retail 0x1f3610
-bool function_1f3610(long actor_index, short value)
+bool actor_extend_movement_pause(long actor_index, short value)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
@@ -247,21 +251,22 @@ bool function_1f3610(long actor_index, short value)
 	return true;
 }
 
-void function_11d180(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
+void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
+// Converts a movement vector from the axes of the controlled object into the requested facing frame.
 // @retail 0x1f3e40
-void __stdcall function_1f3e40(long object_index, vector3f const *forward, vector3f *vector)
+void __stdcall actor_transform_movement_input(long object_index, vector3f const *forward, vector3f *vector)
 {
 	vector3f unused0;
 	vector3f left;
 	vector3f up;
-	function_11d180(forward, g_4687b0, &unused0, &left, &up);
+	axes_from_forward_and_up(forward, g_4687b0, &unused0, &left, &up);
 	vector3f object_forward;
 	object_get_forward(object_index, &object_forward);
 	vector3f unused1;
 	vector3f object_left;
 	vector3f object_up;
-	function_11d180(&object_forward, g_4687b0, &unused1, &object_left, &object_up);
+	axes_from_forward_and_up(&object_forward, g_4687b0, &unused1, &object_left, &object_up);
 	vector3f world;
 	real input_i = vector->i;
 	world.i = g_4687a4->i + object_forward.i * input_i;
@@ -285,32 +290,33 @@ void __stdcall function_1f3e40(long object_index, vector3f const *forward, vecto
 
 #include "unit_requests.h"
 #include <string.h>
-void *function_1e50c0(long actor_index);
-bool function_10f630(long object_index, long *first, long *second);
-long function_113da0(long unit_index);
-bool __stdcall function_10f430(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool unknown, long flags);
-long function_1469f0(real seconds);
+void *actor_get_idle_animation_settings(long actor_index);
+bool unit_animation_get_current_names(long object_index, long *first, long *second);
+long unit_animation_is_weapon_raised(long unit_index);
+bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend, bool unknown, long flags);
+long game_time_seconds_to_ticks(real seconds);
 
 static __forceinline long real_to_long(real value);
 
+// Times random idle animation requests and stops the current idle animation when conditions change.
 // @retail 0x1f3640
-void function_1f3640(long actor_index)
+void actor_update_idle_animation(long actor_index)
 {
     s_actor_view *actor = actor_get(actor_index);
     bool result = false;
     bool active = false;
-    byte *entry = (byte *)function_1e50c0(actor_index);
+    byte *entry = (byte *)actor_get_idle_animation_settings(actor_index);
     if (!actor->unknown007 && entry)
     {
         if (*((bool *)actor + 0x6c0))
         {
             long first, second;
-            if (function_10f630(actor->unknown018, &first, &second))
+            if (unit_animation_get_current_names(actor->unknown018, &first, &second))
                 active = second == 0x600005f;
         }
         if (*(long *)((byte *)actor + 0x858) != NONE)
             result = false;
-        else if ((*(long *)((byte *)actor + 0x7fc) == 0x6000086 && (byte)function_113da0(actor->unknown018)) || actor->unknown086 >= 6)
+        else if ((*(long *)((byte *)actor + 0x7fc) == 0x6000086 && (byte)unit_animation_is_weapon_raised(actor->unknown018)) || actor->unknown086 >= 6)
             result = false;
         else
         {
@@ -318,7 +324,7 @@ void function_1f3640(long actor_index)
             if (!active)
             {
                 long unit_index = actor->unknown018;
-                blocked = function_110ab0(unit_index);
+                blocked = unit_animation_blocks_new_action(unit_index);
             }
             if (blocked)
                 result = false;
@@ -334,13 +340,13 @@ void function_1f3640(long actor_index)
         }
         if (active && !result)
         {
-            function_10f430(actor->unknown018, 0x7000101, 0x7000101, 0x7000101, 0x400000c, 0.2f, false, 0);
+            unit_animation_base_change(actor->unknown018, 0x7000101, 0x7000101, 0x7000101, 0x400000c, 0.2f, false, 0);
         }
         else
         {
             if (!*((bool *)actor + 0x6c0) && result)
             {
-                real seconds = function_259d0(&g_4e7408->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
+                real seconds = random_real_between(&g_4e7408->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
                 real time = (real)g_510c54->field_2_3 * seconds;
                 long ticks;
                 ticks = real_to_long(time);
@@ -348,7 +354,7 @@ void function_1f3640(long actor_index)
             }
             if (result && !active && --*(long *)((byte *)actor + 0x6c4) <= 0)
             {
-                real delay = function_259d0(&g_4e7408->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
+                real delay = random_real_between(&g_4e7408->unknown0, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
                 s_actor_view *current = actor_get(actor_index);
                 if (current->unknown26c == NONE)
                 {
@@ -357,9 +363,9 @@ void function_1f3640(long actor_index)
                     request.type = 0x19;
                     request.type19.animation = 0x600005f;
                     request.type19.mode = 2;
-                    function_e6900(current->unknown018, &request);
+                    unit_request_dispatch(current->unknown018, &request);
                 }
-                *(long *)((byte *)actor + 0x6c4) = function_1469f0(delay);
+                *(long *)((byte *)actor + 0x6c4) = game_time_seconds_to_ticks(delay);
             }
         }
     }

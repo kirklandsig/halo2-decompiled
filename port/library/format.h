@@ -9,8 +9,8 @@ typedef void (__stdcall *block_free)(void *, void *);
 typedef dword (__stdcall *block_checksum)(dword, const byte *, dword);
 
 dword __stdcall function_2ce7b0(dword, const byte *, dword) __asm__("?function_2ce7b0@@YGKKPBEK@Z");
-long __stdcall function_2cb510(byte *, long *, const byte *, long, long, block_allocate, block_free, void *)
-    __asm__("?function_2cb510@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z");
+long __stdcall zlib_pack_buffer(byte *, long *, const byte *, long, long, block_allocate, block_free, void *)
+    __asm__("?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z");
 
 struct code_range {
     unsigned short first;

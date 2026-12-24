@@ -8,7 +8,7 @@
 # copy plays on, and this copy takes the session over (the session's state 8
 # and then 5, its own member the host's, a joining screen, 0xe7, for about 2 s,
 # and back in the game); its one player is the game's last, so the finish
-# countdown comes on at once and the game ends by itself (function_158d20:
+# countdown comes on at once and the game ends by itself (game_engine_find_last_side_in_play:
 # fewer than two players are left). B on the post-game statistics takes it, the
 # session's host now, back to its lobby (a copy that is not the host gets the
 # leave choice 0x98 there); B leaves the lobby, B back out of the games list

@@ -3,62 +3,63 @@
 // (a new default one when none is given), and refreshing what points at it.
 #include "query_filter_30d1b0.h"
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
-class c_2dfbf0;
+class c_havok_collision_group_filter;
 
-struct s_30cb70
+struct s_havok_world_option
 {
 	byte field_0;
 };
 
-class deletable_310900
+class c_havok_filter_disposer
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-struct holder_310900
+struct s_havok_collision_filter_slot
 {
 	long field_0;
-	listener_b_30d1b0 *listener;
+	c_havok_collection_collision_filter *listener;
 };
 
-class class_30f710
+class c_havok_world_pair_refresher
 {
 public:
-	void function_30f710();
+	void havok_world_refresh_collision_pairs();
 };
 
-class c_3101c0
+class c_havok_world
 {
 public:
 	char unknown0[0xcc];
-	holder_310900 *holder;
-	listeners_30d1b0 *listeners;
+	s_havok_collision_filter_slot *holder;
+	c_havok_default_collision_filter *listeners;
 	char unknownd4[0x144 - 0xd4];
-	listener_b_30d1b0 *listener;
+	c_havok_collection_collision_filter *listener;
 
-	void function_310900(c_2dfbf0 *arg_0, s_30cb70 arg_1);
+	void havok_world_set_collision_filter(c_havok_collision_group_filter *arg_0, s_havok_world_option arg_1);
 };
 
+// Installs the supplied collision filter or a default and optionally refreshes all pairs and volume overlaps.
 // @retail 0x310900
-void c_3101c0::function_310900(c_2dfbf0 *arg_0, s_30cb70 arg_1)
+void c_havok_world::havok_world_set_collision_filter(c_havok_collision_group_filter *arg_0, s_havok_world_option arg_1)
 {
-	listeners_30d1b0 *replacement = (listeners_30d1b0 *)arg_0;
+	c_havok_default_collision_filter *replacement = (c_havok_default_collision_filter *)arg_0;
 	if (replacement == 0)
 	{
-		replacement = new listeners_30d1b0;
+		replacement = new c_havok_default_collision_filter;
 	}
 	else
 	{
 		replacement->reference_count++;
 	}
-	listeners_30d1b0 *old = listeners;
+	c_havok_default_collision_filter *old = listeners;
 	old->reference_count--;
 	if (old->reference_count == 0)
 	{
-		if (function_279740((long)old))
+		if (havok_object_is_cache_resident((long)old))
 		{
 			old->reference_count = 1;
 		}
@@ -66,7 +67,7 @@ void c_3101c0::function_310900(c_2dfbf0 *arg_0, s_30cb70 arg_1)
 		{
 			// the deleting destructor, first in the vtable, without the
 			// null test `delete` adds
-			((deletable_310900 *)old)->destroy(1);
+			((c_havok_filter_disposer *)old)->destroy(1);
 		}
 	}
 	listeners = replacement;
@@ -74,6 +75,6 @@ void c_3101c0::function_310900(c_2dfbf0 *arg_0, s_30cb70 arg_1)
 	listener = listeners;
 	if (arg_1.field_0)
 	{
-		((class_30f710 *)this)->function_30f710();
+		((c_havok_world_pair_refresher *)this)->havok_world_refresh_collision_pairs();
 	}
 }

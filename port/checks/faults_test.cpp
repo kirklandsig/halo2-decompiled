@@ -5,11 +5,11 @@
    is 0 when the game's function gave what the console gives, and the test
    reads what the checker said besides.
 
-   1  src/unknown_124f90.cpp, function_126bd0: a sound's count of pitch
+   1  src/sound_playback.cpp, sound_definition_can_play: a sound's count of pitch
       ranges, 2 in the first level's data, was read as a bool. */
 
 #if PORT_CHECKS_FAULT == 1
-#include "../../src/unknown_124f90.cpp"
+#include "../../src/sound_playback.cpp"
 
 /* what the function reads of the game's other files, and the constant one
    of the file's own globals starts from before main */
@@ -31,6 +31,6 @@ extern "C" int __cdecl main(void)
 	*(byte **)((byte *)&tags[0] + 8) = (byte *)&definition;
 	g_4e3b44 = tags;
 	g_51ebd4 = (s_sound_globals *)&view;
-	return function_126bd0(0) == 1 ? 0 : 3;
+	return sound_definition_can_play(0) == 1 ? 0 : 3;
 }
 #endif

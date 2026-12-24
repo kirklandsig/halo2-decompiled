@@ -1,13 +1,13 @@
 // @flags /O1 /arch:SSE /Gr
-/* UNKNOWN_236299.CPP: playing the user interface sounds */
+/* UI_DRAWING_AND_RESOURCES.CPP: playing the user interface sounds */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
-#include "unknown_030290.h"
-#include "unknown_234c64.h"
-#include "unknown_24b5bc.h"
-#include "unknown_19b510.h"
+#include "render_view_records.h"
+#include "window_channels.h"
+#include "player_slot_sign_in.h"
+#include "dialog_screens.h"
 #include <string.h>
 
 #pragma intrinsic(memset)
@@ -54,9 +54,9 @@ struct s_sound_play
 	byte *set;
 };
 
-struct s_type_954545;
-s_type_954545 *ui_definition_get(void);
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+struct s_ui_globals_definition;
+s_ui_globals_definition *ui_definition_get(void);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 struct s_user_interface_globals_strings
 {
@@ -77,18 +77,18 @@ struct s_bitmap_group_view
 };
 
 struct D3DTexture;
-D3DTexture *function_12360(s_bitmap_view *bitmap, real priority);
-long function_11cae0(void);
+D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
+long language_get_current(void);
 struct s_sound_definition;
-short function_219070(short set_index, s_sound_definition const *definition);
-/* unknown_189010.cpp */
+short sound_pitch_range_next_permutation(short set_index, s_sound_definition const *definition);
+/* sound_play_requests.cpp */
 struct s_sound_label_play;
-long function_189760(s_sound_label_play const *play);
-long function_1896c0(real scale, long tag_index);
+long sound_play_nonspatial_with_label(s_sound_label_play const *play);
+long sound_play_nonspatial(real scale, long tag_index);
 
 /* a string of the user interface globals' string list */
 // @retail 0x23620d
-void function_23620d(long string_handle, word *buffer)
+void ui_definition_get_string(long string_handle, word *buffer)
 {
 	buffer[0] = 0;
 	if (string_handle != NONE)
@@ -96,16 +96,17 @@ void function_23620d(long string_handle, word *buffer)
 		s_user_interface_globals_strings *globals = (s_user_interface_globals_strings *)ui_definition_get();
 		if (globals && globals->string_list_index != NONE)
 		{
-			function_1a0180(globals->string_list_index, string_handle, buffer);
+			localized_text_copy(globals->string_list_index, string_handle, buffer);
 		}
 	}
 }
 
 /* loads every bitmap of a bitmap tag */
 /* Retail callers retain the bitmap-loader call boundary. */
-__declspec(noinline) void function_23625d(long tag_index);
+__declspec(noinline) void ui_preload_bitmap_group(long tag_index);
+// Requests the texture of every image in the given bitmap tag.
 // @retail 0x23625d
-void function_23625d(long tag_index)
+void ui_preload_bitmap_group(long tag_index)
 {
 	if (tag_index != NONE)
 	{
@@ -114,13 +115,14 @@ void function_23625d(long tag_index)
 
 		for (long i = 0; i < count; i++)
 		{
-			function_12360(&group->bitmaps[i], 0.0f);
+			bitmap_request_texture(&group->bitmaps[i], 0.0f);
 		}
 	}
 }
 
+// Plays the selected UI sound and chooses a pitch range for the current language when required.
 // @retail 0x236299
-void function_236299(long sound)
+void ui_play_sound(long sound)
 {
 	s_sound_play play;
 	byte set[8];
@@ -134,7 +136,7 @@ void function_236299(long sound)
 			if (tag->flags & 0x80)
 			{
 				long name;
-				switch (function_11cae0())
+				switch (language_get_current())
 				{
 				case 0:
 					name = 0x7000770;
@@ -172,26 +174,26 @@ void function_236299(long sound)
 					if (((s_sound_globals_view *)g_51ebd4)->names[((s_sound_globals_view *)g_51ebd4)->sets[tag->first_set + i].name] == name)
 					{
 						set[0] = (byte)i;
-						set[1] = (byte)function_219070(i, (s_sound_definition const *)tag);
+						set[1] = (byte)sound_pitch_range_next_permutation(i, (s_sound_definition const *)tag);
 						play.object_index = NONE;
 						play.tag_index = tag_index;
 						play.scale = 1.f;
 						play.set = set;
-						function_189760((s_sound_label_play const *)&play);
+						sound_play_nonspatial_with_label((s_sound_label_play const *)&play);
 						break;
 					}
 				}
 			}
 			else
 			{
-				function_1896c0(1.f, tag_index);
+				sound_play_nonspatial(1.f, tag_index);
 			}
 		}
 	}
 }
 
-struct s_type_7ba8e9;
-s_type_7ba8e9 *function_137610(long group_index, short sequence_index, short frame_index);
+struct s_bitmap_element;
+s_bitmap_element *bitmap_tag_get_sequence_bitmap(long group_index, short sequence_index, short frame_index);
 
 /* the user interface globals' cursor bitmap */
 struct s_user_interface_globals_cursor
@@ -202,14 +204,14 @@ struct s_user_interface_globals_cursor
 
 /* a bitmap of the user interface globals' cursor bitmap group */
 // @retail 0x236235
-s_type_7ba8e9 *function_236235(short frame_index, short sequence_index)
+s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 {
-	s_type_7ba8e9 *result = 0;
+	s_bitmap_element *result = 0;
 	s_user_interface_globals_cursor *globals = (s_user_interface_globals_cursor *)ui_definition_get();
 
 	if (globals && globals->cursor_bitmap_index != NONE)
 	{
-		result = function_137610(globals->cursor_bitmap_index, sequence_index, frame_index);
+		result = bitmap_tag_get_sequence_bitmap(globals->cursor_bitmap_index, sequence_index, frame_index);
 	}
 	return result;
 }
@@ -222,8 +224,9 @@ static __forceinline bool real_is_tiny(real value)
 	return (real)fabs(value) < 0.0001f;
 }
 
+// Projects a point relative to the window center using its depth and the UI reference depth.
 // @retail 0x2360c3
-void function_2360c3(point3f *point, short_rectangle2d const *bounds)
+void ui_project_point(point3f *point, short_rectangle2d const *bounds)
 {
 	real half_width = (real)(bounds->right - bounds->left) * 0.5f;
 	real half_height = (real)(bounds->bottom - bounds->top) * 0.5f;
@@ -252,7 +255,7 @@ void function_2360c3(point3f *point, short_rectangle2d const *bounds)
 
 /* projects both corners of a rectangle at one depth */
 // @retail 0x23618e
-s_float_rect *function_23618e(s_float_rect *rect, real depth, short_rectangle2d const *bounds)
+s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *bounds)
 {
 	point3f p0;
 	point3f p1;
@@ -263,8 +266,8 @@ s_float_rect *function_23618e(s_float_rect *rect, real depth, short_rectangle2d 
 	p1.x = rect->x1;
 	p1.y = rect->y1;
 	p1.z = depth;
-	function_2360c3(&p0, bounds);
-	function_2360c3(&p1, bounds);
+	ui_project_point(&p0, bounds);
+	ui_project_point(&p1, bounds);
 	rect->x0 = p0.x;
 	rect->y0 = p0.y;
 	rect->x1 = p1.x;
@@ -276,7 +279,7 @@ s_float_rect *function_23618e(s_float_rect *rect, real depth, short_rectangle2d 
    from its own corner, half of it from its own edge, the full screen from
    nowhere */
 // @retail 0x2363d4
-void function_2363d4(short_rectangle2d const *bounds, short *x, short *y)
+void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y)
 {
 	short bottom = bounds->bottom;
 	short left = bounds->left;
@@ -341,7 +344,7 @@ struct s_machine_address
 };
 
 struct s_profile_record;
-void function_18fd94(long index, dword *xuid, s_profile_record *record);
+void player_slot_get_session_record(long index, dword *xuid, s_profile_record *record);
 
 /* a signed in local player as the session is told of it (0xe4 bytes) */
 struct s_local_player_entry
@@ -357,7 +360,7 @@ struct s_local_player_entry
 
 /* lists the signed in local players with this machine's address */
 // @retail 0x23654b
-void __stdcall function_23654b(void *c, void *a, void *b)
+void __stdcall player_slots_list_local_players(void *c, void *a, void *b)
 {
 	s_local_player_entry *entries = (s_local_player_entry *)c;
 	s_machine_address *address = (s_machine_address *)a;
@@ -379,7 +382,7 @@ void __stdcall function_23654b(void *c, void *a, void *b)
 			entry->address = *address;
 			entry->value02 = (short)((s_player_slot_view_04 *)g_54e8e0)[index].value04;
 			entry->index = index;
-			function_18fd94(index, (dword *)entry->xuid, (s_profile_record *)entry->record);
+			player_slot_get_session_record(index, (dword *)entry->xuid, (s_profile_record *)entry->record);
 		}
 		index = next_controller_index(index);
 	}
@@ -413,20 +416,20 @@ struct s_game_options
 };
 
 struct s_entry_a;
-s_entry_a *function_148d61();
+s_entry_a *window_manager_get_campaign_map();
 long map_location_progress_get(char const *map_name);
-void function_138110(s_game_options *options);
-dword function_1462b0(void);
-void function_18e790(s_game_options const *options);
+void game_options_set_defaults(s_game_options *options);
+dword random_seed_generate(void);
+void main_request_map_change(s_game_options const *options);
 
 /* starts the chosen map with the signed in local players */
 // @retail 0x23643f
-void function_23643f(void)
+void campaign_start_selected_map(void)
 {
 	long volatile value18 = g_54e7c4;
 	long value12a = g_54e7c8;
 	long value14 = g_54e7c0;
-	s_entry_a *entry = function_148d61();
+	s_entry_a *entry = window_manager_get_campaign_map();
 	char const *map_name;
 
 	if (entry && (map_name = (char const *)entry + 8) != NULL && map_location_progress_get(map_name) == 2)
@@ -435,7 +438,7 @@ void function_23643f(void)
 		s_machine_address address;
 		long count;
 
-		function_138110(&options);
+		game_options_set_defaults(&options);
 		options.value12a = *(short volatile *)&value12a;
 		options.value18 = value18;
 		options.state = 1;
@@ -443,15 +446,15 @@ void function_23643f(void)
 		options.value14 = value14;
 		strncpy(options.map_name, map_name, sizeof(options.map_name));
 		options.map_name[sizeof(options.map_name) - 1] = 0;
-		options.time = function_1462b0();
-		function_23654b(options.players, &address, &count);
+		options.time = random_seed_generate();
+		player_slots_list_local_players(options.players, &address, &count);
 		options.value2cc = true;
 		options.address = address;
 		options.value268 = 1;
 		options.host_address = address;
 		options.split_screen = count > 1;
 		options.single_player = !options.split_screen;
-		function_18e790(&options);
+		main_request_map_change(&options);
 	}
 }
 /* the user interface globals' dialogs: groups of dialogs that share their
@@ -495,7 +498,7 @@ struct s_dialog_globals_view
 /* the definition of a dialog: its group's defaults overridden by its own
    (the definition of dialog 1 for an unknown dialog) */
 // @retail 0x23661f
-void function_23661f(s_dialog_definition *definition, long dialog_id)
+void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 {
 	bool found = false;
 	s_dialog_globals_view *globals = (s_dialog_globals_view *)ui_definition_get();
@@ -576,17 +579,18 @@ void function_23661f(s_dialog_definition *definition, long dialog_id)
 	}
 	if (!found && dialog_id != 1)
 	{
-		function_23661f(definition, 1);
+		ui_definition_get_dialog(definition, 1);
 	}
 }
 
-struct s_1ed70_point { short x, y; };
-void function_1eb00();
-void function_1ed70(color4f const *color, s_1ed70_point const *points, short count);
-void function_1ee50();
+struct s_screen_point { short x, y; };
+void immediate_draw_begin_screen();
+void immediate_draw_line_strip(color4f const *color, s_screen_point const *points, short count);
+void immediate_draw_finish();
 
+// Projects the four corners of a rectangle and draws a closed outline in the supplied color.
 // @retail 0x235d69
-void function_235d69(short_rectangle2d const *rectangle, real depth,
+void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
     short_rectangle2d const *screen, color4f const *color)
 {
     point3f a, b, c, d;
@@ -602,19 +606,19 @@ void function_235d69(short_rectangle2d const *rectangle, real depth,
     d.x = (real)rectangle->right;
     d.y = (real)rectangle->bottom;
     d.z = depth;
-    function_2360c3(&a, screen);
-    function_2360c3(&b, screen);
-    function_2360c3(&c, screen);
-    function_2360c3(&d, screen);
-    s_1ed70_point points[5];
+    ui_project_point(&a, screen);
+    ui_project_point(&b, screen);
+    ui_project_point(&c, screen);
+    ui_project_point(&d, screen);
+    s_screen_point points[5];
     points[0].x = (short)a.x; points[0].y = (short)a.y;
     points[1].x = (short)c.x; points[1].y = (short)c.y;
     points[2].x = (short)d.x; points[2].y = (short)d.y;
     points[3].x = (short)b.x; points[3].y = (short)b.y;
     points[4].x = (short)a.x; points[4].y = (short)a.y;
-    function_1eb00();
-    function_1ed70(color, points, 5);
-    function_1ee50();
+    immediate_draw_begin_screen();
+    immediate_draw_line_strip(color, points, 5);
+    immediate_draw_finish();
 }
 
 struct s_texture_rect
@@ -645,11 +649,11 @@ struct s_interface_draw_request
 	byte unknown96[2];
 };
 
-void __stdcall function_52040(void const *request, void const *vertices);
+void __stdcall interface_quad_draw(void const *request, void const *vertices);
 
 /* Draws a textured rectangle through the shared rendering request. */
 // @retail 0x23675a
-void function_23675a(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode, s_float_rect const *bounds)
+void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode, s_float_rect const *bounds)
 {
 	__assume(bounds != NULL);
 	point2f corners[4];
@@ -679,15 +683,15 @@ void function_23675a(s_bitmap_view *bitmap, s_texture_rect const *texture, dword
 	request.scale2c = 1.0f;
 	request.scale28 = 1.0f;
 	request.bitmap = bitmap;
-	if (function_12360(bitmap, 0.0f))
+	if (bitmap_request_texture(bitmap, 0.0f))
 	{
-		function_52040(&request, vertices);
+		interface_quad_draw(&request, vertices);
 	}
 }
 
 /* Scales texture coordinates to the sprite and optionally clips them. */
 // @retail 0x235e5e
-void function_235e5e(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)
+void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)
 {
 	real width = element->width;
 	real height = element->height;
@@ -714,12 +718,12 @@ void function_235e5e(s_sprite_element *element, s_float_rect *from, s_float_rect
 		texture.top = scale_height * texture.top;
 		texture.bottom = scale_height * texture.bottom;
 	}
-	function_23675a((s_bitmap_view *)element, &texture, color, (short)mode, to);
+	ui_draw_textured_rectangle((s_bitmap_view *)element, &texture, color, (short)mode, to);
 }
 
 /* Draws the four portions of a rectangle around its split point. */
 // @retail 0x235f31
-void function_235f31(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color, short mode)
+void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color, short mode)
 {
 	(void)&color;
 	(void)&mode;
@@ -784,7 +788,7 @@ void function_235f31(s_sprite_element *element, s_float_rect const *from, point2
 				texture.top = height * texture.top;
 				texture.bottom = height * texture.bottom;
 			}
-			function_23675a((s_bitmap_view *)element, &texture, color, mode, &bounds);
+			ui_draw_textured_rectangle((s_bitmap_view *)element, &texture, color, mode, &bounds);
 		}
 		i++;
 	} while (i < 4);

@@ -4,9 +4,9 @@
    header at the start of the game state, and the count of reverts made soon
    after a save, which falls back to the older of the two saves. */
 
-#include "unknown_11c920.h"
-#include "unknown_122870.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "map_tags_and_load_progress.h"
+#include "game_state_memory.h"
 #include "globals.h"
 #include <xtl.h>
 #include <string.h>

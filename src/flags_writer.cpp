@@ -3,7 +3,7 @@
    each field is preceded by a bit saying whether it follows, and a field
    that was discarded or no longer fits is rewound */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 #include "flags_writer.h"
 
@@ -52,7 +52,7 @@ void flags_writer_end(s_flags_writer *writer)
 	if (rewind)
 	{
 		writer->written = ~bit & written;
-		writer->stream->function_194710(true);
+		writer->stream->bitstream_pop_saved_position(true);
 	}
 	else
 	{

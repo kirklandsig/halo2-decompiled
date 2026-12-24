@@ -1,17 +1,17 @@
 // @flags /O2 /Gr
-/* UNKNOWN_0AF890.CPP: the session parameters message codecs
+/* NETWORK_MESSAGES_PARAMETERS.CPP: the session parameters message codecs
    (parameters-update, parameters-request, countdown-timer,
    mode-acknowledge), the registration of their message types, and the codec
    of the part both parameters messages share (0xb2330, 0xb23d0). A decoder
    returns whether the message it read is valid.
 
-   s_message_0af890 (the encoder's view) and s_message_0b0900 (the
+   s_message_parameters_update (the encoder's view) and s_message_parameters_update_received (the
    decoder's) are the same parameters-update message, field for field; they
    are not merged into one structure yet */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
-#include "unknown_1946f0.h"
+#include "bitstream_vectors.h"
 #include "network_message_types.h"
 #include <string.h>
 
@@ -24,7 +24,7 @@ struct s_message_header
 };
 
 /* one of the sixteen entries of the parameters-update message at 0x624, 0xe4 bytes */
-struct s_message_0af890_entry
+struct s_message_parameters_update_player
 {
 	bool present;
 	bool flag;
@@ -36,7 +36,7 @@ struct s_message_0af890_entry
 	byte data[0xc8];
 };
 
-struct s_message_0af890
+struct s_message_parameters_update
 {
 	byte nonce[8];
 	dword value08;
@@ -114,7 +114,7 @@ struct s_message_0af890
 	dword t_mask;
 	byte t_data[16][6];
 	byte unknown61c[8];
-	s_message_0af890_entry entries[16];
+	s_message_parameters_update_player entries[16];
 	bool has_u;
 	bool has_u2;
 	bool has_v;
@@ -135,13 +135,14 @@ struct s_message_0af890
 	dword y_value;
 };
 
+// Writes a parameters update message to a bit stream, each field only when its flag is set.
 // @retail 0x000af890
-void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 *message)
+void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, s_message_parameters_update *message)
 {
 	long i;
 
-	function_1955d0(stream, message->nonce, 64);
-	function_195720(stream, message->value08, 32);
+	bitstream_write_buffer(stream, message->nonce, 64);
+	bitstream_write_number(stream, message->value08, 32);
 	if (message->value0c == NONE)
 	{
 		stream_write_bit(stream, true);
@@ -149,14 +150,14 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 	else
 	{
 		stream_write_bit(stream, false);
-		function_195720(stream, message->value0c, 32);
+		bitstream_write_number(stream, message->value0c, 32);
 	}
 
 	stream_write_bit(stream, message->has_a);
 	if (message->has_a)
 	{
 		stream_write_bit(stream, message->a_flag);
-		function_195720(stream, message->a_value, 32);
+		bitstream_write_number(stream, message->a_value, 32);
 		stream_write_checked(stream, message->a_count, 5);
 	}
 
@@ -177,7 +178,7 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 	{
 		stream_write_bit(stream, message->has_d2);
 		if (message->has_d2)
-			function_1955d0(stream, message->d_data, 64);
+			bitstream_write_buffer(stream, message->d_data, 64);
 	}
 
 	stream_write_bit(stream, message->has_e);
@@ -230,7 +231,7 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 	{
 		stream_write_bit(stream, message->has_m2);
 		if (message->has_m2)
-			function_063690(message->m_data, stream);
+			session_summary_encode(message->m_data, stream);
 	}
 
 	stream_write_bit(stream, message->has_l);
@@ -238,19 +239,19 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 	{
 		stream_write_bit(stream, message->has_l2);
 		if (message->has_l2)
-			function_1955d0(stream, message->l_data, 64);
+			bitstream_write_buffer(stream, message->l_data, 64);
 	}
 
 	stream_write_bit(stream, message->has_n);
 	if (message->has_n)
 	{
-		function_195720(stream, message->n_value0, 32);
-		function_195720(stream, message->n_value1, 32);
+		bitstream_write_number(stream, message->n_value0, 32);
+		bitstream_write_number(stream, message->n_value1, 32);
 		i = 0;
 		do
 		{
 			byte character = message->name[i];
-			function_195720(stream, character, 8);
+			bitstream_write_number(stream, character, 8);
 			if (!character)
 				break;
 			i++;
@@ -259,11 +260,11 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 
 	stream_write_bit(stream, message->has_o);
 	if (message->has_o)
-		function_1955d0(stream, message->o_data, 64);
+		bitstream_write_buffer(stream, message->o_data, 64);
 
 	stream_write_bit(stream, message->has_p);
 	if (message->has_p)
-		function_195720(stream, message->p_value, 32);
+		bitstream_write_number(stream, message->p_value, 32);
 
 	stream_write_bit(stream, message->has_q);
 	if (message->has_q)
@@ -271,7 +272,7 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 
 	stream_write_bit(stream, message->has_r);
 	if (message->has_r)
-		function_07cc50(stream, message->r_data);
+		game_variant_encode(stream, message->r_data);
 
 	stream_write_bit(stream, message->has_s);
 	if (message->has_s)
@@ -279,7 +280,7 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 		for (i = 0; i < 32; i++)
 		{
 			word value = message->words[i];
-			function_195720(stream, value, 16);
+			bitstream_write_number(stream, value, 16);
 			if (!value)
 				break;
 		}
@@ -295,24 +296,24 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 			for (i = 0; i < 16; i++)
 			{
 				if (message->t_mask & (1 << i))
-					function_1955d0(stream, message->t_data[i], 48);
+					bitstream_write_buffer(stream, message->t_data[i], 48);
 			}
 
 			for (i = 0; i < 16; i++)
 			{
-				s_message_0af890_entry *entry = &message->entries[i];
+				s_message_parameters_update_player *entry = &message->entries[i];
 				stream_write_bit(stream, entry->present);
 				if (entry->present)
 				{
 					stream_write_bit(stream, entry->flag);
 					if (!entry->flag)
 					{
-						function_1955d0(stream, entry->address, 48);
+						bitstream_write_buffer(stream, entry->address, 48);
 						stream_write_checked(stream, entry->count0, 2);
 						stream_write_checked(stream, entry->count1, 2);
 					}
-					function_1955d0(stream, entry->key, 96);
-					function_07c5a0(stream, entry->data);
+					bitstream_write_buffer(stream, entry->key, 96);
+					player_properties_encode(stream, entry->data);
 				}
 			}
 		}
@@ -335,7 +336,7 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 		if (message->w_type == 1 || message->w_type == 2)
 			stream_write_checked(stream, message->w_value2, 12);
 		if (message->w_type == 1)
-			function_1955d0(stream, message->w_data, 96);
+			bitstream_write_buffer(stream, message->w_data, 96);
 	}
 
 	stream_write_bit(stream, message->has_x);
@@ -343,7 +344,7 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 	{
 		stream_write_bit(stream, message->has_x2);
 		if (message->has_x2)
-			function_b2330(&message->x_data, stream);
+			session_destination_encode(&message->x_data, stream);
 	}
 
 	stream_write_bit(stream, message->has_y);
@@ -352,7 +353,7 @@ void __stdcall function_0af890(s_bitstream *stream, long size, s_message_0af890 
 }
 
 /* the decoder's view of the same entries */
-struct s_message_0b0900_entry
+struct s_message_parameters_received_player
 {
 	bool flag0;
 	bool flag1;
@@ -364,7 +365,7 @@ struct s_message_0b0900_entry
 	byte unknown1c[0xc8];
 };
 
-struct s_message_0b0900
+struct s_message_parameters_update_received
 {
 	s_message_header header;
 	long value1;
@@ -442,7 +443,7 @@ struct s_message_0b0900
 	dword mask;
 	byte addresses[16][6];
 	byte unknown61c[8];
-	s_message_0b0900_entry entries[16];
+	s_message_parameters_received_player entries[16];
 	bool flag1464;
 	bool flag1465;
 	bool flag1466;
@@ -463,122 +464,123 @@ struct s_message_0b0900
 	long value14d0;
 };
 
+// Reads a parameters update message and tells whether all its fields are in range and its players differ.
 // @retail 0xb0900
-bool __stdcall function_0b0900(s_bitstream *stream, long unused, s_message_0b0900 *message)
+bool __stdcall message_parameters_update_decode(s_bitstream *stream, long unused, s_message_parameters_update_received *message)
 {
 	bool valid = true;
-	function_195820(stream, message, 0x40);
-	message->value1 = function_1959c0(stream, 0x20);
-	if (function_1957d0(stream))
+	bitstream_read_buffer(stream, message, 0x40);
+	message->value1 = bitstream_read_number(stream, 0x20);
+	if (bitstream_read_flag(stream))
 		message->value2 = NONE;
 	else
-		message->value2 = function_1959c0(stream, 0x20);
-	message->flag10 = function_1957d0(stream);
+		message->value2 = bitstream_read_number(stream, 0x20);
+	message->flag10 = bitstream_read_flag(stream);
 	if (message->flag10)
 	{
-		message->flag11 = function_1957d0(stream);
-		message->value18 = function_1959c0(stream, 0x20);
-		message->value14 = function_1959c0(stream, 5);
+		message->flag11 = bitstream_read_flag(stream);
+		message->value18 = bitstream_read_number(stream, 0x20);
+		message->value14 = bitstream_read_number(stream, 5);
 	}
-	message->flag1c = function_1957d0(stream);
+	message->flag1c = bitstream_read_flag(stream);
 	if (message->flag1c)
-		message->value20 = function_1959c0(stream, 4);
-	message->flag24 = function_1957d0(stream);
+		message->value20 = bitstream_read_number(stream, 4);
+	message->flag24 = bitstream_read_flag(stream);
 	if (message->flag24)
-		message->value28 = function_1959c0(stream, 2);
-	message->flag38 = function_1957d0(stream);
+		message->value28 = bitstream_read_number(stream, 2);
+	message->flag38 = bitstream_read_flag(stream);
 	if (message->flag38)
 	{
-		message->flag39 = function_1957d0(stream);
+		message->flag39 = bitstream_read_flag(stream);
 		if (message->flag39)
-			function_195820(stream, message->data3a, 0x40);
+			bitstream_read_buffer(stream, message->data3a, 0x40);
 	}
-	message->flag2c = function_1957d0(stream);
+	message->flag2c = bitstream_read_flag(stream);
 	if (message->flag2c)
 	{
-		message->value30 = function_1959c0(stream, 4) + 1;
-		message->value34 = function_1959c0(stream, 4) + 1;
+		message->value30 = bitstream_read_number(stream, 4) + 1;
+		message->value34 = bitstream_read_number(stream, 4) + 1;
 	}
-	message->flag42 = function_1957d0(stream);
+	message->flag42 = bitstream_read_flag(stream);
 	if (message->flag42)
-		message->value44 = function_1959c0(stream, 2);
-	message->flag48 = function_1957d0(stream);
+		message->value44 = bitstream_read_number(stream, 2);
+	message->flag48 = bitstream_read_flag(stream);
 	if (message->flag48)
-		message->flag49 = function_1957d0(stream);
-	message->flag4a = function_1957d0(stream);
+		message->flag49 = bitstream_read_flag(stream);
+	message->flag4a = bitstream_read_flag(stream);
 	if (message->flag4a)
-		message->value4c = function_1959c0(stream, 5) - 1;
-	message->flag50 = function_1957d0(stream);
+		message->value4c = bitstream_read_number(stream, 5) - 1;
+	message->flag50 = bitstream_read_flag(stream);
 	if (message->flag50)
-		message->flag51 = function_1957d0(stream);
-	message->flag52 = function_1957d0(stream);
+		message->flag51 = bitstream_read_flag(stream);
+	message->flag52 = bitstream_read_flag(stream);
 	if (message->flag52)
 	{
-		message->value54 = function_1959c0(stream, 3);
+		message->value54 = bitstream_read_number(stream, 3);
 		if (message->value54 == 1)
 		{
-			message->value58 = function_1959c0(stream, 4);
-			message->value5c = function_1959c0(stream, 4);
-			message->value60 = function_1959c0(stream, 6);
-			message->value64 = function_1959c0(stream, 10);
+			message->value58 = bitstream_read_number(stream, 4);
+			message->value5c = bitstream_read_number(stream, 4);
+			message->value60 = bitstream_read_number(stream, 6);
+			message->value64 = bitstream_read_number(stream, 10);
 		}
 		else if (message->value54 == 2)
-			message->value68 = function_1959c0(stream, 10);
+			message->value68 = bitstream_read_number(stream, 10);
 		else if (message->value54 == 3)
-			message->value6c = function_1959c0(stream, 10);
+			message->value6c = bitstream_read_number(stream, 10);
 	}
-	message->flag70 = function_1957d0(stream);
+	message->flag70 = bitstream_read_flag(stream);
 	if (message->flag70)
-		message->value74 = function_1959c0(stream, 5);
-	message->flag88 = function_1957d0(stream);
+		message->value74 = bitstream_read_number(stream, 5);
+	message->flag88 = bitstream_read_flag(stream);
 	if (message->flag88)
 	{
-		message->flag89 = function_1957d0(stream);
+		message->flag89 = bitstream_read_flag(stream);
 		if (message->flag89)
-			valid = function_063980(stream, message->data8c);
+			valid = session_summary_decode(stream, message->data8c);
 	}
-	message->flag78 = function_1957d0(stream);
+	message->flag78 = bitstream_read_flag(stream);
 	if (message->flag78)
 	{
-		message->flag79 = function_1957d0(stream);
+		message->flag79 = bitstream_read_flag(stream);
 		if (message->flag79)
-			function_195820(stream, message->data80, 0x40);
+			bitstream_read_buffer(stream, message->data80, 0x40);
 	}
-	message->flag394 = function_1957d0(stream);
+	message->flag394 = bitstream_read_flag(stream);
 	if (message->flag394)
 	{
-		message->value398 = function_1959c0(stream, 0x20);
-		message->value39c = function_1959c0(stream, 0x20);
+		message->value398 = bitstream_read_number(stream, 0x20);
+		message->value39c = bitstream_read_number(stream, 0x20);
 		read_byte_string(stream, message->string, 0x80);
 	}
-	message->flag420 = function_1957d0(stream);
+	message->flag420 = bitstream_read_flag(stream);
 	if (message->flag420)
-		function_195820(stream, message->data428, 0x40);
-	message->flag430 = function_1957d0(stream);
+		bitstream_read_buffer(stream, message->data428, 0x40);
+	message->flag430 = bitstream_read_flag(stream);
 	if (message->flag430)
-		message->value434 = function_1959c0(stream, 0x20);
-	message->flag438 = function_1957d0(stream);
+		message->value434 = bitstream_read_number(stream, 0x20);
+	message->flag438 = bitstream_read_flag(stream);
 	if (message->flag438)
-		message->value43c = function_1959c0(stream, 2);
-	message->flag440 = function_1957d0(stream);
+		message->value43c = bitstream_read_number(stream, 2);
+	message->flag440 = bitstream_read_flag(stream);
 	if (message->flag440)
-		valid = valid && function_07d520(stream, message->data444);
-	message->flag574 = function_1957d0(stream);
+		valid = valid && game_variant_decode(stream, message->data444);
+	message->flag574 = bitstream_read_flag(stream);
 	if (message->flag574)
-		function_194fa0(stream, message->words, 0x20);
-	message->flag5b6 = function_1957d0(stream);
+		bitstream_read_wide_string(stream, message->words, 0x20);
+	message->flag5b6 = bitstream_read_flag(stream);
 	if (message->flag5b6)
 	{
-		message->flag5b7 = function_1957d0(stream);
+		message->flag5b7 = bitstream_read_flag(stream);
 		if (message->flag5b7)
 		{
-			message->mask = function_1959c0(stream, 0x10);
+			message->mask = bitstream_read_number(stream, 0x10);
 			for (long address_index = 0; address_index < 16; address_index++)
 			{
 				if (message->mask & (1 << address_index))
 				{
 					long j;
-					function_195820(stream, message->addresses[address_index], 0x30);
+					bitstream_read_buffer(stream, message->addresses[address_index], 0x30);
 					for (j = 0; j < address_index; j++)
 					{
 						if ((message->mask & (1 << j)) && memcmp(message->addresses[address_index], message->addresses[j], 6) == 0)
@@ -599,12 +601,12 @@ bool __stdcall function_0b0900(s_bitstream *stream, long unused, s_message_0b090
 					}
 					else
 					{
-						function_195820(stream, message->entries[entry_index].address, 0x30);
-						message->entries[entry_index].value1 = (word)function_1959c0(stream, 2);
-						message->entries[entry_index].value2 = function_1959c0(stream, 2);
+						bitstream_read_buffer(stream, message->entries[entry_index].address, 0x30);
+						message->entries[entry_index].value1 = (word)bitstream_read_number(stream, 2);
+						message->entries[entry_index].value2 = bitstream_read_number(stream, 2);
 					}
-					function_195820(stream, message->entries[entry_index].unknown0e, 0x60);
-					byte entry_valid = function_07ca70(stream, message->entries[entry_index].unknown1c);
+					bitstream_read_buffer(stream, message->entries[entry_index].unknown0e, 0x60);
+					byte entry_valid = player_properties_decode(stream, message->entries[entry_index].unknown1c);
 					valid = valid && entry_valid;
 					if (valid)
 					{
@@ -642,7 +644,7 @@ bool __stdcall function_0b0900(s_bitstream *stream, long unused, s_message_0b090
 	message->flag1466 = stream_read_bit(stream);
 	if (message->flag1466)
 	{
-		message->value1468 = (short)(function_1959c0(stream, 3) - 1);
+		message->value1468 = (short)(bitstream_read_number(stream, 3) - 1);
 		if (valid && (message->value1468 == NONE || (message->value1468 >= 0 && message->value1468 < 4)))
 			valid = true;
 		else
@@ -652,14 +654,14 @@ bool __stdcall function_0b0900(s_bitstream *stream, long unused, s_message_0b090
 	if (message->flag146a)
 	{
 		message->flag146b = stream_read_bit(stream);
-		message->value146c = function_1959c0(stream, 12);
-		message->value1470 = function_1959c0(stream, 2);
+		message->value146c = bitstream_read_number(stream, 12);
+		message->value1470 = bitstream_read_number(stream, 2);
 		if (message->value1470 == 1 || message->value1470 == 2)
-			message->value1474 = function_1959c0(stream, 12);
+			message->value1474 = bitstream_read_number(stream, 12);
 		else
 			message->value1474 = NONE;
 		if (message->value1470 == 1)
-			function_195820(stream, message->data1478, 0x60);
+			bitstream_read_buffer(stream, message->data1478, 0x60);
 	}
 	message->flag1484 = stream_read_bit(stream);
 	if (message->flag1484)
@@ -667,13 +669,13 @@ bool __stdcall function_0b0900(s_bitstream *stream, long unused, s_message_0b090
 		message->flag1485 = stream_read_bit(stream);
 		if (message->flag1485)
         {
-            bool decoded = function_b23d0(stream, &message->data1488);
+            bool decoded = session_destination_decode(stream, &message->data1488);
             valid = valid && decoded;
         }
 	}
 	message->flag14cc = stream_read_bit(stream);
 	if (message->flag14cc)
-		message->value14d0 = function_1959c0(stream, 5) - 1;
+		message->value14d0 = bitstream_read_number(stream, 5) - 1;
 	valid = valid && !stream_overflowed(stream) && (message->value2 == NONE || message->value2 < message->value1);
 	if (message->flag10)
 		valid = valid && message->value14 > 0 && message->value14 < 19 && message->value18 >= 0;
@@ -753,12 +755,13 @@ struct s_message_parameters_request
 	s_parameters_part part15;
 };
 
+// Writes a parameters request message to a bit stream, each field only when its flag is set.
 // @retail 0xb14a0
-void __stdcall function_b14a0(s_bitstream *stream, long size, void *message_)
+void __stdcall message_parameters_request_encode(s_bitstream *stream, long size, void *message_)
 {
 	s_message_parameters_request *message = (s_message_parameters_request *)message_;
 
-	function_1955d0(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_bit(stream, message->has_value0);
 	if (message->has_value0)
 		stream_write_checked(stream, message->value0, 5);
@@ -788,17 +791,17 @@ void __stdcall function_b14a0(s_bitstream *stream, long size, void *message_)
 	{
 		stream_write_bit(stream, message->part8_valid);
 		if (message->part8_valid)
-			function_063690(message->part8, stream);
+			session_summary_encode(message->part8, stream);
 	}
 	stream_write_bit(stream, message->has_name);
 	if (message->has_name)
 	{
-		function_195720(stream, message->name_value0, 32);
-		function_195720(stream, message->name_value1, 32);
+		bitstream_write_number(stream, message->name_value0, 32);
+		bitstream_write_number(stream, message->name_value1, 32);
 		for (long i = 0; i < 0x80; i++)
 		{
 			byte c = message->name[i];
-			function_195720(stream, c, 8);
+			bitstream_write_number(stream, c, 8);
 			if (c == 0)
 				break;
 		}
@@ -808,14 +811,14 @@ void __stdcall function_b14a0(s_bitstream *stream, long size, void *message_)
 		stream_write_checked(stream, message->value10, 2);
 	stream_write_bit(stream, message->has_part11);
 	if (message->has_part11)
-		function_07cc50(stream, message->part11);
+		game_variant_encode(stream, message->part11);
 	stream_write_bit(stream, message->has_words);
 	if (message->has_words)
 	{
 		for (long i = 0; i < 0x20; i++)
 		{
 			word w = message->words[i];
-			function_195720(stream, w, 16);
+			bitstream_write_number(stream, w, 16);
 			if (w == 0)
 				break;
 		}
@@ -831,83 +834,84 @@ void __stdcall function_b14a0(s_bitstream *stream, long size, void *message_)
 	{
 		stream_write_bit(stream, message->part15_valid);
 		if (message->part15_valid)
-			function_b2330(&message->part15, stream);
+			session_destination_encode(&message->part15, stream);
 	}
 }
 
+// Reads a parameters request message and tells whether all its fields are in range.
 // @retail 0xb1c80
-bool __stdcall function_b1c80(s_bitstream *stream, long size, void *message_)
+bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size, void *message_)
 {
 	s_message_parameters_request *message = (s_message_parameters_request *)message_;
 	bool valid = true;
 
-	function_195820(stream, message, 0x40);
-	message->has_value0 = function_1957d0(stream);
+	bitstream_read_buffer(stream, message, 0x40);
+	message->has_value0 = bitstream_read_flag(stream);
 	if (message->has_value0)
-		message->value0 = function_1959c0(stream, 5);
-	message->has_value1 = function_1957d0(stream);
+		message->value0 = bitstream_read_number(stream, 5);
+	message->has_value1 = bitstream_read_flag(stream);
 	if (message->has_value1)
-		message->value1 = function_1959c0(stream, 4);
-	message->has_value2 = function_1957d0(stream);
+		message->value1 = bitstream_read_number(stream, 4);
+	message->has_value2 = bitstream_read_flag(stream);
 	if (message->has_value2)
-		message->value2 = function_1959c0(stream, 2);
-	message->has_value3 = function_1957d0(stream);
+		message->value2 = bitstream_read_number(stream, 2);
+	message->has_value3 = bitstream_read_flag(stream);
 	if (message->has_value3)
-		message->value3 = function_1959c0(stream, 2);
-	message->has_flag4 = function_1957d0(stream);
+		message->value3 = bitstream_read_number(stream, 2);
+	message->has_flag4 = bitstream_read_flag(stream);
 	if (message->has_flag4)
-		message->flag4 = function_1957d0(stream);
-	message->has_value5 = function_1957d0(stream);
+		message->flag4 = bitstream_read_flag(stream);
+	message->has_value5 = bitstream_read_flag(stream);
 	if (message->has_value5)
-		message->value5 = function_1959c0(stream, 5) - 1;
-	message->has_flag6 = function_1957d0(stream);
+		message->value5 = bitstream_read_number(stream, 5) - 1;
+	message->has_flag6 = bitstream_read_flag(stream);
 	if (message->has_flag6)
-		message->flag6 = function_1957d0(stream);
-	message->has_value7 = function_1957d0(stream);
+		message->flag6 = bitstream_read_flag(stream);
+	message->has_value7 = bitstream_read_flag(stream);
 	if (message->has_value7)
-		message->value7 = function_1959c0(stream, 5);
-	message->has_part8 = function_1957d0(stream);
+		message->value7 = bitstream_read_number(stream, 5);
+	message->has_part8 = bitstream_read_flag(stream);
 	if (message->has_part8)
 	{
-		message->part8_valid = function_1957d0(stream);
+		message->part8_valid = bitstream_read_flag(stream);
 		if (message->part8_valid)
 		{
-			byte const &decoded = function_063980(stream, message->part8);
+			byte const &decoded = session_summary_decode(stream, message->part8);
 			valid = decoded != 0;
 		}
 	}
-	message->has_name = function_1957d0(stream);
+	message->has_name = bitstream_read_flag(stream);
 	if (message->has_name)
 	{
-		message->name_value0 = function_1959c0(stream, 32);
-		message->name_value1 = function_1959c0(stream, 32);
+		message->name_value0 = bitstream_read_number(stream, 32);
+		message->name_value1 = bitstream_read_number(stream, 32);
 		read_byte_string(stream, message->name, 0x80);
 	}
-	message->has_value10 = function_1957d0(stream);
+	message->has_value10 = bitstream_read_flag(stream);
 	if (message->has_value10)
-		message->value10 = function_1959c0(stream, 2);
-	message->has_part11 = function_1957d0(stream);
+		message->value10 = bitstream_read_number(stream, 2);
+	message->has_part11 = bitstream_read_flag(stream);
 	if (message->has_part11)
-		valid = valid && function_07d520(stream, message->part11);
-	message->has_words = function_1957d0(stream);
+		valid = valid && game_variant_decode(stream, message->part11);
+	message->has_words = bitstream_read_flag(stream);
 	if (message->has_words)
-		function_194fa0(stream, message->words, 0x20);
-	message->has_flag13 = function_1957d0(stream);
+		bitstream_read_wide_string(stream, message->words, 0x20);
+	message->has_flag13 = bitstream_read_flag(stream);
 	if (message->has_flag13)
-		message->flag13 = function_1957d0(stream);
-	message->has_value14 = function_1957d0(stream);
+		message->flag13 = bitstream_read_flag(stream);
+	message->has_value14 = bitstream_read_flag(stream);
 	if (message->has_value14)
 	{
-		message->value14 = (short)(function_1959c0(stream, 3) - 1);
+		message->value14 = (short)(bitstream_read_number(stream, 3) - 1);
 		valid = valid && (message->value14 == -1 || (message->value14 >= 0 && message->value14 < 4));
 	}
-	message->has_part15 = function_1957d0(stream);
+	message->has_part15 = bitstream_read_flag(stream);
 	if (message->has_part15)
 	{
-		message->part15_valid = function_1957d0(stream);
+		message->part15_valid = bitstream_read_flag(stream);
 		if (message->part15_valid)
 		{
-			bool decoded = function_b23d0(stream, &message->part15);
+			bool decoded = session_destination_decode(stream, &message->part15);
 			valid = valid && decoded;
 		}
 	}
@@ -939,30 +943,32 @@ struct s_message_countdown_timer
 	byte data[0xc];
 };
 
+// Writes a countdown timer message to a bit stream.
 // @retail 0xb1fd0
-void __stdcall function_b1fd0(s_bitstream *stream, long size, void *message_)
+void __stdcall message_countdown_timer_encode(s_bitstream *stream, long size, void *message_)
 {
 	s_message_countdown_timer *message = (s_message_countdown_timer *)message_;
 
-	function_1955d0(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_bit(stream, message->flag);
 	stream_write_checked(stream, message->value, 12);
 	stream_write_checked(stream, message->kind, 2);
 	if (message->kind == 1)
-		function_1955d0(stream, message->data, 0x60);
+		bitstream_write_buffer(stream, message->data, 0x60);
 }
 
+// Reads a countdown timer message and tells whether it is valid.
 // @retail 0xb20c0
-bool __stdcall function_b20c0(s_bitstream *stream, long size, void *message_)
+bool __stdcall message_countdown_timer_decode(s_bitstream *stream, long size, void *message_)
 {
 	s_message_countdown_timer *message = (s_message_countdown_timer *)message_;
 
-	function_195820(stream, message, 0x40);
-	message->flag = function_1957d0(stream);
-	message->value = function_1959c0(stream, 12);
-	message->kind = function_1959c0(stream, 2);
+	bitstream_read_buffer(stream, message, 0x40);
+	message->flag = bitstream_read_flag(stream);
+	message->value = bitstream_read_number(stream, 12);
+	message->kind = bitstream_read_number(stream, 2);
 	if (message->kind == 1)
-		function_195820(stream, message->data, 0x60);
+		bitstream_read_buffer(stream, message->data, 0x60);
 	if (!stream_overflowed(stream) && message->value >= 0 && message->kind >= 0 && message->kind < 3)
 		return true;
 	return false;
@@ -976,56 +982,60 @@ struct s_message_mode_acknowledge
 	long value;
 };
 
+// Writes a mode acknowledge message to a bit stream.
 // @retail 0xb2140
-void __stdcall function_b2140(s_bitstream *stream, long size, void *message_)
+void __stdcall message_mode_acknowledge_encode(s_bitstream *stream, long size, void *message_)
 {
 	s_message_mode_acknowledge *message = (s_message_mode_acknowledge *)message_;
 
-	function_1955d0(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_checked(stream, message->mode, 5);
-	function_195720(stream, message->value, 32);
+	bitstream_write_number(stream, message->value, 32);
 }
 
+// Reads a mode acknowledge message and tells whether it is valid.
 // @retail 0xb21b0
-bool __stdcall function_b21b0(s_bitstream *stream, long size, void *message_)
+bool __stdcall message_mode_acknowledge_decode(s_bitstream *stream, long size, void *message_)
 {
 	s_message_mode_acknowledge *message = (s_message_mode_acknowledge *)message_;
 
-	function_195820(stream, message, 0x40);
-	message->mode = function_1959c0(stream, 5);
-	message->value = function_1959c0(stream, 32);
+	bitstream_read_buffer(stream, message, 0x40);
+	message->mode = bitstream_read_number(stream, 5);
+	message->value = bitstream_read_number(stream, 32);
 	if (!stream_overflowed(stream) && message->mode > 0 && message->mode < 0x13 && message->value >= 0)
 		return true;
 	return false;
 }
 
 // @retail 0xb2220
-void network_message_types_register_session_parameters(c_type_659ceb *collection)
+void network_message_types_register_session_parameters(c_network_message_type_table *collection)
 {
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_parameters_update, "parameters-update", 0x14d8, function_0af890, function_0b0900);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_parameters_request, "parameters-request", 0x59c, function_b14a0, function_b1c80);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_countdown_timer, "countdown-timer", 0x20, function_b1fd0, function_b20c0);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_mode_acknowledge, "mode-acknowledge", 0x10, function_b2140, function_b21b0);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_parameters_update, "parameters-update", 0x14d8, message_parameters_update_encode, message_parameters_update_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_parameters_request, "parameters-request", 0x59c, message_parameters_request_encode, message_parameters_request_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_countdown_timer, "countdown-timer", 0x20, message_countdown_timer_encode, message_countdown_timer_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_mode_acknowledge, "mode-acknowledge", 0x10, message_mode_acknowledge_encode, message_mode_acknowledge_decode);
 }
 
+// Writes the kind, id, key and address of the session that this one is to move to.
 // @retail 0xb2330
-void function_b2330(s_parameters_part *part, s_bitstream *stream)
+void session_destination_encode(s_parameters_part *part, s_bitstream *stream)
 {
 	stream_write_checked(stream, part->unknown00, 1);
-	function_1955d0(stream, part->unknown04, 0x40);
-	function_1955d0(stream, part->unknown0c, 0x80);
-	function_1955d0(stream, part->unknown1c, 0x120);
+	bitstream_write_buffer(stream, part->unknown04, 0x40);
+	bitstream_write_buffer(stream, part->unknown0c, 0x80);
+	bitstream_write_buffer(stream, part->unknown1c, 0x120);
 	stream_write_checked(stream, part->unknown40, 2);
 }
 
+// Reads the kind, id, key and address of the session to move to, and tells whether they are in range.
 // @retail 0xb23d0
-bool function_b23d0(s_bitstream *stream, s_parameters_part *part)
+bool session_destination_decode(s_bitstream *stream, s_parameters_part *part)
 {
-	part->unknown00 = function_1959c0(stream, 1);
-	function_195820(stream, part->unknown04, 0x40);
-	function_195820(stream, part->unknown0c, 0x80);
-	function_195820(stream, part->unknown1c, 0x120);
-	part->unknown40 = function_1959c0(stream, 2);
+	part->unknown00 = bitstream_read_number(stream, 1);
+	bitstream_read_buffer(stream, part->unknown04, 0x40);
+	bitstream_read_buffer(stream, part->unknown0c, 0x80);
+	bitstream_read_buffer(stream, part->unknown1c, 0x120);
+	part->unknown40 = bitstream_read_number(stream, 2);
 	if (part->unknown00 >= 0 && part->unknown00 < 2 && part->unknown40 >= 0 && part->unknown40 < 3)
 		return true;
 	return false;

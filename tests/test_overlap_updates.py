@@ -205,12 +205,12 @@ class Run:
     (True, True), (False, 'relocate'), (True, 'relocate')])
 def test_overlap_updates(solver_images, precision, overflow, mutate):
     retail, compiled, mapping = solver_images
-    entries = [0x30dce0, symbol(mapping, 'world_30dce0::function_30dce0')]
+    entries = [0x30dce0, symbol(mapping, 'c_havok_volume_refilter::havok_world_refilter_volume_overlaps')]
     allocators = [0x480118, symbol(mapping, 'g_480118')]
     names = {0x30d870: 'construct', 0x30d900: 'destroy', 0x2d91d0: 'grow', 0x2d8db0: 'copy'}
     compiled_helpers = {symbol(mapping, name): label for name, label in [
-        ('pairs_30d870::pairs_30d870', 'construct'), ('pairs_30d870::~pairs_30d870', 'destroy'),
-        ('function_2d91d0', 'grow'), ('function_2d8db0', 'copy')]}
+        ('s_havok_stack_pair_array::s_havok_stack_pair_array', 'construct'), ('s_havok_stack_pair_array::~s_havok_stack_pair_array', 'destroy'),
+        ('havok_array_double_capacity', 'grow'), ('havok_memory_copy_bytes', 'copy')]}
     for seed in range(128):
         results = [Run(machine, entry, allocator, helper, seed, overflow, mutate, precision).run()
                    for machine, entry, allocator, helper in zip((retail, compiled), entries, allocators, (names, compiled_helpers))]

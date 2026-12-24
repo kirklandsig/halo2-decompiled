@@ -1,15 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_0B7300.CPP: the scenario's object placements
+/* SCENARIO_OBJECT_PLACEMENT.CPP: the scenario's object placements
 
 The objects the scenario places, made from its datums
 and palettes when a map or structure bsp loads, and kept in step with the
-game. function_d4de0 and function_d4e20
-(0xd4de0, 0xd4e20) are in unknown_0d4de0.cpp. */
+game. object_placement_allocate_globals and object_placement_on_map_load
+(0xd4de0, 0xd4e20) are in scenario_placement_setup.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "object_iterator.h"
 #include "loop_allocator.h"
 #include <string.h>
@@ -45,7 +45,7 @@ struct s_scenario_cluster_view
 };
 
 /* an object the scenario places (a datum of a per-type block) */
-struct s_type_4f0dcc
+struct s_scenario_object_placement
 {
 	short palette_index;
 	short name_index;
@@ -153,8 +153,8 @@ long g_44074c[k_object_type_count] = { 0x80, 0x100, 0x80, 0x100, 0, 0, 0x7d0, 0x
 extern short g_4686c4;
 struct s_object_list;
 extern s_object_list *g_4de2f4;
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 struct s_data_header_40;
 extern s_data_header_40 *g_4de2ec;
 
@@ -170,26 +170,26 @@ extern s_data_header_40 *g_4de2ec;
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #endif
 
-void __stdcall function_1e95d0(char const *status);
-void function_1e9650();
-void __stdcall function_b8600(long object_index, long unknown);
-bool __stdcall function_beb30(long object_index);
+void __stdcall loading_progress_begin(char const *status);
+void loading_progress_end();
+void __stdcall object_add_to_clusters(long object_index, long unknown);
+bool __stdcall object_is_tied_to_player(long object_index);
 struct s_effect_owner;
-void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-void function_11df60(vector3f const *rotation, vector3f *forward, vector3f *up);
+void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
+void angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vector3f *up);
 color3f *unpack_color3f(dword pixel, color3f *color);
-void function_b7300(long object_index);
-void __stdcall function_b87b0(long object_index);
-void __stdcall function_b83b0(long object_index, bool a);
-void __stdcall function_b8460(long object_index, bool a);
-bool function_11c470(long cluster_index, point3f const *point);
-long function_bf0f0(s_type_4f0dcc const *datum, long type, long index, s_scenario_block *palette, bool a, bool b);
-void function_bf380();
-long function_bf760(long const *unique_id);
+void object_make_inactive(long object_index);
+void __stdcall object_remove_from_clusters(long object_index);
+void __stdcall object_prepare_for_freeing(long object_index, bool a);
+void __stdcall object_free_with_children(long object_index, bool a);
+bool trigger_volume_contains_point(long cluster_index, point3f const *point);
+long object_create_from_scenario(s_scenario_object_placement const *datum, long type, long index, s_scenario_block *palette, bool a, bool b);
+void objects_collect_garbage();
+long object_find_by_identifier(long const *unique_id);
 void loop_compact(s_loop_allocator *loop);
 
 /* a type's scenario datums (and their size) and palette */
-PRIVATE inline s_scenario_block *function_x71bcc9(void *scenario, long type, long *datum_size)
+PRIVATE inline s_scenario_block *scenario_get_placement_block(void *scenario, long type, long *datum_size)
 {
 	s_object_type_placement_view *definition = OBJECT_TYPE_PLACEMENT(type);
 
@@ -197,16 +197,16 @@ PRIVATE inline s_scenario_block *function_x71bcc9(void *scenario, long type, lon
 	return (s_scenario_block *)((byte *)scenario + definition->scenario_datums_offset);
 }
 
-PRIVATE inline s_scenario_block *function_x6e4ccb(void *scenario, long type)
+PRIVATE inline s_scenario_block *scenario_type_palette_block(void *scenario, long type)
 {
 	return (s_scenario_block *)((byte *)scenario + OBJECT_TYPE_PLACEMENT(type)->scenario_palette_offset);
 }
 
 /* a scenario object of a type, NULL out of range */
 // @retail 0xd5260
-s_type_4f0dcc *function_d5260(long type, long index)
+s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 {
-	s_type_4f0dcc *result = NULL;
+	s_scenario_object_placement *result = NULL;
 
 	if (OBJECT_TYPE_PLACEMENT(type)->scenario_datums_offset != NONE && OBJECT_TYPE_PLACEMENT(type)->scenario_palette_offset != NONE)
 	{
@@ -214,7 +214,7 @@ s_type_4f0dcc *function_d5260(long type, long index)
 		s_scenario_block *block = (s_scenario_block *)((byte *)g_4e0350 + OBJECT_TYPE_PLACEMENT(type)->scenario_datums_offset);
 
 		if (PIN(index, 0, block->count - 1) == index)
-			result = (s_type_4f0dcc *)(block->elements + size * index);
+			result = (s_scenario_object_placement *)(block->elements + size * index);
 	}
 	return result;
 }
@@ -232,7 +232,7 @@ s_type_4f0dcc *function_d5260(long type, long index)
    moves tag_index to eax), a volatile read of tag_index (score 30) and
    copying tag_index to a local first (score 19). */
 // @retail 0xd5990 standard
-bool function_d5990(long type, long tag_index)
+bool object_placement_can_persist(long type, long tag_index)
 {
 	dword type_mask = 1 << type;
 	bool result = (type_mask & 0x199f) != 0;
@@ -254,7 +254,7 @@ bool function_d5990(long type, long tag_index)
 
 /* a scenario object's palette entry */
 // @retail 0xd58a0
-s_scenario_palette_entry *function_d58a0(s_type_4f0dcc const *datum, void *scenario)
+s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object_placement const *datum, void *scenario)
 {
 	s_scenario_palette_entry *result = NULL;
 
@@ -282,7 +282,7 @@ s_scenario_palette_entry *function_d58a0(s_type_4f0dcc const *datum, void *scena
 /* how a scenario object picks its structure bsps: 0 any, 1 its own,
    2 those in its mask */
 // @retail 0xd5a70
-long function_d5a70(s_type_4f0dcc const *datum)
+long object_placement_get_bsp_policy(s_scenario_object_placement const *datum)
 {
 	long result = NONE;
 
@@ -314,7 +314,7 @@ long function_d5a70(s_type_4f0dcc const *datum)
 
 /* whether a scenario object is made with its map */
 // @retail 0xd59f0
-bool function_d59f0(s_type_4f0dcc const *datum)
+bool object_placement_is_map_spawn(s_scenario_object_placement const *datum)
 {
 	bool creatable = !(datum->flags & 1);
 	short name_index = datum->name_index;
@@ -326,20 +326,20 @@ bool function_d59f0(s_type_4f0dcc const *datum)
 	}
 	else
 	{
-		s_scenario_palette_entry *entry = function_d58a0(datum, g_4e0350);
+		s_scenario_palette_entry *entry = scenario_get_placement_palette_entry(datum, g_4e0350);
 
 		if (entry && entry->tag_index != NONE)
-			persistent = function_d5990(datum->type, entry->tag_index);
+			persistent = object_placement_can_persist(datum->type, entry->tag_index);
 	}
 
-	bool global = datum->name_index != NONE || function_d5a70(datum) != 1;
+	bool global = datum->name_index != NONE || object_placement_get_bsp_policy(datum) != 1;
 
 	return creatable && (persistent || global);
 }
 
 /* whether a scenario object belongs on the current structure bsp */
 // @retail 0xd5910
-bool function_d5910(s_type_4f0dcc const *datum, bool force)
+bool object_placement_can_spawn_here(s_scenario_object_placement const *datum, bool force)
 {
 	bool creatable = !(datum->flags & 1);
 	bool result = false;
@@ -349,7 +349,7 @@ bool function_d5910(s_type_4f0dcc const *datum, bool force)
 		if (datum->bsp_policy != 2)
 		{
 			bool unplaced = datum->origin_bsp_index == NONE || datum->origin_bsp_index == g_4686c4;
-			bool named = datum->name_index != NONE || function_d59f0(datum);
+			bool named = datum->name_index != NONE || object_placement_is_map_spawn(datum);
 
 			if (unplaced || named)
 				return true;
@@ -437,7 +437,7 @@ s_scenario_cluster_reference *cluster_reference_upper_bound(s_scenario_cluster_r
 /* whether an object is in one of the clusters a pair of structure bsps
    share (true when the scenario lists none) */
 // @retail 0xd5390
-bool function_d5390(long object_index, long key)
+bool object_can_use_bsp_transition(long object_index, long key)
 {
 	s_scenario_cluster_view *scenario = (s_scenario_cluster_view *)g_4e0350;
 	bool listed = false;
@@ -462,7 +462,7 @@ bool function_d5390(long object_index, long key)
 				long cluster_index = reference->cluster_index;
 
 				if (object_index != NONE &&
-					function_11c470(cluster_index,
+					trigger_volume_contains_point(cluster_index,
 						&((s_placement_object_header *)objects->data)[object_index & 0xffff].object->field_x221477))
 				{
 					result = true;
@@ -477,7 +477,7 @@ bool function_d5390(long object_index, long key)
 
 /* whether an object placed on one structure bsp stays on another */
 // @retail 0xd5460
-bool function_d5460(short previous_bsp_index, short bsp_index, long object_index)
+bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, long object_index)
 {
 	bool result = false;
 
@@ -494,21 +494,21 @@ bool function_d5460(short previous_bsp_index, short bsp_index, long object_index
 		long high = MAX(a, b);
 
 		result = object_bsp_index == bsp_index || object_bsp_index == NONE ||
-			function_d5390(object_index, (high << 16) | (low & 0xffff));
+			object_can_use_bsp_transition(object_index, (high << 16) | (low & 0xffff));
 	}
 	return result;
 }
 
 /* whether an object stays after a structure bsp switch, by its policy */
 // @retail 0xd54e0
-bool function_d54e0(long object_index, s_type_4f0dcc const *datum, short bsp_index, short previous_bsp_index)
+bool object_placement_can_stay(long object_index, s_scenario_object_placement const *datum, short bsp_index, short previous_bsp_index)
 {
 	bool result = false;
 
 	switch (PLACEMENT_OBJECT(object_index)->bsp_policy)
 	{
 	case 0:
-		result = function_d5460(previous_bsp_index, bsp_index, object_index);
+		result = object_placement_can_cross_bsp(previous_bsp_index, bsp_index, object_index);
 		break;
 	case 1:
 		result = bsp_index == datum->origin_bsp_index;
@@ -530,24 +530,24 @@ __forceinline void object_placement_unhide(long object_index)
 
 	object->flags.hidden = false;
 	if (!TEST_FIELD_BIT(object->flags.unknown8) && g_4de2f4 && *(byte *)g_4de2f4)
-		function_b8600(object_index, 0);
+		object_add_to_clusters(object_index, 0);
 }
 
 /* hides an object that isn't on the current structure bsp, or deletes it */
 // @retail 0xd52b0
-void function_d52b0(long object_index)
+void object_placement_hide_or_delete(long object_index)
 {
 	s_record_pool *objects = g_4e0300;
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
-	bool persistent = object->unknownac != NONE || function_d5990(object->type, object->tag_index);
+	bool persistent = object->unknownac != NONE || object_placement_can_persist(object->type, object->tag_index);
 
 	if (persistent)
 	{
 		s_placement_object *current = ((s_placement_object_header *)objects->data)[object_index & 0xffff].object;
 
-		function_b7300(object_index);
+		object_make_inactive(object_index);
 		if (TEST_FIELD_BIT(current->flags.unknown8))
-			function_b87b0(object_index);
+			object_remove_from_clusters(object_index);
 		dword *flags = &current->flag_bits;
 		*flags |= 0x80;
 		current->flag_bits |= 0x8000000;
@@ -560,15 +560,15 @@ void function_d52b0(long object_index)
 			attached = object->unknownd4 != NONE;
 		if (!attached)
 		{
-			function_b83b0(object_index, true);
-			function_b8460(object_index, true);
+			object_prepare_for_freeing(object_index, true);
+			object_free_with_children(object_index, true);
 		}
 	}
 }
 
 /* brings back an object hidden by a structure bsp switch */
 // @retail 0xd4ff0
-void function_d4ff0(long object_index)
+void object_placement_restore_hidden(long object_index)
 {
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
 
@@ -584,12 +584,12 @@ void function_d4ff0(long object_index)
 struct s_placement_object_iterator
 {
 	s_placement_object *object;
-	s_type_f1af8e iterator;
+	s_object_table_cursor iterator;
 };
 
 /* keeps the placed objects in step with a structure bsp switch */
 // @retail 0xd4e60
-void __stdcall function_d4e60(short bsp_index)
+void __stdcall object_placement_on_bsp_change(short bsp_index)
 {
 	short previous_bsp_index = g_4e0324->unknown0;
 
@@ -597,20 +597,20 @@ void __stdcall function_d4e60(short bsp_index)
 	{
 		s_placement_object_iterator iteration;
 
-		function_bae80(&iteration.iterator, NONE, 0);
-		for (iteration.object = (s_placement_object *)function_baeb0(&iteration.iterator); iteration.object;
-			iteration.object = (s_placement_object *)function_baeb0(&iteration.iterator))
+		object_iterator_new(&iteration.iterator, NONE, 0);
+		for (iteration.object = (s_placement_object *)object_advance_walk(&iteration.iterator); iteration.object;
+			iteration.object = (s_placement_object *)object_advance_walk(&iteration.iterator))
 		{
 			if (iteration.object->parent_object_index != NONE || iteration.object->placement_source == NONE)
 				continue;
 
-			s_type_4f0dcc *datum = ((1 << iteration.object->placement_source) & 3) ?
-				function_d5260(iteration.object->type, iteration.object->placement_index) : NULL;
+			s_scenario_object_placement *datum = ((1 << iteration.object->placement_source) & 3) ?
+				scenario_lookup_spawn_record(iteration.object->type, iteration.object->placement_index) : NULL;
 			bool hidden = TEST_FIELD_BIT(iteration.object->flags.hidden);
 			bool hidden_by_switch = TEST_FIELD_BIT(iteration.object->flags.hidden_by_bsp);
 			long object_index = iteration.iterator.object_index;
-			bool stays = function_d54e0(object_index, datum, bsp_index, previous_bsp_index);
-			bool keep = function_beb30(object_index) ? true : stays;
+			bool stays = object_placement_can_stay(object_index, datum, bsp_index, previous_bsp_index);
+			bool keep = object_is_tied_to_player(object_index) ? true : stays;
 
 			if (hidden)
 			{
@@ -624,7 +624,7 @@ void __stdcall function_d4e60(short bsp_index)
 			}
 			else if (!keep)
 			{
-				function_d52b0(object_index);
+				object_placement_hide_or_delete(object_index);
 				continue;
 			}
 			if (bsp_index != NONE)
@@ -636,8 +636,8 @@ void __stdcall function_d4e60(short bsp_index)
 
 /* fills in the data a scenario object is made from */
 // @retail 0xd5060
-bool function_d5060(s_scenario_block *palette, long type, long unknown10,
-	s_type_4f0dcc const *datum, bool unknown, s_object_placement_data *data)
+bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long unknown10,
+	s_scenario_object_placement const *datum, bool unknown, s_object_placement_data *data)
 {
 	bool create = !((datum->flags >> 6) & 1);
 	bool result = false;
@@ -684,14 +684,14 @@ bool function_d5060(s_scenario_block *palette, long type, long unknown10,
 
 		if (tag_index != NONE)
 		{
-			function_b7930(data, entry->tag_index, NONE, NULL);
+			object_placement_set_defaults(data, entry->tag_index, NONE, NULL);
 			data->position = datum->position;
 			data->scale = datum->scale > 0.0f ? datum->scale : 1.0f;
 			vector3f const *rotation = &datum->rotation;
 			vector3f const *const &kept = rotation;
 
-			function_11df60(kept, &data->forward, &data->up);
-			data->bsp_policy = (char)function_d5a70(datum);
+			angles_get_forward_and_up(kept, &data->forward, &data->up);
+			data->bsp_policy = (char)object_placement_get_bsp_policy(datum);
 			result = true;
 			if (((1 << type) & 0x847) && (word)definition->scenario_datum_size >= 0x4c)
 			{
@@ -716,7 +716,7 @@ bool function_d5060(s_scenario_block *palette, long type, long unknown10,
 
 /* makes the scenario's objects that come with the map */
 // @retail 0xd5560
-void function_d5560(bool skip_existing)
+void object_placement_spawn_map_objects(bool skip_existing)
 {
 	void *scenario = g_4e0350;
 
@@ -728,20 +728,20 @@ void function_d5560(bool skip_existing)
 		if (definition->scenario_datums_offset != NONE && definition->scenario_palette_offset != NONE)
 		{
 			long size;
-			s_scenario_block *block = function_x71bcc9(scenario, type, &size);
+			s_scenario_block *block = scenario_get_placement_block(scenario, type, &size);
 			s_scenario_block *palette = (s_scenario_block *)((byte *)scenario + palette_definition->scenario_palette_offset);
 
 			for (short i = 0; i < block->count; i++)
 			{
-				s_type_4f0dcc *datum = (s_type_4f0dcc *)(block->elements + i * size);
-				bool create = function_d59f0(datum);
+				s_scenario_object_placement *datum = (s_scenario_object_placement *)(block->elements + i * size);
+				bool create = object_placement_is_map_spawn(datum);
 
-				if (skip_existing && function_bf760(&datum->unique_id) != NONE)
+				if (skip_existing && object_find_by_identifier(&datum->unique_id) != NONE)
 					continue;
 				if (create)
 				{
-					function_bf0f0(datum, type, i, palette, true, true);
-					function_bf380();
+					object_create_from_scenario(datum, type, i, palette, true, true);
+					objects_collect_garbage();
 				}
 			}
 		}
@@ -759,7 +759,7 @@ struct s_scenario_object_bits
 	}
 };
 
-PRIVATE __forceinline bool placement_creatable_d5640(s_type_4f0dcc const *datum, bool force)
+PRIVATE __forceinline bool placement_creatable_d5640(s_scenario_object_placement const *datum, bool force)
 {
 	bool creatable = !(datum->flags & 1);
 	bool result = false;
@@ -769,7 +769,7 @@ PRIVATE __forceinline bool placement_creatable_d5640(s_type_4f0dcc const *datum,
 		if (datum->bsp_policy != 2)
 		{
 			bool unplaced = datum->origin_bsp_index == NONE || datum->origin_bsp_index == g_4686c4;
-			bool named = datum->name_index != NONE || function_d59f0(datum);
+			bool named = datum->name_index != NONE || object_placement_is_map_spawn(datum);
 
 			if (unplaced || named)
 				return true;
@@ -783,7 +783,7 @@ PRIVATE __forceinline bool placement_creatable_d5640(s_type_4f0dcc const *datum,
 /* makes the scenario's objects that belong on a new structure bsp and
    don't exist yet */
 // @retail 0xd5640
-void function_d5640()
+void object_placement_spawn_missing_bsp_objects()
 {
 	void *scenario = g_4e0350;
 	long first_bits[k_object_type_count];
@@ -807,11 +807,11 @@ void function_d5640()
 		}
 	}
 
-	struct { s_placement_object *object; s_type_f1af8e iterator; } iteration;
+	struct { s_placement_object *object; s_object_table_cursor iterator; } iteration;
 
-	function_bae80(&iteration.iterator, NONE, 0);
-	for (iteration.object = (s_placement_object *)function_baeb0(&iteration.iterator); iteration.object;
-		iteration.object = (s_placement_object *)function_baeb0(&iteration.iterator))
+	object_iterator_new(&iteration.iterator, NONE, 0);
+	for (iteration.object = (s_placement_object *)object_advance_walk(&iteration.iterator); iteration.object;
+		iteration.object = (s_placement_object *)object_advance_walk(&iteration.iterator))
 	{
 		if ((1 << iteration.object->placement_source) & 3)
 		{
@@ -830,11 +830,11 @@ void function_d5640()
 			continue;
 
 		long size;
-		s_scenario_block *block = function_x71bcc9(scenario, type, &size);
+		s_scenario_block *block = scenario_get_placement_block(scenario, type, &size);
 		s_scenario_block *palette = (s_scenario_block *)((byte *)scenario + palette_definition->scenario_palette_offset);
 		long first_bit = first_bits[type];
 
-		function_bf380();
+		objects_collect_garbage();
 		loop_compact((s_loop_allocator *)g_4de2ec);
 		for (long i = 0; i < block->count; i++)
 		{
@@ -843,29 +843,30 @@ void function_d5640()
 			if (existing.bits[bit >> 5] & (1 << (bit & 0x1f)))
 				continue;
 
-			s_type_4f0dcc *datum = (s_type_4f0dcc *)(block->elements + i * size);
+			s_scenario_object_placement *datum = (s_scenario_object_placement *)(block->elements + i * size);
 
 			if (datum->name_index != NONE)
 				continue;
 
-			s_scenario_palette_entry *entry = function_d58a0(datum, g_4e0350);
+			s_scenario_palette_entry *entry = scenario_get_placement_palette_entry(datum, g_4e0350);
 
-			if (entry && entry->tag_index != NONE && function_d5990(datum->type, entry->tag_index))
+			if (entry && entry->tag_index != NONE && object_placement_can_persist(datum->type, entry->tag_index))
 				continue;
 			if (placement_creatable_d5640(datum, false))
 			{
-				function_bf0f0(datum, type, i, palette, true, true);
-				function_bf380();
+				object_create_from_scenario(datum, type, i, palette, true, true);
+				objects_collect_garbage();
 			}
 		}
 	}
 }
 
+// Reports placement progress and creates objects for the loaded BSP when the game state allows it.
 // @retail 0xd4e30
-void function_d4e30(void)
+void object_placement_on_bsp_load(void)
 {
-	function_1e95d0("placing objects on bsp");
+	loading_progress_begin("placing objects on bsp");
 	if (!g_510c50 || !((byte *)g_510c50)[5] || !((byte *)g_510c50)[7])
-		function_d5640();
-	function_1e9650();
+		object_placement_spawn_missing_bsp_objects();
+	loading_progress_end();
 }

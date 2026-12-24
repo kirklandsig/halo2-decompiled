@@ -5,11 +5,11 @@
 // @retail 0x31bc60
 lane_b_constraint_aggregate::lane_b_constraint_aggregate()
 {
-	function_31bc70(this);
+	havok_noop_constructor(this);
 }
 
 // @retail 0x31bd90
-void contact_default_31c000::info(lane_a_constraint_info *output) const
+void c_havok_default_contact_constraint::info(lane_a_constraint_info *output) const
 {
 	lane_b_constraint_sizes *sizes = (lane_b_constraint_sizes *)output;
 	sizes->total = 0;
@@ -42,7 +42,7 @@ long lane_b_contact_id_array::allocate(unsigned char value)
 	}
 	if (size == (capacity_and_flags & 0x7fffffff))
 	{
-		function_2d91d0(this, 1);
+		havok_array_double_capacity(this, 1);
 	}
 	data[size] = value;
 	size++;

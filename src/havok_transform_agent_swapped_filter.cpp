@@ -3,8 +3,9 @@
 // pair run with the sides the other way round.
 #include "pair_agents_2eab70.h"
 
+// Passes on a filter update when the transform shape is the second one.
 // @retail 0x2ed4c0
-void class_2ed030::function_2ed4c0(void const *a, void const *b, void *collector)
+void c_havok_transform_filter_view::havok_transform_agent_update_filter_swapped(void const *a, void const *b, void *collector)
 {
-	function_2ed030(b, a, collector);
+	havok_transform_agent_update_filter(b, a, collector);
 }

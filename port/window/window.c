@@ -23,7 +23,7 @@
    button at 255, the bit set, or a stick half at its end; the mouse's
    motion is the right stick, its speed scaled by HALO2_PORT_WINDOW_MOUSE
    and started past the game's own dead zone (9000 on each axis:
-   unknown_1248b0.cpp's input_thumbstick_dead_zone), so the slowest motion
+   input_gamepads.cpp's input_thumbstick_dead_zone), so the slowest motion
    already turns. One more element is the window's own, since a key has
    no part push: walk, a key that while held makes the left stick's keys
    push it part of the way (HALO2_PORT_WINDOW_WALK, half the travel the
@@ -626,7 +626,7 @@ static double port_window_now(void)
 	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
 
-/* the game's thumbstick dead zone (unknown_1248b0.cpp), on each axis */
+/* the game's thumbstick dead zone (input_gamepads.cpp), on each axis */
 #define PORT_WINDOW_DEAD_ZONE 9000
 /* mouse speed, in pixels a second, that takes the stick to its end at
    sensitivity 1 */

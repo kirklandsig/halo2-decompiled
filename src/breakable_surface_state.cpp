@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "crc.h"
 #include "query_node.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "globals.h"
 #include <string.h>
 
@@ -89,8 +89,9 @@ struct s_flag_byte
 	s_flag_byte *set(byte new_value);
 };
 
+// Returns what became of the next message, delivered or lost, or 0 when there is no news.
 // @retail 0x183d90
-s_node *s_node::function_965e0() const
+s_node *s_node::get_next_event() const
 {
 	return next;
 }
@@ -103,7 +104,7 @@ s_node *s_node::function_965e0() const
    2. No data or code in retail holds its address. Its callers (0x1cf520 and
       0x277a00) are LTCG code; both pass this in ecx and take st(0).
    3. Tried: an if with a result local, or two returns, instead of the ternary,
-      without the marker 20 each; /GL- on the file (src/unknown_183da0.cpp,
+      without the marker 20 each; /GL- on the file (src/havok_query_node_chain.cpp,
       where it was before) gives these bytes too, but then 0x1cf520 has to take
       the call as writing the impulse it corrects, and never folds its reload
       (0x1cf890) as retail does. inline keeps it out of line and leaves 0x1cf520
@@ -145,14 +146,15 @@ s_flag_byte *s_flag_byte::set(byte new_value)
 
 byte *g_4ed280;
 
+// Reserves game state for breakable surfaces and clears the simulation group identifiers.
 // @retail 0x183e40
-void function_183e40()
+void breakable_surface_initialize()
 {
 	long size = 0x4204;
 	byte *base = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 
 	game_state_globals.cpu_allocation_size += 0x4204;
-	function_163ba0(&game_state_globals.allocation_size_checksum, &size, 4);
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
 	g_4ed280 = base;
 	g_4ea958.active_slot_count = 0;
 	for (long i = 0; i < 8; i++)
@@ -161,14 +163,16 @@ void function_183e40()
 	}
 }
 
+// Enables surface breaking and marks every breakable surface intact for a new map.
 // @retail 0x183ec0
-void function_183ec0()
+void breakable_surface_initialize_for_map()
 {
 	memset(g_4ed280, 0xff, 0x4201);
 }
 
+// Starts with the first mapped body and favors higher node indices up to the requested node.
 // @retail 0x183c60
-long function_183c60(
+long havok_component_find_node_body(
 	long object_index,
 	long maximum_value)
 {

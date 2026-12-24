@@ -6,37 +6,40 @@
 #include "side_swap_collectors_2eb1d0.h"
 #include "swapped_query_2ed2a0.h"
 
-struct body_2f23c0;
-class collector_2f23c0;
+struct s_havok_sphere_box_body;
+class c_havok_sphere_box_overlap_collector;
 
-void __cdecl function_2f23c0(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, collector_2f23c0 *collector);
+void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector);
 
-typedef lane_b_flip_body_pair_collector hit_value_2f2520;
+typedef lane_b_flip_body_pair_collector c_havok_box_sphere_swap_collector;
 
+// Reports the pair of the agent when the sphere and the box overlap.
 // @retail 0x2f2500
-void agent_2f2500::function_2f2500(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, collector_2f23c0 *collector)
+void c_havok_sphere_box_overlap::havok_sphere_box_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector)
 {
-	function_2f23c0(a, b, input, collector);
+	havok_sphere_box_penetrations(a, b, input, collector);
 }
 
+// Runs the overlap test with the box and sphere swapped and reports the pair in its own order.
 // @retail 0x2f2520
-void agent_2f2500::function_2f2520(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, long value)
+void c_havok_sphere_box_overlap::havok_box_sphere_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, long value)
 {
-	hit_value_2f2520 collector(value);
-	function_2f23c0(b, a, input, (collector_2f23c0 *)&collector);
+	c_havok_box_sphere_swap_collector collector(value);
+	havok_sphere_box_penetrations(b, a, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
+// Reports a box and a sphere that overlap, in that order, without keeping an agent.
 // @retail 0x2f2580
-void __cdecl function_2f2580(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, long value)
+void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, long value)
 {
-	hit_value_2f2520 collector(value);
-	function_2f23c0(b, a, input, (collector_2f23c0 *)&collector);
+	c_havok_box_sphere_swap_collector collector(value);
+	havok_sphere_box_penetrations(b, a, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
 // the query with the two sides the other way round, its hits passed on as seen from the other side
 // @retail 0x2f25e0
-void indexed_2f1b50::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_box_sphere_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	flipped_collector_2ed110 flipped(collector);
-	function_2f1ea0(b, a, input, &flipped);
+	havok_sphere_box_agent_closest(b, a, input, &flipped);
 }

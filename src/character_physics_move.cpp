@@ -1,14 +1,14 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
-#include "unknown_0259d0.h"
+#include "havok_components.h"
+#include "real_math_types.h"
 #include "object_tag_definitions.h"
 #include <new>
 // @flags /O2 /arch:SSE /Gr
 
 struct s_shape_state;
-struct s_state_c570;
+struct s_biped_ragdoll_state;
 struct s_biped_physics_move;
 struct s_biped_physics_output;
 class c_z_shape_view
@@ -21,7 +21,7 @@ public:
  virtual void v4() = 0;
  virtual long v5() = 0;
 };
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 struct s_shape_carrier_contact;
 struct s_motion_adjustment_result;
 struct s_motion_adjustment;
@@ -35,22 +35,22 @@ struct s_contact_dispatch_output;
 struct s_biped_physics_move;
 struct s_havok_component;
 extern real g_47f05c;
-void __stdcall function_1f0450(s_shape_state *state, byte *out, s_shape_carrier_contact const *input);
-void __stdcall function_1fa810(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *input);
-void function_1ec690(byte const *input, s_state_c570 *state, byte *output);
-void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output);
-void function_1fc4b0(s_tracked_point *state, s_tracking_output *output, s_tracking_state const *input);
-void function_1e5b50(byte const *state, s_contact_dispatch_output *output, byte const *input);
-void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void function_1c4b00(long object_index, void *linear, void *angular, bool force);
-void __stdcall function_b9b90(long object_index, bool disable);
-void function_b7360(long object_index);
-void function_bba20(long object_index);
-void __stdcall function_b87b0(long object_index);
-void __stdcall function_b8600(long object_index, long mode);
-void function_1c4a80(long object_index, bool first, bool second);
-void function_b58c0(long object_index, dword mask);
-bool function_1c5210(transform4x3f const *matrix, void *shape, long component, long filter);
+void __stdcall character_physics_step_walker(s_shape_state *state, byte *out, s_shape_carrier_contact const *input);
+void __stdcall character_physics_compute_flight_velocity(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *input);
+void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output);
+void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state, s_ease_output *output);
+void character_physics_track_animation_motion(s_tracked_point *state, s_tracking_output *output, s_tracking_state const *input);
+void character_physics_select_animation_direction(byte const *state, s_contact_dispatch_output *output, byte const *input);
+void object_store_velocities(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
+void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void object_wake_with_parents(long object_index);
+void object_request_late_update(long object_index);
+void __stdcall object_remove_from_clusters(long object_index);
+void __stdcall object_add_to_clusters(long object_index, long mode);
+void havok_object_sync_body_placement(long object_index, bool first, bool second);
+void simulation_entity_mark_changed(long object_index, dword mask);
+bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long component, long filter);
 
 static __forceinline long real_to_long(real value);
 
@@ -58,14 +58,15 @@ static __forceinline long real_to_long(real value);
    virtual calls */
 #define INPUT_SHAPE(input) (*(c_z_shape_view **)((input) + 0x14c))
 
-void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-bool __stdcall function_b7430(long object_index, point3f const *position, vector3f const *forward,
+void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
+bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition);
 #include "bit_vector.h"
 #include "vector_products.h"
 
+// Calculates the next move, tests whether the requested shape fits and optionally advances the object.
 // @retail 0x1e55d0
-void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
+void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
 	byte *out = (byte *)move;
 	byte *state = (byte *)physics;
@@ -84,23 +85,23 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 	if (state[1] > 0) --state[1];
 	switch (*state)
 	{
-	case 1: function_1f0450((s_shape_state *)(state + 0x10), out, (s_shape_carrier_contact const *)input); break;
-	case 2: function_1fa810((long *)(state + 0x10), (s_motion_adjustment_result *)out, (s_motion_adjustment const *)input); break;
-	case 3: function_1ec690(input, (s_state_c570 *)(state + 0x10), out); break;
+	case 1: character_physics_step_walker((s_shape_state *)(state + 0x10), out, (s_shape_carrier_contact const *)input); break;
+	case 2: character_physics_compute_flight_velocity((long *)(state + 0x10), (s_motion_adjustment_result *)out, (s_motion_adjustment const *)input); break;
+	case 3: biped_ragdoll_update_motion(input, (s_biped_ragdoll_state *)(state + 0x10), out); break;
 	case 6:
 	{
 		real ticks = (real)g_510c54->field_2_3 * 0.3f;
 		long rounded;
 		rounded = real_to_long(ticks);
 		state[1] = (byte)rounded;
-		function_1eb6f0((s_ease_input *)input, (s_ease_state *)(state + 0x10), (s_ease_output *)out);
+		biped_lunge_update_velocity((s_ease_input *)input, (s_ease_state *)(state + 0x10), (s_ease_output *)out);
 		break;
 	}
 	case 4:
-	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_output *)out, (s_tracking_state const *)input); break;
+	case 5: character_physics_track_animation_motion((s_tracked_point *)(state + 0x10), (s_tracking_output *)out, (s_tracking_state const *)input); break;
 	default: __assume(0);
 	}
-	function_1e5b50(state, (s_contact_dispatch_output *)out, input);
+	character_physics_select_animation_direction(state, (s_contact_dispatch_output *)out, input);
 	c_z_shape_view *requested = INPUT_SHAPE(input);
 	if (requested)
 	{
@@ -123,7 +124,7 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 			transform4x3f matrix;
 			component->rigid_body_matrix_get(0, &matrix);
 			matrix.position.z += margin * 0.5f;
-			if (!function_1c5210(&matrix, &capsule, *(long *)(input + 0x18), *(long *)(input + 0x24))) *(dword *)out |= 2;
+			if (!havok_shape_has_contact(&matrix, &capsule, *(long *)(input + 0x18), *(long *)(input + 0x24))) *(dword *)out |= 2;
 			else *(dword *)out &= ~2;
 		}
 		else if ((shape = INPUT_SHAPE(input))->v5() == 4 ||
@@ -134,11 +135,11 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 	if (bit_vector_test((dword const *)&(*(s_biped_movement const *const *)(input + 8))->flags, 5))
 	{
 		long object_index = *(long *)(state + 4);
-		function_b77d0(object_index, &velocity, NULL);
+		object_change_velocities_and_wake(object_index, &velocity, NULL);
 		point3f position;
 		vector3f_add_scaled((vector3f const *)(input + 0xe8), &velocity, g_510c54->rate, (vector3f *)&position);
 		object_index = *(long *)(state + 4);
-		function_b7430(object_index, &position, NULL, NULL, NULL, false, true, false, false);
-		function_bba20(object_index);
+		object_set_placement(object_index, &position, NULL, NULL, NULL, false, true, false, false);
+		object_request_late_update(object_index);
 	}
 }

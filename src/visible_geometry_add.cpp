@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_02CBF0.CPP: adding an entry to the visibility list (built with SSE,
-   apart from its neighbours in unknown_03f2b0.cpp) */
+/* VISIBLE_GEOMETRY_ADD.CPP: adding an entry to the visibility list (built with SSE,
+   apart from its neighbours in render_visibility_lists.cpp) */
 
 #include "cluster_mask_storage.h"
 #include "material_records_storage.h"
@@ -8,7 +8,7 @@
 #include "shader_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "visibility_storage.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
@@ -19,26 +19,27 @@
 #include "physical_memory.h"
 #include <string.h>
 #include <xtl.h>
-#include "unknown_030290.h"
+#include "render_view_records.h"
 #include "floor_to_long.h"
 
 
 
 
 struct s_bit_vector_pool;
-dword *function_1332b0(long bit_count, s_bit_vector_pool *data);
-long function_016ae0(real value);
-void function_30290(point3f const *point, s_view const *view, s_camera const *camera, real radius, box2f *bounds);
+dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *data);
+long real_floored_to_long(real value);
+void render_sphere_get_screen_bounds(point3f const *point, s_view const *view, s_camera const *camera, real radius, box2f *bounds);
 extern byte g_509410, g_509411;
 
-void *function_44940(short index, bool instance);
-long function_2d000(long object_tag, long tag, long index);
-__declspec(noinline) void *function_449e0(short index, bool instance, bool load);
+void *visible_geometry_get_section_info(short index, bool instance);
+long visible_geometry_get_lightmap_kind(long object_tag, long tag, long index);
+__declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
 /* retail inlines 0x16ae0's body (include/floor_to_long.h) at the first two uses in 0x2cbf0 */
 
+// Adds a section to the visible geometry list with its material, detail and screen bounds; returns its index.
 // @retail 0x2cbf0
-short function_2cbf0(long geometry, dword flags,
+short visible_geometry_add(long geometry, dword flags,
     long tag, dword key, long category, short instance, long material, byte *object, short mask, byte mode,
     void *context, long object_index, real intensity, long group, long group_type,
     bool outside, bool whole, bool first_component, real first_opacity,
@@ -52,7 +53,7 @@ short function_2cbf0(long geometry, dword flags,
     }
     else
     {
-        s_44940_entry *entry = &g_4ba138[(short)index];
+        s_visible_geometry_entry *entry = &g_4ba138[(short)index];
         entry->tag = tag;
         entry->unknown08 = key;
         entry->unknown00 = (entry->unknown00 & 0xe0000000) | (flags & 0x1fffff) | (((dword)category & 0xff) << 21);
@@ -68,12 +69,12 @@ short function_2cbf0(long geometry, dword flags,
         {
             if ((dword)g_4c0b78.entry_count <= (dword)(group_index + 1))
                 g_4c0b78.entry_count = group_index + 1;
-            ((s_42760_entry *)g_4c0b78.entries)[(entry->flags >> 4) & 31].type = group_type;
+            ((s_transparent_depth_group *)g_4c0b78.entries)[(entry->flags >> 4) & 31].type = group_type;
         }
         group_index = (entry->flags >> 4) & 31;
         if (group_index != 31 && object_index != NONE)
         {
-            s_42760_entry *group_entry = &((s_42760_entry *)g_4c0b78.entries)[group_index];
+            s_transparent_depth_group *group_entry = &((s_transparent_depth_group *)g_4c0b78.entries)[group_index];
             group_entry->depth = depth;
             group_entry->position = *position;
             group_entry->type = group_type;
@@ -92,7 +93,7 @@ short function_2cbf0(long geometry, dword flags,
                 ((box2f *)group_entry->unknown10)->y1 = -3.4028234663852886e+38f;
             }
             else
-                function_30290(position, (s_view const *)&g_4b9da0, &g_4b9e14, radius, (box2f *)group_entry->unknown10);
+                render_sphere_get_screen_bounds(position, (s_view const *)&g_4b9da0, &g_4b9e14, radius, (box2f *)group_entry->unknown10);
         }
         *(short *)(entry->unknown10 + 8) = mask;
         g_4c0b78.unknown0c[850 + index] = 0xff;
@@ -106,7 +107,7 @@ short function_2cbf0(long geometry, dword flags,
         long value;
         if (floor_to_long_inline(scaled) < 0) value = 0;
         else if (floor_to_long_inline(scaled) > 255) value = 255;
-        else value = function_016ae0(scaled);
+        else value = real_floored_to_long(scaled);
         g_4c0b78.unknown0c[index] = (byte)value;
         byte *target = *(byte **)entry->unknown10;
         if (target && object_index != NONE)
@@ -126,24 +127,24 @@ short function_2cbf0(long geometry, dword flags,
                 target[0x77] = (byte)amount;
             }
         }
-        byte *section = (byte *)function_44940((short)index, (bool)((flags >> 12) & 1));
+        byte *section = (byte *)visible_geometry_get_section_info((short)index, (bool)((flags >> 12) & 1));
         entry->flags = (entry->flags & 0x1fffffff) | ((dword)*(word *)(section + 0x14) << 29);
         long object_tag = *(byte **)entry->unknown10 ? **(long **)entry->unknown10 : NONE;
-        long kind = function_2d000(object_tag, entry->tag, (entry->flags >> 18) & 0x7ff);
+        long kind = visible_geometry_get_lightmap_kind(object_tag, entry->tag, (entry->flags >> 18) & 0x7ff);
         entry->unknown00 = (entry->unknown00 & 0x1fffffff) | ((dword)kind << 29);
-        void *added = function_449e0((short)index, (bool)((entry->unknown00 >> 12) & 1), entry->tag == NONE);
+        void *added = visible_geometry_get_section_data((short)index, (bool)((entry->unknown00 >> 12) & 1), entry->tag == NONE);
         if (added)
         {
             if (!g_4c0b78.state->active)
                 ++g_4c0b78.previous;
             if (entry->unknown00 & 0x40)
             {
-                section = (byte *)function_44940((short)index, (bool)((entry->unknown00 >> 12) & 1));
+                section = (byte *)visible_geometry_get_section_info((short)index, (bool)((entry->unknown00 >> 12) & 1));
                 s_bit_vector_pool *pool = (s_bit_vector_pool *)g_4c0b78.state;
                 *(void **)(entry->unknown10 + 4) = NULL;
                 word bits = *(word *)(section + 0x24);
                 if (bits > 0)
-                    *(void **)(entry->unknown10 + 4) = function_1332b0(bits, pool);
+                    *(void **)(entry->unknown10 + 4) = visibility_allocate_bit_vector(bits, pool);
                 if (!*(void **)(entry->unknown10 + 4))
                     entry->unknown00 = (entry->unknown00 & ~0x40) | 1;
             }

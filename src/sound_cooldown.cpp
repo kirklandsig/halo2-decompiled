@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_20B450.CPP: setting the five-bit timer a sound keeps after its
-   permutation bits (read and counted down in src/unknown_20b3c0.cpp) */
+/* SOUND_COOLDOWN.CPP: setting the five-bit timer a sound keeps after its
+   permutation bits (read and counted down in src/sound_permutations.cpp) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* a sound tag's pitch ranges, as the permutation choice reads them */
@@ -15,7 +15,7 @@ struct s_sound_timer_definition
 
 struct s_animation_state;
 struct s_animation_ref;
-long function_219430(s_animation_state *state, s_animation_ref *ref);
+long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref);
 long log2_ceiling_plus_one(dword value);
 
 extern byte *g_51e9ec;
@@ -25,7 +25,7 @@ extern byte *g_51e9ec;
 #pragma inline_depth(0)
 /* stores the time, in ticks up to 1800, in 31 steps */
 // @retail 0x20b450
-bool function_20b450(long definition_index, real ticks)
+bool sound_set_cooldown(long definition_index, real ticks)
 {
 	bool result = false;
 	if (ticks < 0.0f)
@@ -39,7 +39,7 @@ bool function_20b450(long definition_index, real ticks)
 		if (definition->pitch_range_count == 1)
 		{
 			s_permutation_set *set = &g_51ebd4->sets[definition->first_pitch_range_index];
-			long bit_index = function_219430((s_animation_state *)set, (s_animation_ref *)definition);
+			long bit_index = sound_permutation_history_bit_offset((s_animation_state *)set, (s_animation_ref *)definition);
 			if (bit_index != NONE)
 			{
 				long count = set->count;

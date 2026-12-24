@@ -1,17 +1,17 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_01E930.CPP: Bink movie playback
+/* MOVIE_PLAYER.CPP: Bink movie playback
 
-Bink allocates through function_156710 and
-function_156810, which video_playback_setup (unknown_155ea0.cpp)
+Bink allocates through bink_memory_allocate and
+bink_memory_free, which video_playback_setup (bink_initialization.cpp)
 registers: the allocations come from a permanent block of physical memory
 and are tracked in g_4e9148. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_01e930.h"
-#include "unknown_03d380.h"
+#include "movie_player.h"
+#include "game_state_module_callbacks.h"
 #include "physical_memory.h"
-#include "unknown_080e10.h"
+#include "texture_cache_allocation_retry.h"
 #include <xtl.h>
 #include <d3d8.h>
 #include <string.h>
@@ -33,14 +33,14 @@ extern dword g_54d5b8;
 #endif
 extern byte g_4e6388;
 
-void __stdcall function_18f1c0(long a);
-void function_12d520(long a);
-bool function_12b3c0(void);
-bool function_23e400(long button);
-void function_156960(void);
-void __stdcall function_35b90(void *material);
-void __stdcall function_363a0(void *vertices);
-void __stdcall function_1e930(long a);
+void __stdcall main_menu_request(long a);
+void texture_cache_take_back_block(long a);
+bool main_time_is_synced_to_vblank(void);
+bool input_is_button_down(long button);
+void bink_render_movie_quad(void);
+void __stdcall interface_quad_set_material(void *material);
+void __stdcall interface_quad_draw_corners(void *vertices);
+void __stdcall immediate_draw_begin_world(long a);
 int __stdcall function_3e2330(void *movie);
 int __stdcall function_3e2870(void *movie);
 void __stdcall function_3e2e50(void *movie);
@@ -48,10 +48,10 @@ int __stdcall function_3e2830(void *movie, void *destination, long pitch, long h
 
 byte g_4c1a18;
 
-/* the texture cache's physical memory (unknown_12c0d0.cpp) */
+/* the texture cache's physical memory (texture_cache_bitmaps.cpp) */
 byte g_4e6389;
 
-/* the sound settings Bink plays through (unknown_01e930.h) */
+/* the sound settings Bink plays through (movie_player.h) */
 s_bink_sound_settings *g_51ebe4;
 
 /* the bitmap the movie's texture is drawn as */
@@ -77,17 +77,17 @@ struct s_bink_bitmap
 
 s_bink_bitmap g_55ece8;
 
-bool function_2148b0(real *progress);
-struct D3DTexture *function_23e340(long width, long height, short format,
+bool cache_copy_is_pending(real *progress);
+struct D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	void *(__stdcall *allocate)(long size, long alignment), long *size, void **data, struct D3DTexture *header);
-short function_1358c0(short format);
+short bitmap_format_bit_count(short format);
 void __stdcall function_3e0450(void *open, void *direct_sound);
 void *__stdcall function_3e0af0(char const *name, dword flags);
 int __stdcall function_3e2630(void *movie, dword track, dword *bins, dword count);
 int __stdcall function_3e2680(void *movie, dword track, dword *bins, long *volumes, dword count);
 void *__stdcall function_3e3c90(void *a);
 
-/* the shared body of function_155e50, which retail inlines into
+/* the shared body of bink_refresh_available_memory, which retail inlines into
    the memory callbacks */
 PRIVATE inline void bink_update_memory_available(void)
 {
@@ -99,32 +99,36 @@ PRIVATE inline void bink_update_memory_available(void)
 	g_47ff80 = status.dwAvailPhys >> 10;
 }
 
+// Records the current amount of free physical memory in kilobytes.
 // @retail 0x155e50
-void function_155e50(void)
+void bink_refresh_available_memory(void)
 {
 	bink_update_memory_available();
 }
 
+// Returns whether playback is initialized and a movie is open.
 // @retail 0x155f60
-bool function_155f60(void)
+bool bink_playback_has_open_movie(void)
 {
 	return g_4e9188.movie && g_4e9188.initialized;
 }
 
+// Returns the borrowed playback block to the texture cache and clears the memory and texture pointers.
 // @retail 0x1565e0
-void function_1565e0(void)
+void bink_release_memory(void)
 {
 	if (g_4e9188.initialized && g_4e9188.permanent_memory)
 	{
-		function_12d520((long)g_4e9188.permanent_memory);
+		texture_cache_take_back_block((long)g_4e9188.permanent_memory);
 		g_4e9188.permanent_memory = NULL;
 		g_4e9188.texture = NULL;
 		g_4e9188.permanent_memory_size = 0;
 	}
 }
 
+// Closes the movie, returns its memory and clears its frame timing override.
 // @retail 0x156560
-void function_156560(void)
+void bink_close_movie(void)
 {
 	if (g_4e9188.initialized)
 	{
@@ -133,7 +137,7 @@ void function_156560(void)
 			function_3e2ff0(g_4e9188.movie);
 			g_4e9188.movie = NULL;
 		}
-		function_1565e0();
+		bink_release_memory();
 		if (g_4e9188.flag1)
 		{
 			g_4e9188.flag1 = false;
@@ -142,9 +146,9 @@ void function_156560(void)
 	}
 }
 
-/* a lifecycle callback with the body of function_156560 */
+/* a lifecycle callback with the body of bink_close_movie */
 // @retail 0x1566c0
-void __stdcall function_1566c0(dword a, dword b)
+void __stdcall bink_on_memory_release(dword a, dword b)
 {
 	if (g_4e9188.initialized)
 	{
@@ -153,7 +157,7 @@ void __stdcall function_1566c0(dword a, dword b)
 			function_3e2ff0(g_4e9188.movie);
 			g_4e9188.movie = NULL;
 		}
-		function_1565e0();
+		bink_release_memory();
 		if (g_4e9188.flag1)
 		{
 			g_4e9188.flag1 = false;
@@ -167,22 +171,23 @@ void bink_playback_end(void)
 {
 	if (g_4e9188.initialized)
 	{
-		function_156560();
+		bink_close_movie();
 		if (g_4e9188.flags & 0x20)
-			function_18f1c0(0);
+			main_menu_request(0);
 		g_4e9188.flags = 0;
 		g_51ebec = g_54d5b8;
 	}
 }
 
+// Closes any movie, requests the main menu if specified and clears the playback state.
 // @retail 0x155ed0
-void function_155ed0(void)
+void bink_playback_shutdown(void)
 {
 	if (g_4e9188.initialized)
 	{
-		function_156560();
+		bink_close_movie();
 		if (g_4e9188.flags & 0x20)
-			function_18f1c0(0);
+			main_menu_request(0);
 		g_51ebec = g_54d5b8;
 		memset(&g_4e9188, 0, sizeof(g_4e9188));
 	}
@@ -191,7 +196,7 @@ void function_155ed0(void)
 /* takes size bytes, aligned, from the top of the permanent block (the texture
    allocator 0x23e340 calls) */
 // @retail 0x156620
-void *__stdcall function_156620(long size, long alignment)
+void *__stdcall bink_texture_allocate(long size, long alignment)
 {
 	byte *result = g_4e9188.permanent_memory + (g_4e9188.permanent_memory_size - size);
 
@@ -209,8 +214,9 @@ void *__stdcall function_156620(long size, long alignment)
 	return result;
 }
 
+// Returns whether all tracked Bink allocations have been freed.
 // @retail 0x156690
-bool function_156690(void)
+bool bink_allocation_table_is_empty(void)
 {
 	bool result = true;
 
@@ -222,14 +228,15 @@ bool function_156690(void)
 	return result;
 }
 
+// Allocates and tracks a decoder buffer, reusing the block once all earlier allocations are free.
 // @retail 0x156710
-void *__stdcall function_156710(unsigned long size)
+void *__stdcall bink_memory_allocate(unsigned long size)
 {
 	void *result = NULL;
 
 	bink_update_memory_available();
 
-	if (g_510c64 > 0 && !g_4e9148[0] && function_156690())
+	if (g_510c64 > 0 && !g_4e9148[0] && bink_allocation_table_is_empty())
 	{
 		g_510c64 = 0;
 		g_4e9188.permanent_memory_used = 0;
@@ -242,7 +249,7 @@ void *__stdcall function_156710(unsigned long size)
 		g_4e9188.permanent_memory_used += size;
 		XPhysicalProtect(result, size, PAGE_READWRITE);
 		g_4e9148[g_510c64++] = result;
-		function_155e50();
+		bink_refresh_available_memory();
 		g_4e9188.permanent_memory_used += k_bink_allocation_slack;
 		if (g_4e9188.permanent_memory_used > g_4e9188.permanent_memory_size)
 			g_4e9188.permanent_memory_used = g_4e9188.permanent_memory_size;
@@ -250,8 +257,9 @@ void *__stdcall function_156710(unsigned long size)
 	return result;
 }
 
+// Marks a decoder buffer as free in the playback allocation table.
 // @retail 0x156810
-void __stdcall function_156810(void *block)
+void __stdcall bink_memory_free(void *block)
 {
 	bink_update_memory_available();
 	for (long i = 0; i < g_510c64; i++)
@@ -265,15 +273,16 @@ void __stdcall function_156810(void *block)
 	bink_update_memory_available();
 }
 
+// Checks whether a skip button is pressed on any controller.
 // @retail 0x156ab0
-bool function_156ab0(void)
+bool bink_skip_button_is_down(void)
 {
 	long buttons[] = { 0, 1, 2, 3, 4, 5, 6, 7, 12, 13 };
 	bool result = false;
 
 	for (dword i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++)
 	{
-		if (function_23e400(buttons[i]))
+		if (input_is_button_down(buttons[i]))
 		{
 			result = true;
 			break;
@@ -282,8 +291,9 @@ bool function_156ab0(void)
 	return result;
 }
 
+// Advances the movie and copies decoded pixels into the playback texture.
 // @retail 0x1568d0
-void function_1568d0(void)
+void bink_decode_frame(void)
 {
 	D3DLOCKED_RECT locked;
 
@@ -294,12 +304,13 @@ void function_1568d0(void)
 		function_3e2830(g_4e9188.movie, locked.pBits, locked.Pitch, g_4e9188.height, 0, 0, g_4e9188.copy_flags | 0x80000000);
 }
 
+// Checks frame timing, skip buttons and the end of the movie, stopping playback when required.
 // @retail 0x155f80
-void function_155f80(bool synchronous)
+void bink_playback_poll_frame_and_skip(bool synchronous)
 {
 	if (g_4e9188.initialized && g_4e9188.movie)
 	{
-		if (function_12b3c0())
+		if (main_time_is_synced_to_vblank())
 		{
 			if (!synchronous)
 				g_4e9188.unknown02 = !function_3e2330(g_4e9188.movie);
@@ -311,7 +322,7 @@ void function_155f80(bool synchronous)
 			g_4e9188.unknown02 = true;
 		}
 
-		if ((g_4e9188.flags & 2) && (!(g_4e9188.flags & 0x100) || g_4e9188.unknown03) && function_156ab0() ||
+		if ((g_4e9188.flags & 2) && (!(g_4e9188.flags & 0x100) || g_4e9188.unknown03) && bink_skip_button_is_down() ||
 			g_4e9188.finished)
 			bink_playback_end();
 
@@ -321,20 +332,21 @@ void function_155f80(bool synchronous)
 	}
 }
 
+// Decodes a frame when due, draws the movie and updates playback timing.
 // @retail 0x156040
-void function_156040(void)
+void bink_playback_present_frame(void)
 {
 	if (g_4e9188.initialized && g_4e9188.movie)
 	{
-		if (function_12b3c0())
+		if (main_time_is_synced_to_vblank())
 			g_4e9188.unknown02 = true;
 		if (g_4e9188.unknown02)
 		{
-			function_1568d0();
+			bink_decode_frame();
 			g_4e9188.unknown02 = false;
 		}
-		function_156960();
-		function_155f80(true);
+		bink_render_movie_quad();
+		bink_playback_poll_frame_and_skip(true);
 	}
 }
 
@@ -347,7 +359,7 @@ struct s_bink_surface
 	s_bink_surface() { copy_flags = 0; }
 };
 
-/* what function_156090 asks the texture for; only the format at +0x18 is known */
+/* what bink_playback_open_movie asks the texture for; only the format at +0x18 is known */
 struct s_bink_texture_request
 {
 	byte unknown00[0x18];
@@ -363,7 +375,7 @@ struct s_bink_pixels
 	s_bink_pixels() { size = 0; }
 };
 
-/* what function_156090 describes g_55ece8 with; only the pixels at +0x18 are known */
+/* what bink_playback_open_movie describes g_55ece8 with; only the pixels at +0x18 are known */
 struct s_bink_image
 {
 	byte unknown00[0x18];
@@ -376,7 +388,7 @@ struct s_bink_image
    Match-only: that each pair is filled in its record and then copied whole (it puts the 10 in EBP and the height
    in SI). */
 // @retail 0x156090
-void function_156090(char const *name, dword flags)
+void bink_playback_open_movie(char const *name, dword flags)
 {
 	s_bink_texture_request request;
 	s_bink_image image;
@@ -385,7 +397,7 @@ void function_156090(char const *name, dword flags)
 	if (!g_4e9188.initialized)
 		return;
 
-	bool loading = function_2148b0(NULL);
+	bool loading = cache_copy_is_pending(NULL);
 	if (loading && !(flags & 0x100))
 		return;
 	g_4e9188.finished = false;
@@ -396,7 +408,7 @@ void function_156090(char const *name, dword flags)
 	else
 	{
 		bool allowed = true;
-		loading = function_2148b0(NULL);
+		loading = cache_copy_is_pending(NULL);
 		if (loading)
 			allowed = false;
 		g_4e9188.unknown03 = allowed;
@@ -404,23 +416,23 @@ void function_156090(char const *name, dword flags)
 	g_4e9188.permanent_memory_size = (flags & 0x100) ? 0x1400000 : 0x400000;
 	g_4e9188.permanent_memory_used = 0;
 	g_4e9188.permanent_memory = NULL;
-	g_4e9188.permanent_memory = (byte *)function_80e14(g_4e9188.permanent_memory_size, 0, 0, (long)function_1566c0, 30, 0.1f);
+	g_4e9188.permanent_memory = (byte *)texture_cache_borrow_with_timeout(g_4e9188.permanent_memory_size, 0, 0, (long)bink_on_memory_release, 30, 0.1f);
 	if (g_4e9188.permanent_memory)
 	{
 		XPhysicalProtect(g_4e9188.permanent_memory, g_4e9188.permanent_memory_size, PAGE_READONLY);
-		function_155e50();
+		bink_refresh_available_memory();
 		void *direct_sound = g_51ebe4->direct_sound;
 		if (direct_sound)
 		{
-			function_155e50();
+			bink_refresh_available_memory();
 			function_3e0450(function_3e3c90, direct_sound);
-			function_155e50();
+			bink_refresh_available_memory();
 		}
 		if (flags & 0x100)
 			g_4e9188.movie = function_3e0af0(name, 0x8002000);
 		else
 			g_4e9188.movie = function_3e0af0(name, 0);
-		function_155e50();
+		bink_refresh_available_memory();
 		if (g_4e9188.movie)
 		{
 			if (g_51ebe4->surround)
@@ -460,13 +472,13 @@ void function_156090(char const *name, dword flags)
 			request.surface.pixel_format = 10;
 			s_bink_surface surface = request.surface;
 			g_4e9188.copy_flags = surface.copy_flags;
-			g_4e9188.texture = function_23e340(g_4e9188.width, g_4e9188.height, (short)request.surface.pixel_format, function_156620, &texture_size, &texture_data,
+			g_4e9188.texture = bink_create_frame_texture(g_4e9188.width, g_4e9188.height, (short)request.surface.pixel_format, bink_texture_allocate, &texture_size, &texture_data,
 				(struct D3DTexture *)g_4e9188.texture_header);
 			if (g_4e9188.texture)
 			{
-				function_155e50();
+				bink_refresh_available_memory();
 				XPhysicalProtect(texture_data, texture_size, PAGE_READWRITE | PAGE_WRITECOMBINE);
-				function_155e50();
+				bink_refresh_available_memory();
 				if (g_4e9188.texture)
 				{
 					memset(g_4e9188.material, 0, sizeof(g_4e9188.material));
@@ -484,7 +496,7 @@ void function_156090(char const *name, dword flags)
 					g_55ece8.unknown0a = 0;
 					g_55ece8.format = (short)surface.pixel_format;
 					g_55ece8.flags = 0x10;
-					image.pixels.size = function_1358c0((short)request.surface.pixel_format) * g_4e9188.height * g_4e9188.width / 8;
+					image.pixels.size = bitmap_format_bit_count((short)request.surface.pixel_format) * g_4e9188.height * g_4e9188.width / 8;
 					image.pixels.texture = g_4e9188.texture;
 					s_bink_pixels pixels = image.pixels;
 					g_55ece8.size = pixels.size;
@@ -496,10 +508,10 @@ void function_156090(char const *name, dword flags)
 					g_4e9188.flags = flags;
 					if (flags & 4)
 					{
-						function_155e50();
-						function_155e50();
+						bink_refresh_available_memory();
+						bink_refresh_available_memory();
 					}
-					function_1568d0();
+					bink_decode_frame();
 					g_4e6389 = 0;
 					g_4e9188.flag1 = true;
 					g_4e6388 = 1;
@@ -508,5 +520,5 @@ void function_156090(char const *name, dword flags)
 			}
 		}
 	}
-	function_1565e0();
+	bink_release_memory();
 }

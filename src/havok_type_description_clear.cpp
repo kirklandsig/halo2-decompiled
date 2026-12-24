@@ -2,13 +2,14 @@
 // Havok (third-party physics library): clearing eight words when given a
 // place to clear.
 
-struct s_2da010
+struct s_havok_type_description_words
 {
 	long values[8];
 };
 
+// Clears the eight values of a type description, if there is one.
 // @retail 0x2da010
-void __cdecl function_2da010(s_2da010 *block)
+void __cdecl havok_type_description_construct(s_havok_type_description_words *block)
 {
 	if (block)
 	{

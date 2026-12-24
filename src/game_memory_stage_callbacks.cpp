@@ -1,23 +1,23 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 // the callback table at 0x453c00: pairs of dispose and initialize procedures
-void function_81f80(void);
-void __stdcall function_81780(long stage);
-void function_1a479a(void);
-void __stdcall function_1a474c(long stage);
-void function_215810(void);
-void __stdcall function_2157e0(long stage);
-void function_533e0(void);
-void __stdcall function_53310(long stage);
-void function_b3db0(void);
-void __stdcall function_b3d30(long stage);
-void function_21ebe0(void);
-void __stdcall function_21ebc0(long stage);
+void network_memory_dispose(void);
+void __stdcall network_memory_initialize(long stage);
+void user_interface_memory_pool_release(void);
+void __stdcall user_interface_memory_pool_create(long stage);
+void saved_game_memory_dispose(void);
+void __stdcall saved_game_memory_initialize(long stage);
+void voice_memory_dispose(void);
+void __stdcall voice_memory_initialize(long stage);
+void online_result_upload_memory_dispose(void);
+void __stdcall online_result_upload_memory_initialize(long stage);
+void sound_wma_memory_dispose(void);
+void __stdcall sound_wma_memory_initialize(long stage);
 void animation_cache_memory_dispose(void);
 void __stdcall animation_cache_memory_initialize(long stage);
-void function_12dad0(void);
-void __stdcall function_12d9f0(long stage);
+void geometry_cache_memory_dispose(void);
+void __stdcall geometry_cache_memory_initialize(long stage);
 
 struct s_callback_pair
 {
@@ -27,12 +27,12 @@ struct s_callback_pair
 
 s_callback_pair g_453c00[8] =
 {
-	{ function_81f80, function_81780 },
-	{ function_1a479a, function_1a474c },
-	{ function_215810, function_2157e0 },
-	{ function_533e0, function_53310 },
-	{ function_b3db0, function_b3d30 },
-	{ function_21ebe0, function_21ebc0 },
+	{ network_memory_dispose, network_memory_initialize },
+	{ user_interface_memory_pool_release, user_interface_memory_pool_create },
+	{ saved_game_memory_dispose, saved_game_memory_initialize },
+	{ voice_memory_dispose, voice_memory_initialize },
+	{ online_result_upload_memory_dispose, online_result_upload_memory_initialize },
+	{ sound_wma_memory_dispose, sound_wma_memory_initialize },
 	{ animation_cache_memory_dispose, animation_cache_memory_initialize },
-	{ function_12dad0, function_12d9f0 },
+	{ geometry_cache_memory_dispose, geometry_cache_memory_initialize },
 };

@@ -6,13 +6,13 @@
 #include <xmmintrin.h>
 
 // a box given by its two corners
-struct bounds_2e9140
+struct s_havok_relative_bounds
 {
 	__m128 minimum;
 	__m128 maximum;
 };
 
-void __cdecl function_2e9140(void const *a, void const *b, void const *input, bounds_2e9140 *bounds);
-void __cdecl function_2e91c0(void const *a, void const *b, void const *input, bounds_2e9140 *bounds);
+void __cdecl havok_compute_swept_bounds(void const *a, void const *b, void const *input, s_havok_relative_bounds *bounds);
+void __cdecl havok_compute_relative_bounds(void const *a, void const *b, void const *input, s_havok_relative_bounds *bounds);
 
 #endif

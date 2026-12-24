@@ -3,42 +3,42 @@
    directory) and the file operations on them: create, delete, test, open,
    close, seek, read, write and query */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "files.h"
 
 #define MAXIMUM_PATH_SIZE 256
 
-void function_1374c0(const char *path, char *dest); /* unknown_136770.cpp: the path a reference names */
+void file_path_make_absolute(const char *path, char *dest); /* file_search.cpp: the path a reference names */
 
 /* a reference to a file, or to a directory, by its path */
 // @retail 0x136710
-s_type_acf665 *file_ref_create(s_type_acf665 *file, bool directory, const char *name)
+s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, const char *name)
 {
-	memset(file, 0, sizeof(s_type_acf665));
+	memset(file, 0, sizeof(s_file_path_record));
 	file->signature = FILE_REFERENCE_SIGNATURE;
 	file->location = NONE;
 	if (directory)
 	{
-		function_137320(file->path, name);
+		file_path_append_name(file->path, name);
 		return file;
 	}
 
 	if (file->flags & _file_reference_flag_is_file)
 	{
-		function_1373c0(file->path);
+		file_path_string_cut_last_part(file->path);
 	}
-	function_137320(file->path, name);
+	file_path_append_name(file->path, name);
 	file->flags |= _file_reference_flag_is_file;
 	return file;
 }
 
 /* creates the file (empty) or the directory a reference names */
 // @retail 0x1367d0
-bool function_1367d0(s_type_acf665 *file)
+bool file_ref_create_on_disk(s_file_path_record *file)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
-	function_1374c0(file->path, path);
+	file_path_make_absolute(file->path, path);
 
 	if (file->flags & _file_reference_flag_is_file)
 	{
@@ -61,10 +61,10 @@ bool function_1367d0(s_type_acf665 *file)
 
 /* deletes the file or the directory a reference names */
 // @retail 0x136860
-bool file_ref_delete(s_type_acf665 *file)
+bool file_ref_delete(s_file_path_record *file)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
-	function_1374c0(file->path, path);
+	file_path_make_absolute(file->path, path);
 
 	if (file->flags & _file_reference_flag_is_file)
 	{
@@ -85,11 +85,11 @@ bool file_ref_delete(s_type_acf665 *file)
 
 /* whether the file or directory a reference names exists */
 // @retail 0x1368f0
-bool function_1368f0(s_type_acf665 *file)
+bool file_ref_exists(s_file_path_record *file)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
 	bool success = false;
-	function_1374c0(file->path, path);
+	file_path_make_absolute(file->path, path);
 
 	if (GetFileAttributesA(path) != 0xFFFFFFFF)
 	{
@@ -106,7 +106,7 @@ bool function_1368f0(s_type_acf665 *file)
 /* opens the file a reference names (e_file_open_flags); on failure, *error
    says why (e_file_open_error) */
 // @retail 0x136970
-bool function_136970(s_type_acf665 *file, dword flags, dword *error)
+bool file_ref_open(s_file_path_record *file, dword flags, dword *error)
 {
 	bool success = false;
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
@@ -115,7 +115,7 @@ bool function_136970(s_type_acf665 *file, dword flags, dword *error)
 	dword attributes = FILE_ATTRIBUTE_NORMAL;
 
 	*error = _file_open_error_none;
-	function_1374c0(file->path, path);
+	file_path_make_absolute(file->path, path);
 
 	if (flags & _file_open_flag_read)
 	{
@@ -188,7 +188,7 @@ bool function_136970(s_type_acf665 *file, dword flags, dword *error)
 
 /* closes a reference's open file */
 // @retail 0x136bb0
-bool function_136bb0(s_type_acf665 *file)
+bool file_ref_close(s_file_path_record *file)
 {
 	bool success = false;
 	if (CloseHandle(file->handle))
@@ -207,7 +207,7 @@ bool function_136bb0(s_type_acf665 *file)
 
 /* moves an open file's position from its start */
 // @retail 0x136bf0
-bool file_ref_seek(s_type_acf665 *file, dword position, bool silent)
+bool file_ref_seek(s_file_path_record *file, dword position, bool silent)
 {
 	if (file->position == position)
 	{
@@ -226,7 +226,7 @@ bool file_ref_seek(s_type_acf665 *file, dword position, bool silent)
 
 /* ends an open file at a position */
 // @retail 0x136c40
-bool file_ref_truncate(s_type_acf665 *file, dword position)
+bool file_ref_truncate(s_file_path_record *file, dword position)
 {
 	bool result;
 	bool success = true;
@@ -256,7 +256,7 @@ bool file_ref_truncate(s_type_acf665 *file, dword position)
 
 /* reads from an open file's position */
 // @retail 0x136ca0
-bool file_ref_read(s_type_acf665 *file, dword size, void *buffer, bool silent)
+bool file_ref_read(s_file_path_record *file, dword size, void *buffer, bool silent)
 {
 	dword bytes_read;
 	bool success = false;
@@ -282,7 +282,7 @@ bool file_ref_read(s_type_acf665 *file, dword size, void *buffer, bool silent)
 
 /* writes at an open file's position */
 // @retail 0x136d00
-bool function_136d00(s_type_acf665 *file, dword size, const void *buffer)
+bool file_ref_write(s_file_path_record *file, dword size, const void *buffer)
 {
 	dword bytes_written;
 	bool success = false;
@@ -303,7 +303,7 @@ bool function_136d00(s_type_acf665 *file, dword size, const void *buffer)
 /* reads from a position in an open file */
 #pragma inline_depth(0)
 // @retail 0x136d50
-bool file_ref_read_at(s_type_acf665 *file, dword position, dword size, bool silent, void *buffer)
+bool file_ref_read_at(s_file_path_record *file, dword position, dword size, bool silent, void *buffer)
 {
 	return file_ref_seek(file, position, silent) && file_ref_read(file, size, buffer, silent);
 }
@@ -311,7 +311,7 @@ bool file_ref_read_at(s_type_acf665 *file, dword position, dword size, bool sile
 
 /* writes at a position in an open file */
 // @retail 0x136d90
-bool file_ref_write_at(s_type_acf665 *file, dword position, dword size, const void *buffer)
+bool file_ref_write_at(s_file_path_record *file, dword position, dword size, const void *buffer)
 {
 	bool success = true;
 	if (file->position != position)
@@ -324,18 +324,18 @@ bool file_ref_write_at(s_type_acf665 *file, dword position, dword size, const vo
 			SetLastError(0);
 		}
 	}
-	return success && function_136d00(file, size, buffer);
+	return success && file_ref_write(file, size, buffer);
 }
 
 /* when the file or directory a reference names was last written */
 // @retail 0x136df0
-bool file_ref_modified_time(s_type_acf665 *file, FILETIME *time)
+bool file_ref_modified_time(s_file_path_record *file, FILETIME *time)
 {
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
 	WIN32_FILE_ATTRIBUTE_DATA data;
 
 	memset(time, 0, sizeof(FILETIME));
-	function_1374c0(file->path, path);
+	file_path_make_absolute(file->path, path);
 	if (GetFileAttributesExA(path, GetFileExInfoStandard, &data))
 	{
 		time->dwLowDateTime = data.ftLastWriteTime.dwLowDateTime;
@@ -359,13 +359,13 @@ void file_ref_clock_time(FILETIME *time)
 
 /* the size of the file a reference names */
 // @retail 0x136e90
-bool file_ref_size(s_type_acf665 *file, dword *size)
+bool file_ref_size(s_file_path_record *file, dword *size)
 {
 	bool result = false;
 	char path[MAXIMUM_PATH_SIZE] = { 0 };
 	WIN32_FILE_ATTRIBUTE_DATA data;
 
-	function_1374c0(file->path, path);
+	file_path_make_absolute(file->path, path);
 	if (GetFileAttributesExA(path, GetFileExInfoStandard, &data))
 	{
 		*size = data.nFileSizeLow;

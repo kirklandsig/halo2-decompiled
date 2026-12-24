@@ -1,18 +1,18 @@
-/* UNKNOWN_096ED0.H: the handle table class of the vtable at 0x450cd0 and the
+/* REPLICATION_ENTITY_CHANNEL.H: the handle table class of the vtable at 0x450cd0 and the
    aggregate of three of them (vtable 0x450cf4). This is the one declaration of
-   the handle table: unknown_097d80.cpp (init, release, mask), unknown_0984d0.cpp
-   (v3, v4, v6) and unknown_096ed0.cpp (the rest) all define its members. */
+   the handle table: replication_packet_client.cpp (init, release, mask), replication_entity_messages.cpp
+   (v3, v4, v6) and replication_entity_channel.cpp (the rest) all define its members. */
 
-#ifndef UNKNOWN_096ED0_H
-#define UNKNOWN_096ED0_H
+#ifndef REPLICATION_ENTITY_CHANNEL_H
+#define REPLICATION_ENTITY_CHANNEL_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 #include "globals.h"
 #include <stddef.h>
 
 /* the allocation retail inlines into every place that makes a node, item or
-   record (function_96e90, built /Ob1, is the out-of-line copy) */
+   record (network_heap_allocate, built /Ob1, is the out-of-line copy) */
 inline void *allocator_globals_allocate(s_allocator_globals *globals, long size)
 {
 	void *block = globals->allocator->allocate(size, 0, 0);
@@ -109,14 +109,14 @@ struct s_handle_peer
 	dword unknown04;
 };
 
-class c_handle_table_450cd0;
+class c_replication_entity_channel;
 
 /* the replicated handles and the (up to 15) tables that send them
    (lane D's replication_entity_table.cpp manages it) */
 struct s_handle_peers
 {
 	c_handle_owner *owner;
-	c_handle_table_450cd0 *tables[15];
+	c_replication_entity_channel *tables[15];
 	dword table_mask;
 	s_handle_peer peers[1024];
 	long next_free;
@@ -133,7 +133,7 @@ struct s_handle_entry
 	word unknown12;
 };
 
-/* a block of v5 (the same 0x80 bytes as s_block_450c94 in unknown_08b110.h) */
+/* a block of v5 (the same 0x80 bytes as s_replication_receive_block in simulation_event_dispatch_and_controls.h) */
 struct s_handle_block_info
 {
 	long count;
@@ -157,13 +157,13 @@ struct s_handle_block
 };
 
 /* a request v6 is asked about */
-struct s_request_450cd0
+struct s_replication_entity_request
 {
 	long kind;
 	long handle;
 };
 
-class c_handle_table_450cd0;
+class c_replication_entity_channel;
 
 /* the object whose v0 gives the value every child is asked about */
 class c_handle_source
@@ -174,25 +174,25 @@ public:
 
 /* the vtable at 0x450cd0 (9 slots): v3 is 0x984d0, v4 0x98aa0, v5 0x98cf0,
    v6 0x98fb0, v8 0x992d0 */
-class c_handle_table_450cd0
+class c_replication_entity_channel
 {
 public:
-	c_handle_table_450cd0() : unknown08(0) {}
-	~c_handle_table_450cd0();
+	c_replication_entity_channel() : unknown08(0) {}
+	~c_replication_entity_channel();
 	virtual bool v0();
 	virtual long v1(long a1, long max_count, void *entries);
-	// Trivial folded default; canonical 0x9a280 is marked in src/unknown_072c70.cpp.
+	// Trivial folded default; canonical 0x9a280 is marked in src/game_engine_defaults.cpp.
 	virtual long v2() { return 3; }
 	virtual void v3(long a1, long a2, long a3, long a4, long a5, long a6);
 	virtual void v4(long a1, s_bitstream *stream);
 	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out);
-	virtual void v6(s_request_450cd0 *a1);
-	// Trivial folded default; canonical 0x72c70 is marked in src/unknown_072c70.cpp.
+	virtual void v6(s_replication_entity_request *a1);
+	// Trivial folded default; canonical 0x72c70 is marked in src/game_engine_defaults.cpp.
 	virtual void v7(void *) {}
 	virtual void v8(long handle, bool flag);
 
-	void function_97fe0();
-	void function_980d0(long handle, dword mask);
+	void release_all_entities();
+	void mark_entity_changed(long handle, dword mask);
 
 	byte unknown04[4];
 	byte unknown08;
@@ -215,6 +215,6 @@ public:
 	long unknown503c;
 };
 
-c_handle_table_450cd0 *function_99690(c_handle_table_450cd0 *self, long index, long new_state);
+c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long index, long new_state);
 
 #endif

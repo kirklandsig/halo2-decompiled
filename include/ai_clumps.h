@@ -1,9 +1,9 @@
-/* UNKNOWN_26B230.H: clump structures (guessed layout) */
+/* AI_CLUMPS.H: clump structures (guessed layout) */
 
-#ifndef UNKNOWN_26B230_H
-#define UNKNOWN_26B230_H
+#ifndef AI_CLUMPS_H
+#define AI_CLUMPS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_clump
 {
@@ -49,16 +49,16 @@ struct s_clump_node
 };
 typedef char assert_clump_node_tracking_index[((long)&((s_clump_node *)0)->tracking_index == 0x14) ? 1 : -1];
 
-/* the iterator of function_26bda0 (unknown_26bda0.cpp) */
+/* the iterator of clump_actor_iterator_begin (ai_clump_iterators.cpp) */
 struct s_iterator
 {
 	long index;
 	long next;
 };
 
-long function_26b230(long clump_index, long prop_index);
-void function_26bda0(long clump_index, s_iterator *iterator);
-bool function_26ba60(long prop_index, long actor_index, long clump_index);
+long clump_find_object_prop(long clump_index, long prop_index);
+void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
+bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
 struct s_clump_object
 {

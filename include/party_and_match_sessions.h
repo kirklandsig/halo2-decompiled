@@ -1,12 +1,12 @@
-/* UNKNOWN_058EE0.H: the session manager's owner (0x527334) and its
+/* PARTY_AND_MATCH_SESSIONS.H: the session manager's owner (0x527334) and its
    states as the manager's functions see them (lane D) */
 
-#ifndef UNKNOWN_058EE0_H
-#define UNKNOWN_058EE0_H
+#ifndef PARTY_AND_MATCH_SESSIONS_H
+#define PARTY_AND_MATCH_SESSIONS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
-#include "unknown_058dd0.h"
+#include "session_states.h"
 #include "network_message_types.h"
 
 /* a session found by a search (only the fields the joining state reads) */
@@ -36,9 +36,9 @@ struct s_session_owner_view
 	long mode;
 	c_session_state *states[10];
 	void *unknown2c;
-	c_class_58d20 *session_a;
-	c_class_58d20 *session_c;
-	c_class_58d20 *session_b;
+	c_network_game_session *session_a;
+	c_network_game_session *session_c;
+	c_network_game_session *session_b;
 	void *unknown3c;
 	long unknown40;
 	long unknown44;
@@ -133,7 +133,7 @@ struct s_session_state_matchmaking_view
 	long unknowna94;
 };
 
-struct s_597d0_object;
+struct s_network_session_state_view;
 
 /* the session manager (0x527330): its owner (+0x04, the states' owner),
    embedded states and client */
@@ -144,9 +144,9 @@ struct s_session_states
 	long state;
 	c_session_state *states[10];
 	void *unknown30;
-	s_597d0_object *session_a;
-	s_597d0_object *session_c;
-	s_597d0_object *session_b;
+	s_network_session_state_view *session_a;
+	s_network_session_state_view *session_c;
+	s_network_session_state_view *session_b;
 	void *unknown40;
 	long unknown44;
 	long unknown48;

@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_09A5E0.CPP: the unit object type, the "game-engine-player" and
+/* SIMULATION_UNIT_EVENTS.CPP: the unit object type, the "game-engine-player" and
    "breakable-surface-group" entity definitions, and the simulation event
    definitions of vtables 0x4514e8, 0x4517a8, 0x4519f8 and 0x451ae0 */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "engine_peer.h"
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 #include "object_types_21_1.h"
 #include "entity_relevance.h"
 #include "flags_writer.h"
@@ -174,17 +174,17 @@ void c_unit_type::v10(s_creation_request *request, long parameter, long size, ch
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "unit creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "unit creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0x9df10
 void c_unit_type::v11(long a, long b, long c)
 {
-	s_flags_a6900 const *flags = (s_flags_a6900 const *)b;
+	s_object_update_flags const *flags = (s_object_update_flags const *)b;
 	dword update_flags = flags->flags;
 	long result;
-	flags->function_a6900(&result, this);
+	flags->object_minimum_update_bits(&result, this);
 	result += 0xe;
 	if ((update_flags & 0x400) && result > 0x22)
 		result = 0x22;
@@ -311,8 +311,8 @@ void c_game_engine_player_entity_definition::v10(s_creation_request *request, lo
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "player creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "player creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0x9ad20
@@ -320,8 +320,8 @@ void c_game_engine_player_entity_definition::v26(long a, dword *flags, long size
 {
 	real relevance = 0.0f;
 	long period = 0;
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "player update: relevance=%5.3f: period=%d", relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "player update: relevance=%5.3f: period=%d", relevance, period);
 }
 
 // @retail 0x9ad10
@@ -497,8 +497,8 @@ void c_breakable_surface_group_entity_definition::v10(s_creation_request *reques
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "breakable surface group creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "breakable surface group creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0x9ce30
@@ -506,8 +506,8 @@ void c_breakable_surface_group_entity_definition::v26(long a, dword *flags, long
 {
 	real relevance = 0.0f;
 	long period = 0;
-	function_abac0(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
-	function_11c9c0(buffer, size, "breakable surface group update:relevance=%5.3f: period=%d", relevance, period);
+	simulation_entity_get_update_relevance(&relevance, (s_creation_request const *)a, (s_update_state const *)flags, &period);
+	string_format_bounded(buffer, size, "breakable surface group update:relevance=%5.3f: period=%d", relevance, period);
 }
 
 // @retail 0x9ce20
@@ -701,16 +701,16 @@ struct s_typed_object_header
 	void *object;
 };
 
-/* 0xe68c0, src/unknown_0e68c0.cpp */
-bool function_e68c0(long unit_index, long type);
+/* 0xe68c0, src/unit_request_by_type.cpp */
+bool unit_request_by_type(long unit_index, long type);
 
 /* whether a unit has left the given seat of a vehicle */
 // @retail 0x9ee20
 bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
 	bool result = false;
-	long unit_index = function_a58d0(entities[0]);
-	long vehicle_index = function_a58d0(entities[1]);
+	long unit_index = simulation_entity_get_object(entities[0]);
+	long vehicle_index = simulation_entity_get_object(entities[1]);
 	if (unit_index != NONE && vehicle_index != NONE)
 	{
 		s_record_pool *object_headers = g_4e0300;
@@ -721,7 +721,7 @@ bool c_unit_exit_vehicle_event_definition::v11(long a, long const *entities, lon
 			if (unit->parent_index != NONE && unit->parent_index == vehicle_index &&
 				unit->seat_index != NONE && unit->seat_index == *(long const *)data)
 			{
-				function_e68c0(unit_index, 0x1d);
+				unit_request_by_type(unit_index, 0x1d);
 				result = true;
 			}
 		}
@@ -743,10 +743,10 @@ static inline long pin(long value, long lo, long hi)
 	return result;
 }
 
-/* 0xf47d0, src/unknown_0f47d0.cpp */
-bool function_f47d0(long unit_index, long trick);
+/* 0xf47d0, src/vehicle_trick_start.cpp */
+bool vehicle_start_trick(long unit_index, long trick);
 
-static __forceinline void function_9fdb1(long &local_0, long arg_0, long arg_1, long arg_2)
+static __forceinline void long_clamp_into(long &local_0, long arg_0, long arg_1, long arg_2)
 {
 	if (arg_0 < arg_1)
 		local_0 = arg_1;
@@ -760,14 +760,14 @@ static __forceinline void function_9fdb1(long &local_0, long arg_0, long arg_1, 
 bool c_vehicle_trick_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
 	bool result = false;
-	long unit_index = function_a58d0(entities[0]);
+	long unit_index = simulation_entity_get_object(entities[0]);
 	if (unit_index != NONE && ((1 << ((s_typed_object_header *)g_4e0300->data)[unit_index & 0xffff].type) & 2))
 	{
 		long const &trick = *(long const *)data;
 		long local_0;
-		function_9fdb1(local_0, trick, 0, 3);
+		long_clamp_into(local_0, trick, 0, 3);
 		if (local_0 == trick)
-			result = function_f47d0(unit_index, trick);
+			result = vehicle_start_trick(unit_index, trick);
 	}
 	return result;
 }
@@ -827,11 +827,11 @@ struct s_event_unit_definition
 #define TYPED_OBJECT_HEADER(index) ((s_typed_object_header *)(((index) & 0xffff) * sizeof(s_typed_object_header) + g_4e0300->data))
 #define EVENT_UNIT_DEFINITION(object) ((s_event_unit_definition *)g_4e3b44[(object)->definition_index & 0xffff].bytes)
 
-/* 0xe6fe0 (src/unknown_0e6fe0.cpp): whether a unit is performing an action */
+/* 0xe6fe0 (src/unit_action_status.cpp): whether a unit is performing an action */
 bool unit_action_active(long unit_index, long action_type);
-long function_c8f60(long unit_index, short seat_index);
+long unit_seat_find_seated_child(long unit_index, short seat_index);
 /* 0xc92c0: whether a unit can enter a vehicle's seat */
-bool __stdcall function_c92c0(long unit_index, long vehicle_index, short seat_index, long *a, bool *b);
+bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *a, bool *b);
 
 /* the request to enter a vehicle's seat (type 0x1c) */
 struct s_unit_enter_seat_request
@@ -895,8 +895,8 @@ static inline void unit_set_grenade_type(long unit_index, short grenade_type)
 bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
 	bool result = false;
-	long unit_index = function_a58d0(entities[0]);
-	long vehicle_index = function_a58d0(entities[1]);
+	long unit_index = simulation_entity_get_object(entities[0]);
+	long vehicle_index = simulation_entity_get_object(entities[1]);
 	if (unit_index != NONE && vehicle_index != NONE)
 	{
 		s_typed_object_header *unit_header = TYPED_OBJECT_HEADER(unit_index);
@@ -911,14 +911,14 @@ bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, lo
 				{
 					long unknown;
 					bool unknown_flag;
-					if (function_c92c0(unit_index, vehicle_index, (short)*seat_index, &unknown, &unknown_flag))
+					if (vehicle_seat_can_take_unit(unit_index, vehicle_index, (short)*seat_index, &unknown, &unknown_flag))
 					{
 						s_unit_enter_seat_request request;
 						memset(&request, 0, sizeof(request));
 						request.type = 0x1c;
 						request.vehicle_index = vehicle_index;
 						request.seat_index = (short)*seat_index;
-						result = function_e6900(unit_index, (s_unit_request *)&request);
+						result = unit_request_dispatch(unit_index, (s_unit_request *)&request);
 					}
 				}
 			}
@@ -931,11 +931,11 @@ bool c_unit_enter_vehicle_event_definition::v11(long a, long const *entities, lo
 bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
 	bool result = false;
-	long unit_index = function_a58d0(entities[0]);
+	long unit_index = simulation_entity_get_object(entities[0]);
 	if (unit_index != NONE)
 	{
 		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
-		long vehicle_index = function_a58d0(entities[1]);
+		long vehicle_index = simulation_entity_get_object(entities[1]);
 		if (!TEST_FIELD_BIT(unit->object.flag2) && vehicle_index != NONE)
 		{
 			s_event_unit_view *vehicle = (s_event_unit_view *)OBJECT(vehicle_index);
@@ -955,25 +955,25 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 								enter = true;
 							else if (unit->object.field14 != vehicle_index || unit->seat_index != *seat_index)
 							{
-								function_e68c0(unit_index, 0x1e);
+								unit_request_by_type(unit_index, 0x1e);
 								enter = true;
 							}
 							if (!TEST_FIELD_BIT(vehicle->object.flag2) && enter)
 							{
-								long occupant = function_c8f60(vehicle_index, (short)*seat_index);
+								long occupant = unit_seat_find_seated_child(vehicle_index, (short)*seat_index);
 								if (occupant != NONE && occupant != unit_index)
-									function_e68c0(occupant, 0x1e);
+									unit_request_by_type(occupant, 0x1e);
 								s_unit_enter_seat_request request = { 0 };
 								request.type = 0x1c;
 								request.vehicle_index = vehicle_index;
 								request.seat_index = (short)*seat_index;
 								request.unknowna = false;
 								request.unknownb = false;
-								function_e6900(unit_index, (s_unit_request *)&request);
+								unit_request_dispatch(unit_index, (s_unit_request *)&request);
 							}
 							if (unit->object.field14 == vehicle_index && unit->seat_index == *seat_index)
 							{
-								function_e68c0(unit_index, 0x1f);
+								unit_request_by_type(unit_index, 0x1f);
 								result = true;
 							}
 						}
@@ -989,7 +989,7 @@ bool c_unit_board_vehicle_event_definition::v11(long a, long const *entities, lo
 bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
 	bool result = false;
-	long unit_index = function_a58d0(entities[0]);
+	long unit_index = simulation_entity_get_object(entities[0]);
 	if (unit_index == NONE)
 	{
 	}
@@ -1009,7 +1009,7 @@ bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities,
 			memset(&request, 0, sizeof(request));
 			request.type = 0x16;
 			request.initiate = true;
-			function_e6900(unit_index, (s_unit_request *)&request);
+			unit_request_dispatch(unit_index, (s_unit_request *)&request);
 			result = true;
 		}
 	}
@@ -1020,7 +1020,7 @@ bool c_unit_grenade_initiate_event_definition::v11(long a, long const *entities,
 bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
 	bool result = false;
-	long unit_index = function_a58d0(entities[0]);
+	long unit_index = simulation_entity_get_object(entities[0]);
 	if (unit_index == NONE)
 	{
 	}
@@ -1043,7 +1043,7 @@ bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, 
 			request.release = true;
 			request.position = event->position;
 			request.velocity = event->velocity;
-			function_e6900(unit_index, (s_unit_request *)&request);
+			unit_request_dispatch(unit_index, (s_unit_request *)&request);
 			result = true;
 		}
 	}
@@ -1053,8 +1053,8 @@ bool c_unit_grenade_release_event_definition::v11(long a, long const *entities, 
 // @retail 0x9fac0
 bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
-	long unit_index = function_a58d0(entities[0]);
-	long target_index = function_a58d0(entities[1]);
+	long unit_index = simulation_entity_get_object(entities[0]);
+	long target_index = simulation_entity_get_object(entities[1]);
 	if (unit_index != NONE)
 	{
 		s_event_unit_view *unit = (s_event_unit_view *)OBJECT(unit_index);
@@ -1068,7 +1068,7 @@ bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, l
 			request.melee_type = ((s_unit_action_event_data const *)data)->type;
 			request.unknown6 = true;
 			request.target_index = target_index;
-			function_e6900(unit_index, (s_unit_request *)&request);
+			unit_request_dispatch(unit_index, (s_unit_request *)&request);
 		}
 	}
 	return false;
@@ -1078,8 +1078,8 @@ bool c_unit_melee_initiate_event_definition::v11(long a, long const *entities, l
 bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, void const *data)
 {
 	bool result = false;
-	long vehicle_index = function_a58d0(entities[0]);
-	long unit_index = function_a58d0(entities[1]);
+	long vehicle_index = simulation_entity_get_object(entities[0]);
+	long unit_index = simulation_entity_get_object(entities[1]);
 	if (vehicle_index != NONE && unit_index != NONE)
 	{
 		s_typed_object_header *headers = (s_typed_object_header *)g_4e0300->data;
@@ -1094,7 +1094,7 @@ bool c_vehicle_flip_event_definition::v11(long a, long const *entities, long c, 
 					s_unit_flip_request request;
 					request.type = 0x21;
 					request.unit_index = unit_index;
-					result = function_e6900(vehicle_index, (s_unit_request *)&request);
+					result = unit_request_dispatch(vehicle_index, (s_unit_request *)&request);
 				}
 			}
 		}
@@ -1194,7 +1194,7 @@ struct s_damage_section_response_event_data
 // @retail 0x9fa00
 void c_unit_melee_initiate_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "unit-melee-initiate: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "unit-melee-initiate: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9fa40
@@ -1207,7 +1207,7 @@ void c_unit_melee_initiate_event_definition::v9(long a, void const *data, s_bits
 bool c_unit_melee_initiate_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	s_unit_action_event_data *event = (s_unit_action_event_data *)data;
-	event->type = (short)function_1959c0(stream, 2);
+	event->type = (short)bitstream_read_number(stream, 2);
 	if (event->type > 0 && event->type < 3)
 		return true;
 	return false;
@@ -1216,19 +1216,19 @@ bool c_unit_melee_initiate_event_definition::v10(long a, void *data, s_bitstream
 // @retail 0x9fe70
 void c_unit_pickup_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "unit-pickup : relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "unit-pickup : relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9f360
 void c_unit_grenade_release_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "unit-grenade-release: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "unit-grenade-release: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9fd00
 void c_vehicle_trick_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "vehicle-trick: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "vehicle-trick: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9fd40
@@ -1240,20 +1240,20 @@ void c_vehicle_trick_event_definition::v9(long a, void const *data, s_bitstream 
 // @retail 0x9fd90
 bool c_vehicle_trick_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
-	((s_long_event_data *)data)->value = function_1959c0(stream, 2);
+	((s_long_event_data *)data)->value = bitstream_read_number(stream, 2);
 	return true;
 }
 
 // @retail 0x9fbb0
 void c_vehicle_flip_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "vehicle-flip relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "vehicle-flip relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9f1b0
 void c_unit_grenade_initiate_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "unit-grenade-initiate: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "unit-grenade-initiate: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9f1f0
@@ -1266,7 +1266,7 @@ void c_unit_grenade_initiate_event_definition::v9(long a, void const *data, s_bi
 bool c_unit_grenade_initiate_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	s_unit_action_event_data *event = (s_unit_action_event_data *)data;
-	event->type = (short)function_1959c0(stream, 1);
+	event->type = (short)bitstream_read_number(stream, 1);
 	if (event->type >= 0 && event->type < 2)
 		return true;
 	return false;
@@ -1275,7 +1275,7 @@ bool c_unit_grenade_initiate_event_definition::v10(long a, void *data, s_bitstre
 // @retail 0x9ef10
 void c_unit_board_vehicle_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "unit board vehicle: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "unit board vehicle: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9ef50
@@ -1287,38 +1287,38 @@ void c_unit_vehicle_event_definition::v9(long a, void const *data, s_bitstream *
 // @retail 0x9ec30
 bool c_unit_vehicle_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
-	((s_long_event_data *)data)->value = function_1959c0(stream, 5);
+	((s_long_event_data *)data)->value = bitstream_read_number(stream, 5);
 	return true;
 }
 
 // @retail 0x9ede0
 void c_unit_exit_vehicle_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "unit exit vehicle: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "unit exit vehicle: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9f580
 void c_unit_melee_damage_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "unit-melee-damage: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "unit-melee-damage: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9ebf0
 void c_unit_enter_vehicle_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "unit enter vehicle: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "unit enter vehicle: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9ca70
 void c_breakable_surface_damage_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "damage section response");
+	string_format_bounded(buffer, size, "damage section response");
 }
 
 // @retail 0x9c7f0
 void c_damage_section_response_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "damage section response: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "damage section response: relevance=%5.3f", v7(a, b, c));
 }
 
 // @retail 0x9c830
@@ -1334,17 +1334,17 @@ void c_damage_section_response_event_definition::v9(long a, void const *data, s_
 bool c_damage_section_response_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	s_damage_section_response_event_data *event = (s_damage_section_response_event_data *)data;
-	event->section_index = function_1959c0(stream, 4);
-	event->response_index = function_1959c0(stream, 4);
-	event->kind = function_1959c0(stream, 1);
+	event->section_index = bitstream_read_number(stream, 4);
+	event->response_index = bitstream_read_number(stream, 4);
+	event->kind = bitstream_read_number(stream, 1);
 	return true;
 }
 
 // ---- the encodings of the "game-engine-player" and "breakable-surface-group" entities ----
 
 extern byte *g_4ed280;
-byte *function_183fc0(long index);
-long function_184000(long index, long bit);
+byte *breakable_surface_intact_mask(long index);
+long breakable_surface_is_intact(long index, long bit);
 
 // @retail 0x9ae30
 void c_game_engine_player_entity_definition::v12(long a, void const *data, long c, s_bitstream *stream)
@@ -1356,13 +1356,13 @@ void c_game_engine_player_entity_definition::v12(long a, void const *data, long 
 bool c_game_engine_player_entity_definition::v13(long a, void *data, s_bitstream *stream)
 {
 	short *index = (short *)data;
-	*index = (short)function_1959c0(stream, 5);
+	*index = (short)bitstream_read_number(stream, 5);
 	if (*index >= 0 && *index < 16)
 		return true;
 	return false;
 }
 
-/* a game engine player's update (src/unknown_09a5e0.cpp decodes it) */
+/* a game engine player's update (src/simulation_unit_events.cpp decodes it) */
 struct s_game_engine_player_update
 {
 	byte team;
@@ -1389,7 +1389,7 @@ struct s_game_engine_player_update
 	} unknown26;
 };
 
-void function_194830(s_bitstream *stream, bool value);
+void bitstream_write_flag(s_bitstream *stream, bool value);
 
 // @retail 0x9b240
 bool c_game_engine_player_entity_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
@@ -1404,23 +1404,23 @@ bool c_game_engine_player_entity_definition::v14(long a1, long a2, long a3, long
 		if (flags_writer_begin(&writer, 0, "respawn-timer-exists"))
 		{
 			stream_write_checked(stream, update->unknown04, 16);
-			function_1955d0(stream, update->unknown08, 96);
+			bitstream_write_buffer(stream, update->unknown08, 96);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 1, "speed-multiplier-exists"))
 		{
-			function_195720(stream, real_to_long(update->unknown14 * 32767.5f), 16);
+			bitstream_write_number(stream, real_to_long(update->unknown14 * 32767.5f), 16);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 2, "waypoint-action-exists"))
 			stream_write_checked(stream, (char)update->team, 3);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 3, "blocking-teleporter-exists"))
-			function_194830(stream, update->unknown18);
+			bitstream_write_flag(stream, update->unknown18);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 4, "netdebug-exists"))
 		{
-			function_194830(stream, update->unknown26.valid);
+			bitstream_write_flag(stream, update->unknown26.valid);
 			if (update->unknown26.valid)
 			{
 				stream_write_checked(stream, (word)update->unknown26.a[0], 16);
@@ -1443,13 +1443,13 @@ bool c_game_engine_player_entity_definition::v14(long a1, long a2, long a3, long
 			stream_write_checked(stream, (word)update->unknown20, 10);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 8, "vehicle-entrance-ban-exists"))
-			function_194830(stream, update->unknown22);
+			bitstream_write_flag(stream, update->unknown22);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 9, "active-in-game-exists"))
-			function_194830(stream, update->unknown23);
+			bitstream_write_flag(stream, update->unknown23);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, 10, "sitting-out-exists"))
-			function_194830(stream, update->unknown24);
+			bitstream_write_flag(stream, update->unknown24);
 		flags_writer_end(&writer);
 		*(dword *)a3 |= writer.written;
 		result = true;
@@ -1462,71 +1462,71 @@ bool c_game_engine_player_entity_definition::v15(long a, dword *flags, long c, v
 {
 	s_game_engine_player_update *update = (s_game_engine_player_update *)data;
 	dword update_flags = 0;
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown04 = function_1959c0(stream, 16);
-		function_195820(stream, update->unknown08, 96);
+		update->unknown04 = bitstream_read_number(stream, 16);
+		bitstream_read_buffer(stream, update->unknown08, 96);
 		update_flags = 1;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown14 = event_dequantize_real(function_1959c0(stream, 16), 0xffff, 0.0f, 2.0f);
+		update->unknown14 = event_dequantize_real(bitstream_read_number(stream, 16), 0xffff, 0.0f, 2.0f);
 		update_flags |= 2;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->team = (byte)function_1959c0(stream, 3);
+		update->team = (byte)bitstream_read_number(stream, 3);
 		update_flags |= 4;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown18 = function_1957d0(stream);
+		update->unknown18 = bitstream_read_flag(stream);
 		update_flags |= 8;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
 		memset(&update->unknown26, 0, sizeof(update->unknown26));
-		update->unknown26.valid = function_1957d0(stream);
+		update->unknown26.valid = bitstream_read_flag(stream);
 		if (update->unknown26.valid)
 		{
-			update->unknown26.a[0] = (short)function_1959c0(stream, 16);
-			update->unknown26.a[1] = (short)function_1959c0(stream, 16);
-			update->unknown26.a[2] = (short)function_1959c0(stream, 16);
+			update->unknown26.a[0] = (short)bitstream_read_number(stream, 16);
+			update->unknown26.a[1] = (short)bitstream_read_number(stream, 16);
+			update->unknown26.a[2] = (short)bitstream_read_number(stream, 16);
 		}
-		update->unknown26.b[0] = (short)function_1959c0(stream, 16);
-		update->unknown26.b[1] = (short)function_1959c0(stream, 16);
-		update->unknown26.b[2] = (short)function_1959c0(stream, 16);
-		update->unknown26.c = (short)function_1959c0(stream, 7);
+		update->unknown26.b[0] = (short)bitstream_read_number(stream, 16);
+		update->unknown26.b[1] = (short)bitstream_read_number(stream, 16);
+		update->unknown26.b[2] = (short)bitstream_read_number(stream, 16);
+		update->unknown26.c = (short)bitstream_read_number(stream, 7);
 		update_flags |= 0x10;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown1a = (short)(function_1959c0(stream, 7) - 1);
+		update->unknown1a = (short)(bitstream_read_number(stream, 7) - 1);
 		update_flags |= 0x20;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown1c = function_1959c0(stream, 5) - 1;
+		update->unknown1c = bitstream_read_number(stream, 5) - 1;
 		update_flags |= 0x40;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown20 = (short)function_1959c0(stream, 10);
+		update->unknown20 = (short)bitstream_read_number(stream, 10);
 		update_flags |= 0x80;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown22 = function_1957d0(stream);
+		update->unknown22 = bitstream_read_flag(stream);
 		update_flags |= 0x100;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown23 = function_1957d0(stream);
+		update->unknown23 = bitstream_read_flag(stream);
 		update_flags |= 0x200;
 	}
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->unknown24 = function_1957d0(stream);
+		update->unknown24 = bitstream_read_flag(stream);
 		update_flags |= 0x400;
 	}
 	*flags = update_flags;
@@ -1536,13 +1536,13 @@ bool c_game_engine_player_entity_definition::v15(long a, dword *flags, long c, v
 // @retail 0x9ce90
 void c_breakable_surface_group_entity_definition::v12(long a, void const *data, long c, s_bitstream *stream)
 {
-	function_1955d0(stream, data, 16);
+	bitstream_write_buffer(stream, data, 16);
 }
 
 // @retail 0x9ceb0
 bool c_breakable_surface_group_entity_definition::v13(long a, void *data, s_bitstream *stream)
 {
-	function_195820(stream, data, 16);
+	bitstream_read_buffer(stream, data, 16);
 	if (stream->bit_position <= stream->size_in_bytes * 8 && *(short *)data != -1)
 		return true;
 	return false;
@@ -1558,7 +1558,7 @@ bool c_breakable_surface_group_entity_definition::v14(long a1, long a2, long a3,
 	if (writer.space)
 	{
 		if (flags_writer_begin(&writer, 0, "surface-group-update-exists"))
-			function_1955d0(stream, (void const *)a5, 32);
+			bitstream_write_buffer(stream, (void const *)a5, 32);
 		flags_writer_end(&writer);
 		*(dword *)a3 |= writer.written;
 		result = true;
@@ -1569,9 +1569,9 @@ bool c_breakable_surface_group_entity_definition::v14(long a1, long a2, long a3,
 // @retail 0x9cfa0
 bool c_breakable_surface_group_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
 {
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		function_195820(stream, data, 32);
+		bitstream_read_buffer(stream, data, 32);
 		*flags |= 1;
 	}
 	return true;
@@ -1595,7 +1595,7 @@ bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dwo
 				long local_3 = *local_1;
 				if (local_2 != NONE || local_3 != local_2)
 				{
-					if (!(byte)function_184000(local_2, local_3))
+					if (!(byte)breakable_surface_is_intact(local_2, local_3))
 					{
 						dword local_0 = *mask;
 						*mask = local_0 | (1 << i);
@@ -1629,9 +1629,9 @@ bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, lon
 				long bit = g_4eca80[index].b;
 				if (bsp != NONE || bit != bsp)
 				{
-					if ((byte)function_184000(bsp, bit) && *g_4ed280)
+					if ((byte)breakable_surface_is_intact(bsp, bit) && *g_4ed280)
 					{
-						dword *bits = (dword *)function_183fc0(bsp);
+						dword *bits = (dword *)breakable_surface_intact_mask(bsp);
 						bits[bit >> 5] &= ~(1 << (bit & 31));
 					}
 				}
@@ -1653,7 +1653,7 @@ struct s_event_scenario_view
 __forceinline long event_read_scenario_object_name(s_bitstream *stream)
 {
 	long result = NONE;
-	long index = function_1959c0(stream, 9) - 1;
+	long index = bitstream_read_number(stream, 9) - 1;
 	if (index != NONE)
 	{
 		s_event_scenario_view *scenario = (s_event_scenario_view *)g_4e0350;
@@ -1694,7 +1694,7 @@ void c_unit_pickup_event_definition::v9(long a, void const *data, s_bitstream *s
 	stream_write_checked(stream, event->type, 3);
 	scenario_object_name_encode(event->object_name, stream);
 	if (event->type == 1)
-		function_1955d0(stream, event->extra, 16);
+		bitstream_write_buffer(stream, event->extra, 16);
 }
 
 // @retail 0x9f5c0
@@ -1711,17 +1711,17 @@ void c_unit_melee_damage_event_definition::v9(long a, void const *data, s_bitstr
 			stream_write_checked(stream, event->material, 10);
 		stream_write_checked(stream, event->response, 17);
 	}
-	function_1955d0(stream, event->location, 16);
-	function_195720(stream, real_to_long(event->scale * 255.0f), 8);
+	bitstream_write_buffer(stream, event->location, 16);
+	bitstream_write_number(stream, real_to_long(event->scale * 255.0f), 8);
 	stream_write_checked(stream, event->region, 8);
 }
 
-real __fastcall function_24f6b0(dword index, vector3f *direction);
-void function_194bc0(s_bitstream *stream, vector3f const *direction);
+real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
+void bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 
 static inline void event_write_direction(s_bitstream *stream, vector3f const *direction)
 {
-	function_194bc0(stream, direction);
+	bitstream_write_direction(stream, direction);
 }
 
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
@@ -1746,10 +1746,10 @@ void c_breakable_surface_damage_event_definition::v9(long a, void const *data, s
 	stream_write_checked(stream, event->index0 + 1, 10);
 	stream_write_checked(stream, event->index4 + 1, 8);
 	stream_write_checked(stream, event->index8 + 1, 17);
-	function_1955d0(stream, event->payload, 64);
+	bitstream_write_buffer(stream, event->payload, 64);
 	stream_write_bit(stream, event->no_direction);
 	if (!event->no_direction)
-		function_194bc0(stream, &event->direction);
+		bitstream_write_direction(stream, &event->direction);
 	real const *local_0 = &event->position.i;
 	real const *const *local_1 = &local_0;
 	simulation_write_position(stream, *local_1, 13, false);
@@ -1764,17 +1764,17 @@ void c_unit_grenade_release_event_definition::v9(long a, void const *data, s_bit
 	real const *local_0 = &event->position.i;
 	real const *const *local_1 = &local_0;
 	simulation_write_position(stream, *local_1, 16, false);
-	function_194bc0(stream, &event->velocity);
+	bitstream_write_direction(stream, &event->velocity);
 }
 
 // @retail 0x9f410
 bool c_unit_grenade_release_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	s_unit_grenade_release_event_data *event = (s_unit_grenade_release_event_data *)data;
-	event->type = (short)function_1959c0(stream, 1);
+	event->type = (short)bitstream_read_number(stream, 1);
 	simulation_read_position(stream, &event->position.i, 16);
-	dword direction = function_1959c0(stream, 17);
-	function_24f6b0(direction, &event->velocity);
+	dword direction = bitstream_read_number(stream, 17);
+	direction_unpack_unit_vector(direction, &event->velocity);
 	if (event->type >= 0 && event->type < 2)
 		return true;
 	return false;
@@ -1796,21 +1796,21 @@ static inline long event_scenario_object_name(long index)
 bool c_breakable_surface_damage_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	s_surface_damage_event_data *event = (s_surface_damage_event_data *)data;
-	event->index0 = function_1959c0(stream, 10) - 1;
-	event->index4 = function_1959c0(stream, 8) - 1;
-	event->index8 = function_1959c0(stream, 17) - 1;
-	function_195820(stream, event->payload, 64);
-	event->no_direction = function_1957d0(stream);
+	event->index0 = bitstream_read_number(stream, 10) - 1;
+	event->index4 = bitstream_read_number(stream, 8) - 1;
+	event->index8 = bitstream_read_number(stream, 17) - 1;
+	bitstream_read_buffer(stream, event->payload, 64);
+	event->no_direction = bitstream_read_flag(stream);
 	if (!event->no_direction)
 	{
-		dword direction = function_1959c0(stream, 17);
-		function_24f6b0(direction, &event->direction);
+		dword direction = bitstream_read_number(stream, 17);
+		direction_unpack_unit_vector(direction, &event->direction);
 	}
 	else
 		event->direction = *g_4687b0;
 	simulation_read_position(stream, &event->position.i, 13);
 	long object_name = NONE;
-	long index = function_1959c0(stream, 9) - 1;
+	long index = bitstream_read_number(stream, 9) - 1;
 	if (index != NONE)
 		object_name = event_scenario_object_name(index);
 	event->object_name = object_name;
@@ -1864,8 +1864,8 @@ void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstre
 	stream_write_bit(stream, event->has_direction);
 	if (event->has_direction)
 		event_write_direction(stream, &event->direction);
-	function_195720(stream, real_to_long(event->unknown18 * 15.5f), 5);
-	function_195720(stream, real_to_long(event->unknown1c * 15.5f), 5);
+	bitstream_write_number(stream, real_to_long(event->unknown18 * 15.5f), 5);
+	bitstream_write_number(stream, real_to_long(event->unknown1c * 15.5f), 5);
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag1));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag2));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag3));
@@ -1874,15 +1874,15 @@ void c_damage_aftermath_event_definition::v9(long a, void const *data, s_bitstre
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag6));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag9));
 	stream_write_bit(stream, TEST_FIELD_BIT(event->flag7));
-	function_195720(stream, real_to_long(event->unknown28 * (127.0f / 9.0f)), 7);
-	function_195720(stream, real_to_long(event->unknown24 * 21.0f), 6);
+	bitstream_write_number(stream, real_to_long(event->unknown28 * (127.0f / 9.0f)), 7);
+	bitstream_write_number(stream, real_to_long(event->unknown24 * 21.0f), 6);
 	stream_write_checked(stream, event->unknown2c + 1, 4);
 	stream_write_checked(stream, event->unknown2e + 1, 8);
 	stream_write_checked(stream, event->unknown30, 3);
 	stream_write_checked(stream, event->unknown34, 8);
 }
 
-static __forceinline real function_9c351(long arg_0, long arg_1, real arg_2, real arg_3)
+static __forceinline real damage_event_dequantize_real(long arg_0, long arg_1, real arg_2, real arg_3)
 {
 	real local_0;
 	if (arg_0 == 0)
@@ -1899,33 +1899,33 @@ bool c_damage_aftermath_event_definition::v10(long a, void *data, s_bitstream *s
 {
 	s_damage_aftermath_event_data *event = (s_damage_aftermath_event_data *)data;
 	event->object_name = event_read_scenario_object_name(stream);
-	event->damage_type = (short)(function_1959c0(stream, 5) - 1);
+	event->damage_type = (short)(bitstream_read_number(stream, 5) - 1);
 	event->unknown04 = 0;
-	event->has_direction = function_1957d0(stream);
+	event->has_direction = bitstream_read_flag(stream);
 	if (event->has_direction)
 	{
-		dword direction = function_1959c0(stream, 17);
-		function_24f6b0(direction, &event->direction);
+		dword direction = bitstream_read_number(stream, 17);
+		direction_unpack_unit_vector(direction, &event->direction);
 	}
 	else
 		event->direction = *g_4687a4;
-	event->unknown18 = function_9c351(function_1959c0(stream, 5), 31, 0.0f, 2.0f);
-	event->unknown1c = function_9c351(function_1959c0(stream, 5), 31, 0.0f, 2.0f);
+	event->unknown18 = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
+	event->unknown1c = damage_event_dequantize_real(bitstream_read_number(stream, 5), 31, 0.0f, 2.0f);
 	event->flags = 0;
-	SET_FLAG(event->flags, 1, function_1957d0(stream));
-	SET_FLAG(event->flags, 2, function_1957d0(stream));
-	SET_FLAG(event->flags, 3, function_1957d0(stream));
-	SET_FLAG(event->flags, 4, function_1957d0(stream));
-	SET_FLAG(event->flags, 5, function_1957d0(stream));
-	SET_FLAG(event->flags, 6, function_1957d0(stream));
-	SET_FLAG(event->flags, 9, function_1957d0(stream));
-	SET_FLAG(event->flags, 7, function_1957d0(stream));
-	event->unknown28 = event_dequantize_real(function_1959c0(stream, 7), 127, 0.0f, 9.0f);
-	event->unknown24 = event_dequantize_real(function_1959c0(stream, 6), 63, 0.0f, 3.0f);
-	event->unknown2c = (short)(function_1959c0(stream, 4) - 1);
-	event->unknown2e = (short)(function_1959c0(stream, 8) - 1);
-	event->unknown30 = function_1959c0(stream, 3);
-	event->unknown34 = (byte)function_1959c0(stream, 8);
+	SET_FLAG(event->flags, 1, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, 2, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, 3, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, 4, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, 5, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, 6, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, 9, bitstream_read_flag(stream));
+	SET_FLAG(event->flags, 7, bitstream_read_flag(stream));
+	event->unknown28 = event_dequantize_real(bitstream_read_number(stream, 7), 127, 0.0f, 9.0f);
+	event->unknown24 = event_dequantize_real(bitstream_read_number(stream, 6), 63, 0.0f, 3.0f);
+	event->unknown2c = (short)(bitstream_read_number(stream, 4) - 1);
+	event->unknown2e = (short)(bitstream_read_number(stream, 8) - 1);
+	event->unknown30 = bitstream_read_number(stream, 3);
+	event->unknown34 = (byte)bitstream_read_number(stream, 8);
 	return true;
 }
 
@@ -1933,10 +1933,10 @@ bool c_damage_aftermath_event_definition::v10(long a, void *data, s_bitstream *s
 bool c_unit_pickup_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	s_unit_pickup_event_data *event = (s_unit_pickup_event_data *)data;
-	event->type = (short)function_1959c0(stream, 3);
+	event->type = (short)bitstream_read_number(stream, 3);
 	event->object_name = event_read_scenario_object_name(stream);
 	if (event->type == 1)
-		function_195820(stream, event->extra, 16);
+		bitstream_read_buffer(stream, event->extra, 16);
 	return true;
 }
 
@@ -1945,18 +1945,18 @@ bool c_unit_melee_damage_event_definition::v10(long a, void *data, s_bitstream *
 {
 	s_unit_melee_damage_event_data *event = (s_unit_melee_damage_event_data *)data;
 	event->object_name = event_read_scenario_object_name(stream);
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		event->damage_type = function_1959c0(stream, 8);
-		if (function_1957d0(stream))
+		event->damage_type = bitstream_read_number(stream, 8);
+		if (bitstream_read_flag(stream))
 		{
-			event->material = function_1959c0(stream, 10);
-			event->response = function_1959c0(stream, 17);
+			event->material = bitstream_read_number(stream, 10);
+			event->response = bitstream_read_number(stream, 17);
 		}
 		else
 		{
 			event->material = NONE;
-			event->response = function_1959c0(stream, 17);
+			event->response = bitstream_read_number(stream, 17);
 		}
 	}
 	else
@@ -1965,19 +1965,19 @@ bool c_unit_melee_damage_event_definition::v10(long a, void *data, s_bitstream *
 		event->material = NONE;
 		event->response = NONE;
 	}
-	function_195820(stream, event->location, 16);
-	event->scale = event_dequantize_real(function_1959c0(stream, 8), 255, 0.0f, 1.0f);
-	event->region = (byte)function_1959c0(stream, 8);
+	bitstream_read_buffer(stream, event->location, 16);
+	event->scale = event_dequantize_real(bitstream_read_number(stream, 8), 255, 0.0f, 1.0f);
+	event->region = (byte)bitstream_read_number(stream, 8);
 	return true;
 }
 
 // @retail 0x9bef0
 void c_damage_aftermath_event_definition::v8(long a, long b, long c, long size, char *buffer)
 {
-	function_11c9c0(buffer, size, "damage aftermath: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, size, "damage aftermath: relevance=%5.3f", v7(a, b, c));
 }
 
-struct s_9d451
+struct s_unit_update_record_weapon
 {
 	long field_0;
 	short field_4;
@@ -1987,7 +1987,7 @@ struct s_9d451
 	real field_c;
 };
 
-struct s_9d450
+struct s_unit_update_record
 {
 	byte field_0[0x90];
 	short field_90;
@@ -1999,7 +1999,7 @@ struct s_9d450
 	real field_a0;
 	real field_a4;
 	long field_a8;
-	s_9d451 field_ac[4];
+	s_unit_update_record_weapon field_ac[4];
 	short field_ec;
 	byte field_ee;
 	byte field_ef;
@@ -2009,7 +2009,7 @@ struct s_9d450
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-static __forceinline long function_9d453(long arg_0, short arg_1)
+static __forceinline long unit_get_weapon_in_slot(long arg_0, short arg_1)
 {
 	long local_0 = NONE;
 	if (arg_1 != NONE)
@@ -2024,11 +2024,11 @@ static __forceinline long function_9d453(long arg_0, short arg_1)
 // @retail 0x9d450
 long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 {
-	s_9d450 *local_2 = (s_9d450 *)arg_3;
+	s_unit_update_record *local_2 = (s_unit_update_record *)arg_3;
 	long local_18 = (arg_0 & 0xffff) * 12;
 	byte *local_1 = *(byte **)(local_18 + (long)g_4e0300->data + 8);
 	dword local_3 = (dword)arg_1;
-	long local_4 = function_a5e70(arg_0, local_3 & 0x3ff, arg_3, this);
+	long local_4 = simulation_object_collect_changes(arg_0, local_3 & 0x3ff, arg_3, this);
 	if (local_3 & 0x400)
 	{
 		long local_5 = *(long *)(local_1 + 0x13c);
@@ -2056,7 +2056,7 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 			short local_8 = *(short *)(local_1 + 0x1fc);
 			if (local_8 != NONE)
 			{
-				local_5 = function_a5930(local_7);
+				local_5 = simulation_object_get_owned_entity(local_7);
 				if (local_5 != NONE)
 					local_6 = local_8;
 			}
@@ -2090,7 +2090,7 @@ long c_unit_type::v27(long arg_0, long arg_1, long arg_2, long arg_3)
 	{
 		if ((local_3 & (1 << (local_5 + 14))) || (local_3 & (1 << (local_5 + 18))))
 		{
-			long local_8 = function_9d453(arg_0, (short)local_5);
+			long local_8 = unit_get_weapon_in_slot(arg_0, (short)local_5);
 			long local_9 = NONE;
 			short local_10 = NONE;
 			long local_11 = 0;

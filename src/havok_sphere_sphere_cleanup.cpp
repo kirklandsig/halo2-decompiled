@@ -5,7 +5,7 @@
 #include "sphere_pair_2ef970.h"
 
 // @retail 0x2ef940
-void indexed_2ef970::cleanup()
+void c_havok_sphere_pair_agent::cleanup()
 {
 	unsigned short held = id;
 	if (held != 0xffff)

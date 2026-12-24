@@ -4,9 +4,11 @@
 // the allocator with tag 0x1c.
 #include "pair_notifications_315e70.h"
 
-// @retail 0x30c610 deleting dispatcher_315e70
+// Tells each query volume about the other collidable when a pair starts or ends.
+// @retail 0x30c610 deleting c_havok_volume_pair_notifier
 
+// Tells each query volume about the other collidable when a pair starts or ends.
 // @retail 0x30c640
-dispatcher_315e70::~dispatcher_315e70()
+c_havok_volume_pair_notifier::~c_havok_volume_pair_notifier()
 {
 }

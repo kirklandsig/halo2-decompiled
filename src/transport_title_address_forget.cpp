@@ -1,12 +1,13 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /Gr /GL-
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 
 
 
+// Forgets the title's network address, so that it is read again.
 // @retail 0x7a9a0
-void __stdcall function_07a9a0(long unused)
+void __stdcall transport_title_address_forget(long unused)
 {
 	g_4cf791 = false;
 	g_4cf792 = false;

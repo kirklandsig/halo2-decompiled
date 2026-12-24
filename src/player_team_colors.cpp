@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* UNKNOWN_07F720.CPP: a player's colours from their appearance and team */
+/* PLAYER_TEAM_COLORS.CPP: a player's colours from their appearance and team */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_07f720.h"
+#include "real_math_types.h"
+#include "player_team_colors.h"
 
-color3f function_1a06a0(long index);
+color3f player_color_from_index(long index);
 
 /* the default team colour */
 color3f const *g_468734 = (color3f const *)&g_440a70.red;
@@ -25,8 +25,9 @@ struct s_multiplayer_globals
 	s_team_colors *universal;
 };
 
+// Returns the color of a team from the multiplayer globals, or the default color.
 // @retail 0x7f720
-color3f function_7f720(short team)
+color3f team_get_color(short team)
 {
 	short team_index = (short)team;
 	long tag_index = g_4e034c->index;
@@ -45,13 +46,14 @@ color3f function_7f720(short team)
 	return result;
 }
 
+// Gets the four colors of an appearance; on a team the first is the team color.
 // @retail 0x7f790
-void function_7f790(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors)
+void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors)
 {
-	colors[0] = function_1a06a0(appearance->colors[0]);
-	colors[1] = function_1a06a0(appearance->colors[1]);
-	colors[2] = function_1a06a0(appearance->colors[2]);
-	colors[3] = function_1a06a0(appearance->colors[3]);
+	colors[0] = player_color_from_index(appearance->colors[0]);
+	colors[1] = player_color_from_index(appearance->colors[1]);
+	colors[2] = player_color_from_index(appearance->colors[2]);
+	colors[3] = player_color_from_index(appearance->colors[3]);
 
 	if (use_default)
 	{
@@ -63,18 +65,19 @@ void function_7f790(short team_index, bool use_default, s_player_appearance cons
 		long team = *(volatile long *)&team_index;
 		if ((short)team != NONE)
 		{
-			colors[0] = function_7f720(team);
-			colors[1] = function_1a06a0(appearance->colors[0]);
+			colors[0] = team_get_color(team);
+			colors[1] = player_color_from_index(appearance->colors[0]);
 		}
 	}
 }
 
 #include <wchar.h>
 #include "main_messages.h"
-long function_19fd00(long index);
+long string_get_text_handle(long index);
 
+// Copies one of the hundred random player names of the multiplayer globals; false if there are none.
 // @retail 0x7f5b0
-bool function_7f5b0(word *name, long capacity)
+bool player_name_choose_random(word *name, long capacity)
 {
 	bool result = false;
 	word text[256];
@@ -90,7 +93,7 @@ bool function_7f5b0(word *name, long capacity)
 				g_4e7408->seed = 1664525 * g_4e7408->seed + 1013904223;
 				short index = (short)(((g_4e7408->seed >> 16) * 100) >> 16);
 				text[0] = 0;
-				function_1a0180(*(long *)(universal->unknown00 + 4), function_19fd00(index), text);
+				localized_text_copy(*(long *)(universal->unknown00 + 4), string_get_text_handle(index), text);
 				wcsncpy((wchar_t *)name, (const wchar_t *)text, capacity - 1);
 				name[capacity - 1] = 0;
 				result = true;
@@ -100,8 +103,9 @@ bool function_7f5b0(word *name, long capacity)
 	return result;
 }
 
+// Copies the requested name, or random ones until none of the given names equals it.
 // @retail 0x7f660
-bool __stdcall function_07f660(wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names)
+bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names)
 {
 	long attempt = 0;
 	bool result = false;
@@ -114,7 +118,7 @@ bool __stdcall function_07f660(wchar_t *name, long length, const wchar_t *reques
 			wcsncpy(name, requested, length - 1);
 			name[length - 1] = 0;
 		}
-		else if (!function_7f5b0((word *)name, length))
+		else if (!player_name_choose_random((word *)name, length))
 			break;
 		result = true;
 		for (long i = 0; i < count; i++)

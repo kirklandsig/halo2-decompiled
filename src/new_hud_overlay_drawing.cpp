@@ -1,21 +1,21 @@
 // @flags /O1 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "bitmap_sequences.h"
 
-struct s_4e6950
+struct s_shader_player_values
 {
 	byte field_0[0x28];
 	long field_28, field_2c;
 	color4f field_30;
 	byte field_40[0x40];
 };
-extern s_4e6950 g_4e6950;
+extern s_shader_player_values g_4e6950;
 struct s_filter_vector;
 
-struct s_22b8e2
+struct s_new_hud_overlay_widget
 {
 	byte field_0[0x1c];
 	word field_1c;
@@ -32,15 +32,16 @@ struct s_22b8e2
 	short field_44[6];
 };
 
-long function_13a690(long);
-bool function_22acb4(long);
-void function_1396c7(long, point2f *);
-void function_2d140(long, real const *, long, long, s_filter_vector const *);
+long new_hud_get_layout_size(long);
+bool new_hud_is_alternate_style(long);
+void new_hud_get_anchor_position(long, point2f *);
+void screen_effect_draw(long, real const *, long, long, s_filter_vector const *);
 
+// Selects the overlay image and draws the screen effect on a three-by-three grid around the widget anchor.
 // @retail 0x22b8e2
-void function_22b8e2(s_22b8e2 const *arg_0, long arg_1, color4f const *arg_2)
+void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *arg_0, long arg_1, color4f const *arg_2)
 {
-	long local_0 = function_13a690(arg_0->field_1c);
+	long local_0 = new_hud_get_layout_size(arg_0->field_1c);
 	long local_1;
 	point2f local_4;
 	long local_2;
@@ -63,21 +64,21 @@ void function_22b8e2(s_22b8e2 const *arg_0, long arg_1, color4f const *arg_2)
 	}
 	if (arg_0->field_24 != NONE)
 	{
-		s_bitmap_tag_22ae21 const *tag = (s_bitmap_tag_22ae21 const *)g_4e3b44[arg_0->field_24 & 0xffff].bytes;
+		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_4e3b44[arg_0->field_24 & 0xffff].bytes;
 		if (local_3 >= 0 && local_3 < tag->sequence_count)
 		{
-			s_bitmap_sequence_22ae21 const *sequence = &tag->sequences[local_3];
+			s_bitmap_sequence const *sequence = &tag->sequences[local_3];
 			if (sequence->sprite_count > 0)
 			{
 				long index = 0;
-				if (sequence->sprite_count > 1 && function_22acb4(arg_1))
+				if (sequence->sprite_count > 1 && new_hud_is_alternate_style(arg_1))
 					index = 1;
 				local_2 = sequence->sprites[index].bitmap_index;
 			}
 			else if (sequence->bitmap_count > 0)
 			{
 				long index = 0;
-				if (sequence->bitmap_count > 1 && function_22acb4(arg_1))
+				if (sequence->bitmap_count > 1 && new_hud_is_alternate_style(arg_1))
 					index = 1;
 				local_2 = sequence->first_bitmap + index;
 			}
@@ -85,7 +86,7 @@ void function_22b8e2(s_22b8e2 const *arg_0, long arg_1, color4f const *arg_2)
 		else if (local_3 == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
 			local_2 = 0;
 	}
-	function_1396c7(arg_0->field_1c, &local_4);
+	new_hud_get_anchor_position(arg_0->field_1c, &local_4);
 	switch (local_0)
 	{
 	case 0: local_4.x += arg_0->field_44[0]; local_4.y += arg_0->field_44[1]; break;
@@ -132,5 +133,5 @@ void function_22b8e2(s_22b8e2 const *arg_0, long arg_1, color4f const *arg_2)
 	g_4e6950.field_28 = arg_0->field_24;
 	g_4e6950.field_2c = local_2;
 	g_4e6950.field_30 = *arg_2;
-	function_2d140(local_1, (real const *)arg_2, 3, 3, (s_filter_vector const *)local_21);
+	screen_effect_draw(local_1, (real const *)arg_2, 3, 3, (s_filter_vector const *)local_21);
 }

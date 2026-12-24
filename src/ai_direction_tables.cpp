@@ -1,9 +1,9 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <math.h>
 // @flags /O2 /arch:SSE /Gr
 
-struct s_292130
+struct s_ai_direction_sample
 {
 	real field_0;
 	vector3f field_4;
@@ -21,19 +21,20 @@ real const g_44af60[9] = { 0.0f, 0.3f, 0.3f, 0.3f, 0.3f, 1.0f, 1.0f, 1.0f, 1.0f 
 real const g_44af84[9] = { 0.0f, 0.0f, 1.5707963705062866f, 3.1415927410125732f, 4.7123889923095703f, 0.0f, 1.5707963705062866f, 3.1415927410125732f, 4.7123889923095703f };
 real const g_44afac[8] = { 0.0f, 0.7853981852531433f, 1.5707963705062866f, 2.3561944961547852f, 3.1415927410125732f, 3.9269909858703613f, 4.7123889923095703f, 5.4977874755859375f };
 real const g_44afcc[2] = { 0.7f, 1.0f };
-s_292130 g_5046f8[9];
-s_292130 g_5044d8[8][2];
+s_ai_direction_sample g_5046f8[9];
+s_ai_direction_sample g_5044d8[8][2];
 vector3f g_504698[8];
 
-__forceinline void function_292220(real arg_0, vector3f const *arg_1, vector3f *arg_2)
+__forceinline void ai_scale_radial_vector(real arg_0, vector3f const *arg_1, vector3f *arg_2)
 {
 	arg_2->i = arg_1->i * arg_0;
 	arg_2->j = arg_1->j * arg_0;
 	arg_2->k = arg_1->k * arg_0;
 }
 
+// Precomputes a central direction and rings of four and eight vectors with their lateral offsets.
 // @retail 0x292130
-void function_292130(void)
+void ai_initialize_direction_tables(void)
 {
 	long local_0 = 0;
 	long local_9 = 9;
@@ -66,8 +67,8 @@ void function_292130(void)
 			g_504698[local_8].j = (real)cos(g_44afac[local_8]);
 			g_504698[local_8].k = (real)sin(g_44afac[local_8]);
 			g_5044d8[local_8][local_5].field_0 = 0.7f;
-			function_292220(g_44afcc[local_5], &g_504698[local_8], &g_5044d8[local_8][local_5].field_4);
-			function_292220(local_6, &g_504698[local_8], &g_5044d8[local_8][local_5].field_10);
+			ai_scale_radial_vector(g_44afcc[local_5], &g_504698[local_8], &g_5044d8[local_8][local_5].field_4);
+			ai_scale_radial_vector(local_6, &g_504698[local_8], &g_5044d8[local_8][local_5].field_10);
 			g_5044d8[local_8][local_5].field_10.i = local_7;
 			local_8++;
 		} while (--local_11);

@@ -1,16 +1,16 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_23B500.CPP: the influences that weigh the game engine's spawn
+/* PLAYER_SPAWN_INFLUENCES.CPP: the influences that weigh the game engine's spawn
    points (0x23b500..0x23bc40) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <math.h>
 #include "globals.h"
-#include "unknown_157450.h"
+#include "game_engine_shared_rules.h"
 #include "object_iterator.h"
-#include "unknown_0d0690.h"
+#include "object_surface_lighting.h"
 
-/* the influences' weights (g_502250 + 2, cleared by unknown_157450.cpp): two
+/* the influences' weights (g_502250 + 2, cleared by game_engine_shared_rules.cpp): two
    shared values, three per influence type, then the influence table */
 struct s_spawn_influence_type
 {
@@ -41,37 +41,37 @@ byte g_4709f0[48] =
 	148, 7, 0, 14, 149, 7, 0, 14, 150, 7, 0, 9, 151, 7, 0, 20
 };
 
-struct s_spawn_type_override_23aea0
+struct s_spawn_influence_override
 {
 	short type;
 	short unknown02;
 	s_spawn_influence_type values;
 };
 
-struct s_spawn_settings_23aea0
+struct s_spawn_influence_settings
 {
 	real value0;
 	real value4;
 	byte unknown08[0x48 - 8];
 	long count;
-	s_spawn_type_override_23aea0 *types;
+	s_spawn_influence_override *types;
 };
 
-struct s_spawn_scenario_23aea0
+struct s_scenario_spawn_settings_view
 {
 	byte unknown00[0x318];
 	long count;
-	s_spawn_settings_23aea0 *settings;
+	s_spawn_influence_settings *settings;
 };
 
 /* sets the influence weights from the game's defaults and the scenario's overrides; the two-by-six copy runs on a
    byte offset as retail does (0x18..0xa8 from the record 8 bytes below the symbol, which VC unrolls by six) */
 // @retail 0x23aea0
-void function_23aea0()
+void spawn_influences_initialize()
 {
 	byte *tag = g_4e3b44[g_4e034c->index & 0xffff].bytes;
 	byte *definition = *(byte **)(tag + 0xc);
-	s_spawn_scenario_23aea0 *scenario = (s_spawn_scenario_23aea0 *)g_4e0350;
+	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_4e0350;
 	s_spawn_influence_globals *globals = (s_spawn_influence_globals *)(g_502250 + 2);
 	globals->table = g_4709f0;
 	globals->value4 = *(real *)(definition + 0x154);
@@ -90,14 +90,14 @@ void function_23aea0()
 	}
 	if (scenario->count > 0)
 	{
-		s_spawn_settings_23aea0 *settings = scenario->settings;
+		s_spawn_influence_settings *settings = scenario->settings;
 		if (settings->value0 != 0.f)
 			globals->value4 = settings->value0;
 		if (settings->value4 != 0.f)
 			globals->value0 = settings->value4;
 		for (long j = 0; j < settings->count; j++)
 		{
-			s_spawn_type_override_23aea0 *entry = &settings->types[j];
+			s_spawn_influence_override *entry = &settings->types[j];
 			globals->types[entry->type].value0 = entry->values.value0;
 			globals->types[entry->type].value4 = entry->values.value4;
 			globals->types[entry->type].value8 = entry->values.value8;
@@ -141,7 +141,7 @@ __forceinline void spawn_influence_add(s_spawn_influence_list *list, point3f con
 
 /* adds an influence of this type at the point */
 // @retail 0x23ba10
-void function_23ba10(long type, point3f const *point, s_spawn_influence_list *list)
+void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list)
 {
 	s_spawn_influence_globals *globals = (s_spawn_influence_globals *)(g_502250 + 2);
 	s_spawn_influence_type *definition = &globals->types[type];
@@ -154,7 +154,7 @@ void function_23ba10(long type, point3f const *point, s_spawn_influence_list *li
    its inner radius and less towards its outer radius (on the ground plane,
    between its heights above and below) */
 // @retail 0x23b060
-real function_23b060(s_spawn_influence_list *list, point3f const *point)
+real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *point)
 {
 	real total = 0.0f;
 
@@ -227,7 +227,7 @@ struct s_spawn_globals_tag_view
 /* the two distances spawning uses: the variant's, else the scenario's, else
    the globals' */
 // @retail 0x23b3f0
-void function_23b3f0(s_spawn_settings_view *settings, real *distance20, real *distance1c)
+void spawn_zone_get_height_limits(s_spawn_settings_view *settings, real *distance20, real *distance1c)
 {
 	s_spawn_scenario_view *scenario = (s_spawn_scenario_view *)g_4e0350;
 
@@ -297,12 +297,12 @@ static __forceinline real spawn_random(bool deterministic, dword *seed)
 /* the weight of a spawn point: the influences' at the point, plus a random
    share of the globals' random weight */
 // @retail 0x23ba90
-real function_23ba90(point3f const *point, long player_index, bool deterministic, s_spawn_influence_list *list, dword *seed)
+real spawn_point_score(point3f const *point, long player_index, bool deterministic, s_spawn_influence_list *list, dword *seed)
 {
 	/* the player stays on the stack, unused */
 	long *player_index_reference = &player_index;
 	point3f position = *point;
-	real weight = function_23b060(list, &position);
+	real weight = spawn_influences_get_weight(list, &position);
 
 	if (game_engine_get())
 	{
@@ -333,7 +333,7 @@ struct s_spawn_player_view
 	byte unknown0c1[0x21c - 0xc1];
 };
 
-struct s_spawn_zone_23b170
+struct s_spawn_zone
 {
 	dword unknown00;
 	dword teams;
@@ -347,13 +347,13 @@ struct s_spawn_zone_23b170
 	real weight;
 };
 
-struct s_spawn_zone_block_23b170
+struct s_spawn_zone_list
 {
 	long count;
-	s_spawn_zone_23b170 *zones;
+	s_spawn_zone *zones;
 };
 
-class c_spawn_filter_23b170
+class c_game_engine_spawn_rules
 {
 public:
 #define SPAWN_FILTER_SLOT(n) virtual void slot##n() = 0;
@@ -370,25 +370,26 @@ public:
 	SPAWN_FILTER_SLOT(30) SPAWN_FILTER_SLOT(31)
     virtual void collect(long player_index, s_spawn_influence_list *list) = 0;
 #undef SPAWN_FILTER_SLOT
-	virtual bool accepts(long player_index, s_spawn_zone_23b170 const *zone) = 0;
+	virtual bool accepts(long player_index, s_spawn_zone const *zone) = 0;
 };
 
+// Adds spawn zones that pass the team, game mode and player eligibility checks.
 // @retail 0x23b170
-void function_23b170(long player_index, s_spawn_influence_list *list)
+void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *list)
 {
 	s_spawn_player_view *player = &((s_spawn_player_view *)g_4e8c24->data)[player_index & 0xffff];
-	s_spawn_scenario_23aea0 *scenario = (s_spawn_scenario_23aea0 *)g_4e0350;
+	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_4e0350;
 	if (scenario->count > 0)
 	{
 		byte *settings = (byte *)scenario->settings;
-		s_spawn_zone_block_23b170 *block;
+		s_spawn_zone_list *block;
 		if (player->unknown000[2] & 8)
-			block = (s_spawn_zone_block_23b170 *)(settings + 0x58);
+			block = (s_spawn_zone_list *)(settings + 0x58);
 		else
-			block = (s_spawn_zone_block_23b170 *)(settings + 0x50);
+			block = (s_spawn_zone_list *)(settings + 0x50);
 		for (long i = 0; i < block->count; i++)
 		{
-			s_spawn_zone_23b170 *zone = &block->zones[i];
+			s_spawn_zone *zone = &block->zones[i];
 			bool teams = game_engine_get() != NULL;
 			if (teams)
 				teams = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
@@ -397,9 +398,9 @@ void function_23b170(long player_index, s_spawn_influence_list *list)
 				bool accepted = false;
 				for (long j = 0; j < 9; j++)
 				{
-					if ((function_xaee93d()->assigned_teams & (1 << j)) && (zone->teams & (1 << j)))
+					if ((game_engine_multiplayer_state()->assigned_teams & (1 << j)) && (zone->teams & (1 << j)))
 					{
-						short designator = function_xaee93d()->team_designators[j];
+						short designator = game_engine_multiplayer_state()->team_designators[j];
 						if (designator == player->team)
 							accepted = true;
 					}
@@ -410,7 +411,7 @@ void function_23b170(long player_index, s_spawn_influence_list *list)
 			if (zone->modes)
 			{
 				bool accepted;
-				switch (function_xaee93d()->engine_index)
+				switch (game_engine_multiplayer_state()->engine_index)
 				{
 				case 2: accepted = (bool)(zone->modes & 1); break;
 				case 1: case 9: accepted = (bool)((zone->modes >> 3) & 1); break;
@@ -423,10 +424,10 @@ void function_23b170(long player_index, s_spawn_influence_list *list)
 				if (!accepted)
 					continue;
 			}
-			if (((c_spawn_filter_23b170 *)game_engine_get())->accepts(player_index, zone))
+			if (((c_game_engine_spawn_rules *)game_engine_get())->accepts(player_index, zone))
 			{
 				real distance20, distance1c;
-				function_23b3f0((s_spawn_settings_view *)zone, &distance20, &distance1c);
+				spawn_zone_get_height_limits((s_spawn_settings_view *)zone, &distance20, &distance1c);
 				spawn_influence_add(list, &zone->position, zone->inner_radius,
 					zone->outer_radius, distance20, distance1c, zone->weight);
 			}
@@ -493,7 +494,7 @@ static inline bool spawn_teams_test_23b8e0(short team, short other_team)
 /* adds the other players' influences: a living one as a friend or a foe, a
    dead one where it died */
 // @retail 0x23b8e0
-void function_23b8e0(long player_index, s_spawn_influence_list *list)
+void spawn_influences_collect_players(long player_index, s_spawn_influence_list *list)
 {
 	s_spawn_player_view *player = &((s_spawn_player_view *)g_4e8c24->data)[player_index & 0xffff];
 	s_spawn_player_iterator iterator;
@@ -515,30 +516,30 @@ void function_23b8e0(long player_index, s_spawn_influence_list *list)
 			{
 				if (other->team == player->team)
 				{
-					function_23ba10(1, &unit->position, list);
+					spawn_influence_add_by_type(1, &unit->position, list);
 				}
 				else
 				{
-					function_23ba10(0, &unit->position, list);
+					spawn_influence_add_by_type(0, &unit->position, list);
 				}
 			}
 		}
 		else
 		{
-			if (!game_engine_get() || !function_x340af0() || !spawn_teams_test_23b8e0(player->team, other->team))
+			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_teams_test_23b8e0(player->team, other->team))
 			{
 				s_spawn_player_state_view *state = &((s_spawn_engine_globals_view *)g_4e9ae8)->players[index & 0xffff];
 
 				if (state->valid && state->value10)
 				{
-					function_23ba10(10, &state->position, list);
+					spawn_influence_add_by_type(10, &state->position, list);
 				}
 			}
 		}
 	}
 }
 
-struct s_spawn_moving_object_23b500
+struct s_spawn_moving_object_view
 {
 	long tag_index;
 	dword flags;
@@ -556,7 +557,7 @@ struct s_spawn_moving_object_23b500
 	long player_index;
 };
 
-struct s_spawn_motion_settings_23b500
+struct s_spawn_motion_settings
 {
 	byte unknown00[8];
 	real projectile_weight;
@@ -578,25 +579,26 @@ static inline void point_along_vector_23b500(point3f const *point, vector3f cons
 }
 
 
+// Adds vehicle influences by occupant team and predicts positions of fast vehicles and projectiles.
 // @retail 0x23b500
-void function_23b500(long player_index, s_spawn_influence_list *list)
+void spawn_influences_collect_moving_objects(long player_index, s_spawn_influence_list *list)
 {
 	byte *globals_tag = *(byte **)(g_4e3b44[g_4e034c->index & 0xffff].bytes + 0xc);
-	s_spawn_motion_settings_23b500 *settings = *(s_spawn_motion_settings_23b500 **)(globals_tag + 0x534);
+	s_spawn_motion_settings *settings = *(s_spawn_motion_settings **)(globals_tag + 0x534);
 	s_spawn_player_view *player = &((s_spawn_player_view *)g_4e8c24->data)[player_index & 0xffff];
 	struct
 	{
-		s_spawn_moving_object_23b500 *object;
-		s_type_f1af8e iterator;
+		s_spawn_moving_object_view *object;
+		s_object_table_cursor iterator;
 	} objects;
 	objects.iterator.signature = 0x86868686;
 	objects.iterator.type_mask = 0x22;
 	objects.iterator.flags = 0;
 	objects.iterator.index = 0;
 	objects.iterator.object_index = NONE;
-	while ((objects.object = (s_spawn_moving_object_23b500 *)function_baeb0(&objects.iterator)) != 0)
+	while ((objects.object = (s_spawn_moving_object_view *)object_advance_walk(&objects.iterator)) != 0)
 	{
-		s_spawn_moving_object_23b500 *object = objects.object;
+		s_spawn_moving_object_view *object = objects.object;
 		long type_mask = 1 << object->type;
 		if (type_mask & 2)
 		{
@@ -605,10 +607,10 @@ void function_23b500(long player_index, s_spawn_influence_list *list)
 			bool no_unit_child = true;
 			bool friendly = true;
 			s_object_child_iterator children;
-			function_d0620(&children, objects.iterator.object_index);
-			while (function_d0690(&children))
+			unit_rider_iterator_begin(&children, objects.iterator.object_index);
+			while (unit_rider_iterator_next(&children))
 			{
-				s_spawn_moving_object_23b500 *child = (s_spawn_moving_object_23b500 *)
+				s_spawn_moving_object_view *child = (s_spawn_moving_object_view *)
 					((s_spawn_object_header_view *)g_4e0300->data)[children.child_index & 0xffff].object;
 				if ((1 << child->type) & 1)
 				{
@@ -619,11 +621,11 @@ void function_23b500(long player_index, s_spawn_influence_list *list)
 				}
 			}
 			if (no_unit_child)
-				function_23ba10(4, &object->position, list);
+				spawn_influence_add_by_type(4, &object->position, list);
 			else if (friendly)
-				function_23ba10(3, &object->position, list);
+				spawn_influence_add_by_type(3, &object->position, list);
 			else
-				function_23ba10(2, &object->position, list);
+				spawn_influence_add_by_type(2, &object->position, list);
 			real speed_squared = length_sq3f(&object->velocity);
 			if (speed_squared > settings->minimum_speed * settings->minimum_speed)
 			{
@@ -651,23 +653,25 @@ void function_23b500(long player_index, s_spawn_influence_list *list)
 	}
 }
 
+// Rebuilds the list of zone, object, player and game mode influences for one spawning player.
 // @retail 0x23bc40
-void function_23bc40(long player_index, s_spawn_influence_list *list)
+void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 {
     list->count = 0;
     if (game_engine_get())
     {
-        function_23b170(player_index, list);
-        function_23b500(player_index, list);
-        function_23b8e0(player_index, list);
-        ((c_spawn_filter_23b170 *)game_engine_get())->collect(player_index, list);
+        spawn_influences_collect_zones(player_index, list);
+        spawn_influences_collect_moving_objects(player_index, list);
+        spawn_influences_collect_players(player_index, list);
+        ((c_game_engine_spawn_rules *)game_engine_get())->collect(player_index, list);
     }
 }
 
-bool function_1c5210(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
+bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
+// Checks for space using the unit collision shape just above the point, allowing a missing unit tag.
 // @retail 0x23bb70
-bool function_23bb70(long tag_index, point3f const *position)
+bool spawn_point_has_room(long tag_index, point3f const *position)
 {
     bool result = true;
     if (tag_index != NONE)
@@ -691,7 +695,7 @@ bool function_23bb70(long tag_index, point3f const *position)
             shape = *(byte **)(definition + 0x290) + 0x20;
         else
             shape = *(byte **)(definition + 0x298) + 0x30;
-        if (function_1c5210(&matrix, shape, NONE, 9))
+        if (havok_shape_has_contact(&matrix, shape, NONE, 9))
             result = false;
     }
     return result;

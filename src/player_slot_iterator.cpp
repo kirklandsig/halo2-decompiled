@@ -2,8 +2,8 @@
 /* PLAYER_SLOT_ITERATOR.CPP: stepping through the four local player slots
    (player_slots.h) */
 
-#include "unknown_11c920.h"
-#include "unknown_19b516.h"
+#include "base_definitions.h"
+#include "ui_widget_base.h"
 
 /* the slot after this one: 0 after NONE, NONE after the last */
 // @retail 0x190262

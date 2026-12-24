@@ -1,7 +1,7 @@
-/* UNKNOWN_13FD90.H: unicode character and conversion types */
+/* UNICODE_CHARACTERS.H: unicode character and conversion types */
 
-#ifndef UNKNOWN_13FD90_H
-#define UNKNOWN_13FD90_H
+#ifndef UNICODE_CHARACTERS_H
+#define UNICODE_CHARACTERS_H
 
 struct utf32
 {

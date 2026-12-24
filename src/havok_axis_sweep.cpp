@@ -28,7 +28,7 @@ extern __declspec(align(16)) const float g_4125e0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 // the area is too small
 inline void *stack_allocate_2e1850(long size)
 {
-	memory_2d88a0 *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_memory_2d88a0;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -40,8 +40,9 @@ inline void *stack_allocate_2e1850(long size)
 	return block;
 }
 
+// Keeps a stack buffer and its capacity for temporary sweep indices.
 // @retail 0x2e1850
-shorts_2e1850::shorts_2e1850(long capacity)
+s_havok_sweep_index_stack::s_havok_sweep_index_stack(long capacity)
 {
 	void *block = stack_allocate_2e1850((capacity * sizeof(short) + 15) & ~15);
 	data = (short *)block;
@@ -50,17 +51,19 @@ shorts_2e1850::shorts_2e1850(long capacity)
 	stack_capacity = capacity;
 }
 
+// Keeps a stack buffer and its capacity for temporary sweep indices.
 // @retail 0x2e18e0
-shorts_2e1850::~shorts_2e1850()
+s_havok_sweep_index_stack::~s_havok_sweep_index_stack()
 {
 	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(short) + 15) & ~15);
 }
 
-ARRAY_2E1850(array_vectors_2e1980, __m128)
-STACK_ARRAY_2E1850(vectors_2e1980, array_vectors_2e1980, __m128)
+ARRAY_2E1850(s_havok_vector_array, __m128)
+STACK_ARRAY_2E1850(s_havok_stack_vector_array, s_havok_vector_array, __m128)
 
+// Holds an array of vectors in the stack area of the allocator.
 // @retail 0x2e1980
-vectors_2e1980::vectors_2e1980(long capacity)
+s_havok_stack_vector_array::s_havok_stack_vector_array(long capacity)
 {
 	void *block = stack_allocate_2e1850((capacity * sizeof(__m128) + 15) & ~15);
 	data = (__m128 *)block;
@@ -69,17 +72,19 @@ vectors_2e1980::vectors_2e1980(long capacity)
 	stack_capacity = capacity;
 }
 
+// Holds an array of vectors in the stack area of the allocator.
 // @retail 0x2e1a10
-vectors_2e1980::~vectors_2e1980()
+s_havok_stack_vector_array::~s_havok_stack_vector_array()
 {
 	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(__m128) + 15) & ~15);
 }
 
-ARRAY_2E1850(array_longs_2e1ab0, long)
-STACK_ARRAY_2E1850(longs_2e1ab0, array_longs_2e1ab0, long)
+ARRAY_2E1850(s_havok_long_array, long)
+STACK_ARRAY_2E1850(s_havok_stack_long_array, s_havok_long_array, long)
 
+// Provides a stack allocation for a growable array of integers.
 // @retail 0x2e1ab0
-longs_2e1ab0::longs_2e1ab0(long capacity)
+s_havok_stack_long_array::s_havok_stack_long_array(long capacity)
 {
 	void *block = stack_allocate_2e1850((capacity * sizeof(long) + 15) & ~15);
 	data = (long *)block;
@@ -88,17 +93,19 @@ longs_2e1ab0::longs_2e1ab0(long capacity)
 	stack_capacity = capacity;
 }
 
+// Provides a stack allocation for a growable array of integers.
 // @retail 0x2e1b40
-longs_2e1ab0::~longs_2e1ab0()
+s_havok_stack_long_array::~s_havok_stack_long_array()
 {
 	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
 }
 
-ARRAY_2E1850(array_bytes_2e1be0, char)
-STACK_ARRAY_2E1850(bytes_2e1be0, array_bytes_2e1be0, char)
+ARRAY_2E1850(s_havok_byte_array, char)
+STACK_ARRAY_2E1850(s_havok_stack_byte_array, s_havok_byte_array, char)
 
+// Holds an array of bytes in the stack area of the allocator.
 // @retail 0x2e1be0
-bytes_2e1be0::bytes_2e1be0(long capacity)
+s_havok_stack_byte_array::s_havok_stack_byte_array(long capacity)
 {
 	void *block = stack_allocate_2e1850((capacity * sizeof(char) + 15) & ~15);
 	data = (char *)block;
@@ -107,8 +114,9 @@ bytes_2e1be0::bytes_2e1be0(long capacity)
 	stack_capacity = capacity;
 }
 
+// Holds an array of bytes in the stack area of the allocator.
 // @retail 0x2e1c70
-bytes_2e1be0::~bytes_2e1be0()
+s_havok_stack_byte_array::~s_havok_stack_byte_array()
 {
 	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(char) + 15) & ~15);
 }
@@ -117,7 +125,7 @@ extern __declspec(align(16)) const unsigned long g_4124a0[4];
 #define sign_mask_2e1d10 g_4124a0
 
 // stores `value` after the axis's last endpoint, in room already made
-inline void push_endpoint_2e1d10(endpoints_2e0f80 *axis, endpoint_2e0f80 value)
+inline void push_endpoint_2e1d10(s_havok_sweep_axis *axis, s_havok_sweep_endpoint value)
 {
 	axis->data[axis->size] = value;
 	axis->size++;
@@ -129,10 +137,10 @@ inline void push_endpoint_2e1d10(endpoints_2e0f80 *axis, endpoint_2e0f80 value)
 // 12 (found by halving), the first box and the axes' first endpoints, and a
 // box with two x endpoints for each cell, then the axes' last endpoints
 // @retail 0x2e1d10
-class_2e1090::class_2e1090(long arg_0, long arg_1, int bits)
+c_havok_axis_sweep::c_havok_axis_sweep(long arg_0, long arg_1, int bits)
 {
-	class_2e1090 *sweep = (class_2e1090 *)this;
-	endpoints_2e0f80 *axis = sweep->axes;
+	c_havok_axis_sweep *sweep = (c_havok_axis_sweep *)this;
+	s_havok_sweep_axis *axis = sweep->axes;
 	sweep->elements.ensure_capacity(0x100);
 	{
 		sweep->lower_offset = _mm_setzero_ps();
@@ -140,7 +148,7 @@ class_2e1090::class_2e1090(long arg_0, long arg_1, int bits)
 		sweep->scale = _mm_set_ps1(1.0f);
 		float low = 10.0f;
 		float high = 11.0f;
-		bounds_2e0020 probe;
+		s_havok_sweep_bounds probe;
 		quantized_box_2e1090 quantized;
 		for (int step = 0; step < 23; step++)
 		{
@@ -175,12 +183,12 @@ class_2e1090::class_2e1090(long arg_0, long arg_1, int bits)
 		sweep->lower_offset.m128_f32[3] = 0.0f;
 		sweep->upper_offset.m128_f32[3] = 0.0f;
 	}
-	element_2e1090 &first = sweep->elements.next_slot();
+	s_havok_sweep_box &first = sweep->elements.next_slot();
 	first.slots[4] = first.slots[0] = first.slots[1] = 0;
 	axis->ensure_capacity(0x202);
 	sweep->axes[1].ensure_capacity(0x202);
 	sweep->axes[2].ensure_capacity(0x202);
-	endpoint_2e0f80 start;
+	s_havok_sweep_endpoint start;
 	start.id = 0;
 	start.value = 0;
 	push_endpoint_2e1d10(axis, start);
@@ -191,30 +199,30 @@ class_2e1090::class_2e1090(long arg_0, long arg_1, int bits)
 	sweep->cells_used = (1 << bits) - 1;
 	if (sweep->cells_used != 0)
 	{
-		sweep->cells = (cell_2e1090 *)g_memory_2d88a0->allocate(sweep->cells_used * sizeof(cell_2e1090), 0x1c);
+		sweep->cells = (s_havok_sweep_grid_cell *)g_memory_2d88a0->allocate(sweep->cells_used * sizeof(s_havok_sweep_grid_cell), 0x1c);
 	}
 	for (long cell = 0; cell < sweep->cells_used; cell++)
 	{
-		entry_2e4ff0 *entry = new (&entries[cell]) entry_2e4ff0;
-		endpoint_2e0f80 endpoint;
+		s_havok_sweep_grid_entry *entry = new (&entries[cell]) s_havok_sweep_grid_entry;
+		s_havok_sweep_endpoint endpoint;
 		endpoint.id = (unsigned short)sweep->elements.size;
 		endpoint.value = (unsigned short)((cell + 1) << (16 - sweep->cell_shift));
 		((unsigned short *)&entry->field_0)[0] = endpoint.id;
 		((unsigned short *)&entry->field_0)[1] = endpoint.value;
-		element_2e1090 &element = sweep->elements.next_slot();
+		s_havok_sweep_box &element = sweep->elements.next_slot();
 		element.slots[4] = (unsigned short)sweep->axes[0].size;
 		push_endpoint_2e1d10(axis, endpoint);
 		endpoint.value |= 1;
 		element.slots[5] = (unsigned short)sweep->axes[0].size;
 		push_endpoint_2e1d10(axis, endpoint);
-		element.owner = (cell * sizeof(cell_2e1090)) | 1;
+		element.owner = (cell * sizeof(s_havok_sweep_grid_cell)) | 1;
 		element.slots[0] = element.slots[1] = 0;
 		element.slots[2] = element.slots[3] = 1;
 	}
 	first.slots[5] = (unsigned short)sweep->axes[0].size;
 	first.slots[2] = (unsigned short)sweep->axes[1].size;
 	first.slots[3] = (unsigned short)sweep->axes[2].size;
-	endpoint_2e0f80 end;
+	s_havok_sweep_endpoint end;
 	end.id = 0;
 	end.value = 0xfffd;
 	push_endpoint_2e1d10(axis, end);
@@ -222,17 +230,17 @@ class_2e1090::class_2e1090(long arg_0, long arg_1, int bits)
 	push_endpoint_2e1d10(&sweep->axes[2], end);
 }
 
-void class_2e1090::insert_boxes(owners_2e50d0 const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs)
 {
-	((sweep_batches_2e50d0 *)this)->function_2e50d0(owners, bounds, pairs);
+	((c_havok_sweep_batches *)this)->havok_sweep_add_box_batch(owners, bounds, pairs);
 }
 
-void class_2e1090::remove_boxes(owners_2e50d0 const *owners, pairs_2e1090 *pairs)
+void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, pairs_2e1090 *pairs)
 {
-	((sweep_batches_2e50d0 *)this)->function_2e5590(owners, pairs);
+	((c_havok_sweep_batches *)this)->havok_sweep_remove_box_batch(owners, pairs);
 }
 
-long class_2e1090::entry_total() const
+long c_havok_axis_sweep::entry_total() const
 {
-	return ((class_2e0000 const *)this)->entry_total();
+	return ((c_havok_sweep_size_view const *)this)->entry_total();
 }

@@ -9,7 +9,7 @@
 # copies in, B opens the squad leader screen (0xb1), whose list has the other
 # copies' players last record first
 # (c_potential_squad_leader_player_list::fill), so A on its first entry makes
-# the last copy to join (the second) the session's leader (function_19a179):
+# the last copy to join (the second) the session's leader (session_party_transfer_leadership):
 # this copy stays the host, and the lobby's two entries are the leader's now,
 # so the second copy starts the game. In the game (steps counted from the
 # level's start, each a tap): start and A on the pause screen's first entry

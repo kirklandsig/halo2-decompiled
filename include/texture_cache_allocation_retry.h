@@ -1,16 +1,16 @@
-/* UNKNOWN_080E10.H: function_12d2f0 retried until it succeeds or a time
+/* TEXTURE_CACHE_ALLOCATION_RETRY.H: texture_cache_borrow_memory retried until it succeeds or a time
    limit passes, as 0x80e10, 0x862e0 and 0x8c790 expand it inline (lane D) */
 
-#ifndef UNKNOWN_080E10_H
-#define UNKNOWN_080E10_H
+#ifndef TEXTURE_CACHE_ALLOCATION_RETRY_H
+#define TEXTURE_CACHE_ALLOCATION_RETRY_H
 
 #include "physical_memory.h"
 #include <xtl.h>
 #include <d3d8.h>
 
 extern s_physical_object *g_4e6464;
-long __stdcall function_12d2f0(long size, long user_data, long update, long release);
-void function_12c600(void);
+long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
+void texture_cache_update_frame(void);
 double timing_ticks_to_seconds(__int64 ticks);
 
 /* the time stamp counter */
@@ -20,7 +20,7 @@ static __forceinline __int64 time_stamp_counter_read(void)
 	__asm rdtsc
 }
 
-static __forceinline __int64 function_80e13(void)
+static __forceinline __int64 timing_read_timestamp_counter(void)
 {
 	__int64 local_0 = 0;
 	local_0 = time_stamp_counter_read();
@@ -30,15 +30,15 @@ static __forceinline __int64 function_80e13(void)
 /* the step between two attempts: retail calls 0x12c600 from every retry loop
    but 0x146e30's, where its text stands in place (texture_cache_update.h) */
 #ifndef PHYSICAL_MEMORY_UPDATE
-#define PHYSICAL_MEMORY_UPDATE function_12c600
+#define PHYSICAL_MEMORY_UPDATE texture_cache_update_frame
 #endif
 
-/* at most maximum_pumps calls of function_12c600 between the attempts, then
+/* at most maximum_pumps calls of texture_cache_update_frame between the attempts, then
    until timeout seconds have passed since the first */
-static __forceinline long function_80e14(long size, long user_data, long update, long release,
+static __forceinline long texture_cache_borrow_with_timeout(long size, long user_data, long update, long release,
 	long maximum_pumps, real timeout)
 {
-	__int64 start = function_80e13();
+	__int64 start = timing_read_timestamp_counter();
 	long result = 0;
 	if (size > 0)
 	{
@@ -48,7 +48,7 @@ static __forceinline long function_80e14(long size, long user_data, long update,
 			long pumps = 0;
 			do
 			{
-				result = function_12d2f0(size, user_data, update, release);
+				result = texture_cache_borrow_memory(size, user_data, update, release);
 				if (result == 0)
 				{
 					if (pumps < maximum_pumps)
@@ -58,7 +58,7 @@ static __forceinline long function_80e14(long size, long user_data, long update,
 					}
 					else
 					{
-						__int64 elapsed = function_80e13() - start;
+						__int64 elapsed = timing_read_timestamp_counter() - start;
 						if (elapsed < 0)
 							elapsed = 0;
 						if (!((real)timing_ticks_to_seconds(elapsed) < timeout))

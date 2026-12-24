@@ -5,11 +5,11 @@
 // fewer than two uses always report true.
 #include <xmmintrin.h>
 
-struct bool_305a60
+struct s_havok_normal_refresh_result
 {
 	bool value;
 
-	bool_305a60(bool value_)
+	s_havok_normal_refresh_result(bool value_)
 	{
 		value = value_;
 	}
@@ -21,38 +21,39 @@ struct c_query_transform
 	__m128 position;
 };
 
-struct vector_2da6e0
+struct s_havok_turned_direction
 {
 	__m128 value;
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-struct entry_305a60
+struct s_havok_box_normal_cache
 {
 	__m128 direction;
-	vector_2da6e0 local;
+	s_havok_turned_direction local;
 	char unknown20[0x34];
 	long uses;
 	char unknown58;
 	bool local_valid;
 };
 
-class class_305a60
+class c_havok_box_normal_test
 {
 public:
 	char unknown0[0x70];
 	c_query_transform transform;
 
-	bool_305a60 function_305a60(entry_305a60 *entry);
+	s_havok_normal_refresh_result havok_box_is_normal_stale(s_havok_box_normal_cache *entry);
 };
 
+// Reports a stale normal if fewer than two contacts remain or the normal dot product falls below 0.98.
 // @retail 0x305a60
-bool_305a60 class_305a60::function_305a60(entry_305a60 *entry)
+s_havok_normal_refresh_result c_havok_box_normal_test::havok_box_is_normal_stale(s_havok_box_normal_cache *entry)
 {
 	if (entry->uses < 2)
 	{
 		entry->local_valid = false;
-		return bool_305a60(true);
+		return s_havok_normal_refresh_result(true);
 	}
 	if (!entry->local_valid)
 	{
@@ -67,5 +68,5 @@ bool_305a60 class_305a60::function_305a60(entry_305a60 *entry)
 	__m128 d = _mm_mul_ps(entry->direction, back);
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d)));
-	return bool_305a60(dot < 0.98f);
+	return s_havok_normal_refresh_result(dot < 0.98f);
 }

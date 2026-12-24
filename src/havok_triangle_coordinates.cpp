@@ -24,8 +24,9 @@ __forceinline float dot3_value_308260(__m128 const &a, __m128 const &b)
 	return result;
 }
 
+// Computes barycentric weights for a point using the longest edge if the triangle has no area.
 // @retail 0x308260
-void __cdecl function_308260(__m128 const *point, __m128 const *a, __m128 const *b, __m128 const *c, float *weights)
+void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 const *a, __m128 const *b, __m128 const *c, float *weights)
 {
 	__m128 const ab = _mm_sub_ps(*a, *b);
 	__m128 const cb = _mm_sub_ps(*c, *b);

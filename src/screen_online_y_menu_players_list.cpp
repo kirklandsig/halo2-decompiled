@@ -2,24 +2,24 @@
 /* SCREEN_ONLINE_Y_MENU_PLAYERS_LIST.CPP: the online Y menu's list of the
    players met, and the menu's tab bar */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include "data_array.h"
 #include "screen_widgets.h"
-#include "unknown_19b510.h"
-#include "unknown_19b516.h"
-#include "unknown_18f576.h"
-#include "unknown_2312b4.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
+#include "player_slot_online_status.h"
+#include "online_y_menu.h"
 
 struct s_message;
-void function_149f49(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void function_238c21(long controller, long type, word *name, long maximum_count);
-void function_236299(long sound);
+void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
+void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
+void ui_play_sound(long sound);
 struct s_friend;
 void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result);
 bool player_slot_live_tasks_pending(long index);
-c_class_1473c9 *__stdcall function_2b7201(s_screen_parameters *parameters);
+c_ui_screen *__stdcall y_menu_select_clan_member(s_screen_parameters *parameters);
 
 #pragma pack(push, 2)
 struct s_player_identity
@@ -39,9 +39,9 @@ struct s_name_request
 	byte unknown[0x78 - 4 - sizeof(XONLINE_FRIEND)];
 };
 
-void __stdcall function_148893(s_name_request *request, long flag);
+void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
-/* a player met (unknown_1a2ca7.cpp) */
+/* a player met (friends_and_clan_lists.cpp) */
 #pragma pack(push, 4)
 struct s_friend_view
 {
@@ -50,7 +50,7 @@ struct s_friend_view
 };
 #pragma pack(pop)
 
-/* the players list's items: references to the players (unknown_1a2ca7.cpp) */
+/* the players list's items: references to the players (friends_and_clan_lists.cpp) */
 struct s_player_reference_view
 {
 	byte unknown00[4];
@@ -91,7 +91,7 @@ void c_y_menu_players_list::v3()
 		if (item_count != g_global_4acf62.field_8_2->actual_count)
 		{
 			item_count = g_global_4acf62.field_8_2->actual_count;
-			function_24c0c4((c_widget *)this);
+			list_assign_initial_records((c_widget *)this);
 		}
 	}
 	else
@@ -106,7 +106,7 @@ void c_y_menu_players_list::v3()
 // @retail 0x2b4059
 void c_y_menu_players_list::handle_item(s_controller_reference **controller, long *item)
 {
-	if (*item != NONE && function_6c7e0())
+	if (*item != NONE && online_is_logged_on())
 	{
 		s_screen_parameters parameters;
 		s_friend_view *player;
@@ -124,7 +124,7 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 				player = (s_friend_view *)record_pool_lookup(players, reference->player_index);
 			}
 		}
-		function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, 0);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, 0);
 		if (player)
 		{
 			if (player->xuid == 0)
@@ -136,11 +136,11 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 				{
 					s_player_slot_blockb82 block;
 
-					if (function_18ffc3(controller_index, &block) && ((s_player_status_view *)&block)->value1c >= 1)
+					if (player_slot_get_online_status(controller_index, &block) && ((s_player_status_view *)&block)->value1c >= 1)
 					{
-						function_148893(0, 1);
+						window_manager_set_target_player(0, 1);
 						name[0] = 0;
-						function_238c21((*controller)->controller_index, 0xd, name, 0x10);
+						virtual_keyboard_open((*controller)->controller_index, 0xd, name, 0x10);
 					}
 					else
 					{
@@ -149,7 +149,7 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 				}
 				else if (!player_slot_live_tasks_pending(controller_index))
 				{
-					function_238c21(controller_index, 0x10, 0, 0);
+					virtual_keyboard_open(controller_index, 0x10, 0, 0);
 				}
 			}
 			else
@@ -158,19 +158,19 @@ void c_y_menu_players_list::handle_item(s_controller_reference **controller, lon
 
 				request.type = 2;
 				friend_get_online_friend((s_friend const *)player, &request.field_xb3bdcf);
-				function_148893(&request, 0);
-				parameters.load = function_2b7201;
+				window_manager_set_target_player(&request, 0);
+				parameters.load = y_menu_select_clan_member;
 				parameters.load(&parameters);
 			}
 			return;
 		}
 	}
-	function_236299(2);
+	ui_play_sound(2);
 }
 
 // @retail 0x2b41bc
 c_y_menu_tab_bar::c_y_menu_tab_bar(word user_flags) :
-	c_class_1a2c81(5, user_flags),
+	c_ui_widget(5, user_flags),
 	focused(0)
 {
 }
@@ -181,7 +181,7 @@ void c_y_menu_tab_bar::v1()
 {
 	if (child)
 		focused = child;
-	((c_widget *)this)->function_22e315();
+	((c_widget *)this)->widget_assign_tree_ids();
 }
 
 /* left and right move between the tabs that show, wrapping around */
@@ -195,7 +195,7 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 	case 4:
 		if (focused)
 		{
-			c_class_1a2c81 *tab = focused;
+			c_ui_widget *tab = focused;
 
 			do
 			{
@@ -217,13 +217,13 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 				focused = tab;
 			}
 		}
-		function_236299(9);
+		ui_play_sound(9);
 		result = true;
 		break;
 	case 2:
 		if (focused)
 		{
-			c_class_1a2c81 *tab = focused;
+			c_ui_widget *tab = focused;
 
 			do
 			{
@@ -245,12 +245,12 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 				focused = tab;
 			}
 		}
-		function_236299(9);
+		ui_play_sound(9);
 		result = true;
 		break;
 	}
 	if (!result)
-		result = c_class_1a2c81::v10(event);
+		result = c_ui_widget::v10(event);
 	return result;
 }
 
@@ -264,19 +264,19 @@ void *c_y_menu_players_list::get_items(long *count)
 	return screen->messages;
 }
 
-bool function_6c7e0();
-struct s_screen_view_2b3e;
-long function_2b3efc(s_screen_view_2b3e *screen);
-void function_22f042(s_widget_item *items, c_class_1a2c81 *widget, long count);
-void __stdcall function_2b2ed4(c_y_menu_list *list, bool friends, bool empty,
-    c_class_1a2c81 *item, s_friend *datum);
+bool online_is_logged_on();
+struct s_y_menu_players_screen_view;
+long y_menu_players_list_is_current(s_y_menu_players_screen_view *screen);
+void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
+void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
+    c_ui_widget *item, s_friend *datum);
 
 // @retail 0x2b3fca
-void c_y_menu_players_list::v20(c_class_1a2c81 *item, long unused)
+void c_y_menu_players_list::v20(c_ui_widget *item, long unused)
 {
-    if ((byte)function_2b3efc((s_screen_view_2b3e *)parent->parent->parent))
+    if ((byte)y_menu_players_list_is_current((s_y_menu_players_screen_view *)parent->parent->parent))
     {
-        long index = function_6c7e0() ? widget_item(item)->value70 : NONE;
+        long index = online_is_logged_on() ? widget_item(item)->value70 : NONE;
         s_friend *entry = 0;
         if (data && g_global_4acf62.clan_member_reference_data)
         {
@@ -289,9 +289,9 @@ void c_y_menu_players_list::v20(c_class_1a2c81 *item, long unused)
             bool empty = true;
             if (((s_friend_view *)entry)->xuid != 0)
                 empty = false;
-            function_2b2ed4(this, false, empty, item, entry);
+            y_menu_fill_player_row(this, false, empty, item, entry);
         }
         else
-            function_22f042(0, item, 0);
+            widget_populate_item_groups(0, item, 0);
     }
 }

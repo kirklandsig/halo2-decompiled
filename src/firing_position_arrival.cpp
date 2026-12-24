@@ -1,32 +1,33 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_262A90.CPP: where a reference (function_262b40) stands, and the
+/* FIRING_POSITION_ARRIVAL.CPP: where a reference (firing_position_resolve_reference) stands, and the
    way it faces */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_20fe20.h"
-#include "unknown_2626b0.h"
+#include "real_math_types.h"
+#include "path_point_positions.h"
+#include "firing_position_ownership.h"
 
-real function_30bf0(vector3f *v);
-bool function_29d6c0(vector3f *vector, s_reference reference);
+real vector3f_normalize_get_length(vector3f *v);
+bool firing_position_get_world_facing(vector3f *vector, s_reference reference);
 
 /* called, not inlined, by both retail callers */
-__declspec(noinline) bool function_262a90(s_reference reference, point3f *point, vector3f *vector);
+__declspec(noinline) bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector);
 
+// Gets the world point and normalized horizontal facing for a perch, failing if the facing is vertical.
 // @retail 0x262a90
-bool function_262a90(s_reference reference, point3f *point, vector3f *vector)
+bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *vector)
 {
 	bool result = false;
-	s_type_c3b527 *node = (s_type_c3b527 *)function_262b40(reference);
+	s_path_node_position *node = (s_path_node_position *)firing_position_resolve_reference(reference);
 
 	if (node)
 	{
-		function_210850(node, point);
-		if (function_29d6c0(vector, reference))
+		path_point_get_world_position(node, point);
+		if (firing_position_get_world_facing(vector, reference))
 		{
 			vector->k = 0.0f;
-			if (function_30bf0(vector) > 0.0f)
+			if (vector3f_normalize_get_length(vector) > 0.0f)
 				result = true;
 		}
 	}
@@ -34,15 +35,16 @@ bool function_262a90(s_reference reference, point3f *point, vector3f *vector)
 	return result;
 }
 
+// Gets the world point for landing and supplies the world up vector when a direction is requested.
 // @retail 0x262af0
-bool function_262af0(s_reference reference, point3f *point, vector3f *facing)
+bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *facing)
 {
 	bool result = false;
-	s_type_c3b527 *node = (s_type_c3b527 *)function_262b40(reference);
+	s_path_node_position *node = (s_path_node_position *)firing_position_resolve_reference(reference);
 
 	if (node)
 	{
-		function_210850(node, point);
+		path_point_get_world_position(node, point);
 		if (facing)
 			*facing = *g_4687b0;
 		result = true;

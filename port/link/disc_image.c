@@ -26,7 +26,7 @@
    image gives the file and an end that is not empty. port_disc_copy: the
    contents of each map give the checksum in its header, the one the game
    itself works out when it copies a map to its cache (state 12 in
-   src/unknown_2141f0.cpp, checksum_buffer_mmx). What a map's header, a font
+   src/cache_copy_state_machine.cpp, checksum_buffer_mmx). What a map's header, a font
    and the executable hold is looked at again at every start (data_folder.c). */
 
 #ifdef _WIN32

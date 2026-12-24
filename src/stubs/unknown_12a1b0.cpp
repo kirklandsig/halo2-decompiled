@@ -1,9 +1,9 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_sound_position;
 
 
-struct s_type_99c531;
+struct s_sound_source_location;
 struct s_looping_track_sound;
 struct s_looping_playback_definition;
 

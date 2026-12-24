@@ -1,9 +1,9 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
-#include "unknown_0bad50.h"
+#include "object_regions.h"
 #include "object_iterator.h"
-#include "unknown_16d180.h"
+#include "model_name_lookup.h"
 #include <string.h>
 
 // @flags /O2 /Gr
@@ -29,16 +29,17 @@ struct s_object_blocks_header_ab
 	s_object_blocks_ab *object;
 };
 
-void __stdcall function_ba6f0(long object_index, long region_index, long state, bool flag);
+void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool flag);
 
+// Puts every region of an object into the damage state given for it.
 // @retail 0xbf890
-void function_bf890(long object_index, byte const *states)
+void object_set_region_states(long object_index, byte const *states)
 {
 	s_object_blocks_ab volatile *object = ((s_object_blocks_header_ab *)g_4e0300->data)[object_index & 0xffff].object;
 	long count = object->regions_size / 10;
 	for (long i = 0; i < count; ++i)
 	{
-		function_ba6f0(object_index, i, states[i], false);
+		object_region_change_damage_state(object_index, i, states[i], false);
 	}
 }
 
@@ -50,19 +51,20 @@ struct s_object_variant_definition_ab
 	long model_index;
 };
 
-void function_b7360(long object_index);
+void object_wake_with_parents(long object_index);
 
-__declspec(noinline) void function_ba3d0(long object_index);
+__declspec(noinline) void object_cancel_pose_blend(long object_index);
 
+// Stops the blend from an object's last animation pose, so that the new pose shows at once.
 // @retail 0xba3d0
-void function_ba3d0(long object_index)
+void object_cancel_pose_blend(long object_index)
 {
 	s_object_blocks_ab *object = ((s_object_blocks_header_ab *)g_4e0300->data)[object_index & 0xffff].object;
 	byte *state = (byte *)object + object->animation_offset + 0x64;
 	state[1] = 0;
 	state[0] = 0;
 	state[3] = 0;
-	function_b7360(object_index);
+	object_wake_with_parents(object_index);
 }
 
 static __forceinline s_object_blocks_ab *object_blocks_get_ab(long object_index)
@@ -79,12 +81,13 @@ struct s_region_change_ab
     long stamp;
 };
 
-void function_17b1d0(long object_index);
-void function_1c54b0(char const *variants, long object_index);
-void function_1c5710(long object_index);
+void object_update_effect_locations(long object_index);
+void havok_object_on_permutation_change(char const *variants, long object_index);
+void havok_object_wake_neighbors(long object_index);
 
+// Sets the named permutation in the named region of an object, or in all regions.
 // @retail 0xba410
-void __stdcall function_ba410(long object_index, long region_name, long arg_dbe893)
+void __stdcall object_set_permutation_by_name(long object_index, long region_name, long arg_dbe893)
 {
     char previous[16];
     s_object_blocks_header_ab *header = (s_object_blocks_header_ab *)g_4e0300->data + (object_index & 0xffff);
@@ -92,18 +95,18 @@ void __stdcall function_ba410(long object_index, long region_name, long arg_dbe8
     s_object_variant_definition_ab *definition = (s_object_variant_definition_ab *)g_4e3b44[object->tag_index & 0xffff].bytes;
     if (definition->model_index != NONE)
     {
-        long region_index = function_16d1d0(definition->model_index, (string_handle)region_name);
+        long region_index = model_find_region(definition->model_index, (string_handle)region_name);
         char *regions = (char *)object + object->regions_offset;
         long count = object->regions_size / 10;
         memcpy(previous, regions, count);
         if (((byte *)header)[3] == 6 && *(short *)((byte *)object + 0x1a) != NONE &&
             !(((byte *)object)[0x12c] & 2))
-            function_1c5710(object_index);
+            havok_object_wake_neighbors(object_index);
         for (long i = 0; i < count; i++)
         {
             if (i == region_index || !region_name)
             {
-                long variant = function_16d220(i, definition->model_index, (string_handle)arg_dbe893);
+                long variant = model_region_find_permutation(i, definition->model_index, (string_handle)arg_dbe893);
                 if (variant != NONE || !arg_dbe893)
                 {
                     regions[i] = (char)variant;
@@ -115,8 +118,8 @@ void __stdcall function_ba410(long object_index, long region_name, long arg_dbe8
                 }
             }
         }
-        function_17b1d0(object_index);
-        function_1c54b0(previous, object_index);
+        object_update_effect_locations(object_index);
+        havok_object_on_permutation_change(previous, object_index);
     }
 }
 
@@ -124,8 +127,9 @@ struct s_region_permutation_choice;
 bool object_change_region_permutations(long object_index, long model_index, long variant,
     long region_index, long state, bool force, long a, short b, char *regions, s_region_permutation_choice *changes);
 
+// Puts one region of an object into a damage state and updates its effects and physics.
 // @retail 0xba6f0
-void __stdcall function_ba6f0(long object_index, long region_index, long state, bool force)
+void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force)
 {
     char previous[16];
     s_object_blocks_header_ab *header = (s_object_blocks_header_ab *)g_4e0300->data + (object_index & 0xffff);
@@ -139,30 +143,31 @@ void __stdcall function_ba6f0(long object_index, long region_index, long state, 
         memcpy(previous, regions, count);
         if (((byte *)header)[3] == 6 && *(short *)((byte *)object + 0x1a) != NONE &&
             !(((byte *)object)[0x12c] & 2))
-            function_1c5710(object_index);
+            havok_object_wake_neighbors(object_index);
         object_change_region_permutations(object_index, definition->model_index, object->variant, region_index,
             state, force, NONE, 0, regions, (s_region_permutation_choice *)changes);
-        function_17b1d0(object_index);
-        function_1c54b0(previous, object_index);
-        function_b7360(object_index);
+        object_update_effect_locations(object_index);
+        havok_object_on_permutation_change(previous, object_index);
+        object_wake_with_parents(object_index);
     }
 }
 
+// Sets an object's model variant from a name, or from the name in its definition.
 // @retail 0xba540
-void function_ba540(long object_index, string_handle name)
+void object_set_variant(long object_index, string_handle name)
 {
 	s_object_blocks_ab *object = object_blocks_get_ab(object_index);
 	s_object_variant_definition_ab *definition = (s_object_variant_definition_ab *)g_4e3b44[object->tag_index & 0xffff].bytes;
 	string_handle resolved = name;
 	if (!resolved)
 		resolved = definition->variant;
-	object->variant = (char)function_16d180(definition->model_index, resolved);
+	object->variant = (char)model_find_variant(definition->model_index, resolved);
 }
 
 /* the count comes first: callers set up the register arguments last to first, and retail's
    callers (0xba590, 0xd9f70, 0xea6b0) lea the states (edi) before the count (esi) */
 // @retail 0xba690
-void function_ba690(long object_index, long *state_count, byte **states, long *a, long *b)
+void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b)
 {
 	s_object_blocks_ab *object = ((s_object_blocks_header_ab *)g_4e0300->data)[object_index & 0xffff].object;
 	*state_count = object->regions_size;
@@ -179,8 +184,9 @@ void function_ba690(long object_index, long *state_count, byte **states, long *a
 void render_model_choose_permutations(long render_model_index, long variant_index,
     char *permutation_indices, s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
+// Picks a permutation for each region of a new object and tells its effects and physics.
 // @retail 0xba590
-void __stdcall function_ba590(long object_index, dword fixed_region_mask)
+void __stdcall object_choose_permutations(long object_index, dword fixed_region_mask)
 {
     byte *states;
     long count;
@@ -189,7 +195,7 @@ void __stdcall function_ba590(long object_index, dword fixed_region_mask)
     char previous[16];
     s_object_blocks_ab *object = object_blocks_get_ab(object_index);
     s_object_variant_definition_ab *definition = (s_object_variant_definition_ab *)g_4e3b44[object->tag_index & 0xffff].bytes;
-    function_ba690(object_index, &count, &states, &saved_states, &choices);
+    object_get_region_arrays(object_index, &count, &states, &saved_states, &choices);
     memcpy(previous, states, count);
     if (definition->model_index != NONE)
         render_model_choose_permutations(definition->model_index, object->variant,
@@ -206,16 +212,17 @@ void __stdcall function_ba590(long object_index, dword fixed_region_mask)
         }
     }
     memcpy((void *)saved_states, states, count);
-    function_17b1d0(object_index);
-    function_1c54b0(previous, object_index);
+    object_update_effect_locations(object_index);
+    havok_object_on_permutation_change(previous, object_index);
 }
 
 #define OBJECT_HEADER(index) ((s_object_header *)(g_4e0300->data + g_4e0300->size * (index)))
 
-__declspec(noinline) bool function_bad50(long object_index, long index, point3f *out);
+__declspec(noinline) bool object_get_tint_color(long object_index, long index, point3f *out);
 
+// Reads one of an object's current tint colors; returns false when it has no such color.
 // @retail 0xbad50
-bool function_bad50(long object_index, long index, point3f *out)
+bool object_get_tint_color(long object_index, long index, point3f *out)
 {
 	s_object *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	byte *base = object->markers_offset + (byte *)object;
@@ -230,8 +237,9 @@ bool function_bad50(long object_index, long index, point3f *out)
 	return result;
 }
 
+// Returns an object if its index is still valid and its type is in the mask, or NULL.
 // @retail 0xbadc0
-s_object *function_badc0(long object_index, dword type_mask)
+s_object *object_try_get(long object_index, dword type_mask)
 {
 	s_object_header *header = 0;
 
@@ -252,8 +260,9 @@ s_object *function_badc0(long object_index, dword type_mask)
 	return result;
 }
 
+// Returns an object if index and type are right, or NULL; also guards against a negative index.
 // @retail 0xbae20
-s_object *function_bae20(long object_index, dword type_mask)
+s_object *object_try_get_bounded(long object_index, dword type_mask)
 {
 	s_object_header *header = 0;
 
@@ -274,8 +283,9 @@ s_object *function_bae20(long object_index, dword type_mask)
 	return result;
 }
 
+// Starts a walk over all objects of the given types whose header has the given flags.
 // @retail 0xbae80
-void function_bae80(s_type_f1af8e *iterator, dword type_mask, byte flags)
+void object_iterator_new(s_object_table_cursor *iterator, dword type_mask, byte flags)
 {
 	iterator->signature = 0x86868686;
 	if (!type_mask)
@@ -286,8 +296,9 @@ void function_bae80(s_type_f1af8e *iterator, dword type_mask, byte flags)
 	iterator->object_index = NONE;
 }
 
+// Returns the next object of a walk over all objects, or NULL at the end.
 // @retail 0xbaeb0
-s_object *function_baeb0(s_type_f1af8e *iterator)
+s_object *object_advance_walk(s_object_table_cursor *iterator)
 {
 	short index = iterator->index;
 	s_object_header *header = (s_object_header *)(g_4e0300->data + index * 12);
@@ -311,10 +322,11 @@ s_object *function_baeb0(s_type_f1af8e *iterator)
 	return result;
 }
 
-__declspec(noinline) long function_baf40(long object_index);
+__declspec(noinline) long object_get_controlling_parent(long object_index);
 
+// Climbs from an object through each parent it acts as a part of, and returns where that ends.
 // @retail 0xbaf40
-long function_baf40(long object_index)
+long object_get_controlling_parent(long object_index)
 {
 	if (object_index != NONE)
 	{
@@ -330,10 +342,11 @@ long function_baf40(long object_index)
 	return object_index;
 }
 
-__declspec(noinline) long function_baf80(long object_index);
+__declspec(noinline) long object_get_root(long object_index);
 
+// Returns the topmost parent of an object.
 // @retail 0xbaf80
-long function_baf80(long object_index)
+long object_get_root(long object_index)
 {
 	long result = NONE;
 
@@ -345,22 +358,24 @@ long function_baf80(long object_index)
 	return result;
 }
 
-bool function_183910(long component_index, point3f const *origin, point3f *point, vector3f *normal);
+bool havok_component_find_closest_point(long component_index, point3f const *origin, point3f *point, vector3f *normal);
 
+// Finds the point and normal on an object's physics shape toward a point, or else its center.
 // @retail 0xbaff0
-void function_baff0(long object_index, point3f const *origin, point3f *point, vector3f *normal)
+void object_find_surface_point(long object_index, point3f const *origin, point3f *point, vector3f *normal)
 {
 	byte *object = (byte *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	long component_index = *(long *)(object + 0xb4);
-	if (component_index == NONE || !function_183910(component_index, origin, point, normal))
+	if (component_index == NONE || !havok_component_find_closest_point(component_index, origin, point, normal))
 	{
 		*point = *(point3f *)(object + 0x30);
 		*normal = *g_4687b0;
 	}
 }
 
+// Checks whether an object is another object or is attached somewhere below it.
 // @retail 0xbafb0
-bool function_bafb0(long ancestor_index, long object_index)
+bool object_is_descendant_of(long ancestor_index, long object_index)
 {
 	long current = NONE;
 
@@ -372,10 +387,11 @@ bool function_bafb0(long ancestor_index, long object_index)
 	return ancestor_index != NONE && current == ancestor_index;
 }
 
-void function_3dd10(long object_index, bool force);
+void object_render_state_update_colors(long object_index, bool force);
 
+// Sets one of an object's tint colors, both the base and the current one.
 // @retail 0xbacc0
-bool function_bacc0(long object_index, long index, point3f const *point)
+bool object_change_color_store(long object_index, long index, point3f const *point)
 {
     bool result = false;
     s_object *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
@@ -385,7 +401,7 @@ bool function_bacc0(long object_index, long index, point3f const *point)
     {
         points[index] = *point;
         points[index + count] = *point;
-        function_3dd10(object_index, true);
+        object_render_state_update_colors(object_index, true);
         result = true;
     }
     return result;
@@ -422,8 +438,9 @@ static __forceinline long cluster_link_next_ab(s_record_pool *array, long *next)
     return result;
 }
 
+// Collects the objects in a list of clusters, collidable or not as the mask asks, each only once.
 // @retail 0xbb430
-short function_bb430(long mask, short cluster_count, short const *clusters, short maximum, long *objects)
+short objects_find_in_clusters(long mask, short cluster_count, short const *clusters, short maximum, long *objects)
 {
     short count = 0;
     if (!mask)
@@ -488,15 +505,16 @@ struct s_object_functions_definition_ab
     s_object_function_ab *functions;
 };
 bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
-bool function_10aac0(long object_index, long name, real *value, long *index);
-real function_13bb90(s_tag_data const *function, real input, real range);
-bool __stdcall function_bab40(long object_index, long name, real *value);
+bool object_interpolated_value_get(long object_index, long name, real *value, long *index);
+real tag_function_evaluate(s_tag_data const *function, real input, real range);
+bool __stdcall object_find_named_value(long object_index, long name, real *value);
 
-bool function_ba8c0(s_object_function_ab const *function, long object_index, real *out);
+bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out);
 
 
+// Sets or clears one state flag in an object's regions and picks their permutations again.
 // @retail 0xba7f0
-void __stdcall function_ba7f0(long object_index, long region_index, long bit_index, long bit_mask)
+void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask)
 {
     char previous[16];
     s_object_blocks_ab *object = ((s_object_blocks_header_ab *)g_4e0300->data)[object_index & 0xffff].object;
@@ -510,7 +528,7 @@ void __stdcall function_ba7f0(long object_index, long region_index, long bit_ind
         object_change_region_permutations(object_index, model_index, object->variant, region_index,
             NONE, false, bit_index, (short)bit_mask, regions,
             (s_region_permutation_choice *)(regions + count * 2));
-        function_17b1d0(object_index);
-        function_1c54b0(previous, object_index);
+        object_update_effect_locations(object_index);
+        havok_object_on_permutation_change(previous, object_index);
     }
 }

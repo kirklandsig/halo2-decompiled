@@ -2,16 +2,17 @@
 // Havok (third-party physics library): a constructor that clears the field
 // at offset 0x44.
 
-struct class_2df670
+struct c_havok_tree_ray_cast
 {
     char unknown0[0x44];
     long field_44;
 
-    class_2df670();
+    c_havok_tree_ray_cast();
 };
 
+// Visits nearer cells first and either keeps the closest ray hit or sends hits to a callback.
 // @retail 0x2df670
-class_2df670::class_2df670()
+c_havok_tree_ray_cast::c_havok_tree_ray_cast()
 {
     field_44 = 0;
 }

@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_2963F0.CPP: the search of a graph's weapon types with the "any"
+/* AI_ASSAULT_AND_REFERENCES.CPP: the search of a graph's weapon types with the "any"
    names as fallbacks */
 
-#include "unknown_11c920.h"
-#include "unknown_1dacb0.h"
+#include "base_definitions.h"
+#include "animation_graph_lookups.h"
 #include "data_array.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_iterator.h"
-#include "unknown_1e46c0.h"
+#include "ai_actor_traversal.h"
 #include <float.h>
 #include <string.h>
 
@@ -16,9 +16,9 @@
 #define ANY_NAME 0x30000d9
 
 struct s_scenario_identifier_ab;
-void *__stdcall function_b7a40(s_scenario_identifier_ab const *identifier, long *index_out);
+void *__stdcall scenario_find_placed_object(s_scenario_identifier_ab const *identifier, long *index_out);
 
-struct s_2960e0_counts
+struct s_path_object_counts
 {
 	byte unknown00[0x50];
 	long first_count;
@@ -26,25 +26,26 @@ struct s_2960e0_counts
 	long second_count;
 };
 
-__forceinline long combined_2960e0(s_2960e0_counts const *counts)
+__forceinline long path_count_placed_objects(s_path_object_counts const *counts)
 {
 	return (word)(counts->first_count + counts->second_count);
 }
 
+// Lists scenery and machine indices in scenario order, leaves BSP slots empty and returns the full count.
 // @retail 0x2960e0
-long function_2960e0(s_2960e0_counts *counts, long *objects, long maximum_count)
+long path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count)
 {
 	memset(objects, 0xff, maximum_count * sizeof(long));
 	struct
 	{
 		s_object *object;
-		s_type_f1af8e iterator;
+		s_object_table_cursor iterator;
 	} state;
-	function_bae80(&state.iterator, 0x40, 0);
-	while ((state.object = function_baeb0(&state.iterator)) != NULL)
+	object_iterator_new(&state.iterator, 0x40, 0);
+	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long index = NONE;
-		if (function_b7a40((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), &index))
+		if (scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), &index))
 		{
 			short slot = (short)index;
 			if (slot >= maximum_count)
@@ -52,12 +53,12 @@ long function_2960e0(s_2960e0_counts *counts, long *objects, long maximum_count)
 			objects[slot] = state.iterator.object_index;
 		}
 	}
-	s_2960e0_counts const *base_counts = counts;
-	function_bae80(&state.iterator, 0x80, 0);
-	while ((state.object = function_baeb0(&state.iterator)) != NULL)
+	s_path_object_counts const *base_counts = counts;
+	object_iterator_new(&state.iterator, 0x80, 0);
+	while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 	{
 		long index = NONE;
-		if (function_b7a40((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), &index))
+		if (scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), &index))
 		{
 			short slot = (short)(base_counts->first_count + (short)index);
 			if (slot >= maximum_count)
@@ -68,7 +69,7 @@ long function_2960e0(s_2960e0_counts *counts, long *objects, long maximum_count)
 	short extra_count = *(short *)((byte *)g_4e0348 + 0x140);
 	for (short i = 0; i < extra_count; i++)
 	{
-		short slot = (short)(combined_2960e0(counts) + i);
+		short slot = (short)(path_count_placed_objects(counts) + i);
 		if (slot >= maximum_count)
 			break;
 		objects[slot] = NONE;
@@ -102,7 +103,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 			{
 				*found_mode = iterator->mode;
 			}
-			iterator->mode_entry = (s_graph_mode_entry *)function_1dd560((s_sorted_array *)&iterator->graph->mode_count,
+			iterator->mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&iterator->graph->mode_count,
 				*found_mode, 0x14);
 			iterator->class_entry = NULL;
 		}
@@ -123,7 +124,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 				{
 					*found_weapon_class = iterator->weapon_class;
 				}
-				iterator->class_entry = (s_graph_mode_entry *)function_1dd560(
+				iterator->class_entry = (s_graph_mode_entry *)sorted_array_find_by_key(
 					(s_sorted_array *)&iterator->mode_entry->child_count, *found_weapon_class, 0x14);
 			}
 		class_found:
@@ -141,7 +142,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 				{
 					*found_weapon_type = iterator->weapon_type;
 				}
-				result = (s_graph_weapon_type *)function_1dd560((s_sorted_array *)&iterator->class_entry->child_count,
+				result = (s_graph_weapon_type *)sorted_array_find_by_key((s_sorted_array *)&iterator->class_entry->child_count,
 					*found_weapon_type, 0x34);
 			type_found:
 				iterator->step++;
@@ -176,7 +177,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 
 extern void *g_5047f4;
 
-struct s_295970_state
+struct s_ai_assault_state
 {
 	short field00;
 	short field02;
@@ -191,10 +192,11 @@ struct s_295970_state
 	long indices[3];
 };
 
+// Resets the shared assault phase, casualty counters and pending speakers when starting a map.
 // @retail 0x295970
-void function_295970(void)
+void ai_assault_reset(void)
 {
-	s_295970_state *state = (s_295970_state *)g_5047f4;
+	s_ai_assault_state *state = (s_ai_assault_state *)g_5047f4;
 	state->field00 = 0;
 	state->field02 = 0;
 	state->field08 = 0;
@@ -210,14 +212,15 @@ void function_295970(void)
 	while (i < 3);
 }
 
-char *function_11c9c0(char *buffer, long size, char const *format, ...);
+char *string_format_bounded(char *buffer, long size, char const *format, ...);
 
+// Creates a named reference pool with space for a link header and a payload in each record.
 // @retail 0x296270
-s_record_pool *function_296270(char const *name, long size, long count)
+s_record_pool *reference_list_create_pool(char const *name, long size, long count)
 {
 	s_record_pool *result = NULL;
 	char label[256];
-	function_11c9c0(label, sizeof(label), "%s reference", name);
+	string_format_bounded(label, sizeof(label), "%s reference", name);
 	long *local_0 = &size;
 	size = *(volatile long *)local_0 + 12;
 	if (size == 32)
@@ -227,7 +230,7 @@ s_record_pool *function_296270(char const *name, long size, long count)
 	return result;
 }
 
-struct s_296230_object
+struct s_path_object_view
 {
 	byte unknown00[0xaa];
 	byte type;
@@ -237,11 +240,12 @@ struct s_296230_object
 	short field1d4;
 };
 
+// Returns the pathfinding owner index stored on scenery or a machine, or -1 for other object types.
 // @retail 0x296230
-short function_296230(long object_index)
+short path_get_object_owner_index(long object_index)
 {
 	short result = NONE;
-	s_296230_object *object = (s_296230_object *)object_get(object_index);
+	s_path_object_view *object = (s_path_object_view *)object_get(object_index);
 	if (object->type == 6)
 		result = object->field130;
 	else if (object->type == 7)
@@ -249,20 +253,21 @@ short function_296230(long object_index)
 	return result;
 }
 
-struct s_296330_entry
+struct s_reference_list_entry
 {
 	long unknown00;
 	long key;
 	long next;
 };
 
+// Copies a new payload into the first reference with the requested key.
 // @retail 0x2962e0
-void function_2962e0(s_record_pool *pool, long *head, long key, long size, void const *value)
+void reference_list_update_payload(s_record_pool *pool, long *head, long key, long size, void const *value)
 {
 	long index = *head;
 	while (index != NONE)
 	{
-		s_296330_entry *entry = (s_296330_entry *)(pool->data + (index & 0xffff) * pool->size);
+		s_reference_list_entry *entry = (s_reference_list_entry *)(pool->data + (index & 0xffff) * pool->size);
 		if (entry->key == key)
 		{
 			memcpy(entry + 1, value, size);
@@ -272,55 +277,56 @@ void function_2962e0(s_record_pool *pool, long *head, long key, long size, void 
 	}
 }
 
-struct s_2959c0
+struct s_ai_assault_settings
 {
 	byte field_0[0x120];
 	long field_120;
 	real *field_124;
 };
 
-struct s_2959c1
+struct s_ai_assault_globals_view
 {
 	byte field_0[0xc8];
 	long field_c8;
-	s_2959c0 *field_cc;
+	s_ai_assault_settings *field_cc;
 };
 
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
-void function_295bd0(bool prefer_selected);
+void ai_assault_schedule_dialogue(bool prefer_selected);
 
+// Changes assault phase after casualties or timeouts and triggers dialogue as speaker delays expire.
 // @retail 0x2959c0
-void function_2959c0()
+void ai_assault_update()
 {
-	s_2959c1 *settings = (s_2959c1 *)g_4e034c;
+	s_ai_assault_globals_view *settings = (s_ai_assault_globals_view *)g_4e034c;
 	long game_time = g_510c54->game_time;
 
 	if (settings->field_c8 > 0 && settings->field_cc->field_120 > 0)
 	{
 		real *limits = settings->field_cc->field_124;
 
-		((s_295970_state *)g_5047f4)->field02++;
-		if (((s_295970_state *)g_5047f4)->field02 > 5000)
-			((s_295970_state *)g_5047f4)->field02 = 5000;
-		if (((s_295970_state *)g_5047f4)->field0c != NONE)
+		((s_ai_assault_state *)g_5047f4)->field02++;
+		if (((s_ai_assault_state *)g_5047f4)->field02 > 5000)
+			((s_ai_assault_state *)g_5047f4)->field02 = 5000;
+		if (((s_ai_assault_state *)g_5047f4)->field0c != NONE)
 		{
 			long timeout = real_to_long(g_510c54->field_2_3 * 10.0f);
 
-			if (game_time - ((s_295970_state *)g_5047f4)->field0c > timeout)
+			if (game_time - ((s_ai_assault_state *)g_5047f4)->field0c > timeout)
 			{
-				((s_295970_state *)g_5047f4)->field0c = NONE;
-				((s_295970_state *)g_5047f4)->field08 = 0;
+				((s_ai_assault_state *)g_5047f4)->field0c = NONE;
+				((s_ai_assault_state *)g_5047f4)->field08 = 0;
 			}
 		}
 		for (short i = 0; i < 3; i++)
 		{
-			if (((s_295970_state *)g_5047f4)->counts[i] > 0 && --((s_295970_state *)g_5047f4)->counts[i] == 0)
+			if (((s_ai_assault_state *)g_5047f4)->counts[i] > 0 && --((s_ai_assault_state *)g_5047f4)->counts[i] == 0)
 			{
-				s_actor_view *actor = actor_get(((s_295970_state *)g_5047f4)->indices[i]);
+				s_actor_view *actor = actor_get(((s_ai_assault_state *)g_5047f4)->indices[i]);
 
 				if (actor->unknown018 != NONE)
 				{
-					if (((s_295970_state *)g_5047f4)->field00 == 0)
+					if (((s_ai_assault_state *)g_5047f4)->field00 == 0)
 						unit_submit_entry_request(0x10, NONE, actor->unknown018, 0xe, NULL);
 					else
 						unit_submit_entry_request(0x11, NONE, actor->unknown018, 0xe, NULL);
@@ -328,47 +334,48 @@ void function_2959c0()
 			}
 		}
 		short mode;
-		switch (((s_295970_state *)g_5047f4)->field00)
+		switch (((s_ai_assault_state *)g_5047f4)->field00)
 		{
 		case 0:
-			if (((s_295970_state *)g_5047f4)->field08 < 3)
+			if (((s_ai_assault_state *)g_5047f4)->field08 < 3)
 				break;
 			mode = 1;
-			function_295bd0(false);
+			ai_assault_schedule_dialogue(false);
 			goto reset;
 		case 1:
-			if (((s_295970_state *)g_5047f4)->field02 > real_to_long(g_510c54->field_2_3 * limits[2]) ||
-				((s_295970_state *)g_5047f4)->field04 > real_to_long(g_510c54->field_2_3 * limits[1]) ||
-				(((s_295970_state *)g_5047f4)->field10 && ((s_295970_state *)g_5047f4)->field04 > real_to_long(g_510c54->field_2_3 * limits[0])))
+			if (((s_ai_assault_state *)g_5047f4)->field02 > real_to_long(g_510c54->field_2_3 * limits[2]) ||
+				((s_ai_assault_state *)g_5047f4)->field04 > real_to_long(g_510c54->field_2_3 * limits[1]) ||
+				(((s_ai_assault_state *)g_5047f4)->field10 && ((s_ai_assault_state *)g_5047f4)->field04 > real_to_long(g_510c54->field_2_3 * limits[0])))
 			{
 				mode = 0;
-				function_295bd0(true);
+				ai_assault_schedule_dialogue(true);
 reset:
-				((s_295970_state *)g_5047f4)->field00 = mode;
-				((s_295970_state *)g_5047f4)->field02 = 0;
-				((s_295970_state *)g_5047f4)->field08 = 0;
-				((s_295970_state *)g_5047f4)->field04 = 0;
+				((s_ai_assault_state *)g_5047f4)->field00 = mode;
+				((s_ai_assault_state *)g_5047f4)->field02 = 0;
+				((s_ai_assault_state *)g_5047f4)->field08 = 0;
+				((s_ai_assault_state *)g_5047f4)->field04 = 0;
 			}
 			break;
 		}
-		if (((s_295970_state *)g_5047f4)->field10)
-			((s_295970_state *)g_5047f4)->field04 = 0;
+		if (((s_ai_assault_state *)g_5047f4)->field10)
+			((s_ai_assault_state *)g_5047f4)->field04 = 0;
 		else
 		{
-			((s_295970_state *)g_5047f4)->field04++;
-			if (((s_295970_state *)g_5047f4)->field04 > 5000)
-				((s_295970_state *)g_5047f4)->field04 = 5000;
+			((s_ai_assault_state *)g_5047f4)->field04++;
+			if (((s_ai_assault_state *)g_5047f4)->field04 > 5000)
+				((s_ai_assault_state *)g_5047f4)->field04 = 5000;
 		}
-		((s_295970_state *)g_5047f4)->field10 = false;
+		((s_ai_assault_state *)g_5047f4)->field10 = false;
 	}
 }
 
+// Unlinks and frees the first reference with the requested key.
 // @retail 0x296330
-void function_296330(s_record_pool *pool, long *head, long key)
+void reference_list_unlink_first_match(s_record_pool *pool, long *head, long key)
 {
 	while (*head != NONE)
 	{
-		s_296330_entry *entry = (s_296330_entry *)(pool->data + (*head & 0xffff) * pool->size);
+		s_reference_list_entry *entry = (s_reference_list_entry *)(pool->data + (*head & 0xffff) * pool->size);
 		if (entry->key == key)
 		{
 			long next = entry->next;
@@ -380,14 +387,15 @@ void function_296330(s_record_pool *pool, long *head, long key)
 	}
 }
 
+// Reports whether any reference in the list has the requested key.
 // @retail 0x296370
-bool function_296370(long *head, s_record_pool *pool, long key)
+bool reference_list_has_key(long *head, s_record_pool *pool, long key)
 {
 	bool result = false;
 	long index = *head;
 	while (index != NONE)
 	{
-		s_296330_entry *entry = (s_296330_entry *)(pool->data + (index & 0xffff) * pool->size);
+		s_reference_list_entry *entry = (s_reference_list_entry *)(pool->data + (index & 0xffff) * pool->size);
 		if (entry->key == key)
 		{
 			result = true;
@@ -398,37 +406,39 @@ bool function_296370(long *head, s_record_pool *pool, long key)
 	return result;
 }
 
+// Releases every pooled reference starting at the supplied list index.
 // @retail 0x2963b0
-void function_2963b0(s_record_pool *pool, long index)
+void reference_list_free(s_record_pool *pool, long index)
 {
 	while (index != NONE)
 	{
-		s_296330_entry *entry = (s_296330_entry *)(pool->data + (index & 0xffff) * pool->size);
+		s_reference_list_entry *entry = (s_reference_list_entry *)(pool->data + (index & 0xffff) * pool->size);
 		long next = entry->next;
 		record_pool_release(pool, index);
 		index = next;
 	}
 }
 
-struct s_296520_node
+struct s_collision_bsp2d_node
 {
 	point2f normal;
 	real distance;
 	short children[2];
 };
 
-struct s_296520_tree
+struct s_collision_bsp2d_tree
 {
 	long count;
-	s_296520_node *nodes;
+	s_collision_bsp2d_node *nodes;
 };
 
+// Follows the splitting lines for a projected point and returns its surface index, or -1.
 // @retail 0x296520
-long function_296520(s_296520_tree *tree, long index, point2f const *point)
+long collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long index, point2f const *point)
 {
 	while (!(index & 0x8000))
 	{
-		s_296520_node *node = &tree->nodes[index & 0x7fff];
+		s_collision_bsp2d_node *node = &tree->nodes[index & 0x7fff];
 		real distance = node->normal.y * point->y + node->normal.x * point->x - node->distance;
 		index = node->children[distance >= 0.0f ? 1 : 0];
 	}
@@ -437,28 +447,28 @@ long function_296520(s_296520_tree *tree, long index, point2f const *point)
 	return NONE;
 }
 
-struct s_295bd0_flags
+struct s_ai_assault_flags
 {
 	dword other0 : 3;
 	dword enabled : 1;
 	dword other4 : 28;
 };
 
-struct s_295bd0_definition
+struct s_ai_assault_character
 {
 	byte unknown00[8];
 	long parent;
 	byte unknown0c[0x34 - 0xc];
 	long count;
-	s_295bd0_flags *entries;
+	s_ai_assault_flags *entries;
 };
 
-__forceinline s_295bd0_flags *flags_295bd0(long actor_index)
+__forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_index)
 {
 	long index = actor_get(actor_index)->unknown054;
 	while (index != NONE)
 	{
-		s_295bd0_definition *definition = (s_295bd0_definition *)g_4e3b44[index & 0xffff].bytes;
+		s_ai_assault_character *definition = (s_ai_assault_character *)g_4e3b44[index & 0xffff].bytes;
 		if (definition->count > 0)
 			return definition->entries;
 		index = definition->parent;
@@ -466,7 +476,7 @@ __forceinline s_295bd0_flags *flags_295bd0(long actor_index)
 	return NULL;
 }
 
-__forceinline short find_295bd0(real const *scores, real value)
+__forceinline short ai_assault_find_score(real const *scores, real value)
 {
 	for (short i = 0; i < 3; i++)
 	{
@@ -476,8 +486,9 @@ __forceinline short find_295bd0(real const *scores, real value)
 	return NONE;
 }
 
+// Scores actors by target distance and state, then schedules up to three speakers with random delays.
 // @retail 0x295bd0
-void function_295bd0(bool prefer_selected)
+void ai_assault_schedule_dialogue(bool prefer_selected)
 {
 	short count = 0;
 	real minimum = 0.0f;
@@ -486,11 +497,11 @@ void function_295bd0(bool prefer_selected)
 	long indices[3];
 	memset(indices, 0xff, sizeof(indices));
 	s_actor_iterator iterator;
-	function_x66da2b(&iterator, true);
+	actor_iterator_initialize(&iterator, true);
 	s_actor_view *actor;
-	while ((actor = (s_actor_view *)function_1e46c0(&iterator)) != NULL)
+	while ((actor = (s_actor_view *)actor_iterator_advance(&iterator)) != NULL)
 	{
-		s_295bd0_flags *flags = flags_295bd0(iterator.actor_index);
+		s_ai_assault_flags *flags = ai_assault_get_character_flags(iterator.actor_index);
 		if (!flags)
 			continue;
 		bool enabled = (bool)flags->enabled;
@@ -516,7 +527,7 @@ void function_295bd0(bool prefer_selected)
 				if (count < 3)
 					slot = count;
 				else
-					slot = find_295bd0(scores, minimum);
+					slot = ai_assault_find_score(scores, minimum);
 				if (slot != NONE)
 				{
 					indices[slot] = iterator.actor_index;
@@ -541,7 +552,7 @@ void function_295bd0(bool prefer_selected)
 			}
 		}
 	}
-	s_295970_state *state = (s_295970_state *)g_5047f4;
+	s_ai_assault_state *state = (s_ai_assault_state *)g_5047f4;
 	long i = 0;
 	do
 	{
@@ -566,7 +577,7 @@ void function_295bd0(bool prefer_selected)
 	}
 }
 
-struct s_295e60_object
+struct s_path_object_binding
 {
 	long definition_index;
 	dword flags;
@@ -576,44 +587,45 @@ struct s_295e60_object
 	short field_1d4;
 };
 
-struct s_295e60_entry
+struct s_path_owner_reference
 {
 	short field_0;
 	short value;
 };
 
-struct s_295e60_placement
+struct s_path_object_placement
 {
 	byte unknown00[0x40];
 	long count_40;
-	s_295e60_entry *entries_44;
+	s_path_owner_reference *entries_44;
 	byte unknown48[8];
 	long count_50;
-	s_295e60_entry *entries_54;
+	s_path_owner_reference *entries_54;
 };
 
 struct s_scenery_placement;
-short __fastcall function_10a040(long definition_index, s_scenery_placement *placement);
-inline void function_b8b70(long object_index);
+short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement);
+inline void object_refresh_cluster_record(long object_index);
 
+// Updates pathfinding flags and owner indices for scenery and machines and refreshes their cluster records.
 // @retail 0x295e60
-void function_295e60(short arg_0)
+void path_bind_objects_to_bsp(short arg_0)
 {
 	struct
 	{
-		s_295e60_object *object;
-		s_type_f1af8e iterator;
+		s_path_object_binding *object;
+		s_object_table_cursor iterator;
 	} state;
-	function_bae80(&state.iterator, 0x40, 0);
-	while ((state.object = (s_295e60_object *)function_baeb0(&state.iterator)) != NULL)
+	object_iterator_new(&state.iterator, 0x40, 0);
+	while ((state.object = (s_path_object_binding *)object_advance_walk(&state.iterator)) != NULL)
 	{
-		s_295e60_placement *placement = (s_295e60_placement *)function_b7a40((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
+		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~0x400000;
 		state.object->field_130 = NONE;
 		if (placement)
 		{
-			switch (function_10a040(state.object->definition_index, (s_scenery_placement *)placement))
+			switch (scenery_get_pathfinding_policy(state.object->definition_index, (s_scenery_placement *)placement))
 			{
 			case 0:
 			case 3:
@@ -622,7 +634,7 @@ void function_295e60(short arg_0)
 			case 1:
 				if (arg_0 < placement->count_50)
 				{
-					s_295e60_entry *entry = &placement->entries_54[arg_0];
+					s_path_owner_reference *entry = &placement->entries_54[arg_0];
 					state.object->field_130 = entry->value;
 					if (entry->value != NONE)
 						*flags |= 0x400000;
@@ -631,12 +643,12 @@ void function_295e60(short arg_0)
 				break;
 			}
 		}
-		function_b8b70(state.iterator.object_index);
+		object_refresh_cluster_record(state.iterator.object_index);
 	}
-	function_bae80(&state.iterator, 0x80, 0);
-	while ((state.object = (s_295e60_object *)function_baeb0(&state.iterator)) != NULL)
+	object_iterator_new(&state.iterator, 0x80, 0);
+	while ((state.object = (s_path_object_binding *)object_advance_walk(&state.iterator)) != NULL)
 	{
-		s_295e60_placement *placement = (s_295e60_placement *)function_b7a40((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
+		s_path_object_placement *placement = (s_path_object_placement *)scenario_find_placed_object((s_scenario_identifier_ab const *)((byte *)state.object + 0xa4), NULL);
 		dword *flags = &state.object->flags;
 		*flags &= ~0x400000;
 		state.object->field_1d4 = NONE;
@@ -663,7 +675,7 @@ void function_295e60(short arg_0)
 			case 1:
 				if (arg_0 < placement->count_40)
 				{
-					s_295e60_entry *entry = &placement->entries_44[arg_0];
+					s_path_owner_reference *entry = &placement->entries_44[arg_0];
 					state.object->field_1d4 = entry->value;
 					if (entry->value != NONE)
 						*flags |= 0x400000;
@@ -672,6 +684,6 @@ void function_295e60(short arg_0)
 				break;
 			}
 		}
-		function_b8b70(state.iterator.object_index);
+		object_refresh_cluster_record(state.iterator.object_index);
 	}
 }

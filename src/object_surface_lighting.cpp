@@ -1,23 +1,23 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 #include "view_context_storage.h"
-/* UNKNOWN_0D0690.CPP: object child iteration, object state helpers and the
+/* OBJECT_SURFACE_LIGHTING.CPP: object child iteration, object state helpers and the
    render model triangle interpolation (positions, texture coordinates,
    normals and colors at barycentric coordinates) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "axis_rotation.h"
 #include "globals.h"
-#include "unknown_0d0690.h"
+#include "object_surface_lighting.h"
 #include "geometry_cache.h"
 #include "scenario_skies.h"
 
-struct s_collision_result_1697c0;
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result);
-color3f *function_131c20(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
+struct s_collision_test_result;
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
+color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, dword flags, real t);
 dword __cdecl pack_color3f(color3f const *color);
 
 struct s_sky_surface_record
@@ -27,7 +27,7 @@ struct s_sky_surface_record
     dword color1;
 };
 
-real function_30bf0(vector3f *vector);
+real vector3f_normalize_get_length(vector3f *vector);
 
 /* the value limited to [minimum, maximum] */
 PRIVATE __forceinline real pinned_real(real const &value, real minimum, real maximum)
@@ -37,8 +37,9 @@ PRIVATE __forceinline real pinned_real(real const &value, real minimum, real max
 	return value;
 }
 
+// Combines sky light directions and colors and uses the ambient sky color when the light is blocked.
 // @retail 0xd1a30
-long __stdcall function_d1a30(long ignore_object_index, point3f const *point, s_sky_surface_record *record)
+long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f const *point, s_sky_surface_record *record)
 {
     byte collision[0x5c];
     *(short *)(collision + 0x24) = NONE;
@@ -74,16 +75,16 @@ long __stdcall function_d1a30(long ignore_object_index, point3f const *point, s_
                         {
                             real blend = pinned_real(1.0f - strength / *power / ((real)i + 2.0f),
                                 0.0f, 1.0f);
-                            function_131c20(&color, &color, (color3f *)(entry + 4), 0, blend);
+                            color_interpolate(&color, &color, (color3f *)(entry + 4), 0, blend);
                             strength += *power;
                         }
                     }
                 }
-                function_30bf0(&direction);
+                vector3f_normalize_get_length(&direction);
                 vector3f ray;
                 vector3f_scale(&direction, 100.0f, &ray);
-                bool hit = function_1697c0(0x10000001, point, &ray, ignore_object_index, NONE,
-                    (s_collision_result_1697c0 *)collision);
+                bool hit = collision_trace_line(0x10000001, point, &ray, ignore_object_index, NONE,
+                    (s_collision_test_result *)collision);
                 bool open = hit ? *(short *)(collision + 0x5a) == NONE : false;
                 if (!open)
                     color = *(color3f *)(sky + 0x34);
@@ -92,7 +93,7 @@ long __stdcall function_d1a30(long ignore_object_index, point3f const *point, s_
             {
                 color = *(color3f *)(sky + 0x34);
                 direction.i = direction.j = direction.k = -1.0f;
-                function_30bf0(&direction);
+                vector3f_normalize_get_length(&direction);
             }
             record->color0 = 0xff555555;
             record->direction = direction;
@@ -206,7 +207,7 @@ struct s_object_header
 
 /* advances the child iterator to the next child object of type 0 or 1 */
 // @retail 0xd0690
-bool function_d0690(s_object_child_iterator *iterator)
+bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 {
 	bool result = false;
 
@@ -285,8 +286,9 @@ bool function_d0690(s_object_child_iterator *iterator)
 	return result;
 }
 
+// Sets both the desired aim and the desired look direction to the supplied vector.
 // @retail 0xd0930
-void function_d0930(long object_index, vector3f *vector)
+void unit_set_aim_and_look(long object_index, vector3f *vector)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 
@@ -294,8 +296,9 @@ void function_d0930(long object_index, vector3f *vector)
 	object->vector180 = *vector;
 }
 
+// Clears the last parent, seat, player and actor slot received in unit updates.
 // @retail 0xd0980
-void __stdcall function_d0980(long object_index)
+void __stdcall unit_clear_replicated_assignments(long object_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 
@@ -305,8 +308,9 @@ void __stdcall function_d0980(long object_index)
 	object->value2ac = NONE;
 }
 
+// Sets heat and clamps the first magazine counts for loaded and reserve rounds on the selected weapon.
 // @retail 0xd0b70
-void function_d0b70(long object_index, long a, long b, real value, long slot)
+void unit_update_weapon_ammunition(long object_index, long a, long b, real value, long slot)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 	long child_index = object->children[slot];
@@ -327,8 +331,9 @@ void function_d0b70(long object_index, long a, long b, real value, long slot)
 	}
 }
 
+// Clears the animation trigger if it belongs to the sound source being released.
 // @retail 0xd0dc0
-void function_d0dc0(long object_index, long value)
+void unit_animation_clear_sound_trigger(long object_index, long value)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 	s_object_entry *entry = (s_object_entry *)((byte *)object + object->offset33e + 0x30);
@@ -337,8 +342,9 @@ void function_d0dc0(long object_index, long value)
 		entry->value = NONE;
 }
 
+// Calculates the current boost fraction from the unit timers and the boost ramp times in its definition.
 // @retail 0xd1210
-real function_d1210(long object_index)
+real unit_get_boost_fraction(long object_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 
@@ -358,8 +364,9 @@ real function_d1210(long object_index)
 	return 0.0f;
 }
 
+// Returns the barrel blend weight from recent firing by the opposite hand, defaulting to one.
 // @retail 0xd1490
-real function_d1490(long object_index, long child_index)
+real unit_weapon_get_barrel_blend(long object_index, long child_index)
 {
 	real result = 1.0f;
 
@@ -406,18 +413,18 @@ real function_d1490(long object_index, long child_index)
 	return result;
 }
 
-bool __stdcall function_c4410(long unit_index, void const *creation, bool *out_of_memory);
-void __stdcall function_c4820(long unit_index);
-void __stdcall function_c4880(long unit_index);
-bool __stdcall function_c6b30(long unit_index);
-bool __stdcall function_c6b90(long unit_index, long name, real *value, bool *active);
-void __stdcall function_ced30(long unit_index, long object_index);
-void __stdcall function_ceea0(long unit_index, long object_index);
-void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count, struct real_quaternion_transform *transforms);
-void __stdcall function_112dc0(long unit_index, transform4x3f *matrix);
-void __stdcall function_1130f0(long unit_index, long node_count, transform4x3f *nodes);
-void __stdcall function_114710(long arg_0, long arg_1, long arg_2);
-void __stdcall function_72c70(dword value);
+bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out_of_memory);
+void __stdcall unit_on_creation_finished(long unit_index);
+void __stdcall unit_on_removal(long unit_index);
+bool __stdcall unit_on_update(long unit_index);
+bool __stdcall unit_get_function_value(long unit_index, long name, real *value, bool *active);
+void __stdcall unit_on_object_removed(long unit_index, long object_index);
+void __stdcall unit_on_player_removed(long unit_index, long object_index);
+void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_mask, long node_count, struct real_quaternion_transform *transforms);
+void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix);
+void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
+void __stdcall unit_dialogue_adopt_sound(long arg_0, long arg_1, long arg_2);
+void __stdcall callback_ignore_argument(dword value);
 
 struct s_vertex_block
 {
@@ -485,8 +492,9 @@ struct s_surface_colour_group
 	s_surface_colour_bucket *other_buckets;
 };
 
+// Finds the resident vertex color block for a lightmap bucket and sets its starting byte offset.
 // @retail 0xd35a0
-s_vertex_block *function_d35a0(long index, s_surface_colour_group *group, bool instance, long vertex_index)
+s_vertex_block *lightmap_get_vertex_color_block(long index, s_surface_colour_group *group, bool instance, long vertex_index)
 {
 	s_vertex_block *result = NULL;
 	s_surface_colour_bucket *bucket;
@@ -502,7 +510,7 @@ s_vertex_block *function_d35a0(long index, s_surface_colour_group *group, bool i
 		first_vertex = &bucket->first_vertices[vertex_index];
 	}
 	s_surface_colour_resource *resource = &group->resources[bucket->resource_index];
-	if ((resource->flags & 2) && function_12de70(&resource->block, 3))
+	if ((resource->flags & 2) && geometry_cache_block_acquire(&resource->block, 3))
 	{
 		result = &resource->runtime->data->block;
 		long offset;
@@ -539,11 +547,12 @@ struct s_surface_geometry_resource
 	s_mesh *sections;
 };
 
-struct s_16e290_resource;
-long function_16e290(s_16e290_resource *resource);
+struct s_structure_geometry_resource;
+long structure_geometry_get_sections(s_structure_geometry_resource *resource);
 
+// Looks up the resident geometry section for a triangle in a structure cluster or instance.
 // @retail 0xd1d70
-bool function_d1d70(s_structure_lightmap_triangle const *triangle, s_mesh **out)
+bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s_mesh **out)
 {
 	bool result = false;
 	byte *bsp = (byte *)g_4e0348;
@@ -553,7 +562,7 @@ bool function_d1d70(s_structure_lightmap_triangle const *triangle, s_mesh **out)
 		short definition_index = *(short *)(instances + triangle->instance_index * 0x58 + 0x34);
 		byte *definitions = *(byte **)(bsp + 0x13c);
 		s_surface_geometry_resource *resource = (s_surface_geometry_resource *)(definitions + definition_index * 0xc8);
-		if (function_12de70(&resource->block, 3))
+		if (geometry_cache_block_acquire(&resource->block, 3))
 		{
 			result = true;
 			*out = resource->sections;
@@ -563,10 +572,10 @@ bool function_d1d70(s_structure_lightmap_triangle const *triangle, s_mesh **out)
 	{
 		byte *clusters = *(byte **)(bsp + 0xa0);
 		s_surface_geometry_resource *resource = (s_surface_geometry_resource *)(clusters + triangle->cluster_index * 0xb0);
-		if (function_12de70(&resource->block, 3))
+		if (geometry_cache_block_acquire(&resource->block, 3))
 		{
 			result = true;
-			*out = (s_mesh *)function_16e290((s_16e290_resource *)resource);
+			*out = (s_mesh *)structure_geometry_get_sections((s_structure_geometry_resource *)resource);
 		}
 	}
 	return result;
@@ -598,8 +607,9 @@ static inline void unpack_point(byte *data, long index, point2f *point)
 	point->y = dequantize16(p[1]);
 }
 
+// Interpolates the lightmap coordinates of a triangle from floating point or compressed vertex values.
 // @retail 0xd2bf0
-void function_d2bf0(s_mesh *mesh, long triangle_index, real u, real v, real *out_a, real *out_b)
+void lightmap_interpolate_uv(s_mesh *mesh, long triangle_index, real u, real v, real *out_a, real *out_b)
 {
 	long i = 3;
 	bool compressed = false;
@@ -664,8 +674,9 @@ static inline void pin_real(real *value, real minimum, real maximum)
         *value = maximum;
 }
 
+// Interpolates the base texture coordinates of a triangle and limits both to the range -1000 to 1000.
 // @retail 0xd2dc0
-void function_d2dc0(s_mesh *mesh, long triangle_index, real u, real v, real *out_a, real *out_b)
+void surface_interpolate_base_uv(s_mesh *mesh, long triangle_index, real u, real v, real *out_a, real *out_b)
 {
 	s_vertex_block *block = mesh->blocks + 1;
 	s_triangle *triangle = mesh->triangles + triangle_index;
@@ -714,8 +725,9 @@ static inline void unpack_normal(dword value, vector3f *vector)
 	vector->k = ((real)(long)(value << 22) * (1.0f / 2097152.0f) + 1.0f) * (1.0f / 1023.0f);
 }
 
+// Unpacks and interpolates the three vertex normals at a point on a triangle.
 // @retail 0xd31c0
-bool function_d31c0(s_mesh *mesh, real u, real v, long triangle_index, vector3f *out)
+bool surface_interpolate_normal(s_mesh *mesh, real u, real v, long triangle_index, vector3f *out)
 {
 	long i = 3;
 	bool result = false;
@@ -751,8 +763,9 @@ bool function_d31c0(s_mesh *mesh, real u, real v, long triangle_index, vector3f 
 	return result;
 }
 
+// Interpolates the vertex colors stored in the mesh at a point on a triangle.
 // @retail 0xd33a0
-bool function_d33a0(s_mesh *mesh, long triangle_index, real u, real v, color3f *out)
+bool surface_interpolate_mesh_color(s_mesh *mesh, long triangle_index, real u, real v, color3f *out)
 {
 	long i = 3;
 	bool result = false;
@@ -815,8 +828,9 @@ bool function_d33a0(s_mesh *mesh, long triangle_index, real u, real v, color3f *
 	return result;
 }
 
+// Interpolates the triangle colors from a separate lightmap vertex block at its current offset.
 // @retail 0xd3630
-bool function_d3630(s_vertex_block *block, long triangle_index, s_mesh *mesh, real u, real v, color3f *out)
+bool lightmap_interpolate_vertex_color(s_vertex_block *block, long triangle_index, s_mesh *mesh, real u, real v, color3f *out)
 {
 	bool result = false;
 
@@ -858,8 +872,9 @@ bool function_d3630(s_vertex_block *block, long triangle_index, s_mesh *mesh, re
 	return result;
 }
 
+// Follows attached units to their root and starts a rider search at its first child.
 // @retail 0xd0620
-void function_d0620(s_object_child_iterator *iterator, long object_index)
+void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 	bool done = false;
@@ -889,15 +904,15 @@ struct s_effect_color_query
 	dword color_b;
 };
 
-long __stdcall function_d2a50(long flags, long object_index, bool value, s_effect_color_query *query,
+long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool value, s_effect_color_query *query,
     long unused, point3f const *point);
-long function_e5670(long unit_index);
+long biped_get_physics_mode(long unit_index);
 
-bool function_14af40(bool value, point3f const *point, vector3f const *vector, long object_index,
+bool lightmap_trace_triangle(bool value, point3f const *point, vector3f const *vector, long object_index,
     bool a, void *surface, point3f *hit_point);
-long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, long flags, bool value);
+long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_color_query *query, long flags, bool value);
 struct s_structure_collision_result;
-bool function_14b120(s_structure_collision_result const *collision, void *surface);
+bool lightmap_triangle_from_collision(s_structure_collision_result const *collision, void *surface);
 
 extern vector3f const g_4406f0[5] =
 {
@@ -906,8 +921,9 @@ extern vector3f const g_4406f0[5] =
 };
 extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
 
+// Traces up to five rays from a point to sample lighting on nearby surfaces.
 // @retail 0xd2a50
-long __stdcall function_d2a50(long flags, long object_index, bool value, s_effect_color_query *query,
+long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool value, s_effect_color_query *query,
     long supplied_direction, point3f const *point)
 {
     long result = 2;
@@ -935,8 +951,8 @@ long __stdcall function_d2a50(long flags, long object_index, bool value, s_effec
                 start.x = point->x - direction->i * 0.0010000000474974513f;
                 start.y = point->y - direction->j * 0.0010000000474974513f;
                 start.z = point->z - direction->k * 0.0010000000474974513f;
-                if (function_14af40((bool)value, &start, direction, object_index, true, surface, &hit_point))
-                    result = function_d1e10(surface, query, flags, value);
+                if (lightmap_trace_triangle((bool)value, &start, direction, object_index, true, surface, &hit_point))
+                    result = surface_lighting_sample_triangle(surface, query, flags, value);
                 long next = frame.i + 1;
                 frame.i = next;
                 direction++;
@@ -946,14 +962,15 @@ long __stdcall function_d2a50(long flags, long object_index, bool value, s_effec
     return result;
 }
 
+// Converts a collision result to a triangle and samples its colors and lighting direction.
 // @retail 0xd2bb0
-long function_d2bb0(void *source, s_effect_color_query *query)
+long surface_lighting_sample_collision(void *source, s_effect_color_query *query)
 {
     byte surface[0x38];
     s_effect_color_query **query_reference = &query;
     long result = 2;
-    if (function_14b120((s_structure_collision_result const *)source, surface))
-        result = function_d1e10(surface, *query_reference, 0, 0);
+    if (lightmap_triangle_from_collision((s_structure_collision_result const *)source, surface))
+        result = surface_lighting_sample_triangle(surface, *query_reference, 0, 0);
     return result;
 }
 
@@ -965,8 +982,9 @@ PRIVATE __forceinline bool surface_status_failed(long status)
     return status == 1 || status == 2 || status == 3;
 }
 
+// Samples surfaces from the object center and tries sky lighting for eligible objects when the rays fail.
 // @retail 0xd1850
-long function_d1850(long object_index, bool value, s_effect_color_query *query)
+long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query)
 {
     bool failed = false;
     if (g_4e0344 && g_4e0344->count > 0 && g_4e0348)
@@ -980,13 +998,13 @@ long function_d1850(long object_index, bool value, s_effect_color_query *query)
             if (TEST_FIELD_BIT(object->flag13)) flags |= 1;
             if (TEST_FIELD_BIT(definition->flag1)) flags |= 1;
             point3f *point = (point3f *)((byte *)object + 0x30);
-            long status = function_d2a50(flags, object_index, value, query, 0, point);
+            long status = surface_lighting_trace_rays(flags, object_index, value, query, 0, point);
             if (surface_status_failed(status))
             {
                 failed = true;
                 if (flags & 1)
                 {
-                    status = function_d2a50(SURFACE_QUERY_FLAGS_ONE_DIRECTION(flags), object_index, value, query, 0, point);
+                    status = surface_lighting_trace_rays(SURFACE_QUERY_FLAGS_ONE_DIRECTION(flags), object_index, value, query, 0, point);
                     if (surface_status_failed(status)) failed = true;
                 }
                 if (status != 3)
@@ -997,14 +1015,14 @@ long function_d1850(long object_index, bool value, s_effect_color_query *query)
                         byte *unit_tag_bytes = g_4e3b44[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
                         if (!((1 << unit_tag_bytes[0x1f0]) & 0x28)) goto no_sky;
                     }
-                    else if (type == 0) { if (function_e5670(object_index) != 2) goto no_sky; }
+                    else if (type == 0) { if (biped_get_physics_mode(object_index) != 2) goto no_sky; }
                     else if (type == 0xc)
                     {
                         byte *unit_tag_bytes = g_4e3b44[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
                         if (!(bool)((*(dword *)(unit_tag_bytes + 0xd4) >> 4) & 1)) goto no_sky;
                     }
                     else goto no_sky;
-                    failed = surface_status_failed(function_d1a30(object_index, point, (s_sky_surface_record *)query));
+                    failed = surface_status_failed(object_lighting_sample_sky(object_index, point, (s_sky_surface_record *)query));
                 no_sky:;
                 }
             }
@@ -1058,10 +1076,10 @@ struct s_lighting_parameter_block
 	s_lighting_parameters *entries;
 };
 
-void function_117c80(vector3f const *input, vector3f *output, real angle);
+void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angle);
 real magnitude3d(vector3f const *vector);
-real function_13b390(void const *function, real input, real range);
-real function_13bb40(s_tag_data const *function, real value); /* the value mapped to the function's bounds */
+real tag_function_evaluate_fraction(void const *function, real input, real range);
+real tag_function_scale_to_bounds(s_tag_data const *function, real value); /* the value mapped to the function's bounds */
 extern real const g_45dc54; /* radians in a degree (src/globals.cpp) */
 
 #define lighting_pin(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
@@ -1083,7 +1101,7 @@ PRIVATE __forceinline void lighting_pin_color(color3f const *input, color3f cons
 
 PRIVATE __forceinline real lighting_function(s_tag_data const *function, real input)
 {
-	return function_13bb40(function, function_13b390(function, input, 1.0f));
+	return tag_function_scale_to_bounds(function, tag_function_evaluate_fraction(function, input, 1.0f));
 }
 
 PRIVATE __forceinline void lighting_negate(vector3f *vector)
@@ -1107,12 +1125,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     return 0.0f;
 }
 
-void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_146240.cpp */
+void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
 
 // Every pin of a colour reads its value and its bounds again at each use, as lighting_pinned does. Match-only: the locals
 // angle1, fade and luminance2 (used once), `adjusted` filled by copy_vector, the parentheses in the green and blue blend.
 // @retail 0xd37f0
-bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
+bool object_lighting_apply_parameters(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
 {
 	s_lighting_parameters *parameters = NULL;
@@ -1142,7 +1160,7 @@ bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_par
 		primary.blue = lighting_pinned(adjusted.blue, parameters->lower1.blue, parameters->upper1.blue);
 		record->color1 = primary;
 		real angle1 = parameters->angle1 * g_45dc54;
-		function_117c80(&normal, &record->direction1, angle1);
+		vector3f_limit_steepness(&normal, &record->direction1, angle1);
 		lighting_negate(&record->direction1);
 		real square = length * length;
 		color3f limited_lightmap;
@@ -1183,12 +1201,12 @@ bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_par
 
 real g_467484 = 15.0f;
 real g_467494 = 5.0f;
-real function_30bf0(vector3f *vector);
+real vector3f_normalize_get_length(vector3f *vector);
 
 
 // The one-use locals, the two copies of the turn angle and the order of the early square are match-only.
 // @retail 0xd4080
-void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
+void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
 	long const *const flag_reference = &flag;
 	long flag_value = *flag_reference;
@@ -1211,12 +1229,12 @@ void function_d4080(long type, s_effect_color_query const *query, long flag, s_l
 		block = (s_lighting_parameter_block *)g_4e3b44[tag_index & 0xffff].bytes;
 	else
 		block = (s_lighting_parameter_block *)g_4e3b44[*(long *)((byte *)g_4e034c + 0x184) & 0xffff].bytes;
-	bool found = block && function_d37f0(type, query, block, record, &base, &lightmap);
+	bool found = block && object_lighting_apply_parameters(type, query, block, record, &base, &lightmap);
 	if (!found)
 	{
 		color3f *color1 = &record->color1;
 		*color1 = lightmap;
-		function_117c80(&normal, &record->direction1, g_467484);
+		vector3f_limit_steepness(&normal, &record->direction1, g_467484);
 		lighting_negate(&record->direction1);
 		real square = length * length;
 		color3f limited = base;
@@ -1238,7 +1256,7 @@ void function_d4080(long type, s_effect_color_query const *query, long flag, s_l
 		record->color0 = lightmap;
 		vector3f_negate_ab(&normal, &record->direction0);
 		record->direction0.k *= 2.0f;
-		function_30bf0(&record->direction0);
+		vector3f_normalize_get_length(&record->direction0);
 		real brightness = 1.18f;
 		real luminance = 0.114f * lightmap.blue + 0.587f * lightmap.green + 0.299f * lightmap.red;
 		if (!mobile)
@@ -1265,7 +1283,7 @@ void function_d4080(long type, s_effect_color_query const *query, long flag, s_l
 
 #undef lighting_pin
 
-#include "unknown_03bcb0.h"
+#include "bitmap_texture_fetch.h"
 
 PRIVATE inline D3DTexture *surface_bitmap_cached(s_bitmap_data *bitmap)
 {
@@ -1289,41 +1307,45 @@ PRIVATE __forceinline D3DTexture *surface_bitmap_texture(s_bitmap_data *bitmap, 
         _mm_prefetch((char const *)view->texture, _MM_HINT_T0);
         texture = texture_cache_bitmap_get_texture(bitmap, flags, bias);
         if (!texture)
-            texture = function_12ce00(bitmap, flags, bias);
+            texture = texture_cache_bitmap_fetch_texture(bitmap, flags, bias);
     }
     return texture;
 }
 
+// Looks up the texture at the given level bias, allowing a shared or lower resolution texture.
 // @retail 0xd15e0
-D3DTexture *function_d15e0(s_bitmap_data *bitmap, real bias)
+D3DTexture *bitmap_get_texture_at_bias(s_bitmap_data *bitmap, real bias)
 {
     return surface_bitmap_texture(bitmap, 0, bias);
 }
 
+// Returns the full-size texture if available or requests it without waiting for the load.
 // @retail 0xd1630
-D3DTexture *function_d1630(s_bitmap_data *bitmap)
+D3DTexture *bitmap_request_full_texture(s_bitmap_data *bitmap)
 {
     return surface_bitmap_texture(bitmap, 6, 0.0f);
 }
 
+// Looks for the full-size texture without requesting a load or waiting for one.
 // @retail 0xd1680
-D3DTexture *function_d1680(s_bitmap_data *bitmap)
+D3DTexture *bitmap_find_full_texture(s_bitmap_data *bitmap)
 {
     return surface_bitmap_texture(bitmap, 4, 0.0f);
 }
 
-struct s_type_7ba8e9;
+struct s_bitmap_element;
 struct s_bitmap_view;
 struct D3DSurface;
-s_type_7ba8e9 *function_137550(long group_index, short bitmap_index);
-D3DTexture *function_12360(s_bitmap_view *bitmap, real bias);
-D3DTexture *function_1cfb0(s_bitmap_view *bitmap);
-bool __stdcall function_1d2f0(D3DSurface *surface, byte *bitmap);
-dword function_1362b0(s_type_7ba8e9 const *bitmap, point2f const *uv, real detail);
-dword function_015cd0(long index, dword entry);
+s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index);
+D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real bias);
+D3DTexture *bitmap_get_full_texture(s_bitmap_view *bitmap);
+bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap);
+dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail);
+dword lightmap_palette_get_color(long index, dword entry);
 
+// Samples a lightmap bitmap at the given coordinates and resolves the palette for indexed pixels.
 // @retail 0xd2f90
-long function_d2f90(long flags, short bitmap_index, long palette_index, real u, real v, color3f *out)
+long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, real u, real v, color3f *out)
 {
     long result = 1;
     byte temporary[0x74];
@@ -1332,27 +1354,27 @@ long function_d2f90(long flags, short bitmap_index, long palette_index, real u, 
         byte *bsp = (byte *)g_4e0344->locations;
         if (*(long *)(bsp + 0x1c) != NONE)
         {
-            s_bitmap_data *bitmap = (s_bitmap_data *)function_137550(*(long *)(bsp + 0x1c), bitmap_index);
-            if ((flags & 2) && bitmap && !function_d1680(bitmap))
-                function_1cfb0((s_bitmap_view *)bitmap);
+            s_bitmap_data *bitmap = (s_bitmap_data *)bitmap_tag_get_bitmap(*(long *)(bsp + 0x1c), bitmap_index);
+            if ((flags & 2) && bitmap && !bitmap_find_full_texture(bitmap))
+                bitmap_get_full_texture((s_bitmap_view *)bitmap);
             if (bitmap)
             {
-                if (!function_d15e0(bitmap, 0.0f))
+                if (!bitmap_get_texture_at_bias(bitmap, 0.0f))
                 {
                     if (!*(void **)((byte *)bitmap + 0x54))
                     {
-                        function_12360((s_bitmap_view *)bitmap, 0.0f);
+                        bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f);
                         result = 1;
                     }
                     else
                         result = 0;
                 }
-                else if (function_d1680(bitmap))
+                else if (bitmap_find_full_texture(bitmap))
                     result = 0;
                 else
                 {
-                    function_d1630(bitmap);
-                    if (function_1d2f0((D3DSurface *)function_d15e0(bitmap, 0.0f), temporary))
+                    bitmap_request_full_texture(bitmap);
+                    if (bitmap_from_surface((D3DSurface *)bitmap_get_texture_at_bias(bitmap, 0.0f), temporary))
                     {
                         result = 3;
                         bitmap = (s_bitmap_data *)temporary;
@@ -1364,9 +1386,9 @@ long function_d2f90(long flags, short bitmap_index, long palette_index, real u, 
             if (result != 1 && bitmap)
             {
                 point2f uv = { u, v };
-                dword pixel = function_1362b0((s_type_7ba8e9 const *)bitmap, &uv, 1.0f);
+                dword pixel = bitmap_sample_color((s_bitmap_element const *)bitmap, &uv, 1.0f);
                 if (*(short *)((byte *)bitmap + 0xc) == 0x12)
-                    pixel = function_015cd0(palette_index, pixel);
+                    pixel = lightmap_palette_get_color(palette_index, pixel);
                 unpack_color3f(pixel, out);
             }
             else
@@ -1380,8 +1402,9 @@ long function_d2f90(long flags, short bitmap_index, long palette_index, real u, 
     return result;
 }
 
+// Samples the first bitmap of a material texture and returns black on failure.
 // @retail 0xd30d0
-bool function_d30d0(long tag, long flags, real u, real v, color3f *out)
+bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *out)
 {
     bool result = true;
     byte temporary[0x74];
@@ -1393,24 +1416,24 @@ bool function_d30d0(long tag, long flags, real u, real v, color3f *out)
         if (definition && *(long *)(definition + 0x44) > 0)
             bitmap = *(s_bitmap_data **)(definition + 0x48);
     }
-    if ((flags & 2) && bitmap && !function_d1680(bitmap))
-        function_1cfb0((s_bitmap_view *)bitmap);
+    if ((flags & 2) && bitmap && !bitmap_find_full_texture(bitmap))
+        bitmap_get_full_texture((s_bitmap_view *)bitmap);
     if (bitmap)
     {
-        if (!function_d15e0(bitmap, 0.0f))
+        if (!bitmap_get_texture_at_bias(bitmap, 0.0f))
         {
             if (*(void **)((byte *)bitmap + 0x54))
                 sample_bitmap = bitmap;
             else
-                function_12360((s_bitmap_view *)bitmap, 0.0f);
+                bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f);
         }
-        else if (function_1d2f0((D3DSurface *)function_d15e0(bitmap, 0.0f), temporary))
+        else if (bitmap_from_surface((D3DSurface *)bitmap_get_texture_at_bias(bitmap, 0.0f), temporary))
             sample_bitmap = (s_bitmap_data *)temporary;
     }
     if (sample_bitmap)
     {
         point2f uv = { u, v };
-        unpack_color3f(function_1362b0((s_type_7ba8e9 const *)sample_bitmap, &uv, 1.0f), out);
+        unpack_color3f(bitmap_sample_color((s_bitmap_element const *)sample_bitmap, &uv, 1.0f), out);
     }
     else
     {
@@ -1422,24 +1445,25 @@ bool function_d30d0(long tag, long flags, real u, real v, color3f *out)
     return result;
 }
 
-struct s_33a0b_default
+struct s_default_color_view
 {
     dword unknown0;
     vector3f vector;
 };
-extern s_33a0b_default *g_4686d4;
+extern s_default_color_view *g_4686d4;
 extern color3f *g_468714;
 
 /* an instance's or cluster's lightmap bitmap (4 bytes) */
-struct s_d16d0_bitmap_entry
+struct s_lightmap_bitmap_entry
 {
     short bitmap_index;
     char palette_index;
     byte unknown3;
 };
 
+// Samples and clamps the lightmap bitmap color at a point on a structure triangle.
 // @retail 0xd16d0
-bool function_d16d0(s_structure_lightmap_triangle const *triangle, color3f *out, real *weight)
+bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, color3f *out, real *weight)
 {
     bool result = false;
     /* never assigned: retail hands back whatever this slot holds (the one
@@ -1448,7 +1472,7 @@ bool function_d16d0(s_structure_lightmap_triangle const *triangle, color3f *out,
     if (*(long const *)triangle->unknown08 == NONE)
     {
         s_mesh *mesh = NULL;
-        if (function_d1d70(triangle, &mesh))
+        if (lightmap_get_triangle_mesh(triangle, &mesh))
         {
             byte *bsp = (byte *)g_4e0344->locations;
             long index = triangle->instance_index;
@@ -1457,20 +1481,20 @@ bool function_d16d0(s_structure_lightmap_triangle const *triangle, color3f *out,
             long bitmap_index;
             if (index != NONE)
             {
-                s_d16d0_bitmap_entry const *entry = &(*(s_d16d0_bitmap_entry const **)(bsp + 0x4c))[index];
+                s_lightmap_bitmap_entry const *entry = &(*(s_lightmap_bitmap_entry const **)(bsp + 0x4c))[index];
                 palette_index = entry->palette_index;
                 bitmap_index = entry->bitmap_index;
             }
             else
             {
-                s_d16d0_bitmap_entry const *entry = &(*(s_d16d0_bitmap_entry const **)(bsp + 0x2c))[triangle->cluster_index];
+                s_lightmap_bitmap_entry const *entry = &(*(s_lightmap_bitmap_entry const **)(bsp + 0x2c))[triangle->cluster_index];
                 palette_index = entry->palette_index;
                 bitmap_index = entry->bitmap_index;
             }
 
             color3f color = *(color3f *)g_468714;
-            function_d2bf0(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
-            if (function_d2f90(0, bitmap_index, palette_index, u, v, &color) == 0)
+            lightmap_interpolate_uv(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
+            if (lightmap_sample_bitmap(0, bitmap_index, palette_index, u, v, &color) == 0)
             {
                 result = true;
                 *weight = sample_weight;
@@ -1497,15 +1521,16 @@ struct s_cluster_query;
 struct s_structure_collision_result;
 bool structure_get_lightmap_triangle(s_structure_collision_result const *query, s_structure_lightmap_triangle *triangle);
 
+// Writes the lightmap color at a collision or a default color and always returns false.
 // @retail 0xd47d0
-bool __stdcall function_d47d0(s_cluster_query const *query, color3f *out)
+bool __stdcall lightmap_get_collision_color(s_cluster_query const *query, color3f *out)
 {
     s_structure_lightmap_triangle triangle;
     *out = *(color3f *)&g_4686d4->vector;
     if (g_4e0344 && structure_get_lightmap_triangle((s_structure_collision_result const *)query, &triangle))
     {
         real weight;
-        function_d16d0(&triangle, out, &weight);
+        lightmap_sample_triangle(&triangle, out, &weight);
     }
     return false;
 }
@@ -1515,15 +1540,15 @@ struct s_sample_point
     real index;
     real weight[4];
 };
-struct s_24490_definition;
-struct s_13da30_owner;
-bool function_0241c0(long key, long block, vector3f *scale_out, long index,
+struct s_light_transfer_definition;
+struct s_material_shader_reference;
+bool light_transfer_sample_triangle(long key, long block, vector3f *scale_out, long index,
     s_sample_point const *a, s_sample_point const *b, s_sample_point const *c,
     real u, real v, vector3f *result);
-void *function_24490(long key, s_24490_definition *definition, long entry_key);
+void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *definition, long entry_key);
 real magnitude3d(vector3f const *vector);
-bool function_13d9f0(long type);
-long function_13da30(s_13da30_owner const *owner);
+bool geometry_part_skips_lightmap(long type);
+long geometry_material_get_bitmap(s_material_shader_reference const *owner);
 extern color3f const *g_468734;
 extern color3f *g_46872c;
 
@@ -1554,17 +1579,17 @@ PRIVATE __forceinline void surface_sample_unpack(short const *source, s_sample_p
 // two scalings and an add; the weights are written red first; and the instance test reads the triangle's
 // instance index itself (the local copy flips the address's base and index registers).
 // @retail 0xd1e10
-long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, long flags, bool value)
+long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_color_query *query, long flags, bool value)
 {
     s_structure_lightmap_triangle const *triangle = (s_structure_lightmap_triangle const *)surface;
     long result = 2;
     if (*(long const *)triangle->unknown08 == NONE)
     {
         s_mesh *mesh = NULL;
-        if (function_d1d70(triangle, &mesh))
+        if (lightmap_get_triangle_mesh(triangle, &mesh))
         {
             byte *part = *(byte **)((byte *)mesh + 4) + triangle->part_index * 0x48;
-            if (function_13d9f0(*(word *)part))
+            if (geometry_part_skips_lightmap(*(word *)part))
             {
                 if ((byte)value)
                 {
@@ -1593,31 +1618,31 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
                 bitmap_index = *(short *)entry;
                 per_vertex = false;
             }
-            long material = function_13da30((s_13da30_owner const *)(
+            long material = geometry_material_get_bitmap((s_material_shader_reference const *)(
                 *(byte **)((byte *)g_4e0348 + 0xa8) + *(short *)(part + 4) * 0x20));
             vector3f normal = *g_4687b0;
             color3f base = *g_468734;
             color3f lightmap = *g_46872c;
             if (!per_vertex)
             {
-                function_d2bf0(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
-                result = function_d2f90(flags, bitmap_index, palette_index, u, v, &lightmap);
+                lightmap_interpolate_uv(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
+                result = lightmap_sample_bitmap(flags, bitmap_index, palette_index, u, v, &lightmap);
             }
             else
             {
-                s_vertex_block *block = function_d35a0(index, (s_surface_colour_group *)bsp, true, NONE);
+                s_vertex_block *block = lightmap_get_vertex_color_block(index, (s_surface_colour_group *)bsp, true, NONE);
                 if (block)
                 {
-                    function_d3630(block, triangle->lightmap_part_index, mesh, triangle->u, triangle->v, &lightmap);
+                    lightmap_interpolate_vertex_color(block, triangle->lightmap_part_index, mesh, triangle->u, triangle->v, &lightmap);
                     result = 0;
                 }
                 else
                     result = 1;
             }
-            function_d2dc0(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &base_u, &base_v);
-            if (!function_d30d0(material, flags, base_u, base_v, &base))
+            surface_interpolate_base_uv(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &base_u, &base_v);
+            if (!surface_sample_base_texture(material, flags, base_u, base_v, &base))
                 base.red = base.green = base.blue = 0.5f;
-            function_d31c0(mesh, triangle->u, triangle->v, triangle->lightmap_part_index, &normal);
+            surface_interpolate_normal(mesh, triangle->u, triangle->v, triangle->lightmap_part_index, &normal);
             surface_pin_color(&base);
             surface_pin_color(&lightmap);
             query->color_a = pack_color3f(&base);
@@ -1639,8 +1664,8 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
             vector3f dynamic_normal;
             if (*(long *)(definition + 0x74) > 0)
             {
-                s_24490_definition *resource = *(s_24490_definition **)(definition + 0x78);
-                byte *block = (byte *)function_24490(*(long const *)(record + 8), resource, section_index);
+                s_light_transfer_definition *resource = *(s_light_transfer_definition **)(definition + 0x78);
+                byte *block = (byte *)light_transfer_get_vertex_stream(*(long const *)(record + 8), resource, section_index);
                 if (block)
                 {
                     byte *data = *(byte **)(block + 0xc) + *(long *)(block + 4);
@@ -1650,7 +1675,7 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
                         s_sample_point *sample_a = (s_sample_point *)data + vertices[0];
                         s_sample_point *sample_b = (s_sample_point *)data + vertices[1];
                         s_sample_point *sample_c = (s_sample_point *)data + vertices[2];
-                        dynamic_valid = function_0241c0(*(long const *)(record + 8), *(long const *)triangle->unknown2c,
+                        dynamic_valid = light_transfer_sample_triangle(*(long const *)(record + 8), *(long const *)triangle->unknown2c,
                             &dynamic_normal, *(long const *)(record + 0x1c), sample_a, sample_b, sample_c,
                             triangle->u, triangle->v, (vector3f *)&dynamic_color);
                     }
@@ -1665,7 +1690,7 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
                         surface_sample_unpack(sample_a, &point_a);
                         surface_sample_unpack(sample_b, &point_b);
                         surface_sample_unpack(sample_c, &point_c);
-                        dynamic_valid = function_0241c0(*(long const *)(record + 8), *(long const *)triangle->unknown2c,
+                        dynamic_valid = light_transfer_sample_triangle(*(long const *)(record + 8), *(long const *)triangle->unknown2c,
                             &dynamic_normal, *(long const *)(record + 0x1c), &point_a, &point_b, &point_c,
                             triangle->u, triangle->v, (vector3f *)&dynamic_color);
                     }
@@ -1683,8 +1708,8 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
             }
             color3f base;
             vector3f normal;
-            bool base_valid = function_d33a0(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &base)
-                && function_d31c0(mesh, triangle->u, triangle->v, triangle->lightmap_part_index, &normal);
+            bool base_valid = surface_interpolate_mesh_color(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &base)
+                && surface_interpolate_normal(mesh, triangle->u, triangle->v, triangle->lightmap_part_index, &normal);
             if (dynamic_valid && base_valid)
             {
                 real dynamic_weight = dynamic_color.red * 0.3f + dynamic_color.green * 0.59f + dynamic_color.blue * 0.11f;
@@ -1713,7 +1738,7 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
                     vector3f_scale(&normal, base_weight, &normal);
                     vector3f_scale(&dynamic_normal, dynamic_weight, &dynamic_normal);
                     vector3f_add(&dynamic_normal, &normal, out);
-                    function_30bf0(out);
+                    vector3f_normalize_get_length(out);
                     real length = dynamic_length > base_length ? dynamic_length : base_length;
                     vector3f_scale(out, length, out);
                 }
@@ -1748,12 +1773,12 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
                 *(vector3f *)query = *g_4687b0;
             }
             real u, v;
-            function_d2dc0(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
+            surface_interpolate_base_uv(mesh, triangle->lightmap_part_index, triangle->u, triangle->v, &u, &v);
             byte *part = *(byte **)((byte *)mesh + 4) + triangle->part_index * 0x48;
-            long material = function_13da30((s_13da30_owner const *)(
+            long material = geometry_material_get_bitmap((s_material_shader_reference const *)(
                 *(byte **)(definition + 0x64) + *(short *)(part + 4) * 0x20));
             color3f sampled;
-            if (function_d30d0(material, 0, u, v, &sampled))
+            if (surface_sample_base_texture(material, 0, u, v, &sampled))
             {
                 surface_pin_color(&sampled);
                 query->color_a = pack_color3f(&sampled);

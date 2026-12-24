@@ -1,13 +1,13 @@
 // port/compat/console_data_test.cpp: places where the game's source named the wrong piece of the console's data, or left a
 // piece out, and the port has a part of its own (#if GAME_BUILD) that has it right. Each is compiled from the game's own
 // file. console_data_test.py builds it once for each value of PORT_DATA_TEST and each build level, and runs it.
-//   1  how far into its data a sound has played, for a stream that starts again (src/unknown_218ac0.cpp)
-//   2  the physics library's services that start-up links into one list (src/unknown_2d7540.cpp)
+//   1  how far into its data a sound has played, for a stream that starts again (src/sound_permutation_timing.cpp)
+//   2  the physics library's services that start-up links into one list (src/havok_service_registration.cpp)
 
 #if PORT_DATA_TEST == 1
-#include "../../src/unknown_218ac0.cpp"
+#include "../../src/sound_permutation_timing.cpp"
 #else
-#include "../../src/unknown_2d7540.cpp"
+#include "../../src/havok_service_registration.cpp"
 #endif
 
 extern "C" int __cdecl printf(char const *, ...);
@@ -64,18 +64,18 @@ static void *port_make(int number)
 	port_order[port_made++] = number;
 	return port_service[number];
 }
-c_reference_name_registry *__cdecl function_2d73a0() { return (c_reference_name_registry *)port_make(1); }
-class_2da270 *__cdecl function_2d7f40() { return (class_2da270 *)port_make(2); }
-scratch_owner_2d88a0 *__cdecl function_2d8990() { return (scratch_owner_2d88a0 *)port_make(3); }
-empty_2da2a0 *__cdecl function_2da2a0() { return (empty_2da2a0 *)port_make(4); }
-array_owner_2dc150 *__cdecl function_2dc150() { return (array_owner_2dc150 *)port_make(5); }
-c_sized_reference_a9ef0 *__cdecl function_3724b0() { return (c_sized_reference_a9ef0 *)port_make(6); }
-class pointer_storage_372680;
-pointer_storage_372680 *__cdecl allocate_pointer_storage_3726f0() { return (pointer_storage_372680 *)port_make(7); }
-record_storage_372800 *__cdecl allocate_record_storage_372790() { return (record_storage_372800 *)port_make(8); }
+c_reference_name_registry *__cdecl havok_object_name_registry_create() { return (c_reference_name_registry *)port_make(1); }
+c_havok_startup_hook *__cdecl havok_startup_hook_create() { return (c_havok_startup_hook *)port_make(2); }
+c_havok_timing_buffer_owner *__cdecl havok_timing_buffer_owner_create() { return (c_havok_timing_buffer_owner *)port_make(3); }
+c_havok_processor_clock *__cdecl havok_processor_clock_create() { return (c_havok_processor_clock *)port_make(4); }
+c_havok_array_service *__cdecl havok_array_service_make() { return (c_havok_array_service *)port_make(5); }
+c_sized_reference_base *__cdecl havok_solver_workspace_create() { return (c_sized_reference_base *)port_make(6); }
+class c_havok_pointer_array_service;
+c_havok_pointer_array_service *__cdecl havok_pointer_array_service_create() { return (c_havok_pointer_array_service *)port_make(7); }
+c_havok_text_record_service *__cdecl havok_text_record_service_create() { return (c_havok_text_record_service *)port_make(8); }
 c_reference_name_registry *g_48011c;
-bootstrap_service_2d8780 *g_480148;
-scratch_31c100 *g_484b38;
+c_havok_startup_service *g_480148;
+s_havok_solver_scratch_buffer *g_484b38;
 
 /* Start-up puts each service in front of the ones before it: the console's list goes from the last to the first. */
 static void port_test(void)
@@ -86,7 +86,7 @@ static void port_test(void)
 		count++;
 	printf("%d services in the list\n", count);
 	port_check(count == 8, "start-up links the console's eight services");
-	initialize_registered_services_2d7ca0();
+	havok_registered_services_create();
 	printf("made in this order:");
 	for (int i = 0; i < port_made; i++)
 	{

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_130F60.CPP */
+/* CLUSTER_SKY_FOG.CPP */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* the scenario's palette entries (8 bytes each): a tag reference */
@@ -44,8 +44,9 @@ struct s_palette_tag_view
 	byte flags;
 };
 
+// Finds the sky tag a cluster takes its fog from: its own, its second choice, or that of the structure.
 // @retail 0x130f60
-long function_130f60(s_palette_owner const *owner, long *palette_index)
+long cluster_choose_fog_sky(s_palette_owner const *owner, long *palette_index)
 {
 	s_scenario_palette_view *scenario = (s_scenario_palette_view *)g_4e0350;
 	long result = NONE;
@@ -94,7 +95,7 @@ local_1:
 	return result;
 }
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "normalize3d.h"
 #include <math.h>
 #include <string.h>
@@ -159,7 +160,7 @@ struct s_fog_direction_tag
 	long direction_count;
 	s_fog_direction *directions;
 };
-real function_11ce20(vector3f const *a, vector3f const *b);
+real vector3f_angle_between(vector3f const *a, vector3f const *b);
 __forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *a)
 {
 #if GAME_BUILD
@@ -211,8 +212,9 @@ __forceinline void fog_accumulate_sample(s_fog_accumulator *out, s_fog_direction
 	fog_accumulate(out, &sample->color, sample->intensity, sample->distance, sample->height, weight);
 }
 
+// Works out the three fogs of a sky tag for a view direction, mixing in its directional samples by angle.
 // @retail 0x131030
-void function_131030(long tag_index, vector3f const *view_direction, s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)
+void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction, s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)
 {
 	s_fog_direction_tag *tag = (s_fog_direction_tag *)g_4e3b44[tag_index & 0xffff].bytes;
 	memset(first, 0, sizeof(*first));
@@ -249,11 +251,11 @@ void function_131030(long tag_index, vector3f const *view_direction, s_fog_accum
 				{
 				case 0:
 					sample = source->samples[0].count > 0 ? source->samples[0].entries : NULL;
-					angle = function_11ce20(&direction, view_direction);
+					angle = vector3f_angle_between(&direction, view_direction);
 					break;
 				case 1:
 					sample = source->samples[1].count > 0 ? source->samples[1].entries : NULL;
-					angle = function_11ce20(&opposite, view_direction);
+					angle = vector3f_angle_between(&opposite, view_direction);
 					break;
 				default:
 					continue;

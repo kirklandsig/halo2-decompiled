@@ -8,7 +8,7 @@
 # console does); the second player's B closes it, back to the sign-in with two
 # players signed in, and the first gamepad's A goes on to the split screen
 # lobby. There the second player's B signs it out (two signed in:
-# function_251242), and the first player's B leaves; B back to the main menu, B
+# session_lobby_remove_controller), and the first player's B leaves; B back to the main menu, B
 # there (the sign-out dialog) and B again (the profile stays signed in). A step
 # for the second gamepad has "pad 2" (port/menus/README.md, "A second player").
 # Times are seconds after the game's input start-up; each step's comment names

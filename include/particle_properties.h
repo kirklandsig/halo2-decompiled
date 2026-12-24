@@ -1,7 +1,7 @@
-#ifndef UNKNOWN_246CD0_H
-#define UNKNOWN_246CD0_H
+#ifndef PARTICLE_PROPERTIES_H
+#define PARTICLE_PROPERTIES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_tag_data
 {
@@ -18,6 +18,6 @@ struct s_particle_property
 	s_tag_data function;
 };
 
-real function_246cd0(s_particle_property const *property, real const *values);
+real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
 
 #endif

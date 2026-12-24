@@ -1,10 +1,10 @@
 #ifndef FRAME_STORAGE_H
 #define FRAME_STORAGE_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-struct s_245c0_state;
+struct s_exposure_state;
 struct s_frame_camera
 {
     point3f position;
@@ -73,7 +73,7 @@ struct s_frame_storage
         struct { byte unknown00[0x27c]; real value; } field_27c;
         struct { byte unknown00[0x280]; real value; } field_280;
         struct { byte unknown00[0x284]; real value; } field_284;
-        struct { byte unknown00[0x290]; s_245c0_state * value; } field_290;
+        struct { byte unknown00[0x290]; s_exposure_state * value; } field_290;
     };
 };
 

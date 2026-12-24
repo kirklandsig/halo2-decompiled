@@ -1,19 +1,19 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_0B9FC0.CPP: machines
+/* MACHINE_OBJECT_TYPE.CPP: machines
 
 The machine object type's callbacks (its definition
 at 0x468310) and the helpers only they call. Halo CE's machine source file
 has the same place, new and update; Halo 2 adds the portals a door opens
 and closes, and keyframes the machine's Havok bodies to its nodes. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "object_markers.h"
 #include "object_queries.h"
-#include "unknown_1c62f0.h"
-#include "unknown_1cec30.h"
+#include "animation_playback_sampling.h"
+#include "havok_components.h"
 #include <math.h>
 
 #ifndef PIN
@@ -112,7 +112,7 @@ struct s_machine_unit_definition_view
 };
 
 /* the scenario machine (the placement) */
-struct s_type_181dea
+struct s_scenario_machine_placement
 {
 	byte unknown00[0x3c];
 	dword flags;
@@ -148,7 +148,7 @@ struct s_machine_structure_bsp_view
 };
 
 /* the object nodes a machine's Havok bodies follow */
-struct s_type_1a7926
+struct s_physics_node_matrices
 {
 	byte unknown00[8];
 	transform4x3f root_matrix;
@@ -185,28 +185,28 @@ struct s_device_group_view
 
 #define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group_view *)g_4e0328.groups->data)[(index) & 0xffff])
 
-void function_b8b70(long object_index);
-long function_1fa7f0(void);
+void object_refresh_cluster_record(long object_index);
+long pathfinding_get_current_block(void);
 struct s_pair_table;
-bool function_2101d0(s_pair_table *table, long object_index);
-void __stdcall function_1d24a0(s_havok_component *component, real position);
-void function_b58c0(long index, dword mask);
-void __stdcall function_107520(long object_index);
-bool __stdcall function_1071e0(long group_index, real value);
-short __stdcall function_bb050(long a, dword type_mask, void const *location, point3f const *position, real radius,
+bool path_bind_object_nodes(s_pair_table *table, long object_index);
+void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, real position);
+void simulation_entity_mark_changed(long index, dword mask);
+void __stdcall device_mark_moved(long object_index);
+bool __stdcall device_group_request_value(long group_index, real value);
+short __stdcall objects_search_by_radius(long a, dword type_mask, void const *location, point3f const *position, real radius,
 	long *objects, short maximum_count);
-void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
-void __stdcall function_bd020(long object_index);
-void function_bba20(long object_index);
-bool function_20a9a0(s_type_1a7926 *matrices, long object_index);
+void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
+void __stdcall object_refresh_nodes_and_bounds(long object_index);
+void object_request_late_update(long object_index);
+bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component,
 	vector3f const *velocity);
 void havok_component_rigid_body_angular_velocity_set(long rigid_body_index, s_havok_component *component,
 	vector3f const *velocity);
 void havok_component_rigid_body_matrix_set(long rigid_body_index, s_havok_component *component,
 	transform4x3f const *matrix);
-void function_1d0ee0(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
-void __stdcall function_bf600(long user, real frame, s_animation_frame_event const *event);
+void havok_component_keyframe_body(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix);
+void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
 extern vector3f *g_4687a4;
 
 /* a float to a short, rounded (fld, fistp) */
@@ -235,7 +235,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed);
 PRIVATE void machine_release_rigid_bodies(long machine_index);
 
 // @retail 0x115020
-void __stdcall machine_place(long machine_index, s_type_181dea *scenario_machine)
+void __stdcall machine_place(long machine_index, s_scenario_machine_placement *scenario_machine)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 
@@ -281,14 +281,14 @@ void __stdcall machine_place(long machine_index, s_type_181dea *scenario_machine
 	case 1:
 		if (g_4686c4 >= 0 && g_4686c4 < scenario_machine->portal_count)
 		{
-			s_type_181dea::s_portal_entry const *portal = &scenario_machine->portals[g_4686c4];
+			s_scenario_machine_placement::s_portal_entry const *portal = &scenario_machine->portals[g_4686c4];
 
 			machine->placement_index = portal->portal_index;
 			if (portal->portal_index != NONE)
 			{
 				flags_set_bit(&machine->object_flags.value, 22, true);
 
-				long table = function_1fa7f0();
+				long table = pathfinding_get_current_block();
 
 				if (table)
 				{
@@ -297,7 +297,7 @@ void __stdcall machine_place(long machine_index, s_type_181dea *scenario_machine
 					if (index >= 0 && index < *(long *)(table + 0x30) &&
 						(*(byte *)(*(long *)(table + 0x34) + index * 0x1c) & 1))
 					{
-						function_2101d0((s_pair_table *)table, machine_index);
+						path_bind_object_nodes((s_pair_table *)table, machine_index);
 					}
 				}
 			}
@@ -310,10 +310,10 @@ void __stdcall machine_place(long machine_index, s_type_181dea *scenario_machine
 	default:
 		break;
 	}
-	function_b8b70(machine_index);
+	object_refresh_cluster_record(machine_index);
 }
 
-struct s_115191
+struct s_machine_lighting_flags_view
 {
 	byte field_0[0x11e];
 	word : 2;
@@ -321,7 +321,7 @@ struct s_115191
 	word : 13;
 };
 
-PRIVATE inline void function_115192(dword *arg_0)
+PRIVATE inline void machine_set_dynamic_lighting(dword *arg_0)
 {
 	*arg_0 |= 0x800;
 }
@@ -332,12 +332,12 @@ bool __stdcall machine_new(long machine_index, void const *data, long unused)
 	s_machine *machine = MACHINE_GET(machine_index);
 	s_machine_definition *definition = MACHINE_DEFINITION_GET(machine->definition_index);
 
-	function_115192((dword *)&machine->object_flags);
-	if (TEST_FIELD_BIT(((s_115191 *)definition)->field_11e))
+	machine_set_dynamic_lighting((dword *)&machine->object_flags);
+	if (TEST_FIELD_BIT(((s_machine_lighting_flags_view *)definition)->field_11e))
 		machine->object_flags.static_lighting = true;
 	else
 		machine->object_flags.static_lighting = false;
-	if (TEST_FIELD_BIT(((s_115191 *)definition)->field_11e))
+	if (TEST_FIELD_BIT(((s_machine_lighting_flags_view *)definition)->field_11e))
 		machine->object_flags.static_lighting_sideways = true;
 	else
 		machine->object_flags.static_lighting_sideways = false;
@@ -348,7 +348,7 @@ bool __stdcall machine_new(long machine_index, void const *data, long unused)
 
 /* opens the portals a machine blocks */
 // @retail 0x115220
-void __stdcall function_115220(long machine_index)
+void __stdcall machine_open_portals(long machine_index)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 
@@ -374,7 +374,7 @@ void __stdcall function_115220(long machine_index)
 /* a machine's per-tick update: gear power, automatic door opening, portal
    obstruction and rigid-body keyframing; returns whether anything changed */
 // @retail 0x1152e0
-bool __stdcall function_1152e0(long machine_index)
+bool __stdcall machine_tick(long machine_index)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 	s_machine_definition *definition = MACHINE_DEFINITION_GET(machine->definition_index);
@@ -390,7 +390,7 @@ bool __stdcall function_1152e0(long machine_index)
 			s_havok_component *component = havok_component_get(machine->havok_component_index);
 			real minimum = TEST_FIELD_BIT((machine->flags_c0 >> 10) & 1) ? 1.0f : 0.0f;
 
-			function_1d24a0(component, machine->position > minimum ? machine->position : minimum);
+			havok_component_apply_phantom_forces(component, machine->position > minimum ? machine->position : minimum);
 			changed = true;
 		}
 	}
@@ -419,7 +419,7 @@ bool __stdcall function_1152e0(long machine_index)
 				machine->power -= 1.0f;
 				if (animated)
 				{
-					machine->channels[0].set_frame_ratio_and_advance(1.0f, state, function_bf600, machine_index);
+					machine->channels[0].set_frame_ratio_and_advance(1.0f, state, object_play_animation_event, machine_index);
 					machine->channels[0].set_frame_ratio(0.0f);
 				}
 			}
@@ -427,10 +427,10 @@ bool __stdcall function_1152e0(long machine_index)
 			s_machine *current = MACHINE_GET(machine_index);
 
 			if (current->value_d4 != NONE)
-				function_b58c0(current->value_d4, 0x400);
-			function_107520(machine_index);
+				simulation_entity_mark_changed(current->value_d4, 0x400);
+			device_mark_moved(machine_index);
 			if (animated)
-				machine->channels[0].set_frame_ratio_and_advance(machine->power, state, function_bf600, machine_index);
+				machine->channels[0].set_frame_ratio_and_advance(machine->power, state, object_play_animation_event, machine_index);
 			if (machine->power_group_index != NONE)
 				MACHINE_DEVICE_GROUP_GET(machine->power_group_index)->value = machine->power;
 			changed = true;
@@ -446,7 +446,7 @@ bool __stdcall function_1152e0(long machine_index)
 			real radius = 0.0001f > definition->automatic_activation_radius ? machine->radius :
 				definition->automatic_activation_radius;
 			long object_indices[MAXIMUM_OBJECTS_OPENING_MACHINE];
-			long object_count = function_bb050(1, 3, &machine->location, &machine->center, radius, object_indices,
+			long object_count = objects_search_by_radius(1, 3, &machine->location, &machine->center, radius, object_indices,
 				MAXIMUM_OBJECTS_OPENING_MACHINE);
 
 			for (long i = 0; i < object_count; i++)
@@ -470,10 +470,10 @@ bool __stdcall function_1152e0(long machine_index)
 						s_object_marker marker;
 						vector3f direction;
 
-						if (function_b8d30(machine_index, 0x7000686, &marker, 1, false) <= 0)
+						if (object_find_markers(machine_index, 0x7000686, &marker, 1, false) <= 0)
 						{
 							marker.matrix.position = machine->center;
-							function_b9fc0(machine_index, &marker.matrix.forward, NULL);
+							object_get_facing_in_world(machine_index, &marker.matrix.forward, NULL);
 						}
 						vector3d_from_points3d(&marker.matrix.position, &unit->center, &direction);
 						if (direction.j * marker.matrix.forward.j + direction.k * marker.matrix.forward.k +
@@ -489,7 +489,7 @@ bool __stdcall function_1152e0(long machine_index)
 			if (open)
 			{
 				if (machine->power_group_index != NONE)
-					function_1071e0(machine->power_group_index, 1.0f);
+					device_group_request_value(machine->power_group_index, 1.0f);
 				machine->door_open_ticks = MACHINE_DOOR_OPEN_TICKS_DELAY;
 			}
 		}
@@ -523,7 +523,7 @@ bool __stdcall function_1152e0(long machine_index)
 			if ((real)++machine->door_open_ticks * g_510c54->rate > definition->door_open_seconds &&
 				machine->power_group_index != NONE)
 			{
-				function_1071e0(machine->power_group_index, 0.0f);
+				device_group_request_value(machine->power_group_index, 0.0f);
 			}
 			changed = true;
 		}
@@ -538,7 +538,7 @@ bool __stdcall function_1152e0(long machine_index)
 	if (moved)
 	{
 		changed = true;
-		function_bd020(machine_index);
+		object_refresh_nodes_and_bounds(machine_index);
 		machine->device_flags &= ~4;
 	}
 	for (long parent_index = machine->parent_object_index; !moved && parent_index != NONE; )
@@ -554,7 +554,7 @@ bool __stdcall function_1152e0(long machine_index)
 	{
 		machine_keyframe_rigid_bodies(machine_index, false);
 		changed = true;
-		function_bba20(machine_index);
+		object_request_late_update(machine_index);
 	}
 	else
 	{
@@ -565,7 +565,7 @@ bool __stdcall function_1152e0(long machine_index)
 
 /* whether any cluster on either side of a machine's portals is set */
 // @retail 0x115a40
-bool __stdcall function_115a40(long machine_index, dword const *cluster_bits, bool *found)
+bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *cluster_bits, bool *found)
 {
 	bool result = false;
 	s_machine *machine = MACHINE_GET(machine_index);
@@ -598,9 +598,9 @@ bool __stdcall function_115a40(long machine_index, dword const *cluster_bits, bo
 PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
-	s_type_1a7926 matrices;
+	s_physics_node_matrices matrices;
 
-	if (machine->havok_component_index == NONE || !function_20a9a0(&matrices, machine_index))
+	if (machine->havok_component_index == NONE || !object_model_bind_transforms(&matrices, machine_index))
 		return;
 
 	s_havok_component *component = havok_component_get(machine->havok_component_index);
@@ -625,7 +625,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool keyframed)
 			else
 			{
 				long node_index = *node_mapping;
-				function_1d0ee0(i, component,
+				havok_component_keyframe_body(i, component,
 					node_index == NONE ? &matrices.root_matrix : &matrices.field_50[node_index]);
 			}
 		}
@@ -665,19 +665,19 @@ struct s_component_property_view
 	byte unknown08[0x1a - 8];
 	byte value1a;
 	byte value1b;
-	bool function_1d3550(long key, bool *positive, real *value) const;
+	bool havok_component_query_phantom_activity(long key, bool *positive, real *value) const;
 };
 
 // Queries a machine component property.
 // @retail 0x11bd60
-bool __stdcall function_11bd60(long object_index, long key, long value, long positive)
+bool __stdcall machine_query_function_value(long object_index, long key, long value, long positive)
 {
 	s_machine *machine = MACHINE_GET(object_index);
 	bool result = false;
 	if (machine->havok_component_index != NONE)
 	{
 		s_component_property_view *component = (s_component_property_view *)((byte *)g_51e9b8->data + (machine->havok_component_index & 0xffff) * 0xa0);
-		if (component->function_1d3550(key, (bool *)positive, (real *)value))
+		if (component->havok_component_query_phantom_activity(key, (bool *)positive, (real *)value))
 			result = true;
 	}
 	return result;
@@ -694,7 +694,7 @@ struct s_machine_type_definition
 	long unknown0c;
 	void *unknown10[7];
 	bool (__stdcall *name_3793c6)(long, void const *, long);
-	void (__stdcall *place)(long, s_type_181dea *);
+	void (__stdcall *place)(long, s_scenario_machine_placement *);
 	void *unknown34[2];
 	void (__stdcall *handler3c)(long);
 	bool (__stdcall *update)(long);
@@ -707,9 +707,9 @@ struct s_machine_type_definition
 	byte unknown90[0xc8 - 0x90];
 };
 
-void __stdcall function_72c70(dword value);
-struct s_object_type_definition_0bb760;
-extern s_object_type_definition_0bb760 g_4678e8;
+void __stdcall callback_ignore_argument(dword value);
+struct s_object_base_type_definition;
+extern s_object_base_type_definition g_4678e8;
 struct s_device_type_definition;
 extern s_device_type_definition g_468248;
 extern s_machine_type_definition g_468310;
@@ -725,26 +725,27 @@ s_machine_type_definition g_468310 =
 	machine_new,
 	machine_place,
 	{ 0, 0 },
-	function_115220,
-	function_1152e0,
+	machine_open_portals,
+	machine_tick,
 	0,
-	function_115a40,
-	function_11bd60,
+	machine_test_cluster_visibility,
+	machine_query_function_value,
 	{ 0 },
-	function_72c70,
+	callback_ignore_argument,
 	{ &g_4678e8, &g_468248, &g_468310 }
 };
 
 
 #include "effects.h"
 struct s_object;
-s_object *function_badc0(long object_index, dword mask);
-long function_189060(long object_index, short node, point3f const *position, vector3f const *direction,
+s_object *object_try_get(long object_index, dword mask);
+long sound_play_on_node(long object_index, short node, point3f const *position, vector3f const *direction,
     real scale, long tag_index);
-void __stdcall function_e5040(long object_index, s_animation_frame_event const *event);
+void __stdcall biped_on_footstep_event(long object_index, s_animation_frame_event const *event);
 
+// Starts the sound or effect an animation frame calls for, or passes the event on to a biped.
 // @retail 0xbf600
-void __stdcall function_bf600(long user, real frame, s_animation_frame_event const *event)
+void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event)
 {
     if (event->category == 1 && event->tag_index != NONE)
     {
@@ -754,7 +755,7 @@ void __stdcall function_bf600(long user, real frame, s_animation_frame_event con
         long player = NONE;
         if (type_mask & 3)
         {
-            byte *unit = (byte *)function_badc0(user, 3);
+            byte *unit = (byte *)object_try_get(user, 3);
             player = NONE;
             if (unit) player = *(long *)(unit + 0x13c);
         }
@@ -762,22 +763,22 @@ void __stdcall function_bf600(long user, real frame, s_animation_frame_event con
         {
             s_object_marker marker;
             if (event->marker_name == NONE || event->marker_name == 0x0600008a
-                || !function_b8d30(user, event->marker_name, &marker, 1, false))
+                || !object_find_markers(user, event->marker_name, &marker, 1, false))
             {
                 marker.node_index = 0;
                 marker.node_matrix.position = *g_468788;
                 marker.node_matrix.forward = *g_4687a8;
             }
-            function_189060(user, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward,
+            sound_play_on_node(user, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward,
                 1.0f, event->tag_index);
         }
     }
     else if (event->category == 2 && event->tag_index != NONE)
-        function_176780(user, 0, 0.0f, event->tag_index, 0.0f, 0, 0);
+        effect_start_at_object_position(user, 0, 0.0f, event->tag_index, 0.0f, 0, 0);
     else
     {
         byte *header = g_4e0300->data + (user & 0xffff) * 12;
-        if (!header[3]) function_e5040(user, event);
+        if (!header[3]) biped_on_footstep_event(user, event);
     }
 }
 

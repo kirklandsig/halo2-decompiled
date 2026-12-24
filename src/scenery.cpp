@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* SCENERY.CPP: the scenery object type (its definition is at 0x467ff0) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
-#include "unknown_1428b0.h"
-#include "unknown_1dacb0.h"
-#include "unknown_1c62f0.h"
-#include "unknown_1cafc0.h"
-#include "unknown_184250.h"
+#include "matrix_products.h"
+#include "animation_graph_lookups.h"
+#include "animation_playback_sampling.h"
+#include "animation_state.h"
+#include "breakable_surface_destruction.h"
 
 /* the scenery definition (the tag data) */
 struct s_scenery_definition
@@ -91,7 +91,7 @@ struct s_scenery_header
 	s_scenery *scenery;
 };
 
-/* the animation state of an object (a view of unknown_1cafc0.cpp's) */
+/* the animation state of an object (a view of animation_state.cpp's) */
 struct s_animation_view
 {
 	byte unknown00[0x14];
@@ -129,39 +129,42 @@ s_structure_bsp_globals *g_4e0344;
 #define TAG_DATA(type, index) ((type *)g_4e3b44[(index) & 0xffff].bytes)
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+s_object *object_try_get(long object_index, dword type_mask);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
-/* 0x10a8b0 is in unknown_10a8b0.cpp: retail calls it out of line, which
+/* 0x10a8b0 is in lightmap_object_lookup.cpp: retail calls it out of line, which
    needs an /Ob1 file */
-long function_10a8b0(s_scenery_location *location, long value);
+long lightmap_find_object_entry(s_scenery_location *location, long value);
 
-short function_10a0b0(long scenery_index);
+short scenery_get_lightmap_policy(long scenery_index);
 
+// Finds and stores which baked lighting of the map belongs to the scenery, or NONE if it has none.
 // @retail 0x10a820
-void function_10a820(long scenery_index)
+void scenery_find_lightmap_entry(long scenery_index)
 {
 	s_scenery *scenery = SCENERY_GET(scenery_index);
 	s_scenery_definition *definition = TAG_DATA(s_scenery_definition, scenery->definition_index);
 	long result = NONE;
 
-	if (definition->model_index != NONE && function_10a0b0(scenery_index) != 2)
+	if (definition->model_index != NONE && scenery_get_lightmap_policy(scenery_index) != 2)
 	{
 		long collision_model_index = TAG_DATA(s_model_definition_view, definition->model_index)->collision_model_index;
 		if (collision_model_index != NONE)
-			result = function_10a8b0(&scenery->location, TAG_DATA(s_collision_model_view, collision_model_index)->value_08);
+			result = lightmap_find_object_entry(&scenery->location, TAG_DATA(s_collision_model_view, collision_model_index)->value_08);
 	}
 	scenery->value_134 = result;
 }
 
+// Finds the scenery's baked lighting again when a new part of the map is in use.
 // @retail 0x10a030
-void __stdcall function_10a030(long scenery_index)
+void __stdcall scenery_on_structure_loaded(long scenery_index)
 {
-	function_10a820(scenery_index);
+	scenery_find_lightmap_entry(scenery_index);
 }
 
+// Returns the pathfinding policy the placement asks for, or the one of the definition.
 // @retail 0x10a040
-short __fastcall function_10a040(long definition_index, s_scenery_placement *placement)
+short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement)
 {
 	s_scenery_placement *const *placement_reference = &placement;
 	short result = 3;
@@ -190,13 +193,14 @@ short __fastcall function_10a040(long definition_index, s_scenery_placement *pla
 	return result;
 }
 
+// Returns how the definition wants the scenery lit; for 2 it has no baked lighting of its own.
 // @retail 0x10a0b0
-short function_10a0b0(long scenery_index)
+short scenery_get_lightmap_policy(long scenery_index)
 {
 	return TAG_DATA(s_scenery_definition, SCENERY_GET(scenery_index)->definition_index)->value_c0;
 }
 
-void function_b8b70(long object_index);
+void object_refresh_cluster_record(long object_index);
 
 /* sets or clears one bit of a flags word */
 static inline void flags_set_bit(dword *flags, long bit, bool value)
@@ -207,14 +211,15 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 		*flags &= ~(1 << bit);
 }
 
+// Sets the pathfinding policy of placed scenery, its flags and its entry for the current map part.
 // @retail 0x10a0f0
-void __stdcall function_10a0f0(long scenery_index, s_scenery_placement *placement)
+void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_placement *placement)
 {
 	s_scenery *scenery = SCENERY_GET(scenery_index);
 	scenery->value_130 = NONE;
 	flags_set_bit(&scenery->object_flags, 22, false);
 	flags_set_bit(&scenery->object_flags, 23, false);
-	scenery->value_132 = function_10a040(scenery->definition_index, placement);
+	scenery->value_132 = scenery_get_pathfinding_policy(scenery->definition_index, placement);
 	switch (scenery->value_132)
 	{
 	case 1:
@@ -232,25 +237,27 @@ void __stdcall function_10a0f0(long scenery_index, s_scenery_placement *placemen
 	default:
 		break;
 	}
-	function_b8b70(scenery_index);
+	object_refresh_cluster_record(scenery_index);
 }
 
+// Puts the scenery's root matrix in the space of the object its animation is relative to.
 // @retail 0x10a390
-void __stdcall function_10a390(long scenery_index, transform4x3f *matrix)
+void __stdcall scenery_adjust_root_matrix(long scenery_index, transform4x3f *matrix)
 {
 	s_scenery *scenery = SCENERY_GET(scenery_index);
 
-	if (scenery->attached_object_index != NONE && function_badc0(scenery->attached_object_index, NONE))
+	if (scenery->attached_object_index != NONE && object_try_get(scenery->attached_object_index, NONE))
 	{
 		s_scenery *object = SCENERY_GET(scenery->attached_object_index);
 		transform4x3f *nodes = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 
-		function_142a60(nodes, matrix, matrix);
+		matrix4x3_concatenate(nodes, matrix, matrix);
 	}
 }
 
+// Returns how many frames of its animation the scenery has left, less two, and not below 0.
 // @retail 0x10a460
-long function_10a460(long object_index)
+long scenery_get_animation_frames_left(long object_index)
 {
 	long result = 0;
 
@@ -267,7 +274,7 @@ long function_10a460(long object_index)
 
 				if (state->graph_tag_index != NONE && channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 				{
-					s_animation_view *animation = (s_animation_view *)channel->function_1c6440();
+					s_animation_view *animation = (s_animation_view *)channel->animation_channel_get_clip();
 					real time = 0.0f;
 					real remaining;
 					long frames;
@@ -286,9 +293,9 @@ long function_10a460(long object_index)
 
 /* the scenery object type definition: its callbacks, then its type list
    (object, then scenery) */
-bool __stdcall function_10a1b0(long scenery_index, void *placement, bool *result);
-bool __stdcall function_10a2f0(long scenery_index);
-void __stdcall function_10a240(long scenery_index);
+bool __stdcall scenery_create(long scenery_index, void *placement, bool *result);
+bool __stdcall scenery_advance_animation(long scenery_index);
+void __stdcall scenery_on_removal(long scenery_index);
 
 struct s_scenery_type_definition
 {
@@ -313,8 +320,8 @@ struct s_scenery_type_definition
 	byte unknown8c[0xc8 - 0x8c];
 };
 
-struct s_object_type_definition_0bb760;
-extern s_object_type_definition_0bb760 g_4678e8;
+struct s_object_base_type_definition;
+extern s_object_base_type_definition g_4678e8;
 extern s_scenery_type_definition g_467ff0;
 
 s_scenery_type_definition g_467ff0 =
@@ -326,15 +333,15 @@ s_scenery_type_definition g_467ff0 =
 	0x58,
 	0x5c,
 	{ 0, 0, 0, 0 },
-	function_10a030,
+	scenery_on_structure_loaded,
 	{ 0 },
-	function_10a1b0,
-	function_10a0f0,
+	scenery_create,
+	scenery_apply_scenario_placement,
 	{ 0 },
-	function_10a240,
-	function_10a2f0,
+	scenery_on_removal,
+	scenery_advance_animation,
 	{ 0 },
-	function_10a390,
+	scenery_adjust_root_matrix,
 	{ 0 },
 	{ &g_4678e8, &g_467ff0 }
 };
@@ -343,7 +350,7 @@ bool scenery_animation_begin(long object_index, long animation_name, short frame
 
 /* starts a scenery's default looping animation; flag 0 says it plays */
 // @retail 0x10a3f0
-void function_10a3f0(long scenery_index)
+void scenery_play_default_animation(long scenery_index)
 {
 	s_scenery *scenery = SCENERY_GET(scenery_index);
 
@@ -376,34 +383,36 @@ struct s_scenery_scenario_view
 extern long *g_51e9cc;
 struct c_shape_global_owner;
 extern c_shape_global_owner *g_51e9d0;
-void function_1c5710(long object_index);
-void __stdcall function_b9b90(long object_index, bool disable);
-void function_bba20(long object_index);
-void __stdcall function_bf600(long user, real frame, s_animation_frame_event const *event);
+void havok_object_wake_neighbors(long object_index);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void object_request_late_update(long object_index);
+void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
 
+// Sets up new scenery: lighting, default animation, and its place in the table that surfaces look up.
 // @retail 0x10a1b0
-bool __stdcall function_10a1b0(long scenery_index, void *placement, bool *result)
+bool __stdcall scenery_create(long scenery_index, void *placement, bool *result)
 {
 	s_scenery *scenery = SCENERY_GET(scenery_index);
 	long name_index = NONE;
 	if (scenery->placement_index != NONE)
 		name_index = ((s_scenery_scenario_view *)g_4e0350)->entries[scenery->placement_index].name_index - 1;
-	function_10a820(scenery_index);
+	scenery_find_lightmap_entry(scenery_index);
 	scenery->attached_object_index = NONE;
 	scenery->value_132 = 3;
-	function_b9b90(scenery_index, true);
-	function_10a3f0(scenery_index);
+	object_set_physics_at_rest(scenery_index, true);
+	scenery_play_default_animation(scenery_index);
 	scenery->flags = 0;
 	if (name_index != NONE)
 		g_51e9cc[name_index] = scenery_index;
 	return true;
 }
 
+// Wakes the bodies around the scenery and takes it out of the table that surfaces look up, once.
 // @retail 0x10a250
-void __stdcall function_10a250(long scenery_index)
+void __stdcall scenery_unregister(long scenery_index)
 {
     s_scenery *scenery = SCENERY_GET(scenery_index);
-    function_2e90a0(s_184251(false));
+    havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
     if (!(scenery->flags & 2))
     {
         s_scenery *current = SCENERY_GET(scenery_index);
@@ -413,7 +422,7 @@ void __stdcall function_10a250(long scenery_index)
             if (name_index != NONE)
             {
                 if (g_51e9d0 != NULL)
-                    function_1c5710(scenery_index);
+                    havok_object_wake_neighbors(scenery_index);
                 g_51e9cc[name_index] = NONE;
             }
         }
@@ -421,8 +430,9 @@ void __stdcall function_10a250(long scenery_index)
     }
 }
 
+// Advances the scenery's animation by a tick; true when that has more than one frame.
 // @retail 0x10a2f0
-bool __stdcall function_10a2f0(long scenery_index)
+bool __stdcall scenery_advance_animation(long scenery_index)
 {
 	bool result = false;
 	s_scenery *scenery = SCENERY_GET(scenery_index);
@@ -433,14 +443,14 @@ bool __stdcall function_10a2f0(long scenery_index)
 	default:
 		{
 			s_animation_state *state = (s_animation_state *)((byte *)scenery + scenery->animation_state_offset);
-			state->update(function_bf600, scenery_index, 0, NULL, NULL);
+			state->update(object_play_animation_event, scenery_index, 0, NULL, NULL);
 			c_animation_channel *channel = &state->channels[0];
 			if (state->graph_tag_index != NONE && channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 			{
-				s_animation *animation = function_1daea0(graph_tag_get(channel->graph_tag_index), channel->animation_id);
+				s_animation *animation = animation_graph_resolve_and_request(graph_tag_get(channel->graph_tag_index), channel->animation_id);
 				if (((s_animation_view *)animation)->frame_count > 1)
 				{
-					function_bba20(scenery_index);
+					object_request_late_update(scenery_index);
 					result = true;
 				}
 			}
@@ -494,11 +504,12 @@ struct s_scenery_graph_view
 	s_scenery_graph_region *regions;
 };
 
-struct s_type_1a7926;
-bool function_20a9a0(s_type_1a7926 *matrices, long object_index);
+struct s_physics_node_matrices;
+bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 
+// Tells whether placed scenery has physics shapes, or one collision shape in every variant of its regions.
 // @retail 0x10a520
-bool function_10a520(long object_index)
+bool scenery_has_collision_surfaces(long object_index)
 {
 	s_scenery_header *header = &((s_scenery_header *)g_4e0300->data)[object_index & 0xffff];
 	s_scenery_definition *definition = TAG_DATA(s_scenery_definition, header->scenery->definition_index);
@@ -506,7 +517,7 @@ bool function_10a520(long object_index)
 	byte info[0x54];
 	if (header->cluster_index != NONE)
 	{
-		if (function_20a9a0((s_type_1a7926 *)info, object_index))
+		if (object_model_bind_transforms((s_physics_node_matrices *)info, object_index))
 			result = true;
 		else if (definition->model_index != NONE)
 		{
@@ -544,8 +555,9 @@ bool function_10a520(long object_index)
 	return result;
 }
 
+// Takes scenery that is being removed out of the table that surfaces look up.
 // @retail 0x10a240
-void __stdcall function_10a240(long scenery_index)
+void __stdcall scenery_on_removal(long scenery_index)
 {
-    function_10a250(scenery_index);
+    scenery_unregister(scenery_index);
 }

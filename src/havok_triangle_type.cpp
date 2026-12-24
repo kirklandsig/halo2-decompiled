@@ -5,16 +5,16 @@
 #include "triangle_shape.h"
 
 extern descriptor_callback const g_413264[6];
-struct object_4802a8;
-extern object_4802a8 g_4802a8;
+struct s_havok_rounded_shape_type;
+extern s_havok_rounded_shape_type g_4802a8;
 
-struct object_480464
+struct s_havok_triangle_type
 {
-	eight_values_2d96c0 fields;
+	c_havok_type_descriptor fields;
 };
 
-object_480464 g_480464 = {
-	eight_values_2d96c0(0, (long)&g_4802a8, g_413264, 0x40, 0, 0, 0, 0) // verified at 0x378e80
+s_havok_triangle_type g_480464 = {
+	c_havok_type_descriptor(0, (long)&g_4802a8, g_413264, 0x40, 0, 0, 0, 0) // verified at 0x378e80
 };
 
 // @retail 0x2fca70

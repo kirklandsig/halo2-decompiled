@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0E5040.CPP: a biped's footstep frame events (the animation event
+/* BIPED_FOOTSTEP_EVENTS.CPP: a biped's footstep frame events (the animation event
    callback 0xbf600 hands it the frame events of a biped's animation) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cafc0.h"
+#include "animation_state.h"
 
 #ifndef PIN
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
@@ -40,7 +40,7 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 	return PIN(fraction, 0.0f, 1.0f);
 }
 
-void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marker);
+void __stdcall biped_play_footstep_effect(long arg_159e6d, long type, real scale, long marker);
 
 /* plays the footstep of a frame event: types 2 and 3 are the feet (markers
    0 and 1), 9 and 10 other footsteps at marker 2. A slow biped (moving at
@@ -50,7 +50,7 @@ void __stdcall function_e4d90(long arg_159e6d, long type, real scale, long marke
    pointer and the biped again after the animation state test (0xe5063), as
    retail does; without it the second lookup reuses the first. */
 // @retail 0xe5040
-void __stdcall function_e5040(long arg_159e6d_4, s_animation_frame_event const *event)
+void __stdcall biped_on_footstep_event(long arg_159e6d_4, s_animation_frame_event const *event)
 {
 	s_footstep_biped *local_biped = FOOTSTEP_BIPED_GET(arg_159e6d_4);
 	s_footstep_biped_header *local_header = &((s_footstep_biped_header *)g_4e0300->data)[arg_159e6d_4 & 0xffff];
@@ -87,16 +87,16 @@ void __stdcall function_e5040(long arg_159e6d_4, s_animation_frame_event const *
 		switch (event->type)
 		{
 		case 2:
-			function_e4d90(arg_159e6d_4, kind, scale, 0);
+			biped_play_footstep_effect(arg_159e6d_4, kind, scale, 0);
 			break;
 		case 3:
-			function_e4d90(arg_159e6d_4, kind, scale, 1);
+			biped_play_footstep_effect(arg_159e6d_4, kind, scale, 1);
 			break;
 		case 9:
-			function_e4d90(arg_159e6d_4, 3, scale, 2);
+			biped_play_footstep_effect(arg_159e6d_4, 3, scale, 2);
 			break;
 		case 10:
-			function_e4d90(arg_159e6d_4, 7, scale, 2);
+			biped_play_footstep_effect(arg_159e6d_4, 7, scale, 2);
 			break;
 		}
 	}

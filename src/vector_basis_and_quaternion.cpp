@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* UNKNOWN_11D180.CPP: vector and quaternion math */
+/* VECTOR_BASIS_AND_QUATERNION.CPP: vector and quaternion math */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_11cc90.h"
+#include "vector_magnitudes.h"
 #include <math.h>
 #include "vector_products.h"
 
@@ -15,11 +15,12 @@ real g_5476c8 = g_43f17c;
 real g_5476c4 = g_45dddc;
 vector3f *g_4687bc = (vector3f *)&g_440b60.up;
 
-real function_30bf0(vector3f *v);
-vector3f *function_11d000(vector3f const *v, vector3f *out);
+real vector3f_normalize_get_length(vector3f *v);
+vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
+// Builds three perpendicular unit axes from a forward vector and a rough up vector.
 // @retail 0x11d180
-void function_11d180(
+void axes_from_forward_and_up(
 	vector3f const *in,
 	vector3f const *up,
 	vector3f *forward,
@@ -27,10 +28,10 @@ void function_11d180(
 	vector3f *out)
 {
 	*forward = *in;
-	if (function_30bf0(forward) == 0.f)
+	if (vector3f_normalize_get_length(forward) == 0.f)
 		*forward = *g_4687a8;
 	cross3f_staged(up, forward, left);
-	if (function_30bf0(left) == 0.f)
+	if (vector3f_normalize_get_length(left) == 0.f)
 	{
 		vector3f axis;
 		if ((fabs(forward->i - g_4687b0->i) < 0.0001f && fabs(forward->j - g_4687b0->j) < 0.0001f && fabs(forward->k - g_4687b0->k) < 0.0001f)
@@ -39,14 +40,15 @@ void function_11d180(
 		else
 			axis = *g_4687b0;
 		cross3f_staged(&axis, forward, left);
-		function_30bf0(left);
+		vector3f_normalize_get_length(left);
 	}
 	cross3f_staged(forward, left, out);
-	function_30bf0(out);
+	vector3f_normalize_get_length(out);
 }
 
+// Turns a direction back to the edge of a cone around another if it lies outside; true if it did.
 // @retail 0x11d3b0
-bool function_11d3b0(
+bool vector3f_limit_to_cone(
 	vector3f const *a,
 	vector3f *out,
 	vector3f const *b,
@@ -62,10 +64,10 @@ bool function_11d3b0(
 	axis.i = a->k * b->j - a->j * b->k;
 	axis.j = a->i * b->k - b->i * a->k;
 	axis.k = a->j * b->i - a->i * b->j;
-	if (function_30bf0(&axis) == 0.f)
+	if (vector3f_normalize_get_length(&axis) == 0.f)
 	{
-		function_11d000(b, &axis);
-		function_30bf0(&axis);
+		vector3f_get_any_perpendicular(b, &axis);
+		vector3f_normalize_get_length(&axis);
 	}
 	*out = *b;
 	{
@@ -80,8 +82,9 @@ bool function_11d3b0(
 	return true;
 }
 
+// Splits a vector into its part along a unit direction and the rest.
 // @retail 0x11d580
-void function_11d580(
+void vector3f_split_along_direction(
 	vector3f const *a,
 	vector3f const *b,
 	vector3f *projection,
@@ -102,8 +105,9 @@ void function_11d580(
 	}
 }
 
+// Scales a quaternion to length 1, or makes it the identity when it is zero.
 // @retail 0x11d610
-void function_11d610(quaternionf *q)
+void quaternion_make_unit(quaternionf *q)
 {
 	real sum = q->i * q->i + q->j * q->j + q->k * q->k + q->w * q->w;
 	if (sum > 0.f)
@@ -123,8 +127,9 @@ void function_11d610(quaternionf *q)
 	}
 }
 
+// Builds the quaternion that turns one unit vector into another.
 // @retail 0x11d6a0
-void function_11d6a0(
+void quaternion_from_two_directions(
 	quaternionf *out,
 	vector3f const *a,
 	vector3f const *b)
@@ -146,14 +151,15 @@ void function_11d6a0(
 	}
 	else
 	{
-		function_11d000(a, (vector3f *)out);
+		vector3f_get_any_perpendicular(a, (vector3f *)out);
 		w = 0.f;
 	}
 	out->w = w;
 }
 
+// Turns a quaternion into an axis and an angle of at most half a turn.
 // @retail 0x11d790
-void function_11d790(
+void quaternion_get_angle_and_axis(
 	quaternionf const *q,
 	real *angle,
 	vector3f *axis)
@@ -163,7 +169,7 @@ void function_11d790(
 	real a;
 	*axis = *(vector3f const *)q;
 	w = q->w;
-	m = function_30bf0(axis);
+	m = vector3f_normalize_get_length(axis);
 	a = (real)atan2(m, w) * 2.f;
 	*angle = a;
 	if (a > g_5476c4)
@@ -175,8 +181,9 @@ void function_11d790(
 	}
 }
 
+// Multiplies two quaternions; the result may be either of them.
 // @retail 0x11d820
-void function_11d820(
+void quaternion_product(
 	quaternionf const *a,
 	quaternionf const *b,
 	quaternionf *out)

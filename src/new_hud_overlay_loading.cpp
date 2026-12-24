@@ -1,13 +1,13 @@
 // @flags /O1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
-#include "unknown_03bcb0.h"
+#include "bitmap_texture_fetch.h"
 
-long function_13a690(long mode);
-bool function_22acb4(long local_player_index);
+long new_hud_get_layout_size(long mode);
+bool new_hud_is_alternate_style(long local_player_index);
 
-struct s_bitmap_widget_22b7dd
+struct s_new_hud_overlay_resources
 {
     byte unknown00[0x1c];
     word mode;
@@ -22,32 +22,32 @@ struct s_bitmap_widget_22b7dd
     char sequences[3];
 };
 
-struct s_bitmap_sprite_22b7dd
+struct s_new_hud_overlay_sprite
 {
     short bitmap_index;
     byte unknown02[0x1e];
 };
 
-struct s_bitmap_sequence_22b7dd
+struct s_new_hud_overlay_sequence
 {
     byte unknown00[0x20];
     short first_bitmap;
     short bitmap_count;
     byte unknown24[0x10];
     long sprite_count;
-    s_bitmap_sprite_22b7dd *sprites;
+    s_new_hud_overlay_sprite *sprites;
 };
 
-struct s_bitmap_sequence_block_22b7dd
+struct s_new_hud_overlay_sequences
 {
     long count;
-    s_bitmap_sequence_22b7dd *elements;
+    s_new_hud_overlay_sequence *elements;
 };
 
-struct s_bitmap_tag_22b7dd
+struct s_new_hud_overlay_bitmap
 {
     byte unknown00[0x3c];
-    s_bitmap_sequence_block_22b7dd sequences;
+    s_new_hud_overlay_sequences sequences;
     long bitmap_count;
     byte *bitmaps;
 };
@@ -55,10 +55,10 @@ struct s_bitmap_tag_22b7dd
 /* predicts the texture of the bitmap a widget shows in its current mode;
    false when the texture is not ready */
 // @retail 0x22b7dd
-bool function_22b7dd(byte const *arg_1, long arg_2)
+bool new_hud_overlay_is_ready(byte const *arg_1, long arg_2)
 {
-    s_bitmap_widget_22b7dd const *widget = (s_bitmap_widget_22b7dd const *)arg_1;
-    long mode = function_13a690(widget->mode);
+    s_new_hud_overlay_resources const *widget = (s_new_hud_overlay_resources const *)arg_1;
+    long mode = new_hud_get_layout_size(widget->mode);
     bool result = true;
     long reference;
     switch (mode)
@@ -77,7 +77,7 @@ bool function_22b7dd(byte const *arg_1, long arg_2)
     }
     if (reference != NONE && widget->bitmap_tag != NONE)
     {
-        s_bitmap_tag_22b7dd *tag = (s_bitmap_tag_22b7dd *)g_4e3b44[widget->bitmap_tag & 0xffff].bytes;
+        s_new_hud_overlay_bitmap *tag = (s_new_hud_overlay_bitmap *)g_4e3b44[widget->bitmap_tag & 0xffff].bytes;
         long sequence_index = 0;
         switch (mode)
         {
@@ -93,32 +93,32 @@ bool function_22b7dd(byte const *arg_1, long arg_2)
         }
         if (sequence_index >= 0)
         {
-            s_bitmap_sequence_block_22b7dd const *sequences = &tag->sequences;
+            s_new_hud_overlay_sequences const *sequences = &tag->sequences;
             if (sequence_index < sequences->count)
             {
-                s_bitmap_sequence_22b7dd *sequence = &sequences->elements[sequence_index];
+                s_new_hud_overlay_sequence *sequence = &sequences->elements[sequence_index];
                 if (sequence->sprite_count > 0)
                 {
                     long index = 0;
-                    if (sequence->sprite_count > 1 && function_22acb4(arg_2))
+                    if (sequence->sprite_count > 1 && new_hud_is_alternate_style(arg_2))
                         index++;
                     byte *bitmap = tag->bitmaps + sequence->sprites[index].bitmap_index * 0x74;
-                    if (!function_3bcb0((s_bitmap_data *)bitmap))
+                    if (!bitmap_predict_texture((s_bitmap_data *)bitmap))
                         result = false;
                 }
                 else if (sequence->bitmap_count > 0)
                 {
                     long index = 0;
-                    if (sequence->bitmap_count > 1 && function_22acb4(arg_2))
+                    if (sequence->bitmap_count > 1 && new_hud_is_alternate_style(arg_2))
                         index++;
                     byte *bitmap = tag->bitmaps + (sequence->first_bitmap + index) * 0x74;
-                    if (!function_3bcb0((s_bitmap_data *)bitmap))
+                    if (!bitmap_predict_texture((s_bitmap_data *)bitmap))
                         result = false;
                 }
             }
             else if (sequence_index == 0 && tag->sequences.count == 0 && tag->bitmap_count > 0)
             {
-                if (!function_3bcb0((s_bitmap_data *)tag->bitmaps))
+                if (!bitmap_predict_texture((s_bitmap_data *)tag->bitmaps))
                     result = false;
             }
         }

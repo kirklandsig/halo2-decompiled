@@ -2,20 +2,20 @@
 #define LANE_B_CONSTRAINT_LEAVES_H
 #include "growable_array_2d91d0.h"
 #include <xmmintrin.h>
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 #include "lane_b_entity_listener.h"
 
 struct lane_b_constraint_owner;
-struct listener_world_315d20;
+struct s_havok_event_listener_groups;
 
 #include "lane_a_constraints.h"
 typedef lane_a_constraint_description lane_b_constraint_description;
 typedef lane_a_constraint lane_b_constraint_prefix;
-struct object_480b90;
-extern object_480b90 g_480b90;
+struct s_havok_constraint_class;
+extern s_havok_constraint_class g_480b90;
 
 // Native identity initialization called by several Havok aggregate constructors.
-void *__fastcall function_31bc70(void *object);
+void *__fastcall havok_noop_constructor(void *object);
 struct lane_b_constraint_aggregate
 {
 	lane_b_constraint_aggregate();
@@ -65,8 +65,8 @@ struct lane_b_contact_solver_data
 struct lane_b_contact_constraint_prefix
 {
 	char unknown_00[0xc];
-	listener_world_315d20 *first_body;
-	listener_world_315d20 *second_body;
+	s_havok_event_listener_groups *first_body;
+	s_havok_event_listener_groups *second_body;
 	lane_b_constraint_owner *owner;
 	char unknown_18[8];
 	lane_b_contact_id_array ids;

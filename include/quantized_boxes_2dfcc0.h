@@ -1,14 +1,14 @@
 #ifndef QUANTIZED_BOXES_2DFCC0_H
 #define QUANTIZED_BOXES_2DFCC0_H
 
-struct quantized_box_2dfcc0;
+struct s_havok_sweep_box_slots;
 
 // Moves the boxes' endpoint indices past inserted or removed endpoints.
-class quantized_boxes_2dfcc0
+class c_havok_sweep_index_updater
 {
 public:
-	void function_2dfcc0(quantized_box_2dfcc0 *boxes, long count, unsigned short const *limits);
-	void function_2dfdc0(quantized_box_2dfcc0 *boxes, long count, unsigned short const *limits);
+	void havok_sweep_shift_slots_up(s_havok_sweep_box_slots *boxes, long count, unsigned short const *limits);
+	void havok_sweep_shift_slots_down(s_havok_sweep_box_slots *boxes, long count, unsigned short const *limits);
 };
 
 #endif

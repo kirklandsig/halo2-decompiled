@@ -1,12 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_1D9240.CPP */
+/* ANIMATION_BLEND_COUNTER.CPP */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
-struct s_1d9240
+struct s_blend_counter
 {
 	char value;
 	char count;
@@ -14,7 +14,7 @@ struct s_1d9240
 	byte flag;
 };
 #pragma optimize("p", on)
-PRIVATE __forceinline real function_1d9241(real arg_0, real arg_1)
+PRIVATE __forceinline real animation_blend_tick_fraction(real arg_0, real arg_1)
 {
  return arg_0 / arg_1;
 }
@@ -23,8 +23,9 @@ PRIVATE __forceinline real function_1d9241(real arg_0, real arg_1)
 
 static __forceinline long real_to_long(real value);
 
+// Sets the blend direction and duration in seconds, rescaling any existing progress to the new tick count.
 // @retail 0x1d9240
-void function_1d9240(s_1d9240 *p, char flag, real x)
+void animation_blend_counter_set(s_blend_counter *p, char flag, real x)
 {
 	long value;
 	long n;
@@ -60,7 +61,7 @@ void function_1d9240(s_1d9240 *p, char flag, real x)
 
 			if (!(denominator > 1.0f))
 				denominator = 1.0f;
-			x = function_1d9241((real)p->value, denominator) * (real)(n - 1);
+			x = animation_blend_tick_fraction((real)p->value, denominator) * (real)(n - 1);
 			value = real_truncate(x);
 		}
 		else
@@ -81,7 +82,7 @@ void function_1d9240(s_1d9240 *p, char flag, real x)
 /* advances the counter one tick towards its end (up when flag bit 0 is set,
    down otherwise); false once it has finished */
 // @retail 0x1d9320
-bool function_1d9320(s_1d9240 *p)
+bool animation_blend_counter_advance(s_blend_counter *p)
 {
 	bool result = false;
 
@@ -112,7 +113,7 @@ bool function_1d9320(s_1d9240 *p)
 
 /* the seconds the counter has left to run */
 // @retail 0x1d9430
-real function_1d9430(s_1d9240 const *p)
+real animation_blend_seconds_remaining(s_blend_counter const *p)
 {
 	long local_0 = 0;
 	real result = 0.0f;
@@ -135,10 +136,11 @@ real function_1d9430(s_1d9240 const *p)
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
 /* 6t^5 - 15t^4 + 10t^3, clamped to [0, 1] */
-__declspec(noinline) inline real function_1d9670(real t);
+__declspec(noinline) inline real animation_blend_quintic_curve(real t);
 
+// Evaluates the quintic smoothstep polynomial and clamps the result to the unit interval.
 // @retail 0x1d9670
-inline real function_1d9670(real t)
+inline real animation_blend_quintic_curve(real t)
 {
 	real t3 = t * t * t;
 	real t4 = t3 * t;
@@ -147,12 +149,12 @@ inline real function_1d9670(real t)
 	return PIN(result, 0.0f, 1.0f);
 }
 
-real function_10e8e0(real t);
+real smoothstep(real t);
 
 /* the counter's position through its curve: value / count shaped by the
    counter's curve type, clamped to [0, 1] */
 // @retail 0x1d9370
-real function_1d9370(s_1d9240 const *p)
+real animation_blend_get_weight(s_blend_counter const *p)
 {
 	real result = 0.0f;
 	if (p->count)
@@ -167,10 +169,10 @@ real function_1d9370(s_1d9240 const *p)
 		switch (p->unknown02)
 		{
 		case 1:
-			result = function_10e8e0(result);
+			result = smoothstep(result);
 			break;
 		case 2:
-			result = function_1d9670(result);
+			result = animation_blend_quintic_curve(result);
 			break;
 		case 3:
 			result -= 1.0f;
@@ -202,11 +204,11 @@ struct s_blend_orientation
    towards the orientations by the counter's position, renormalizing the
    quaternions */
 // @retail 0x1d9470
-void function_1d9470(s_1d9240 const *p, long count, dword const *mask, s_blend_orientation const *targets, s_blend_orientation *orientations)
+void animation_blend_node_orientations(s_blend_counter const *p, long count, dword const *mask, s_blend_orientation const *targets, s_blend_orientation *orientations)
 {
 	if (p->count)
 	{
-		real t = function_1d9370(p);
+		real t = animation_blend_get_weight(p);
 		short i;
 
 		for (i = 0; i < count; targets++, orientations++, i++)

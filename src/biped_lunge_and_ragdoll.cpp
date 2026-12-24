@@ -1,7 +1,7 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "kill_volumes.h"
 #include "normalize3d.h"
 #include "vector_products.h"
@@ -39,8 +39,9 @@ struct s_ease_state
 	vector3f field58;
 };
 
+// Clears the lunge target, velocity lead, distance limit and timing state.
 // @retail 0x1eb640
-void function_1eb640(s_ease_state *state)
+void biped_lunge_reset(s_ease_state *state)
 {
 	state->distance = 0.0f;
 	state->counter = 0;
@@ -68,7 +69,7 @@ struct s_ease_output
 	vector3f position;
 };
 
-real function_30bf0(vector3f *v);
+real vector3f_normalize_get_length(vector3f *v);
 real magnitude3d(vector3f const *v);
 
 struct s_direction_rotation_input
@@ -94,8 +95,9 @@ PRIVATE __forceinline void rotate_direction(vector3f *vector, const vector3f *ax
 	vector->k = vector->k * cosine + projected * axis->k - cross_k * sine;
 }
 
+// Rotates the forward and up vectors together to align the fallen biped with the support normal.
 // @retail 0x1ecf50
-void function_1ecf50(vector3f *forward, vector3f *up, s_direction_rotation_input *input)
+void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_rotation_input *input)
 {
 	if (!(input->flags & 0x40))
 	{
@@ -109,14 +111,14 @@ void function_1ecf50(vector3f *forward, vector3f *up, s_direction_rotation_input
 			{
 				vector3f axis;
 				cross3f(&input->up, &input->direction, &axis);
-				if (function_30bf0(&axis) != 0.0f)
+				if (vector3f_normalize_get_length(&axis) != 0.0f)
 				{
 					*up = input->up;
 					*forward = input->forward;
 					rotate_direction(up, &axis, (real)sin(angle), (real)cos(angle));
 					rotate_direction(forward, &axis, (real)sin(angle), (real)cos(angle));
-					function_30bf0(up);
-					function_30bf0(forward);
+					vector3f_normalize_get_length(up);
+					vector3f_normalize_get_length(forward);
 				}
 			}
 		}
@@ -145,18 +147,19 @@ struct s_ease_input
 	vector3f reference_velocity;
 };
 
-bool function_109fd0(long object_index, vector3f *velocity);
-void function_1eb8a0(s_ease_state *s, bool update, vector3f *a, point3f *b,
+bool platform_get_velocity(long object_index, vector3f *velocity);
+void biped_lunge_step(s_ease_state *s, bool update, vector3f *a, point3f *b,
 	s_ease_output *out, real dt, vector3f *d, vector3f *q, point3f *pos);
 
+// Computes lunge velocity relative to the platform, capping target speed before adding platform motion back.
 // @retail 0x1eb6f0
-inline void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output)
+inline void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state, s_ease_output *output)
 {
 	s_ease_state *const *state_reference = &state;
 	vector3f velocity = input->velocity;
 	vector3f reference = input->reference_velocity;
 	vector3f object_velocity;
-	bool relative = function_109fd0(input->object_index, &object_velocity);
+	bool relative = platform_get_velocity(input->object_index, &object_velocity);
 	if (relative == true)
 	{
 		reference.i -= object_velocity.i;
@@ -174,7 +177,7 @@ inline void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_out
 		velocity.j = (real)(velocity.j * scale);
 		velocity.k = (real)(velocity.k * scale);
 	}
-	function_1eb8a0(*state_reference, input->update, &velocity, &input->target,
+	biped_lunge_step(*state_reference, input->update, &velocity, &input->target,
 		output, input->time, &input->direction, &reference, &input->position);
 	if (relative)
 	{
@@ -194,8 +197,9 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
+// Leads the target, accelerates and brakes the lunge, and signals when movement should end.
 // @retail 0x1eb8a0
-void function_1eb8a0(
+void biped_lunge_step(
 	s_ease_state *s,
 	bool update,
 	vector3f *a,
@@ -258,7 +262,7 @@ void function_1eb8a0(
 			else
 				s->target = *pos;
 			vector3d_from_points3d(pos, &s->target, &s->direction);
-			if (function_30bf0(&s->direction) == 0.0f)
+			if (vector3f_normalize_get_length(&s->direction) == 0.0f)
 				s->direction = *d;
 		}
 		if (s->active)
@@ -269,7 +273,7 @@ void function_1eb8a0(
 				point_offset_along_vector(&s->target, &s->direction, PIN(s->alignment, 0.0f, 2.5f) * 0.2f, &s->target);
 			}
 			vector3d_from_points3d(pos, &s->target, &s->direction);
-			if (function_30bf0(&s->direction) == 0.0f)
+			if (vector3f_normalize_get_length(&s->direction) == 0.0f)
 				s->direction = *d;
 		}
 		if (dot3f(&s->direction, d) < 0.8660254f)
@@ -319,7 +323,7 @@ void function_1eb8a0(
 			real slow = PIN(s->alignment * 1.5, 0.75, 3.5) * g_510c54->rate;
 			vector3f heading = base;
 			real base_speed = magnitude3d(&base);
-			real heading_length = function_30bf0(&heading);
+			real heading_length = vector3f_normalize_get_length(&heading);
 			if (!s->settled)
 			{
 				s->settled = true;
@@ -375,8 +379,9 @@ struct s_unknown_output
 	long mode;
 };
 
+// Sets the step direction for animation when the lunge target is at least 0.1 units away.
 // @retail 0x1ec3f0
-void function_1ec3f0(s_unknown_object *object, s_unknown_output *output)
+void biped_lunge_set_step_direction(s_unknown_object *object, s_unknown_output *output)
 {
 	if (object->flag_bc && object->value_d8 >= 0.1f)
 		output->mode = 4;
@@ -384,30 +389,34 @@ void function_1ec3f0(s_unknown_object *object, s_unknown_output *output)
 
 s_kill_volume_globals *g_51e9c8;
 
+// Allocates kill volume state and leaves it inactive until a map starts.
 // @retail 0x1ec420
-void function_1ec420(void)
+void kill_volumes_initialize(void)
 {
-	s_kill_volume_globals *globals = (s_kill_volume_globals *)function_123d40("unknown", "unknown", sizeof(s_kill_volume_globals));
+	s_kill_volume_globals *globals = (s_kill_volume_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_kill_volume_globals));
 	g_51e9c8 = globals;
 	globals->enabled = false;
 }
 
+// Clears the pointer to the kill volume state.
 // @retail 0x1ec470
-void function_1ec470(void)
+void kill_volumes_dispose(void)
 {
 	g_51e9c8 = 0;
 }
 
+// Enables kill volume state for a new map and clears all disabled volume bits.
 // @retail 0x1ec480
-void function_1ec480(void)
+void kill_volumes_begin_map(void)
 {
 	s_kill_volume_globals *globals = g_51e9c8;
 	memset(globals->bits, 0, sizeof(globals->bits));
 	globals->enabled = true;
 }
 
+// Marks the kill volume state inactive when the map closes.
 // @retail 0x1ec4b0
-void function_1ec4b0(void)
+void kill_volumes_end_map(void)
 {
 	g_51e9c8->enabled = false;
 }
@@ -419,8 +428,9 @@ struct s_unknown_entry
 	byte unknown42[2];
 };
 
+// Enables the kill volume associated with a trigger volume if one is assigned.
 // @retail 0x1ec4c0
-void function_1ec4c0(long index)
+void kill_volume_clear_disable_flag(long index)
 {
 	if (index != NONE)
 	{
@@ -432,7 +442,7 @@ void function_1ec4c0(long index)
 	}
 }
 
-struct s_state_c570
+struct s_biped_ragdoll_state
 {
 	point3f position;
 	byte field_0c;
@@ -453,8 +463,9 @@ struct s_state_c570
 	vector3f field_68;
 };
 
+// Resets the ground normal, contact counters, platform link, fall time and hit record.
 // @retail 0x1ec570
-void function_1ec570(s_state_c570 *state)
+void biped_ragdoll_reset(s_biped_ragdoll_state *state)
 {
 	state->position = *(point3f *)g_4687b0;
 	state->field_0d = 0;
@@ -474,10 +485,11 @@ void function_1ec570(s_state_c570 *state)
 	state->time = NONE;
 }
 
+// Returns a fraction that rises to one over 1.25 seconds after the fall to restore normal joint limits.
 // @retail 0x1ec5f0
-real function_1ec5f0(void *data)
+real biped_ragdoll_get_settle_fraction(void *data)
 {
-	s_state_c570 *state = (s_state_c570 *)data;
+	s_biped_ragdoll_state *state = (s_biped_ragdoll_state *)data;
 	real result = 1.0f;
 	if (state->time != NONE)
 	{
@@ -487,10 +499,11 @@ real function_1ec5f0(void *data)
 	return result;
 }
 
+// Returns the weight of the downward node offset, fading to zero over the first 0.15 seconds of a fall.
 // @retail 0x1ec640
-real function_1ec640(void *data)
+real biped_ragdoll_node_offset_weight(void *data)
 {
-	s_state_c570 *state = (s_state_c570 *)data;
+	s_biped_ragdoll_state *state = (s_biped_ragdoll_state *)data;
 	real result = 0.0f;
 	if (state->time != NONE)
 	{
@@ -516,8 +529,9 @@ struct s_movement_query_state
 	vector3f direction;
 };
 
+// Checks whether ground contact and motion allow the biped to enter ragdoll physics.
 // @retail 0x1ecef0
-bool function_1ecef0(void *ragdoll)
+bool biped_ragdoll_can_start(void *ragdoll)
 {
 	s_movement_query_state *state = (s_movement_query_state *)ragdoll;
 	return state->active && !state->disabled &&
@@ -525,8 +539,9 @@ bool function_1ecef0(void *ragdoll)
 		state->ticks > real_to_long(g_510c54->field_2_3 * 0.2f));
 }
 
+// Returns the hit direction and node if the biped was struck within the last tenth of a second.
 // @retail 0x1ed430
-bool function_1ed430(void *ragdoll, vector3f *direction, long *value)
+bool biped_ragdoll_has_recent_hit(void *ragdoll, vector3f *direction, long *value)
 {
 	bool result = false;
 	s_movement_query_state *state = (s_movement_query_state *)ragdoll;
@@ -550,10 +565,11 @@ struct s_volume_list_view
  long count;
  short *volumes;
 };
-bool function_11c5b0(long object_index, long trigger_volume_index);
+bool trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
+// Tests the object against the kill volume chosen for this tick, skipping disabled volumes.
 // @retail 0x1ec500
-bool function_1ec500(long object_index)
+bool kill_volume_is_object_inside(long object_index)
 {
  s_volume_list_view *scenario = (s_volume_list_view *)g_4e0350;
  bool result = false;
@@ -566,7 +582,7 @@ bool function_1ec500(long object_index)
    short const *const *reference = &volume_reference;
    word volume = **reference;
    if (volume != 0xffff)
-    result = function_11c5b0(object_index, (short)volume);
+    result = trigger_volume_contains_object(object_index, (short)volume);
   }
  }
  return result;
@@ -575,16 +591,17 @@ bool function_1ec500(long object_index)
 
 struct s_havok_component;
 void havok_component_rigid_bodies_activate(s_havok_component *component);
-bool function_109e00(long object_index, vector3f *velocity, bool definition_flag_required);
-void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity, bool skip_update);
-void function_1c4b00(long object_index, void *linear, void *angular, bool force);
-void __stdcall function_b9b90(long object_index, bool disable);
-void function_b7360(long object_index);
-void function_bba20(long object_index);
-void __stdcall function_b8890(long object_index);
+bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
+void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity, bool skip_update);
+void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void object_wake_with_parents(long object_index);
+void object_request_late_update(long object_index);
+void __stdcall object_physics_add_to_world(long object_index);
 
+// Drops the platform link and restores physics with the velocity inherited from the support.
 // @retail 0x1ed340
-void __stdcall function_1ed340(void *physics, long object_index)
+void __stdcall biped_ragdoll_detach_platform(void *physics, long object_index)
 {
  long const *input_reference = &object_index;
  struct s_release_object_view
@@ -608,18 +625,18 @@ void __stdcall function_1ed340(void *physics, long object_index)
  {
   s_havok_component *component = (s_havok_component *)(g_51e9b8->data + (object->component_index & 0xffff) * 0xa0);
   vector3f velocity;
-  if (function_109e00(*input_reference, &velocity, false))
+  if (object_get_platform_velocity(*input_reference, &velocity, false))
   {
-   function_b7740(object_index, &velocity, NULL, false);
-   function_1c4b00(object_index, &velocity, NULL, 1);
+   object_store_velocities(object_index, &velocity, NULL, false);
+   havok_object_set_velocity(object_index, &velocity, NULL, 1);
    if (velocity.k * velocity.k + velocity.j * velocity.j + velocity.i * velocity.i > 0.0001f)
    {
-    function_b9b90(object_index, false);
-    function_b7360(object_index);
-    function_bba20(object_index);
+    object_set_physics_at_rest(object_index, false);
+    object_wake_with_parents(object_index);
+    object_request_late_update(object_index);
    }
   }
-  function_b8890(object_index);
+  object_physics_add_to_world(object_index);
   havok_component_rigid_bodies_activate(component);
  }
 }
@@ -629,16 +646,16 @@ void __stdcall function_1ed340(void *physics, long object_index)
 #include "object_queries.h"
 #include <float.h>
 struct s_small_index;
-short function_0b67a0(s_small_index const *data);
+short havok_component_main_body_index(s_small_index const *data);
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-transform4x3f *function_ba160(long object_index, transform4x3f *matrix);
-void function_141590(transform4x3f const *matrix, transform4x3f *inverse);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-real function_1201a0(vector3f *vector, vector3f const *fallback);
+s_object *object_try_get(long object_index, dword type_mask);
+transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
+void matrix4x3_invert(transform4x3f const *matrix, transform4x3f *inverse);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 bool havok_component_any_rigid_body_active(s_havok_component *component);
 
-struct s_movement_contact_1ed4a0
+struct s_biped_ragdoll_contact
 {
  byte field_0[0x14];
  long field_14;
@@ -664,15 +681,16 @@ PRIVATE inline bool direction_faces_up(vector3f const *direction)
  return dot3f(up, direction) > 0.5f;
 }
 
+// Chooses the most upright ground contact, tracks platform attachment and updates the airborne flag.
 // @retail 0x1ed4a0
-void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input)
+void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input)
 {
  byte *component = g_51e9b8->data + (*(long *)(input + 0x40) & 0xffff) * 0xa0;
  bool disabled = *(byte *)(*(byte **)(component + 0x70) + 0x44) != 0;
  long selected = NONE;
  state->field_11 = 0;
- if (state->field_14 != NONE && !function_badc0(state->field_14, (dword)NONE))
-  function_1ed340(state, *(long *)(g_51e9b8->data + (*(long *)(input + 0x40) & 0xffff) * 0xa0 + 8));
+ if (state->field_14 != NONE && !object_try_get(state->field_14, (dword)NONE))
+  biped_ragdoll_detach_platform(state, *(long *)(g_51e9b8->data + (*(long *)(input + 0x40) & 0xffff) * 0xa0 + 8));
  if (state->field_14 != NONE)
  {
   component = g_51e9b8->data + (*(long *)(input + 0x40) & 0xffff) * 0xa0;
@@ -682,7 +700,7 @@ void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input)
   {
    byte *other = *(byte **)(g_4e0300->data + (state->field_14 & 0xffff) * 12 + 8);
    transform4x3f matrix;
-   function_142a60((transform4x3f *)(other + *(short *)(other + 0x116) + (short)state->field_18 * 0x34),
+   matrix4x3_concatenate((transform4x3f *)(other + *(short *)(other + 0x116) + (short)state->field_18 * 0x34),
     (transform4x3f *)state->field_1c, &matrix);
    state->field_0c = direction_faces_up(&matrix.up) ? movement_counter_increment(state->field_0c) : 0;
    if (state->field_0c)
@@ -691,20 +709,20 @@ void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input)
     vector3f projected_up;
     vector3f_scale(&matrix.up, projection, &projected_up);
     vector3d_from_points3d((point3f *)&projected_up, (point3f *)&matrix.forward, &matrix.forward);
-    if (function_30bf0(&matrix.up) == 0.0f) matrix.up = *g_4687b0;
-    if (function_30bf0(&matrix.forward) != 0.0f)
+    if (vector3f_normalize_get_length(&matrix.up) == 0.0f) matrix.up = *g_4687b0;
+    if (vector3f_normalize_get_length(&matrix.forward) != 0.0f)
     {
-     function_b75a0(object_index, &matrix.position, &matrix.forward, &matrix.up, NULL, false);
+     object_set_position_and_axes(object_index, &matrix.position, &matrix.forward, &matrix.up, NULL, false);
      state->position = *(point3f *)&matrix.up;
     }
     else
-     function_1ed340(state, object_index);
+     biped_ragdoll_detach_platform(state, object_index);
    }
    else
-    function_1ed340(state, object_index);
+    biped_ragdoll_detach_platform(state, object_index);
   }
   else
-   function_1ed340(state, object_index);
+   biped_ragdoll_detach_platform(state, object_index);
  }
  if (state->field_14 == NONE)
  {
@@ -716,18 +734,18 @@ void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input)
    real best = -FLT_MAX;
    for (long i = 0; i < count; i++)
    {
-    if ((*(s_movement_contact_1ed4a0 **)(component + 0x88))[i].direction.k > 0.70710677f &&
-     (*(s_movement_contact_1ed4a0 **)(component + 0x88))[i].direction.k > best)
+    if ((*(s_biped_ragdoll_contact **)(component + 0x88))[i].direction.k > 0.70710677f &&
+     (*(s_biped_ragdoll_contact **)(component + 0x88))[i].direction.k > best)
     {
      selected = i;
-     best = (*(s_movement_contact_1ed4a0 **)(component + 0x88))[i].direction.k;
+     best = (*(s_biped_ragdoll_contact **)(component + 0x88))[i].direction.k;
     }
    }
    bool found;
-   s_movement_contact_1ed4a0 *contact;
+   s_biped_ragdoll_contact *contact;
    if (selected != NONE)
    {
-    contact = &(*(s_movement_contact_1ed4a0 **)(component + 0x88))[selected];
+    contact = &(*(s_biped_ragdoll_contact **)(component + 0x88))[selected];
     if (flags & 2) state->position = *(point3f *)&contact->direction;
     else
     {
@@ -735,7 +753,7 @@ void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input)
      state->position.y += contact->direction.j;
      state->position.z += contact->direction.k;
     }
-    function_1201a0((vector3f *)&state->position, g_4687b0);
+    vector3f_normalize_or_default((vector3f *)&state->position, g_4687b0);
     found = true;
     state->field_11 = contact->field_14 == NONE;
    }
@@ -751,7 +769,7 @@ void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input)
    long other_index = *(long *)(input + 0xc);
    if (other_index == NONE || selected == NONE) goto increment_duration;
    component = g_51e9b8->data + (*(long *)(input + 0x40) & 0xffff) * 0xa0;
-   contact = &(*(s_movement_contact_1ed4a0 **)(component + 0x88))[selected];
+   contact = &(*(s_biped_ragdoll_contact **)(component + 0x88))[selected];
    if (contact->field_18 != other_index) goto increment_duration;
    long object_index = *(long *)(component + 8);
    byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
@@ -763,27 +781,27 @@ void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input)
    if (other_component_index == NONE) goto increment_duration;
    byte *other_component = g_51e9b8->data + (other_component_index & 0xffff) * 0xa0;
    long node_index = *(signed char *)(other_component + 0x19);
-   if (node_index == NONE || function_0b67a0((s_small_index *)other_component) != contact->node) goto increment_duration;
-   transform4x3f const *node_matrix = function_b8bd0(other_index, (short)node_index);
+   if (node_index == NONE || havok_component_main_body_index((s_small_index *)other_component) != contact->node) goto increment_duration;
+   transform4x3f const *node_matrix = object_node_transform(other_index, (short)node_index);
    state->position = *(point3f *)&contact->direction;
-   function_1201a0((vector3f *)&state->position, g_4687b0);
+   vector3f_normalize_or_default((vector3f *)&state->position, g_4687b0);
    transform4x3f matrix;
-   function_ba160(object_index, &matrix);
+   object_compute_world_transform(object_index, &matrix);
    matrix.up = *(vector3f *)&state->position;
    matrix.forward.i -= matrix.up.i;
    matrix.forward.j -= matrix.up.j;
    matrix.forward.k -= matrix.up.k;
-   if (function_30bf0(&matrix.forward) != 0.0f)
+   if (vector3f_normalize_get_length(&matrix.forward) != 0.0f)
    {
     matrix.left.i = matrix.forward.k * matrix.up.j - matrix.up.k * matrix.forward.j;
     matrix.left.j = matrix.up.k * matrix.forward.i - matrix.forward.k * matrix.up.i;
     matrix.left.k = matrix.forward.j * matrix.up.i - matrix.up.j * matrix.forward.i;
     transform4x3f inverse;
-    function_141590(node_matrix, &inverse);
-    function_142a60(&inverse, &matrix, (transform4x3f *)state->field_1c);
+    matrix4x3_invert(node_matrix, &inverse);
+    matrix4x3_concatenate(&inverse, &matrix, (transform4x3f *)state->field_1c);
     state->field_14 = *(long *)(input + 0xc);
     state->field_18 = node_index;
-    function_b8840(object_index);
+    object_physics_remove_from_world(object_index);
    }
 increment_duration:
    state->field_0d = movement_counter_increment(state->field_0d);
@@ -800,7 +818,7 @@ counters_done:
 }
 
 
-// 0x1ec690's probe loop sits in function_1ec690_clear_probe below, not in the body: its `__m128` locals, declared in
+// 0x1ec690's probe loop sits in biped_ragdoll_find_clear_sphere below, not in the body: its `__m128` locals, declared in
 // the body, mark the function for the whole-program pass (see "Aligned locals block register arguments" in
 // docs/DECOMPILING.md); the mark passes on through 0x1ed340 (this file, /Ob1) and 0x1c4b00 stops taking an argument in
 // ebx, which is what lost matched 0x2901e0 and 0xfa100 (callers of 0x1c4b00's callers 0x119020 and 0xf8eb0) when the
@@ -808,26 +826,26 @@ counters_done:
 // open 0x1e55d0, its caller, moves 319 -> 348 against the live body's convention). The helper is the marked function now,
 // so what it calls itself cannot take an ebx argument: that is 0x1c5210, whose only register argument in retail is eax,
 // and the sphere's constructor 0x2def90 (Havok, standard convention).
-#include "unknown_1efac0.h"
-#include "unknown_1eb550.h"
-#include "unknown_1cec30.h"
-#include "unknown_11cc90.h"
+#include "havok_bsp_surface_keys.h"
+#include "physics_globals.h"
+#include "havok_components.h"
+#include "vector_magnitudes.h"
 #include <xmmintrin.h>
 extern real g_47f05c;
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
-void __stdcall function_1c3770(long object_index, dword flags);
-bool function_1c5210(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
+void __stdcall havok_object_rebuild_component(long object_index, dword flags);
+bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
-class c_2def90 : public c_a
+class c_havok_sphere_shape : public c_a
 {
 public:
- c_2def90(real radius);
+ c_havok_sphere_shape(real radius);
  long field_8;
  real radius;
 };
 
 /* the last of the remaining probe spheres that is clear at the input's position (NONE when every one is blocked) */
-static __forceinline long function_1ec690_clear_probe(byte const *input, s_state_c570 *state)
+static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_biped_ragdoll_state *state)
 {
   real extra = g_47f05c + 0.001f;
   long selected = NONE;
@@ -839,7 +857,7 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   {
    byte *shape = *(byte **)(*(byte **)(input + 8) + 0x24) + index * 0x80;
    real radius = MAX(g_47f05c, *(real *)(shape + 0x2c) - extra);
-   c_2def90 sphere(radius);
+   c_havok_sphere_shape sphere(radius);
    transform.m_translation.set(*(real *)(input + 0xe8), *(real *)(input + 0xec), *(real *)(input + 0xf0));
    transform.m_translation.m_quad = _mm_add_ps(transform.m_translation.m_quad, *(__m128 *)(shape + 0x70));
    transform4x3f matrix;
@@ -856,7 +874,7 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
    matrix.position.x = transform.m_translation(0);
    matrix.position.y = transform.m_translation(1);
    matrix.position.z = transform.m_translation(2);
-   if (!function_1c5210(&matrix, &sphere, *(long *)(input + 0x18), *(long *)(input + 0x24))) selected = index;
+   if (!havok_shape_has_contact(&matrix, &sphere, *(long *)(input + 0x18), *(long *)(input + 0x24))) selected = index;
   }
   return selected;
 }
@@ -877,8 +895,9 @@ static inline bool movement_point_sample(s_havok_component *component,
  return true;
 }
 
+// Applies ground drag, steering and platform motion and checks which collision spheres have room.
 // @retail 0x1ec690
-inline void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
+inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output)
 {
  bool changed = false;
  byte *component = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;
@@ -899,8 +918,8 @@ inline void function_1ec690(byte const *input, s_state_c570 *state, byte *output
  }
  if (state->field_14 != NONE)
  {
-  if (!function_badc0(state->field_14, (dword)NONE))
-   function_1ed340(state, *(long *)(g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0 + 8));
+  if (!object_try_get(state->field_14, (dword)NONE))
+   biped_ragdoll_detach_platform(state, *(long *)(g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0 + 8));
  }
  else if (*(long *)(input + 0xc) != NONE)
  {
@@ -960,12 +979,12 @@ inline void function_1ec690(byte const *input, s_state_c570 *state, byte *output
  if (input[0xb9]) state->field_13 = 0;
  else if (input[0xb8] && state->field_13 < 2)
  {
-  long selected = function_1ec690_clear_probe(input, state);
+  long selected = biped_ragdoll_find_clear_sphere(input, state);
   if (selected != NONE)
   {
    byte *current = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;
    state->field_13 = (byte)selected;
-   function_1c3770(*(long *)(current + 8), 0);
+   havok_object_rebuild_component(*(long *)(current + 8), 0);
   }
  }
  long count = *(long *)(component + 0x8c);
@@ -975,7 +994,7 @@ inline void function_1ec690(byte const *input, s_state_c570 *state, byte *output
   bool valid = true;
   for (long i = 0; i < count; i++)
   {
-   s_movement_contact_1ed4a0 *contact = &(*(s_movement_contact_1ed4a0 **)(component + 0x88))[i];
+   s_biped_ragdoll_contact *contact = &(*(s_biped_ragdoll_contact **)(component + 0x88))[i];
    if (contact->field_14 != NONE && contact->field_18 != *(long *)(input + 0xc))
    {
     valid = false;

@@ -6,9 +6,9 @@
 #include "reference_counted_2d88a0.h"
 #include "timer_mark_2ebc80.h"
 
-__forceinline void timer_add_317c00(char const *label)
+__forceinline void havok_narrow_phase_add_timer(char const *label)
 {
-	timer_mark_2ebc80 *mark = (timer_mark_2ebc80 *)g_480154;
+	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154;
 	bool const room = (char *)mark < g_480158;
 	if (room)
 	{
@@ -24,57 +24,57 @@ __forceinline void timer_add_317c00(char const *label)
 	}
 }
 
-struct element_317060
+struct s_havok_contact_buffer_entry
 {
 	char bytes[0x30];
 };
 
 // an array of 48-byte elements whose storage comes from the allocator's
-// stack area (src/unknown_317060.cpp)
-struct array_317060
+// stack area (src/havok_contact_stack_storage.cpp)
+struct s_havok_contact_scratch_array
 {
-	element_317060 *data;
+	s_havok_contact_buffer_entry *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	array_317060() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_317060()
+	s_havok_contact_scratch_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_contact_scratch_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(element_317060), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_contact_buffer_entry), 0x12);
 		}
 	}
 };
 
-struct stack_array_317060 : array_317060
+struct s_havok_stack_contact_array : s_havok_contact_scratch_array
 {
-	element_317060 *stack_block;
+	s_havok_contact_buffer_entry *stack_block;
 	long stack_capacity;
 
-	stack_array_317060(long capacity);
-	~stack_array_317060();
+	s_havok_stack_contact_array(long capacity);
+	~s_havok_stack_contact_array();
 };
 
 // where a pair's contacts are gathered (16-byte aligned)
-struct contacts_317c00
+struct s_havok_narrow_phase_output
 {
-	array_317060 *results;
+	s_havok_contact_scratch_array *results;
 };
 
 struct object_317c00;
 
-class handler_317c00
+class c_havok_pair_contact_listener
 {
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	// the contacts found for a pair
-	virtual void handle(object_317c00 *a, object_317c00 *b, void const *input, contacts_317c00 *contacts) {}
+	virtual void handle(object_317c00 *a, object_317c00 *b, void const *input, s_havok_narrow_phase_output *contacts) {}
 };
 
-class agent_317c00
+class c_havok_narrow_phase_agent
 {
 public:
 	virtual void slot_0() {}
@@ -82,52 +82,53 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	// the pair's contacts
-	virtual void find_contacts(object_317c00 *a, object_317c00 *b, void const *input, contacts_317c00 *contacts) {}
+	virtual void find_contacts(object_317c00 *a, object_317c00 *b, void const *input, s_havok_narrow_phase_output *contacts) {}
 
 	long field_4;
-	handler_317c00 *handler;
+	c_havok_pair_contact_listener *handler;
 };
 
 // a pair: the two objects (each held by its part at +0x10) and their agent
-struct pair_317c00
+struct s_havok_narrow_phase_pair
 {
 	char *a;
 	char *b;
-	agent_317c00 *agent;
+	c_havok_narrow_phase_agent *agent;
 	long field_c;
 };
 
 // the world the narrow phase belongs to, with a flag at +0x23e that picks
 // which of two ways it runs
-struct world_317d30
+struct s_havok_narrow_phase_settings
 {
 	char unknown0[0x23e];
 	bool flag_23e;
 };
 
-class narrow_phase_317c00
+class c_havok_island_narrow_phase
 {
 public:
 	char unknown0[0x20];
-	world_317d30 *world;
+	s_havok_narrow_phase_settings *world;
 	char unknown24[0x68 - 0x24];
-	pair_317c00 *pairs;
+	s_havok_narrow_phase_pair *pairs;
 	long pair_count;
 
-	void function_3175e0(void const *step, void const *input);
-	void function_317950(void const *input);
-	void function_317c00(void const *input);
-	void function_317d30(void const *step, void const *input);
+	void havok_broad_phase_sweep_island(void const *step, void const *input);
+	void havok_narrow_phase_search_pairs(void const *input);
+	void havok_narrow_phase_collide_pairs(void const *input);
+	void havok_island_detect_collisions(void const *step, void const *input);
 };
 
+// Asks the agent of each pair for contacts and passes any found to the receiver of that agent.
 // @retail 0x317c00
-void narrow_phase_317c00::function_317c00(void const *input)
+void c_havok_island_narrow_phase::havok_narrow_phase_collide_pairs(void const *input)
 {
-	timer_add_317c00("TtNarrowPhase");
+	havok_narrow_phase_add_timer("TtNarrowPhase");
 	{
-		__declspec(align(16)) contacts_317c00 contacts;
-		stack_array_317060 results(0x40);
-		pair_317c00 *pair = pairs;
+		__declspec(align(16)) s_havok_narrow_phase_output contacts;
+		s_havok_stack_contact_array results(0x40);
+		s_havok_narrow_phase_pair *pair = pairs;
 		int const count = pair_count;
 		contacts.results = &results;
 		for (int index = count - 1; index >= 0; index--, pair++)
@@ -145,27 +146,27 @@ void narrow_phase_317c00::function_317c00(void const *input)
 			}
 		}
 	}
-	timer_add_317c00("Et");
+	havok_narrow_phase_add_timer("Et");
 }
 
-struct s_278e80_state;
-void __cdecl function_278e60(void *context);
-void __cdecl function_278e80(s_278e80_state *state);
+struct s_havok_island_overflow_state;
+void __cdecl havok_narrow_phase_track(void *context);
+void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *state);
 
 // runs a step: the step's setup, then the narrow phase one of two ways as
 // the world's flag says, all inside the object's guard
 // @retail 0x317d30
-void narrow_phase_317c00::function_317d30(void const *step, void const *input)
+void c_havok_island_narrow_phase::havok_island_detect_collisions(void const *step, void const *input)
 {
-	function_278e60(this);
-	function_3175e0(step, input);
+	havok_narrow_phase_track(this);
+	havok_broad_phase_sweep_island(step, input);
 	if (world->flag_23e)
 	{
-		function_317950(input);
+		havok_narrow_phase_search_pairs(input);
 	}
 	else
 	{
-		function_317c00(input);
+		havok_narrow_phase_collide_pairs(input);
 	}
-	function_278e80((s_278e80_state *)this);
+	havok_narrow_phase_end_tracking((s_havok_island_overflow_state *)this);
 }

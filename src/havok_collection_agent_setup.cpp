@@ -8,39 +8,40 @@
 
 // the collection operation 0x2ebc50: every child's object let go, then the
 // collection destroyed through its own deleting slot
-struct s_2ebc50_entry;
-class class_2ebc50
+struct s_havok_collection_agent_entry;
+class c_havok_keyed_agent_owner
 {
 public:
 	virtual void slot0(int flags) = 0;
 	long field_4;
 	long field_8;
-	s_2ebc50_entry *entries;
+	s_havok_collection_agent_entry *entries;
 	int count;
-	void function_2ebc50();
+	void havok_collection_agent_cleanup();
 };
 
 typedef char assert_keyed_list_children[
-	offsetof(keyed_list_2ec680, children) + offsetof(keyed_children_2ec680, data) == offsetof(class_2ebc50, entries) &&
-	offsetof(keyed_list_2ec680, children) + offsetof(keyed_children_2ec680, size) == offsetof(class_2ebc50, count) &&
-	sizeof(keyed_child_2ec680) == 8 ? 1 : -1];
+	offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, data) == offsetof(c_havok_keyed_agent_owner, entries) &&
+	offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, size) == offsetof(c_havok_keyed_agent_owner, count) &&
+	sizeof(s_havok_keyed_child_agent) == 8 ? 1 : -1];
 
 // Slot 5 of retail's tables 0x412b60 and 0x412b80 is 0x2ebc50 itself, which
 // the multisphere agents' tables share.
-void keyed_list_2ec680::cleanup()
+void c_havok_collection_agent::cleanup()
 {
-	((class_2ebc50 *)this)->function_2ebc50();
+	((c_havok_keyed_agent_owner *)this)->havok_collection_agent_cleanup();
 }
 
+// Retains one agent for each accepted child key and forwards collision queries to those agents.
 // @retail 0x2ec680
-keyed_list_2ec680::keyed_list_2ec680(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context, long arg_3) :
-	sized_2edd00(arg_3)
+c_havok_collection_agent::c_havok_collection_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3) :
+	c_havok_collection_agent_base(arg_3)
 {
-	child_description_2edd00 child;
-	child_buffer_2ec680 buffer;
+	s_havok_list_child_body child;
+	s_havok_collection_child_buffer buffer;
 	child.parent = description;
 	child.field_8 = description->field_8;
-	collection_2ec680 const *shape = (collection_2ec680 const *)description->shape;
+	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)description->shape;
 	long count = shape->child_count();
 	children.ensure_capacity(count);
 	long key = shape->first_key();
@@ -48,16 +49,16 @@ keyed_list_2ec680::keyed_list_2ec680(description_2edd00 const *description, type
 	{
 		child.key = (long)shape->child(key, &buffer);
 		child.index = key;
-		if (context->filter->accept(context, other, description, (shape_2edd00 const *)shape, key).value)
+		if (context->filter->accept(context, other, description, (c_havok_indexed_shape_list const *)shape, key).value)
 		{
-			dispatcher_2edd00 *table = context->dispatcher;
-			long first = ((typed_2edd00 *)child.key)->type();
+			s_havok_list_agent_dispatcher *table = context->dispatcher;
+			long first = ((c_havok_child_dispatch_shape *)child.key)->type();
 			long second = (*other)->type();
 			handler_2edd00 handler = table->handlers[first][second];
 			child_2edd00 *made = handler(&child, other, context, arg_3);
 			if (made)
 			{
-				keyed_child_2ec680 &slot = children.next_slot();
+				s_havok_keyed_child_agent &slot = children.next_slot();
 				slot.child = made;
 				slot.key = key;
 			}

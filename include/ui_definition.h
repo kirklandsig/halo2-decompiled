@@ -5,13 +5,13 @@
    Its first element names one "shared globals" tag per game mode; the game
    mode is the scenario's (g_4e0350, +0x10) and the window manager's
    (g_54d598.shell_mode). The shared globals name the user interface globals tag
-   (s_type_954545, unknown_234c64.h), the screen definitions and the game
+   (s_ui_globals_definition, window_channels.h), the screen definitions and the game
    variant settings tag. */
 #ifndef UI_DEFINITION_H
 #define UI_DEFINITION_H
 
-#include "unknown_234c64.h"
-#include "unknown_19d220.h"
+#include "window_channels.h"
+#include "game_variant_validation.h"
 #include "game_variant_settings.h"
 #include <stddef.h>
 
@@ -59,7 +59,7 @@ typedef char assert_scenario_shell_mode_view_offset[(offsetof(s_scenario_shell_m
 /* one game mode's shared globals tag (the part read here) */
 struct s_user_interface_shared_globals
 {
-	/* the user interface globals tag (s_type_954545) */
+	/* the user interface globals tag (s_ui_globals_definition) */
 	s_tag_reference_8 ui_definition;
 	/* the screen definitions the window manager looks up by id (0x148098) */
 	long screen_count;
@@ -74,7 +74,7 @@ typedef char assert_ui_mode_definition_size[(sizeof(s_user_interface_shared_glob
 typedef char assert_ui_mode_definition_settings[(offsetof(s_user_interface_shared_globals, game_variant_settings.tag_index) == 0x14) ? 1 : -1];
 
 /* ui_definition.cpp (ui_definition_get is declared in
-   unknown_234c64.h, ui_definition_get_skin in unknown_19b516.h) */
+   window_channels.h, ui_definition_get_skin in ui_widget_base.h) */
 s_user_interface_shared_globals *ui_mode_definition_get(void);
 void ui_game_variant_build_default(s_game_variant *variant, long engine_type);
 

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): telling the object at +0xc, then
 // destroying itself through the first virtual slot.
 
-class class_2ecc60_object
+class c_havok_releasable_child
 {
 public:
 	virtual void slot0() = 0;
@@ -13,20 +13,21 @@ public:
 	virtual void slot5() = 0;
 };
 
-class class_2ecc60
+class c_havok_single_child_owner
 {
 public:
 	virtual void slot0(int flags) = 0;
 
 	long field_4;
 	long field_8;
-	class_2ecc60_object *object;
+	c_havok_releasable_child *object;
 
-	void function_2ecc60();
+	void havok_transform_agent_cleanup();
 };
 
+// Releases the agent of the transformed child and then destroys the agent itself.
 // @retail 0x2ecc60
-void class_2ecc60::function_2ecc60()
+void c_havok_single_child_owner::havok_transform_agent_cleanup()
 {
 	object->slot5();
 	slot0(1);

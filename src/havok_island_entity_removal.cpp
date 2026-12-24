@@ -5,9 +5,9 @@
 #include "reference_counted_2d88a0.h"
 #include "owner_317280.h"
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
-class kind_316000
+class c_havok_entity_size_provider
 {
 public:
 	virtual void slot_0() {}
@@ -18,7 +18,7 @@ public:
 	virtual long slot_5() { return 0; }
 };
 
-class entity_316000 : public referenced_2d88a0
+class c_havok_indexed_island_entity : public c_havok_referenced_object
 {
 public:
 	virtual void slot_1() {}
@@ -30,45 +30,46 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void slot_10(s_315f60 *amount) {}
+	virtual void slot_10(s_havok_constraint_storage_requirements *amount) {}
 
 	char unknown8[0xc];
 	long field_14;
 	char unknown18[0x24];
-	kind_316000 *field_3c;
+	c_havok_entity_size_provider *field_3c;
 	char unknown40[4];
 	long field_44;
 	char unknown48[0x10];
 	long index;
 };
 
-class deletable_316060
+class c_havok_entity_destroy_interface
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-class island_316000
+class c_havok_entity_island
 {
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
-	virtual void slot_3(entity_316000 *entity, s_315f60 *amount) {}
+	virtual void slot_3(c_havok_indexed_island_entity *entity, s_havok_constraint_storage_requirements *amount) {}
 	virtual void slot_4(long change) {}
 
 	char unknown4[0x24];
 	bool dirty;
 	char unknown29[0x13];
-	entity_316000 **entities;
+	c_havok_indexed_island_entity **entities;
 	int entity_count;
 	char unknown44[0x14];
 
-	void function_316000(entity_316000 *entity);
+	void havok_island_remove_entity(c_havok_indexed_island_entity *entity);
 };
 
+// Takes an entity out of its island, fills its slot with the last one and lowers the island usage.
 // @retail 0x316000
-void island_316000::function_316000(entity_316000 *entity)
+void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_entity *entity)
 {
 	entities[entity->index] = entities[entity_count - 1];
 	entities[entity->index]->index = entity->index;
@@ -79,11 +80,12 @@ void island_316000::function_316000(entity_316000 *entity)
 	dirty = true;
 }
 
+// Takes a constraint out of its island in order, lowers the solver usage and drops its reference.
 // @retail 0x316060
-void owner_317280::function_316060(entity_316000 *entity)
+void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_island_entity *entity)
 {
 	ordered.remove_at_ordered(ordered.index_of(entity));
-	s_315f60 state;
+	s_havok_constraint_storage_requirements state;
 	entity->slot_10(&state);
 	remove(entity, &state);
 	dirty = true;
@@ -91,13 +93,13 @@ void owner_317280::function_316060(entity_316000 *entity)
 	entity->reference_count--;
 	if (entity->reference_count == 0)
 	{
-		if (function_279740((long)entity))
+		if (havok_object_is_cache_resident((long)entity))
 		{
 			entity->reference_count = 1;
 		}
 		else
 		{
-			((deletable_316060 *)entity)->destroy(1);
+			((c_havok_entity_destroy_interface *)entity)->destroy(1);
 		}
 	}
 }

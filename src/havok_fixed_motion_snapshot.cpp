@@ -5,7 +5,7 @@
 #include "lane_a_motion_leaves.h"
 
 // @retail 0x31a7f0
-void class_31a6b0::snapshot_into(c_motion_dispatch *out) const
+void c_havok_fixed_motion::snapshot_into(c_motion_dispatch *out) const
 {
 	out->vectors[0] = vectors[0];
 	out->vectors[1] = _mm_setzero_ps();

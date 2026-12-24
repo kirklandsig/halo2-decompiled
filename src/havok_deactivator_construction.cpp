@@ -4,19 +4,19 @@
 
 // Mutable registration records in this group are 0x28 bytes apart. This
 // accessor returns the record without inspecting its opaque fields.
-struct motion_registration_314370 { unsigned char opaque[0x28]; };
-motion_registration_314370 g_4806f8;
+struct s_havok_deactivator_class { unsigned char opaque[0x28]; };
+s_havok_deactivator_class g_4806f8;
 
 // @retail 0x314370
-void *c_314710::v3() { return &g_4806f8; }
+void *c_havok_motion_deactivator::v3() { return &g_4806f8; }
 
 // Destruction uses the shared reference teardown before freeing tag 0x26.
-// @retail 0x3146e0 deleting c_314710
+// @retail 0x3146e0 deleting c_havok_motion_deactivator
 
 // Start both displacement histories outside the normal range and both
 // orientation histories at identity, then derive the scale from the shape.
 // @retail 0x314710
-c_314710::c_314710(hkEntity *entity)
+c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {
 	distance_a = 0.01f;
 	angle_a = 0.005f;
@@ -30,12 +30,12 @@ c_314710::c_314710(hkEntity *entity)
 	rotation_a.m128_f32[3] = 1.0f;
 	_mm_store_ps(rotation_b.m128_f32, _mm_setzero_ps());
 	rotation_b.m128_f32[3] = 1.0f;
-	update_radius_squared(*(shape_bounds_314650 const * const *)((unsigned char const *)entity + 0xc));
+	update_radius_squared(*(c_havok_deactivation_shape const * const *)((unsigned char const *)entity + 0xc));
 }
 
 // The serialized form supplies the limits and the cached squared radius.
 // @retail 0x3147c0
-c_314710::c_314710(s_314320 const *description)
+c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_settings const *description)
 {
 	distance_a = description->field_4;
 	angle_a = description->field_8;

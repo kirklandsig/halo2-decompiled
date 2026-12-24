@@ -806,7 +806,7 @@ STAND_INS_FILE = "port/link/stand_ins.cpp"
 STAND_IN_RE = re.compile(r"^\s*#\s*if(?:def\s+|\s+defined\s*\(?\s*)PORT_LINK_STAND_IN_(\w+)", re.M)
 # the game source's own answer to a stand-in's question: a start-up
 # registration whose record holds the global's address (the kind
-# src/unknown_2d7540.cpp links into the physics library's list of services:
+# src/havok_service_registration.cpp links into the physics library's list of services:
 # a create function, the next record, the global the made object is kept
 # in), found by the global's address taken in a game file (src/*.cpp,
 # include/*.h), comments and strings left out. The registration makes its

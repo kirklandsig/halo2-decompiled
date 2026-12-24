@@ -1,11 +1,11 @@
-/* UNKNOWN_067E10.H: the simulation world (g_4cf77c, 0x1220 bytes at
+/* SIMULATION_VIEW_RECORDS.H: the simulation world (g_4cf77c, 0x1220 bytes at
    0x544b20): its views, the 16 players and 16 actors it tracks, and the
    queue of 0x404c-byte blocks it buffers (lane D) */
 
-#ifndef UNKNOWN_067E10_H
-#define UNKNOWN_067E10_H
+#ifndef SIMULATION_VIEW_RECORDS_H
+#define SIMULATION_VIEW_RECORDS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "input_record.h"
 
 /* a machine's 6-byte address, compared with memcmp */
@@ -17,7 +17,7 @@ struct s_machine_address
 /* a player's 12-byte key */
 typedef dword t_player_key[3];
 
-class c_class_6a600;
+class c_simulation_world_state;
 class c_simulation_view;
 struct s_network_observer;
 
@@ -35,12 +35,12 @@ struct s_simulation_view_baseline
 	long time;
 };
 
-/* the replication data a view owns (src/unknown_085540.cpp; only the fields
+/* the replication data a view owns (src/simulation_remote_machine_view.cpp; only the fields
    the view code touches) */
 struct s_simulation_view_data
 {
 	byte unknown00[0x30];
-	byte handles[8];	/* a c_handle_table_450cd0 (unknown_096ed0.h) */
+	byte handles[8];	/* a c_replication_entity_channel (replication_entity_channel.h) */
 	byte unknown38;
 	bool unknown39;
 	bool unknown3a;
@@ -59,7 +59,7 @@ public:
 	short type;
 	long unknown04;
 	s_simulation_view_data *data;
-	c_class_6a600 *world;
+	c_simulation_world_state *world;
 	long world_index;
 	s_machine_address address;
 	byte unknown1a[2];
@@ -102,7 +102,7 @@ public:
 	void detach(void);
 	void set_unknown88(bool value);
 	bool has_pending_entity(void);
-	bool function_85cb0(void);
+	bool join_data_is_delivered(void);
 	void update_baseline(void);
 	bool update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys);
 	void send_player_update(dword controller_mask, const struct s_simulation_player_state *states);
@@ -178,8 +178,8 @@ struct s_simulation_owner_player
 	dword configuration[0x24];
 };
 
-/* the 16 players a watcher knows of (unknown_084a90.cpp) */
-struct s_type_c67652
+/* the 16 players a watcher knows of (simulation_player_updates.cpp) */
+struct s_simulation_player_collection
 {
 	dword player_mask;
 	s_simulation_owner_player players[16];
@@ -206,14 +206,14 @@ struct s_simulation_player_update
 /* what the world belongs to (the simulation watcher, g_4cf780): its valid
    players; unknown1c is the mask of the machines in the game and unknown24
    their addresses */
-class c_class_58d20;
+class c_network_game_session;
 
 struct s_simulation_world_owner
 {
 	byte unknown00[4];
-	c_class_6a600 *world;
+	c_simulation_world_state *world;
 	byte unknown08[4];
-	c_class_58d20 *session;
+	c_network_game_session *session;
 	long unknown10;
 	long unknown14;
 	long unknown18;
@@ -222,29 +222,29 @@ struct s_simulation_world_owner
 	dword unknown24[0x18];
 	bool unknown84;
 	byte unknown85[3];
-	s_type_c67652 players;
+	s_simulation_player_collection players;
 	long unknownbcc;
 	dword unknownbd0[0x18];
 	bool unknownc30;
 };
 
-void simulation_player_collection_apply_update(s_type_c67652 *collection, const s_simulation_player_update *update);
+void simulation_player_collection_apply_update(s_simulation_player_collection *collection, const s_simulation_player_update *update);
 
-dword function_84be0(const s_type_c67652 *collection);
+dword simulation_player_collection_get_active_mask(const s_simulation_player_collection *collection);
 bool simulation_watcher_player_valid(long player_index, const s_simulation_world_owner *watcher, const t_player_key *key);
-bool simulation_world_player_valid(long player_index, c_class_6a600 *world, const t_player_key *key);
-dword function_696f0(c_class_6a600 *world);
+bool simulation_world_player_valid(long player_index, c_simulation_world_state *world, const t_player_key *key);
+dword simulation_world_get_confirmed_players(c_simulation_world_state *world);
 bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *unknown1c, dword *player_mask, dword *in_game_mask, dword *state, t_player_key *keys, bool force);
 
-struct s_key_450d14;
-void function_6a7f0(c_class_6a600 *world, s_key_450d14 *key, dword controller_mask, const s_simulation_player_state *states);
-void simulation_world_view_established(c_class_6a600 *world, c_simulation_view *view, bool established);
-void simulation_world_view_synchronized(c_class_6a600 *world, c_simulation_view *view, bool synchronized);
+struct s_replication_machine_address;
+void simulation_world_store_remote_actions(c_simulation_world_state *world, s_replication_machine_address *key, dword controller_mask, const s_simulation_player_state *states);
+void simulation_world_view_established(c_simulation_world_state *world, c_simulation_view *view, bool established);
+void simulation_world_view_synchronized(c_simulation_world_state *world, c_simulation_view *view, bool synchronized);
 void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, bool active);
 void simulation_view_baseline_send(s_simulation_view_baseline *baseline);
 void simulation_view_baseline_update(s_simulation_view_baseline *baseline);
 void __stdcall simulation_view_buffer_disposed(byte *buffer, c_simulation_view *view);
-void function_6b040(c_class_6a600 *world);
+void simulation_world_disconnect(c_simulation_world_state *world);
 
 /* a replicated entity (0x20 bytes) and the type definition that handles it */
 struct s_simulation_entity
@@ -281,7 +281,7 @@ struct s_simulation_entity_database
 };
 
 /* what the world distributes: the replicated handles (s_handle_peers,
-   unknown_096ed0.h, 0x2048 bytes) and the entity database */
+   replication_entity_channel.h, 0x2048 bytes) and the entity database */
 struct s_simulation_distribution
 {
 	byte peers[0x2048];
@@ -289,10 +289,10 @@ struct s_simulation_distribution
 	s_simulation_entity_database field_2098;
 };
 
-class c_class_6a600
+class c_simulation_world_state
 {
 public:
-	c_class_6a600();
+	c_simulation_world_state();
 	s_simulation_world_owner *owner;
 	s_simulation_distribution *distribution;
 	long state;
@@ -328,12 +328,12 @@ public:
 	s_simulation_block *first_block;
 	s_simulation_block *last_block;
 
-	void function_6a600(void);
-	void function_6a6f0(void);
+	void clear_players(void);
+	void clear_actors(void);
 };
 
 /* the world's record of a player, if it has one */
-static __forceinline s_simulation_world_player *world_player_get(c_class_6a600 *world, long player_index)
+static __forceinline s_simulation_world_player *world_player_get(c_simulation_world_state *world, long player_index)
 {
 	s_simulation_world_player *result = NULL;
 	long index = player_index & 0xffff;
@@ -348,7 +348,7 @@ static __forceinline s_simulation_world_player *world_player_get(c_class_6a600 *
 
 /* a client world filling its join buffer with the authority's join data
    (buffer_size counts the bytes so far) */
-inline bool world_receiving_join_data(c_class_6a600 *world)
+inline bool world_receiving_join_data(c_simulation_world_state *world)
 {
 	bool result = false;
 	long state = world->state;
@@ -357,10 +357,10 @@ inline bool world_receiving_join_data(c_class_6a600 *world)
 	return result;
 }
 
-bool world_buffer_allocate(c_class_6a600 *world);
-bool world_buffer_append(c_class_6a600 *world, long size, const void *data, long offset);
-bool world_buffer_complete(c_class_6a600 *world, long size);
-void function_6ab10(c_class_6a600 *world);
-void function_69350(c_class_6a600 *world, bool value);
+bool world_buffer_allocate(c_simulation_world_state *world);
+bool world_buffer_append(c_simulation_world_state *world, long size, const void *data, long offset);
+bool world_buffer_complete(c_simulation_world_state *world, long size);
+void simulation_world_update_queue_clear(c_simulation_world_state *world);
+void simulation_world_set_catching_up(c_simulation_world_state *world, bool value);
 
 #endif

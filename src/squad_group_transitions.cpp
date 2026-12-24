@@ -1,14 +1,15 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "squads.h"
 
 // @flags /O2 /Ob1 /Gr
 
-void function_291740(short arg_0, long arg_1);
+void ai_order_start_script(short arg_0, long arg_1);
 
 #pragma inline_depth(0)
+// Records group orders, their source and start time, clears pending changes and runs the order script if set.
 // @retail 0x202e30
-void function_202e30(short arg_0, long arg_1, byte arg_2)
+void squad_group_set_orders(short arg_0, long arg_1, byte arg_2)
 {
     byte const *local_0 = &arg_2;
     arg_1 &= 0xffff;
@@ -19,6 +20,6 @@ void function_202e30(short arg_0, long arg_1, byte arg_2)
     *(short *)(local_1 + 0x1c) = NONE;
     *(short *)(local_1 + 0x1e) = NONE;
     if (arg_0 != NONE)
-        function_291740(arg_0, arg_1 | 0x40000000);
+        ai_order_start_script(arg_0, arg_1 | 0x40000000);
 }
 #pragma inline_depth(255)

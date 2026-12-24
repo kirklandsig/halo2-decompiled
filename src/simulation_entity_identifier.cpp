@@ -2,7 +2,7 @@
 /* SIMULATION_ENTITY_IDENTIFIER.CPP: writes a simulation entity identifier
    (its index in the low 10 bits, its salt in the top 4) to a bitstream */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 
 /* writes an entity identifier's index (10 bits) and salt (4 bits) */

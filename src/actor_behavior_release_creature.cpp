@@ -1,9 +1,9 @@
 // @flags /O2 /Gr
-/* UNKNOWN_256B00.CPP: slot handler 0x77 (handler at 0x47f9a8) */
+/* ACTOR_BEHAVIOR_RELEASE_CREATURE.CPP: slot handler 0x77 (handler at 0x47f9a8) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_2551c0.h"
+#include "ai_object_iterators.h"
 
 /* the slot state of handler 0x77 */
 struct s_slot_77_state
@@ -13,23 +13,24 @@ struct s_slot_77_state
 	byte unknown0e[0x40 - 0xe];
 };
 
-short __stdcall function_256b00(long actor_index);
-short __stdcall function_256bd0(long actor_index, s_slot *slot, bool active);
-bool __stdcall function_256b60(long actor_index, s_slot *slot);
-void __stdcall function_257010(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_release_creature_priority(long actor_index);
+short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active);
+bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot);
 
 s_slot_handler_2 g_47f9a8 =
 {
 	{
 		0x77, 2, NONE, -2, 0,
-		function_256b00, function_256bd0, function_256b60, 0, NONE, {0},
+		actor_behavior_release_creature_priority, actor_behavior_release_creature_evaluate, actor_behavior_release_creature_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, 0, function_257010
+	0, 0, actor_behavior_release_creature_update_movement
 };
 
+// Rates the behavior: 3 when the actor's unit is a biped with both of two object flags set.
 // @retail 0x256b00
-short __stdcall function_256b00(long actor_index)
+short __stdcall actor_behavior_release_creature_priority(long actor_index)
 {
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -47,8 +48,9 @@ short __stdcall function_256b00(long actor_index)
 	return result;
 }
 
+// Starts a random delay of two to four seconds.
 // @retail 0x256b60
-bool __stdcall function_256b60(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot)
 {
 	s_slot_77_state *state = (s_slot_77_state *)slot;
 	real seconds = (slot_random() + 1.f) * 2.f;
@@ -56,8 +58,9 @@ bool __stdcall function_256b60(long actor_index, s_slot *slot)
 	return true;
 }
 
+// Makes the actor keep facing the way it faces.
 // @retail 0x257010
-void __stdcall function_257010(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 

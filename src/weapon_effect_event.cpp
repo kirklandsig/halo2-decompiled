@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0A36A0.CPP: the weapon effect event's v11, which retail built in a
+/* WEAPON_EFFECT_EVENT.CPP: the weapon effect event's v11, which retail built in a
    scalar-SSE object (its negations and 1.0f stores use xmm registers) */
 
 #include "effects.h"
 #include "globals.h"
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 #include "object_types_21_2.h"
 #include <string.h>
 
@@ -14,7 +14,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 // @retail 0xa36a0
 bool c_weapon_effect_event::v11(long a, long const *entities, long c, void const *data)
 {
-    long object = function_a58d0(entities[0]);
+    long object = simulation_entity_get_object(entities[0]);
     if (object != NONE)
     {
         byte *object_data = (byte *)((s_object_header *)g_4e0300->data)[object & 0xffff].object;

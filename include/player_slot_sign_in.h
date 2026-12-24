@@ -1,6 +1,6 @@
 #pragma once
-/* UNKNOWN_24B5BC.H: the profile and Live user a player
-   slot signs in with (unknown_24b5bc.cpp) */
+/* PLAYER_SLOT_SIGN_IN.H: the profile and Live user a player
+   slot signs in with (player_slot_sign_in.cpp) */
 
 #include <xtl.h>
 #include <xonline.h>

@@ -1,12 +1,12 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0805E0.CPP: the cache of the configurations of the
+/* RECENT_PLAYERS_CACHE.CPP: the cache of the configurations of the
    players met recently (entries of 0x68 bytes at 0x4cf98c, chained through
    their next index). Most of the file is outside lane D's region
    (0x7fb50..0x80be7); lane D has the recent-player iterator. */
 
-#include "unknown_11c920.h"
-#include "unknown_2312b4.h"
+#include "base_definitions.h"
+#include "online_y_menu.h"
 #include <string.h>
 #include <xtl.h>
 
@@ -89,7 +89,7 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 
 
 
-long __stdcall function_7fc80(const void *identity, long *position);
+long __stdcall player_configuration_cache_find(const void *identity, long *position);
 
 struct s_cache_property
 {
@@ -107,8 +107,9 @@ struct s_cache_property_record
 	s_cache_property *properties;
 };
 
+// Lists the players that are due for a refresh as statistics to read, with room for their names.
 // @retail 0x80940
-void function_80940(long record_capacity, s_cache_property_record *records,
+void player_configuration_cache_build_read_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, long buffer_capacity,
 	byte *buffers, long *record_count, long *property_count, long *buffer_count)
 {
@@ -154,10 +155,11 @@ void function_80940(long record_capacity, s_cache_property_record *records,
 		*buffer_count = buffer_index;
 }
 
-void function_80d70(s_cache_property_record *records, long count);
+void player_configuration_cache_finish_write(s_cache_property_record *records, long count);
 
+// Takes an entry out of the chain that orders the players by their last use.
 // @retail 0x7fd10
-void function_7fd10(long index)
+void player_configuration_cache_unlink_from_use_order(long index)
 {
 	s_player_configuration_cache_entry *entry = &g_4cf98c[index];
 	if (entry->previous_other != NONE)
@@ -170,8 +172,9 @@ void function_7fd10(long index)
 		g_4cf980 = entry->previous_other;
 }
 
+// Takes an entry out of the chain that orders the players by when they were last met.
 // @retail 0x7fd80
-void function_7fd80(long index)
+void player_configuration_cache_unlink_from_met_order(long index)
 {
 	s_player_configuration_cache_entry *entry = &g_4cf98c[index];
 	if (entry->unknown58 != NONE)
@@ -184,8 +187,9 @@ void function_7fd80(long index)
 		g_4cf988 = entry->unknown58;
 }
 
+// Finds the entry of a player, or -1, and the position where it belongs.
 // @retail 0x7fc80
-long __stdcall function_7fc80(const void *identity, long *position)
+long __stdcall player_configuration_cache_find(const void *identity, long *position)
 {
 	long middle = 0;
 	long lower = 0;
@@ -256,8 +260,9 @@ struct s_cached_player_record
 	byte source_bytes[0x90];
 };
 
+// Fills a cached player from its identifier and properties; an unknown level stays as it was.
 // @retail 0x7f8b0
-void function_7f8b0(s_cached_player_view *result, const s_cached_player_identity *identity,
+void player_configuration_build(s_cached_player_view *result, const s_cached_player_identity *identity,
 	const s_cached_player_source *source, const s_cached_player_view *previous)
 {
 	memset(result, 0, sizeof(*result));
@@ -275,12 +280,13 @@ void function_7f8b0(s_cached_player_view *result, const s_cached_player_identity
 		result->field56 = index;
 }
 
+// Moves an entry to the front of the last used players.
 // @retail 0x7fdf0
-void function_7fdf0(long index)
+void player_configuration_cache_mark_used(long index)
 {
 	if (g_4cf97c != index)
 	{
-		function_7fd10(index);
+		player_configuration_cache_unlink_from_use_order(index);
 		if (g_4cf97c != NONE)
 			g_4cf98c[g_4cf97c].previous_other = (short)index;
 		s_player_configuration_cache_entry *entry = &g_4cf98c[index];
@@ -290,12 +296,13 @@ void function_7fdf0(long index)
 	}
 }
 
+// Moves an entry to the front of the last met players.
 // @retail 0x7fe40
-void function_7fe40(long index)
+void player_configuration_cache_mark_met(long index)
 {
 	if (g_4cf984 != index)
 	{
-		function_7fd80(index);
+		player_configuration_cache_unlink_from_met_order(index);
 		if (g_4cf984 != NONE)
 			g_4cf98c[g_4cf984].unknown58 = (short)index;
 		s_player_configuration_cache_entry *entry = &g_4cf98c[index];
@@ -309,10 +316,11 @@ void function_7fe40(long index)
 
 
 struct s_player_appearance;
-bool function_153750(s_player_appearance *appearance);
+bool player_appearance_is_valid(s_player_appearance *appearance);
 
+// Returns whether the cache is sound: version, order, appearances, identifiers and both chains.
 // @retail 0x80660
-bool function_80660(void)
+bool player_configuration_cache_is_valid(void)
 {
 	bool valid = true;
 	if (g_4cf970 != 8)
@@ -334,7 +342,7 @@ bool function_80660(void)
 			appearance[5] = view->field51;
 			appearance[6] = view->field52;
 			appearance[7] = view->field53;
-			valid = function_153750((s_player_appearance *)appearance);
+			valid = player_appearance_is_valid((s_player_appearance *)appearance);
 			if (valid)
 				valid = !(view->identity.values[2] & 3) && view->identity.values[2] != 0xbad00000;
 		}
@@ -429,7 +437,7 @@ bool function_80660(void)
 }
 
 struct s_profile_record;
-void function_1537f0(s_profile_record *record);
+void player_configuration_reset(s_profile_record *record);
 
 /* resets the cache: no entries, both chains empty, every entry cleared */
 // The four chain ends are read from a local pair filled with NONE: the fill takes the -1 once as a copy, so the
@@ -437,7 +445,7 @@ void function_1537f0(s_profile_record *record);
 // stores hoist the -1 into EBP). The entry is read as `g_4cf98c[index]` at each use, which bases the loop at the
 // view's field 0x4c.
 // @retail 0x7f930
-void function_7f930(void)
+void player_configuration_cache_reset(void)
 {
 	g_4cf974 = 0;
 	g_4cf978 = 0;
@@ -453,8 +461,8 @@ void function_7f930(void)
 	{
 		s_cached_player_record record;
 		memset(&record.identity, 0, sizeof(record.identity));
-		function_1537f0((s_profile_record *)record.source_bytes);
-		function_7f8b0((s_cached_player_view *)&g_4cf98c[index].player, &record.identity,
+		player_configuration_reset((s_profile_record *)record.source_bytes);
+		player_configuration_build((s_cached_player_view *)&g_4cf98c[index].player, &record.identity,
 			(const s_cached_player_source *)record.source_bytes, NULL);
 		g_4cf98c[index].unknown58 = g_4cf98c[index].previous_other = NONE;
 		g_4cf98c[index].next = g_4cf98c[index].next_other = NONE;
@@ -469,8 +477,8 @@ void function_7f930(void)
 #include "async_write.h"
 
 struct file_reference_data;
-void async_create_file_blocking(file_reference_data const *s_type_acf665, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
-bool function_1368f0(s_type_acf665 *file);
+void async_create_file_blocking(file_reference_data const *s_file_path_record, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
+bool file_ref_exists(s_file_path_record *file);
 
 char const g_450c68[] = "z:\\player_configuration_cache.dat";
 bool g_467260 = true;
@@ -479,33 +487,33 @@ s_file_handle g_467264 = { INVALID_HANDLE_VALUE };
 /* loads the cache from its file; true when the file has the cache's size,
    its checksum and a consistent cache */
 // @retail 0x7fa40
-bool function_7fa40(void)
+bool player_configuration_cache_load(void)
 {
 	bool local_0 = false;
-	s_type_acf665 local_1;
+	s_file_path_record local_1;
 	memset(&local_1, 0, sizeof(local_1));
 	local_1.signature = FILE_REFERENCE_SIGNATURE;
 	local_1.location = NONE;
 	if ((byte)local_1.flags & 1)
-		function_1373c0(local_1.path);
-	function_137320(local_1.path, g_450c68);
+		file_path_string_cut_last_part(local_1.path);
+	file_path_append_name(local_1.path, g_450c68);
 	*(byte *)&local_1.flags |= 1;
-	if (function_1368f0(&local_1))
+	if (file_ref_exists(&local_1))
 	{
 		dword local_2 = 0;
 		if (file_ref_size(&local_1, &local_2) && local_2 == 0x8e4c)
 		{
 			dword local_3;
-			if (function_136970(&local_1, 1, &local_3))
+			if (file_ref_open(&local_1, 1, &local_3))
 			{
 				if (file_ref_read(&local_1, 0x8e4c, &g_4cf970, true))
 				{
 					dword local_4 = NONE;
-					function_163ba0(&local_4, &g_4cf978, 0x8e44);
-					if (local_4 == (dword)g_4cf974 && function_80660())
+					crc32_add_bytes(&local_4, &g_4cf978, 0x8e44);
+					if (local_4 == (dword)g_4cf974 && player_configuration_cache_is_valid())
 						local_0 = true;
 				}
-				function_136bb0(&local_1);
+				file_ref_close(&local_1);
 			}
 		}
 	}
@@ -515,32 +523,33 @@ bool function_7fa40(void)
 /* starts writing the cache to its file, opening the file the first time;
    false when the file can't be opened */
 // @retail 0x7fb50
-bool function_7fb50(void)
+bool player_configuration_cache_save(void)
 {
 	bool local_0 = false;
-	s_type_acf665 local_1;
+	s_file_path_record local_1;
 	file_ref_create(&local_1, false, g_450c68);
 	if (g_467264.handle == INVALID_HANDLE_VALUE)
 	{
 		async_create_file_blocking((file_reference_data const *)&local_1, 2, 4, 4, 2, &g_467264);
 		g_467260 = true;
 		if (g_467264.handle != INVALID_HANDLE_VALUE)
-			function_1a1310(g_467264, 0, 2, 6, NULL, &g_467260);
+			async_resize_queue_task(g_467264, 0, 2, 6, NULL, &g_467260);
 	}
 	if (g_467264.handle != INVALID_HANDLE_VALUE)
 	{
 		g_4cf974 = NONE;
-		function_163ba0((dword *)&g_4cf974, &g_4cf978, 0x8e44);
+		crc32_add_bytes((dword *)&g_4cf974, &g_4cf978, 0x8e44);
 		g_4cf970 = 8;
-		function_120d50(&g_467260, false);
+		async_wait_until_done(&g_467260, false);
 		function_1a1050_no_flush(g_467264, &g_4cf970, 0x8e4c, 0, 2, 6, NULL, &g_467260);
 		local_0 = true;
 	}
 	return local_0;
 }
 
+// Lists the changed local players as statistics to write: their name and appearance.
 // @retail 0x80bf0
-void function_80bf0(long record_capacity, s_cache_property_record *records,
+void player_configuration_cache_build_write_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, byte *buffers,
 	long *record_count, long *property_count, long *buffer_count)
 {
@@ -591,8 +600,9 @@ void function_80bf0(long record_capacity, s_cache_property_record *records,
 #include <xtl.h>
 #include <wchar.h>
 
+// Stores the names and appearances that were read, and marks those players as refreshed.
 // @retail 0x80aa0
-void function_80aa0(s_cache_property_record *records, long count)
+void player_configuration_cache_store_read_results(s_cache_property_record *records, long count)
 {
 	long position;
 	if (count <= 0) return;
@@ -603,7 +613,7 @@ void function_80aa0(s_cache_property_record *records, long count)
 		const s_cached_player_identity *local_1 = (const s_cached_player_identity *)((byte const *)local_0 - 0x14);
 		if (*(long const *)((byte const *)local_0 - 8) == 0x61 && *(long const *)((byte const *)local_0 - 4) == 4)
 		{
-			long index = function_7fc80(local_1, &position);
+			long index = player_configuration_cache_find(local_1, &position);
 			if (index != NONE)
 			{
 				s_cache_property *properties = *local_0;
@@ -649,33 +659,34 @@ void function_80aa0(s_cache_property_record *records, long count)
 bool g_51055c;
 
 struct s_profile_record;
-void function_1537f0(s_profile_record *record);
-long function_7fe90(const s_cached_player_identity *identity, long position, const s_cached_player_source *source);
+void player_configuration_reset(s_profile_record *record);
+long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source);
 
 #pragma inline_depth(0)
-static __forceinline void function_80491(long arg_0)
+static __forceinline void player_configuration_cache_mark_updated_met(long arg_0)
 {
- function_7fe40(arg_0);
+ player_configuration_cache_mark_met(arg_0);
 }
 #pragma inline_depth(8)
+// Stores the properties of a player, adding it if it is new, and marks it as local or recently met.
 // @retail 0x80490
-void function_80490(const s_cached_player_identity *identity, const s_cached_player_source *source,
+void player_configuration_cache_update_player(const s_cached_player_identity *identity, const s_cached_player_source *source,
 	bool local, bool recent)
 {
 	bool time_changed = false;
 	long position = 0;
-	long index = function_7fc80(identity, &position);
+	long index = player_configuration_cache_find(identity, &position);
 	bool changed;
 	if (index == NONE)
 	{
-		index = function_7fe90(identity, position, source);
+		index = player_configuration_cache_insert(identity, position, source);
 		changed = true;
 	}
 	else
 	{
 		s_player_configuration_cache_entry *entry = &g_4cf98c[index];
 		s_cached_player_view player;
-		function_7f8b0(&player, identity, source, (const s_cached_player_view *)&entry->player);
+		player_configuration_build(&player, identity, source, (const s_cached_player_view *)&entry->player);
 		changed = memcmp(&entry->player, &player, sizeof(entry->player)) != 0;
 		if (changed)
 			memcpy(&entry->player, &player, sizeof(entry->player));
@@ -701,24 +712,25 @@ void function_80490(const s_cached_player_identity *identity, const s_cached_pla
 		changed = changed || !(entry->flags & 16);
 		entry->flags |= 16;
 	}
-	function_80491(index);
+	player_configuration_cache_mark_updated_met(index);
 	if (changed || time_changed)
 		g_51055c = true;
 }
 
 #pragma inline_depth(0)
+// Adds a player of whom only the identifier is known, to be read from the statistics later.
 // @retail 0x80330
-long __stdcall function_80330(const s_cached_player_identity *identity, long position)
+long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_identity *identity, long position)
 {
 	s_cached_player_source source;
-	function_1537f0((s_profile_record *)&source);
+	player_configuration_reset((s_profile_record *)&source);
 	((byte *)&source.field40)[2] = 0;
 	((byte *)&source.field40)[3] = 0;
 	source.field45 = 0;
 	source.field46 = 0;
 	((byte *)&source.field40)[0] = 10;
 	((byte *)&source.field40)[1] = 10;
-	long index = function_7fe90(identity, position, &source);
+	long index = player_configuration_cache_insert(identity, position, &source);
 	if (index != NONE)
  {
   s_player_configuration_cache_entry *local_0 = g_4cf98c + index;
@@ -730,14 +742,14 @@ long __stdcall function_80330(const s_cached_player_identity *identity, long pos
 
 /* inserts a player at the given position of the recent-players cache, evicting the oldest when it is full */
 // @retail 0x7fe90
-long function_7fe90(const s_cached_player_identity *identity, long position, const s_cached_player_source *source)
+long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source)
 {
 	long removed = NONE;
 	if (g_4cf978 == 350)
 	{
 		removed = g_4cf980;
-		function_7fd10(g_4cf980);
-		function_7fd80(removed);
+		player_configuration_cache_unlink_from_use_order(g_4cf980);
+		player_configuration_cache_unlink_from_met_order(removed);
 	}
 	long lower = 0;
 	long upper = 0;
@@ -821,43 +833,46 @@ long function_7fe90(const s_cached_player_identity *identity, long position, con
 
 struct s_network_session_player;
 
+// Stores the properties of a player of the session as a recently met player.
 // @retail 0x805d0
-void __fastcall function_805d0(s_network_session_player *player)
+void __fastcall player_configuration_cache_record_session_player(s_network_session_player *player)
 {
- function_80490((const s_cached_player_identity *)player,
+ player_configuration_cache_update_player((const s_cached_player_identity *)player,
   (const s_cached_player_source *)((const byte *)player + 0xa8), false, true);
 }
 
 #pragma inline_depth(0)
-static __forceinline void function_80441(long arg_0)
+static __forceinline void player_configuration_cache_mark_shown_used(long arg_0)
 {
- function_7fdf0(arg_0);
+ player_configuration_cache_mark_used(arg_0);
 }
 #pragma inline_depth(8)
+// Copies the cached player with the given identifier; adds an unknown one so that it gets read.
 // @retail 0x80440
-void function_80440(const s_cached_player_identity *identity, s_recent_player *player)
+void player_configuration_cache_get_player(const s_cached_player_identity *identity, s_recent_player *player)
 {
  long position = 0;
- long index = function_7fc80(identity, &position);
+ long index = player_configuration_cache_find(identity, &position);
  if (index == NONE)
-  index = function_80330(identity, position);
+  index = player_configuration_cache_insert_unknown(identity, position);
  memcpy(player, &g_4cf98c[index].player, sizeof(*player));
- function_80441(index);
+ player_configuration_cache_mark_shown_used(index);
 }
 
 bool g_510554;
 dword g_510558;
-bool function_7fb50(void);
+bool player_configuration_cache_save(void);
 
+// Saves a changed cache every ten seconds and marks players not refreshed for about 7 hours as due.
 // @retail 0x80390
-void function_80390(void)
+void player_configuration_cache_update(void)
 {
  if (g_51055c && g_510554)
  {
   dword local_0 = GetTickCount();
   if (local_0 - g_510558 > 10000)
   {
-   if (function_7fb50())
+   if (player_configuration_cache_save())
     g_51055c = false;
    g_510558 = local_0;
   }
@@ -879,5 +894,5 @@ void function_80390(void)
  }
 }
 
-s_4cf790 g_004cf790;
-s_4cf970 g_004cf970;
+s_transport_and_bandwidth_globals g_004cf790;
+s_recent_players_file g_004cf970;

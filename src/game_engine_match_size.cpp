@@ -1,26 +1,27 @@
 // @flags /O2 /Gr
-/* UNKNOWN_163080.CPP: whether the game engine flag at +0xc10 of the
+/* GAME_ENGINE_MATCH_SIZE.CPP: whether the game engine flag at +0xc10 of the
    multiplayer globals is set. Decompiled by lane R for the effects
    (0x175fa0). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-struct s_163080_globals
+struct s_match_size_flags
 {
 	byte unknown00[0xc10];
 	byte flag0 : 1;
 	byte : 7;
 };
 
-__declspec(noinline) bool function_163080(void);
+__declspec(noinline) bool game_engine_is_large_match(void);
 
+// Returns whether the active game engine counted more than eight players in its last update.
 // @retail 0x163080
-bool function_163080(void)
+bool game_engine_is_large_match(void)
 {
 	bool result = false;
 
 	if (g_55e4d0[g_4e9ae8->engine_index])
-		result = ((s_163080_globals *)g_4e9ae8)->flag0;
+		result = ((s_match_size_flags *)g_4e9ae8)->flag0;
 	return result;
 }

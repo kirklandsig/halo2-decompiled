@@ -3,17 +3,17 @@
 
 #include "reference_base_318970.h"
 
-struct s_result_319230;
-struct s_operand_319230;
+struct s_havok_pair_filter_result;
+struct s_havok_pair_filter_collidable;
 
 // The world owns a reference to this two-slot pair filter at +0x250.
-class class_30cea0 : public reference_base_318970
+class c_havok_world_pair_filter : public c_havok_reference_base
 {
 public:
 	REFERENCED_NEW_2D88A0(4)
-	virtual s_result_319230 query_pair(s_operand_319230 const *a, s_operand_319230 const *b) const;
+	virtual s_havok_pair_filter_result query_pair(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const;
 };
 
-typedef char assert_world_pair_filter_size[(sizeof(class_30cea0) == 8) ? 1 : -1];
+typedef char assert_world_pair_filter_size[(sizeof(c_havok_world_pair_filter) == 8) ? 1 : -1];
 
 #endif

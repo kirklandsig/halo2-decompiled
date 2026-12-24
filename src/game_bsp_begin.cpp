@@ -1,13 +1,14 @@
 // @flags /O2 /Gr
-/* UNKNOWN_137D40.CPP: clears three 0x40-byte blocks of the game globals,
+/* GAME_BSP_BEGIN.CPP: clears three 0x40-byte blocks of the game globals,
    stores the current index, then runs every subsystem's +0x10 callback */
 
-#include "unknown_440dd8.h"
+#include "game_subsystem_callbacks.h"
 #include "globals.h"
 #include <string.h>
 
+// Clears the cluster masks and calls the new structure bsp function of every subsystem.
 // @retail 0x137d40
-void function_137d40()
+void game_bsp_begin()
 {
     s_game_options_view *g = g_4e6948;
     memset((byte *)g + 0x1138, 0, 0x40);

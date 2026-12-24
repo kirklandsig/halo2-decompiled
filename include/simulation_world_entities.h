@@ -1,15 +1,15 @@
-/* UNKNOWN_XA19F52.H: the simulation world's entity database, as
-   src/unknown_0a58d0.cpp (an entity's object) and src/unknown_0aa4d0.cpp
+/* SIMULATION_WORLD_ENTITIES.H: the simulation world's entity database, as
+   src/simulation_objects.cpp (an entity's object) and src/simulation_relevance.cpp
    (an entity's relevance to the observers) see it */
 
-#ifndef UNKNOWN_XA19F52_H
-#define UNKNOWN_XA19F52_H
+#ifndef SIMULATION_WORLD_ENTITIES_H
+#define SIMULATION_WORLD_ENTITIES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 
-/* the entity definitions (g_4cf784, src/unknown_067eb0.cpp): a count, then
+/* the entity definitions (g_4cf784, src/simulation_setup.cpp): a count, then
    one definition per entity type */
 extern long g_4cf784;
 
@@ -49,7 +49,7 @@ struct s_simulation_world_view
 };
 
 /* the entity an index stands for, or none when its salt is stale
-   (src/unknown_0a58d0.cpp) */
+   (src/simulation_objects.cpp) */
 s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table, long entity_index);
 
 #endif

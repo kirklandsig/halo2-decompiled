@@ -1,11 +1,11 @@
 /* SOUND_SOURCES.H: the views shared by the sound source callbacks
-   (unknown_18c250.cpp, unknown_18c810.cpp) */
+   (sound_source_updates.cpp, sound_source_callbacks.cpp) */
 #ifndef SOUND_SOURCES_H
 #define SOUND_SOURCES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "object_queries.h"
 
 struct s_object;
@@ -19,7 +19,7 @@ struct s_looping_sound_source
 	byte unknown10[0xbc - 0x10];
 };
 
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
 struct s_tag_instance_view
 {
@@ -90,7 +90,7 @@ static inline s_sound_class_spatialization *sound_class_get_spatialization(s_sou
 }
 
 /* a sound marker: a node and a position and direction relative to it
-   (unknown_189010.cpp builds them as s_sound_source_description) */
+   (sound_play_requests.cpp builds them as s_sound_source_description) */
 struct s_sound_marker
 {
 	byte node_index;
@@ -115,7 +115,7 @@ struct s_sound_position
 };
 
 /* where a sound plays from: what the update callbacks fill in */
-struct s_type_99c531
+struct s_sound_source_location
 {
 	union
 	{
@@ -158,7 +158,7 @@ struct s_sound_source_state
 /* the sound source types: what a playing sound asks of its source */
 struct s_sound_source_callbacks
 {
-	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker, s_type_99c531 *location);
+	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
 	void (__stdcall *proc1)(long object_index, long tag_index, long a, long b);
 	void (__stdcall *proc2)(long object_index, long unused, long tag_index, long set_index, long permutation, long scale);
 	bool (__stdcall *spatialize)(long object_index, long tag_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization);
@@ -172,7 +172,7 @@ struct s_sound_source_callbacks
 /* what playing a sound asks for (0x58 bytes) */
 struct s_sound_request
 {
-	s_type_99c531 location;
+	s_sound_source_location location;
 	long platform_playback;
 	long object_index;
 	s_sound_source_callbacks const *source;
@@ -180,9 +180,9 @@ struct s_sound_request
 	char const *variant;
 };
 
-bool __stdcall function_18c250(long object_index, long tag_index, s_sound_marker const *marker, s_type_99c531 *location);
-bool __stdcall function_18c3b0(long object_index, long tag_index, s_sound_marker const *marker, s_type_99c531 *location);
-void __stdcall function_18c630(long object_index, long tag_index, long a, long b);
-void __stdcall function_18c6a0(long object_index, long unused, long tag_index, long set_index, long permutation, long scale);
+bool __stdcall sound_source_update_directional(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
+bool __stdcall sound_source_update_object(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);
+void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long a, long b);
+void __stdcall sound_source_on_voice_update(long object_index, long unused, long tag_index, long set_index, long permutation, long scale);
 
 #endif

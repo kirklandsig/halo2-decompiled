@@ -2,7 +2,7 @@
 #define PALETTE_CACHE_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "xtl.h"
 
 

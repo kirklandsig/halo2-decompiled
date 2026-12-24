@@ -1,12 +1,12 @@
-/* UNKNOWN_01E930.H: the sound settings Bink plays through (unknown_01e930.cpp
-   defines g_51ebe4; the voice effects of unknown_191270.cpp and the sound
-   streams of unknown_2ae170.cpp use its DirectSound object), and the movie
-   head the Bink files (unknown_01e930.cpp, unknown_1564e0.cpp) read */
+/* MOVIE_PLAYER.H: the sound settings Bink plays through (movie_player.cpp
+   defines g_51ebe4; the voice effects of sound_effects_image.cpp and the sound
+   streams of sound_stream_codecs.cpp use its DirectSound object), and the movie
+   head the Bink files (movie_player.cpp, bink_frame_display.cpp) read */
 
-#ifndef UNKNOWN_01E930_H
-#define UNKNOWN_01E930_H
+#ifndef MOVIE_PLAYER_H
+#define MOVIE_PLAYER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_bink_sound_settings
 {

@@ -1,26 +1,27 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_11CB00.CPP: language and region codes, quaternion and ray math */
+/* QUATERNION_AND_SEGMENT_MATH.CPP: language and region codes, quaternion and ray math */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "segment_sphere.h"
 #include "globals.h"
-#include "unknown_11cb00.h"
-#include "unknown_11cc90.h"
+#include "quaternion_and_segment_math.h"
+#include "vector_magnitudes.h"
 #include "vector_products.h"
 #include "vector2f_products.h"
 #include <math.h>
 #include <xtl.h>
 
-inline void decal_project_point_17d9a0(real const *point, short axis, bool side, point2f *out);
+inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
 long g_47ff34 = -1;
 
-void function_11d610(quaternionf *q);
-void function_11d820(quaternionf const *a, quaternionf const *b, quaternionf *out);
-short function_120850(vector3f const *v);
+void quaternion_make_unit(quaternionf *q);
+void quaternion_product(quaternionf const *a, quaternionf const *b, quaternionf *out);
+short vector3f_get_dominant_axis(vector3f const *v);
 
+// Returns the short letter code of a language, or an empty string.
 // @retail 0x11cb00
-char const *function_11cb00(
+char const *language_get_code(
 	long language)
 {
 	struct
@@ -55,8 +56,9 @@ char const *function_11cb00(
 	return name;
 }
 
+// Returns the region the console was sold in, asking for it only the first time.
 // @retail 0x11cbb0
-long function_11cbb0()
+long console_get_region()
 {
 	if (g_47ff34 == NONE)
 	{
@@ -82,8 +84,9 @@ long function_11cbb0()
 	return g_47ff34;
 }
 
+// Mixes two quaternions linearly along the shorter way and normalizes the result.
 // @retail 0x11d950
-void function_11d950(
+void quaternion_blend_linear(
 	quaternionf const *b,
 	quaternionf const *a,
 	quaternionf *out,
@@ -98,10 +101,10 @@ void function_11d950(
 	out->j = a->j * t + s * b->j;
 	out->k = a->k * t + s * b->k;
 	out->w = b->w * s + t * a->w;
-	function_11d610(out);
+	quaternion_make_unit(out);
 }
 
-struct s_11da11
+struct s_quaternion_arc_terms
 {
 	real field_0;
 	real field_4;
@@ -112,14 +115,15 @@ struct s_11da11
 	};
 };
 
+// Mixes two quaternions along the arc between them, or snaps to one when they nearly coincide.
 // @retail 0x11da10
-void function_11da10(
+void quaternion_blend_spherical(
 	quaternionf const *a,
 	quaternionf const *b,
 	quaternionf *out,
 	real t)
 {
-	s_11da11 local_0;
+	s_quaternion_arc_terms local_0;
 	local_0.field_4 = 1.f - t;
 	local_0.field_0 = a->j * b->j + a->k * b->k + b->i * a->i + a->w * b->w;
 	real sin_omega;
@@ -210,8 +214,9 @@ __inline void quaternion_rotate_point(
 	out->z = v->z * m + cz * w2 + d * q->k;
 }
 
+// Combines two transforms made of a rotation, a position and a scale.
 // @retail 0x11dbb0
-void function_11dbb0(
+void quaternion_transform_multiply(
 	real_quaternion_transform const *a,
 	real_quaternion_transform *out,
 	real_quaternion_transform const *b)
@@ -228,7 +233,7 @@ void function_11dbb0(
 		temp = *b;
 		b = &temp;
 	}
-	function_11d820(&a->rotation, &b->rotation, &out->rotation);
+	quaternion_product(&a->rotation, &b->rotation, &out->rotation);
 	quaternion_rotate_point(&a->rotation, &b->position, &out->position);
 	if (a->scale != 1.f)
 	{
@@ -244,8 +249,9 @@ void function_11dbb0(
 	out->position.z = a->position.z + out->position.z;
 }
 
+// Inverts a transform made of a rotation, a position and a scale.
 // @retail 0x11dd80
-void function_11dd80(
+void quaternion_transform_invert(
 	real_quaternion_transform const *in,
 	real_quaternion_transform *out)
 {
@@ -267,8 +273,9 @@ void function_11dd80(
 	out->position.z = out->position.z * -1.f;
 }
 
+// Computes the yaw and pitch angles of a direction.
 // @retail 0x11df30
-vector2f *function_11df30(
+vector2f *vector3f_get_yaw_and_pitch(
 	vector2f *angles,
 	vector3f const *v)
 {
@@ -277,8 +284,9 @@ vector2f *function_11df30(
 	return angles;
 }
 
+// Returns the squared distance from a point to a line segment.
 // @retail 0x11e000
-real function_11e000(
+real point_to_segment_distance_squared(
 	point3f const *b,
 	point3f const *a,
 	vector3f const *d)
@@ -303,13 +311,14 @@ real function_11e000(
 	return result;
 }
 
-PRIVATE inline real function_11e5e1(vector3f const *arg_0, vector3f const *arg_1)
+PRIVATE inline real segment_sphere_dot_product(vector3f const *arg_0, vector3f const *arg_1)
 {
 	return arg_0->i * arg_1->i + arg_0->j * arg_1->j + arg_0->k * arg_1->k;
 }
 
+// Tells whether a line segment touches or starts inside a sphere.
 // @retail 0x11e5e0
-bool function_11e5e0(
+bool segment_intersects_sphere(
 	point3f const *segment_start,
 	vector3f const *direction,
 	point3f const *arg_28f920,
@@ -321,20 +330,20 @@ bool function_11e5e0(
 	delta.i = segment_start->x - arg_28f920->x;
 	delta.j = segment_start->y - arg_28f920->y;
 	delta.k = segment_start->z - arg_28f920->z;
-	c = function_11e5e1(&delta, &delta) - radius * radius;
+	c = segment_sphere_dot_product(&delta, &delta) - radius * radius;
 
 	if (c < 0.f)
 		return true;
 	else
 	{
 		vector3f d = *direction;
-		real b = function_11e5e1(&delta, &d);
+		real b = segment_sphere_dot_product(&delta, &d);
 
 		if (b >= 0.f)
 			return false;
 		else
 		{
-			real a = function_11e5e1(&d, &d);
+			real a = segment_sphere_dot_product(&d, &d);
 			real disc = b * b - a * c;
 
 			if (disc <= 0.f)
@@ -351,7 +360,7 @@ bool function_11e5e0(
 	}
 }
 
-PRIVATE __forceinline vector3f cross_11ea30(vector3f const *a, vector3f const *b)
+PRIVATE __forceinline vector3f cross3f_by_value(vector3f const *a, vector3f const *b)
 {
 	vector3f result;
 	result.i = a->j * b->k - b->j * a->k;
@@ -360,17 +369,17 @@ PRIVATE __forceinline vector3f cross_11ea30(vector3f const *a, vector3f const *b
 	return result;
 }
 
-PRIVATE __forceinline real dot_11ea30(vector3f const *a, vector3f const *b)
+PRIVATE __forceinline real dot3f_reversed(vector3f const *a, vector3f const *b)
 {
 	return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-PRIVATE __forceinline real clamp_11ea30(real value)
+PRIVATE __forceinline real segment_parameter_clamp(real value)
 {
 	return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
 }
 
-PRIVATE __forceinline point3f point_11ea30(point3f const *origin, vector3f const *direction, real parameter)
+PRIVATE __forceinline point3f segment_get_point_by_value(point3f const *origin, vector3f const *direction, real parameter)
 {
 	point3f result;
 	result.x = direction->i * parameter + origin->x;
@@ -379,14 +388,14 @@ PRIVATE __forceinline point3f point_11ea30(point3f const *origin, vector3f const
 	return result;
 }
 
-PRIVATE __forceinline void cross_out_11ea30(vector3f const *a, vector3f const *b, vector3f *out)
+PRIVATE __forceinline void cross3f_to_output(vector3f const *a, vector3f const *b, vector3f *out)
 {
 	out->i = a->j * b->k - b->j * a->k;
 	out->j = a->k * b->i - a->i * b->k;
 	out->k = b->j * a->i - a->j * b->i;
 }
 
-PRIVATE __forceinline void point_out_11ea30(point3f const *origin, vector3f const *direction, real parameter, point3f *out)
+PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f const *direction, real parameter, point3f *out)
 {
 	out->x = direction->i * parameter + origin->x;
 	out->y = direction->j * parameter + origin->y;
@@ -395,16 +404,16 @@ PRIVATE __forceinline void point_out_11ea30(point3f const *origin, vector3f cons
 
 /* the segment parameters when the directions are parallel: each is the mean of the clamped parameters of the
    other segment's two ends projected onto it (shared by 0x11ea30 and 0x11e130) */
-PRIVATE __forceinline void parallel_parameters_11ea30(vector3f const *u, vector3f const *v, vector3f const *delta, real *ta, real *tb)
+PRIVATE __forceinline void parallel_segments_get_parameters(vector3f const *u, vector3f const *v, vector3f const *delta, real *ta, real *tb)
 {
-	real uv = dot_11ea30(u, v);
+	real uv = dot3f_reversed(u, v);
 	real uu = u->j * u->j + u->k * u->k + u->i * u->i;
 	if (uu > 0.0001f)
 	{
 		real inverse = 1.0f / uu;
-		real start = dot_11ea30(u, delta) * inverse;
+		real start = dot3f_reversed(u, delta) * inverse;
 		real end = uv * inverse + start;
-		*ta = (clamp_11ea30(start) + clamp_11ea30(end)) * 0.5f;
+		*ta = (segment_parameter_clamp(start) + segment_parameter_clamp(end)) * 0.5f;
 	}
 	else
 		*ta = 0.0f;
@@ -412,22 +421,23 @@ PRIVATE __forceinline void parallel_parameters_11ea30(vector3f const *u, vector3
 	if (vv > 0.0001f)
 	{
 		real inverse = 1.0f / vv;
-		real start = 0.0f - dot_11ea30(v, delta) * inverse;
+		real start = 0.0f - dot3f_reversed(v, delta) * inverse;
 		real end = uv * inverse + start;
-		*tb = (clamp_11ea30(start) + clamp_11ea30(end)) * 0.5f;
+		*tb = (segment_parameter_clamp(start) + segment_parameter_clamp(end)) * 0.5f;
 	}
 	else
 		*tb = 0.0f;
 }
 
+// Tells whether two line segments come within a radius of each other.
 // @retail 0x11ea30
-long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius)
+long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius)
 {
 	vector3f delta;
 	vector3d_from_points3d(a, b, &delta);
 	vector3f normal;
-	cross_out_11ea30(u, v, &normal);
-	real normal_squared = dot_11ea30(&normal, &normal);
+	cross3f_to_output(u, v, &normal);
+	real normal_squared = dot3f_reversed(&normal, &normal);
 	real ta, tb;
 	if (!(fabs(normal_squared) < 0.0001f))
 	{
@@ -436,35 +446,35 @@ long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vect
 		normal.j *= inverse;
 		normal.k *= inverse;
 		vector3f cross_a;
-		cross_out_11ea30(&delta, v, &cross_a);
-		ta = dot_11ea30(&cross_a, &normal);
+		cross3f_to_output(&delta, v, &cross_a);
+		ta = dot3f_reversed(&cross_a, &normal);
 		vector3f cross_b;
-		cross_out_11ea30(&delta, u, &cross_b);
-		tb = dot_11ea30(&cross_b, &normal);
+		cross3f_to_output(&delta, u, &cross_b);
+		tb = dot3f_reversed(&cross_b, &normal);
 		bool outside_a = ta < 0.0f || ta > 1.0f;
 		bool outside_b = tb < 0.0f || tb > 1.0f;
 		if (outside_a || outside_b)
 		{
 			point3f endpoint_a, endpoint_b;
 			if (outside_a)
-				point_out_11ea30(a, u, ta < 0.0f ? 0.0f : 1.0f, &endpoint_a);
+				segment_get_point_at(a, u, ta < 0.0f ? 0.0f : 1.0f, &endpoint_a);
 			if (outside_b)
-				point_out_11ea30(b, v, tb < 0.0f ? 0.0f : 1.0f, &endpoint_b);
-			if ((outside_a && function_11e5e0(b, v, &endpoint_a, radius)) ||
-				(outside_b && function_11e5e0(a, u, &endpoint_b, radius)))
+				segment_get_point_at(b, v, tb < 0.0f ? 0.0f : 1.0f, &endpoint_b);
+			if ((outside_a && segment_intersects_sphere(b, v, &endpoint_a, radius)) ||
+				(outside_b && segment_intersects_sphere(a, u, &endpoint_b, radius)))
 				return 1;
 			return 0;
 		}
 	}
 	else
-		parallel_parameters_11ea30(u, v, &delta, &ta, &tb);
+		parallel_segments_get_parameters(u, v, &delta, &ta, &tb);
 	point3f point_a;
-	point_out_11ea30(a, u, ta, &point_a);
+	segment_get_point_at(a, u, ta, &point_a);
 	point3f point_b;
-	point_out_11ea30(b, v, tb, &point_b);
+	segment_get_point_at(b, v, tb, &point_b);
 	vector3f difference;
 	vector3d_from_points3d(&point_a, &point_b, &difference);
-	if (dot_11ea30(&difference, &difference) <= radius * radius)
+	if (dot3f_reversed(&difference, &difference) <= radius * radius)
 		return 1;
 	return 0;
 }
@@ -472,7 +482,7 @@ long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vect
 /* the direction comes before the center: callers set up register arguments last to first, and retail's
    0x1a8c30 loads the center before the direction */
 // @retail 0x11e6f0
-real function_11e6f0(
+real ray_get_sphere_entry(
 	point3f const *origin,
 	vector3f const *direction,
 	point3f const *center,
@@ -507,8 +517,9 @@ real function_11e6f0(
 	}
 }
 
+// Tells whether a point lies on a triangle in space and gives its two weights within it.
 // @retail 0x11e800
-bool function_11e800(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v)
+bool point_is_on_triangle(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v)
 {
 	vector3f n, w, e2, e1;
 	real d;
@@ -516,21 +527,21 @@ bool function_11e800(point3f const *p, point3f const *a, point3f const *b, point
 	vector3d_from_points3d(a, p, &w);
 	vector3d_from_points3d(a, b, &e2);
 	vector3d_from_points3d(a, c, &e1);
-	cross_out_11ea30(&e2, &e1, &n);
+	cross3f_to_output(&e2, &e1, &n);
 	d = dot3f(&n, &w);
 	if (d * d < length_sq3f(&n) * 0.0001f)
 	{
-		short axis = function_120850(&n);
+		short axis = vector3f_get_dominant_axis(&n);
 		bool positive = n.n[axis] > 0.f;
 		vector2f w2, b2;
-		decal_project_point_17d9a0(e2.n, axis, positive, (point2f *)&b2);
-		decal_project_point_17d9a0(w.n, axis, positive, (point2f *)&w2);
+		decal_flatten_point(e2.n, axis, positive, (point2f *)&b2);
+		decal_flatten_point(w.n, axis, positive, (point2f *)&w2);
 		real ca = cross_product2d(&b2, &w2);
 
 		if (ca > -0.0001f)
 		{
 			vector2f c2;
-			decal_project_point_17d9a0(e1.n, axis, positive, (point2f *)&c2);
+			decal_flatten_point(e1.n, axis, positive, (point2f *)&c2);
 			real cb = cross_product2d(&w2, &c2);
 
 			if (cb > -0.0001f)
@@ -554,8 +565,9 @@ bool function_11e800(point3f const *p, point3f const *a, point3f const *b, point
 	return false;
 }
 
+// Lists the eight corners of a box.
 // @retail 0x11f9a0
-long function_11f9a0(
+long box3f_get_corners(
 	box3f const *rectangle,
 	long maximum_vertex_count,
 	point3f vertices[])
@@ -587,28 +599,29 @@ long function_11f9a0(
 	return 8;
 }
 
-PRIVATE __forceinline void cross_11e130(vector3f const *a, vector3f const *b, vector3f *out)
+PRIVATE __forceinline void segment_distance_cross_product(vector3f const *a, vector3f const *b, vector3f *out)
 {
 	out->i = a->j * b->k - b->j * a->k;
 	out->j = a->k * b->i - a->i * b->k;
 	out->k = b->j * a->i - a->j * b->i;
 }
 
-PRIVATE __forceinline void point_11e130(point3f const *origin, vector3f const *direction, real parameter, point3f *out)
+PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vector3f const *direction, real parameter, point3f *out)
 {
 	out->x = direction->i * parameter + origin->x;
 	out->y = direction->j * parameter + origin->y;
 	out->z = direction->k * parameter + origin->z;
 }
 
+// Returns the squared distance between two line segments.
 // @retail 0x11e130
-real function_11e130(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v)
+real segment_to_segment_distance_squared(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v)
 {
 	vector3f delta;
 	vector3d_from_points3d(a, b, &delta);
 	vector3f normal;
-	cross_11e130(u, v, &normal);
-	real normal_squared = dot_11ea30(&normal, &normal);
+	segment_distance_cross_product(u, v, &normal);
+	real normal_squared = dot3f_reversed(&normal, &normal);
 	real ta, tb;
 	if (!(fabs(normal_squared) < 0.0001f))
 	{
@@ -617,11 +630,11 @@ real function_11e130(point3f const *a, vector3f const *u, point3f const *b, vect
 		normal.j *= inverse;
 		normal.k *= inverse;
 		vector3f cross_a;
-		cross_11e130(&delta, v, &cross_a);
-		ta = dot_11ea30(&cross_a, &normal);
+		segment_distance_cross_product(&delta, v, &cross_a);
+		ta = dot3f_reversed(&cross_a, &normal);
 		vector3f cross_b;
-		cross_11e130(&delta, u, &cross_b);
-		tb = dot_11ea30(&cross_b, &normal);
+		segment_distance_cross_product(&delta, u, &cross_b);
+		tb = dot3f_reversed(&cross_b, &normal);
 		bool outside_a = ta < 0.0f || ta > 1.0f;
 		bool outside_b = tb < 0.0f || tb > 1.0f;
 		if (outside_a || outside_b)
@@ -631,25 +644,25 @@ real function_11e130(point3f const *a, vector3f const *u, point3f const *b, vect
 			if (outside_a)
 			{
 				point3f endpoint;
-				point_11e130(a, u, ta < 0.0f ? 0.0f : 1.0f, &endpoint);
-				distance_a = function_11e000(&endpoint, b, v);
+				segment_distance_point_at(a, u, ta < 0.0f ? 0.0f : 1.0f, &endpoint);
+				distance_a = point_to_segment_distance_squared(&endpoint, b, v);
 			}
 			if (outside_b)
 			{
 				point3f endpoint;
-				point_11e130(b, v, tb < 0.0f ? 0.0f : 1.0f, &endpoint);
-				distance_b = function_11e000(&endpoint, a, u);
+				segment_distance_point_at(b, v, tb < 0.0f ? 0.0f : 1.0f, &endpoint);
+				distance_b = point_to_segment_distance_squared(&endpoint, a, u);
 			}
 			return distance_a > distance_b ? distance_b : distance_a;
 		}
 	}
 	else
-		parallel_parameters_11ea30(u, v, &delta, &ta, &tb);
+		parallel_segments_get_parameters(u, v, &delta, &ta, &tb);
 	point3f point_a;
-	point_11e130(a, u, ta, &point_a);
+	segment_distance_point_at(a, u, ta, &point_a);
 	point3f point_b;
-	point_11e130(b, v, tb, &point_b);
+	segment_distance_point_at(b, v, tb, &point_b);
 	vector3f difference;
 	vector3d_from_points3d(&point_a, &point_b, &difference);
-	return dot_11ea30(&difference, &difference);
+	return dot3f_reversed(&difference, &difference);
 }

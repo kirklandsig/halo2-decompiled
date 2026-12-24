@@ -1,29 +1,29 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1fb7e0.h"
+#include "ai_dialogue_requests.h"
 #include <string.h>
 
-struct s_20d0c0
+struct s_vocalization_context
 {
     short field_0;
     short field_2;
     long field_4;
-    s_1fb7e0_data field_8;
+    s_ai_event_payload field_8;
 };
 struct s_node_owner;
 struct s_audio_queue;
 extern s_audio_queue *g_4f939c;
-long __declspec(noinline) function_20f040(short arg_0);
+long __declspec(noinline) ai_team_get_side(short arg_0);
 void sound_choose_permutation(long arg_0, s_sound_permutation_reference *arg_1, bool *arg_2);
-bool function_20b450(long arg_0, real arg_1);
-short function_20afb0(long arg_0, dword *arg_1);
-bool function_20b050(long arg_0, dword arg_1);
-short function_1145f0(long arg_0, s_sound_permutation_reference const *arg_1, short arg_2);
-long function_114440(long arg_0);
-bool function_20f6a0(s_node_owner *arg_0, long arg_1);
+bool sound_set_cooldown(long arg_0, real arg_1);
+short sound_permutation_history_get_mask(long arg_0, dword *arg_1);
+bool sound_permutation_history_set_mask(long arg_0, dword arg_1);
+short dialogue_sound_get_duration_ticks(long arg_0, s_sound_permutation_reference const *arg_1, short arg_2);
+long unit_dialogue_get_name(long arg_0);
+bool vocalization_queue_insert(s_node_owner *arg_0, long arg_1);
 
-PRIVATE __forceinline long function_20f2d1(real arg_0)
+PRIVATE __forceinline long vocalization_round_ticks(real arg_0)
 {
     long local_0;
     __asm
@@ -34,8 +34,9 @@ PRIVATE __forceinline long function_20f2d1(real arg_0)
     return local_0;
 }
 
+// Chooses a sound permutation, computes the line timing and frees the new record if it cannot be queued.
 // @retail 0x20f2d0
-long function_20f2d0(short arg_1, long arg_0, long arg_2, long arg_3, long arg_4, s_20d0c0 const *arg_5)
+long vocalization_create_queued_record(short arg_1, long arg_0, long arg_2, long arg_3, long arg_4, s_vocalization_context const *arg_5)
 {
     (void)&arg_2;
     (void)&arg_3;
@@ -61,7 +62,7 @@ long function_20f2d0(short arg_1, long arg_0, long arg_2, long arg_3, long arg_4
         *(long *)(local_4 + 8) = arg_0;
         local_4[0xe] = false;
         bool local_7 = false;
-        short local_8 = (short)function_20f040(*(short *)(local_6 + 0x138));
+        short local_8 = (short)ai_team_get_side(*(short *)(local_6 + 0x138));
         *(short *)(local_4 + 0xc) = local_8;
         if (arg_4 != NONE)
             local_4[0xe] = *(short *)(g_4f9398->data + (arg_4 & 0xffff) * 0x54 + 0xc) == local_8;
@@ -75,27 +76,27 @@ long function_20f2d0(short arg_1, long arg_0, long arg_2, long arg_3, long arg_4
         if (local_7)
         {
             dword local_10 = 0;
-            function_20b450(arg_0, *(real *)(local_5 + 0x1c) * 60.0f);
-            short local_11 = function_20afb0(arg_0, &local_10);
+            sound_set_cooldown(arg_0, *(real *)(local_5 + 0x1c) * 60.0f);
+            short local_11 = sound_permutation_history_get_mask(arg_0, &local_10);
             if (((~local_10) & ((1 << local_11) - 1)) && *(short *)(local_5 + 0xa) < 10)
             {
-                function_20b050(arg_0, 0);
+                sound_permutation_history_set_mask(arg_0, 0);
                 goto local_19;
             }
         }
-        *(long *)(local_4 + 0x10) = arg_3 + function_20f2d1(g_510c54->field_2_3 * *(real *)(local_5 + 0x24));
+        *(long *)(local_4 + 0x10) = arg_3 + vocalization_round_ticks(g_510c54->field_2_3 * *(real *)(local_5 + 0x24));
         *(long *)(local_4 + 0x14) = *(long *)(local_4 + 0x10);
-        *(short *)(local_4 + 0x18) = (short)function_20f2d1(g_510c54->field_2_3 * *(real *)(local_5 + 0x28));
-        *(short *)(local_4 + 0x1a) = (short)function_20f2d1(g_510c54->field_2_3 * *(real *)(local_5 + 0x2c));
-        *(short *)(local_4 + 0x1e) = (short)function_20f2d1(g_510c54->field_2_3 * *(real *)(local_5 + 0x20));
-        *(short *)(local_4 + 0x1c) = function_1145f0(*(long *)(local_4 + 8), local_9, *(short *)(local_4 + 0x22)) + *(short *)(local_4 + 0x1a);
-        *(s_20d0c0 *)(local_4 + 0x24) = *arg_5;
+        *(short *)(local_4 + 0x18) = (short)vocalization_round_ticks(g_510c54->field_2_3 * *(real *)(local_5 + 0x28));
+        *(short *)(local_4 + 0x1a) = (short)vocalization_round_ticks(g_510c54->field_2_3 * *(real *)(local_5 + 0x2c));
+        *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_510c54->field_2_3 * *(real *)(local_5 + 0x20));
+        *(short *)(local_4 + 0x1c) = dialogue_sound_get_duration_ticks(*(long *)(local_4 + 8), local_9, *(short *)(local_4 + 0x22)) + *(short *)(local_4 + 0x1a);
+        *(s_vocalization_context *)(local_4 + 0x24) = *arg_5;
         if (arg_4 != NONE && !local_4[0xe])
-            *(short *)(local_4 + 0x1e) = (short)function_20f2d1(g_510c54->field_2_3 * 0.25f);
-        *(long *)(local_4 + 0x4c) = function_114440(arg_2);
+            *(short *)(local_4 + 0x1e) = (short)vocalization_round_ticks(g_510c54->field_2_3 * 0.25f);
+        *(long *)(local_4 + 0x4c) = unit_dialogue_get_name(arg_2);
         short local_14 = *(short *)(local_6 + 0x138);
-        s_node_owner *local_13 = (s_node_owner *)((byte *)g_4f939c + (short)function_20f040(local_14) * 0x7dc);
-        if (function_20f6a0(local_13, local_0))
+        s_node_owner *local_13 = (s_node_owner *)((byte *)g_4f939c + (short)ai_team_get_side(local_14) * 0x7dc);
+        if (vocalization_queue_insert(local_13, local_0))
         {
             goto local_20;
         }

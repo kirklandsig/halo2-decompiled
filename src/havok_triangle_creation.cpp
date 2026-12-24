@@ -8,30 +8,30 @@
 #include "triangle_shape.h"
 #endif
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
-struct class_2df1a0 : class_2df1d0
+struct s_havok_radius_description : s_havok_convex_description
 {
 	float field_4;
 
-	class_2df1a0();
+	s_havok_radius_description();
 };
 
-struct triangle_description_2fca80 : class_2df1a0
+struct s_havok_default_triangle_info : s_havok_radius_description
 {
 	__m128 corners[3];
 
-	triangle_description_2fca80()
+	s_havok_default_triangle_info()
 	{
 		corners[0] = _mm_setzero_ps();
 		corners[1] = _mm_setzero_ps();
@@ -39,25 +39,26 @@ struct triangle_description_2fca80 : class_2df1a0
 	}
 };
 
+// Constructs a triangle description with three zero corners and the default radius in the supplied storage.
 // @retail 0x2fca80
-void __cdecl function_2fca80(void *memory)
+void __cdecl havok_triangle_type_init_description(void *memory)
 {
-	new (memory) triangle_description_2fca80;
+	new (memory) s_havok_default_triangle_info;
 }
 
-struct triangle_info_2fcaf0 : radius_info_2de750
+struct s_havok_triangle_creation_info : s_havok_rounded_primitive_settings
 {
 	__m128 third;
 };
 
-class triangle_2fcaf0 : public radius_shape_2de750
+class c_havok_allocated_triangle : public c_havok_rounded_shape_base
 {
 public:
 	REFERENCED_NEW_2D88A0(0x22)
 
 	__m128 corners[3];
 
-	triangle_2fcaf0(triangle_info_2fcaf0 const &info) : radius_shape_2de750(info)
+	c_havok_allocated_triangle(s_havok_triangle_creation_info const &info) : c_havok_rounded_shape_base(info)
 	{
 		corners[0] = info.first;
 		corners[1] = info.second;
@@ -67,7 +68,7 @@ public:
 	/* The physics calls a shape through its table, so the whole game needs retail's 16 slots (0x455e78): the
 	   destructor and the tag triangle's fifteen (c_triangle_shape, table 0x456048). verified at 0x455e78 */
 	/* 0x244930: a triangle that was given a name gives it up, and the block's size loses the name's bit */
-	virtual ~triangle_2fcaf0()
+	virtual ~c_havok_allocated_triangle()
 	{
 		if (memory_size & 0x8000)
 		{
@@ -80,20 +81,20 @@ public:
 	virtual void *v3() { return part()->c_triangle_shape::v3(); }
 	virtual void v4(dword unused) { part()->c_a::v4(unused); }
 	virtual long shape_kind() const { return part()->c_triangle_shape::shape_kind(); }
-	virtual void get_bounds(void const *transform, float tolerance, box_2fcba0 *out) const
+	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const
 	{
 		part()->c_triangle_shape::get_bounds(transform, tolerance, out);
 	}
 	virtual float reach(__m128 const *direction) const { return part()->c_convex_shape::reach(direction); }
-	virtual hit_2fcc80 cast_ray(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const
+	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const
 	{
 		return part()->c_triangle_shape::cast_ray(input, output);
 	}
-	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 	{
 		part()->c_convex_shape::collect_hit(query, body, collector);
 	}
-	virtual descriptor_2fcb50 get_descriptor() const { return part()->c_triangle_shape::get_descriptor(); }
+	virtual s_havok_shape_vertex_layout get_descriptor() const { return part()->c_triangle_shape::get_descriptor(); }
 	virtual __m128 *get_vertices(__m128 *out) const { return part()->c_triangle_shape::get_vertices(out); }
 	virtual void get_support(__m128 const *direction, __m128 *out) const
 	{
@@ -109,9 +110,9 @@ public:
 private:
 	c_triangle_shape *part() const
 	{
-		typedef char assert_same_places[offsetof(triangle_2fcaf0, radius) == offsetof(c_triangle_shape, radius) &&
-			offsetof(triangle_2fcaf0, corners) == offsetof(c_triangle_shape, corners) &&
-			sizeof(triangle_2fcaf0) == sizeof(c_triangle_shape) ? 1 : -1];
+		typedef char assert_same_places[offsetof(c_havok_allocated_triangle, radius) == offsetof(c_triangle_shape, radius) &&
+			offsetof(c_havok_allocated_triangle, corners) == offsetof(c_triangle_shape, corners) &&
+			sizeof(c_havok_allocated_triangle) == sizeof(c_triangle_shape) ? 1 : -1];
 		return (c_triangle_shape *)(void *)this;
 	}
 #else
@@ -119,8 +120,9 @@ private:
 #endif
 };
 
+// Allocates a triangle shape and copies its user value, radius and three corners from the description.
 // @retail 0x2fcaf0
-triangle_2fcaf0 *__cdecl function_2fcaf0(triangle_info_2fcaf0 const &info)
+c_havok_allocated_triangle *__cdecl havok_triangle_type_create(s_havok_triangle_creation_info const &info)
 {
-	return new triangle_2fcaf0(info);
+	return new c_havok_allocated_triangle(info);
 }

@@ -4,23 +4,23 @@
 // storage it owns.
 #include "reference_counted_2d88a0.h"
 
-struct entry50_309990
+struct s_havok_hull_face_storage
 {
 	char bytes[0x50];
 };
 
-struct entry20_309990
+struct s_havok_hull_vertex_storage
 {
 	char bytes[0x20];
 };
 
-struct values_309990
+struct s_havok_hull_pointer_storage
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	~values_309990()
+	~s_havok_hull_pointer_storage()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -29,55 +29,57 @@ struct values_309990
 	}
 };
 
-struct entries50_309990
+struct s_havok_hull_face_allocation
 {
-	entry50_309990 *data;
+	s_havok_hull_face_storage *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	~entries50_309990()
+	~s_havok_hull_face_allocation()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
 			void *block = data;
-			g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(entry50_309990), 0x12);
+			g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_hull_face_storage), 0x12);
 		}
 	}
 };
 
-// @retail 0x309900 destructor entries50_309990
+// Releases storage for the hull vertices when the array owns it.
+// @retail 0x309900 destructor s_havok_hull_face_allocation
 
-struct entries20_309990
+struct s_havok_hull_vertex_allocation
 {
-	entry20_309990 *data;
+	s_havok_hull_vertex_storage *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	~entries20_309990()
+	~s_havok_hull_vertex_allocation()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
 			void *block = data;
-			g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(entry20_309990), 0x12);
+			g_memory_2d88a0->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_hull_vertex_storage), 0x12);
 		}
 	}
 };
 
-class holder_309990
+class c_havok_penetration_hull_storage
 {
 public:
 	long field_0;
 	long field_4;
-	values_309990 values;
+	s_havok_hull_pointer_storage values;
 	char unknown14[0x19c];
-	entries50_309990 entries50;
+	s_havok_hull_face_allocation entries50;
 	char unknown1bc[0x1f44];
-	entries20_309990 entries20;
+	s_havok_hull_vertex_allocation entries20;
 
-	~holder_309990();
+	~c_havok_penetration_hull_storage();
 };
 
+// Owns the arrays of face pointers, triangular faces and hull vertices.
 // @retail 0x309990
-holder_309990::~holder_309990()
+c_havok_penetration_hull_storage::~c_havok_penetration_hull_storage()
 {
 }

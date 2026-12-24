@@ -5,7 +5,7 @@
 #include "shape_collection_2fbcc0.h"
 
 // @retail 0x2fbb40
-long container_2fbcc0::child_count()
+long c_havok_shape_collection::child_count()
 {
 	int count = 0;
 	for (int item = first(); item != -1; item = next(item))

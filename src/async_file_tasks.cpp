@@ -1,16 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1A08D0.CPP: file operations queued on the asynchronous task queue
+/* ASYNC_FILE_TASKS.CPP: file operations queued on the asynchronous task queue
    (async.cpp): create, read, write, copy, size, flush and close, each a task
    callback and the function that queues it. Decompiled by lane L: the
    preferences and font code in 0x120000-0x12ffff call them with register
    arguments. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "async.h"
 #include <xtl.h>
 #include <string.h>
 
-char *function_122810(char *string, const char *suffix);
+char *string_append_suffix(char *string, const char *suffix);
 
 /* the largest read and write one step of a task makes */
 dword g_46e488 = 0x40000;
@@ -27,7 +27,7 @@ static inline bool file_set_position_inline(HANDLE file, long offset, LONG high)
 	return SetFilePointer(file, offset, &high, FILE_BEGIN) != INVALID_SET_FILE_POINTER;
 }
 
-static inline char *function_xe9ecc4(char *string, char const *delimiters, char **next)
+static inline char *string_next_token(char *string, char const *delimiters, char **next)
 {
 	char *end = string;
 	char *token;
@@ -49,16 +49,18 @@ static inline char *function_xe9ecc4(char *string, char const *delimiters, char 
 	return token;
 }
 
+// Moves the read and write position of a file to an offset from its start.
 // @retail 0x1a08d0
-DWORD function_1a08d0(HANDLE file, long offset)
+DWORD file_seek_from_start(HANDLE file, long offset)
 {
 	LONG high = 0;
 
 	return SetFilePointer(file, offset, &high, FILE_BEGIN);
 }
 
+// Opens or creates the task's file, making the missing directories of its path first if asked.
 // @retail 0x1a08f0
-long __stdcall function_1a08f0(s_async_task *task)
+long __stdcall async_open_task_run(s_async_task *task)
 {
 	s_create_file_task *create = &task->create_file;
 
@@ -72,25 +74,26 @@ long __stdcall function_1a08f0(s_async_task *task)
 
 		directory[0] = 0;
 		csstrncpy(path, create->path, sizeof(path));
-		token = function_xe9ecc4(path, "\\", &next);
+		token = string_next_token(path, "\\", &next);
 		csstrncpy(directory, "", sizeof(directory));
 		while (token)
 		{
-			function_122810(directory, token);
-			token = function_xe9ecc4(next, "\\", &next);
+			string_append_suffix(directory, token);
+			token = string_next_token(next, "\\", &next);
 			if (token)
 				CreateDirectoryA(directory, NULL);
-			function_122810(directory, "\\");
+			string_append_suffix(directory, "\\");
 		}
 		create->file->handle = CreateFileA(create->path, create->access, create->share_mode, NULL, create->creation_disposition, create->flags, NULL);
 	}
 	return 1;
 }
 
-long function_1a0b40(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
+long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 
+// Queues a task that opens or creates a file with the given access, disposition and caching flags.
 // @retail 0x1a0b40
-long function_1a0b40(
+long async_open_queue_task(
 	char const *path,
 	dword access_flags,
 	long disposition,
@@ -155,7 +158,7 @@ long function_1a0b40(
 	task.create_file.flags = flags;
 	task.create_file.file = file;
 	task.create_file.create_path = create_path;
-	return function_120ba0(priority, &task, category, function_1a08f0, done);
+	return async_task_submit(priority, &task, category, async_open_task_run, done);
 }
 
 // @retail 0x1a0c90
@@ -175,7 +178,7 @@ long __stdcall async_copy_file_callback(s_async_task *task)
 		}
 		copy->state = 1;
 		copy->size = GetFileSize(copy->source.handle, NULL);
-		error = function_1a08d0(copy->source.handle, 0) != 0;
+		error = file_seek_from_start(copy->source.handle, 0) != 0;
 		break;
 	case 1:
 		copy->state = 2;
@@ -184,7 +187,7 @@ long __stdcall async_copy_file_callback(s_async_task *task)
 			error = true;
 			break;
 		}
-		error = function_1a08d0(copy->destination.handle, 0) != 0;
+		error = file_seek_from_start(copy->destination.handle, 0) != 0;
 		break;
 	case 2:
 		error = !ReadFile(copy->source.handle, copy->buffer, 0x10000, &copy->bytes_read, NULL);
@@ -239,7 +242,7 @@ bool async_copy_file(s_file_handle source, s_file_handle destination, long categ
 		task.copy_file.destination = destination;
 		task.copy_file.buffer = buffer;
 		task.copy_file.success = &success;
-		function_120ba0(6, &task, category, async_copy_file_callback, &done);
+		async_task_submit(6, &task, category, async_copy_file_callback, &done);
 		if (!done)
 		{
 			while (!done)
@@ -250,8 +253,9 @@ bool async_copy_file(s_file_handle source, s_file_handle destination, long categ
 }
 #pragma inline_depth(255)
 
+// Reads the next part of a file for a read task; done when all is read or the file ends early.
 // @retail 0x1a0e70
-long __stdcall function_1a0e70(s_async_task *task)
+long __stdcall async_read_task_step(s_async_task *task)
 {
 	s_read_position_task *read = &task->read_position;
 	dword size = g_46e488;
@@ -259,7 +263,7 @@ long __stdcall function_1a0e70(s_async_task *task)
 	if (read->size - read->bytes_read <= size)
 		size = read->size - read->bytes_read;
 	DWORD local_0 = 0;
-	if (function_1a08d0(read->file.handle, read->offset) != INVALID_SET_FILE_POINTER)
+	if (file_seek_from_start(read->file.handle, read->offset) != INVALID_SET_FILE_POINTER)
 	{
 		ReadFile(read->file.handle, (byte *)read->buffer + read->bytes_read, size, &local_0, NULL);
 		read->bytes_read += local_0;
@@ -272,8 +276,9 @@ long __stdcall function_1a0e70(s_async_task *task)
 	return 0;
 }
 
+// Queues a task that reads a number of bytes from a position in a file.
 // @retail 0x1a0f10
-long function_1a0f10(
+long async_read_queue_task(
 	s_file_handle file,
 	void *buffer,
 	dword size,
@@ -292,17 +297,18 @@ long function_1a0f10(
 	task.read_position.size = size;
 	task.read_position.offset = offset;
 	task.read_position.bytes_read_out = bytes_read;
-	return function_120ba0(priority, &task, category, function_1a0e70, done);
+	return async_task_submit(priority, &task, category, async_read_task_step, done);
 }
 
+// Writes the next part of a write task's buffer to its file, and flushes the file at the end if asked.
 // @retail 0x1a0fb0
-long __stdcall function_1a0fb0(s_async_task *task)
+long __stdcall async_write_task_step(s_async_task *task)
 {
 	long local_0 = 0;
 	s_write_position_task *write = &task->write_position;
 	DWORD bytes_written = NONE;
 
-	if (function_1a08d0(write->file.handle, write->offset) != INVALID_SET_FILE_POINTER)
+	if (file_seek_from_start(write->file.handle, write->offset) != INVALID_SET_FILE_POINTER)
 	{
 		dword size = g_46e48c;
 
@@ -323,8 +329,9 @@ local_1:
 	return local_0;
 }
 
+// Queues a task that writes a buffer to a position in a file, with a flush at the end if asked.
 // @retail 0x1a1050
-long function_1a1050(
+long async_write_queue_task(
 	s_file_handle file,
 	void const *buffer,
 	dword size,
@@ -347,7 +354,7 @@ long function_1a1050(
 	task.write_position.offset = offset;
 	task.write_position.bytes_written_out = bytes_written;
 	task.write_position.flags = flags.bits;
-	return function_120ba0(priority, &task, category, function_1a0fb0, done);
+	return async_task_submit(priority, &task, category, async_write_task_step, done);
 }
 
 // @retail 0x1a1100
@@ -420,14 +427,14 @@ long async_copy_position(
 	task.copy_position.source_offset = source_offset;
 	task.copy_position.destination_offset = destination_offset;
 	task.copy_position.bytes_copied_out = bytes_copied;
-	return function_120ba0(priority, &task, category, async_copy_position_callback, done);
+	return async_task_submit(priority, &task, category, async_copy_position_callback, done);
 }
 
 // @retail 0x1a12c0
 long __stdcall async_set_file_size_callback(s_async_task *task)
 {
 	s_set_file_size_task *set = &task->set_file_size;
-	bool success = function_1a08d0(set->file.handle, set->size) != INVALID_SET_FILE_POINTER;
+	bool success = file_seek_from_start(set->file.handle, set->size) != INVALID_SET_FILE_POINTER;
 
 	if (success)
 		success = SetEndOfFile(set->file.handle) != 0;
@@ -436,8 +443,9 @@ long __stdcall async_set_file_size_callback(s_async_task *task)
 	return 1;
 }
 
+// Queues a task that cuts or extends a file to a size and reports whether that worked.
 // @retail 0x1a1310
-long function_1a1310(s_file_handle file, dword size, long category, long priority, bool *success, bool volatile *done)
+long async_resize_queue_task(s_file_handle file, dword size, long category, long priority, bool *success, bool volatile *done)
 {
 	if (success)
 		*success = false;
@@ -448,7 +456,7 @@ long function_1a1310(s_file_handle file, dword size, long category, long priorit
 	task.set_file_size.file = file;
 	task.set_file_size.size = size;
 	task.set_file_size.success = success;
-	return function_120ba0(priority, &task, category, async_set_file_size_callback, done);
+	return async_task_submit(priority, &task, category, async_set_file_size_callback, done);
 }
 
 // @retail 0x1a13a0
@@ -491,8 +499,9 @@ long __stdcall async_read_entire_file_callback(s_async_task *task)
 	return finished || !success;
 }
 
+// Queues a task that opens a file by its path, reads it into a buffer and closes it again.
 // @retail 0x1a1480
-long function_1a1480(
+long async_load_whole_queue_task(
 	char const *path,
 	void *buffer,
 	dword buffer_size,
@@ -517,7 +526,7 @@ long function_1a1480(
 	task.read_entire_file.success = success;
 	task.read_entire_file.file.handle = INVALID_HANDLE_VALUE;
 	task.read_entire_file.size = NONE;
-	return function_120ba0(priority, &task, category, async_read_entire_file_callback, done);
+	return async_task_submit(priority, &task, category, async_read_entire_file_callback, done);
 }
 
 // @retail 0x1a1530
@@ -527,15 +536,16 @@ long __stdcall async_close_file_callback(s_async_task *task)
 	return 1;
 }
 
+// Queues a task that closes a file.
 // @retail 0x1a1550
-long function_1a1550(s_file_handle file, long category, long priority, bool volatile *done)
+long async_close_queue_task(s_file_handle file, long category, long priority, bool volatile *done)
 {
 	s_async_task task;
 
 	memset(&task, 0, sizeof(task));
 
 	task.file.file = file;
-	return function_120ba0(priority, &task, category, async_close_file_callback, done);
+	return async_task_submit(priority, &task, category, async_close_file_callback, done);
 }
 
 // @retail 0x1a15d0
@@ -545,8 +555,9 @@ long __stdcall async_get_file_size_callback(s_async_task *task)
 	return 1;
 }
 
+// Queues a task that finds the size of a file.
 // @retail 0x1a15f0
-long function_1a15f0(s_file_handle file, long category, long priority, dword *size, bool volatile *done)
+long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done)
 {
 	s_async_task task;
 
@@ -554,7 +565,7 @@ long function_1a15f0(s_file_handle file, long category, long priority, dword *si
 	memset(&task, 0, sizeof(task));
 	task.file.file = file;
 	task.file.size_out = size;
-	return function_120ba0(priority, &task, category, async_get_file_size_callback, done);
+	return async_task_submit(priority, &task, category, async_get_file_size_callback, done);
 }
 
 // @retail 0x1a1680
@@ -572,7 +583,7 @@ long async_flush_file(s_file_handle file, long category, long priority, bool vol
 	memset(&task, 0, sizeof(task));
 
 	task.file.file = file;
-	return function_120ba0(priority, &task, category, async_flush_file_callback, done);
+	return async_task_submit(priority, &task, category, async_flush_file_callback, done);
 }
 
 // @retail 0x1a0af0
@@ -581,7 +592,7 @@ void async_flush_file_blocking(s_file_handle file, long category)
 	bool volatile done = false;
 
 	async_flush_file(file, category, 6, &done);
-	function_120d50(&done, false);
+	async_wait_until_done(&done, false);
 }
 
 /* file reads of equal priority run in order of their position */
@@ -605,15 +616,15 @@ bool async_task_should_run_before(
 	{
 		result = false;
 	}
-	else if (callback == function_1a0e70 && other_callback != function_1a0e70)
+	else if (callback == async_read_task_step && other_callback != async_read_task_step)
 	{
 		result = true;
 	}
-	else if (callback != function_1a0e70 && other_callback == function_1a0e70)
+	else if (callback != async_read_task_step && other_callback == async_read_task_step)
 	{
 		result = false;
 	}
-	else if (callback == function_1a0e70 && other_callback == function_1a0e70)
+	else if (callback == async_read_task_step && other_callback == async_read_task_step)
 	{
 		if (!state->valid)
 		{
@@ -633,7 +644,7 @@ bool async_task_should_run_before(
 		}
 	}
 
-	if (other_callback == function_1a0e70)
+	if (other_callback == async_read_task_step)
 	{
 		state->file = (dword)other_task->read_position.file.handle;
 		state->offset = other_task->read_position.offset;
@@ -648,12 +659,12 @@ char *file_reference_get_path(file_reference_data const *file, char *path);
 
 /* opens or creates a file reference's file and waits for it */
 // @retail 0x1a0a70
-void async_create_file_blocking(file_reference_data const *s_type_acf665, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file)
+void async_create_file_blocking(file_reference_data const *s_file_path_record, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file)
 {
 	char path[256];
 	bool volatile done;
 
-	file_reference_get_path(s_type_acf665, path);
-	function_1a0b40(path, access_flags, disposition, file_flags, category, 6, file, &done);
-	function_120d50(&done, false);
+	file_reference_get_path(s_file_path_record, path);
+	async_open_queue_task(path, access_flags, disposition, file_flags, category, 6, file, &done);
+	async_wait_until_done(&done, false);
 }

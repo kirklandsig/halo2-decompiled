@@ -1,9 +1,9 @@
-#ifndef UNKNOWN_07F720_H
-#define UNKNOWN_07F720_H
-/* UNKNOWN_07F720.H: a player's colours (src/unknown_07f720.cpp) */
+#ifndef PLAYER_TEAM_COLORS_H
+#define PLAYER_TEAM_COLORS_H
+/* PLAYER_TEAM_COLORS.H: a player's colours (src/player_team_colors.cpp) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 /* the appearance of a player (at +0x84 of a player): four colour indices
    first */
@@ -13,7 +13,7 @@ struct s_player_appearance
 	byte unknown04[0x10 - 0x04];
 };
 
-color3f function_7f720(short team_index);
-void function_7f790(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);
+color3f team_get_color(short team_index);
+void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);
 
 #endif

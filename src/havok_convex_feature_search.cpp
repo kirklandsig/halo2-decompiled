@@ -18,7 +18,7 @@ inline float dot3_303110(__m128 const &a, __m128 const &b)
 
 // Internal linkage permits the compiler's library-local register convention.
 // @retail 0x303110
-static int __cdecl function_303110(__m128 const *vertices, __m128 const *point, float *scores)
+static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m128 const *point, float *scores)
 {
 	int face = 0;
 	__m128 const *origin = vertices;
@@ -62,7 +62,7 @@ inline __m128 cross_303540(__m128 const &a, __m128 const &b)
 
 // The tetrahedron reduction shared by the two convex-search functions below.
 // @retail 0x303540
-static int __cdecl function_303540(__m128 const *point, __m128 const *vertices, float orientation)
+static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation)
 {
 	__m128 const &a = vertices[0];
 	__m128 const &b = vertices[1];
@@ -121,7 +121,7 @@ static int __cdecl function_303540(__m128 const *point, __m128 const *vertices, 
 	if (distances[2] < 1.0000001111620804e-6f) return -1;
 	if (distances[2] > 1.1f * distances[1]) return best;
 	scores = dots;
-	return function_303110(vertices, point, scores.m128_f32);
+	return havok_tetrahedron_break_face_ties(vertices, point, scores.m128_f32);
 }
 
 #include "convex_search_internal.h"
@@ -138,18 +138,19 @@ inline bool search_points_close(__m128 const &first, __m128 const &second, __m12
 	int const bits = _mm_movemask_ps(_mm_cmplt_ps(g_4801e0, difference));
 	return !(bits & 7);
 }
-struct transform_30a6b0;
-long __cdecl function_30a6b0(long, long, transform_30a6b0 const *, long, long, long);
-struct simplex_303dd0 { __m128 a[4], b[4]; int count; };
-struct penetration_303dd0 { __m128 direction, point; float distance, fraction; };
+struct s_havok_penetration_transform;
+long __cdecl havok_shapes_compute_penetration(long, long, s_havok_penetration_transform const *, long, long, long);
+struct s_havok_penetration_seed { __m128 a[4], b[4]; int count; };
+struct s_havok_convex_penetration_result { __m128 direction, point; float distance, fraction; };
 
+// Seeds a penetration query with the current vertices, reduces the returned features and sets the normal.
 // @retail 0x303dd0
-int class_3048a0::function_303dd0(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform, pair_state_2fefd0 *state)
+int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state)
 {
-	search_features_303dd0 &s = *(search_features_303dd0 *)this;
-	simplex_303dd0 simplex;
+	s_havok_convex_search_features &s = *(s_havok_convex_search_features *)this;
+	s_havok_penetration_seed simplex;
 	__m128 differences[4];
-	penetration_303dd0 penetration;
+	s_havok_convex_penetration_result penetration;
 	simplex.count = 4;
 	differences[0] = _mm_sub_ps(s.a[0],s.b[0]); simplex.a[0] = s.a[0]; simplex.b[0] = s.source_b[0];
 	if (s.count_b >= 3)
@@ -169,7 +170,7 @@ int class_3048a0::function_303dd0(convex_2fefd0 const *first, convex_2fefd0 cons
 		else simplex.count = 3;
 	}
 	else simplex.count = 1;
-	int result = function_30a6b0((long)first,(long)second,(transform_30a6b0 const *)transform,(long)&simplex,(long)differences,(long)&penetration);
+	int result = havok_shapes_compute_penetration((long)first,(long)second,(s_havok_penetration_transform const *)transform,(long)&simplex,(long)differences,(long)&penetration);
 	int i;
 	for (i=0; i<3; ++i) s.a[i] = simplex.a[i];
 	for (i=0; i<3; ++i) { __m128 &point = s.source_b[i]; point = simplex.b[i]; }
@@ -185,7 +186,7 @@ int class_3048a0::function_303dd0(convex_2fefd0 const *first, convex_2fefd0 cons
 	else if (search_points_close(s.source_b[0],s.source_b[2],*(__m128 const *)pair_magnitude_303dd0)) --s.count_b;
 	if (s.count_b >= 2 && search_points_close(s.source_b[0],s.source_b[1],search_magnitude_mask())) { __m128 const &last = s.source_b[--s.count_b]; s.source_b[0] = last; }
 	{ __m128 const *source = s.source_b; __m128 *target = s.b; for (i = s.count_b - 1; i >= 0; --i) { *target = search_transform_ordered(transform,source); ++source; ++target; } }
-	if (s.count_b+s.count_a > 4) ((class_303360 *)this)->function_303b80();
+	if (s.count_b+s.count_a > 4) ((c_havok_convex_feature_reducer *)this)->havok_convex_reduce_feature_pair();
 	s.restricted_side = 0;
 	search_reduce_features(s);
 	s.normal = search_negate(penetration.direction);
@@ -195,7 +196,7 @@ int class_3048a0::function_303dd0(convex_2fefd0 const *first, convex_2fefd0 cons
 // and return the separating direction and signed distance with updated IDs.
 
 // Only the two observed query slots are called through this interface view.
-class search_shape_3048a0
+class c_havok_convex_vertex_provider
 {
 public:
 	virtual void slot_0() = 0; virtual void slot_1() = 0;
@@ -207,13 +208,13 @@ public:
 	virtual void support(__m128 const *, __m128 *) const = 0;
 	virtual int vertices(unsigned short const *, int, __m128 *) const = 0;
 };
-inline void search_support(convex_2fefd0 const *shape, __m128 const *direction, __m128 *out)
+inline void search_support(c_havok_pair_support_shape const *shape, __m128 const *direction, __m128 *out)
 {
-	((search_shape_3048a0 const *)shape)->support(direction,out);
+	((c_havok_convex_vertex_provider const *)shape)->support(direction,out);
 }
-inline int search_vertices(convex_2fefd0 const *shape, __m128 *out, int count, unsigned short const *ids)
+inline int search_vertices(c_havok_pair_support_shape const *shape, __m128 *out, int count, unsigned short const *ids)
 {
-	return ((search_shape_3048a0 const *)shape)->vertices(ids,count,out);
+	return ((c_havok_convex_vertex_provider const *)shape)->vertices(ids,count,out);
 }
 __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &second_corner, __m128 const &third_corner, __m128 const &point, int count, __m128 const &direction, float threshold)
 {
@@ -237,18 +238,19 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 	return true;
 }
 
+// Refines the cached features of two convex shapes to find their separating normal and signed distance.
 // @retail 0x3048a0
-int class_3048a0::function_3048a0(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform, pair_state_2fefd0 *state, closest_3048a0 *closest)
+int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {
-	search_features_303dd0 &s = *(search_features_303dd0 *)this;
+	s_havok_convex_search_features &s = *(s_havok_convex_search_features *)this;
 	signed char *counts = (signed char *)state;
 	unsigned short *ids = (unsigned short *)state;
 	int iteration = 0;
 	float tolerance = 1.0e-10f;
 	s.count_a = counts[8]; s.count_b = counts[9];
-	((search_shape_3048a0 const *)first)->vertices(ids,s.count_a,s.a);
+	((c_havok_convex_vertex_provider const *)first)->vertices(ids,s.count_a,s.a);
 	__m128 *source = s.source_b;
-	((search_shape_3048a0 const *)second)->vertices(ids+s.count_a,s.count_b,source);
+	((c_havok_convex_vertex_provider const *)second)->vertices(ids+s.count_a,s.count_b,source);
 	{ __m128 *target = s.b; source = s.source_b; for (int i = s.count_b - 1; i >= 0; --i) { *target = search_transform_ordered(transform,source); ++source; ++target; } }
 	int result = 0;
 	for (;;)
@@ -263,7 +265,7 @@ int class_3048a0::function_3048a0(convex_2fefd0 const *first, convex_2fefd0 cons
 		float separation = search_dot(_mm_sub_ps(s.b[0],s.a[0]),normal);
 		if (overlap || separation*separation*separation <= (1.1920928955078125e-7f*tolerance)*length_squared)
 		{
-			if (!s.skip_penetration) result = function_303dd0(first,second,transform,state);
+			if (!s.skip_penetration) result = havok_convex_find_penetration_features(first,second,transform,state);
 			else {
 				if (s.count_a+s.count_b > 4) {
 					if (s.count_a > s.count_b) { s.count_a=3; s.count_b=1; }

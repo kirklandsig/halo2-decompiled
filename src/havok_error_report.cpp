@@ -4,7 +4,7 @@
 #include "stream_holder_2d8e70.h"
 
 // the game's error handler; its third slot reports a message
-class error_handler_2d97d0
+class c_havok_error_handler_interface
 {
 public:
 	virtual void slot_0() {}
@@ -12,15 +12,16 @@ public:
 	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
 };
 
-error_handler_2d97d0 *g_480178;
+c_havok_error_handler_interface *g_480178;
 
-__declspec(nothrow) void __cdecl function_2d97d0(char const *message);
+__declspec(nothrow) void __cdecl havok_report_error_message(char const *message);
 
+// Reports a message as an error through the shared error handler.
 // @retail 0x2d97d0
-void __cdecl function_2d97d0(char const *message)
+void __cdecl havok_report_error_message(char const *message)
 {
 	char buffer[0x200];
-	stream_holder_2d8e70 stream(buffer, sizeof(buffer), true);
-	stream.function_2d8f10(message);
+	c_havok_text_stream stream(buffer, sizeof(buffer), true);
+	stream.havok_text_stream_write_string(message);
 	g_480178->report("Error", 0x2636fe25, buffer, ".\\error\\hkError.cpp", 27);
 }

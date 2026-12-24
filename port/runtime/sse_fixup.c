@@ -9,8 +9,8 @@
    x86 targets a local array of any size is aligned to 1; only the 64-bit
    targets' ABI gives a large one 16), so there such a move faults: a
    general protection fault, for which the processor gives no address. One
-   such place: function_3009e0 builds a leaf's shape in a char
-   buffer[0x100], and the leaf's code (function_2deb20, rotate_2da450) reads
+   such place: havok_tree_walk_ray_cells builds a leaf's shape in a char
+   buffer[0x100], and the leaf's code (havok_transform_shape_collect_hits, havok_rotate_by_transform_columns) reads
    it with movaps, on the vehicles' ray tests in a multiplayer game. No
    compile option answers it (the frame is already realigned, and the
    buffer sits at a fixed odd offset in it); the game source's own answer

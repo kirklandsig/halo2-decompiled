@@ -1,7 +1,7 @@
 #ifndef QUERY_NODE_H
 #define QUERY_NODE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_node
 {
@@ -9,7 +9,7 @@ struct s_node
 	long field_04;
 	byte unknown08[4];
 	s_node *next;
-	s_node *function_965e0() const;
+	s_node *get_next_event() const;
 	s_node *get_last();
 };
 

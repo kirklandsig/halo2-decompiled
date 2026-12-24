@@ -100,16 +100,16 @@ enum
 };
 
 static struct port_own_program const port_own_programs[P_COUNT] = {
-	/* function_35b90: the interface's pictures, one to three (the modes of
+	/* interface_quad_set_material: the interface's pictures, one to three (the modes of
 	   the second and the third come with the row's stages) */
 	[P_PICTURE] = {0x11102, 0x1, 0, 0xc, 0x1c00, {0x8010902, 0xa010804}, {0x89, 0xac},
 		{0x18111912, 0x1a111814}, {0x89, 0xac}},
-	/* function_26880: four of a bitmap's pictures weighed together, for the
+	/* fog_sheets_blend_begin: four of a bitmap's pictures weighed together, for the
 	   fog that lies in patches */
 	[P_MASKS_THREE] = {0x11003, 0x8421, 0, 0xb01000c, 0x800, {0x8010902, 0xa010b02, 0x9010a02}, {0x3089, 0x30ab, 0xc00}},
 	[P_MASKS_FOUR] = {0x11004, 0x8421, 0, 0x2c, 0x2c00, {0x8010902, 0xa010b02, 0x28292a2b, 0xc0d0000},
 		{0x3089, 0x30ab, 0xcd, 0xc0}},
-	/* function_214f0: the glow, its first pass (with the alpha kept: the
+	/* render_filter_bloom: the glow, its first pass (with the alpha kept: the
 	   game's switch g_485a74) */
 	[P_GATHER_SHIFT] = {0x11004, 0x8421, 0, 0xf000d, 0xc110000, {0x8200920, 0xa200b20, 0xc200d20, 0xc200140},
 		{0x30c00, 0x30d00, 0x30c00, 0x20d00}, {0x18201920, 0x1a201b20, 0x1c201d20, 0x1c110000},
@@ -123,7 +123,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 		{0x18201920, 0x1a201b20, 0x1c121d12}, {0x30c00, 0x30d00, 0xc00}},
 	[P_GATHER] = {0x11003, 0x8421, 0, 0xc, 0x1c00, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30c00},
 		{0x18201920, 0x1a201b20, 0x1c201d20}, {0x30c00, 0x30d00, 0x30c00}},
-	/* function_352e0's, the same with a fourth step that does nothing */
+	/* render_target_copy_screen's, the same with a fourth step that does nothing */
 	[P_GATHER_FOUR] = {0x11004, 0x8421, 0, 0xc, 0x1c00, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30c00},
 		{0x18201920, 0x1a201b20, 0x1c201d20}, {0x30c00, 0x30d00, 0x30c00}},
 	[P_GATHER_TINT] = {0x11008, 0x8421, 0, 0x40c0d00, 0x1c00,
@@ -134,20 +134,20 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 		{0x8200940, 0xcc012020, 0xc082c09, 0xa200b40, 0xcd012020, 0xd0a2d0b, 0xc200d40, 0xc4012020},
 		{0x20c00, 0x30c00, 0xc00, 0x20d00, 0x30d00, 0xd00, 0x20400, 0x30400},
 		{0x18201920, 0x1a201b20, 0x1c121d12}, {0x30c00, 0x30d00, 0xc00}},
-	/* function_29370: the same gathering without the alpha */
+	/* screen_transition_blur_begin: the same gathering without the alpha */
 	[P_GATHER_COLOR] = {0x11003, 0x8421, 0, 0xd, 0, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30d00}},
-	/* function_214f0: the glow laid over the picture */
+	/* render_filter_bloom: the glow laid over the picture */
 	[P_SPREAD] = {0x11001, 0x1, 0, 0xc, 0, {0x8011800}, {0x10c00}},
 	[P_SPREAD_ALPHA] = {0x11001, 0x1, 0, 0xc, 0, {0x8011811}, {0x10c00}},
-	/* function_351a0 and function_21a80: one picture into another, whole;
-	   function_2b000 and function_296c0, the colour alone; function_352e0,
+	/* render_target_copy and render_filter_depth_of_field: one picture into another, whole;
+	   crosshair_capture_begin and screen_transition_copy_begin, the colour alone; render_target_copy_screen,
 	   with one read */
 	[P_COPY] = {0x11001, 0x1, 0, 0x8, 0x1800},
 	[P_COPY_COLOR] = {0x11001, 0x1, 0, 0x8, 0},
 	[P_COPY_ALL] = {0x11001, 0x1, 0, 0xc, 0x1c00, {0x8200000}, {0xc0}, {0x18200000}, {0xc0}},
-	/* function_26520: the fog of the sky; function_25e50 and
-	   function_26e50: the fog by a table (its depth read as a colour, stages
-	   1 and 2), of the air and of the patches; function_276d0: by the depth
+	/* fog_flat_begin: the fog of the sky; fog_layers_begin and
+	   fog_sheets_depth_begin: the fog by a table (its depth read as a colour, stages
+	   1 and 2), of the air and of the patches; fog_sheets_composite_begin: by the depth
 	   alone */
 	[P_FOG_FLAT] = {0x11001, 0, 0, 0x1200000, 0x1100},
 	[P_FOG_TABLE] = {0x11004, 0x2621, 0x44, 0xc, 0x1c00, {0x10a021a, 0xc3c0d3d, 0, 0x3d0c1d01}, {0xcd, 0xc00, 0, 0xc00},
@@ -156,56 +156,56 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 		{0xa20a120, 0xb0c1b1c, 0x10c020c, 0, 0xa010a02, 0x1c0c3c0d}, {0x10c00, 0xcd, 0x3045, 0, 0xcd, 0xc00},
 		{0x1a20b120, 0, 0x2c2d0000, 0x24251a1a, 0x14150000}, {0x10c00, 0, 0x40, 0x58, 0xc0}},
 	[P_FOG_DEPTH] = {0x11001, 0x1, 0, 0x1c010000, 0x1c00, {0}, {0}, {0x8200000}, {0xc0}},
-	/* function_4fe20: the sparks' and the beams' */
+	/* sprite_set_default_states: the sparks' and the beams' */
 	[P_SUN] = {0x11001, 0x1, 0, 0x80c0000, 0, {0x4140000}, {0xc0}},
-	/* function_29080: the scope's picture times a colour, and pushed about
+	/* screen_transition_distort_begin: the scope's picture times a colour, and pushed about
 	   by a second one */
 	[P_TINTED] = {0x11001, 0x1, 0, 0x8010000, 0},
 	[P_TINTED_PUSHED] = {0x11001, 0x2621, 0x11, 0xa010000, 0},
-	/* function_2a8d0: the scope's rings, its darkness (inverse), the blend
+	/* screen_transition_draw_bitmap: the scope's rings, its darkness (inverse), the blend
 	   of the second kind and the two simple ones */
 	[P_SCOPE] = {0x11002, 0x1, 0, 0xf200000, 0xc0d1d00, {0x8200211, 0x8011811}, {0, 0xcd}},
 	[P_SCOPE_INVERSE] = {0x11002, 0x1, 0, 0xf110000, 0xc0d1d00, {0x8200211, 0x8011811}, {0x800, 0xcd}},
 	[P_SCOPE_BLEND] = {0x11002, 0x1, 0, 0xf200000, 0xc0d0000, {0x8200211, 0x8011811}, {0, 0xcd}},
 	[P_SCOPE_SIMPLE] = {0x11001, 0x1, 0, 0x8180000, 0x1800, {0}, {0}, {0x18110000}, {0x80}},
 	[P_SCOPE_KEPT] = {0x11001, 0x1, 0, 0x8180000, 0, {0}, {0}, {0x18110000}, {0x80}},
-	/* function_29b00: two of them turned against each other;
-	   function_2a2f0: its five lines */
+	/* screen_transition_draw_rotating_layers: two of them turned against each other;
+	   screen_transition_draw_scrolling_strips: its five lines */
 	[P_SCOPE_TWO] = {0x11002, 0x21, 0, 0xc, 0, {0x8110912}, {0xc00}},
 	[P_SCOPE_LINES] = {0x11001, 0x1, 0, 0x8180000, 0x1800, {0x8200000}, {0x80}, {0x18110000}, {0x10080}},
-	/* function_40890: the whole picture faded, to a colour or by one */
+	/* screen_flash_draw: the whole picture faded, to a colour or by one */
 	[P_FADE] = {0x1, 0, 0, 0xc, 0x1c00, {0x1200000}, {0xc00}, {0x11200000}, {0xc00}},
 	[P_FADE_COLOR] = {0x1, 0, 0, 0xc, 0x1c00, {0x1201140}, {0xc00}, {0}, {0xc00}},
-	/* function_2548f0: the letters over the game: their edge, their body,
-	   and the whole of them faded; function_254200: added up */
+	/* motion_sensor_finish_and_composite: the letters over the game: their edge, their body,
+	   and the whole of them faded; motion_sensor_begin_blips: added up */
 	[P_GLYPH] = {0x1, 0x1, 0, 0xc, 0x1c00, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
 	[P_GLYPH_DARK] = {0x1, 0x1, 0, 0x8, 0x1800},
 	[P_GLYPH_FADE] = {0x1, 0x1, 0, 0x8, 0x1800, {0x8010000}, {0x80}, {0x18110000}, {0x80}},
 	[P_GLYPH_ALL] = {0x1, 0x1, 0, 0x8040000, 0},
-	/* function_36580: a rectangle of one colour */
+	/* solid_rectangle_begin: a rectangle of one colour */
 	[P_PLAIN] = {0x1, 0, 0, 0xc, 0x1c00, {0x20040000}, {0xc0}, {0x20140000}, {0xc0}},
-	/* function_2dd30: the lights' visibility, nothing written */
+	/* lens_flares_test_visibility: the lights' visibility, nothing written */
 	[P_NOTHING] = {0x11001, 0, 0, 0, 0},
-	/* function_2df00: the lights' flares */
+	/* lens_flares_render_additive: the lights' flares */
 	[P_FLARE] = {0x11002, 0x1, 0, 0x50f0004, 0xc0d1400, {0x8081524, 0xc0c0408}, {0xc5, 0xd4}},
-	/* function_43a40: the streaks and the tracks (modes 0 and 1), and the
+	/* decal_layer_set_render_state: the streaks and the tracks (modes 0 and 1), and the
 	   beams (4) */
 	[P_STREAK] = {0x11001, 0x1, 0, 0xf150000, 0xc1c1c00, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
 	[P_BEAM] = {0x11001, 0x1, 0, 0xc1c0000, 0, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
-	/* function_3bf20 and function_39780: a player seen through a wall:
+	/* water_draw_visibility_quad and weather_particles_set_shader: a player seen through a wall:
 	   where they are marked, then their shape */
 	[P_MARK] = {0x11101, 0, 0, 0, 0, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
 	[P_MARK_TEXTURE] = {0x11101, 0x8000, 0, 0xc200000, 0x1c80, {0xc4cb0000}, {0xc0}, {0xd4db1010}, {0xc0}},
-	/* function_46ea0: the rays of a light the player looks towards: the
+	/* lens_flare_draw_glow: the rays of a light the player looks towards: the
 	   alpha cleared around it, then written where the light is seen; that
-	   times its bitmap into a small target (function_46230), spread there
-	   (function_467c0), and laid over the picture in sixteen sizes */
+	   times its bitmap into a small target (lens_flare_capture_mask), spread there
+	   (lens_flare_blur_mask), and laid over the picture in sixteen sizes */
 	[P_RAY_CLEAR] = {0x1, 0, 0, 0, 0x1100},
 	[P_RAY_SEEN] = {0x1, 0x1, 0, 0x1c, 0x1c00, {0}, {0}, {0x18200000}, {0x200c0}},
 	[P_RAY_SHAPE] = {0x1, 0x21, 0, 0x18, 0x1c00, {0}, {0}, {0x19110000}, {0x100c0}},
 	[P_RAY_SPREAD] = {0x2, 0x8421, 0, 0xc, 0, {0xaa00ba0, 0x1c110c11}, {0xc00, 0xc00}, {0x8a009a0}, {0xc00}},
 	[P_RAY] = {0x2, 0x1, 0, 0xc080000, 0x1400, {0, 0x3c011c02}, {0, 0xc00}, {0x48200000}, {0xc0}},
-	/* function_32ac0: a bitmap that darkens what lies behind it */
+	/* simple_shadow_begin: a bitmap that darkens what lies behind it */
 	[P_SHADE] = {0x11001, 0x1, 0, 0, 0x1c00, {0}, {0}, {0x18140000}, {0xc0}},
 };
 
@@ -312,7 +312,7 @@ static struct port_own_row const port_own_rows[] = {
 
 /* ---- the fog by a ramp ---- */
 
-/* function_3a5c0 turns the depth into a ramp between the fog's two
+/* depth_ramp_set_pixel_shader turns the depth into a ramp between the fog's two
    distances, by doubling it as often as the ramp is steep: a program for
    each number of doublings. form 1 is the air's fog (its mode 1, at most 6
    doublings), 2 that of the patches (mode 2, at most 7), which has a near
@@ -442,7 +442,7 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 	D3D__RenderState[D3DRS_STENCILENABLE] = states->mark;
 	if (states->mark)
 	{
-		/* function_15370's mode 3: a mark where the depth test passes */
+		/* render_state_set_stencil_mode's mode 3: a mark where the depth test passes */
 		D3D__RenderState[D3DRS_STENCILFAIL] = D3DSTENCILOP_REPLACE;
 		D3D__RenderState[D3DRS_STENCILZFAIL] = D3DSTENCILOP_KEEP;
 		D3D__RenderState[D3DRS_STENCILPASS] = D3DSTENCILOP_REPLACE;

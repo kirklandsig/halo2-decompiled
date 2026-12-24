@@ -1,15 +1,16 @@
 // @flags /O1 /Oi /Gr /arch:SSE
-#include "unknown_11c920.h"
-#include "unknown_24ecae.h"
+#include "base_definitions.h"
+#include "hud_marker_icons.h"
 #include "globals.h"
 #include "view_context_storage.h"
 
+// Draws corners and edges around one or two onscreen icons, leaving a gap below for the pointer.
 // @retail 0x24f0fc
-void function_24f0fc(s_marker_list const *list, s_24ecae_placement const *placement, real offset, long count)
+void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count)
 {
-	if (!g_510c94 || list->l4 < 0 || list->l4 >= ((s_24ecae_globals *)g_510c94)->label_count || !list->b1)
+	if (!g_510c94 || list->l4 < 0 || list->l4 >= ((s_hud_marker_definitions *)g_510c94)->label_count || !list->b1)
 		return;
-	s_24f0fc_kind const *kind = &((s_24ecae_globals *)g_510c94)->labels[list->l4];
+	s_hud_marker_label_definition const *kind = &((s_hud_marker_definitions *)g_510c94)->labels[list->l4];
 	if (kind->bitmap_index == NONE || kind->shader_index == NONE || kind->border_bitmap == NONE ||
 		placement->hidden || count == 0)
 		return;
@@ -55,7 +56,7 @@ void function_24f0fc(s_marker_list const *list, s_24ecae_placement const *placem
 		points[2].y = y;
 		points[3].x = x + (right_side ? 2.0f : -2.0f);
 		points[3].y = y;
-		function_22a664((s_widget_quad_2b11 const *)points, (s_float_rect const *)&bounds,
+		interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 			kind->border_bitmap, 0, kind->shader_index);
 	}
 	bounds.x0 = 0.0f;
@@ -70,7 +71,7 @@ void function_24f0fc(s_marker_list const *list, s_24ecae_placement const *placem
 	points[2].y = rect.y0;
 	points[3].x = rect.x0;
 	points[3].y = rect.y0;
-	function_22a664((s_widget_quad_2b11 const *)points, (s_float_rect const *)&bounds,
+	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 		kind->border_bitmap, 0, kind->shader_index);
 	points[0].x = rect.x1;
 	points[0].y = rect.y0;
@@ -80,7 +81,7 @@ void function_24f0fc(s_marker_list const *list, s_24ecae_placement const *placem
 	points[2].y = rect.y1;
 	points[3].x = rect.x1;
 	points[3].y = rect.y1;
-	function_22a664((s_widget_quad_2b11 const *)points, (s_float_rect const *)&bounds,
+	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 		kind->border_bitmap, 0, kind->shader_index);
 	points[0].x = rect.x0;
 	points[0].y = rect.y0;
@@ -90,7 +91,7 @@ void function_24f0fc(s_marker_list const *list, s_24ecae_placement const *placem
 	points[2].y = rect.y1;
 	points[3].x = rect.x0;
 	points[3].y = rect.y1;
-	function_22a664((s_widget_quad_2b11 const *)points, (s_float_rect const *)&bounds,
+	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 		kind->border_bitmap, 0, kind->shader_index);
 	points[0].x = rect.x0;
 	real edge = rect.y1 + 2.0f;
@@ -102,7 +103,7 @@ void function_24f0fc(s_marker_list const *list, s_24ecae_placement const *placem
 	points[2].y = rect.y1;
 	points[3].x = rect.x0;
 	points[3].y = rect.y1;
-	function_22a664((s_widget_quad_2b11 const *)points, (s_float_rect const *)&bounds,
+	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 		kind->border_bitmap, 0, kind->shader_index);
 	split = placement->scale * 16.0f + center.x;
 	points[0].x = rect.x1;
@@ -113,6 +114,6 @@ void function_24f0fc(s_marker_list const *list, s_24ecae_placement const *placem
 	points[2].y = rect.y1;
 	points[3].x = rect.x1;
 	points[3].y = rect.y1;
-	function_22a664((s_widget_quad_2b11 const *)points, (s_float_rect const *)&bounds,
+	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 		kind->border_bitmap, 0, kind->shader_index);
 }

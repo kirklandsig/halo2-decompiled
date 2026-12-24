@@ -1,10 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_189CD0.CPP: plays a looping sound slot's sound, positioned on an
+/* SOUND_IMPULSE_PLAYBACK.CPP: plays a looping sound slot's sound, positioned on an
    object or not. Retail keeps the standard convention with all seven
    arguments (callers push seven words, ret 0x1c), though the fourth and
    fifth are unused. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "sound_sources.h"
 #include "sound_records.h"
@@ -22,20 +22,20 @@ struct s_sound_source_description
 	long value24;
 };
 
-long function_189ee0(long tag_index);
+long sound_impulse_slot_acquire(long tag_index);
 real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
 void object_dispatch_sound_started(long object_index, long tag_index, long sound_index);
 extern s_sound_source_callbacks const g_444b3c;
-void function_1892a0(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description);
-long function_18d5b0(long label);
-long function_189fe0(s_sound_request const *request, long tag_index);
-long function_189340(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
+void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description);
+long sound_platform_playback_from_label(long label);
+long sound_play_request(s_sound_request const *request, long tag_index);
+long sound_play_from_object(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
 
 /* plays a looping sound slot's sound: through a sound request when there is no object
    and the sound is not positioned, else on the object (or at no object) with a source
    description; stores the sound in the slot and gives its duration */
 // @retail 0x189cd0
-void __stdcall function_189cd0(long tag_index, long object_index, real scale, long a, long b, long label, long duration_address)
+void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_index, real scale, long a, long b, long label, long duration_address)
 {
 	/* the fourth and fifth arguments are unused; taking their addresses keeps
 	   them on the stack as retail's seven-word convention has them */
@@ -45,7 +45,7 @@ void __stdcall function_189cd0(long tag_index, long object_index, real scale, lo
 
 	if (tag_index != NONE)
 	{
-		long slot_index = function_189ee0(tag_index);
+		long slot_index = sound_impulse_slot_acquire(tag_index);
 		if (slot_index != NONE)
 		{
 			long sound_index;
@@ -76,11 +76,11 @@ void __stdcall function_189cd0(long tag_index, long object_index, real scale, lo
 				request.location.scale = scale;
 				request.location.unknown08 = 0;
 				request.object_index = NONE;
-				request.platform_playback = function_18d5b0(label);
+				request.platform_playback = sound_platform_playback_from_label(label);
 				request.variant = (char const *)&slot->permutation;
 				request.marker = NULL;
 				request.source = &g_444b3c;
-				sound_index = function_189fe0(&request, tag_index);
+				sound_index = sound_play_request(&request, tag_index);
 			}
 			else
 			{
@@ -89,16 +89,16 @@ void __stdcall function_189cd0(long tag_index, long object_index, real scale, lo
 				if (object_index != NONE)
 				{
 					s_object_marker local_4f80fe;
-					function_b8d30(object_index, 0x4000095, &local_4f80fe, 1, false);
-					function_1892a0(local_4f80fe.node_index, &local_4f80fe.node_matrix.position,
+					object_find_markers(object_index, 0x4000095, &local_4f80fe, 1, false);
+					sound_marker_initialize(local_4f80fe.node_index, &local_4f80fe.node_matrix.position,
 						&local_4f80fe.node_matrix.forward, tag_index, object_index, &description);
 				}
 				if (spatialization)
 					description.flags |= 1;
 				else
 					description.flags &= ~1;
-				sound_index = function_189340(object_index, tag_index, positioned ? 2 : 1, (s_sound_marker *)&description,
-					&g_444b3c, scale, function_18d5b0(label), (char const *)&slot->permutation);
+				sound_index = sound_play_from_object(object_index, tag_index, positioned ? 2 : 1, (s_sound_marker *)&description,
+					&g_444b3c, scale, sound_platform_playback_from_label(label), (char const *)&slot->permutation);
 				if (sound_index != NONE && object_index != NONE)
 				{
 					object_dispatch_sound_started(object_index, tag_index, sound_index);

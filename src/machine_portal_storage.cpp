@@ -1,14 +1,15 @@
 // @flags /O2 /Gr
-/* UNKNOWN_210DB0.CPP: a lifecycle callback (entry 63, initialize) */
+/* MACHINE_PORTAL_STORAGE.CPP: a lifecycle callback (entry 63, initialize) */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "globals.h"
 
-s_unknown_210db0 *g_4f93a4;
+s_machine_portal_mask *g_4f93a4;
 
+// Allocates game state space for the open flags of up to 512 portals.
 // @retail 0x210db0
-void function_210db0(void)
+void machine_portals_initialize(void)
 {
-	g_4f93a4 = (s_unknown_210db0 *)function_123d40("unknown", "unknown", sizeof(s_unknown_210db0));
+	g_4f93a4 = (s_machine_portal_mask *)game_state_reserve_block("unknown", "unknown", sizeof(s_machine_portal_mask));
 }

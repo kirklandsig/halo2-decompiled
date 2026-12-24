@@ -1,11 +1,11 @@
-/* UNKNOWN_XD56787.H: the animation codecs (their table g_47fb18 is in
-   src/unknown_279d80.cpp) */
+/* ANIMATION_NODE_DECODERS.H: the animation codecs (their table g_47fb18 is in
+   src/animation_node_sampling.cpp) */
 
-#ifndef UNKNOWN_XD56787_H
-#define UNKNOWN_XD56787_H
+#ifndef ANIMATION_NODE_DECODERS_H
+#define ANIMATION_NODE_DECODERS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "animation_sampling.h"
 
 /* an animation codec (0x28 bytes); its decoders sample a frame, or

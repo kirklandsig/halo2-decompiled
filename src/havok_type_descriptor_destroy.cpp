@@ -3,4 +3,4 @@
 // whose destructor is its base's; its block goes back with tag 0x19.
 #include "eight_values_2d96c0.h"
 
-// @retail 0x2d97a0 deleting eight_values_2d96c0
+// @retail 0x2d97a0 deleting c_havok_type_descriptor

@@ -4,9 +4,10 @@
 #include "eight_values_2d96c0.h"
 #include "string_helpers_2d8c90.h"
 
+// Copies the name of the type into a buffer and returns the length of the name.
 // @retail 0x2d95a0
-unsigned int eight_values_2d96c0::function_2d95a0(char *buffer, unsigned int size) const
+unsigned int c_havok_type_descriptor::havok_type_descriptor_copy_name(char *buffer, unsigned int size) const
 {
-	function_2d8d60(buffer, text, size);
-	return string_length_2d8d80(text);
+	havok_string_copy_bounded(buffer, text, size);
+	return havok_string_get_length(text);
 }

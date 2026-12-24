@@ -1,11 +1,11 @@
-/* UNKNOWN_1E1F20.H: the weapons of a unit and of an actor's character
+/* UNIT_WEAPON_VIEWS.H: the weapons of a unit and of an actor's character
    (outside functions lane I's firing position evaluators call:
-   unknown_0e5280.cpp, unknown_1e1f20.cpp, character_tag_accessors.cpp) */
+   unit_firing_weapon.cpp, actor_unit_management.cpp, character_tag_accessors.cpp) */
 
-#ifndef UNKNOWN_1E1F20_H
-#define UNKNOWN_1E1F20_H
+#ifndef UNIT_WEAPON_VIEWS_H
+#define UNIT_WEAPON_VIEWS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* an object header of g_4e0300 (12 bytes, the object at +8) */
@@ -52,7 +52,7 @@ inline long unit_get_current_weapon(long unit_index)
 }
 
 /* the weapon in a unit's hand (0 or 1), the unit looked up through the pool
-   the caller passes (unknown_0a76b0.cpp and unknown_10f1e0.cpp give each
+   the caller passes (unit_actions.cpp and unit_animation_control.cpp give each
    lookup its own copy of the pool, so each looks the unit up again, as retail
    does) */
 inline long unit_action_pool_hand_weapon_get(s_record_pool *objects, long unit_index, long hand)
@@ -91,10 +91,10 @@ struct s_character_weapon
 	byte unknown34[0xcc - 0x34];
 };
 
-long function_e5280(long unit_index);
-/* lane M's definitions (unknown_1e1f20.cpp, character_tag_accessors.cpp; declared
+long unit_find_controlled_weapon(long unit_index);
+/* lane M's definitions (actor_unit_management.cpp, character_tag_accessors.cpp; declared
    in ai_actor.h too): 0x1e5280 returns an s_character_weapon */
-long function_1e1f20(long actor_index);
-void *function_1e5280(long actor_index, long key);
+long actor_find_active_weapon(long actor_index);
+void *actor_get_character_weapon_settings(long actor_index, long key);
 
 #endif

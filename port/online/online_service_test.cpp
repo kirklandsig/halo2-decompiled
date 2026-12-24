@@ -15,12 +15,12 @@
    that reads the answer.
 
    The start-up and the frame are the system link test's
-   (system_link_test.cpp): physical memory (function_12b400), the async
-   worker (function_120a90), the game state (function_123b30), then the
+   (system_link_test.cpp): physical memory (physical_memory_reserve_game_range), the async
+   worker (async_queue_start), the game state (game_state_allocate_storage), then the
    subsystem table g_440dd8's first 24 entries (the transport, the
    network, ..., the simulation world); a frame is the network part of
-   function_12b450 0x12b450, whose network update (function_8df50 0x8df50)
-   runs the online tasks' update (function_6b4a0 0x6b4a0) every frame.
+   main_loop_run_frame 0x12b450, whose network update (network_update_services 0x8df50)
+   runs the online tasks' update (online_tasks_update 0x6b4a0) every frame.
 
    Usage (online_service_test.py runs it): online_service_test. It prints
    each step's record and one line per failed check, and ends 0 when all
@@ -29,12 +29,12 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_440dd8.h"
+#include "game_subsystem_callbacks.h"
 #include "online_tasks.h"
 #include "online_message_entries.h"
-#include "unknown_234c64.h"
+#include "window_channels.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <float.h>
@@ -43,24 +43,24 @@
 #include <wchar.h>
 #include "online_service_calls.h"
 
-class c_class_93590;
+class c_packet_link;
 
 /* the game's functions, declared as their files define them */
-void function_12b400(void);
-void function_120a90(void);
-void function_123b30(void);
-void network_link_receive(c_class_93590 *link);
-void function_8df50(void);
-void function_680f0(void);
-void function_59940(void);
-void function_8dfc0(void);
-extern c_class_93590 *g_510560;
+void physical_memory_reserve_game_range(void);
+void async_queue_start(void);
+void game_state_allocate_storage(void);
+void network_link_receive(c_packet_link *link);
+void network_update_services(void);
+void simulation_update(void);
+void network_session_manager_update(void);
+void network_send_frame_updates(void);
+extern c_packet_link *g_510560;
 extern bool g_4d8ba0;
 
-long function_6c8b0(long controller, XONLINE_USER *user);
-long __stdcall function_6cc10(long controller);
+long online_logon_add_user(long controller, XONLINE_USER *user);
+long __stdcall online_logon_remove_user(long controller);
 bool online_get_logon_status(long *status);
-bool function_6c7e0();
+bool online_is_logged_on();
 DWORD online_get_users(XONLINE_USER *users);
 void online_get_logon_users(XONLINE_USER *users);
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite);
@@ -69,7 +69,7 @@ bool online_title_is_this_title(DWORD title_id);
 dword online_presence_get_flags(DWORD state, DWORD title_id);
 dword online_friend_state_get_flags(DWORD state, DWORD title_id);
 long online_get_nat_type(void);
-bool function_6d080(long controller, s_channel_message *result);
+bool online_notification_receive(long controller, s_channel_message *result);
 void online_set_notification_state(const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
 void online_presence_clear(XONLINE_USER *users);
 long online_presence_task_new(DWORD controller_index);
@@ -80,12 +80,12 @@ void online_mutelist_startup(long controller_index);
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind);
 long online_offering_check_new_content(void);
 long online_stats_read(word count, XONLINE_STAT_SPEC *specs);
-bool function_73ae0(unsigned __int64 *created_id);
+bool online_round_create_id(unsigned __int64 *created_id);
 long online_result_query_start(void);
-bool function_b4120(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *arg_d4faef, dword *path_size);
-long function_b4450(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out);
+bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *arg_d4faef, dword *path_size);
+long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out);
 void online_connect_to_service_20(void);
-void function_6b4a0(void);
+void online_tasks_update(void);
 
 extern "C" {
 void __attribute__((cdecl)) port_link_test_sleep(int milliseconds);
@@ -161,8 +161,8 @@ static void check_offline(const char *step)
 	long status = -1;
 	bool valid = online_get_logon_status(&status);
 	sprintf(what, "%s: no sign-in task (g_467214 NONE; online_get_logon_status 0x6c7c0 "
-		"false with status 10), signed out (function_6c7e0 0x6c7e0)", step);
-	check(g_467214 == NONE && !valid && status == 10 && !function_6c7e0(), what);
+		"false with status 10), signed out (online_is_logged_on 0x6c7e0)", step);
+	check(g_467214 == NONE && !valid && status == 10 && !online_is_logged_on(), what);
 	sprintf(what, "%s: no online task in use (the task pool g_4cf78c)", step);
 	check(tasks_in_use() == 0, what);
 	sprintf(what, "%s: the transport is still up", step);
@@ -173,11 +173,11 @@ static void check_offline(const char *step)
 
 static void start_up(void)
 {
-	function_12b400();
+	physical_memory_reserve_game_range();
 	XMountSecondaryUtilityDrive();
 	_control87(0x9001f, 0xfffff);
-	function_120a90();
-	function_123b30();
+	async_queue_start();
+	game_state_allocate_storage();
 	for (int i = 0; i < 24; i++)
 		g_440dd8[i].field_0();
 }
@@ -192,10 +192,10 @@ static void frame(void)
 		g_510548 = false;
 		g_51054c = GetTickCount();
 	}
-	function_8df50();
-	function_680f0();
-	function_59940();
-	function_8dfc0();
+	network_update_services();
+	simulation_update();
+	network_session_manager_update();
+	network_send_frame_updates();
 }
 
 static void frames(unsigned int milliseconds)
@@ -220,8 +220,8 @@ static void sign_in(void)
 	XONLINE_USER user;
 	memset(&user, 0, sizeof(user));
 	strcpy(user.szGamertag, "Player");
-	long task = function_6c8b0(0, &user);
-	check(task == NONE, "sign-in: function_6c8b0 0x6c8b0 returns NONE (XOnlineLogon fails), so sign_in_live "
+	long task = online_logon_add_user(0, &user);
+	check(task == NONE, "sign-in: online_logon_add_user 0x6c8b0 returns NONE (XOnlineLogon fails), so sign_in_live "
 		"0x24b824 runs sign_in_failed 0x24ba33");
 	expected_call logon[] = { CALL(XOnlineLogon, 1) };
 	check_record("sign-in", logon, 1);
@@ -229,14 +229,14 @@ static void sign_in(void)
 
 	/* again, as a player who presses the button again: nothing piles up */
 	for (int i = 0; i < 3; i++)
-		check(function_6c8b0(i, &user) == NONE, "sign-in again (controllers 0 to 2): NONE each time");
+		check(online_logon_add_user(i, &user) == NONE, "sign-in again (controllers 0 to 2): NONE each time");
 	expected_call logon3[] = { CALL(XOnlineLogon, 3) };
 	check_record("sign-in again", logon3, 1);
 	check_offline("sign-in again");
 
-	/* sign-out (function_6cc10 0x6cc10, from the slot profile's sign_out
+	/* sign-out (online_logon_remove_user 0x6cc10, from the slot profile's sign_out
 	   0x24b779) needs a sign-in task: none, so no call */
-	check(function_6cc10(0) == NONE, "sign-out: function_6cc10 0x6cc10 returns NONE without a sign-in task");
+	check(online_logon_remove_user(0) == NONE, "sign-out: online_logon_remove_user 0x6cc10 returns NONE without a sign-in task");
 	NO_CALLS("sign-out");
 	check_offline("sign-out");
 }
@@ -304,7 +304,7 @@ static void presence(void)
 	check(online_presence_task_new(0) == NONE, "presence: online_presence_task_new 0x8c320 starts no task");
 	s_channel_message message;
 	memset(&message, 0, sizeof(message));
-	check(!function_6d080(0, &message), "notifications: function_6d080 0x6d080 finds none");
+	check(!online_notification_receive(0, &message), "notifications: online_notification_receive 0x6d080 finds none");
 	NO_CALLS("presence (behind the sign-in test)");
 	check_offline("presence");
 }
@@ -328,7 +328,7 @@ static void services(void)
 	memset(&spec, 0, sizeof(spec));
 	check(online_stats_read(1, &spec) == NONE, "statistics: online_stats_read 0x92220 starts no task");
 	unsigned __int64 round = 0;
-	check(!function_73ae0(&round), "arbitration: function_73ae0 0x73ae0 makes no round");
+	check(!online_round_create_id(&round), "arbitration: online_round_create_id 0x73ae0 makes no round");
 	check(online_result_query_start() == NONE, "server list: online_result_query_start 0xb37f0 starts no task");
 	NO_CALLS("services (behind the sign-in test)");
 
@@ -337,12 +337,12 @@ static void services(void)
 	memset(&owner, 0, sizeof(owner));
 	wchar_t path[0x100];
 	dword path_size = 0x100;
-	check(!function_b4120(0, owner, L"file", path, &path_size),
-		"storage: function_b4120 0xb4120 has no server path (XOnlineStorageCreateServerPath fails)");
+	check(!online_storage_build_server_path(0, owner, L"file", path, &path_size),
+		"storage: online_storage_build_server_path 0xb4120 has no server path (XOnlineStorageCreateServerPath fails)");
 	byte buffer[16];
 	long task = 0;
-	check(function_b4450(0, 0, owner, L"file", buffer, sizeof(buffer), &task) == 1 && task == NONE,
-		"storage: function_b4450 0xb4450 returns its error 1 and no task");
+	check(online_storage_download_to_memory(0, 0, owner, L"file", buffer, sizeof(buffer), &task) == 1 && task == NONE,
+		"storage: online_storage_download_to_memory 0xb4450 returns its error 1 and no task");
 	expected_call storage[] = { CALL(XOnlineStorageCreateServerPath, 2) };
 	check_record("storage", storage, 1);
 	check_offline("services");
@@ -356,13 +356,13 @@ extern "C" int __cdecl online_service_test_main(int argc, char **argv)
 	port_online_offline_calls(NULL, NULL, 0, 1);
 	start_up();
 	check(g_transport_globals.initialized && g_transport_globals.started,
-		"start-up: the transport starts (function_8d840 0x8d840: XOnlineStartup succeeds natively)");
-	check(g_4d8ba0 && g_510560 != NULL, "start-up: the network starts (function_8d9f0 0x8d9f0), with its link");
+		"start-up: the transport starts (transport_start_network_libraries 0x8d840: XOnlineStartup succeeds natively)");
+	check(g_4d8ba0 && g_510560 != NULL, "start-up: the network starts (network_create_subsystems 0x8d9f0), with its link");
 	check(g_4cf78c != NULL && g_4cf78c->maximum_count > 0, "start-up: the online task pool exists (online_tasks_initialize)");
 	NO_CALLS("start-up");
 	check_offline("start-up");
 
-	/* the frame: function_6b4a0 updates the online tasks only with a sign-in task */
+	/* the frame: online_tasks_update updates the online tasks only with a sign-in task */
 	frames(2000);
 	NO_CALLS("frames, 2 s");
 	sign_in();

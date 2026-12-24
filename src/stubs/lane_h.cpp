@@ -16,7 +16,7 @@ struct s_event_response;
 struct s_dialog_definition;
 
 struct s_screen_parameters;
-class c_class_1473c9;
+class c_ui_screen;
 
 
 
@@ -36,7 +36,7 @@ struct s_network_session_player;
 
 
 
-/* the zlib inflate routines below src/unknown_2cb5b0.cpp's stream code */
+/* the zlib inflate routines below src/zlib_inflate_streams.cpp's stream code */
 struct s_inflate_stream;
 struct s_block_state;
 
@@ -52,7 +52,7 @@ unsigned long __stdcall function_2ce7b0(unsigned long checksum, unsigned char co
     return 0;
 }
 
-/* the zlib deflate routines under src/unknown_2cb510.cpp's compressor */
+/* the zlib deflate routines under src/zlib_deflate_block.cpp's compressor */
 struct s_deflate_stream;
 
 // @stub 0x2cb640

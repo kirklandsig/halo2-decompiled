@@ -6,10 +6,10 @@
    How it works: while recording, every pointer the device hands out
    for the push buffer sits 0x80 words above the buffer's start and the
    limit sits at the start. The game's own space checks then always ask
-   the device (function_1ef70 and function_1ed70 test the pointer against
-   the limit; function_015d00 and the visibility tests in
-   unknown_020560.cpp need pointer + count + 1 < limit + 0x80 words), and
-   function_4b220 asks every time anyway. So each block of words the game
+   the device (immediate_primitive_end and immediate_draw_line_strip test the pointer against
+   the limit; push_buffer_reserve and the visibility tests in
+   render_filters_and_visibility.cpp need pointer + count + 1 < limit + 0x80 words), and
+   push_buffer_draw_vertices asks every time anyway. So each block of words the game
    writes follows a space request, whose return address names the game
    function that wrote it. The block is read when the next request comes,
    at each presented frame and when the device goes.

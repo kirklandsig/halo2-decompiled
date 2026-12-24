@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_26e370.h"
+#include "ai_joint_behaviors.h"
 
 /* slot type 0x36 */
 
-short __stdcall function_1beb70(long actor_index, s_slot *slot, bool active);
-long __stdcall function_1bead0(long actor_index, s_slot *slot);
-short __stdcall function_1bee40(long actor_index, long leader_index, long a, long b);
-short function_1b6e50(long actor_index);
+short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool active);
+long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leader_index, long a, long b);
+short actor_cover_get_remaining_ticks(long actor_index);
 
 /* the prop's view as slot type 0x36 reads it */
 struct s_prop_view_36
@@ -46,11 +46,11 @@ struct s_joint_36
 	byte unknown7e[0xbc - 0x7e];
 };
 
-void function_26edb0(long joint_index, short participant_index);
-bool function_1be9e0(long actor_index, long other_index, real *distance, short *ticks);
+void joint_reject_participant(long joint_index, short participant_index);
+bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks);
 
 
-PRIVATE __forceinline real function_1be9e2(point3f const *arg_1, point3f const *arg_0)
+PRIVATE __forceinline real point3f_distance(point3f const *arg_1, point3f const *arg_0)
 {
 	vector3f v;
 
@@ -58,19 +58,20 @@ PRIVATE __forceinline real function_1be9e2(point3f const *arg_1, point3f const *
 	return (real)sqrt(v.k * v.k + v.j * v.j + v.i * v.i);
 }
 
+// Tells whether the other actor is within 4 and leaves cover within 4 seconds; gives both values.
 // @retail 0x1be9e0
-bool function_1be9e0(long actor_index, long other_index, real *distance, short *ticks)
+bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks)
 {
 	bool result = false;
 	short slot_ticks = 0x7fff;
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_view *other = actor_get(other_index);
 
-	real magnitude = function_1be9e2(&actor->position, &other->position);
+	real magnitude = point3f_distance(&actor->position, &other->position);
 
 	if (magnitude < 4.0f)
 	{
-		slot_ticks = function_1b6e50(other_index);
+		slot_ticks = actor_cover_get_remaining_ticks(other_index);
 		if (slot_ticks * g_510c54->rate < 4.0f)
 			result = true;
 	}
@@ -81,8 +82,9 @@ bool function_1be9e0(long actor_index, long other_index, real *distance, short *
 	return result;
 }
 
+// Accepts the first invitation and declines the rest, or starts a joint of its own.
 // @retail 0x1bead0
-long __stdcall function_1bead0(long actor_index, s_slot *slot)
+long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 {
 	s_slot_36 *state = (s_slot_36 *)slot;
 	long result = NONE;
@@ -91,11 +93,11 @@ long __stdcall function_1bead0(long actor_index, s_slot *slot)
 	iterator.actor_index = actor_index;
 	iterator.reference.unknown2 = 0x36;
 	iterator.reference.unknown0 = NONE;
-	for (s_slot_memory_entry *entry = function_26f0c0(&iterator); entry; entry = function_26f0c0(&iterator))
+	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 	{
 		if (result == NONE)
 		{
-			if (function_26ecc0(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+			if (joint_accept_invitation(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
 				result = entry->unknown4;
 		}
 		else
@@ -105,7 +107,7 @@ long __stdcall function_1bead0(long actor_index, s_slot *slot)
 	}
 	if (result == NONE)
 	{
-		long element_index = function_26e940(actor_index);
+		long element_index = joint_create(actor_index);
 
 		if (element_index != NONE)
 		{
@@ -124,7 +126,7 @@ static __forceinline long real_to_long(real value);
    where the block is left without a return and tested once at the end: retail's layout (each g_46fbe4 return at its
    own test, the missing prop's next, the g_46fbe8 return last) comes from that one tail test. */
 // @retail 0x1beb70
-short __stdcall function_1beb70(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_36 *state = (s_slot_36 *)slot;
 	s_joint_36 *joint = (s_joint_36 *)element_502424_get(state->element_index);
@@ -135,7 +137,7 @@ short __stdcall function_1beb70(long actor_index, s_slot *slot, bool active)
 	if (actor->prop_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
-		s_type_f95cd3 *view = function_25d740((s_prop_node *)node);
+		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
 
 		if (node->unknown27 < 1 && (!view || !((s_prop_view_36 *)view)->unknown2a))
 		{
@@ -157,10 +159,10 @@ short __stdcall function_1beb70(long actor_index, s_slot *slot, bool active)
 					{
 						if (participant->status == 0)
 						{
-							if (function_1be9e0(actor_index, participant->actor_index, NULL, NULL))
+							if (actor_ally_is_leaving_cover(actor_index, participant->actor_index, NULL, NULL))
 								accepted++;
 							else
-								function_26edb0(state->element_index, i);
+								joint_reject_participant(state->element_index, i);
 						}
 						else if (participant->status == 3)
 						{
@@ -178,7 +180,7 @@ short __stdcall function_1beb70(long actor_index, s_slot *slot, bool active)
 					ticks = real_to_long(seconds);
 					state->unknown1c = (short)ticks;
 					if (declined > 1)
-						function_1fb7e0(0x86, actor_index, NULL, NONE, NONE);
+						ai_dialogue_request_actor_line(0x86, actor_index, NULL, NONE, NONE);
 					return result;
 				}
 
@@ -197,23 +199,24 @@ short __stdcall function_1beb70(long actor_index, s_slot *slot, bool active)
 	return g_46fbe8;
 }
 
+// Invites clump members near the actor that leave cover soon, the nearest and soonest first.
 // @retail 0x1bee40
-short __stdcall function_1bee40(long actor_index, long leader_index, long a, long b)
+short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leader_index, long a, long b)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long count = 0;
 
 	if (actor->unknown07c != NONE)
 	{
-		s_element_502420_member_iterator iterator;
+		s_clump_member_iterator iterator;
 		iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
 		s_actor_view *other;
 		while ((other = element_502420_member_next(&iterator)) != NULL)
 		{
 			real distance;
 			short ticks;
-			if (other != actor && function_1be9e0(actor_index, iterator.index, &distance, &ticks) &&
-				function_26eae0(leader_index, iterator.index, 3, 1.0f / (distance * 10.0f + (real)ticks)))
+			if (other != actor && actor_ally_is_leaving_cover(actor_index, iterator.index, &distance, &ticks) &&
+				joint_add_candidate(leader_index, iterator.index, 3, 1.0f / (distance * 10.0f + (real)ticks)))
 			{
 				count++;
 			}
@@ -221,8 +224,9 @@ short __stdcall function_1bee40(long actor_index, long leader_index, long a, lon
 	}
 	return (short)count;
 }
+// Makes the actor look at its target when it can be seen, else at an ally in the joint.
 // @retail 0x1bed40
-void __stdcall function_1bed40(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
 #if GAME_BUILD
@@ -275,12 +279,12 @@ s_slot_handler_2x g_47eda8 =
 	{
 		{
 			0x36, 2, 0, -2, 0,
-			function_1adcd0, function_1beb70, joint_initiate, joint_leave, NONE, {0},
+			actor_behavior_priority_high, actor_behavior_cover_regroup_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, 0, 0, 0, 0, 1
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
-	(t_slot_proc)function_1bead0, 0, (t_slot_release)slot_release_true, slot_release_nothing, function_1bed40, (t_slot_proc4)function_1bee40,
+	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_release_true, slot_release_nothing, actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_invite,
 	2, 3, 4.0f, 0
 };
 static c_slot_mask_initializer initialize_mask_47eda8(g_47eda8.base.head.mask, g_46fbd0);

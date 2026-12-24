@@ -109,7 +109,7 @@ several (the plan stops when no item has the name), --profile new moves
 to "create new profile" (a new profile beside the saved ones), and
 --profile kept moves to the first saved profile. The list also holds the
 game's own "Default" profile (a cached one, not a file of the drive:
-function_215900), which the game sorts among the drive's. The summary
+saved_game_list_by_type), which the game sorts among the drive's. The summary
 lists the list as read each time the step acted. When the list cannot be
 read the step presses A on the item in focus, as before, and --profile
 kept goes back from the name screen with B and takes the item under the
@@ -119,8 +119,8 @@ A saved profile that remembers an account, with the console's automatic
 sign-in on (HALO2_PORT_AUTO_LOGON=1 and the account among
 PORT_ONLINE_ACCOUNTS), is signed in at once by A, and with no service to
 answer, that sign-in ends in the network problems dialog. The
-game tries its automatic sign-in once a run (function_24ab0c sets
-g_51ec90, which nothing clears; function_24aae8 then answers no). So when
+game tries its automatic sign-in once a run (online_find_automatic_signin_user sets
+g_51ec90, which nothing clears; online_can_sign_in_automatically then answers no). So when
 the plan goes on to the main menu (its next step is the list of
 accounts), the step answers the dialog with Cancel, where its focus
 starts, presses START on the title and takes the same profile again: the
@@ -155,7 +155,7 @@ ends the game. Each of them then taps B on the results: the lobby
 follows for the leader, and any other is asked whether to leave, answers
 with B and waits.
 With --games N the copies that stay go on: whichever of them leads the
-session (read from its memory: Session, the test function_592f0 makes)
+session (read from its memory: Session, the test network_session_manager_is_leader makes)
 starts each next game from the lobby and ends it, and the others follow.
 
 A game ended by its own rules (--fight): nobody opens a pause
@@ -171,7 +171,7 @@ Guests (--guests [COPY=]N): one to three more gamepads on a copy, whose
 players press START in the lobby, as people who share a television do. The
 game asks each for a profile there, and offers the drive's saved profiles
 that nobody on the machine has yet and its own "Default", which serves any
-number, but never "create new profile" (function_24a190). For guests with
+number, but never "create new profile" (profile_list_rebuild). For guests with
 profiles of their own, --make-guests [COPY=]N makes them: that many more
 gamepads sign in on the sign-in screen before the lobby, each with a new
 profile. The host starts the game when every guest is in. In the map the
@@ -420,7 +420,7 @@ class Names:
 
 # ---------------------------------------------------------------- screens
 
-WINDOW_MANAGER = "g_54d598"         # the game's window manager (include/unknown_234c64.h)
+WINDOW_MANAGER = "g_54d598"         # the game's window manager (include/window_channels.h)
 VTABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)[@~][@~]6B[@~]$")
 
 
@@ -484,31 +484,31 @@ class Screens:
 # focus. The offsets are those of the matched classes as the port's clang
 # lays them out (Microsoft's layout, which is the console's), measured
 # with offsetof() through port/probe.py's clang command.
-PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_unknown_249fa3), after c_screen_with_menu
-WIDGET_PARENT = 0x10              # c_class_1a2c81::parent
-WIDGET_CHILD = 0x14               # c_class_1a2c81::child: the list's first item widget
-WIDGET_NEXT = 0x18                # c_class_1a2c81::next
-ITEM_DATUM = 0x70                 # c_class_14750b::value70: the item's datum in the list's pool, or NONE
-LIST_POOL = 0x70                  # c_class_1474e8::data: the list's record pool (function_24a190 fills it)
+PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_profile_mode_list), after c_screen_with_menu
+WIDGET_PARENT = 0x10              # c_ui_widget::parent
+WIDGET_CHILD = 0x14               # c_ui_widget::child: the list's first item widget
+WIDGET_NEXT = 0x18                # c_ui_widget::next
+ITEM_DATUM = 0x70                 # c_ui_list_entry::value70: the item's datum in the list's pool, or NONE
+LIST_POOL = 0x70                  # c_ui_item_list::data: the list's record pool (profile_list_rebuild fills it)
 POOL_SIZE = 0x24                  # s_record_pool::size: one datum's bytes
 POOL_COUNT = 0x3c                 # s_record_pool::actual_count: the data in use
 POOL_DATA = 0x44                  # s_record_pool::data
-DATUM_INDEX = 4                   # s_datum_24a763::index: the profile's file index, NONE for "create new profile"
-LIST_ENTRIES = 0x2a8              # c_unknown_249fa3::profiles: the shown items' profiles (c_list_24a64d::v24)
+DATUM_INDEX = 4                   # s_profile_list_datum::index: the profile's file index, NONE for "create new profile"
+LIST_ENTRIES = 0x2a8              # c_profile_mode_list::profiles: the shown items' profiles (c_profile_selection_list_base::v24)
 LIST_ENTRY_SIZE = 0x248           # s_profile_list_entry
-LIST_ENTRY_COUNT = 4              # c_unknown_249fa3::get_items: always four
-ENTRY_INDEX = 0                   # s_entry_24a64d::index: the profile's file index, or NONE
+LIST_ENTRY_COUNT = 4              # c_profile_mode_list::get_items: always four
+ENTRY_INDEX = 0                   # s_profile_list_cached_entry::index: the profile's file index, or NONE
 ENTRY_NAME = 0xc                  # the profile's name, 32 wide characters (settings +0x8)
-ENTRY_ACCOUNT = 0x4c              # the account the profile remembers, 16 bytes (settings +0x48: function_190001
+ENTRY_ACCOUNT = 0x4c              # the account the profile remembers, 16 bytes (settings +0x48: player_slot_remember_gamertag
                                   # writes the gamertag there when a sign-in ends connected, task_succeeded)
-WINDOW_FOCUS = 0x34               # c_window_channel::focus (function_148d91)
+WINDOW_FOCUS = 0x34               # c_window_channel::focus (window_manager_get_focused_widget)
 # c_window_manager's windows: default_window, windows_5[5], windows_3[5],
 # windows_1[5], window_0, window_4 and window_2
 MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
     [0x2ec + 0x38 * i for i in range(5)] + [0x404, 0x448, 0x610]
 NONE_WORD = 0xffffffff
 # The list of accounts (c_gamertag_select_screen), measured the
-# same way: its list (c_gamertag_select_list, a c_class_1474e8 like the
+# same way: its list (c_gamertag_select_list, a c_ui_item_list like the
 # profile list's) is the first member after c_screen_with_menu, and each
 # datum of its pool is an s_gamertag_datum (0x74 bytes): a kind, and the
 # account's record (XONLINE_USER, the gamertag at +0xc). v1 fills it:
@@ -527,13 +527,13 @@ ACCOUNT_NEW = 0x1971              # the new account item
 class ProfileList:
     """The title's list of profiles (c_profile_mode_screen) as a copy's
     memory holds it. The items are the list's item widgets in their order
-    (c_class_1474e8::child, then each one's next), each with its datum in
+    (c_ui_item_list::child, then each one's next), each with its datum in
     the list's pool: the datum's index is a profile's file index, or NONE
-    for "create new profile" (function_24a190). The name and the account a
+    for "create new profile" (profile_list_rebuild). The name and the account a
     profile remembers come from the list's four entries, which
-    c_list_24a64d::v24 fills for the items shown. The item in focus is the
+    c_profile_selection_list_base::v24 fills for the items shown. The item in focus is the
     one the focus of a window of the window manager is in
-    (c_class_1a2c81::is_in_window: the window's focus or one of its
+    (c_ui_widget::is_in_window: the window's focus or one of its
     parents)."""
 
     def __init__(self, screens):
@@ -606,7 +606,7 @@ class ProfileList:
 
     def focus_chain(self, mem, moved):
         """The widgets that are the focus of one of the window manager's
-        windows, or hold it (c_class_1a2c81::is_in_window)."""
+        windows, or hold it (c_ui_widget::is_in_window)."""
         chain = set()
         for offset in MANAGER_WINDOWS:
             w = self.word(mem, self.screens.manager + moved + offset + WINDOW_FOCUS)
@@ -696,7 +696,7 @@ class AccountList(ProfileList):
 # each item the game put in: 0 quit, 1 the player's settings, 2 the
 # handicap, 3 change teams (when the game allows it), 4 the squad's
 # privacy (the session's leader, on the online service) and 5 end game
-# (the session's leader, function_592f0, while the game may end). Its five
+# (the session's leader, network_session_manager_is_leader, while the game may end). Its five
 # item widgets are the list's own array. The choice dialog
 # (c_dialog_choice_screen) keeps the dialog's number and its default
 # choice in its base (c_dialog_screen) and its list of two items after it;
@@ -723,10 +723,10 @@ DIALOG_QUIT = (0x07, 0x37, 0xa1, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xba, 0xbb,
                                   # mp_pause_game_list_choose_quit's questions: which one depends on the game
                                   # and on who asks; the first choice of each is mp_pause_game_quit_confirmed
 DIALOG_LEAVE = 0x98               # c_postgame_statistics_screen::handle_back's, for a machine that does not lead:
-                                  # its first choice leaves the game (function_233786: function_199e2e)
+                                  # its first choice leaves the game (postgame_on_leave_confirmed: session_lobby_leave_both)
 RESULTS_SCREEN = "c_postgame_statistics_screen"   # the post-game statistics; B there takes the leader's session back to the lobby
 RESULTS_REVIEW = 0x5ef0           # c_postgame_statistics_screen::value5ef0: the screen is the lobby's review of the last
-                                  # game (screen 0xb9, function_2510aa), where B only closes it
+                                  # game (screen 0xb9, postgame_lobby_show_last_game_results), where B only closes it
 LOBBY_SCREEN = "c_session_lobby_screen"
 
 
@@ -873,17 +873,17 @@ class ResultsScreen(ProfileList):
 # mark "=state N" with the time the state began, for the plans' steps.
 SESSION_MANAGER = "g_527330"
 SESSION_STATE = 4                 # s_session_states::state
-# whether the copy leads its session, as function_592f0 decides
+# whether the copy leads its session, as network_session_manager_is_leader decides
 # it: the session (s_session_states::session_a) is live (its state over 2,
 # to 8) and its own member is the leader's. A change goes to
 # <copy>/session.txt and the summary; while the copy leads, its history has
 # the mark "=leads".
 SESSION_OBJECT = 0x34             # s_session_states::session_a
-SESSION_LIVE = 0x741c             # c_class_58d20::state
-SESSION_MEMBER = 0x72d8           # c_class_58d20::current_member
-SESSION_LEADER = 0x50             # c_class_58d20::value50
+SESSION_LIVE = 0x741c             # c_network_game_session::state
+SESSION_MEMBER = 0x72d8           # c_network_game_session::current_member
+SESSION_LEADER = 0x50             # c_network_game_session::value50
 SESSION_LEADS = "=leads"
-# the session's machines, players and game variant (c_class_58d20's
+# the session's machines, players and game variant (c_network_game_session's
 # member_count, player_count and data4db0, the variant's type at +0x44 and its
 # team bit at +0x48), and the machine's own controllers (g_54e8e0, a
 # s_player_slot_view each: the signed-in bit, and the session's user it is).
@@ -1015,7 +1015,7 @@ class Session:
 
     @staticmethod
     def leads(mem, data):
-        """function_592f0's answer from the session manager's bytes DATA."""
+        """network_session_manager_is_leader's answer from the session manager's bytes DATA."""
         if len(data) != SESSION_OBJECT + 4 or not data[0]:
             return False
         session, = struct.unpack_from("<I", data, SESSION_OBJECT)
@@ -1036,7 +1036,7 @@ class Session:
 
 
 # The results the post-game statistics screen shows, as the
-# game keeps them for it (function_232d77 fills them from the game's
+# game keeps them for it (postgame_statistics_build_rows fills them from the game's
 # results): the number of players (g_51ec08), the game's type (g_50224c)
 # and a row for each player (g_55caf0, s_postgame_player, 0x114 bytes):
 # the name at +0 (32 wide characters), the score's text at +0x40 (16), the
@@ -1126,9 +1126,9 @@ class Results:
 #   ("join", SCREEN): in the system link browser (SCREEN), the found game
 #       under the first item ("Create New Game"): one tap of dpad-down and
 #       A, A at the read after the move's, as the browser takes focus back to the first item
-#       each time the number of games found changes (function_252ed8), and
+#       each time the number of games found changes (network_squad_browser_rebuild_items), and
 #       a slow copy's search drops a found game for an update now and then
-#       (function_b2ea0: an entry with no reply for 2 s goes). When the
+#       (system_link_search_update: an entry with no reply for 2 s goes). When the
 #       copy then reports a key made (XNetCreateKey in the trace: a game of
 #       its own), B goes back to the browser and the join is made again, at
 #       most JOIN_TRIES times. When the join fails (the main menu comes back
@@ -1150,7 +1150,7 @@ class Results:
 #       time, A, then the choice dialog read the same way (ChoiceDialog):
 #       it must be dialog 0xaf, the end of the game's question, and A goes
 #       only with the focus on its first choice (whose callback is
-#       function_19a1bd). No press is made in a game on a list that could
+#       session_party_request_game_end). No press is made in a game on a list that could
 #       not be read: the pause list's first item quits the game.
 #   ("quit-game",): the copy quits the running game from its pause list
 #       (--quit COPY): the end-game step's way with the list's
@@ -1162,7 +1162,7 @@ class Results:
 #   ("results", SECONDS): the post-game statistics screen
 #       (c_postgame_statistics_screen) shown for SECONDS, then a tap of B:
 #       for the session's leader that is the way back to the lobby
-#       (handle_back: function_19a942); the step ends with the lobby shown
+#       (handle_back: session_party_return_to_lobby); the step ends with the lobby shown
 #       and the session's owner state 1
 #   ("end-if-leader",): the end-game step on a copy that may or may not
 #       lead the session (a copy that stays when the host quits a running
@@ -1205,7 +1205,7 @@ class Results:
 #       ("after" with "*") no longer counts it.
 #   ("review", SECONDS): in the lobby after a game, the white button: the
 #       last game's results again (c_session_lobby_screen::v10, button 5:
-#       function_2510aa, while the results have players), the screen read
+#       postgame_lobby_show_last_game_results, while the results have players), the screen read
 #       to be that review (ResultsScreen), shown for SECONDS, then B, which
 #       there only closes it; the step ends with the lobby alone again
 #       (--review)
@@ -1232,9 +1232,9 @@ class Results:
 #   ("profile",): the title's list of profiles (c_profile_mode_screen), on a
 #       new drive or on one a run kept. The game puts "create
 #       new profile" first and the drive's saved profiles after it, with
-#       its own cached "Default" profile among them (function_24a190,
-#       function_215900's sorted list), and the focus on the profile the
-#       global preferences name as the gamepad's last (function_249fcc; on
+#       its own cached "Default" profile among them (profile_list_rebuild,
+#       saved_game_list_by_type's sorted list), and the focus on the profile the
+#       global preferences name as the gamepad's last (profile_list_focus_preferred; on
 #       the first item when there is none). The step reads the
 #       list from the copy's memory (ProfileList) and moves the focus onto
 #       the item it wants first (--profile-name, --profile new and kept),
@@ -1243,7 +1243,7 @@ class Results:
 #       (c_virtual_keyboard_screen) for a new profile, where START takes
 #       the name the game offers, or no name screen and the list gone for
 #       a saved profile, which the game loads and signs in as it is
-#       (function_24a30e). Either way the plan goes on with the screen
+#       (profile_list_on_selection). Either way the plan goes on with the screen
 #       after it. With --profile new a saved profile taken stops the plan
 #       (PROFILE_WANT). With --profile kept and the name screen (the
 #       preferences name no profile of the drive, so the focus was on the
@@ -1273,13 +1273,13 @@ QUIT_STAGGER = 8                  # and the seconds between the staying copies, 
 PROFILE_LIST = "c_profile_mode_screen"
 PROFILE_NAME = "c_virtual_keyboard_screen"
 PROFILE_DIALOGS = ("c_dialog_choice_screen", "c_dialog_ok_screen")
-PROFILE_TASK = "c_online_task_screen"    # the sign-in's wait (function_1487c3), after A on a profile that remembers an account
+PROFILE_TASK = "c_online_task_screen"    # the sign-in's wait (online_task_screen_open), after A on a profile that remembers an account
 PROFILE_TITLE = "c_press_start_screen"
-PROFILE_ACCOUNTS = "c_gamertag_select_screen"   # the list of accounts (function_24b4a9), "Don't sign in" first
+PROFILE_ACCOUNTS = "c_gamertag_select_screen"   # the list of accounts (online_open_account_picker), "Don't sign in" first
 # the profile step's button when nothing changed after a press, by its phase
 PROFILE_AGAIN = {"chosen": "a-button", "named": "start-button", "cancel": "b-button", "title": "start-button",
                  "signin-cancel": "a-button", "retitle": "start-button"}
-MENU_RESULTS = (("c_screen_458a00", 0), ("c_gamertag_select_screen", 1), ("c_4way_signin_screen", None),
+MENU_RESULTS = (("c_campaign_options_dialog", 0), ("c_gamertag_select_screen", 1), ("c_4way_signin_screen", None),
                 ("c_settings_screen", 4))
 TO_MAIN_MENU = [
     ("press", "c_press_start_screen", "start-button", 3),
@@ -1670,7 +1670,7 @@ class Planner:
         (None, why not)."""
         items, focus = view["items"], view["focus"]
         # the drive's own profiles: not "create new profile", and not the game's cached "Default"
-        # (bit 21 of the file index: function_215900's cached locations)
+        # (bit 21 of the file index: saved_game_list_by_type's cached locations)
         saved = [i for i, item in enumerate(items) if item["index"] is not None and not (item["index"] >> 21) & 1]
         if self.profile_name is not None:
             named = [i for i, item in enumerate(items) if item["name"] == self.profile_name]
@@ -1682,7 +1682,7 @@ class Planner:
         if PROFILE_WANT == "new":
             new = [i for i, item in enumerate(items) if item["index"] is None]
             return (new[0], None) if new else \
-                (None, "the list has no \"create new profile\" (function_24a190 leaves it out while a session "
+                (None, "the list has no \"create new profile\" (profile_list_rebuild leaves it out while a session "
                        "is not ready)")
         if PROFILE_WANT == "kept":
             if focus in saved:
@@ -1791,7 +1791,7 @@ class Planner:
                 if PROFILE_WANT == "kept":
                     # the focus was on "create new profile": the preferences name no profile of the
                     # drive. B on the name screen goes back to the title, and the first saved profile
-                    # is the item under the first (function_24a190's order), so: B, START, down and A.
+                    # is the item under the first (profile_list_rebuild's order), so: B, START, down and A.
                     # Once; with no saved profile on the drive there is nothing to move to.
                     if self.profile_moved or not self.copy.saved_profiles:
                         self.note(t, "the list of profiles: the name screen follows, so the focus was on \"create "
@@ -1813,8 +1813,8 @@ class Planner:
             elif any(n in screens for n in PROFILE_DIALOGS) and any(
                     PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= at):
                 # the online task screen came between A and the dialog: the game took the
-                # profile and signed it in at once with the account it remembers (function_24a30e, the
-                # console's automatic sign-in on: function_24ab0c), and the dialog is that sign-in's end
+                # profile and signed it in at once with the account it remembers (profile_list_on_selection, the
+                # console's automatic sign-in on: online_find_automatic_signin_user), and the dialog is that sign-in's end
                 if PROFILE_WANT == "new":
                     self.profile_taken = ("kept", t)
                     self.profile_signed_in = True
@@ -1827,10 +1827,10 @@ class Planner:
                 if after is not None and after[0] == "accounts" and not self.profile_retaken:
                     # the plan goes on to the main menu, which this sign-in cannot reach
                     # here (no service answers). The game tries its automatic sign-in once a run:
-                    # function_24ab0c sets g_51ec90, which nothing clears, and function_24aae8 then
+                    # online_find_automatic_signin_user sets g_51ec90, which nothing clears, and online_can_sign_in_automatically then
                     # answers no. So Cancel on the dialog (its focus starts there), START
                     # on the title, and the same profile again: now the list of accounts follows
-                    # (function_24b4a9), and the plan's next step answers it ("Don't sign in")
+                    # (online_open_account_picker), and the plan's next step answers it ("Don't sign in")
                     self.profile_auto_dialog = t
                     self.note(t, "the list of profiles: the list gone, the online task screen, then a dialog: the "
                               "game signed the profile in at once with the account it remembers, and the sign-in "
@@ -2182,7 +2182,7 @@ class Planner:
         """("start-if-leader", SECONDS): in the lobby a game came
         back to, on a copy that may or may not lead the session (one that
         stayed when the host quit). The copy whose memory says it leads
-        (Session: function_592f0's test) taps A on the lobby's first item
+        (Session: network_session_manager_is_leader's test) taps A on the lobby's first item
         SECONDS after the lobby came back, which starts the next game, as
         the first host's plan does; any other copy waits. The step ends on
         every copy with the session in the game."""
@@ -2222,9 +2222,9 @@ class Planner:
         everyone, as a player does: START opens the multiplayer pause
         screen (window_manager_handle_multiplayer_event), whose list has
         the end game item for the leader (c_mp_pause_game_list's
-        constructor: function_592f0, and the game may end); A on it asks
+        constructor: network_session_manager_is_leader, and the game may end); A on it asks
         with choice dialog 0xaf (mp_pause_game_list_choose_end_game), whose
-        first choice calls function_19a1bd. The list and the dialog are
+        first choice calls session_party_request_game_end. The list and the dialog are
         read from the copy's memory (PauseList, ChoiceDialog) and the focus
         is moved a checked tap at a time; A goes only with the focus on the
         item wanted, and only on that dialog. What cannot be read stops
@@ -2396,7 +2396,7 @@ class Planner:
                 self.end_tries = 0
             elif DIALOG_SCREEN not in screens:
                 self.end_asked.append(t)
-                self.note(t, "the dialog is gone: the game's end is asked (function_19a1bd)")
+                self.note(t, "the dialog is gone: the game's end is asked (session_party_request_game_end)")
                 self.ending = None
                 self.end_tries = 0
                 self.index += 1
@@ -2441,7 +2441,7 @@ class Planner:
         """("results", SECONDS): the post-game statistics screen
         (c_postgame_statistics_screen) shown for SECONDS, then a tap of B.
         For the session's leader B there is the way back to the lobby
-        (handle_back: function_592f0, then function_19a942); for any other
+        (handle_back: network_session_manager_is_leader, then session_party_return_to_lobby); for any other
         machine it asks whether to leave the game, so only a host's plan
         has this step. The step ends with the lobby shown again and the
         session's owner state 1.
@@ -2598,8 +2598,8 @@ class Planner:
         """("leave-results", SECONDS): a machine that does not
         lead the session leaves from the results. B on the post-game
         statistics screen asks such a machine whether to leave (handle_back:
-        choice dialog 0x98, whose first choice is function_233786:
-        function_199e2e). The dialog is read from the copy's memory
+        choice dialog 0x98, whose first choice is postgame_on_leave_confirmed:
+        session_lobby_leave_both). The dialog is read from the copy's memory
         (ChoiceDialog) and must be that one; the focus is moved onto its
         first choice a checked tap at a time, then A. The step ends when
         the session's owner state is no longer the post-game state and
@@ -2688,7 +2688,7 @@ class Planner:
         """("review", SECONDS): the lobby's review of the last
         game's results. In the lobby a signed-in player's white button
         opens the post-game statistics again as screen 0xb9
-        (c_session_lobby_screen::v10, button 5: function_2510aa, when the
+        (c_session_lobby_screen::v10, button 5: postgame_lobby_show_last_game_results, when the
         results have players), and B there closes it and nothing else
         (handle_back, the flag at RESULTS_REVIEW). B is tapped only on a
         results screen read to be that review: on the game's own results
@@ -3007,7 +3007,7 @@ class FrameTimes:
 # ---------------------------------------------------------------- cache slots
 
 # The maps the game has copied into its cache (the cache copy's states,
-# function_2141f0 in src/unknown_2141f0.cpp): each slot is a file on a drive
+# cache_copy_advance in src/cache_copy_state_machine.cpp): each slot is a file on a drive
 # (cache_file_path_from_slot 0x214cc0: slots 0 and 1 on z:, 2 to 5 on n:,
 # "cache%03d.map"), and its 0x800-byte header at the start. A copy clears the
 # slot's header first (state 7) and writes the map's header last (state 14),
@@ -3209,7 +3209,7 @@ SAVE_NAME_FILE = "savename.port"    # port/runtime: each save is a folder of the
 
 # the game's profile file in a save folder: it begins with the
 # profile's settings, the name at +0x8 and the account it remembers at
-# +0x48 (function_190001 writes it: the gamertag when a sign-in ends
+# +0x48 (player_slot_remember_gamertag writes it: the gamertag when a sign-in ends
 # connected, an empty name when the profile is signed in with no account)
 PROFILE_FILE = "profile"
 PROFILE_FILE_NAME = 0x8           # 32 wide characters
@@ -3396,7 +3396,7 @@ def summarise(copy, names, seconds):
         for t, state in copy.state_log:
             out.append("    %7.1f s  %s" % (t, Session.describe(state)))
         if copy.lead_log:
-            out.append("  leads its session (function_592f0's test on the copy's memory, each change): %s" % "; ".join(
+            out.append("  leads its session (network_session_manager_is_leader's test on the copy's memory, each change): %s" % "; ".join(
                 "%s from %.1f s" % ("yes" if leads else "no", t) for t, leads in copy.lead_log))
         if copy.house_log:
             out.append("  the session as the copy has it (each change): %d" % len(copy.house_log))
@@ -3480,7 +3480,7 @@ def summarise(copy, names, seconds):
                 "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
     if copy.profiles_start is not None:
         # what the game's own profile files say at the end (a profile signed in with no
-        # account forgets the one it remembered: function_190001 with an empty name)
+        # account forgets the one it remembered: player_slot_remember_gamertag with an empty name)
         end = profile_accounts(os.path.join(copy.folder, "root"))
         before = dict(copy.profiles_start)
         changes = ["%s %s" % (n, "is new" if n not in before else "now remembers %s" % a if a else

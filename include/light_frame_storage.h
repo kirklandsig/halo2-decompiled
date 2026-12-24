@@ -2,11 +2,11 @@
 #define LIGHT_FRAME_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* The light frame at 0x47fd18, from which 0x32350 draws an object's shadow. It
    has the layout of the frame a light keeps at +0x84 (s_light_frame_ab in
-   src/unknown_0bffa0.cpp). 0x32350 writes the two points, the two axes and the
+   src/dynamic_lights.cpp). 0x32350 writes the two points, the two axes and the
    alpha on every use; the other fields keep the value the image starts with. */
 struct s_light_frame_defaults
 {

@@ -4,13 +4,13 @@
 
 #include "physics_part_tables.h"
 
-struct descriptor_2ddca0
+struct s_havok_capsule_vertex_layout
 {
 	long kind;
 	bool flag;
 	long stride;
 
-	descriptor_2ddca0(long kind_, long stride_, bool flag_)
+	s_havok_capsule_vertex_layout(long kind_, long stride_, bool flag_)
 	{
 		kind = kind_;
 		stride = stride_;
@@ -19,7 +19,7 @@ struct descriptor_2ddca0
 };
 
 // @retail 0x2ddca0
-descriptor_2ddca0 c_part_c::get_descriptor() const
+s_havok_capsule_vertex_layout c_part_c::get_descriptor() const
 {
-	return descriptor_2ddca0(2, 0x10, false);
+	return s_havok_capsule_vertex_layout(2, 0x10, false);
 }

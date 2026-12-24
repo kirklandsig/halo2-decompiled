@@ -1,9 +1,9 @@
-/* UNKNOWN_0494B0.H: structures used by the render view code at 0x494b0 */
+/* RENDER_PASS_STATES.H: structures used by the render view code at 0x494b0 */
 
-#ifndef UNKNOWN_0494B0_H
-#define UNKNOWN_0494B0_H
+#ifndef RENDER_PASS_STATES_H
+#define RENDER_PASS_STATES_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 struct s_view_shape_0
 {

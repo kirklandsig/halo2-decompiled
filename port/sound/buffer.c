@@ -80,7 +80,7 @@ static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, LPDI
     return S_OK;
 }
 
-/* function_21e4b0 creates submixes with zero bytes and no format. */
+/* sound_driver_initialize creates submixes with zero bytes and no format. */
 ENTRY(IDirectSound_CreateSoundBuffer, 16);
 HRESULT WINAPI IDirectSound_CreateSoundBuffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc,
                                               LPDIRECTSOUNDBUFFER *out, void *outer)
@@ -88,14 +88,14 @@ HRESULT WINAPI IDirectSound_CreateSoundBuffer(LPDIRECTSOUND sound, const DSBUFFE
     return create_buffer(sound, desc, out);
 }
 
-/* function_221490 creates a formatted empty buffer, then attaches its own sample memory. */
+/* sound_driver_create_impulse_buffer creates a formatted empty buffer, then attaches its own sample memory. */
 ENTRY(DirectSoundCreateBuffer, 8);
 void WINAPI DirectSoundCreateBuffer(const DSBUFFERDESC *desc, LPDIRECTSOUNDBUFFER *out)
 {
     create_buffer(&sound_device, desc, out);
 }
 
-/* function_221490 supplies a 1000-byte pool allocation which the game owns.
+/* sound_driver_create_impulse_buffer supplies a 1000-byte pool allocation which the game owns.
    Locks on that buffer must address this very allocation. */
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, DWORD size)
@@ -117,7 +117,7 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
     sound_unlock();
 }
 
-/* function_21f720 writes every returned byte and omits both wrap outputs.
+/* sound_driver_trigger_impulse writes every returned byte and omits both wrap outputs.
    The two ranges point into the same allocation for its entire lifetime. */
 ENTRY(IDirectSoundBuffer_Lock, 32);
 void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD count,
@@ -137,8 +137,8 @@ void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD c
     sound_unlock();
 }
 
-/* function_221490 plays the impulse with flag 1. The driver's unformatted
-   submixes carry a live signal with no finite sample data (function_21e4b0). */
+/* sound_driver_create_impulse_buffer plays the impulse with flag 1. The driver's unformatted
+   submixes carry a live signal with no finite sample data (sound_driver_initialize). */
 ENTRY(IDirectSoundBuffer_Play, 16);
 void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD a, DWORD c, DWORD flags)
 {
@@ -157,7 +157,7 @@ void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD a, DWORD c, DWO
     sound_unlock();
 }
 
-/* function_21fa80 stops a running submix at time zero and checks it again next frame. */
+/* sound_driver_channel_update stops a running submix at time zero and checks it again next frame. */
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD flags)
 {
@@ -172,7 +172,7 @@ void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD
     sound_unlock();
 }
 
-/* function_21f570 and function_21f5a0 suspend and resume both impulse cursors. */
+/* sound_driver_pause_impulses and sound_driver_resume_impulses suspend and resume both impulse cursors. */
 ENTRY(IDirectSoundBuffer_Pause, 8);
 void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
 {
@@ -181,7 +181,7 @@ void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
     sound_unlock();
 }
 
-/* sound_voice_assign_channel and function_21fa80 use bit zero to choose a free voice. */
+/* sound_voice_assign_channel and sound_driver_channel_update use bit zero to choose a free voice. */
 ENTRY(IDirectSoundBuffer_GetStatus, 8);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
 {
@@ -191,7 +191,7 @@ void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
     sound_unlock();
 }
 
-/* function_21f720 seeks to byte zero after rewriting the impulse, so the
+/* sound_driver_trigger_impulse seeks to byte zero after rewriting the impulse, so the
    sound starts again there: its filters start clear and its gains plain,
    as a new sound's data does (routing.c). */
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
@@ -208,21 +208,21 @@ void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD p
     sound_unlock();
 }
 
-/* function_21fa80 compares the inline bin pairs with the next routing request. */
+/* sound_driver_channel_update compares the inline bin pairs with the next routing request. */
 ENTRY(IDirectSoundBuffer_GetVoiceProperties, 8);
 void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICEPROPS *out)
 {
     sound_voice_properties(&b->voice, out);
 }
 
-/* function_21fa80 and the effects processor set signed gains including -10000. */
+/* sound_driver_channel_update and the effects processor set signed gains including -10000. */
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 void WINAPI IDirectSoundBuffer_SetVolume(LPDIRECTSOUNDBUFFER b, LONG volume)
 {
     sound_set_volume(&b->voice, volume);
 }
 
-/* function_221490 sets headroom independently of the impulse volume. */
+/* sound_driver_create_impulse_buffer sets headroom independently of the impulse volume. */
 ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
 void WINAPI IDirectSoundBuffer_SetHeadroom(LPDIRECTSOUNDBUFFER b, DWORD headroom)
 {
@@ -323,7 +323,7 @@ void WINAPI IDirectSoundBuffer_SetConeOutsideVolume(LPDIRECTSOUNDBUFFER b, LONG 
     SPATIAL_WRITE(b, spatial, cone_volume, volume, apply);
 }
 
-/* function_21eae0 drops its references. Pool-backed sample memory belongs to the game. */
+/* sound_driver_dispose drops its references. Pool-backed sample memory belongs to the game. */
 ENTRY(IDirectSoundBuffer_Release, 4);
 void WINAPI IDirectSoundBuffer_Release(LPDIRECTSOUNDBUFFER b)
 {

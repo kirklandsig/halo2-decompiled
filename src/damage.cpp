@@ -1,21 +1,21 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* DAMAGE.CPP: object damage */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "player_queries.h"
 #include "bit_vector.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "effects.h"
 #include "object_tag_definitions.h"
 #include "units.h"
 #include "object_markers.h"
 #include "object_queries.h"
-#include "unknown_1dee50.h"
+#include "script_object_list.h"
 #include "vector_products.h"
 #include "bit_vector.h"
-#include "unknown_1e1f20.h"
+#include "unit_weapon_views.h"
 #include "impacts.h"
 #include "unit_requests.h"
 #include <math.h>
@@ -171,7 +171,7 @@ struct s_damage_owner
 };
 
 /* a damage event (0x88 bytes) */
-struct s_type_1e6529
+struct s_damage_event
 {
 	long definition_index;
 	union
@@ -198,7 +198,7 @@ struct s_type_1e6529
 	byte unknown69[3];
 	vector3f cone_direction;
 	real unknown78;
-	c_type_47f957 unknown7c; /* the material; constructed NONE, the store retail has ahead of each 0xd6660 call */
+	c_surface_material_index unknown7c; /* the material; constructed NONE, the store retail has ahead of each 0xd6660 call */
 	short unknown7e;
 	byte unknown80[4];
 #if GAME_BUILD
@@ -218,7 +218,7 @@ s_damage_owner const *g_467420 = &g_440564;
 
 struct s_damage_info;
 
-/* what damaging an object collects (0x34 bytes; function_d7b80's
+/* what damaging an object collects (0x34 bytes; damage_apply_to_object's
    per-object state, passed down to the shield, body and region code) */
 struct s_damage_region_accumulator
 {
@@ -339,7 +339,7 @@ struct s_damage_info
 	s_damage_info_region *regions;
 	long unknownc4;
 	byte *unknownc8;
-	c_type_47f957 shield_material;
+	c_surface_material_index shield_material;
 	short unknownce;
 	byte unknownd0[8];
 	long unknownd8;
@@ -348,7 +348,7 @@ struct s_damage_info
 	byte *unknowne4;
 };
 
-/* the object child iterator (unknown_0d0690.cpp) */
+/* the object child iterator (object_surface_lighting.cpp) */
 struct s_object_child_iterator
 {
 	long root;
@@ -360,8 +360,8 @@ struct s_object_child_iterator
 };
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-bool function_1df560(short team_a, short team_b);
+s_object *object_try_get(long object_index, dword type_mask);
+bool game_is_team_hostile(short team_a, short team_b);
 
 /* the object header data's elements (g_4e0300, 12 bytes) */
 struct s_damage_object_datum
@@ -436,58 +436,59 @@ enum
 	k_maximum_area_of_effect_objects = 64
 };
 
-real function_1e9700(short row);
-real function_259a0(dword *seed);
+real game_get_campaign_modifier(short row);
+real random_draw_fraction(dword *seed);
 
-bool function_d0690(s_object_child_iterator *iterator);
-void function_d0620(s_object_child_iterator *iterator, long object_index);
-void function_b7360(long object_index);
-void __stdcall function_b8540(long a);
-void function_b8b70(long object_index);
-/* function_dbc80 stays declared ahead of function_dbfb0: link-time code generation walks 0xd6800's callees in
+bool unit_rider_iterator_next(s_object_child_iterator *iterator);
+void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_index);
+void object_wake_with_parents(long object_index);
+void __stdcall object_request_deletion(long a);
+void object_refresh_cluster_record(long object_index);
+/* damage_apply_constraint_changes stays declared ahead of damage_apply_default_kill: link-time code generation walks 0xd6800's callees in
    this order, and 0x1c4040, 0x146bf0 and 0x1c51c0 match only with it (see 0x1c4040's comment). __stdcall is
    retail's convention for it: every caller pushes the three arguments and it returns with `ret 0xc` */
-void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b);
-void function_dbfb0(long object_index, s_damage_owner const *owner, bool a, bool b, bool c);
-void __stdcall function_dae60(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
+void __stdcall damage_apply_constraint_changes(long object_index, short section_mask_a, short section_mask_b);
+void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool a, bool b, bool c);
+void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	s_damage_region_accumulator *accumulator);
-void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
+void __stdcall damage_destroy_region_permutation(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator);
-void function_d9d60(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
+void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
 	bool at_marker);
-void function_ba690(long object_index, long *state_count, byte **states, long *a, long *b);
-void function_a8360(long object_index, long region_index, long permutation_index, long a);
-void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
+void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
+void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long a);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14);
 struct s_damage_report;
-void function_d9640(s_damage_report const *report, long object_index);
-void __stdcall function_e6460(long object_index);
-long function_176780(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *origin, vector3f const *direction);
-void __stdcall function_ba7f0(long object_index, long a, long b, long c);
-short __stdcall function_bb050(long a, dword type_mask, void const *location, point3f const *position, real radius,
+void damage_apply_aftermath(s_damage_report const *report, long object_index);
+void __stdcall biped_spawn_characters_on_death(long object_index);
+long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *origin, vector3f const *direction);
+void __stdcall object_set_region_state_flag(long object_index, long a, long b, long c);
+short __stdcall objects_search_by_radius(long a, dword type_mask, void const *location, point3f const *position, real radius,
 	long *objects, short maximum_count);
-void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child);
-real function_30bf0(vector3f *v);
-void function_baff0(long object_index, point3f const *origin, point3f *arg_149545, vector3f *normal);
-bool function_d6f90(long object_index, point3f const *point, s_type_1e6529 const *data);
+void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_index, bool child);
+real vector3f_normalize_get_length(vector3f *v);
+void object_find_surface_point(long object_index, point3f const *origin, point3f *arg_149545, vector3f *normal);
+bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *data);
 long unit_get_player_index(long unit_index);
-void __stdcall function_153d10(long team, long definition_index, void *a, void *b, long c, real d, real e, bool f);
-bool function_d74b0(byte const *owner);
+void __stdcall camera_effects_on_damage(long team, long definition_index, void *a, void *b, long c, real d, real e, bool f);
+bool havok_component_has_fixed_body(byte const *owner);
 
-void __stdcall function_184250(s_type_1e6529 const *data);
+void __stdcall breakable_surface_apply_area_damage(s_damage_event const *data);
 
-long function_d5b60(long object_index);
-real function_1e9720(short kind, short team);
-bool function_108fd0(long object_index);
-void function_b58c0(long index, dword mask);
-void function_a7a30(long object_index, dword mask);
+long object_get_damage_info(long object_index);
+real game_get_allegiance_modifier(short kind, short team);
+bool object_dispatch_parent_destroyed(long object_index);
+void simulation_entity_mark_changed(long index, dword mask);
+void simulation_object_mark_changed(long object_index, dword mask);
 
 typedef long (__stdcall *t_bsearch_compare_function)(const void *, const void *, const void *);
-long function_13ddd0(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context);
+long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context);
 long __stdcall cache_tag_group_compare(void const *a, void const *b, void const *context);
 
+// Multiplies the armor modifiers for each pairing of a damage group and an armor type.
 // @retail 0xd5bc0
-real function_d5bc0(string_handle group_a, string_handle group_b, string_handle armor_a, string_handle armor_b)
+real damage_get_armor_multiplier(string_handle group_a, string_handle group_b, string_handle armor_a, string_handle armor_b)
 {
 	s_damage_table *table = g_4e034c->damage_table;
 	real result = 1.0f;
@@ -497,7 +498,7 @@ real function_d5bc0(string_handle group_a, string_handle group_b, string_handle 
 	for (dword i = 0; i < 2; i++)
 	{
 		string_handle group_key = groups[i];
-		long group_index = function_13ddd0(&group_key, table->damage_groups.elements, table->damage_groups.count,
+		long group_index = binary_search_elements(&group_key, table->damage_groups.elements, table->damage_groups.count,
 			sizeof(s_damage_group), cache_tag_group_compare, NULL);
 
 		if (group_index == NONE)
@@ -507,7 +508,7 @@ real function_d5bc0(string_handle group_a, string_handle group_b, string_handle 
 		for (dword j = 0; j < 2; j++)
 		{
 			string_handle armor_key = armors[j];
-			long modifier_index = function_13ddd0(&armor_key, group->armor_modifiers.elements, group->armor_modifiers.count,
+			long modifier_index = binary_search_elements(&armor_key, group->armor_modifiers.elements, group->armor_modifiers.count,
 				sizeof(s_armor_modifier), cache_tag_group_compare, NULL);
 
 			if (modifier_index != NONE)
@@ -517,13 +518,13 @@ real function_d5bc0(string_handle group_a, string_handle group_b, string_handle 
 	return result;
 }
 
-/* inline: retail inlines it into function_b7b40 (src/unknown_0b7b40.cpp) and calls it everywhere else; this file is
+/* inline: retail inlines it into object_new_from_placement (src/object_creation.cpp) and calls it everywhere else; this file is
    built /Ob1, so without the keyword it is no candidate */
 // @retail 0xd5c90
-inline void function_d5c90(long object_index, real *body_vitality, real *shield_vitality)
+inline void object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
-	byte *field_4_2 = (byte *)function_d5b60(object_index);
+	byte *field_4_2 = (byte *)object_get_damage_info(object_index);
 	real maximum_body = 0.0f;
 	real maximum_shield = 0.0f;
 
@@ -543,8 +544,9 @@ inline void function_d5c90(long object_index, real *body_vitality, real *shield_
 	object->shield_vitality = maximum_shield > 0.0f ? 1.0f : 0.0f;
 }
 
+// Returns maximum body vitality with optional difficulty scaling for units.
 // @retail 0xd5d20
-real function_d5d20(long object_index, bool ignore_difficulty)
+real object_body_capacity(long object_index, bool ignore_difficulty)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	real result = object->maximum_body_vitality;
@@ -553,13 +555,14 @@ real function_d5d20(long object_index, bool ignore_difficulty)
 	{
 		/* a short local: retail sign-extends it into eax and copies it to ecx */
 		short team = object->team;
-		result = function_1e9720(1, team) * result;
+		result = game_get_allegiance_modifier(1, team) * result;
 	}
 	return result;
 }
 
+// Returns maximum shield vitality with optional difficulty scaling for units.
 // @retail 0xd5d80
-real function_d5d80(long object_index, bool ignore_difficulty)
+real object_shield_capacity(long object_index, bool ignore_difficulty)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	real result = object->maximum_shield_vitality;
@@ -567,7 +570,7 @@ real function_d5d80(long object_index, bool ignore_difficulty)
 	if (!ignore_difficulty && ((1 << object->type) & 3))
 	{
 		short team = object->team;
-		result = function_1e9720(2, team) * result;
+		result = game_get_allegiance_modifier(2, team) * result;
 	}
 	return result;
 }
@@ -575,7 +578,7 @@ real function_d5d80(long object_index, bool ignore_difficulty)
 /* the material word is stored through a pointer to its field: as a plain field store the NONE
    constant is scheduled ahead of that store (retail stores it first, then loads the bsp index) */
 // @retail 0xd6660
-void function_d6660(s_type_1e6529 *data, long definition_index)
+void damage_event_initialize(s_damage_event *data, long definition_index)
 {
 	memset(data, 0, sizeof(*data));
 	data->definition_index = definition_index;
@@ -596,8 +599,9 @@ void function_d6660(s_type_1e6529 *data, long definition_index)
 	data->unknown84 = false;
 }
 
+// Restores a damaged body to full vitality unless depleted and returns whether it healed.
 // @retail 0xd6790
-bool function_d6790(long object_index)
+bool object_heal(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	bool result = false;
@@ -607,14 +611,15 @@ bool function_d6790(long object_index)
 		object->body_vitality = 1.0f;
 		s_damage_object *damage = DAMAGE_OBJECT(object_index);
 		if (damage->unknownd4 != NONE)
-			function_b58c0(damage->unknownd4, 0x40);
+			simulation_entity_mark_changed(damage->unknownd4, 0x40);
 		result = true;
 	}
 	return result;
 }
 
+// Starts overcharging a shield at or below normal capacity and clears its stun timer.
 // @retail 0xd6af0
-bool function_d6af0(long object_index)
+bool object_start_shield_overcharge(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	bool result = object->shield_vitality <= 1.0f;
@@ -629,8 +634,9 @@ bool function_d6af0(long object_index)
 	return result;
 }
 
+// Notifies children of parent destruction and continues down each branch until a child responds.
 // @retail 0xd6b60
-void __stdcall function_d6b60(long object_index)
+void __stdcall object_notify_children_of_destruction(long object_index)
 {
 	long child_index = DAMAGE_OBJECT(object_index)->first_child_object_index;
 
@@ -638,8 +644,8 @@ void __stdcall function_d6b60(long object_index)
 	{
 		long next_index = DAMAGE_OBJECT(child_index)->next_object_index;
 
-		if (!function_108fd0(child_index))
-			function_d6b60(child_index);
+		if (!object_dispatch_parent_destroyed(child_index))
+			object_notify_children_of_destruction(child_index);
 		child_index = next_index;
 	}
 }
@@ -683,20 +689,21 @@ void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner)
 	}
 }
 
+// Marks the shield depleted, clears recent shield damage and plays the depletion effect once.
 // @retail 0xd6a70
-void function_d6a70(long object_index)
+void object_mark_shield_depleted(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 
 	if (!TEST_FIELD_BIT(object->damage_flags.shield_depleted))
 	{
-		long field_4_2 = function_d5b60(object_index);
+		long field_4_2 = object_get_damage_info(object_index);
 
 		if (field_4_2 && object->maximum_shield_vitality > 0.0f)
-			function_176780(object_index, (s_effect_owner const *)g_467420, 0.0f, *(long *)(field_4_2 + 0xb0), 0.0f, NULL, NULL);
+			effect_start_at_object_position(object_index, (s_effect_owner const *)g_467420, 0.0f, *(long *)(field_4_2 + 0xb0), 0.0f, NULL, NULL);
 		object->unknownf4 = 0.0f;
 		word_flags_set((word *)&object->damage_flags, 3, true);
-		function_ba7f0(object_index, NONE, 2, NONE);
+		object_set_region_state_flag(object_index, NONE, 2, NONE);
 	}
 }
 
@@ -707,7 +714,7 @@ void function_d6a70(long object_index)
    all four arguments. Tried without the marker: a volatile read of the index parameter (162-203), a read through its
    address (184), a local pool pointer (162), the flag writes in byte and word forms (170-190). */
 // @retail 0xd6800 standard
-void __stdcall function_d6800(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown)
+void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown)
 {
 	s_damage_object_datum *datum = &((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff];
 	s_damage_object *object = datum->object;
@@ -717,7 +724,7 @@ void __stdcall function_d6800(long object_index, s_damage_owner const *owner, bo
 		return;
 
 	object->damage_flags.body_depleted = true;
-	function_b8b70(object_index);
+	object_refresh_cluster_record(object_index);
 	memset(&accumulator, 0, sizeof(accumulator));
 	dword flags = accumulator.flags;
 
@@ -730,18 +737,18 @@ void __stdcall function_d6800(long object_index, s_damage_owner const *owner, bo
 
 	accumulator.flags = flags;
 	if (notified->unknownd4 != NONE)
-		function_b58c0(notified->unknownd4, 1);
+		simulation_entity_mark_changed(notified->unknownd4, 1);
 
 	if (g_4e6948->mode != 4)
 	{
-		s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+		s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
 		if (info)
 		{
 			for (long i = 0; i < info->region_count; i++)
 			{
 				if (info->regions[i].flags & 2)
-					function_dae60(info, object_index, owner, i, &accumulator);
+					damage_destroy_region(info, object_index, owner, i, &accumulator);
 			}
 		}
 	}
@@ -753,12 +760,12 @@ void __stdcall function_d6800(long object_index, s_damage_owner const *owner, bo
 			s_damage_object *child = DAMAGE_OBJECT(child_index);
 
 			if (child->type == 0 && child->unknown1fc != NONE)
-				function_dbfb0(child_index, owner, false, false, false);
+				damage_apply_default_kill(child_index, owner, false, false, false);
 			child_index = child->next_object_index;
 		}
 	}
 
-	function_d6a70(object_index);
+	object_mark_shield_depleted(object_index);
 
 	if (g_4e6948->mode != 4 && object->parent_object_index != NONE && notify_parent)
 	{
@@ -769,8 +776,8 @@ void __stdcall function_d6800(long object_index, s_damage_owner const *owner, bo
 			s_object_child_iterator iterator;
 			bool last = true;
 
-			function_d0620(&iterator, object->parent_object_index);
-			while (function_d0690(&iterator))
+			unit_rider_iterator_begin(&iterator, object->parent_object_index);
+			while (unit_rider_iterator_next(&iterator))
 			{
 				if (iterator.child_short != NONE && iterator.child_index != object_index)
 					last = false;
@@ -778,26 +785,27 @@ void __stdcall function_d6800(long object_index, s_damage_owner const *owner, bo
 			if (last)
 			{
 				parent->damage_flags.unknown13 = true;
-				function_b7360(object->parent_object_index);
+				object_wake_with_parents(object->parent_object_index);
 			}
 		}
 	}
 
 	if (accumulator.unknown2c || accumulator.unknown2e)
-		function_dbc80(object_index, accumulator.unknown2c, accumulator.unknown2e);
+		damage_apply_constraint_changes(object_index, accumulator.unknown2c, accumulator.unknown2e);
 	if ((accumulator.flags & 4) && g_4e6948->mode != 4)
-		function_b8540(object_index);
+		object_request_deletion(object_index);
 }
 
+// Depletes the body, destroys designated regions, notifies children and removes the object from play.
 // @retail 0xd6bc0
-void __stdcall function_d6bc0(long object_index)
+void __stdcall damage_destroy_object(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_damage_region_accumulator accumulator;
 
-	function_d6800(object_index, g_467420, true, false);
+	object_mark_body_depleted(object_index, g_467420, true, false);
 
-	s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
 	memset(&accumulator, 0, sizeof(accumulator));
 	if (info)
@@ -805,18 +813,18 @@ void __stdcall function_d6bc0(long object_index)
 		for (long i = 0; i < info->region_count; i++)
 		{
 			if (info->regions[i].flags & 8)
-				function_dae60(info, object_index, g_467420, i, &accumulator);
+				damage_destroy_region(info, object_index, g_467420, i, &accumulator);
 		}
 	}
 	if (object->type == 0)
-		function_e6460(object_index);
-	function_d6b60(object_index);
-	function_b8540(object_index);
+		biped_spawn_characters_on_death(object_index);
+	object_notify_children_of_destruction(object_index);
+	object_request_deletion(object_index);
 }
 
 /* whether a damage event can affect an object */
 // @retail 0xd72e0
-bool function_d72e0(long object_index, s_type_1e6529 const *data)
+bool damage_can_affect_object(long object_index, s_damage_event const *data)
 {
 	s_damage_object_datum *datum = &((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff];
 	s_damage_definition *definition = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
@@ -827,7 +835,7 @@ bool function_d72e0(long object_index, s_type_1e6529 const *data)
 	{
 		if (definition->flags0c & 2)
 		{
-			s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
+			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
 			long player_index = NONE;
 
 			if (unit)
@@ -844,7 +852,7 @@ bool function_d72e0(long object_index, s_type_1e6529 const *data)
 					result = true;
 				else if (!((flags & 0x8000) && g_4e6948->state == 1 && object->player_index != NONE))
 				{
-					if (!(flags & 8) || function_1df560(object->team, data->owner.team))
+					if (!(flags & 8) || game_is_team_hostile(object->team, data->owner.team))
 						result = true;
 				}
 			}
@@ -857,7 +865,7 @@ bool function_d72e0(long object_index, s_type_1e6529 const *data)
    array at +0x70, counted at +0x74) is fixed: the byte at +0x40 of the Havok
    body each entry points to at +0x40 */
 // @retail 0xd74b0 standard
-bool function_d74b0(byte const *owner)
+bool havok_component_has_fixed_body(byte const *owner)
 {
 	bool result = false;
 	long count = *(long const *)(owner + 0x74);
@@ -873,8 +881,9 @@ bool function_d74b0(byte const *owner)
 	return result;
 }
 
+// Returns the player of the first unit in the chain from the target to its root, or -1.
 // @retail 0xd7ae0
-long function_d7ae0(long object_index)
+long damage_get_target_player(long object_index)
 {
 	long result = NONE;
 
@@ -884,7 +893,7 @@ long function_d7ae0(long object_index)
 
 		if (datum && ((1 << datum->type) & 3) && datum->object)
 		{
-			s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
+			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
 
 			long player_index = NONE;
 
@@ -901,7 +910,7 @@ long function_d7ae0(long object_index)
 /* the creature instant-kill roll: clears *instant_kill unless the damage may
    kill the object outright, and returns the outcome */
 // @retail 0xd73c0
-bool function_d73c0(long object_index, s_type_1e6529 const *data, bool *instant_kill)
+bool damage_can_instant_kill_creature(long object_index, s_damage_event const *data, bool *instant_kill)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_damage_definition *definition = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
@@ -914,12 +923,12 @@ bool function_d73c0(long object_index, s_type_1e6529 const *data, bool *instant_
 			TEST_FIELD_BIT(((s_damage_object_definition *)g_4e3b44[object->tag_index & 0xffff].bytes)->flags.can_be_instant_killed) &&
 			object_index != data->owner.object_index)
 		{
-			real chance = function_1e9700(8);
+			real chance = game_get_campaign_modifier(8);
 
 			*instant_kill = true;
 			if ((definition->flags14 & 0x400) && (data->unknown04[0] & 0x40))
 				*instant_kill = false;
-			if (chance > 0.0f && function_259a0((dword *)g_4e7408) < chance * 0.5f)
+			if (chance > 0.0f && random_draw_fraction((dword *)g_4e7408) < chance * 0.5f)
 				*instant_kill = false;
 			else if (*instant_kill)
 				result = true;
@@ -955,14 +964,14 @@ static inline real damage_distance_squared3d(point3f const *a, point3f const *b)
 /* damages everything in the damage's radius; returns the first player unit
    hit, else the last object hit */
 // @retail 0xd6c80
-long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index)
+long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index)
 {
 	s_damage_definition *definition = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
 	real radius = MAX(definition->radius04, MAX(definition->radius58, definition->radius68));
 	point3f const *position = &data->position;
 	long objects[k_maximum_area_of_effect_objects];
 	long type_mask = (definition->flags0c & 2) ? 3 : 0;
-	long object_count = function_bb050(0, type_mask, &data->unknown1c, position, radius, objects,
+	long object_count = objects_search_by_radius(0, type_mask, &data->unknown1c, position, radius, objects,
 		k_maximum_area_of_effect_objects);
 	long last_object_index = NONE;
 	long first_object_index = NONE;
@@ -1007,17 +1016,17 @@ long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index)
 
 			if (definition->flags0c & 2)
 			{
-				s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
+				s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
 				if (!unit || unit->player_index == NONE)
 					continue;
 			}
 			if (object_index == ignore_object_index)
 				continue;
 
-			s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
-			s_type_1e6529 copy = *data;
+			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
+			s_damage_event copy = *data;
 
-			function_d74e0(&copy, object_index, false);
+			damage_apply_area_to_object(&copy, object_index, false);
 			last_object_index = object_index;
 			if (unit)
 			{
@@ -1027,7 +1036,7 @@ long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index)
 				}
 				else
 				{
-					s_damage_object *other = (s_damage_object *)function_badc0(object_index, 3);
+					s_damage_object *other = (s_damage_object *)object_try_get(object_index, 3);
 					if (other && other->player_index != NONE)
 						first_object_index = object_index;
 				}
@@ -1036,22 +1045,22 @@ long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index)
 	}
 
 	if (g_4e6948->mode != 4)
-		function_184250(data);
+		breakable_surface_apply_area_damage(data);
 
 	return first_object_index != NONE ? first_object_index : last_object_index;
 }
 
 /* damages one object of the radius (and its children and siblings): the geometry to it, then the damage */
 // @retail 0xd74e0
-void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child)
+void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_index, bool child)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
-	bool affects = function_d72e0(object_index, data);
-	bool instant_kill = function_d73c0(object_index, data, &affects);
+	bool affects = damage_can_affect_object(object_index, data);
+	bool instant_kill = damage_can_instant_kill_creature(object_index, data, &affects);
 
 	if (affects)
 	{
-		long field_4_2 = function_d5b60(object_index);
+		long field_4_2 = object_get_damage_info(object_index);
 		s_damage_definition *definition = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
 		point3f surface_point;
 		vector3f surface_normal;
@@ -1061,9 +1070,9 @@ void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child
 		point3f const *origin = &data->origin;
 		vector3f *direction = &data->direction;
 
-		function_baff0(object_index, origin, &surface_point, &surface_normal);
+		object_find_surface_point(object_index, origin, &surface_point, &surface_normal);
 		vector3d_from_points3d(origin, &surface_point, direction);
-		data->distance = function_30bf0(direction);
+		data->distance = vector3f_normalize_get_length(direction);
 
 		if (object->node_index == NONE)
 		{
@@ -1073,7 +1082,7 @@ void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child
 		{
 			byte *node = g_51e9b8->data + (object->node_index & 0xffff) * 0xa0;
 			point3f node_center;
-			if (node && *(long *)(node + 0x74) && !function_d74b0(node))
+			if (node && *(long *)(node + 0x74) && !havok_component_has_fixed_body(node))
 			{
 				point3f *body_center = (point3f *)(*(byte **)(*(byte **)(*(byte **)(node + 0x70) + 0x40) + 0x3c) + 0x70);
 
@@ -1085,7 +1094,7 @@ void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child
 			}
 
 			vector3d_from_points3d(origin, &node_center, &data->node_direction);
-			function_30bf0(&data->node_direction);
+			vector3f_normalize_get_length(&data->node_direction);
 
 			real dx = origin->x - surface_point.x;
 			real dy = origin->y - surface_point.y;
@@ -1100,7 +1109,7 @@ void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child
 			else
 			{
 				vector3f_add(&data->node_direction, direction, &data->node_direction);
-				function_30bf0(&data->node_direction);
+				vector3f_normalize_get_length(&data->node_direction);
 			}
 		}
 
@@ -1163,7 +1172,7 @@ void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child
 
 		if (definition->player_radius > 0.0f)
 		{
-			s_damage_object *unit = (s_damage_object *)function_badc0(object_index, 3);
+			s_damage_object *unit = (s_damage_object *)object_try_get(object_index, 3);
 
 			if (unit && unit->player_index != NONE)
 				data->unknown58 = 1.0f - PIN(data->distance / definition->player_radius, 0.0f, 1.0f);
@@ -1174,7 +1183,7 @@ void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child
 		data->in_unknown_radius = definition->radius68 > data->distance;
 		if (scale > 0.0f || data->in_unknown_radius || data->unknown58 > 0.0f)
 		{
-			if (!child && function_d6f90(object_index, &surface_point, data))
+			if (!child && damage_path_is_blocked(object_index, &surface_point, data))
 				return;
 
 			if (g_4e6948->mode == 4)
@@ -1196,29 +1205,29 @@ void __stdcall function_d74e0(s_type_1e6529 *data, long object_index, bool child
 							unit_direction.i = 0.0f - unit->unknown168.i;
 							unit_direction.j = 0.0f - unit->unknown168.j;
 							unit_direction.k = 0.0f - unit->unknown168.k;
-							function_153d10(team, data->definition_index, &owner, &unit_direction, 0, 1.0f, 1.0f, 0);
+							camera_effects_on_damage(team, data->definition_index, &owner, &unit_direction, 0, 1.0f, 1.0f, 0);
 						}
 					}
 				}
 			}
 			else
 			{
-				function_d7b80(data, object_index, NONE, NONE, NONE, NULL);
+				damage_apply_to_object(data, object_index, NONE, NONE, NONE, NULL);
 				if (instant_kill)
 					*(dword *)data->unknown04 |= 0x40;
 				if (field_4_2 && (*(byte *)field_4_2 & 8) && object->first_child_object_index != NONE)
-					function_d74e0(data, object->first_child_object_index, true);
+					damage_apply_area_to_object(data, object->first_child_object_index, true);
 			}
 		}
 	}
 
 	if (child && object->next_object_index != NONE)
-		function_d74e0(data, object->next_object_index, true);
+		damage_apply_area_to_object(data, object->next_object_index, true);
 }
 
 /* the material of one of an object's model regions */
 // @retail 0xd8ae0
-short *function_d8ae0(long object_index, long region_index, short *material)
+short *object_lookup_model_material(long object_index, long region_index, short *material)
 {
 	/* a 16-bit bit-field, as in 0x1886d0: retail loads the default with a
 	   16-bit move, where a plain short local is loaded as a dword */
@@ -1245,7 +1254,7 @@ short *function_d8ae0(long object_index, long region_index, short *material)
 /* the bits of the entries (0x14 bytes, at +0xe4, counted at +0xe0) that
    match the target's value at +0x3c and are not masked */
 // @retail 0xdaa50
-void function_daa50(byte const *owner, byte const *target, word mask, word *bits)
+void damage_select_constraint_group(byte const *owner, byte const *target, word mask, word *bits)
 {
 	for (long i = 0; i < *(long const *)(owner + 0xe0); i++)
 	{
@@ -1260,7 +1269,7 @@ void function_daa50(byte const *owner, byte const *target, word mask, word *bits
    +0x30/+0x38) each accumulator decays to zero over its decay time
    (+0x34/+0x3c); the timer stops at NONE once both are zero */
 // @retail 0xd8b50
-bool function_d8b50(bool reset, real *recent_a, real *recent_b, char *timer, byte const *field_4_2)
+bool damage_decay_recent_amounts(bool reset, real *recent_a, real *recent_b, char *timer, byte const *field_4_2)
 {
 	bool result = false;
 
@@ -1338,10 +1347,10 @@ bool function_d8b50(bool reset, real *recent_a, real *recent_b, char *timer, byt
 	return result;
 }
 
-/* a weighted random choice among the entries function_daa50 matches: sets
+/* a weighted random choice among the entries damage_select_constraint_group matches: sets
    the chosen entry's bit */
 // @retail 0xda860
-void function_da860(byte const *owner, byte const *target, word mask, word *bits)
+void damage_choose_weighted_constraint(byte const *owner, byte const *target, word mask, word *bits)
 {
 	real total = 0.0f;
 
@@ -1377,13 +1386,13 @@ void function_da860(byte const *owner, byte const *target, word mask, word *bits
 /* how much of a vehicle's damage reaches its rider: the rider's seat's
    entry in the vehicle's damage info, scaled by the definition */
 // @retail 0xdc230
-real function_dc230(long rider_index, long vehicle_index, s_type_1e6529 const *data)
+real damage_get_rider_multiplier(long rider_index, long vehicle_index, s_damage_event const *data)
 {
 	real result = 1.0f;
 	s_damage_definition *definition = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
 	s_damage_object *rider = DAMAGE_OBJECT(rider_index);
 	s_damage_object *vehicle = DAMAGE_OBJECT(vehicle_index);
-	byte *field_4_2 = (byte *)function_d5b60(vehicle_index);
+	byte *field_4_2 = (byte *)object_get_damage_info(vehicle_index);
 	long seat_index;
 
 	if (field_4_2 && ((1 << rider->type) & 3) && ((1 << vehicle->type) & 3) && !(definition->flags14 & 0x2000) &&
@@ -1409,7 +1418,7 @@ real function_dc230(long rider_index, long vehicle_index, s_type_1e6529 const *d
 /* damages an object with the globals' default damage (from +0x144), credited
    to an owner if one is given */
 // @retail 0xdbfb0
-void function_dbfb0(long object_index, s_damage_owner const *owner, bool a, bool b, bool c)
+void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool a, bool b, bool c)
 {
 	if (TEST_FIELD_BIT(DAMAGE_OBJECT(object_index)->damage_flags.body_depleted))
 		return;
@@ -1420,9 +1429,9 @@ void function_dbfb0(long object_index, s_damage_owner const *owner, bool a, bool
 	if (definition_index == NONE)
 		return;
 
-	s_type_1e6529 data;
+	s_damage_event data;
 
-	function_d6660(&data, definition_index);
+	damage_event_initialize(&data, definition_index);
 	data.unknown54 = 1.0f;
 	if (owner)
 		data.owner = *owner;
@@ -1441,13 +1450,13 @@ void function_dbfb0(long object_index, s_damage_owner const *owner, bool a, bool
 	else
 		flags &= ~0x800;
 	*(dword *)data.unknown04 = flags;
-	function_d7b80(&data, object_index, NONE, NONE, NONE, NULL);
+	damage_apply_to_object(&data, object_index, NONE, NONE, NONE, NULL);
 }
 
 /* whether an object, or anything seated in or attached to it, is a unit (a
    player's unit, if players_only) */
 // @retail 0xdb110
-bool __stdcall function_db110(long object_index, bool players_only, bool walk_siblings)
+bool __stdcall damage_object_has_riders(long object_index, bool players_only, bool walk_siblings)
 {
 	s_damage_object_datum *datum = &((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff];
 	s_damage_object *object = datum->object;
@@ -1456,8 +1465,8 @@ bool __stdcall function_db110(long object_index, bool players_only, bool walk_si
 
 	if ((1 << datum->type) & 2)
 	{
-		function_d0620(&iterator, object_index);
-		if (function_d0690(&iterator))
+		unit_rider_iterator_begin(&iterator, object_index);
+		if (unit_rider_iterator_next(&iterator))
 		{
 			do
 			{
@@ -1465,20 +1474,20 @@ bool __stdcall function_db110(long object_index, bool players_only, bool walk_si
 					continue;
 				if (players_only)
 				{
-					s_damage_object *unit = (s_damage_object *)function_badc0(iterator.child_index, 3);
+					s_damage_object *unit = (s_damage_object *)object_try_get(iterator.child_index, 3);
 					if (!unit || unit->player_index == NONE)
 						continue;
 				}
 				result = true;
 				break;
-			} while (function_d0690(&iterator));
+			} while (unit_rider_iterator_next(&iterator));
 		}
 	}
 
 	if (object->first_child_object_index != NONE)
-		result = result || function_db110(object->first_child_object_index, players_only, true);
+		result = result || damage_object_has_riders(object->first_child_object_index, players_only, true);
 	if (object->next_object_index != NONE && walk_siblings)
-		result = result || function_db110(object->next_object_index, players_only, true);
+		result = result || damage_object_has_riders(object->next_object_index, players_only, true);
 	return result;
 }
 
@@ -1486,7 +1495,7 @@ bool __stdcall function_db110(long object_index, bool players_only, bool walk_si
    resistance's scale (+0x1c), times the armor table's entry for the source's
    damage groups and the struck material's armor types */
 // @retail 0xd9020
-real function_d9020(long object_index, byte const *resistance, byte const *source, s_type_1e6529 const *data)
+real damage_apply_body_resistance(long object_index, byte const *resistance, byte const *source, s_damage_event const *data)
 {
 	real result = *(real const *)(resistance + 0x1c);
 
@@ -1500,7 +1509,7 @@ real function_d9020(long object_index, byte const *resistance, byte const *sourc
 		byte *armor_a = global_material_get(data->unknown7c.m_index);
 		byte *armor_b = global_material_get(data->unknown7c.m_index);
 
-		result = function_d5bc0(*(string_handle const *)(source + 0x40), *(string_handle const *)(source + 0x44),
+		result = damage_get_armor_multiplier(*(string_handle const *)(source + 0x40), *(string_handle const *)(source + 0x44),
 			*(string_handle *)(armor_b + 0x10), *(string_handle *)(armor_a + 0x14)) * result;
 	}
 	return result;
@@ -1510,7 +1519,7 @@ real function_d9020(long object_index, byte const *resistance, byte const *sourc
    threshold allow it, and destroys each now or schedules it after its
    delay */
 // @retail 0xdae60
-void __stdcall function_dae60(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
+void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
@@ -1543,7 +1552,7 @@ void __stdcall function_dae60(s_damage_info *info, long object_index, s_damage_o
 		if (permutation->delay > 0.0f)
 		{
 			if ((state->pending & 0xfff8) && (state->pending & 7) != i)
-				function_da110(state->pending & 7, info, object_index, owner, region_index, accumulator);
+				damage_destroy_region_permutation(state->pending & 7, info, object_index, owner, region_index, accumulator);
 
 			state->pending = (state->pending & 0xfff8) | (i & 7);
 
@@ -1559,14 +1568,14 @@ void __stdcall function_dae60(s_damage_info *info, long object_index, s_damage_o
 
 			if (permutation->effect_index != NONE)
 			{
-				function_d9d60(object_index, permutation->unknown38, permutation->effect_index, owner,
+				damage_start_permutation_effect(object_index, permutation->unknown38, permutation->effect_index, owner,
 					(permutation->flags >> 20) & 1);
-				function_a8360(object_index, region_index, i, true);
+				simulation_event_send_section_damage(object_index, region_index, i, true);
 			}
 		}
 		else
 		{
-			function_da110(i, info, object_index, owner, region_index, accumulator);
+			damage_destroy_region_permutation(i, info, object_index, owner, region_index, accumulator);
 		}
 	}
 	state->unknown02 = 0xff;
@@ -1576,7 +1585,7 @@ void __stdcall function_dae60(s_damage_info *info, long object_index, s_damage_o
    (+0x22) is in range and that region's chosen state (ba690's fifth array,
    8 bytes per region, state at +1) is at or above the permutation's (+0x20) */
 // @retail 0xd9f70
-bool function_d9f70(long region_index, long permutation_index, s_damage_info *info, long object_index)
+bool damage_permutation_can_advance_state(long region_index, long permutation_index, s_damage_info *info, long object_index)
 {
 	s_damage_info_permutation *permutation = &info->regions[region_index].permutations[permutation_index];
 	byte *states;
@@ -1585,7 +1594,7 @@ bool function_d9f70(long region_index, long permutation_index, s_damage_info *in
 	long choices;
 	bool result = true;
 
-	function_ba690(object_index, &state_count, &states, &saved_states, &choices);
+	object_get_region_arrays(object_index, &state_count, &states, &saved_states, &choices);
 	if (permutation->unknown22 >= 0 && permutation->unknown22 < state_count)
 	{
 		if ((short)(char)((byte *)choices)[permutation->unknown22 * 8 + 1] >= permutation->unknown20)
@@ -1595,8 +1604,8 @@ bool function_d9f70(long region_index, long permutation_index, s_damage_info *in
 }
 
 struct s_globals_element;
-s_globals_element *function_188690(c_type_47f957 index);
-long function_1e4a10(long index);
+s_globals_element *global_material_get_by_index(c_surface_material_index index);
+long character_vitality_settings_get(long index);
 
 /* rounds as the x87 does (fld/fistp) */
 static __forceinline long damage_real_to_long(real value)
@@ -1613,7 +1622,7 @@ static __forceinline long damage_real_to_long(real value)
 
 /* damages an object's shield, passes overflow to the body, and stuns shield recharge */
 // @retail 0xd9110
-void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
+void damage_apply_to_shield(long object_index, s_damage_effect_definition const *definition, s_damage_event *data,
 	s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
@@ -1633,16 +1642,16 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 	{
 		/* a bool local: retail stores it to a stack byte and pushes the whole dword */
 		bool is_category_1 = definition->category == 1;
-		real maximum_shield = function_d5d80(object_index, is_category_1);
+		real maximum_shield = object_shield_capacity(object_index, is_category_1);
 		real inverse_maximum_shield = maximum_shield > 0.0f ? 1.0f / maximum_shield : 0.0f;
-		byte *material = (byte *)function_188690(accumulator->field_4_2->shield_material);
+		byte *material = (byte *)global_material_get_by_index(accumulator->field_4_2->shield_material);
 		real multiplier = 1.0f;
 
 		if (!data->in_unknown_radius)
 			body_damage -= shield_damage;
 		if (shield_damage > 0.0f && material)
 		{
-			multiplier = function_d5bc0(definition->damage_group, definition->damage_group_b,
+			multiplier = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
 				*(string_handle *)(material + 0x10), *(string_handle *)(material + 0x14));
 		}
 
@@ -1665,7 +1674,7 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 			}
 			if (!TEST_FIELD_BIT(object->damage_flags.shield_depleted))
 			{
-				function_d6a70(object_index);
+				object_mark_shield_depleted(object_index);
 				bit_vector_set(&accumulator->flags, 3, true);
 			}
 		}
@@ -1675,7 +1684,7 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 			s_damage_info *info = accumulator->field_4_2;
 			if (info->shield_damaged_threshold > object->shield_vitality)
 			{
-				function_176780(object_index, (s_effect_owner const *)&data->owner, 0.0f,
+				effect_start_at_object_position(object_index, (s_effect_owner const *)&data->owner, 0.0f,
 					info->shield_damaged_effect, 0.0f, NULL, NULL);
 				word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_damaged_bit, true);
 			}
@@ -1694,7 +1703,7 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 					long actor_index = object->unknown12c;
 					if (actor_index != NONE)
 					{
-						byte *bounds = (byte *)function_1e4a10(*(long *)(g_4f55f0->data + (actor_index & 0xffff) * 0x888 + 0x54));
+						byte *bounds = (byte *)character_vitality_settings_get(*(long *)(g_4f55f0->data + (actor_index & 0xffff) * 0x888 + 0x54));
 
 						if (bounds)
 							stun_time = *(real *)(bounds + 0x48);
@@ -1710,7 +1719,7 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 
 	s_damage_object *damaged = DAMAGE_OBJECT(object_index);
 	if (damaged->unknownd4 != NONE)
-		function_b58c0(damaged->unknownd4, 0x80);
+		simulation_entity_mark_changed(damaged->unknownd4, 0x80);
 	accumulator->damage = body_damage;
 }
 
@@ -1718,7 +1727,7 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
    its next permutation's threshold, and when the level fills, destroys the
    permutations at that threshold */
 // @retail 0xdaaa0
-void function_daaa0(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
+void damage_advance_region_level(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	real damage, s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
@@ -1793,9 +1802,9 @@ void function_daaa0(s_damage_info *info, long object_index, s_damage_owner const
 
 				bool destroy = true;
 
-				if (last_permutation && (region->flags & 4) && function_db110(object_index, false, false))
+				if (last_permutation && (region->flags & 4) && damage_object_has_riders(object_index, false, false))
 					destroy = false;
-				if (!function_d9f70(region_index, i, info, object_index))
+				if (!damage_permutation_can_advance_state(region_index, i, info, object_index))
 				{
 					destroy = false;
 					blocked = true;
@@ -1835,7 +1844,7 @@ void function_daaa0(s_damage_info *info, long object_index, s_damage_owner const
 						if (permutation->delay > 0.0f)
 						{
 							if (state->pending_ticks && state->pending_permutation != i)
-								function_da110(state->pending_permutation, info, object_index, owner, region_index, accumulator);
+								damage_destroy_region_permutation(state->pending_permutation, info, object_index, owner, region_index, accumulator);
 
 							state->pending_permutation = i;
 
@@ -1851,14 +1860,14 @@ void function_daaa0(s_damage_info *info, long object_index, s_damage_owner const
 
 							if (permutation->effect_index != NONE)
 							{
-								function_d9d60(object_index, permutation->unknown38, permutation->effect_index, owner,
+								damage_start_permutation_effect(object_index, permutation->unknown38, permutation->effect_index, owner,
 									(permutation->flags >> 20) & 1);
-								function_a8360(object_index, region_index, i, true);
+								simulation_event_send_section_damage(object_index, region_index, i, true);
 							}
 						}
 						else
 						{
-							function_da110(i, info, object_index, owner, region_index, accumulator);
+							damage_destroy_region_permutation(i, info, object_index, owner, region_index, accumulator);
 						}
 						continue;
 					}
@@ -1875,7 +1884,7 @@ void function_daaa0(s_damage_info *info, long object_index, s_damage_owner const
    default) belongs to; returns the damage left for the body, none if the
    region absorbs it */
 // @retail 0xdb090
-real function_db090(s_damage_info *info, void const *region_entry, long object_index, s_damage_owner const *owner,
+real damage_route_hit_to_region(s_damage_info *info, void const *region_entry, long object_index, s_damage_owner const *owner,
 	real damage, real scale, s_damage_region_accumulator *accumulator)
 {
 	real region_damage = damage * scale;
@@ -1888,7 +1897,7 @@ real function_db090(s_damage_info *info, void const *region_entry, long object_i
 		s_damage_info_region *region = &info->regions[region_index];
 
 		if (region->vitality > 0.0f)
-			function_daaa0(info, object_index, owner, region_index, region_damage / region->vitality, accumulator);
+			damage_advance_region_level(info, object_index, owner, region_index, region_damage / region->vitality, accumulator);
 		if (region->flags & 1)
 			damage = 0.0f;
 	}
@@ -1905,17 +1914,17 @@ static inline bool damage_region_is_lethal(s_damage_info const *info, long regio
    applies region damage, takes it off the body and depletes the body when
    it runs out */
 // @retail 0xd8cb0
-void function_d8cb0(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
+void damage_apply_to_body(long object_index, s_damage_effect_definition const *definition, s_damage_event *data,
 	s_damage_region_accumulator *accumulator)
 {
 	s_damage_info *info = accumulator->field_4_2;
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
-	real damage = function_d9020(object_index, (byte const *)accumulator, (byte const *)definition, data);
+	real damage = damage_apply_body_resistance(object_index, (byte const *)accumulator, (byte const *)definition, data);
 
 	if (damage > 0.0f)
 	{
 		bool ignore_difficulty = definition->category == 1;
-		real maximum_body = function_d5d20(object_index, ignore_difficulty);
+		real maximum_body = object_body_capacity(object_index, ignore_difficulty);
 		real inverse_maximum_body = maximum_body > 0.0f ? 1.0f / maximum_body : 0.0f;
 
 		void *entry = accumulator->unknown00;
@@ -1933,7 +1942,7 @@ void function_d8cb0(long object_index, s_damage_effect_definition const *definit
 			}
 		}
 
-		damage = function_db090(info, accumulator->unknown00, object_index, &data->owner, damage, inverse_maximum_body,
+		damage = damage_route_hit_to_region(info, accumulator->unknown00, object_index, &data->owner, damage, inverse_maximum_body,
 			accumulator);
 
 		real body_damage = inverse_maximum_body * damage;
@@ -1946,7 +1955,7 @@ void function_d8cb0(long object_index, s_damage_effect_definition const *definit
 		}
 		s_damage_object *damaged = DAMAGE_OBJECT(object_index);
 		if (damaged->unknownd4 != NONE)
-			function_b58c0(damaged->unknownd4, 0x40);
+			simulation_entity_mark_changed(damaged->unknownd4, 0x40);
 		accumulator->unknown28 = body_damage;
 	}
 
@@ -1957,17 +1966,17 @@ void function_d8cb0(long object_index, s_damage_effect_definition const *definit
 	if ((1 << current->type) & 3)
 	{
 		short team = current->team;
-		maximum_body_vitality = function_1e9720(1, team) * maximum_body_vitality;
+		maximum_body_vitality = game_get_allegiance_modifier(1, team) * maximum_body_vitality;
 	}
 	if (maximum_body_vitality * body_vitality <= 0.0f)
 	{
-		if (function_db110(object_index, false, false))
+		if (damage_object_has_riders(object_index, false, false))
 		{
 			object->damage_flags.unknown12 = true;
 		}
 		else if (!TEST_FIELD_BIT(object->damage_flags.body_depleted))
 		{
-			function_d6800(object_index, &data->owner, true, (accumulator->flags >> 10) & 1);
+			object_mark_body_depleted(object_index, &data->owner, true, (accumulator->flags >> 10) & 1);
 			accumulator->flags |= 1;
 		}
 	}
@@ -1978,7 +1987,7 @@ void function_d8cb0(long object_index, s_damage_effect_definition const *definit
 
 		if (((1 << object->type) & 3) && object->unknown12c != NONE)
 		{
-			byte *bounds = (byte *)function_1e4a10(*(long *)(g_4f55f0->data + (object->unknown12c & 0xffff) * 0x888 + 0x54));
+			byte *bounds = (byte *)character_vitality_settings_get(*(long *)(g_4f55f0->data + (object->unknown12c & 0xffff) * 0x888 + 0x54));
 
 			if (bounds)
 				stun_time = *(real *)(bounds + 0x40);
@@ -2002,28 +2011,28 @@ void function_d8cb0(long object_index, s_damage_effect_definition const *definit
 		if (effect_index != NONE &&
 			(!TEST_FIELD_BIT(object->damage_flags.body_depleted) && damage > 10.0f || (accumulator->flags & 0x41)))
 		{
-			function_176780(object_index, (s_effect_owner const *)&data->owner, 0.0f, effect_index, 0.0f, NULL, NULL);
+			effect_start_at_object_position(object_index, (s_effect_owner const *)&data->owner, 0.0f, effect_index, 0.0f, NULL, NULL);
 		}
 	}
 	accumulator->damage -= damage;
 }
 
-void function_176870(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short unknown18, real scale_b, point3f const *origin, vector3f const *direction);
-void function_176ad0(s_effect_owner const *owner, vector3f const *velocity, long marker_count,
+void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short unknown18, real scale_b, point3f const *origin, vector3f const *direction);
+void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *velocity, long marker_count,
 	s_effect_marker *markers, long tag_index, long unknown30, real scale_a, real scale_b, point3f const *origin,
 	vector3f const *direction, long mode);
-void function_176330(point3f const *point, s_effect_marker *markers);
+void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers);
 
 /* starts a destroyed permutation's effect: attached to the object, or at
    the marker with the object's velocity; the flag is the last parameter because
    retail's four callers evaluate it before the owner and effect pushes */
 // @retail 0xd9d60
-void function_d9d60(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
+void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
 	bool at_marker)
 {
 	if (!at_marker)
 	{
-		function_176870((s_effect_owner const *)owner, object_index, marker_name, 1.0f, effect_index, NONE, 1.0f, NULL, NULL);
+		effect_start_at_named_marker((s_effect_owner const *)owner, object_index, marker_name, 1.0f, effect_index, NONE, 1.0f, NULL, NULL);
 	}
 	else
 	{
@@ -2033,30 +2042,30 @@ void function_d9d60(long object_index, long marker_name, long effect_index, s_da
 
 		if (!marker_name)
 			marker_name = 0x400054f;
-		function_b8d30(object_index, marker_name, &marker, 1, false);
-		function_ba1d0(object_index, &velocity, NULL);
-		function_176330(&marker.matrix.position, markers);
+		object_find_markers(object_index, marker_name, &marker, 1, false);
+		object_root_read_velocities(object_index, &velocity, NULL);
+		effect_markers_set_vertical(&marker.matrix.position, markers);
 		markers[2].name = marker_name;
 		markers[2].position = marker.matrix.position;
 		markers[2].forward = marker.matrix.forward;
-		function_176ad0((s_effect_owner const *)owner, &velocity, 3, markers, effect_index, marker_name, 1.0f, 1.0f,
+		effect_new_moving_at_markers((s_effect_owner const *)owner, &velocity, 3, markers, effect_index, marker_name, 1.0f, 1.0f,
 			NULL, NULL, 1);
 	}
 }
 
 /* a destroyed permutation's area damage, at its marker */
 // @retail 0xd9e70
-void function_d9e70(long object_index, s_damage_owner const *owner, long definition_index, long marker_name,
+void damage_apply_area_at_marker(long object_index, s_damage_owner const *owner, long definition_index, long marker_name,
 	byte unknown)
 {
 	s_object_marker marker;
-	long marker_count = function_b8d30(object_index, marker_name, &marker, 1, false);
+	long marker_count = object_find_markers(object_index, marker_name, &marker, 1, false);
 
 	if (marker_name == NONE || marker_name == 0 || marker_count)
 	{
-		s_type_1e6529 data;
+		s_damage_event data;
 
-		function_d6660(&data, definition_index);
+		damage_event_initialize(&data, definition_index);
 		data.owner = *owner;
 		*(byte *)&data.unknown84 = unknown;
 		data.unknown54 = 1.0f;
@@ -2065,14 +2074,14 @@ void function_d9e70(long object_index, s_damage_owner const *owner, long definit
 		data.position = marker.matrix.position;
 		data.direction = marker.matrix.forward;
 		data.unknown18 = object_index;
-		function_d6c80(&data, NONE);
+		damage_apply_in_radius(&data, NONE);
 	}
 }
 
 /* destroys the child objects a destroyed permutation named: those attached
    for the model's permutations of that name */
 // @retail 0xd9ff0
-void function_d9ff0(long object_index, string_handle name)
+void damage_destroy_permutation_children(long object_index, string_handle name)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	long model_index = *(long *)(g_4e3b44[object->tag_index & 0xffff].bytes + 0x38);
@@ -2105,7 +2114,7 @@ void function_d9ff0(long object_index, string_handle name)
 							long next_index = child->next_object_index;
 
 							if (TEST_FIELD_BIT(child->flags04.permutation_child) && child->tag_index == child_tag_index)
-								function_d6bc0(child_index);
+								damage_destroy_object(child_index);
 							child_index = next_index;
 						}
 					}
@@ -2124,23 +2133,23 @@ struct s_unit_child_iterator
 	long next_index;
 };
 
-void function_d0590(long object_index, s_unit_child_iterator *iterator);
-s_damage_object *function_d05c0(s_unit_child_iterator *iterator);
-void __stdcall function_b9b90(long object_index, bool disable);
-void function_b9c60(long object_index, bool flag);
-void __stdcall function_ba6f0(long object_index, long region_index, long state, bool flag);
-bool function_b9d20(long object_index);
-void __stdcall function_bef30(long object_index, long a, long b, long c, bool d);
-bool function_100390(long weapon_index, long barrel_index);
-bool function_1003e0(long weapon_index, long barrel_index);
-void function_10d4e0(long object_index);
-void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time); /* projectiles.cpp, 0xfc330 */
-void function_da860(byte const *owner, byte const *target, word mask, word *bits);
-void function_daa50(byte const *owner, byte const *target, word mask, word *bits);
+void attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator);
+s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void object_hide_or_show(long object_index, bool flag);
+void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool flag);
+bool object_root_is_in_clusters(long object_index);
+void __stdcall object_relink_attached_lights(long object_index, long a, long b, long c, bool d);
+bool weapon_barrel_disable(long weapon_index, long barrel_index);
+bool weapon_barrel_set_damaged(long weapon_index, long barrel_index);
+void item_start_detonation(long object_index);
+void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_contrail, real contrail_time); /* projectiles.cpp, 0xfc330 */
+void damage_choose_weighted_constraint(byte const *owner, byte const *target, word mask, word *bits);
+void damage_select_constraint_group(byte const *owner, byte const *target, word mask, word *bits);
 struct s_time_entry;
-void function_1e6980(s_time_entry *entries, short a, byte b);
-struct s_unknown_1e6a40;
-extern s_unknown_1e6a40 *g_51e9c0;
+void player_request_history_record(s_time_entry *entries, short a, byte b);
+struct s_player_request_globals;
+extern s_player_request_globals *g_51e9c0;
 
 /* the unit event handler (its first function takes a unit and an event) */
 struct s_unit_event_handler
@@ -2157,7 +2166,7 @@ s_unit_event_handler *g_467840 = (s_unit_event_handler *)&g_467644;
    area damage, and applies its side effects to the object (depletes the
    body, drops weapons, ejects riders, destroys attached children) */
 // @retail 0xda110
-void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
+void __stdcall damage_destroy_region_permutation(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
@@ -2166,9 +2175,9 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 
 	if (g_4e6948->mode != 4)
 	{
-		function_a8360(object_index, region_index, permutation_index, false);
-		function_a7a30(object_index, 0x100);
-		function_a7a30(object_index, 0x200);
+		simulation_event_send_section_damage(object_index, region_index, permutation_index, false);
+		simulation_object_mark_changed(object_index, 0x100);
+		simulation_object_mark_changed(object_index, 0x200);
 	}
 
 	s_object_region_state *region_states = (s_object_region_state *)((byte *)object + object->region_states_offset);
@@ -2176,15 +2185,15 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 
 	if (permutation->unknown22 != NONE && permutation->unknown20 != NONE)
 	{
-		function_b9b90(object_index, false);
-		function_ba6f0(object_index, permutation->unknown22, permutation->unknown20, false);
+		object_set_physics_at_rest(object_index, false);
+		object_region_change_damage_state(object_index, permutation->unknown22, permutation->unknown20, false);
 		if (((1 << object->type) & 3) && permutation->unknown20 >= 3)
 		{
 			s_unit_definition *definition = (s_unit_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 			s_unit_child_iterator iterator;
 
-			function_d0590(object_index, &iterator);
-			while (function_d05c0(&iterator))
+			attached_unit_iterator_begin(object_index, &iterator);
+			while (attached_unit_iterator_next(&iterator))
 			{
 				if (iterator.seat_index != NONE)
 				{
@@ -2193,7 +2202,7 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 					bool seat_ejects = bit_vector_test((dword *)seat, 19);
 
 					if (seat_ejects && *(long *)(seat + 0xac) == permutation->unknown22)
-						function_b9c60(iterator.unit_index, false);
+						object_hide_or_show(iterator.unit_index, false);
 				}
 			}
 		}
@@ -2203,13 +2212,13 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 	{
 		bool at_marker = bit_vector_test(&permutation->flags, 20);
 
-		function_d9d60(object_index, permutation->unknown24, permutation->unknown10, owner, at_marker);
+		damage_start_permutation_effect(object_index, permutation->unknown24, permutation->unknown10, owner, at_marker);
 	}
 	if (g_4e6948->mode != 4 && permutation->unknown18 != NONE)
 	{
 		byte damage_source = info->unknown11 & 0x3f;
 
-		function_d9e70(object_index, owner, permutation->unknown18, permutation->unknown28, damage_source);
+		damage_apply_area_at_marker(object_index, owner, permutation->unknown18, permutation->unknown28, damage_source);
 	}
 
 	if (permutation->flags & 2)
@@ -2233,11 +2242,11 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 				unit_weapon_view_get(object_index)->current_weapon_index);
 
 			if (weapon_index != NONE)
-				function_100390(weapon_index, barrel_index);
+				weapon_barrel_disable(weapon_index, barrel_index);
 		}
 		else if ((1 << ((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff].type) & 4)
 		{
-			function_100390(object_index, barrel_index);
+			weapon_barrel_disable(object_index, barrel_index);
 		}
 	}
 	if (permutation->flags & 0x300)
@@ -2250,19 +2259,19 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 				unit_weapon_view_get(object_index)->current_weapon_index);
 
 			if (weapon_index != NONE)
-				function_1003e0(weapon_index, barrel_index);
+				weapon_barrel_set_damaged(weapon_index, barrel_index);
 		}
 		else if ((1 << ((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff].type) & 4)
 		{
-			function_1003e0(object_index, barrel_index);
+			weapon_barrel_set_damaged(object_index, barrel_index);
 		}
 	}
 	if (permutation->flags & 0x20000)
 	{
 		if ((1 << ((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff].type) & 0x1c)
-			function_10d4e0(object_index);
+			item_start_detonation(object_index);
 		else if ((1 << ((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff].type) & 0x20)
-			function_fc330(object_index, false, 0.0f);
+			projectile_trigger_explosion(object_index, false, 0.0f);
 	}
 
 	if ((1 << ((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff].type) & 2)
@@ -2287,27 +2296,27 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 
 	if (permutation->flags & 1)
 	{
-		if (function_db110(object_index, false, false))
+		if (damage_object_has_riders(object_index, false, false))
 		{
 			destroyed = false;
 		}
 		else
 		{
 			object->body_vitality = 0.0f;
-			function_d6800(object_index, owner, true, false);
+			object_mark_body_depleted(object_index, owner, true, false);
 			destroyed = true;
 		}
 	}
 	else if (permutation->flags & 0x10000)
 	{
-		if (g_4e6948->state == 1 && function_db110(object_index, true, false))
+		if (g_4e6948->state == 1 && damage_object_has_riders(object_index, true, false))
 		{
 			destroyed = false;
 		}
 		else
 		{
 			object->body_vitality = 0.0f;
-			function_d6800(object_index, owner, true, false);
+			object_mark_body_depleted(object_index, owner, true, false);
 			destroyed = true;
 		}
 	}
@@ -2324,10 +2333,10 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 
 			if (!already_set)
 			{
-				if (function_b9d20(object_index))
-					function_bef30(object_index, 1, 0, 0, false);
+				if (object_root_is_in_clusters(object_index))
+					object_relink_attached_lights(object_index, 1, 0, 0, false);
 				bit_vector_set((dword *)current->unknown04, 0, true);
-				function_b8b70(object_index);
+				object_refresh_cluster_record(object_index);
 			}
 		}
 		else
@@ -2345,7 +2354,7 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 			bool is_child = bit_vector_test((dword *)child->unknown04, 26);
 
 			if (is_child)
-				function_d6800(child_index, owner, true, false);
+				object_mark_body_depleted(child_index, owner, true, false);
 			child_index = child->next_object_index;
 		}
 	}
@@ -2383,16 +2392,16 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 			case 0:
 				break;
 			case 2:
-				function_daa50((byte const *)info, (byte const *)permutation, object->unknowne0, (word *)&accumulator->unknown2c);
+				damage_select_constraint_group((byte const *)info, (byte const *)permutation, object->unknowne0, (word *)&accumulator->unknown2c);
 				break;
 			case 4:
-				function_daa50((byte const *)info, (byte const *)permutation, object->unknowne2, (word *)&accumulator->unknown2e);
+				damage_select_constraint_group((byte const *)info, (byte const *)permutation, object->unknowne2, (word *)&accumulator->unknown2e);
 				break;
 			case 1:
-				function_da860((byte const *)info, (byte const *)permutation, object->unknowne0, (word *)&accumulator->unknown2c);
+				damage_choose_weighted_constraint((byte const *)info, (byte const *)permutation, object->unknowne0, (word *)&accumulator->unknown2c);
 				break;
 			case 3:
-				function_da860((byte const *)info, (byte const *)permutation, object->unknowne2, (word *)&accumulator->unknown2e);
+				damage_choose_weighted_constraint((byte const *)info, (byte const *)permutation, object->unknowne2, (word *)&accumulator->unknown2e);
 				break;
 			default:
 				__assume(0);
@@ -2417,8 +2426,8 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 		{
 			s_unit_child_iterator iterator;
 
-			function_d0590(object_index, &iterator);
-			while (function_d05c0(&iterator))
+			attached_unit_iterator_begin(object_index, &iterator);
+			while (attached_unit_iterator_next(&iterator))
 			{
 				if (iterator.seat_index == seat_index)
 				{
@@ -2426,7 +2435,7 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 
 					memset(&request, 0, sizeof(request));
 					request.type = 0x1e;
-					function_e6900(iterator.unit_index, &request);
+					unit_request_dispatch(iterator.unit_index, &request);
 				}
 			}
 		}
@@ -2435,32 +2444,32 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 	string_handle child_name = permutation->unknown48;
 
 	if (child_name != NONE && child_name)
-		function_d9ff0(object_index, child_name);
+		damage_destroy_permutation_children(object_index, child_name);
 }
 
 struct s_ai_scale_source;
-bool function_1c8440(long actor_index, real *value, s_ai_scale_source const *source);
-real function_15dec0(long player_index, long other_index);
-bool function_0bfe60(const dword *flags, long bit);
+bool ai_scale_outgoing_damage(long actor_index, real *value, s_ai_scale_source const *source);
+real game_engine_damage_scale_between_players(long player_index, long other_index);
+bool bit_vector_has_bit(const dword *flags, long bit);
 struct s_game_allegiance_globals;
 extern s_game_allegiance_globals *g_4f55ec;
 
 /* a random real in [lower, upper] */
 PRIVATE inline real damage_random_range(real lower, real upper)
 {
-	real random = function_x82e52f(&g_4e7408->unknown0, __FILE__, __LINE__);
+	real random = random_next_real(&g_4e7408->unknown0, __FILE__, __LINE__);
 
 	return (upper - lower) * random + lower;
 }
 
 /* whether two teams are enemies in the campaign's allegiance table (the
-   campaign arm of function_1df560, 0x1df560) */
+   campaign arm of game_is_team_hostile, 0x1df560) */
 PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 {
 	bool result = true;
 
 	if (team_a >= 0 && team_a < 16 && team_b >= 0 && team_b < 16)
-		result = !function_0bfe60((dword const *)((byte *)g_4f55ec + 0xc4), team_a * 16 + team_b);
+		result = !bit_vector_has_bit((dword const *)((byte *)g_4f55ec + 0xc4), team_a * 16 + team_b);
 	return result;
 }
 
@@ -2468,7 +2477,7 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
    amount between the definition's bounds, scaled by the event, the owner's
    AI and the game engine; sets *friendly when the team scale applies */
 // @retail 0xd9b60
-real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_index, bool *friendly)
+real damage_calculate_base_amount(s_damage_event *data, byte const *definition, long object_index, bool *friendly)
 {
 	real amount = *(real const *)(definition + 0x10);
 
@@ -2482,14 +2491,14 @@ real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_ind
 
 	if (data->owner.object_index != NONE)
 	{
-		byte *owner = (byte *)function_badc0(data->owner.object_index, 3);
+		byte *owner = (byte *)object_try_get(data->owner.object_index, 3);
 
 		if (owner)
 		{
 			if (*(long *)(owner + 0x24c) != NONE)
 				owner = (byte *)DAMAGE_OBJECT(*(long *)(owner + 0x24c));
 			if (*(long *)(owner + 0x12c) != NONE)
-				function_1c8440(*(long *)(owner + 0x12c), &damage, (s_ai_scale_source const *)data);
+				ai_scale_outgoing_damage(*(long *)(owner + 0x12c), &damage, (s_ai_scale_source const *)data);
 			if (g_4e6948->state == 1)
 			{
 				s_damage_object *object = DAMAGE_OBJECT(object_index);
@@ -2505,7 +2514,7 @@ real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_ind
 
 	if (g_55e4d0[g_4e9ae8->engine_index])
 	{
-		real scale = function_15dec0(data->owner.player_index, function_d7ae0(object_index));
+		real scale = game_engine_damage_scale_between_players(data->owner.player_index, damage_get_target_player(object_index));
 
 		damage = scale * damage;
 		if (scale == 0.0f)
@@ -2517,7 +2526,7 @@ real function_d9b60(s_type_1e6529 *data, byte const *definition, long object_ind
 
 		if (team != NONE && g_4e6948->state == 1 && damage_teams_hostile(team, 1))
 		{
-			damage = function_1e9700(0) * damage;
+			damage = game_get_campaign_modifier(0) * damage;
 			*friendly = true;
 		}
 	}
@@ -2546,17 +2555,18 @@ struct s_damage_report
 	long unknown50;
 };
 
-void function_c9e70(long unit_index, dword flags, s_type_1e6529 const *data, s_damage_report const *report);
-void function_211600(long arg_0, word arg_1, long arg_2);
-void function_119280(long object_index, dword flags, s_damage_report const *report);
+void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *data, s_damage_report const *report);
+void creature_controller_on_death(long arg_0, word arg_1, long arg_2);
+void creature_on_lethal_damage(long object_index, dword flags, s_damage_report const *report);
 
 /* the creature branch of the damage report: when the damage has depleted the
    creature's body, starts its death timer (a random time in the tag's range)
    and tells its controller the damage's category; see
-   docs/unknown_119280.md */
+   docs/creature_death_timer.md */
 #pragma inline_depth(0)
+// Starts a random death countdown and informs the creature controller of the fatal hit.
 // @retail 0x119280
-void function_119280(long object_index, dword flags, s_damage_report const *report)
+void creature_on_lethal_damage(long object_index, dword flags, s_damage_report const *report)
 {
 	s_damage_object *creature = DAMAGE_OBJECT(object_index);
 	if (flags & 1)
@@ -2579,7 +2589,7 @@ void function_119280(long object_index, dword flags, s_damage_report const *repo
 		if (*(long *)((byte *)creature + 0x134) != NONE)
 		{
 			byte *damage_effect_tag = g_4e3b44[report->definition_index & 0xffff].bytes;
-			function_211600(object_index, *(word *)(damage_effect_tag + 0x12), report->owner.object_index);
+			creature_controller_on_death(object_index, *(word *)(damage_effect_tag + 0x12), report->owner.object_index);
 		}
 	}
 }
@@ -2588,7 +2598,7 @@ void function_119280(long object_index, dword flags, s_damage_report const *repo
 /* reports damage to the object it hit (units and type 12 objects); callers set up its register arguments
    last to first, and retail's 0xdc0a0 leas the report, then the accumulator, then the data */
 // @retail 0xd9490
-void function_d9490(s_type_1e6529 const *data, s_damage_region_accumulator const *accumulator, s_damage_report *report,
+void damage_build_object_report(s_damage_event const *data, s_damage_region_accumulator const *accumulator, s_damage_report *report,
 	long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
@@ -2637,25 +2647,25 @@ void function_d9490(s_type_1e6529 const *data, s_damage_region_accumulator const
 		report->flags |= 8;
 
 	if ((1 << object->type) & 3)
-		function_c9e70(object_index, accumulator->flags, data, report);
+		unit_set_reaction_to_damage(object_index, accumulator->flags, data, report);
 	else if ((1 << object->type) & 0x1000)
-		function_119280(object_index, accumulator->flags, report);
+		creature_on_lethal_damage(object_index, accumulator->flags, report);
 }
 
-long function_cbd50(long unit_index, short field_x11c898);
-void function_101c80(long weapon_index, long unit_index);
-void __stdcall function_b7880(long object_index, long node_index, point3f const *point, vector3f const *impulse,
+long unit_inventory_weapon_index(long unit_index, short field_x11c898);
+void weapon_add_heat_from_hit(long weapon_index, long unit_index);
+void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse,
 	vector3f const *angular_impulse);
-void function_fa820(long projectile_index, vector3f const *impulse); /* projectiles.cpp, 0xfa820 */
-void function_10cf80(vector3f const *impulse, long item_index, bool flag);
-void __stdcall function_de620(long arg_159e6d, vector3f const *impulse);
-void function_119020(long creature_index, vector3f const *impulse);
+void projectile_apply_impulse(long projectile_index, vector3f const *impulse); /* projectiles.cpp, 0xfa820 */
+void item_apply_impulse(vector3f const *impulse, long item_index, bool flag);
+void __stdcall biped_apply_damage_impulse(long arg_159e6d, vector3f const *impulse);
+void creature_apply_impulse(long creature_index, vector3f const *impulse);
 struct s_statborg;
 s_statborg *game_engine_get_statborg();
-void __stdcall function_1e9fa0(void *engine_globals, long object_index, long player_index, word team, byte kind);
-void function_1e8fa0(long player_index, long object_index, byte kind);
-void __stdcall function_ca0b0(long unit_index, s_damage_report const *report);
-void function_a80f0(long object_index, s_damage_report const *report);
+void __stdcall game_engine_score_unit_death(void *engine_globals, long object_index, long player_index, word team, byte kind);
+void player_hint_on_enemy_kill(long player_index, long object_index, byte kind);
+void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report);
+void simulation_event_send_damage_aftermath(long object_index, s_damage_report const *report);
 
 #include "hud_messages.h"
 #define g_4f55e4 (g_4f55dc[8])
@@ -2665,7 +2675,7 @@ void function_a80f0(long object_index, s_damage_report const *report);
    damage gives it, the game engine's and the players' notices, and the
    object's own response */
 // @retail 0xd9640
-void function_d9640(s_damage_report const *report, long object_index)
+void damage_apply_aftermath(s_damage_report const *report, long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	byte *object_definition = g_4e3b44[object->tag_index & 0xffff].bytes;
@@ -2683,11 +2693,11 @@ void function_d9640(s_damage_report const *report, long object_index)
 
 	if ((report->flags & 1) && report->owner.object_index != NONE)
 	{
-		s_damage_object *owner = (s_damage_object *)function_badc0(report->owner.object_index, 3);
+		s_damage_object *owner = (s_damage_object *)object_try_get(report->owner.object_index, 3);
 
 		if (owner)
 		{
-			long weapon_index = function_cbd50(report->owner.object_index,
+			long weapon_index = unit_inventory_weapon_index(report->owner.object_index,
 				*(char *)((byte *)DAMAGE_OBJECT(report->owner.object_index) + 0x212));
 
 			if (weapon_index != NONE)
@@ -2696,7 +2706,7 @@ void function_d9640(s_damage_report const *report, long object_index)
 
 				if (kind == 0x14)
 				{
-					function_101c80(weapon_index, object_index);
+					weapon_add_heat_from_hit(weapon_index, object_index);
 				}
 				else if (owner->player_index != NONE && g_4e6948->state == 1 && g_4f55e4 && kind == 3)
 				{
@@ -2756,12 +2766,12 @@ void function_d9640(s_damage_report const *report, long object_index)
 					scale *= 3.0f;
 
 				direction.k += 0.15f;
-				function_30bf0(&direction);
+				vector3f_normalize_get_length(&direction);
 				lifted_impulse.i = direction.i * scale;
 				lifted_impulse.j = direction.j * scale;
 				lifted_impulse.k = direction.k * scale;
 				direction.k += 0.3f;
-				function_30bf0(&direction);
+				vector3f_normalize_get_length(&direction);
 				thrown_impulse.i = direction.i * scale;
 				thrown_impulse.j = direction.j * scale;
 				thrown_impulse.k = direction.k * scale;
@@ -2774,23 +2784,23 @@ void function_d9640(s_damage_report const *report, long object_index)
 					case 7:
 					case 11:
 						if (report->flags & 4)
-							function_b7880(object_index, NONE, &report->origin, &lifted_impulse, NULL);
+							object_apply_impulse(object_index, NONE, &report->origin, &lifted_impulse, NULL);
 						else
-							function_b7880(object_index, report->unknown40, &report->origin, &impulse, NULL);
+							object_apply_impulse(object_index, report->unknown40, &report->origin, &impulse, NULL);
 						break;
 					case 5:
-						function_fa820(object_index, &thrown_impulse);
+						projectile_apply_impulse(object_index, &thrown_impulse);
 						break;
 					case 2:
 					case 3:
 					case 4:
-						function_10cf80(&thrown_impulse, object_index, large);
+						item_apply_impulse(&thrown_impulse, object_index, large);
 						break;
 					case 0:
-						function_de620(object_index, &thrown_impulse);
+						biped_apply_damage_impulse(object_index, &thrown_impulse);
 						break;
 					case 12:
-						function_119020(object_index, &thrown_impulse);
+						creature_apply_impulse(object_index, &thrown_impulse);
 						break;
 					}
 				}
@@ -2802,20 +2812,20 @@ void function_d9640(s_damage_report const *report, long object_index)
 	{
 		if (game_engine_get_statborg())
 		{
-			function_1e9fa0(game_engine_get_statborg(), object_index, report->owner.player_index, report->owner.team,
+			game_engine_score_unit_death(game_engine_get_statborg(), object_index, report->owner.player_index, report->owner.team,
 				report->unknown00);
 		}
 
 		long player_index = report->owner.player_index;
 
 		if (player_index != NONE && record_pool_lookup(g_4e8c24, player_index))
-			function_1e8fa0(player_index, object_index, report->unknown00);
+			player_hint_on_enemy_kill(player_index, object_index, report->unknown00);
 	}
 	if ((1 << object->type) & 3)
-		function_ca0b0(object_index, report);
+		unit_on_damaged(object_index, report);
 	if (report->flags & 0x400)
-		function_d6bc0(object_index);
-	function_a80f0(object_index, report);
+		damage_destroy_object(object_index);
+	simulation_event_send_damage_aftermath(object_index, report);
 }
 
 enum
@@ -2826,11 +2836,11 @@ enum
 /* damages an object's regions through the model's damage markers within
    the damage's radius and cone, then its attached children the same way */
 // @retail 0xd82e0
-void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_index, s_damage_region_accumulator *accumulator)
+void __stdcall damage_distribute_across_markers(s_damage_event *data, real damage, long object_index, s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_object_definition *object_definition = (s_object_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
-	s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 	s_damage_definition *jpt = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
 	s_damage_effect_definition *definition = (s_damage_effect_definition *)((byte *)jpt + 0x10);
 
@@ -2856,7 +2866,7 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 
 			long marker_name = *(long *)entry;
 
-			if (function_b8d30(object_index, marker_name, &marker, 1, false) == 1)
+			if (object_find_markers(object_index, marker_name, &marker, 1, false) == 1)
 			{
 				vector3f direction;
 
@@ -2864,7 +2874,7 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 				direction.j = data->origin.y - marker.matrix.position.y;
 				direction.k = data->origin.z - marker.matrix.position.z;
 
-				real distance = function_30bf0(&direction) - *(real *)(entry + 4);
+				real distance = vector3f_normalize_get_length(&direction) - *(real *)(entry + 4);
 
 				if (!(distance > 0.0f))
 					distance = 0.0f;
@@ -2890,18 +2900,18 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 		if (marker_count > 0)
 		{
 			bool friendly = false;
-			real amount = function_d9b60(data, (byte const *)definition, object_index, &friendly);
+			real amount = damage_calculate_base_amount(data, (byte const *)definition, object_index, &friendly);
 
 			if (global_material_get(data->unknown7c.m_index))
 			{
-				amount = function_d5bc0(definition->damage_group, definition->damage_group_b,
-					*(string_handle *)((byte *)function_188690(data->unknown7c) + 0x10),
-					*(string_handle *)((byte *)function_188690(data->unknown7c) + 0x14)) * amount;
+				amount = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
+					*(string_handle *)((byte *)global_material_get_by_index(data->unknown7c) + 0x10),
+					*(string_handle *)((byte *)global_material_get_by_index(data->unknown7c) + 0x14)) * amount;
 			}
 			if (amount > 0.0f)
 			{
 				real total = 0.0f;
-				real maximum_body = function_d5d20(object_index, friendly);
+				real maximum_body = object_body_capacity(object_index, friendly);
 				real scale = (maximum_body > 0.0f ? 1.0f / maximum_body : 0.0f) * amount;
 				long i;
 
@@ -2917,7 +2927,7 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 
 					if (*(short *)(entry + 0xc) >= 0 && *(short *)(entry + 0xc) < info->region_count)
 					{
-						function_daaa0(info, object_index, &data->owner, *(short *)(entry + 0xc),
+						damage_advance_region_level(info, object_index, &data->owner, *(short *)(entry + 0xc),
 							share / info->regions[*(short *)(entry + 0xc)].vitality, accumulator);
 					}
 				}
@@ -2935,21 +2945,21 @@ void __stdcall function_d82e0(s_type_1e6529 *data, real damage, long object_inde
 			s_damage_report report;
 
 			memset(&child_accumulator, 0, sizeof(child_accumulator));
-			function_d82e0(data, damage, child_index, &child_accumulator);
-			function_d9490(data, &child_accumulator, &report, child_index);
+			damage_distribute_across_markers(data, damage, child_index, &child_accumulator);
+			damage_build_object_report(data, &child_accumulator, &report, child_index);
 			if (g_4e6948->mode == 4)
 				report.flags &= ~1;
-			function_d9640(&report, child_index);
+			damage_apply_aftermath(&report, child_index);
 			if ((child_accumulator.flags & 4) && g_4e6948->mode != 4)
-				function_b8540(child_index);
+				object_request_deletion(child_index);
 		}
 		child_index = child->next_object_index;
 	}
 }
 
-bool __stdcall function_cc010(long object_index, vector3f const *direction);
-void __stdcall function_db210(s_type_1e6529 const *data, long vehicle_index);
-void function_15cd90(long player_index, short identifier, long other_player_index);
+bool __stdcall unit_is_facing_along_direction(long object_index, vector3f const *direction);
+void __stdcall damage_propagate_to_riders(s_damage_event const *data, long vehicle_index);
+void player_shot_log_credit_hit(long player_index, short identifier, long other_player_index);
 
 enum
 {
@@ -2959,7 +2969,7 @@ enum
 /* damages an object, and the objects it rides in: for each, the shield
    first, then the body and regions, then the aftermath */
 // @retail 0xd7b80
-void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
 {
 	bool body_children = true;
@@ -2967,7 +2977,7 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 	bool friendly = false;
 	s_damage_effect_tag *tag = (s_damage_effect_tag *)g_4e3b44[data->definition_index & 0xffff].bytes;
 	s_damage_effect_definition *definition = &tag->definition;
-	real amount = function_d9b60(data, (byte const *)&tag->definition, object_index, &friendly);
+	real amount = damage_calculate_base_amount(data, (byte const *)&tag->definition, object_index, &friendly);
 	real damage = amount;
 	long objects[k_maximum_damage_parents];
 	long object_count = 0;
@@ -2988,7 +2998,7 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 		}
 	}
 
-	s_damage_info *local_9127e6 = (s_damage_info *)function_d5b60(object_index);
+	s_damage_info *local_9127e6 = (s_damage_info *)object_get_damage_info(object_index);
 	if (local_9127e6)
 	{
 		body_children = !((local_9127e6->flags >> 4) & 1);
@@ -2999,7 +3009,7 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 	{
 		long current_index = objects[i];
 		s_damage_object *object = DAMAGE_OBJECT(current_index);
-		s_damage_info *info = (s_damage_info *)function_d5b60(current_index);
+		s_damage_info *info = (s_damage_info *)object_get_damage_info(current_index);
 		s_object_definition *object_definition = (s_object_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 		s_damage_region_accumulator accumulator;
 
@@ -3013,7 +3023,7 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 		if (data->unknown7e != NONE && data->owner.player_index != NONE && ((1 << object->type) & 3) &&
 			object->player_index != NONE)
 		{
-			function_15cd90(data->owner.player_index, data->unknown7e, object->player_index);
+			player_shot_log_credit_hit(data->owner.player_index, data->unknown7e, object->player_index);
 			data->unknown7e = NONE;
 		}
 
@@ -3080,17 +3090,17 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 				if (friendly)
 					accumulator.flags |= 0x20;
 				if (data->owner.team != NONE && ((1 << object->type) & 3) &&
-					!function_1df560(object->team, data->owner.team))
+					!game_is_team_hostile(object->team, data->owner.team))
 				{
 					accumulator.flags |= 0x10;
 				}
 
 				if (i == 0 && object->parent_object_index == NONE && !(data->flags & 0x200) &&
-					definition->side_effect == 2 && function_cc010(current_index, &data->direction) &&
+					definition->side_effect == 2 && unit_is_facing_along_direction(current_index, &data->direction) &&
 					!TEST_FIELD_BIT(object->damage_flags.unknown7))
 				{
 					if (!((1 << ((s_damage_object_datum *)g_4e0300->data)[current_index & 0xffff].type) & 3) ||
-						function_1df560(data->owner.team, DAMAGE_OBJECT(current_index)->team))
+						game_is_team_hostile(data->owner.team, DAMAGE_OBJECT(current_index)->team))
 					{
 						kill = true;
 						*(byte *)&data->unknown84 = (*(byte *)&data->unknown84 & 0x3f) | 0x80;
@@ -3098,15 +3108,15 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 				}
 
 				if (i + 1 < object_count)
-					accumulator.damage = function_dc230(current_index, objects[i + 1], data) * damage;
+					accumulator.damage = damage_get_rider_multiplier(current_index, objects[i + 1], data) * damage;
 
 				if (!(info->flags & 0x80) && !TEST_FIELD_BIT(object->damage_flags.unknown14) && kill &&
 					!TEST_FIELD_BIT(object->damage_flags.body_depleted))
 				{
 					object->shield_vitality = 0.0f;
-					function_d6a70(current_index);
+					object_mark_shield_depleted(current_index);
 					object->body_vitality = 0.0f;
-					function_d6800(current_index, &data->owner, !((data->flags >> 7) & 1), false);
+					object_mark_body_depleted(current_index, &data->owner, !((data->flags >> 7) & 1), false);
 					accumulator.flags |= 0x41;
 				}
 
@@ -3114,21 +3124,21 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 					object->maximum_shield_vitality > 0.0f)
 				{
 					if (i == 0 || shield_children && (info->flags & 1))
-						function_d9110(current_index, definition, data, &accumulator);
+						damage_apply_to_shield(current_index, definition, data, &accumulator);
 				}
 
 				if (g_4e6948->mode != 4 &&
 					((1 << ((s_damage_object_datum *)g_4e0300->data)[current_index & 0xffff].type) & 2) && i == 0 &&
 					accumulator.field_4_2 && (!(data->flags & 0x1000) || (info->flags & 0x100)))
 				{
-					function_db210(data, current_index);
+					damage_propagate_to_riders(data, current_index);
 				}
 
 				if (!(definition->flags & 0x40) && (i == 0 || body_children && (accumulator.field_4_2->flags & 2)))
 				{
 					if ((data->flags & 1) || (data->flags & 0x100))
-						function_d82e0(data, accumulator.damage, current_index, &accumulator);
-					function_d8cb0(current_index, definition, data, &accumulator);
+						damage_distribute_across_markers(data, accumulator.damage, current_index, &accumulator);
+					damage_apply_to_body(current_index, definition, data, &accumulator);
 				}
 
 				if (!reported &&
@@ -3143,23 +3153,23 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 					{
 						data->unknown78 = PIN(object->body_vitality, 0.0f, 1.0f);
 					}
-					function_b7360(current_index);
+					object_wake_with_parents(current_index);
 					reported = true;
 				}
 			}
 		}
 
 		if (object->node_index != NONE && (accumulator.unknown2c || accumulator.unknown2e))
-			function_dbc80(object_index, accumulator.unknown2c, accumulator.unknown2e);
+			damage_apply_constraint_changes(object_index, accumulator.unknown2c, accumulator.unknown2e);
 
 		s_damage_report report;
 
-		function_d9490(data, &accumulator, &report, current_index);
+		damage_build_object_report(data, &accumulator, &report, current_index);
 		if (g_4e6948->mode == 4)
 			report.flags &= ~1;
-		function_d9640(&report, current_index);
+		damage_apply_aftermath(&report, current_index);
 		if ((accumulator.flags & 4) && g_4e6948->mode != 4)
-			function_b8540(current_index);
+			object_request_deletion(current_index);
 		damage = accumulator.damage;
 	}
 }
@@ -3167,18 +3177,18 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 /* passes damage a vehicle takes on to its riders, scaled by their seats'
    entries in its damage info, and to the vehicles it carries */
 // @retail 0xdb210
-void __stdcall function_db210(s_type_1e6529 const *data, long vehicle_index)
+void __stdcall damage_propagate_to_riders(s_damage_event const *data, long vehicle_index)
 {
 	s_damage_definition *definition = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
 	s_damage_object *vehicle = DAMAGE_OBJECT(vehicle_index);
-	s_damage_info *info = (s_damage_info *)function_d5b60(vehicle_index);
+	s_damage_info *info = (s_damage_info *)object_get_damage_info(vehicle_index);
 	byte *local_a2a045 = g_4e3b44[vehicle->tag_index & 0xffff].bytes;
-	s_type_1e6529 rider_data = *data;
+	s_damage_event rider_data = *data;
 	s_unit_child_iterator iterator;
 
-	function_d0590(vehicle_index, &iterator);
+	attached_unit_iterator_begin(vehicle_index, &iterator);
 	rider_data.flags |= 0x200;
-	while (function_d05c0(&iterator))
+	while (attached_unit_iterator_next(&iterator))
 	{
 		long unit_index = iterator.unit_index;
 		s_damage_object *unit = DAMAGE_OBJECT(unit_index);
@@ -3191,7 +3201,7 @@ void __stdcall function_db210(s_type_1e6529 const *data, long vehicle_index)
 			continue;
 		if ((definition->flags14 & 1) && unit_index == data->owner.object_index)
 			continue;
-		if ((definition->flags14 & 8) && !function_1df560(unit->team, data->owner.team))
+		if ((definition->flags14 & 8) && !game_is_team_hostile(unit->team, data->owner.team))
 			continue;
 
 		byte *seat = *(byte **)(local_a2a045 + 0x1cc) + unit->unknown1fc * 0xb0;
@@ -3210,7 +3220,7 @@ void __stdcall function_db210(s_type_1e6529 const *data, long vehicle_index)
 				else
 					scale = *(real *)(entry + 0x10) * definition->unknown4c;
 				rider_data.unknown5c = data->unknown5c * scale;
-				function_d7b80(&rider_data, unit_index, NONE, NONE, NONE, NULL);
+				damage_apply_to_object(&rider_data, unit_index, NONE, NONE, NONE, NULL);
 				break;
 			}
 		}
@@ -3220,8 +3230,8 @@ void __stdcall function_db210(s_type_1e6529 const *data, long vehicle_index)
 	{
 		s_damage_object *child = DAMAGE_OBJECT(child_index);
 
-		if (((1 << child->type) & 2) && child_index != NONE && function_d5b60(child_index))
-			function_db210(&rider_data, child_index);
+		if (((1 << child->type) & 2) && child_index != NONE && object_get_damage_info(child_index))
+			damage_propagate_to_riders(&rider_data, child_index);
 		child_index = child->next_object_index;
 	}
 }
@@ -3229,15 +3239,15 @@ void __stdcall function_db210(s_type_1e6529 const *data, long vehicle_index)
 /* sets or clears whether the objects of an object list, and their
    attached children, can't take damage */
 // @retail 0xd87e0
-void function_d87e0(long list_index, bool can_take_damage)
+void object_list_set_damage_enabled(long list_index, bool can_take_damage)
 {
 	long reference_index;
 	long object_index = list_index;
 
 	if (list_index != NONE)
 	{
-		reference_index = ((s_object_list_1dee50 *)g_4f55d8->data)[list_index & 0xffff].first_reference_index;
-		object_index = function_1dee80(&reference_index);
+		reference_index = ((s_script_object_list *)g_4f55d8->data)[list_index & 0xffff].first_reference_index;
+		object_index = object_list_advance_reference(&reference_index);
 	}
 
 	while (object_index != NONE)
@@ -3261,14 +3271,14 @@ void function_d87e0(long list_index, bool can_take_damage)
 			}
 			child_index = child->next_object_index;
 		}
-		object_index = function_x457076(&reference_index);
+		object_index = script_list_advance_reference(&reference_index);
 	}
 }
 
 /* how many of the model markers of a name an object and its attached
    children are missing */
 // @retail 0xd88f0
-short __stdcall function_d88f0(long object_index, long marker_name)
+short __stdcall damage_count_missing_markers(long object_index, long marker_name)
 {
 	short missing_count = 0;
 
@@ -3297,7 +3307,7 @@ short __stdcall function_d88f0(long object_index, long marker_name)
 						{
 							s_object_marker marker;
 
-							if (!function_b8d30(index, *(string_handle *)entry, &marker, 1, false))
+							if (!object_find_markers(index, *(string_handle *)entry, &marker, 1, false))
 								missing_count++;
 						}
 					}
@@ -3316,11 +3326,11 @@ short __stdcall function_d88f0(long object_index, long marker_name)
 
 /* damages an object's region of a name */
 // @retail 0xd8a40
-void function_d8a40(long object_index, string_handle region_name, real damage)
+void damage_apply_to_named_region(long object_index, string_handle region_name, real damage)
 {
 	if (object_index != NONE)
 	{
-		s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+		s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
 		if (info && region_name && region_name != NONE)
 		{
@@ -3336,18 +3346,18 @@ void function_d8a40(long object_index, string_handle region_name, real damage)
 				s_damage_region_accumulator accumulator;
 
 				memset(&accumulator, 0, sizeof(accumulator));
-				function_daaa0(info, object_index, g_467420, region_index, damage, &accumulator);
+				damage_advance_region_level(info, object_index, g_467420, region_index, damage, &accumulator);
 				if (accumulator.unknown2c || accumulator.unknown2e)
-					function_dbc80(object_index, accumulator.unknown2c, accumulator.unknown2e);
+					damage_apply_constraint_changes(object_index, accumulator.unknown2c, accumulator.unknown2e);
 				if (accumulator.flags & 4)
-					function_d6bc0(object_index);
+					damage_destroy_object(object_index);
 			}
 		}
 	}
 }
 
-bool function_cc410(long unit_index);
-void function_155b60(long unit_index);
+bool unit_is_playing_death_animation(long unit_index);
+void camera_start_fall_observer(long unit_index);
 
 /* kills an object outright with the globals' default damage (falling,
    for one), reporting it as maximum damage */
@@ -3355,7 +3365,7 @@ void function_155b60(long unit_index);
 // in retail's place. The `lea`s for 0xd9490 come out in retail's order (report, accumulator, data) only with its
 // parameters in the order data, accumulator, report.
 // @retail 0xdc0a0
-void function_dc0a0(long object_index)
+void damage_force_object_death(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 
@@ -3365,29 +3375,29 @@ void function_dc0a0(long object_index)
 
 		if (*(long *)(damage_globals + 0x14) != NONE)
 		{
-			bool unknown = ((1 << object->type) & 3) ? function_cc410(object_index) : false;
+			bool unknown = ((1 << object->type) & 3) ? unit_is_playing_death_animation(object_index) : false;
 
 			if ((1 << object->type) & 1)
 			{
 				vector3f velocity;
 
-				function_ba1d0(object_index, &velocity, NULL);
+				object_root_read_velocities(object_index, &velocity, NULL);
 				if (*((byte *)object + 0x3dc) == 1 && -velocity.k > *(real *)(damage_globals + 0x5c) &&
 					object->player_index != NONE)
 				{
-					function_155b60(object_index);
+					camera_start_fall_observer(object_index);
 				}
 			}
 
-			function_d6a70(object_index);
+			object_mark_shield_depleted(object_index);
 			object->body_vitality = 0.0f;
-			function_d6800(object_index, g_467420, true, false);
+			object_mark_body_depleted(object_index, g_467420, true, false);
 
-			s_type_1e6529 data;
+			s_damage_event data;
 			s_damage_region_accumulator accumulator;
 			s_damage_report report;
 
-			function_d6660(&data, *(long *)(damage_globals + 0x14));
+			damage_event_initialize(&data, *(long *)(damage_globals + 0x14));
 			memset(&accumulator, 0, sizeof(accumulator));
 			data.unknown54 = 1.0f;
 			data.flags |= 4;
@@ -3396,15 +3406,15 @@ void function_dc0a0(long object_index)
 			accumulator.unknown08 = NONE;
 			accumulator.flags = 0x49;
 			accumulator.unknown18 = 3.4028235e38f;
-			function_d9490(&data, &accumulator, &report, object_index);
+			damage_build_object_report(&data, &accumulator, &report, object_index);
 			if (unknown)
 				report.unknown50 = 0;
-			function_d9640(&report, object_index);
+			damage_apply_aftermath(&report, object_index);
 		}
 	}
 }
 
-struct s_collision_result_1697c0
+struct s_collision_test_result
 {
 	byte unknown00[8];
 	point3f point;
@@ -3413,10 +3423,10 @@ struct s_collision_result_1697c0
 	byte unknown26[0x5c - 0x26];
 };
 
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result);
-vector3f *function_11d000(vector3f const *v, vector3f *out);
-long function_baf80(long object_index);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
+vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
+long object_get_root(long object_index);
 
 #include "collision_test_points.h"
 
@@ -3424,11 +3434,11 @@ long function_baf80(long object_index);
    on an object; around units, four rays offset sideways by the
    definition's spread must all be blocked */
 // @retail 0xd6f90
-bool function_d6f90(long object_index, point3f const *point, s_type_1e6529 const *data)
+bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *data)
 {
 	s_damage_definition *definition = (s_damage_definition *)g_4e3b44[data->definition_index & 0xffff].bytes;
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
-	s_collision_result_1697c0 collision;
+	s_collision_test_result collision;
 
 	if (((1 << object->type) & 3) && definition->ray_spread > 0.0001f)
 	{
@@ -3441,9 +3451,9 @@ bool function_d6f90(long object_index, point3f const *point, s_type_1e6529 const
 		bool result;
 
 		vector3d_from_points3d(&data->origin, point, &offset);
-		function_30bf0(function_11d000(&offset, &side));
+		vector3f_normalize_get_length(vector3f_get_any_perpendicular(&offset, &side));
 		cross3f(&offset, &side, &up);
-		function_30bf0(&up);
+		vector3f_normalize_get_length(&up);
 
 		for (long i = 0; i < 4; i++)
 		{
@@ -3478,7 +3488,7 @@ bool function_d6f90(long object_index, point3f const *point, s_type_1e6529 const
 				break;
 			}
 
-			function_1697c0(0x4a08c2d, &data->origin, &offset, damage_object_root(object_index), data->unknown18,
+			collision_trace_line(0x4a08c2d, &data->origin, &offset, damage_object_root(object_index), data->unknown18,
 				&collision);
 
 			point3f start = collision.point;
@@ -3493,7 +3503,7 @@ bool function_d6f90(long object_index, point3f const *point, s_type_1e6529 const
 	else
 	{
 		collision.unknown24 = NONE;
-		return collision_test_points(0x14a08c2d, &data->origin, point, function_baf80(object_index), data->unknown18,
+		return collision_test_points(0x14a08c2d, &data->origin, point, object_get_root(object_index), data->unknown18,
 			&collision);
 	}
 }
@@ -3501,9 +3511,9 @@ bool function_d6f90(long object_index, point3f const *point, s_type_1e6529 const
 /* whether an object's damage section with these two keys is in the first
    (0xdb4c0) or second (0xdb540) of its section masks */
 // @retail 0xdb4c0
-bool function_db4c0(long object_index, long key_a, long key_b)
+bool damage_constraint_is_broken(long object_index, long key_a, long key_b)
 {
-	s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	bool result = false;
 
@@ -3523,10 +3533,11 @@ bool function_db4c0(long object_index, long key_a, long key_b)
 	return result;
 }
 
+// Checks whether damage prevents the given constraint from grouping parts into one rigid body.
 // @retail 0xdb540
-bool function_db540(long object_index, long key_a, long key_b)
+bool damage_constraint_is_loosened(long object_index, long key_a, long key_b)
 {
-	s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	bool result = false;
 
@@ -3549,12 +3560,12 @@ bool function_db540(long object_index, long key_a, long key_b)
 /* restores an object's damage state: clears its damage flags and the
    destroyed permutations of its regions that can be restored */
 // @retail 0xdb5c0
-void function_db5c0(long object_index)
+void object_restore_damage_state(long object_index)
 {
 	if (g_4e6948->mode != 4)
 	{
 		s_damage_object *object = DAMAGE_OBJECT(object_index);
-		s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+		s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
 		*(word *)&object->damage_flags = 0;
 		if (info)
@@ -3569,7 +3580,7 @@ void function_db5c0(long object_index)
 				{
 					states[i].destroyed_permutations = 0;
 					if (region->unknown34 != NONE)
-						function_ba6f0(object_index, region->unknown34, 0, true);
+						object_region_change_damage_state(object_index, region->unknown34, 0, true);
 				}
 			}
 		}
@@ -3579,7 +3590,7 @@ void function_db5c0(long object_index)
 /* when no biped is left among a vehicle's children, lets it be destroyed
    again and clears its regions' damage levels */
 // @retail 0xdb670
-void function_db670(long object_index, long vehicle_index)
+void damage_on_vehicle_exit(long object_index, long vehicle_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 
@@ -3588,8 +3599,8 @@ void function_db670(long object_index, long vehicle_index)
 		bool no_bipeds = true;
 		s_object_child_iterator iterator;
 
-		function_d0620(&iterator, vehicle_index);
-		while (function_d0690(&iterator))
+		unit_rider_iterator_begin(&iterator, vehicle_index);
+		while (unit_rider_iterator_next(&iterator))
 		{
 			if ((1 << DAMAGE_OBJECT(iterator.child_index)->type) & 1)
 				no_bipeds = false;
@@ -3619,9 +3630,9 @@ void function_db670(long object_index, long vehicle_index)
 /* a permutation destroyed elsewhere (over the network): starts its delayed
    effect, or destroys it here */
 // @retail 0xdb760
-void function_db760(long region_index, long object_index, long permutation_index, long mode)
+void damage_apply_remote_permutation(long region_index, long object_index, long permutation_index, long mode)
 {
-	s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
 	if (info)
 	{
@@ -3634,30 +3645,30 @@ void function_db760(long region_index, long object_index, long permutation_index
 		{
 			s_damage_info_permutation *permutation = &info->regions[region_index].permutations[permutation_index];
 
-			function_d9d60(object_index, permutation->unknown38, permutation->effect_index, &owner,
+			damage_start_permutation_effect(object_index, permutation->unknown38, permutation->effect_index, &owner,
 				(permutation->flags >> 20) & 1);
 		}
 		else
 		{
 			s_damage_region_accumulator accumulator = { 0 };
 
-			function_da110(permutation_index, info, object_index, &owner, region_index, &accumulator);
+			damage_destroy_region_permutation(permutation_index, info, object_index, &owner, region_index, &accumulator);
 		}
 	}
 }
 
-real function_1588b0(long player_index, long mode);
-void function_13a6e8(long player_index, real amount);
-bool function_138880();
+real game_engine_get_maximum_shield(long player_index, long mode);
+void new_hud_lower_shown_shield(long player_index, real amount);
+bool game_is_distributed_client();
 
 /* an object's damage per tick: delayed permutations, stun timers, shield
    and body recharge, the regions' damage levels and the recent damage;
    returns whether anything changed */
 // @retail 0xd5de0
-bool function_d5de0(long object_index)
+bool object_advance_timers(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
-	s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 	bool changed = false;
 
 	if (((1 << object->type) & 3) && g_4e6948->state == 1 && g_4f55e4 && object->player_index != NONE)
@@ -3689,16 +3700,16 @@ bool function_d5de0(long object_index)
 						owner.player_index = current->owner_player_index;
 						owner.team = current->owner_team;
 
-						if (function_d9f70(i, pending & 7, info, object_index))
+						if (damage_permutation_can_advance_state(i, pending & 7, info, object_index))
 						{
 							s_damage_region_accumulator accumulator;
 
 							memset(&accumulator, 0, sizeof(accumulator));
-							function_da110(pending & 7, info, object_index, &owner, i, &accumulator);
+							damage_destroy_region_permutation(pending & 7, info, object_index, &owner, i, &accumulator);
 							if (accumulator.unknown2c || accumulator.unknown2e)
-								function_dbc80(object_index, accumulator.unknown2c, accumulator.unknown2e);
+								damage_apply_constraint_changes(object_index, accumulator.unknown2c, accumulator.unknown2e);
 							if (accumulator.flags & 4)
-								function_d6bc0(object_index);
+								damage_destroy_object(object_index);
 						}
 					}
 				}
@@ -3706,14 +3717,14 @@ bool function_d5de0(long object_index)
 		}
 
 		if (((1 << object->type) & 3) && object->unknown12c != NONE)
-			bounds = (byte *)function_1e4a10(*(long *)(g_4f55f0->data + (object->unknown12c & 0xffff) * 0x888 + 0x54));
+			bounds = (byte *)character_vitality_settings_get(*(long *)(g_4f55f0->data + (object->unknown12c & 0xffff) * 0x888 + 0x54));
 
 		if (TEST_FIELD_BIT(object->damage_flags.unknown13))
 		{
 			s_damage_owner owner;
 
 			object_get_damage_owner(object_index, &owner);
-			function_d6800(object_index, &owner, true, false);
+			object_mark_body_depleted(object_index, &owner, true, false);
 			word_flags_set(&object->damage_flags_word, _damage_object_flag_unknown13_bit, false);
 		}
 		if (TEST_FIELD_BIT(object->damage_flags.unknown5) || TEST_FIELD_BIT(object->damage_flags.unknown6) ||
@@ -3721,7 +3732,7 @@ bool function_d5de0(long object_index)
 		{
 			if (g_4e6948->mode != 4)
 			{
-				function_dbfb0(object_index, NULL, TEST_FIELD_BIT(object->damage_flags.unknown6),
+				damage_apply_default_kill(object_index, NULL, TEST_FIELD_BIT(object->damage_flags.unknown6),
 					TEST_FIELD_BIT(object->damage_flags.unknown10), false);
 			}
 			word_flags_set(&object->damage_flags_word, _damage_object_flag_unknown5_bit, false);
@@ -3733,7 +3744,7 @@ bool function_d5de0(long object_index)
 		real maximum_shield = 1.0f;
 
 		if (state == 2 && ((1 << object->type) & 3) && object->player_index != NONE)
-			maximum_shield = function_1588b0(object->player_index, 2);
+			maximum_shield = game_engine_get_maximum_shield(object->player_index, 2);
 
 		if (!TEST_FIELD_BIT(object->damage_flags.body_depleted) && object->maximum_shield_vitality > 0.0f)
 		{
@@ -3764,15 +3775,15 @@ bool function_d5de0(long object_index)
 				{
 					object->shield_vitality = maximum_shield;
 					if (player_index != NONE)
-						function_13a6e8(player_index, excess);
+						new_hud_lower_shown_shield(player_index, excess);
 				}
 				else
 				{
 					object->shield_vitality -= drain;
 					if (player_index != NONE)
-						function_13a6e8(player_index, drain);
+						new_hud_lower_shown_shield(player_index, drain);
 				}
-				function_a7a30(object_index, 0x80);
+				simulation_object_mark_changed(object_index, 0x80);
 				changed = true;
 			}
 			else if (maximum_shield > object->shield_vitality)
@@ -3788,19 +3799,19 @@ bool function_d5de0(long object_index)
 					{
 						word team = object->team;
 
-						recharge = function_1e9720(3, team) * recharge;
+						recharge = game_get_allegiance_modifier(3, team) * recharge;
 					}
 					if (TEST_FIELD_BIT(object->damage_flags.shield_depleted))
 					{
 						word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_depleted_bit, false);
-						function_ba7f0(object_index, NONE, 2, 0);
+						object_set_region_state_flag(object_index, NONE, 2, 0);
 					}
 					if (!TEST_FIELD_BIT(object->damage_flags.shield_recharging))
 					{
 						s_damage_owner owner;
 
 						object_get_damage_owner(object_index, &owner);
-						function_176780(object_index, (s_effect_owner const *)&owner, 0.0f, *(long *)((byte *)info + 0xb8), 0.0f,
+						effect_start_at_object_position(object_index, (s_effect_owner const *)&owner, 0.0f, *(long *)((byte *)info + 0xb8), 0.0f,
 							NULL, NULL);
 					}
 					word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_recharging_bit, true);
@@ -3820,14 +3831,14 @@ bool function_d5de0(long object_index)
 				}
 				else
 				{
-					if (!function_138880() && stun_ticks != 0x7fff)
+					if (!game_is_distributed_client() && stun_ticks != 0x7fff)
 					{
 						object->shield_stun_ticks = stun_ticks - 1;
 						changed = true;
 					}
 					word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_recharging_bit, false);
 				}
-				function_a7a30(object_index, 0x80);
+				simulation_object_mark_changed(object_index, 0x80);
 			}
 			else
 			{
@@ -3862,7 +3873,7 @@ bool function_d5de0(long object_index)
 					{
 						word team = object->team;
 
-						recharge = function_1e9720(3, team) * recharge;
+						recharge = game_get_allegiance_modifier(3, team) * recharge;
 					}
 					word_flags_set(&object->damage_flags_word, _damage_object_flag_body_recharging_bit, true);
 					object->body_vitality += recharge;
@@ -3876,12 +3887,12 @@ bool function_d5de0(long object_index)
 						changed = true;
 					}
 				}
-				else if (stun_ticks != 0 && !function_138880())
+				else if (stun_ticks != 0 && !game_is_distributed_client())
 				{
 					object->body_stun_ticks = stun_ticks - 1;
 					changed = true;
 				}
-				function_a7a30(object_index, 0x40);
+				simulation_object_mark_changed(object_index, 0x40);
 			}
 		}
 
@@ -3933,7 +3944,7 @@ bool function_d5de0(long object_index)
 		   0xd6598, NULL for a unit no actor drives), not the damage info */
 		bool body_depleted = TEST_FIELD_BIT(object->damage_flags.body_depleted);
 
-		changed |= function_d8b50(body_depleted, &object->unknownf8, &object->unknown100, (char *)&object->unknown109, bounds);
+		changed |= damage_decay_recent_amounts(body_depleted, &object->unknownf8, &object->unknown100, (char *)&object->unknown109, bounds);
 		if (TEST_FIELD_BIT(object->damage_flags.unknown11))
 		{
 			if ((char)object->unknown108 > 0)
@@ -3947,13 +3958,13 @@ bool function_d5de0(long object_index)
 		{
 			bool shield_depleted = TEST_FIELD_BIT(object->damage_flags.shield_depleted);
 
-			changed |= function_d8b50(shield_depleted, &object->unknownf4, &object->unknownfc, (char *)&object->unknown108, bounds);
+			changed |= damage_decay_recent_amounts(shield_depleted, &object->unknownf4, &object->unknownfc, (char *)&object->unknown108, bounds);
 		}
 	}
 	return changed;
 }
 
-/* an object's render model sections by list (unknown_181a80.cpp) */
+/* an object's render model sections by list (physics_model_body_groups.cpp) */
 struct s_section_list
 {
 	byte sections[0x40];
@@ -3967,7 +3978,7 @@ struct s_section_lists
 	s_section_list unlisted;
 };
 
-s_section_lists *function_181a80(s_section_lists *lists, long object_index, bool all_sections);
+s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, long object_index, bool all_sections);
 
 #include "physics_constraint_iterator.h"
 long render_model_find_marker_group(long render_model_index, long index);
@@ -4003,7 +4014,7 @@ PRIVATE inline long model_find_physics_node(long model_index, short physics_node
 /* the model nodes still joined to a node through constraints that hold
    (those whose damage sections are intact) */
 // @retail 0xdb810
-dword function_db810(long object_index, long node_index)
+dword damage_get_connected_nodes(long object_index, long node_index)
 {
 	byte *object_definition = g_4e3b44[DAMAGE_OBJECT(object_index)->tag_index & 0xffff].bytes;
 	dword node_mask = 1 << node_index;
@@ -4019,7 +4030,7 @@ dword function_db810(long object_index, long node_index)
 			byte *physics;
 			bool changed;
 
-			function_181a80(&lists, object_index, true);
+			physics_model_build_node_section_lists(&lists, object_index, true);
 			physics = g_4e3b44[*(long *)(model + 0x24) & 0xffff].bytes;
 			node_mask |= 1 << node_index;
 			do
@@ -4028,7 +4039,7 @@ dword function_db810(long object_index, long node_index)
 
 				changed = false;
 				iterator.physics = g_4e3b44[*(long *)(model + 0x24) & 0xffff].bytes;
-				function_1eb110(&iterator);
+				physics_model_constraint_iterator_begin(&iterator);
 				for (;;)
 				{
 					long element_size;
@@ -4036,7 +4047,7 @@ dword function_db810(long object_index, long node_index)
 
 					if (!constraint)
 						break;
-					if (!function_db4c0(object_index, iterator.type, iterator.index))
+					if (!damage_constraint_is_broken(object_index, iterator.type, iterator.index))
 					{
 						word list_a = *(word *)(constraint + 4);
 						if (list_a != 0xffff)
@@ -4077,7 +4088,7 @@ dword function_db810(long object_index, long node_index)
 							}
 						}
 					}
-					function_1eb160(&iterator);
+					physics_model_constraint_iterator_advance(&iterator);
 				}
 			} while (changed);
 		}
@@ -4087,7 +4098,7 @@ dword function_db810(long object_index, long node_index)
 
 /* the model node of the object's lowest ranked physics node */
 // @retail 0xdbb40
-long function_dbb40(long object_index)
+long damage_find_physics_root_node(long object_index)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	long result = 0x7fffffff;
@@ -4141,7 +4152,7 @@ long function_dbb40(long object_index)
 
 struct s_havok_component;
 
-/* a havok component's node matrices and velocities (unknown_1cec30.cpp) */
+/* a havok component's node matrices and velocities (havok_components.cpp) */
 struct s_havok_node_states
 {
 	dword valid[2];
@@ -4152,10 +4163,10 @@ struct s_havok_node_states
 
 void havok_component_node_states_get(s_havok_component *component, s_havok_node_states *states);
 void havok_component_node_states_set(s_havok_component *component, s_havok_node_states const *states);
-void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-point3f *function_b9dd0(long object_index, point3f *result);
-long __stdcall function_b7b40(void *creation);
-void __stdcall function_1c3770(long object_index, dword flags);
+void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
+point3f *object_get_world_position(long object_index, point3f *result);
+long __stdcall object_new_from_placement(void *creation);
+void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 extern s_record_pool *g_51e9b8;
 
 /* what a new object is made from (b7930, b7b40) */
@@ -4181,11 +4192,11 @@ struct s_damage_object_creation
 /* marks damage sections destroyed, and splits off the model nodes no
    longer joined to the object's root as new objects */
 // @retail 0xdbc80
-void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
+void __stdcall damage_apply_constraint_changes(long object_index, short section_mask_a, short section_mask_b)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_object_definition *object_definition = (s_object_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
-	s_damage_info *info = (s_damage_info *)function_d5b60(object_index);
+	s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
 	if (info)
 	{
@@ -4200,7 +4211,7 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 		}
 	}
 
-	dword attached_nodes = function_db810(object_index, function_dbb40(object_index));
+	dword attached_nodes = damage_get_connected_nodes(object_index, damage_find_physics_root_node(object_index));
 
 	if (object_definition->model_tag_index != NONE && object->node_index != NONE)
 	{
@@ -4216,7 +4227,7 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 			long i;
 			long detached_nodes = 0;
 
-			function_ba690(object_index, &node_count, (byte **)&node_states, NULL, &node_records);
+			object_get_region_arrays(object_index, &node_count, (byte **)&node_states, NULL, &node_records);
 
 			for (i = 0; i < node_count; i++)
 			{
@@ -4251,22 +4262,22 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 						}
 					}
 
-					dword piece_nodes = function_db810(object_index, first_node);
+					dword piece_nodes = damage_get_connected_nodes(object_index, first_node);
 
 					detached_nodes &= ~piece_nodes;
-					function_b7930(&creation, object_definition->crate_object.tag_index, object_index, 0);
+					object_placement_set_defaults(&creation, object_definition->crate_object.tag_index, object_index, 0);
 					creation.unknownbc = *(long *)((byte *)object + 0x28);
 					creation.unknownc0 = *(long *)((byte *)object + 0x2c);
 					creation.unknownb8 = true;
-					function_b9dd0(object_index, &creation.position);
+					object_get_world_position(object_index, &creation.position);
 					creation.up = *(vector3f *)((byte *)object + 0x7c);
 					creation.forward = *(vector3f *)((byte *)object + 0x70);
-					function_ba1d0(object_index, &creation.linear_velocity, &creation.angular_velocity);
+					object_root_read_velocities(object_index, &creation.linear_velocity, &creation.angular_velocity);
 					creation.node_mask = ~piece_nodes;
 					creation.section_mask_a = object->unknowne0;
 					creation.section_mask_b = object->unknowne2;
 
-					long piece_index = function_b7b40(&creation);
+					long piece_index = object_new_from_placement(&creation);
 
 					if (piece_index != NONE)
 					{
@@ -4282,7 +4293,7 @@ void __stdcall function_dbc80(long object_index, short section_mask_a, short sec
 			}
 
 		}
-		function_1c3770(object_index, 0);
+		havok_object_rebuild_component(object_index, 0);
 		havok_component_node_states_set(component, &states);
 	}
 }

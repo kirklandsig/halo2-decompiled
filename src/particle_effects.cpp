@@ -3,7 +3,7 @@
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_object_246eb0
+struct s_particle_velocity_view
 {
 	byte unknown00[0x28];
 	vector3f vector;
@@ -18,15 +18,16 @@ struct s_particle_impact
 };
 
 extern vector3f *g_4687bc;
-real function_1201a0(vector3f *v, vector3f const *fallback);
-void function_1763a0(point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
-real function_246eb0(s_object_246eb0 const *object);
+real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
+void effect_markers_from_impact(point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
+real particle_get_effect_scale(s_particle_velocity_view const *object);
 dword vector3d_compress(vector3f const *vector);
-void function_11bed0(s_location *location, point3f const *point);
-long function_1895f0(s_sound_position const *position, real scale, long tag_index);
+void location_find_for_position(s_location *location, point3f const *point);
+long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
+// Subtracts half a unit from particle speed and clamps the result between zero and one.
 // @retail 0x246eb0
-real function_246eb0(s_object_246eb0 const *object)
+real particle_get_effect_scale(s_particle_velocity_view const *object)
 {
 	real r = (real)sqrt(object->vector.i * object->vector.i + object->vector.j * object->vector.j + object->vector.k * object->vector.k) - 0.5f;
 	if (r < 0.f)
@@ -40,46 +41,49 @@ real function_246eb0(s_object_246eb0 const *object)
 	return r;
 }
 
+// Builds six markers from the impact or from the position and direction of travel of the particle.
 // @retail 0x246f10
-void function_246f10(s_object_246eb0 const *particle, s_particle_impact const *impact, s_effect_marker *markers)
+void particle_build_effect_markers(s_particle_velocity_view const *particle, s_particle_impact const *impact, s_effect_marker *markers)
 {
 	if (impact)
-		function_1763a0(&impact->position, &impact->direction, markers, &impact->normal);
+		effect_markers_from_impact(&impact->position, &impact->direction, markers, &impact->normal);
 	else
 	{
 		point3f position = *(point3f const *)((byte const *)particle + 0x1c);
 		vector3f normal = *g_4687b0;
 		vector3f direction = particle->vector;
-		function_1201a0(&direction, g_4687bc);
-		function_1763a0(&position, &direction, markers, &normal);
+		vector3f_normalize_or_default(&direction, g_4687bc);
+		effect_markers_from_impact(&position, &direction, markers, &normal);
 	}
 }
 
+// Plays a sound at the particle position with its scale set by particle speed.
 // @retail 0x247000
-void function_247000(s_object_246eb0 const *particle, volatile long tag_index)
+void particle_play_sound(s_particle_velocity_view const *particle, volatile long tag_index)
 {
 	s_sound_position position;
 	position.position = *(point3f const *)((byte const *)particle + 0x1c);
 	position.compressed_forward = vector3d_compress(g_4687a8);
 	position.velocity = *g_4687a4;
-	function_11bed0(&position.location, &position.position);
-	real scale = function_246eb0(particle);
-	function_1895f0(&position, scale, tag_index);
+	location_find_for_position(&position.location, &position.position);
+	real scale = particle_get_effect_scale(particle);
+	sound_play_at_position(&position, scale, tag_index);
 }
 
-void function_176a50(s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers, long mode);
+void effect_parameters_set_markers(s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers, long mode);
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
 #pragma inline_depth(0)
+// Creates an effect at six markers with both scale inputs set from particle speed.
 // @retail 0x246fa0
-void function_246fa0(s_object_246eb0 const *particle, s_particle_impact const *impact, long tag_index)
+void particle_spawn_effect(s_particle_velocity_view const *particle, s_particle_impact const *impact, long tag_index)
 {
 	s_effect_marker markers[6];
-	function_246f10(particle, impact, markers);
-	real scale = function_246eb0(particle);
+	particle_build_effect_markers(particle, impact, markers);
+	real scale = particle_get_effect_scale(particle);
 	s_effect_parameters parameters;
 	parameters.flags = 0;
-	function_176a50(&parameters, tag_index, 6, markers, 0);
+	effect_parameters_set_markers(&parameters, tag_index, 6, markers, 0);
 	parameters.scale_a = scale;
 	parameters.scale_b = scale;
 	effect_new_from_parameters(&parameters);
@@ -107,35 +111,37 @@ public:
 };
 
 #include "impacts.h"
-void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 material,
+void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index material,
 	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 
+// Uses the hit material, surface normal and travel direction to play effects scaled by particle speed.
 // @retail 0x247070
-void function_247070(s_object_246eb0 const *particle, s_particle_impact const *impact, long definition_index, long tag_index)
+void particle_play_material_effects(s_particle_velocity_view const *particle, s_particle_impact const *impact, long definition_index, long tag_index)
 {
 	s_location location;
-	function_11bed0(&location, (point3f const *)((byte const *)particle + 0x1c));
+	location_find_for_position(&location, (point3f const *)((byte const *)particle + 0x1c));
 	if (impact)
 	{
-		c_particle_material_interface *definition = (c_particle_material_interface *)function_137bd0(definition_index);
+		c_particle_material_interface *definition = (c_particle_material_interface *)particle_get_tag_interface(definition_index);
 		long variant = definition->v12() ? 0 : NONE;
 		short index = impact->index;
-		real scale = function_246eb0(particle);
-		function_188180(tag_index, NONE, 10, variant, c_type_47f957(index),
+		real scale = particle_get_effect_scale(particle);
+		material_effects_play(tag_index, NONE, 10, variant, c_surface_material_index(index),
 			&impact->position, &impact->normal, (long)&impact->direction, &location, scale);
 	}
 }
 
+// Selects an effect, a material response or a sound to play according to the tag group.
 // @retail 0x246e60
-void function_246e60(s_object_246eb0 const *particle, long definition_index, dword group, long tag_index, s_particle_impact const *impact)
+void particle_trigger_effect(s_particle_velocity_view const *particle, long definition_index, dword group, long tag_index, s_particle_impact const *impact)
 {
 	if (tag_index != NONE)
 	{
 		switch (group)
 		{
-		case 'effe': function_246fa0(particle, impact, tag_index); break;
-		case 'foot': function_247070(particle, impact, definition_index, tag_index); break;
-		case 'snd!': function_247000(particle, tag_index); break;
+		case 'effe': particle_spawn_effect(particle, impact, tag_index); break;
+		case 'foot': particle_play_material_effects(particle, impact, definition_index, tag_index); break;
+		case 'snd!': particle_play_sound(particle, tag_index); break;
 		}
 	}
 }

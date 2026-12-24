@@ -3,19 +3,19 @@
 #include "first_person_storage.h"
 #include "view_context_storage.h"
 #include "hud_messages.h"
-/* UNKNOWN_165CE5.CPP: the first person weapons of the four local
+/* FIRST_PERSON_USERS.CPP: the first person weapons of the four local
    users (0x165ce5..0x1689a6, built for size; the same object as
-   unknown_165cc3.cpp, unknown_16658d.cpp and lane R's unknown_166244.cpp).
+   first_person_memory.cpp, first_person_weapon_slot.cpp and lane R's first_person_weapon_lookup.cpp).
    Each user holds the unit it views from and two weapons (the second for
    dual wielding); each weapon has its own animation state, two more
    channels, the node maps of the weapon and of the arms, and the node
    matrices last built for it. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_1c62f0.h"
+#include "real_math_types.h"
+#include "animation_playback_sampling.h"
 
 #include <string.h>
 
@@ -45,8 +45,8 @@ enum
 	_first_person_user_adjusted_bit
 };
 
-/* the interpolator at +0x64 of the animation state (src/unknown_1d9240.cpp) */
-struct s_1d9240
+/* the interpolator at +0x64 of the animation state (src/animation_blend_counter.cpp) */
+struct s_blend_counter
 {
 	char value;
 	char count;
@@ -58,12 +58,12 @@ struct s_blend_orientation;
 struct rigid_transform_scaled;
 struct real_quaternion_transform;
 
-/* the animation state of src/unknown_1cafc0.cpp, as this file sees it */
+/* the animation state of src/animation_state.cpp, as this file sees it */
 struct s_animation_state
 {
 	c_animation_channel channels[3];
 	byte unknown60[4];
-	s_1d9240 unknown64;
+	s_blend_counter unknown64;
 	long graph_tag_index;
 	word flags;
 	word unknown6e;
@@ -83,10 +83,10 @@ struct s_animation_state
 	long node_find(long name);
 	bool node_map_build(long render_model_tag_index, long *node_count, long *node_map);
 	s_graph_tag *graph_get();
-	c_type_709360 overlay_get(long set);
+	c_animation_in_graph overlay_get(long set);
 	short node_count_get();
 	bool pairs_iterate(s_graph_pair_iterator *iterator);
-	bool channel_play(c_animation_channel *channel, c_type_709360 animation_id, dword channel_flags);
+	bool channel_play(c_animation_channel *channel, c_animation_in_graph animation_id, dword channel_flags);
 	void sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms, long unused5,
 		long unused6, long node_count);
 	void orientations_blend(s_blend_orientation const *targets, short count, dword const *mask,
@@ -100,7 +100,7 @@ struct s_animation_state
 		s_blend_orientation const *targets);
 	bool overlay_play_for_class(c_animation_channel *channel, dword channel_flags, long weapon_class, long weapon_type,
 		long set);
-	c_type_709360 overlay_find_for_class(long weapon_class, long weapon_type, long set);
+	c_animation_in_graph overlay_find_for_class(long weapon_class, long weapon_type, long set);
 };
 
 /* the weapon's indices and timer (at +0xd8, 0x14 bytes) */
@@ -290,40 +290,40 @@ struct s_first_person_player
 	byte unknown089[0x21c - 0x89];
 };
 
-/* the users (defined in unknown_16658d.cpp) and the orientation buffers, 0x1000
-   bytes per weapon (unknown_165cc3.cpp allocates both) */
+/* the users (defined in first_person_weapon_slot.cpp) and the orientation buffers, 0x1000
+   bytes per weapon (first_person_memory.cpp allocates both) */
 #define first_person_users ((s_first_person_user *)g_4e9bc8)
 #define first_person_orientations ((byte *)g_165cc3_aligned_data)
 
 extern transform4x3f *g_4687d0;
 
 /* callees in other files */
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void function_141590(transform4x3f const *in, transform4x3f *out);
-void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-long function_14de70(long local_player_index);
-long function_155760(long index);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
+long player_get_index(long local_player_index);
+long camera_get_view_type(long index);
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-long function_baf80(long object_index);
-long function_cbd50(long unit_index, short weapon_index);
-bool function_cd660(long unit_index);
-long function_1469f0(real seconds);
-long function_189060(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
-void function_1d9240(s_1d9240 *p, char flag, real x);
-long function_16658d(long group_index, long key);
-real function_1d9430(s_1d9240 const *p);
+s_object *object_try_get(long object_index, dword type_mask);
+long object_get_root(long object_index);
+long unit_inventory_weapon_index(long unit_index, short weapon_index);
+bool unit_is_dual_wielding(long unit_index);
+long game_time_seconds_to_ticks(real seconds);
+long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
+void animation_blend_counter_set(s_blend_counter *p, char flag, real x);
+long first_person_user_find_weapon_slot(long group_index, long key);
+real animation_blend_seconds_remaining(s_blend_counter const *p);
 long unit_get_player_index(long unit_index);
-/* lane R's unknown_166244.cpp */
-long function_166244(long key);
+/* lane R's first_person_weapon_lookup.cpp */
+long first_person_find_user_of_weapon(long key);
 
-/* 0x1d9430 is in unknown_1d9240.cpp and 0x14de90 in unknown_14b560.cpp; 0x1cba80 is in
-   unknown_1cafc0.cpp (state, weapon_class, weapon_type, set) */
-real function_1d9430(s_1d9240 const *p);
-s_animation const *function_1cba80(s_animation_state *state, long weapon_class, long weapon_type, long name);
+/* 0x1d9430 is in animation_blend_counter.cpp and 0x14de90 in player_lifecycle.cpp; 0x1cba80 is in
+   animation_state.cpp (state, weapon_class, weapon_type, set) */
+real animation_blend_seconds_remaining(s_blend_counter const *p);
+s_animation const *animation_find_weapon_set_entry(s_animation_state *state, long weapon_class, long weapon_type, long name);
 long unit_get_player_index(long unit_index);
-void function_1776e0(long user_index, long object_index, bool add); /* unknown_175bd0.cpp */
-short function_1d90b0(long render_model_index, long marker_name, byte const *unknown0, long model_index, long const *node_map,
+void effects_set_first_person_weapon(long user_index, long object_index, bool add); /* effect_instances.cpp */
+short render_model_get_named_markers(long render_model_index, long marker_name, byte const *unknown0, long model_index, long const *node_map,
 	long node_map_count, transform4x3f const *nodes, bool unknown1, s_first_person_marker *markers, long marker_count);
 
 static inline s_first_person_object *first_person_object_get(long object_index)
@@ -393,7 +393,7 @@ void first_person_nodes_remap(transform4x3f const *base, transform4x3f *out, lon
 		{
 			if (base)
 			{
-				function_142a60(base, &nodes[node_index], &out[i]);
+				matrix4x3_concatenate(base, &nodes[node_index], &out[i]);
 			}
 			else
 			{
@@ -423,7 +423,7 @@ void first_person_model_build(long render_model_index, long node_count, transfor
 
 			for (i = 0; i < node_count; i++)
 			{
-				function_142a60(base, &nodes[i], &model->nodes[i]);
+				matrix4x3_concatenate(base, &nodes[i], &model->nodes[i]);
 			}
 		}
 		else
@@ -437,15 +437,15 @@ void first_person_model_build(long render_model_index, long node_count, transfor
 short first_person_weapon_get_markers_internal(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
 	short result = 0;
-	s_object *weapon = function_badc0(weapon_index, 4);
+	s_object *weapon = object_try_get(weapon_index, 4);
 
 	if (weapon)
 	{
-		long user_index = function_166244(weapon_index);
+		long user_index = first_person_find_user_of_weapon(weapon_index);
 
-		if (user_index != NONE && !function_155760(user_index))
+		if (user_index != NONE && !camera_get_view_type(user_index))
 		{
-			long field_x11c898 = function_16658d(user_index, weapon_index);
+			long field_x11c898 = first_person_user_find_weapon_slot(user_index, weapon_index);
 
 			if (field_x11c898 != NONE)
 			{
@@ -459,7 +459,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 
 					if (TEST_FLAG(fp_weapon->flags, _first_person_weapon_animated_bit) && render_model_index != NONE && interface->animation_graph_index != NONE)
 					{
-						result = function_1d90b0(render_model_index, marker_name, 0, fp_weapon->weapon_model_index, fp_weapon->weapon_node_map,
+						result = render_model_get_named_markers(render_model_index, marker_name, 0, fp_weapon->weapon_model_index, fp_weapon->weapon_node_map,
 							MAXIMUM_FIRST_PERSON_NODES, fp_weapon->nodes, 0, markers, marker_count);
 					}
 				}
@@ -469,7 +469,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 
 					if (TEST_FLAG(fp_weapon->flags, _first_person_weapon_arms_animated_bit) && render_model_index != NONE)
 					{
-						result = function_1d90b0(render_model_index, marker_name, 0, fp_weapon->arms_model_index, fp_weapon->arms_node_map,
+						result = render_model_get_named_markers(render_model_index, marker_name, 0, fp_weapon->arms_model_index, fp_weapon->arms_node_map,
 							MAXIMUM_FIRST_PERSON_NODES, fp_weapon->nodes, 0, markers, marker_count);
 					}
 				}
@@ -479,7 +479,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 
 					for (i = 0; i < result; i++)
 					{
-						function_142a60(&user->matrix, &markers[i].matrix, &markers[i].matrix);
+						matrix4x3_concatenate(&user->matrix, &markers[i].matrix, &markers[i].matrix);
 					}
 				}
 			}
@@ -491,7 +491,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 // @retail 0x1662a1
 short first_person_weapon_get_markers(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
-	if (g_4b9ed8 == function_166244(weapon_index))
+	if (g_4b9ed8 == first_person_find_user_of_weapon(weapon_index))
 	{
 		return first_person_weapon_get_markers_internal(weapon_index, marker_name, markers, marker_count);
 	}
@@ -504,7 +504,7 @@ long first_person_weapon_mode_name(long user_index)
 	s_first_person_user *user = &first_person_users[user_index];
 	long result = 0x30000d9;
 
-	if (user->unit_index != NONE && function_cd660(user->unit_index))
+	if (user->unit_index != NONE && unit_is_dual_wielding(user->unit_index))
 	{
 		result = 0x400054b;
 	}
@@ -571,9 +571,9 @@ void first_person_weapon_save_orientations(long user_index, long field_x11c898, 
 		byte *orientations = first_person_orientations +(field_x11c898 + user_index * MAXIMUM_FIRST_PERSON_WEAPONS) * 0x1000;
 
 		memcpy(orientations + 0x800, orientations, weapon->orientation_count * 0x20);
-		if (blend_time >= function_1d9430(&weapon->animation.unknown64))
+		if (blend_time >= animation_blend_seconds_remaining(&weapon->animation.unknown64))
 		{
-			function_1d9240(&weapon->animation.unknown64, true, blend_time);
+			animation_blend_counter_set(&weapon->animation.unknown64, true, blend_time);
 		}
 	}
 }
@@ -581,7 +581,7 @@ void first_person_weapon_save_orientations(long user_index, long field_x11c898, 
 // @retail 0x166cb0
 void first_person_weapon_reset_blend(long user_index, long field_x11c898)
 {
-	s_1d9240 *blend = &first_person_users[user_index].weapons[field_x11c898].animation.unknown64;
+	s_blend_counter *blend = &first_person_users[user_index].weapons[field_x11c898].animation.unknown64;
 
 	blend->count = 0;
 	blend->value = 0;
@@ -602,11 +602,11 @@ void first_person_weapon_sound_event(long user_index, long field_x11c898, s_firs
 	{
 		long sound_tag_index = event->sound_tag_index;
 
-		if (sound_tag_index != NONE && (!function_155760(user_index) || !(event->flags & 8)))
+		if (sound_tag_index != NONE && (!camera_get_view_type(user_index) || !(event->flags & 8)))
 		{
 			s_first_person_weapon *weapon = &user->weapons[field_x11c898];
 
-			weapon->sound_index = function_189060(weapon->weapon_index, NONE, g_468788, g_4687a8, 1.0f, sound_tag_index);
+			weapon->sound_index = sound_play_on_node(weapon->weapon_index, NONE, g_468788, g_4687a8, 1.0f, sound_tag_index);
 			weapon->sound_animation = (short)weapon->animation.animation_name;
 		}
 	}
@@ -644,12 +644,12 @@ void first_person_weapon_set_object(long user_index, long field_x11c898, long we
 	{
 		if (weapon->weapon_index != NONE)
 		{
-			function_1776e0(user_index, weapon->weapon_index, false);
+			effects_set_first_person_weapon(user_index, weapon->weapon_index, false);
 		}
 		weapon->weapon_index = weapon_index;
 		if (weapon_index != NONE)
 		{
-			function_1776e0(user_index, weapon_index, true);
+			effects_set_first_person_weapon(user_index, weapon_index, true);
 		}
 	}
 }
@@ -684,14 +684,14 @@ s_animation const *first_person_weapon_animation_get(long weapon_index, long ani
 						long weapon_type = 0x7000101;
 						long weapon_class = weapon_type;
 
-						if (function_cd660(weapon->unit_index))
+						if (unit_is_dual_wielding(weapon->unit_index))
 						{
 							weapon_class = 0x400054b;
 						}
-						result = function_1cba80(&state, weapon_class, weapon_type, animation_name);
-						if (result && (short)function_1dae80(result) != NONE && frame_out)
+						result = animation_find_weapon_set_entry(&state, weapon_class, weapon_type, animation_name);
+						if (result && (short)animation_first_sound_index(result) != NONE && frame_out)
 						{
-							*frame_out = *(long *)((byte *)state.entry_get((short)function_1dae80(result)) + 4);
+							*frame_out = *(long *)((byte *)state.entry_get((short)animation_first_sound_index(result)) + 4);
 						}
 					}
 					state.channels_clear_partial();
@@ -711,7 +711,7 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 	if (animation)
 	{
 		long frame_count = *(short const *)((byte const *)animation + 0x14);
-		long event_frame = function_1dadb0(animation, 4);
+		long event_frame = animation_find_event_frame(animation, 4);
 		long frame;
 
 		switch (type)
@@ -726,10 +726,10 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 			frame = frame_count;
 			break;
 		case 2:
-			frame = function_1dae20(animation);
+			frame = animation_primary_event_frame(animation);
 			break;
 		default:
-			frame = function_1dae20(animation);
+			frame = animation_primary_event_frame(animation);
 			if (frame <= 0)
 			{
 				frame = frame_count;
@@ -743,7 +743,7 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 		}
 		else if (frame > 0)
 		{
-			result = (short)function_1469f0((real)frame * (1.0f / 30.0f));
+			result = (short)game_time_seconds_to_ticks((real)frame * (1.0f / 30.0f));
 			result = MAX(result, 1);
 		}
 	}
@@ -754,7 +754,7 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 bool first_person_weapon_get_marker(long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up)
 {
 	s_first_person_marker marker;
-	long unit_index = function_baf80(object_index);
+	long unit_index = object_get_root(object_index);
 	long user_index = unit_get_player_index(unit_index) == NONE ? NONE : first_person_player_get(unit_get_player_index(unit_index))->local_user_index;
 	bool result = false;
 
@@ -780,8 +780,9 @@ static inline void first_person_bits_reset(s_first_person_bits *bits)
 	bits->unknown3 = 0;
 }
 
+// Clears the first person state of every local user and marks each weapon as absent.
 // @retail 0x165ce5
-void function_165ce5(void)
+void first_person_users_reset_all(void)
 {
 	long user_index;
 
@@ -812,26 +813,28 @@ void function_165ce5(void)
 	}
 }
 
-void __stdcall function_167e86(long user_index, long field_x11c898);
+void __stdcall first_person_weapon_rebuild(long user_index, long field_x11c898);
 
-/* in its own file (unknown_1682bf.cpp): retail calls it out of line */
-void function_1682bf(long unit_index, long user_index, long character_index);
+/* in its own file (first_person_user_unit.cpp): retail calls it out of line */
+void first_person_user_set_unit(long unit_index, long user_index, long character_index);
 
-void function_1682af(long user_index);
+void first_person_user_clear_unit(long user_index);
 
+// Takes the unit away from the first person state of every local user.
 // @retail 0x165db0
-void function_165db0(void)
+void first_person_users_detach_all(void)
 {
 	long user_index;
 
 	for (user_index = 0; user_index < MAXIMUM_FIRST_PERSON_USERS; user_index++)
 	{
-		function_1682af(user_index);
+		first_person_user_clear_unit(user_index);
 	}
 }
 
+// Rebuilds the first person weapon slots that show a weapon object that is being deleted.
 // @retail 0x16651c
-void __stdcall function_16651c(long weapon_index)
+void __stdcall first_person_weapons_on_object_deleted(long weapon_index)
 {
 	long user_index;
 
@@ -844,17 +847,18 @@ void __stdcall function_16651c(long weapon_index)
 		{
 			if (user->weapons[field_x11c898].weapon_index == weapon_index)
 			{
-				function_167e86(user_index, field_x11c898);
+				first_person_weapon_rebuild(user_index, field_x11c898);
 			}
 		}
 	}
 }
 
 struct s_predicted_resource_block;
-bool function_16e5e0(s_predicted_resource_block const *block, short mode);
+bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
+// Asks for the resources that the weapon's definition predicts, and waits 30 ticks before the next request.
 // @retail 0x16840e
-void function_16840e(long user_index, long field_x11c898)
+void first_person_weapon_request_resources(long user_index, long field_x11c898)
 {
 	s_first_person_weapon *weapon = &first_person_users[user_index].weapons[field_x11c898];
 
@@ -862,7 +866,7 @@ void function_16840e(long user_index, long field_x11c898)
 	{
 		s_first_person_weapon_definition *definition = first_person_object_definition_get(first_person_object_get(weapon->weapon_index));
 
-		function_16e5e0((s_predicted_resource_block const *)definition->unknown2b8, 0);
+		predicted_resources_request((s_predicted_resource_block const *)definition->unknown2b8, 0);
 	}
 	weapon->unknownf0 = 30;
 }
@@ -874,16 +878,17 @@ struct s_first_person_unit_view
 	char weapon_slots[MAXIMUM_FIRST_PERSON_WEAPONS];
 };
 
-void __stdcall function_166d75(long user_index);
+void __stdcall first_person_user_animate_weapons(long user_index);
 
+// Follows each local user's unit and weapon slots, and updates the first person weapons for a tick.
 // @retail 0x165dc1
-void function_165dc1(void)
+void first_person_users_tick_all(void)
 {
 	long user_index;
 
 	for (user_index = 0; user_index < MAXIMUM_FIRST_PERSON_USERS; user_index++)
 	{
-		long player_index = function_14de70(user_index);
+		long player_index = player_get_index(user_index);
 
 		if (player_index != NONE)
 		{
@@ -893,7 +898,7 @@ void function_165dc1(void)
 
 			if (user->unit_index != player->unit_index || user->character_index != character_index)
 			{
-				function_1682bf(player->unit_index, user_index, character_index);
+				first_person_user_set_unit(player->unit_index, user_index, character_index);
 			}
 			if (user->unit_index != NONE)
 			{
@@ -903,12 +908,12 @@ void function_165dc1(void)
 				{
 					s_first_person_unit_view *unit = (s_first_person_unit_view *)first_person_object_get(user->unit_index);
 
-					if (user->weapons[field_x11c898].weapon_index != function_cbd50(user->unit_index, unit->weapon_slots[field_x11c898]))
+					if (user->weapons[field_x11c898].weapon_index != unit_inventory_weapon_index(user->unit_index, unit->weapon_slots[field_x11c898]))
 					{
-						function_167e86(user_index, field_x11c898);
+						first_person_weapon_rebuild(user_index, field_x11c898);
 					}
 				}
-				function_166d75(user_index);
+				first_person_user_animate_weapons(user_index);
 			}
 		}
 	}
@@ -916,10 +921,11 @@ void function_165dc1(void)
 
 void first_person_weapon_set_animation(long user_index, long field_x11c898, long animation_name, bool restart);
 /* not decompiled yet (src/stubs/lane_t.cpp) */
-bool __stdcall function_105c20(long weapon_index, long animation_name);
+bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name);
 
+// Starts the animation of a weapon state in a user's first person view, or on the weapon if there is no user.
 // @retail 0x168896
-void function_168896(long user_index, long weapon_index, long field_x11c898, long state)
+void first_person_weapon_play_state(long user_index, long weapon_index, long field_x11c898, long state)
 {
 	long animation_name = first_person_weapon_state_animation(state);
 
@@ -943,7 +949,7 @@ void function_168896(long user_index, long weapon_index, long field_x11c898, lon
 
 				for (slot = 0; slot < MAXIMUM_FIRST_PERSON_WEAPONS; slot++)
 				{
-					function_167e86(user_index, slot);
+					first_person_weapon_rebuild(user_index, slot);
 				}
 			}
 			break;
@@ -960,12 +966,12 @@ void function_168896(long user_index, long weapon_index, long field_x11c898, lon
 	}
 	else if (weapon_index != NONE)
 	{
-		function_105c20(weapon_index, animation_name);
+		weapon_play_holder_animation(weapon_index, animation_name);
 	}
 }
 
 /* not decompiled yet (src/stubs/lane_t.cpp) */
-void function_126360(long sound_index);
+void sound_playback_fade_out(long sound_index);
 
 // @retail 0x166992
 void first_person_weapon_set_animation(long user_index, long field_x11c898, long animation_name, bool restart)
@@ -1067,14 +1073,14 @@ void first_person_weapon_set_animation(long user_index, long field_x11c898, long
 		if (weapon->animation.animation_set(0x7000101, field_7c, 0x7000001, animation_name, 0x82, flags) && restart &&
 			weapon->sound_index != NONE && weapon->sound_animation != 0xb00006d)
 		{
-			function_126360(weapon->sound_index);
+			sound_playback_fade_out(weapon->sound_index);
 			weapon->sound_index = NONE;
 			weapon->sound_animation = NONE;
 		}
 	}
 }
 
-bool function_ee8a0(long unit_index, long field_x11c898);
+bool unit_weapon_is_awaiting_recovery(long unit_index, long field_x11c898);
 
 // @retail 0x16674e
 void first_person_weapon_animation_finished(long user_index, long field_x11c898)
@@ -1126,7 +1132,7 @@ void first_person_weapon_animation_finished(long user_index, long field_x11c898)
 		weapon->animation.flags |= 1;
 		break;
 	case 0xa000066:
-		if (!function_ee8a0(user->unit_index, field_x11c898))
+		if (!unit_weapon_is_awaiting_recovery(user->unit_index, field_x11c898))
 		{
 			next_animation = 0x8000071;
 		}
@@ -1180,7 +1186,7 @@ static inline void transform4x3f_set_identity(transform4x3f *matrix)
    its animation state, the node maps of the weapon and the arms, the
    overlays it plays */
 // @retail 0x167e86
-void __stdcall function_167e86(long user_index, long field_x11c898)
+void __stdcall first_person_weapon_rebuild(long user_index, long field_x11c898)
 {
 	s_first_person_globals_view *globals = (s_first_person_globals_view *)g_4e034c;
 	s_first_person_user *user = &first_person_users[user_index];
@@ -1203,7 +1209,7 @@ void __stdcall function_167e86(long user_index, long field_x11c898)
 	{
 		s_player_representation *representation = &globals->representations[user->character_index];
 		s_first_person_unit_view *unit = (s_first_person_unit_view *)first_person_object_get(user->unit_index);
-		long weapon_index = function_cbd50(user->unit_index, unit->weapon_slots[field_x11c898]);
+		long weapon_index = unit_inventory_weapon_index(user->unit_index, unit->weapon_slots[field_x11c898]);
 
 		if (weapon_index != NONE)
 		{
@@ -1264,11 +1270,11 @@ void __stdcall function_167e86(long user_index, long field_x11c898)
 
 									if (graph->nodes[root_node->parent_index].flags & 8)
 									{
-										node_index = (short)function_1dd490(graph, 0x10);
+										node_index = (short)animation_graph_find_flagged_node(graph, 0x10);
 									}
 									else
 									{
-										node_index = (short)function_1dd490(graph, 8);
+										node_index = (short)animation_graph_find_flagged_node(graph, 8);
 									}
 
 									weapon->unknown2fe_node = node_index;
@@ -1297,9 +1303,9 @@ void __stdcall function_167e86(long user_index, long field_x11c898)
 						weapon->channel98.clear();
 						first_person_indices_reset(&weapon->indices);
 						state->overlay_play_for_class(&weapon->channelb8, 0x803f, mode, 0x7000101, 0x12000068);
-						*(c_type_709360 *)&weapon->indices.unknown4 = state->overlay_find_for_class(mode, 0x7000101, 0x8000061);
-						*(c_type_709360 *)&weapon->indices.unknown8 = state->overlay_find_for_class(mode, 0x7000101, 0xa000069);
-						*(c_type_709360 *)&weapon->indices.unknown0 = state->overlay_find_for_class(mode, 0x7000101, 0xe0000de);
+						*(c_animation_in_graph *)&weapon->indices.unknown4 = state->overlay_find_for_class(mode, 0x7000101, 0x8000061);
+						*(c_animation_in_graph *)&weapon->indices.unknown8 = state->overlay_find_for_class(mode, 0x7000101, 0xa000069);
+						*(c_animation_in_graph *)&weapon->indices.unknown0 = state->overlay_find_for_class(mode, 0x7000101, 0xe0000de);
 						if (active)
 						{
 							first_person_weapon_set_active(user_index, field_x11c898, true);
@@ -1309,23 +1315,23 @@ void __stdcall function_167e86(long user_index, long field_x11c898)
 			}
 		}
 	}
-	function_16840e(user_index, field_x11c898);
+	first_person_weapon_request_resources(user_index, field_x11c898);
 }
 
 /* the parts of the unit, the weapon and their definitions read here */
-struct s_166d75_unit
+struct s_first_person_unit_control_view
 {
 	byte unknown000[0x1b0];
 	vector3f aiming_velocity;
 };
 
-struct s_166d75_weapon_object
+struct s_first_person_weapon_overlay_view
 {
 	byte unknown000[0x188];
 	real unknown188;
 };
 
-struct s_166d75_weapon_definition
+struct s_first_person_sway_definition
 {
 	byte unknown000[0x2e0];
 	real unknown2e0;
@@ -1342,7 +1348,7 @@ struct s_first_person_weapon_globals
 	real idle_chance;
 };
 
-struct s_166d75_globals_view
+struct s_first_person_idle_globals_view
 {
 	byte unknown000[0x134];
 	s_first_person_weapon_globals *field_b4;
@@ -1351,19 +1357,19 @@ struct s_166d75_globals_view
 struct s_index_pair;
 struct s_index_triple;
 struct s_blend_orientation;
-bool function_0b6760(const s_index_pair *pair);
-bool function_0b6780(const s_index_triple *triple);
+bool animation_channel_has_animation(const s_index_pair *pair);
+bool animation_state_has_animation(const s_index_triple *triple);
 real magnitude3d(vector3f const *v);
-real function_0bff60(real a, real b);
-bool function_13cb40(void);
-real function_187420(long player_index);
-short function_187a40(long player_index);
-bool function_11eed0(real *position, real *velocity, real target, real time_step, real speed, real acceleration, bool wrap, real lower, real upper);
-bool function_c8a10(long unit_index);
-bool function_d03b0(long unit_index);
-void __stdcall function_16760c(long user_index, long field_x11c898);
-real function_259d0(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
-bool function_1d9320(s_1d9240 *p);
+real angle_subtract_wrapped(real a, real b);
+bool cutscene_is_playing(void);
+real player_control_get_aim_score(long player_index);
+short player_control_current_magnification_index(long player_index);
+bool real_approach_with_acceleration(real *position, real *velocity, real target, real time_step, real speed, real acceleration, bool wrap, real lower, real upper);
+bool unit_is_sprinting(long unit_index);
+bool unit_is_airborne(long unit_index);
+void __stdcall first_person_weapon_compute_nodes(long user_index, long field_x11c898);
+real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
+bool animation_blend_counter_advance(s_blend_counter *p);
 
 point2f *g_4687c4 = (point2f *)g_440af4;
 
@@ -1371,16 +1377,17 @@ point2f *g_4687c4 = (point2f *)g_440af4;
 
 /* the per frame update of a local user's first person weapons: the view's
    sway springs, the weapons' animations, zoom overlays and idles */
-static __forceinline real function_x82e52f(dword *seed, char const *file, long line);
+static __forceinline real random_next_real(dword *seed, char const *file, long line);
 
+// Updates a user's sway springs, weapon animations, movement overlays and idles, and builds the poses.
 // @retail 0x166d75
-void __stdcall function_166d75(long user_index)
+void __stdcall first_person_user_animate_weapons(long user_index)
 {
 	s_first_person_user *user = &first_person_users[user_index];
 
 	if (user->unit_index != NONE)
 	{
-		s_166d75_unit *unit = (s_166d75_unit *)first_person_object_get(user->unit_index);
+		s_first_person_unit_control_view *unit = (s_first_person_unit_control_view *)first_person_object_get(user->unit_index);
 		long mode = first_person_weapon_mode_name(user_index);
 		real spring_a = 72.0f;
 		real spring_b = 15.0f;
@@ -1394,8 +1401,8 @@ void __stdcall function_166d75(long user_index)
 
 		if (first_weapon && first_weapon->weapon_index != NONE)
 		{
-			s_166d75_weapon_definition *definition =
-				(s_166d75_weapon_definition *)first_person_object_definition_get(first_person_object_get(first_weapon->weapon_index));
+			s_first_person_sway_definition *definition =
+				(s_first_person_sway_definition *)first_person_object_definition_get(first_person_object_get(first_weapon->weapon_index));
 
 			if (definition->unknown2e0 != 0.0f)
 			{
@@ -1414,20 +1421,20 @@ void __stdcall function_166d75(long user_index)
 				spring_d = definition->unknown2ec;
 			}
 		}
-		function_11eed0((real *)&user->unknown2030[0x0], (real *)&user->unknown2030[0x8], unit->aiming_velocity.i, g_510c54->rate, spring_b, spring_a, false, -1.0f, 1.0f);
-		function_11eed0((real *)&user->unknown2030[0x4], (real *)&user->unknown2030[0xc], unit->aiming_velocity.j, g_510c54->rate, spring_b, spring_a, false, -1.0f, 1.0f);
+		real_approach_with_acceleration((real *)&user->unknown2030[0x0], (real *)&user->unknown2030[0x8], unit->aiming_velocity.i, g_510c54->rate, spring_b, spring_a, false, -1.0f, 1.0f);
+		real_approach_with_acceleration((real *)&user->unknown2030[0x4], (real *)&user->unknown2030[0xc], unit->aiming_velocity.j, g_510c54->rate, spring_b, spring_a, false, -1.0f, 1.0f);
 		look_angles.yaw = PIN(*(real *)&user->unknown2030[0x28] / g_510c54->rate, -1.0f, 1.0f);
 		s_game_time_globals &frame_settings = *g_510c54;
 		look_angles.pitch = PIN(*(real *)&user->unknown2030[0x2c] * (-1.0f / frame_settings.rate), -1.0f, 1.0f);
-		function_11eed0((real *)&user->unknown2030[0x10], (real *)&user->unknown2030[0x18], look_angles.yaw, frame_settings.rate, spring_d, spring_c, false, -1.0f, 1.0f);
-		function_11eed0((real *)&user->unknown2030[0x14], (real *)&user->unknown2030[0x1c], look_angles.pitch, frame_settings.rate, spring_d, spring_c, false, -1.0f, 1.0f);
+		real_approach_with_acceleration((real *)&user->unknown2030[0x10], (real *)&user->unknown2030[0x18], look_angles.yaw, frame_settings.rate, spring_d, spring_c, false, -1.0f, 1.0f);
+		real_approach_with_acceleration((real *)&user->unknown2030[0x14], (real *)&user->unknown2030[0x1c], look_angles.pitch, frame_settings.rate, spring_d, spring_c, false, -1.0f, 1.0f);
 
 		look = &g_4ed284->entries[user_index].angles;
 		flags = user->flags;
 		if (TEST_FLAG(flags, _first_person_user_active_bit))
 		{
-			*(real *)&user->unknown2030[0x28] = function_0bff60(look->yaw, *(real *)&user->unknown2030[0x20]);
-			*(real *)&user->unknown2030[0x2c] = function_0bff60(look->pitch, *(real *)&user->unknown2030[0x24]);
+			*(real *)&user->unknown2030[0x28] = angle_subtract_wrapped(look->yaw, *(real *)&user->unknown2030[0x20]);
+			*(real *)&user->unknown2030[0x2c] = angle_subtract_wrapped(look->pitch, *(real *)&user->unknown2030[0x24]);
 		}
 		else
 		{
@@ -1449,14 +1456,14 @@ void __stdcall function_166d75(long user_index)
 			active = false;
 			if (user->unit_index != NONE && weapon->weapon_index != NONE)
 			{
-				active = !function_155760(user_index) && function_0b6780((s_index_triple *)&weapon->animation);
+				active = !camera_get_view_type(user_index) && animation_state_has_animation((s_index_triple *)&weapon->animation);
 			}
 			first_person_weapon_set_active(user_index, field_x11c898, active);
 
 			if (weapon->weapon_index != NONE)
 			{
 				s_animation_state *animation = &weapon->animation;
-				s_166d75_weapon_object *weapon_object = (s_166d75_weapon_object *)first_person_object_get(weapon->weapon_index);
+				s_first_person_weapon_overlay_view *weapon_object = (s_first_person_weapon_overlay_view *)first_person_object_get(weapon->weapon_index);
 				byte *orientations = first_person_orientations + (field_x11c898 + user_index * MAXIMUM_FIRST_PERSON_WEAPONS) * 0x1000;
 				animation_event_callback callback = field_x11c898 == 0 ? (animation_event_callback)first_person_weapon_sound_event_right :
 					(animation_event_callback)first_person_weapon_sound_event_left;
@@ -1477,22 +1484,22 @@ void __stdcall function_166d75(long user_index)
 				}
 				zoom = magnitude3d(&unit->aiming_velocity);
 				zoomed = zoom > 0.1f;
-				scoped = zoomed && function_c8a10(user->unit_index);
-				if (function_d03b0(user->unit_index))
+				scoped = zoomed && unit_is_sprinting(user->unit_index);
+				if (unit_is_airborne(user->unit_index))
 				{
 					zoomed = false;
 					scoped = false;
 				}
 				if (scoped)
 				{
-					c_type_709360 animation_id = animation->overlay_get(0x60000d8);
+					c_animation_in_graph animation_id = animation->overlay_get(0x60000d8);
 
 					if (animation_id.index == NONE)
 					{
 						scoped = false;
 					}
 				}
-				if (function_0b6760((s_index_pair *)&weapon->channel98))
+				if (animation_channel_has_animation((s_index_pair *)&weapon->channel98))
 				{
 					bool should_clear;
 
@@ -1531,7 +1538,7 @@ void __stdcall function_166d75(long user_index)
 						}
 					}
 				}
-				if ((zoomed || scoped) && !function_0b6760((s_index_pair *)&weapon->channel98))
+				if ((zoomed || scoped) && !animation_channel_has_animation((s_index_pair *)&weapon->channel98))
 				{
 					if (scoped)
 					{
@@ -1545,7 +1552,7 @@ void __stdcall function_166d75(long user_index)
 					}
 				}
 				channel = &weapon->channelb8;
-				if (function_0b6760((s_index_pair *)channel))
+				if (animation_channel_has_animation((s_index_pair *)channel))
 				{
 					if (weapon->animation.animation_name == 0xb000067)
 					{
@@ -1562,30 +1569,30 @@ void __stdcall function_166d75(long user_index)
 					}
 				}
 
-				function_11eed0(&weapon->indices.unknownc, &weapon->indices.unknown10, 0.0f, g_510c54->rate, 6.0f, 9.0f, false, 0.0f, 1.0f);
+				real_approach_with_acceleration(&weapon->indices.unknownc, &weapon->indices.unknown10, 0.0f, g_510c54->rate, 6.0f, 9.0f, false, 0.0f, 1.0f);
 				if (weapon->indices.unknownc == 1.0f)
 				{
 					weapon->indices.unknown10 = 0.0f;
 				}
 				weapon->animation.blend_counters_update();
-				if (function_187420(user_index) == 0.0f && function_187a40(user_index) == NONE &&
+				if (player_control_get_aim_score(user_index) == 0.0f && player_control_current_magnification_index(user_index) == NONE &&
 					weapon->indices.unknownc == 0.0f && *(real *)&user->unknown2030[0x0] == 0.0f &&
 					*(real *)&user->unknown2030[0x4] == 0.0f && *(real *)&user->unknown2030[0x10] == 0.0f &&
 					*(real *)&user->unknown2030[0x14] == 0.0f)
 				{
 					if (weapon->animation.animation_name == 0x400000c)
 					{
-						s_first_person_weapon_globals *globals = ((s_166d75_globals_view *)g_4e034c)->field_b4;
+						s_first_person_weapon_globals *globals = ((s_first_person_idle_globals_view *)g_4e034c)->field_b4;
 
 						if (weapon->unknownee == 0)
 						{
-							weapon->unknownee = (short)function_1469f0(function_259d0(&g_4e7408->seed, NULL, 0,
+							weapon->unknownee = (short)game_time_seconds_to_ticks(random_real_between(&g_4e7408->seed, NULL, 0,
 								globals->idle_delay.lo, globals->idle_delay.hi));
 						}
 						if (++weapon->unknownec > weapon->unknownee)
 						{
 							weapon->unknownee = 0;
-							if (function_x82e52f(&g_4e7408->seed, NULL, 0) >= globals->idle_chance)
+							if (random_next_real(&g_4e7408->seed, NULL, 0) >= globals->idle_chance)
 							{
 								first_person_weapon_set_animation(user_index, field_x11c898, 0x600005f, true);
 							}
@@ -1606,12 +1613,12 @@ void __stdcall function_166d75(long user_index)
 				}
 				if (TEST_FLAG(weapon->flags, _first_person_weapon_active_bit))
 				{
-					function_16760c(user_index, field_x11c898);
+					first_person_weapon_compute_nodes(user_index, field_x11c898);
 				}
 			}
-			if (--weapon->unknownf0 <= 0 && !function_13cb40())
+			if (--weapon->unknownf0 <= 0 && !cutscene_is_playing())
 			{
-				function_16840e(user_index, field_x11c898);
+				first_person_weapon_request_resources(user_index, field_x11c898);
 			}
 		}
 		if (!TEST_FLAG(user->weapons[0].flags, _first_person_weapon_active_bit) &&
@@ -1621,13 +1628,13 @@ void __stdcall function_166d75(long user_index)
 		}
 		if (user->unknown202c.unknown1)
 		{
-			function_1d9320((s_1d9240 *)&user->unknown202c);
+			animation_blend_counter_advance((s_blend_counter *)&user->unknown202c);
 		}
 	}
 }
 
 /* the parts of the weapon, its definition and the render models read here */
-struct s_16760c_weapon_object
+struct s_first_person_ammunition_view
 {
 	byte unknown000[0x188];
 	real unknown188;
@@ -1638,13 +1645,13 @@ struct s_16760c_weapon_object
 	short unknown22c;
 };
 
-struct s_16760c_magazine_definition
+struct s_first_person_magazine_view
 {
 	byte unknown00[0xa];
 	short rounds_maximum;
 };
 
-struct s_16760c_weapon_definition
+struct s_first_person_pose_definition
 {
 	byte unknown000[0x292];
 	short unknown292;
@@ -1652,12 +1659,12 @@ struct s_16760c_weapon_definition
 	long interface_count;
 	s_first_person_interface *interfaces;
 	byte unknown2b0[0x2c4 - 0x2b0];
-	s_16760c_magazine_definition *magazines;
+	s_first_person_magazine_view *magazines;
 	byte unknown2c8[0x308 - 0x2c8];
 	point3f first_person_offset;
 };
 
-struct s_16760c_render_model_node
+struct s_render_model_default_node
 {
 	byte unknown00[0xc];
 	point3f default_translation;
@@ -1665,15 +1672,15 @@ struct s_16760c_render_model_node
 	byte unknown28[0x60 - 0x28];
 };
 
-struct s_16760c_render_model
+struct s_render_model_default_nodes
 {
 	byte unknown00[0x48];
 	long node_count;
-	s_16760c_render_model_node *nodes;
+	s_render_model_default_node *nodes;
 };
 
 /* an orientation (0x20 bytes) */
-struct s_16760c_orientation
+struct s_node_orientation
 {
 	quaternionf rotation;
 	point3f position;
@@ -1682,21 +1689,21 @@ struct s_16760c_orientation
 
 extern real_quaternion_transform *g_4687d8;
 
-void __stdcall function_bd970(long weapon_index, s_16760c_render_model *render_model, s_animation_state *state, long unknown,
+void __stdcall object_apply_function_animations(long weapon_index, s_render_model_default_nodes *render_model, s_animation_state *state, long unknown,
 	long node_count, byte *orientations);
-long function_100b40(long magazine_index, long weapon_index, bool weapon_only);
-void function_1416c0(point3f const *position, transform4x3f *out);
-real function_1d9370(s_1d9240 const *p);
+long weapon_get_total_rounds(long magazine_index, long weapon_index, bool weapon_only);
+void matrix4x3_from_position(point3f const *position, transform4x3f *out);
+real animation_blend_get_weight(s_blend_counter const *p);
 
 
-static __forceinline void first_person_orientations_from_model_16760c(s_16760c_render_model const *render_model, long const *node_map,
-	s_16760c_orientation *orientations)
+static __forceinline void first_person_orientations_set_default(s_render_model_default_nodes const *render_model, long const *node_map,
+	s_node_orientation *orientations)
 {
 	short node_index;
 
 	for (node_index = 0; node_index < render_model->node_count; node_index++)
 	{
-		s_16760c_render_model_node const *node = &render_model->nodes[node_index];
+		s_render_model_default_node const *node = &render_model->nodes[node_index];
 		short graph_node_index = (short)node_map[node_index];
 
 		if (graph_node_index != NONE)
@@ -1726,7 +1733,7 @@ static __forceinline void first_person_orientations_from_model_16760c(s_16760c_r
 /* samples a weapon's animation, its overlays and its sway into the user's
    orientations, then builds the weapon's node matrices */
 // @retail 0x16760c
-void __stdcall function_16760c(long user_index, long field_x11c898)
+void __stdcall first_person_weapon_compute_nodes(long user_index, long field_x11c898)
 {
 	s_first_person_user *user = &first_person_users[user_index];
 	s_first_person_weapon *weapon = &user->weapons[field_x11c898];
@@ -1734,13 +1741,13 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 
 	if (weapon_index != NONE)
 	{
-		s_16760c_weapon_object *weapon_object = (s_16760c_weapon_object *)first_person_object_get(weapon_index);
-		s_16760c_weapon_definition *definition =
-			(s_16760c_weapon_definition *)first_person_object_definition_get((s_first_person_object *)weapon_object);
+		s_first_person_ammunition_view *weapon_object = (s_first_person_ammunition_view *)first_person_object_get(weapon_index);
+		s_first_person_pose_definition *definition =
+			(s_first_person_pose_definition *)first_person_object_definition_get((s_first_person_object *)weapon_object);
 		long interface_index = first_person_character_to_interface(user->character_index);
-		s_16760c_render_model *arg_2f82bc = (s_16760c_render_model *)
+		s_render_model_default_nodes *arg_2f82bc = (s_render_model_default_nodes *)
 			g_4e3b44[definition->interfaces[interface_index].render_model_index & 0xffff].bytes;
-		s_16760c_render_model *arms_model = (s_16760c_render_model *)
+		s_render_model_default_nodes *arms_model = (s_render_model_default_nodes *)
 			g_4e3b44[((s_first_person_globals_view *)g_4e034c)->representations[user->character_index].arms_render_model_index & 0xffff].bytes;
 		s_animation_state *state = &weapon->animation;
 		c_animation_channel channel;
@@ -1750,59 +1757,59 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 
 		if (weapon->weapon_model_index != arg_2f82bc->node_count || weapon->arms_model_index != arms_model->node_count)
 		{
-			function_167e86(user_index, field_x11c898);
+			first_person_weapon_rebuild(user_index, field_x11c898);
 		}
 		weapon->orientation_count = state->node_count_get();
 		orientations = first_person_orientations + (field_x11c898 + user_index * MAXIMUM_FIRST_PERSON_WEAPONS) * 0x1000;
 		for (node_index = 0; node_index < weapon->orientation_count; node_index++)
 		{
-			((s_16760c_orientation *)orientations)[node_index] = *(s_16760c_orientation *)g_4687d8;
+			((s_node_orientation *)orientations)[node_index] = *(s_node_orientation *)g_4687d8;
 		}
-		first_person_orientations_from_model_16760c(arg_2f82bc, weapon->weapon_node_map, (s_16760c_orientation *)orientations);
-		first_person_orientations_from_model_16760c(arms_model, weapon->arms_node_map, (s_16760c_orientation *)orientations);
+		first_person_orientations_set_default(arg_2f82bc, weapon->weapon_node_map, (s_node_orientation *)orientations);
+		first_person_orientations_set_default(arms_model, weapon->arms_node_map, (s_node_orientation *)orientations);
 
-		if (function_0b6780((s_index_triple *)state))
+		if (animation_state_has_animation((s_index_triple *)state))
 		{
 			bool full_blend = true;
 			s_animation *animation;
 			real blend_time;
 
 			state->sample(0, 1.0f, NULL, (real_quaternion_transform *)orientations, 0, 0, weapon->orientation_count);
-			function_bd970(weapon_index, arg_2f82bc, state, 0, weapon->orientation_count, orientations);
-			animation = state->channels[0].function_1c6440();
+			object_apply_function_animations(weapon_index, arg_2f82bc, state, 0, weapon->orientation_count, orientations);
+			animation = state->channels[0].animation_channel_get_clip();
 			if (animation && (((byte *)animation)[0x18] & 0x10))
 				full_blend = false;
 			blend_time = full_blend ? 0.4f : 0.2f;
-			function_1d9240((s_1d9240 *)&user->unknown202c, full_blend, blend_time);
+			animation_blend_counter_set((s_blend_counter *)&user->unknown202c, full_blend, blend_time);
 			if (user->unknown202c.unknown1)
 			{
-				real weight = function_1d9370((s_1d9240 *)&user->unknown202c);
+				real weight = animation_blend_get_weight((s_blend_counter *)&user->unknown202c);
 
 				if (weight > 0.0001f)
 				{
 					bool aimed;
 
-					if (function_0b6760((s_index_pair *)&weapon->channel98))
+					if (animation_channel_has_animation((s_index_pair *)&weapon->channel98))
 					{
 						weapon->channel98.sample(NULL, weight, NULL, weapon->orientation_count, (real_quaternion_transform *)orientations, 0, 0);
 					}
-					if (function_0b6760((s_index_pair *)&weapon->channelb8))
+					if (animation_channel_has_animation((s_index_pair *)&weapon->channelb8))
 					{
 						weapon->channelb8.sample(NULL, weight * (weapon_object->unknown188 + 0.5f), NULL, weapon->orientation_count,
 							(real_quaternion_transform *)orientations, 0, 0);
 					}
 					aimed = false;
 					if (weapon->indices.unknown2 != NONE &&
-						state->channel_play(&channel, *(c_type_709360 *)&weapon->indices.unknown0, 0))
+						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.unknown0, 0))
 					{
 						channel.sample_aiming(*(real *)&user->unknown2030[0x10], *(real *)&user->unknown2030[0x24], weight, NULL,
 							weapon->orientation_count, (real_quaternion_transform *)orientations);
 						aimed = true;
 					}
 					if (weapon->indices.unknown6 != NONE &&
-						state->channel_play(&channel, *(c_type_709360 *)&weapon->indices.unknown4, 0))
+						state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.unknown4, 0))
 					{
-						if (channel.function_1c6440()->frame_count >= 9)
+						if (channel.animation_channel_get_clip()->frame_count >= 9)
 						{
 							FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, *(real const *)&user->unknown2030[0x0], 0.0f, 1.0f, weight, weapon->orientation_count, orientations);
 							FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, *(real const *)&user->unknown2030[0x4], 3.0f, 2.0f, weight, weapon->orientation_count, orientations);
@@ -1827,9 +1834,9 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 				}
 			}
 			if (weapon->indices.unknowna != NONE &&
-				state->channel_play(&channel, *(c_type_709360 *)&weapon->indices.unknown8, 0))
+				state->channel_play(&channel, *(c_animation_in_graph *)&weapon->indices.unknown8, 0))
 			{
-				s_animation *ammo_animation = channel.function_1c6440();
+				s_animation *ammo_animation = channel.animation_channel_get_clip();
 				long frame;
 
 				if (definition->unknown292 == 2 &&
@@ -1842,7 +1849,7 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 					{
 						real excess = (real)(loaded - 0x2c);
 						real fraction = excess * 0.2f;
-						s_16760c_magazine_definition *magazine = definition->magazines;
+						s_first_person_magazine_view *magazine = definition->magazines;
 						short maximum;
 						short total;
 
@@ -1850,7 +1857,7 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 						{
 							fraction = 1.0f;
 						}
-						total = (short)function_100b40(0, weapon_index, false);
+						total = (short)weapon_get_total_rounds(0, weapon_index, false);
 						maximum = magazine->rounds_maximum;
 						if (total > maximum)
 						{
@@ -1886,7 +1893,7 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 		}
 
 		SET_FLAG(user->flags, _first_person_user_animated_bit, true);
-		function_1416c0(&definition->first_person_offset, &root);
+		matrix4x3_from_position(&definition->first_person_offset, &root);
 		weapon->node_count = weapon->orientation_count;
 		if (weapon->unknown2fc_node != NONE && weapon->unknown2fe_node != NONE)
 		{
@@ -1916,20 +1923,20 @@ void __stdcall function_16760c(long user_index, long field_x11c898)
 }
 
 /* the unit's aiming blend (at the offset in +0x33e), as read here */
-struct s_168644_unit
+struct s_unit_aiming_offset_view
 {
 	byte unknown000[0x33e];
 	short aiming_offset;
 };
 
-struct s_168644_aiming
+struct s_unit_aiming_blend_view
 {
 	byte unknown00[0x80];
-	s_1d9240 blend;
+	s_blend_counter blend;
 };
 
 /* a render model's marker group (0xc bytes) and its markers */
-struct s_168644_marker
+struct s_render_model_marker_view
 {
 	byte unknown00[2];
 	byte node_index;
@@ -1938,52 +1945,52 @@ struct s_168644_marker
 	quaternionf rotation;
 };
 
-struct s_168644_marker_group
+struct s_first_person_marker_group
 {
 	long name;
 	long marker_count;
-	s_168644_marker *markers;
+	s_render_model_marker_view *markers;
 };
 
-struct s_168644_render_model
+struct s_render_model_markers_view
 {
 	byte unknown00[0x48];
 	long node_count;
 	byte unknown4c[0x5c - 0x4c];
-	s_168644_marker_group *marker_groups;
+	s_first_person_marker_group *marker_groups;
 };
 
-bool function_cd660(long unit_index);
-long function_1d8f00(long render_model_index, long marker_name);
-void function_1d90e0(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
+bool unit_is_dual_wielding(long unit_index);
+long render_model_marker_group_index(long render_model_index, long marker_name);
+void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count);
-void function_1421b0(transform4x3f *out, point3f const *position, quaternionf const *rotation);
-void function_1dd7a0(long *reference);
+void matrix4x3_from_position_and_quaternion(transform4x3f *out, point3f const *position, quaternionf const *rotation);
+void animation_marker_pair_iterator_reset(long *reference);
 
 /* attaches the arms to the weapon's markers while the unit's aiming blends */
 // @retail 0x168644
-void function_168644(long user_index, s_first_person_model *arms, s_first_person_model *arg_2f82bc)
+void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *arms, s_first_person_model *arg_2f82bc)
 {
 	s_first_person_user *user = &first_person_users[user_index];
 	long unit_index = user->unit_index;
 
 	if (unit_index != NONE && TEST_FLAG(user->weapons[0].flags, _first_person_weapon_active_bit) &&
 		!TEST_FLAG(user->weapons[1].flags, _first_person_weapon_active_bit) && user->weapons[0].weapon_index != NONE &&
-		!function_cd660(unit_index))
+		!unit_is_dual_wielding(unit_index))
 	{
-		s_168644_unit *unit = (s_168644_unit *)first_person_object_get(unit_index);
-		s_168644_aiming *aiming = (s_168644_aiming *)((byte *)unit + unit->aiming_offset);
+		s_unit_aiming_offset_view *unit = (s_unit_aiming_offset_view *)first_person_object_get(unit_index);
+		s_unit_aiming_blend_view *aiming = (s_unit_aiming_blend_view *)((byte *)unit + unit->aiming_offset);
 		s_animation_state *state = &user->weapons[0].animation;
 
-		if (function_0b6780((s_index_triple *)state) && aiming->blend.count)
+		if (animation_state_has_animation((s_index_triple *)state) && aiming->blend.count)
 		{
-			real weight = function_1d9370(&aiming->blend);
+			real weight = animation_blend_get_weight(&aiming->blend);
 
 			if (!(0.0001f > (real)fabs(weight)))
 			{
 				s_graph_pair_iterator iterator;
 
-				function_1dd7a0((long *)&iterator);
+				animation_marker_pair_iterator_reset((long *)&iterator);
 				while (state->pairs_iterate(&iterator))
 				{
 					if (iterator.b != NONE && iterator.b != 0 && user->character_index >= 0 &&
@@ -1998,15 +2005,15 @@ void function_168644(long user_index, s_first_person_model *arms, s_first_person
 
 						if (arms_render_model_index != NONE && weapon_render_model_index != NONE)
 						{
-							s_168644_render_model *arms_definition =
-								(s_168644_render_model *)g_4e3b44[arms_render_model_index & 0xffff].bytes;
-							long arms_group_index = function_1d8f00(arms_render_model_index, iterator.a);
-							long weapon_group_index = function_1d8f00(weapon_render_model_index, iterator.b);
+							s_render_model_markers_view *arms_definition =
+								(s_render_model_markers_view *)g_4e3b44[arms_render_model_index & 0xffff].bytes;
+							long arms_group_index = render_model_marker_group_index(arms_render_model_index, iterator.a);
+							long weapon_group_index = render_model_marker_group_index(weapon_render_model_index, iterator.b);
 
 							if (arms_group_index != NONE && weapon_group_index != NONE)
 							{
-								s_168644_marker_group *arms_group = &arms_definition->marker_groups[arms_group_index];
-								s_168644_marker_group *weapon_group = &((s_168644_render_model *)
+								s_first_person_marker_group *arms_group = &arms_definition->marker_groups[arms_group_index];
+								s_first_person_marker_group *weapon_group = &((s_render_model_markers_view *)
 									g_4e3b44[weapon_render_model_index & 0xffff].bytes)->marker_groups[weapon_group_index];
 
 								/* read once through the pointer: retail builds the arms group in the
@@ -2015,16 +2022,16 @@ void function_168644(long user_index, s_first_person_model *arms, s_first_person
 
 								if (arms_marker_count > 0 && weapon_group->marker_count > 0)
 								{
-									s_168644_marker *weapon_marker = weapon_group->markers;
-									s_168644_marker *arms_marker = arms_group->markers;
+									s_render_model_marker_view *weapon_marker = weapon_group->markers;
+									s_render_model_marker_view *arms_marker = arms_group->markers;
 									transform4x3f arms_matrix;
 									transform4x3f weapon_matrix;
 
-									function_1421b0(&arms_matrix, &arms_marker->position, &arms_marker->rotation);
-									function_1421b0(&weapon_matrix, &weapon_marker->position,
+									matrix4x3_from_position_and_quaternion(&arms_matrix, &arms_marker->position, &arms_marker->rotation);
+									matrix4x3_from_position_and_quaternion(&weapon_matrix, &weapon_marker->position,
 										&weapon_marker->rotation);
-									function_142a60(&arg_2f82bc->nodes[weapon_marker->node_index], &weapon_matrix, &weapon_matrix);
-									function_1d90e0(arms_render_model_index, arms_marker->node_index, arms->nodes, &arms_matrix,
+									matrix4x3_concatenate(&arg_2f82bc->nodes[weapon_marker->node_index], &weapon_matrix, &weapon_matrix);
+									render_model_reach_marker_target(arms_render_model_index, arms_marker->node_index, arms->nodes, &arms_matrix,
 										&weapon_matrix, weight, arms_definition->node_count);
 								}
 							}
@@ -2036,7 +2043,7 @@ void function_168644(long user_index, s_first_person_model *arms, s_first_person
 	}
 }
 
-transform4x3f *function_b8c00(long object_index, long *node_count);
+transform4x3f *object_nodes_get(long object_index, long *node_count);
 
 /* the render models a user's first person view draws: the arms, each
    active weapon and the unit's own body; returns how many */
@@ -2087,15 +2094,15 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 						if (render_model_index != NONE)
 						{
 							unit_render_model_index = render_model_index;
-							unit_nodes = function_b8c00(unit_index, &unit_node_count);
+							unit_nodes = object_nodes_get(unit_index, &unit_node_count);
 						}
 					}
 				}
-				function_1420f0(&base, &g_4b9da0, &g_4b9dac, &g_4b9db8);
+				matrix4x3_from_position_and_axes(&base, &g_4b9da0, &g_4b9dac, &g_4b9db8);
 				if (TEST_FLAG(user->flags, _first_person_user_adjusted_bit))
 				{
-					function_141590(&user->adjustment, &adjustment);
-					function_142a60(&base, &adjustment, &base);
+					matrix4x3_invert(&user->adjustment, &adjustment);
+					matrix4x3_concatenate(&base, &adjustment, &base);
 				}
 				user->matrix = base;
 				count = 1;
@@ -2149,7 +2156,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 						count++;
 					}
 				}
-				function_168644(user_index, models, &models[1]);
+				first_person_arms_attach_to_weapon(user_index, models, &models[1]);
 			}
 		}
 	}

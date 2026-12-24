@@ -1,10 +1,10 @@
-/* UNKNOWN_2C3550.CPP: the search for a way around the obstacles in a path's
+/* AVOIDANCE_SEARCH.CPP: the search for a way around the obstacles in a path's
    way: its nodes, kept in a binary heap ordered by cost */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_2c0d00.h"
-#include "unknown_26c380.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "path_obstacles_and_smoothing.h"
+#include "path_sector_traces.h"
 #include "globals.h"
 #include <math.h>
 #include <string.h>
@@ -321,7 +321,7 @@ struct s_avoidance_trace
 };
 
 struct s_path_location;
-bool __stdcall function_26ccb0(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
+bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
 	real radius, real distance, bool first, bool stop_at_goal, bool value29, s_path_location const *location, s_avoidance_trace *trace);
 void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *list, short index, real radius,
@@ -395,7 +395,7 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 		{
 			s_avoidance_trace trace;
 
-			function_26ccb0(pathfinding, search->obstacles, current, &node->position, node->value08, NONE,
+			avoidance_trace_clearance(pathfinding, search->obstacles, current, &node->position, node->value08, NONE,
 				&directions[side], search->radius, distance, false, false, search->value29, false, &trace);
 			if (trace.obstacle != NONE && !avoidance_bit_test(visited, trace.obstacle))
 			{
@@ -415,7 +415,7 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 				direction.i = directions[side].x;
 				direction.j = directions[side].y;
 				direction.k = 0.0f;
-				function_26c590(pathfinding, &origin, node->value08, NONE, &direction, distance, NULL, &sector_trace);
+				path_trace_sectors(pathfinding, &origin, node->value08, NONE, &direction, distance, NULL, &sector_trace);
 				if (avoidance_add_node(search, (point2f const *)&sector_trace.point, side > 0,
 					((s_sector_trace_result *)&sector_trace)->sector_index, group, obstacle_index,
 					node->cost - node->distance + distance, node_index) != NONE)
@@ -445,7 +445,7 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 			short added = 0;
 			s_avoidance_trace trace;
 
-			function_26ccb0(pathfinding, search->obstacles, NONE, &node->position, node->value08,
+			avoidance_trace_clearance(pathfinding, search->obstacles, NONE, &node->position, node->value08,
 				search->value18, &node->direction, search->radius, node->distance, node->parent == NONE,
 				true, search->value29, false, &trace);
 			if (trace.edge == 0xffff)
@@ -589,12 +589,12 @@ struct s_path_step_view
  long node_index;
  short link_index;
  short unknown0a;
- s_type_c3b527 point;
+ s_path_node_position point;
 };
-real function_30bf0(vector3f *vector);
-bool function_2104b0(short index, point3f const *point, point3f *output);
-bool function_210690(short index, point3f const *point, point3f *output);
-void __stdcall function_2c0d60(long actor_index, byte flags,
+real vector3f_normalize_get_length(vector3f *vector);
+bool path_node_point_to_world(short index, point3f const *point, point3f *output);
+bool path_node_point_from_world(short index, point3f const *point, point3f *output);
+void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags,
  s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
  point3f const *position, real radius, vector3f const *direction, vector3f const *previous_direction, long unit_index, long ignore_index);
 void obstacle_list_group(s_obstacle_list *obstacles, real radius);
@@ -619,7 +619,7 @@ struct s_avoidance_cache
    still blocks the result is reported with what it is, and complete is cleared
    when steps had to be left out. False when there is no way past */
 // @retail 0x2c41b0
-bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
+bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
 	s_path_step_view const *steps, bool avoid, short *out_count,
 	s_path_step_view *out, bool *complete, long *object_index, long *type, bool *flag)
 {
@@ -727,12 +727,12 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
 				search = &state->cache->searches[i];
 			}
 			vector3d_from_points3d(start, goal, &direction);
-			function_30bf0(&direction);
+			vector3f_normalize_get_length(&direction);
 			if (actor)
 			{
 				previous_direction = actor->unknown290;
 			}
-			if (!function_2104b0(frame, start, &position))
+			if (!path_node_point_to_world(frame, start, &position))
 			{
 				position = *start;
 			}
@@ -746,7 +746,7 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
 			blocking.flag0_count = 0;
 			blocking.flag3_count = 0;
 			*(short *)blocking.unknown08 = 0;
-			function_2c0d60(actor_index, (byte)flags, &state->settings, obstacles, &blocking, &position, maximum_height, &direction,
+			obstacle_list_collect_nearby(actor_index, (byte)flags, &state->settings, obstacles, &blocking, &position, maximum_height, &direction,
 				actor ? &previous_direction : NULL, state->source.object_index, state->source.unknown0c);
 			for (short j = 0; j < obstacles->count; j++)
 			{
@@ -756,7 +756,7 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
 				point.x = obstacle->center.x;
 				point.y = obstacle->center.y;
 				point.z = 0.0f;
-				function_210690(frame, &point, &point);
+				path_node_point_from_world(frame, &point, &point);
 				obstacle->center.x = point.x;
 				obstacle->center.y = point.y;
 			}
@@ -768,7 +768,7 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
 				point.x = obstacle->center.x;
 				point.y = obstacle->center.y;
 				point.z = 0.0f;
-				function_210690(frame, &point, &point);
+				path_node_point_from_world(frame, &point, &point);
 				obstacle->center.x = point.x;
 				obstacle->center.y = point.y;
 			}
@@ -776,7 +776,7 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
 			{
 				point3f point;
 
-				function_210690(frame, &state->source.attractor_point, &point);
+				path_node_point_from_world(frame, &state->source.attractor_point, &point);
 				obstacle_list_add(obstacles, 1, (point2f const *)&point, state->source.attractor_object_index, state->source.attractor_radius);
 			}
 			obstacle_list_group(obstacles, radius);
@@ -972,7 +972,7 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
 					{
 						s_avoidance_trace trace;
 
-						function_26ccb0(pathfinding, &blocking, NONE, (point2f const *)from, sector, NONE, (point2f const *)&delta, radius,
+						avoidance_trace_clearance(pathfinding, &blocking, NONE, (point2f const *)from, sector, NONE, (point2f const *)&delta, radius,
 							distance, true, false, false, NULL, &trace);
 						if (trace.obstacle >= 0 && trace.obstacle < blocking.count)
 						{

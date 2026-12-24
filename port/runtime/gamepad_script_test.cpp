@@ -81,7 +81,7 @@ static int close(int fd) { return _close(fd); }
    not a host call; the C convention) */
 extern "C" unsigned __cdecl port_gamepad_script_ports(void);
 
-/* the game declares the counter itself (unknown_2da0d0.cpp) */
+/* the game declares the counter itself (havok_processor_clock.cpp) */
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 

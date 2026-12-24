@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_214ED0.CPP: the largest cache file of each map type. Decompiled by
-   lane L for the cache header check (unknown_122870.cpp). */
+/* CACHE_FILE_SIZE_LIMITS.CPP: the largest cache file of each map type. Decompiled by
+   lane L for the cache header check (map_tags_and_load_progress.cpp). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 // @retail 0x214ed0
 long cache_file_get_maximum_size(long type)

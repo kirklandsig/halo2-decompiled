@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_2accd0.h"
+#include "base_definitions.h"
+#include "saved_game_file_tasks.h"
 #include "saved_game_storage.h"
 #include <string.h>
 
@@ -28,39 +28,40 @@ struct s_cached_profile_files
 
 extern void *g_51ea14;
 
-void function_125d60(void);
-bool function_216800(long file_index, void *location);
+void sound_system_update_while_waiting(void);
+bool saved_game_file_get_location(long file_index, void *location);
 const char *saved_game_type_get_storage_name(long type);
-char *function_122810(char *path, const char *suffix);
+char *string_append_suffix(char *path, const char *suffix);
 bool saved_game_file_read_begin(void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task, const char *path);
-bool function_2162b0(long file_index, void *buffer, long size, s_saved_game_file_task *task);
-bool function_216d70(const char *directory, char *path, long type);
+bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task);
+bool saved_game_compose_file_path(const char *directory, char *path, long type);
 
 /* a saved game file's path, built from its directory and type */
-struct s_saved_game_path_2162b0
+struct s_saved_game_file_path
 {
 	char text[0x100];
 
 	bool build(const char *directory, long type)
 	{
-		return function_216d70(directory, text, type);
+		return saved_game_compose_file_path(directory, text, type);
 	}
 };
 
+// Waits for a saved file read to finish, records any task error and returns whether it succeeded.
 // @retail 0x2161d0
-bool function_2161d0(long file_index, void *buffer, long size)
+bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
 {
 	bool result = false;
 	s_saved_game_file_task task;
 
-	if (function_2162b0(file_index, buffer, size, &task))
+	if (saved_game_file_read_async(file_index, buffer, size, &task))
 	{
 		if (!task.done)
 		{
 			while (!task.done)
 			{
 				SwitchToThread();
-				function_125d60();
+				sound_system_update_while_waiting();
 			}
 		}
 		result = task.succeeded;
@@ -70,8 +71,9 @@ bool function_2161d0(long file_index, void *buffer, long size)
 	return result;
 }
 
+// Copies a built-in file into the buffer immediately or starts a disk read from the saved location.
 // @retail 0x2162b0
-bool function_2162b0(long file_index, void *buffer, long size, s_saved_game_file_task *task)
+bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task)
 {
 	bool result = false;
 
@@ -93,11 +95,11 @@ bool function_2162b0(long file_index, void *buffer, long size, s_saved_game_file
 	else
 	{
 		s_profile_file_location location;
-		s_saved_game_path_2162b0 path;
+		s_saved_game_file_path path;
 		location.name[0] = 0;
 		location.display_name[0] = 0;
 		path.text[0] = 0;
-		if (function_216800(file_index, &location) && location.language != -1)
+		if (saved_game_file_get_location(file_index, &location) && location.language != -1)
 		{
 			path.build(location.name, location.type);
 			result = saved_game_file_read_begin(buffer, size, false, task, path.text);

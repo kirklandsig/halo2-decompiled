@@ -1,16 +1,16 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-/* UNKNOWN_206090.CPP: a vehicle's physics step: the forces of its anti-gravity points and its friction points */
+/* VEHICLE_GROUND_FORCES.CPP: a vehicle's physics step: the forces of its anti-gravity points and its friction points */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "game_time_step.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
-#include "unknown_1cec30.h"
-#include "unknown_1eb550.h"
+#include "real_math_types.h"
+#include "havok_components.h"
+#include "physics_globals.h"
 #include "impacts.h"
-#include "unknown_2055f0.h"
-#include "unknown_181a10.h"
+#include "havok_component_impact_list.h"
+#include "havok_contact_queries.h"
 #include "vehicle_ray.h"
 #include "normalize3d.h"
 #include "vector_products.h"
@@ -60,7 +60,7 @@ struct s_friction_point_definition
 	real brake_friction;
 	real brake_sliding_speed;
 	byte unknown28[0x40 - 0x28];
-	c_type_47f957 material;
+	c_surface_material_index material;
 	byte unknown42[0x4c - 0x42];
 };
 
@@ -128,7 +128,7 @@ struct s_friction_point
 	vector3f support;
 	vector3f normal;
 	long contact_handle;
-	c_type_47f957 material;
+	c_surface_material_index material;
 	byte unknownb2;
 	bool destroyed;
 	byte unknownb4[0xd8 - 0xb4];
@@ -178,8 +178,8 @@ struct s_impact
 	char unknownd;
 	bool unknowne;
 	byte unknown0f[0x2c - 0xf];
-	c_type_47f957 material_a;
-	c_type_47f957 material_b;
+	c_surface_material_index material_a;
+	c_surface_material_index material_b;
 	byte unknown30[0xa0 - 0x30];
 };
 typedef char assert_impact_size[(sizeof(s_impact) == 0xa0) ? 1 : -1];
@@ -188,24 +188,24 @@ typedef char assert_impact_size[(sizeof(s_impact) == 0xa0) ? 1 : -1];
 class c_bounded_query_world
 {
 public:
-	bool function_182800(s_vehicle_ray *ray, long ignore_index);
+	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
 };
 
-extern s_unknown_1eb550 *g_51e9c4;
+extern s_physics_globals *g_51e9c4;
 extern s_record_pool *g_51ebfc;
 extern s_record_pool *g_51ec00;
 extern vector3f *g_4687bc;
 
-long function_146650(void);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-real function_17c900(short function_type, real input);
-real function_30bf0(vector3f *v);
+long game_time_clock_tick_count(void);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+real curve_evaluate_periodic(short function_type, real input);
+real vector3f_normalize_get_length(vector3f *v);
 real magnitude3d(vector3f const *v);
-void __stdcall function_1821d0(long component_index, real scale, s_query_batch_result *results, long count);
+void __stdcall havok_component_query_ground_contacts(long component_index, real scale, s_query_batch_result *results, long count);
 struct s_vehicle_contact_result;
-void function_207ab0(s_vehicle_physics_state *state, long index, s_vehicle_contact_result const *result);
-long function_2078f0(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag);
-void function_2079f0(long const *object_index, long type, bool preserve);
+void vehicle_apply_contact_result(s_vehicle_physics_state *state, long index, s_vehicle_contact_result const *result);
+long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag);
+void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve);
 void impact_release(long impact_index, s_impact *impact);
 void impact_set_contact_from_component(s_impact *impact);
 
@@ -219,21 +219,21 @@ inline s_impact *impact_get(long impact_index)
 	return &((s_impact *)g_51ebfc->data)[impact_index & 0xffff];
 }
 
-/* the value held between two limits; the same function in matched files: real_pin (src/unknown_29f5b0.cpp),
+/* the value held between two limits; the same function in matched files: real_pin (src/hs_game_evaluators.cpp),
    projectile_pin_real (src/projectiles.cpp). The lift goes through it, the other clamps through PIN */
 static inline real real_pin(real value, real minimum, real maximum)
 {
 	return value < minimum ? minimum : value > maximum ? maximum : value;
 }
 
-/* the dot product a . b; retail sums it (k + j) + i here, as shape_dot of src/unknown_1f03e0.cpp does for 0x1f0870 and
+/* the dot product a . b; retail sums it (k + j) + i here, as shape_dot of src/character_physics_walking.cpp does for 0x1f0870 and
    0x1f2250. The parentheses keep that grouping */
 static inline real dot3f_kj_i(vector3f const *a, vector3f const *b)
 {
 	return (a->k * b->k + a->j * b->j) + a->i * b->i;
 }
 
-/* The vector helpers of this file. They do what the shared ones of unknown_0259d0.h, normalize3d.h, vector_products.h
+/* The vector helpers of this file. They do what the shared ones of real_math_types.h, normalize3d.h, vector_products.h
    and vector_split.h do; retail's order of the products here is the one of these texts, and other files match with the
    shared texts, so the two stay apart.
    Which call takes which of the copies was found by a search over the compiler's numbering of values,
@@ -327,7 +327,7 @@ static __inline real contact_normalize(vector3f *v)
 	return m;
 }
 
-/* the same with the length summed as function_30bf0 sums it */
+/* the same with the length summed as vector3f_normalize_get_length sums it */
 static inline real contact_normalize_direction(vector3f *v)
 {
 	real m = (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
@@ -338,15 +338,16 @@ static inline real contact_normalize_direction(vector3f *v)
 	return m;
 }
 
+// Sums hover and friction forces and torques, updates impacts and reports whether the vehicle can brake.
 // @retail 0x206090
-bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular)
+bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular)
 {
 	s_hover_object *object = hover_object_get(state->object_index);
 	s_hover_definition *definition = state->definition;
 	s_havok_component *component = havok_component_get(object->component_index);
 	vector3f linear_velocity, angular_velocity;
 
-	function_ba1d0(state->object_index, &linear_velocity, &angular_velocity);
+	object_root_read_velocities(state->object_index, &linear_velocity, &angular_velocity);
 	*linear = *g_4687a4;
 	*angular = *g_4687a4;
 	for (long i = 0; i < definition->point_count; i++)
@@ -384,7 +385,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 					s_havok_component *world_component = havok_component_get(object->component_index);
 
 					if (TEST_FIELD_BIT(world_component->flag5) && world_component->unknown9c &&
-						((c_bounded_query_world *)world_component->unknown9c)->function_182800(&ray, NONE))
+						((c_bounded_query_world *)world_component->unknown9c)->havok_bounded_ray_find_nearest(&ray, NONE))
 					{
 						real distance = (radius + height) * ray.t - radius;
 						real full = point_definition->slope_full;
@@ -424,8 +425,8 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 						if (point->wobble > 0.0f)
 						{
 							real phase = (((i + 1) / definition->point_count) * 0.10000002384185791f + 0.9f) *
-								function_146650() * component_time_step() * 0.3f + i * 42.0f;
-							force *= 1.0f - point->wobble * (function_17c900(8, phase) * 0.55f + 0.45f);
+								game_time_clock_tick_count() * component_time_step() * 0.3f + i * 42.0f;
+							force *= 1.0f - point->wobble * (curve_evaluate_periodic(8, phase) * 0.55f + 0.45f);
 						}
 						vector3f_add_scaled(&point->lift, &ray.normal, force, &point->lift);
 						point->touching = true;
@@ -445,7 +446,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 	s_query_batch_result results[16];
 
 	if (definition->contact_count > 0)
-		function_1821d0(object->component_index, definition->slope_none, results, definition->contact_count);
+		havok_component_query_ground_contacts(object->component_index, definition->slope_none, results, definition->contact_count);
 	for (long i = 0; i < definition->contact_count; i++)
 	{
 		s_friction_point *contact = &state->contacts[i];
@@ -460,7 +461,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 			contact_count++;
 			contact_cross(&angular_velocity, &contact->base.offset, &contact->base.velocity);
 			contact_add(&linear_velocity, &contact->base.velocity, &contact->base.velocity);
-			function_207ab0(state, i, (s_vehicle_contact_result const *)result);
+			vehicle_apply_contact_result(state, i, (s_vehicle_contact_result const *)result);
 			if (contact->surface_moving)
 			{
 				contact_offset((point3f const *)&contact->ground_velocity, (point3f const *)&contact->base.velocity, &contact->base.velocity);
@@ -562,9 +563,9 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 					s_impact_data data;
 					impact_data_set(&data, false, object->component_index, 0, contact_definition->material, NONE, NONE,
 						contact->material, &position, &contact->normal, i, NULL);
-					function_2078f0(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
+					vehicle_update_contact_impact(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
 					data.unknown38 = true;
-					long impact_index = function_2078f0(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
+					long impact_index = vehicle_update_contact_impact(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
 					if (impact_index != NONE)
 					{
 						bool known = false;
@@ -583,11 +584,11 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 			}
 			else
 			{
-				function_2079f0(&state->object_index, i, false);
+				vehicle_release_contact_impacts(&state->object_index, i, false);
 				/* the second call does nothing (`preserve` is true): it is inferred from the two alignment pads that retail has behind
 				   these calls and from the other arm, which calls 0x2078f0 with false and then with true; another text that leaves both
 				   pads may replace it */
-				function_2079f0(&state->object_index, i, true);
+				vehicle_release_contact_impacts(&state->object_index, i, true);
 			}
 			contact_add(&contact->base.force, &contact->support, &contact->base.force);
 			contact_add(&friction, &contact->base.force, &contact->base.force);
@@ -611,11 +612,11 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 		}
 		else
 		{
-			function_2079f0(&state->object_index, i, false);
+			vehicle_release_contact_impacts(&state->object_index, i, false);
 			/* the second call does nothing (`preserve` is true): it is inferred from the two alignment pads that retail has behind
 			   these calls and from the other arm, which calls 0x2078f0 with false and then with true; another text that leaves both
 			   pads may replace it */
-			function_2079f0(&state->object_index, i, true);
+			vehicle_release_contact_impacts(&state->object_index, i, true);
 		}
 	}
 	for (long i = 0; i < havok_impact_list_count(component->unknown20); i++)
@@ -639,8 +640,8 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 						s_impact *other = impact_get(havok_impact_list_get(component->unknown20)->impact_indices[j]);
 
 						if (other->unknownd != NONE && !other->unknowne &&
-							other->material_a == c_type_47f957(impact->material_a) &&
-							other->material_b == c_type_47f957(impact->material_b))
+							other->material_a == c_surface_material_index(impact->material_a) &&
+							other->material_b == c_surface_material_index(impact->material_b))
 						{
 							active = true;
 							break;

@@ -3,36 +3,37 @@
 // holding two empty arrays.
 #include <new>
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
 // an array whose storage starts empty and unowned (top bit of the capacity)
-struct array_2fc5b0
+struct s_havok_empty_shape_array
 {
 	void *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	array_2fc5b0() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_empty_shape_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
 };
 
-struct array_pair_2fdea0 : class_2df1d0
+struct s_havok_empty_list_description : s_havok_convex_description
 {
-	array_2fc5b0 first;
-	array_2fc5b0 second;
+	s_havok_empty_shape_array first;
+	s_havok_empty_shape_array second;
 };
 
+// Initializes a shape list description with empty arrays for children and filters.
 // @retail 0x2fdea0
-void __cdecl function_2fdea0(void *memory)
+void __cdecl havok_shape_list_init_description(void *memory)
 {
-	new (memory) array_pair_2fdea0();
+	new (memory) s_havok_empty_list_description();
 }

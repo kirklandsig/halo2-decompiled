@@ -3,7 +3,7 @@
 // referenced children lets go of each child, then frees the array.
 #include "physics_shape_list.h"
 
-class deletable_2fc420
+class c_havok_list_child_destructor
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
@@ -14,13 +14,13 @@ c_physics_shape_list::~c_physics_shape_list()
 {
 	for (long i = 0; i < children.size; i++)
 	{
-		referenced_2d88a0 *child = children.data[i].object;
+		c_havok_referenced_object *child = children.data[i].object;
 		child->reference_count--;
 		if (child->reference_count == 0)
 		{
 			// the deleting destructor, first in the vtable, without the null
 			// test `delete` adds
-			((deletable_2fc420 *)child)->destroy(1);
+			((c_havok_list_child_destructor *)child)->destroy(1);
 		}
 	}
 }

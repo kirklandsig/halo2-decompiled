@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_1936E0.CPP: building the built-in game variants: a variant's
+/* MATCHMAKING_HOPPER_DEFAULTS.CPP: building the built-in game variants: a variant's
    names and descriptions from the user interface's string list, its
    place-to-points table and its settings (lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <wchar.h>
 #include <string.h>
@@ -91,7 +91,7 @@ struct s_variant_strings_view
 };
 
 /* a language's string table and a string list's range of its strings
-   (unknown_1a0120.cpp) */
+   (localized_string_tables.cpp) */
 struct s_string_reference;
 
 struct s_string_table
@@ -125,7 +125,7 @@ struct s_variant_string_list_view
 };
 
 struct s_user_interface_shared_globals *ui_mode_definition_get(void);
-long function_11ca80(long value);
+long language_from_console_setting(long value);
 const char *string_table_find(s_string_table *table, long first, long count, long string_handle);
 void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
 void utf16_string_to_utf8_string(const word *source, char *destination, long destination_size);
@@ -158,7 +158,7 @@ __forceinline void variant_string_get(long tag_index, long string_handle, word *
 /* fills a variant: its type and settings, its nine names and descriptions
    and its tables */
 // @retail 0x1936e0
-void function_1936e0(s_built_variant *variant, long type, s_variant_field_8 field_8, long description_string, long field_5a0, long const *points, long field_59c, long name_string)
+void matchmaking_hopper_build_common(s_built_variant *variant, long type, s_variant_field_8 field_8, long description_string, long field_5a0, long const *points, long field_59c, long name_string)
 {
 	word text[0x100];
 	s_variant_strings_view *strings;
@@ -211,51 +211,51 @@ void matchmaking_hopper_build_team_start_delays(long *points, long team_size, lo
 
 /* fills a variant of type 4 */
 // @retail 0x193ac0
-void function_193ac0(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_type4_settings const *settings, long field_59c)
+void matchmaking_hopper_build_limited_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_type4_settings const *settings, long field_59c)
 {
 	long points[16];
 
 	matchmaking_hopper_build_team_start_delays(points, settings->team_size, settings->last_team, settings->first_team, scale);
-	function_1936e0(variant, 4, field_8, description_string, scale, points, field_59c, name_string);
+	matchmaking_hopper_build_common(variant, 4, field_8, description_string, scale, points, field_59c, name_string);
 	variant->settings.type4 = *settings;
 }
 
 /* fills a variant of type 3 */
 // @retail 0x193b30
-void function_193b30(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_team_settings const *settings, long field_59c)
+void matchmaking_hopper_build_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, long scale, s_variant_team_settings const *settings, long field_59c)
 {
 	long points[16];
 
 	matchmaking_hopper_build_team_start_delays(points, settings->team_size, settings->last_team, settings->first_team, scale);
-	function_1936e0(variant, 3, field_8, description_string, scale, points, field_59c, name_string);
+	matchmaking_hopper_build_common(variant, 3, field_8, description_string, scale, points, field_59c, name_string);
 	variant->settings.team = *settings;
 }
 
 /* fills a variant of type 1, or of type 2 when flag is set */
 // @retail 0x193ba0
-void function_193ba0(bool flag, s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_place_settings const *settings, long field_59c, long scale)
+void matchmaking_hopper_build_players(bool flag, s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_place_settings const *settings, long field_59c, long scale)
 {
 	long points[16];
 
 	matchmaking_hopper_build_player_start_delays(scale, settings->first, settings->last, points);
-	function_1936e0(variant, flag ? 2 : 1, field_8, description_string, scale, points, field_59c, name_string);
+	matchmaking_hopper_build_common(variant, flag ? 2 : 1, field_8, description_string, scale, points, field_59c, name_string);
 	variant->settings.place = *settings;
 }
 
 /* fills a variant of type 5 */
 // @retail 0x193c00
-void function_193c00(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_type5_settings const *settings, long field_59c)
+void matchmaking_hopper_build_whole_teams(s_built_variant *variant, long name_string, long description_string, s_variant_field_8 field_8, s_variant_type5_settings const *settings, long field_59c)
 {
 	long points[16];
 
 	matchmaking_hopper_build_team_start_delays(points, settings->team_size, settings->last_team, settings->first_team, 0);
-	function_1936e0(variant, 5, field_8, description_string, 0, points, field_59c, name_string);
+	matchmaking_hopper_build_common(variant, 5, field_8, description_string, 0, points, field_59c, name_string);
 	variant->settings.type5 = *settings;
 }
 
 /* fills one of the seven built-in variants */
 // @retail 0x193c70
-void function_193c70(s_built_variant *variant, long index)
+void matchmaking_hopper_build_default(s_built_variant *variant, long index)
 {
 	s_variant_type5_settings type5_settings;
 	s_variant_team_settings team_settings;
@@ -269,7 +269,7 @@ void function_193c70(s_built_variant *variant, long index)
 
 		settings.first = 4;
 		settings.last = 8;
-		function_193ba0(true, variant, 0x90007a4, 0xf0007a5, field_8, &settings, 0x249f0, 0x7530);
+		matchmaking_hopper_build_players(true, variant, 0x90007a4, 0xf0007a5, field_8, &settings, 0x249f0, 0x7530);
 		break;
 	}
 	case 1:
@@ -288,7 +288,7 @@ void function_193c70(s_built_variant *variant, long index)
 		settings.field_1c = 3;
 		settings.field_20 = 4;
 		settings.field_24 = 0;
-		function_193ac0(variant, 0x100007a6, 0x160007a7, field_8, 0x7530, &settings, 0x249f0);
+		matchmaking_hopper_build_limited_teams(variant, 0x100007a6, 0x160007a7, field_8, 0x7530, &settings, 0x249f0);
 		break;
 	}
 	case 2:
@@ -298,7 +298,7 @@ void function_193c70(s_built_variant *variant, long index)
 
 		settings.first = 2;
 		settings.last = 2;
-		function_193ba0(true, variant, 0x120007a8, 0x180007a9, field_8, &settings, 0x1d4c0, 0x7530);
+		matchmaking_hopper_build_players(true, variant, 0x120007a8, 0x180007a9, field_8, &settings, 0x1d4c0, 0x7530);
 		break;
 	}
 	case 3:
@@ -317,7 +317,7 @@ void function_193c70(s_built_variant *variant, long index)
 		settings.field_1c = 3;
 		settings.field_20 = 5;
 		settings.field_24 = 2;
-		function_193ac0(variant, 0xe0007aa, 0x140007ab, field_8, 0xafc8, &settings, 0x493e0);
+		matchmaking_hopper_build_limited_teams(variant, 0xe0007aa, 0x140007ab, field_8, 0xafc8, &settings, 0x493e0);
 		break;
 	}
 	case 4:
@@ -328,7 +328,7 @@ void function_193c70(s_built_variant *variant, long index)
 		type5_settings.first_team = 3;
 		type5_settings.last_team = 4;
 		type5_settings.field_c = 0;
-		function_193c00(variant, 0x1a0007ac, 0x200007ad, field_8, &type5_settings, 0x1d4c0);
+		matchmaking_hopper_build_whole_teams(variant, 0x1a0007ac, 0x200007ad, field_8, &type5_settings, 0x1d4c0);
 		break;
 	}
 	case 5:
@@ -339,7 +339,7 @@ void function_193c70(s_built_variant *variant, long index)
 		type5_settings.first_team = 6;
 		type5_settings.last_team = 8;
 		type5_settings.field_c = 2;
-		function_193c00(variant, 0x180007ae, 0x1e0007af, field_8, &type5_settings, 0x1d4c0);
+		matchmaking_hopper_build_whole_teams(variant, 0x180007ae, 0x1e0007af, field_8, &type5_settings, 0x1d4c0);
 		break;
 	}
 	case 6:
@@ -350,7 +350,7 @@ void function_193c70(s_built_variant *variant, long index)
 		team_settings.first_team = 2;
 		team_settings.last_team = 4;
 		team_settings.flag_c = true;
-		function_193b30(variant, 0x190007b0, 0x1f0007b1, field_8, 0x7530, &team_settings, 0x249f0);
+		matchmaking_hopper_build_teams(variant, 0x190007b0, 0x1f0007b1, field_8, 0x7530, &team_settings, 0x249f0);
 		break;
 	}
 	}

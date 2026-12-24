@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_16BC40.CPP: the last used datum of a data array (it follows the
-   data array code of unknown_16b570.cpp) and two object queries of the file
+/* CAMERA_SCRIPTING_VIEW.CPP: the last used datum of a data array (it follows the
+   data array code of record_pool.cpp) and two object queries of the file
    after it (0x16bd10..0x16cfa0) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 #include <string.h>
 
@@ -58,10 +58,10 @@ long data_last_index(s_record_pool *data)
 }
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
-/* the state at g_510c6c (unknown_1552e0.cpp), as read here */
-struct s_16c2b0_state
+/* the state at g_510c6c (camera_lifecycle.cpp), as read here */
+struct s_camera_scripting_object_view
 {
 	bool active;
 	byte unknown01;
@@ -73,13 +73,14 @@ struct s_16c2b0_state
 struct s_unknown_78;
 extern s_unknown_78 *g_510c6c;
 
+// Returns the unit through whose eyes the scripted camera looks, or -1.
 // @retail 0x16c2b0
-long function_16c2b0(void)
+long camera_scripting_get_first_person_unit(void)
 {
 	long result = NONE;
-	s_16c2b0_state *state = (s_16c2b0_state *)g_510c6c;
+	s_camera_scripting_object_view *state = (s_camera_scripting_object_view *)g_510c6c;
 
-	if (state->active && state->mode == 4 && function_badc0(state->object_index, 3))
+	if (state->active && state->mode == 4 && object_try_get(state->object_index, 3))
 		result = state->object_index;
 	return result;
 }
@@ -87,24 +88,25 @@ long function_16c2b0(void)
 extern transform4x3f *g_4687d0;
 
 /* an object, as read here: the offset of its matrix at +0x116 */
-struct s_16c6f0_object
+struct s_object_matrix_offset_view
 {
 	byte unknown000[0x116];
 	short matrix_offset;
 };
 
-struct s_16c6f0_object_header
+struct s_object_matrix_header_view
 {
 	byte unknown00[8];
-	s_16c6f0_object *object;
+	s_object_matrix_offset_view *object;
 };
 
+// Copies the matrix of an object's first node, or the identity if there is no such object.
 // @retail 0x16c6f0
-void function_16c6f0(long object_index, transform4x3f *matrix)
+void object_get_root_matrix(long object_index, transform4x3f *matrix)
 {
-	if (function_badc0(object_index, NONE))
+	if (object_try_get(object_index, NONE))
 	{
-		s_16c6f0_object *object = ((s_16c6f0_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+		s_object_matrix_offset_view *object = ((s_object_matrix_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 
 		*matrix = *(transform4x3f *)((byte *)object + object->matrix_offset);
 	}
@@ -115,7 +117,7 @@ void function_16c6f0(long object_index, transform4x3f *matrix)
 }
 
 /* the field of view interpolation of the state at g_510c6c */
-struct s_16c740_state
+struct s_field_of_view_transition
 {
 	byte unknown00[4];
 	real time;
@@ -124,14 +126,14 @@ struct s_16c740_state
 	real target;
 };
 
-struct s_16c740_flags
+struct s_cutscene_active_view
 {
 	byte unknown0[5];
 	bool active;
 };
 
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 extern real g_54e854;
 extern real g_54e858;
 extern real g_54e85c;
@@ -143,10 +145,10 @@ static inline bool real_is_finite(real value)
 	return (*(long *)&value & 0x7f800000) != 0x7f800000;
 }
 
-__forceinline real field_of_view_current(s_16c740_state *state)
+__forceinline real field_of_view_current(s_field_of_view_transition *state)
 {
 	real current = g_54e854;
-	if (g_510c50 && ((s_16c740_flags *)g_510c50)->active && state->target != 0.0f)
+	if (g_510c50 && ((s_cutscene_active_view *)g_510c50)->active && state->target != 0.0f)
 	{
 		if (state->time >= state->duration)
 		{
@@ -165,10 +167,11 @@ __forceinline real field_of_view_current(s_16c740_state *state)
 	return current;
 }
 
+// Starts changing the scripted camera's field of view to an angle in degrees over a number of ticks.
 // @retail 0x16c740
-void __stdcall function_16c740(real value, short ticks)
+void __stdcall camera_scripting_set_field_of_view(real value, short ticks)
 {
-	s_16c740_state *state = (s_16c740_state *)g_510c6c;
+	s_field_of_view_transition *state = (s_field_of_view_transition *)g_510c6c;
 
 	if (state->current == 0.0f)
 	{

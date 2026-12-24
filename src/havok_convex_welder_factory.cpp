@@ -3,34 +3,35 @@
 // (which takes the value as its fourth argument).
 #include "bounded_pair_queries.h"
 
-class bounded_2f9bb0 : public c_bounded_pair_queries
+class c_havok_convex_welder : public c_bounded_pair_queries
 {
 public:
-	bounded_2f9bb0(long value_) : c_bounded_pair_queries(value_) {}
+	c_havok_convex_welder(long value_) : c_bounded_pair_queries(value_) {}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
-		((class_2eab70 *)this)->function_2fab30(a, b, input, collector);
+		((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(a, b, input, collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector)
 	{
-		((class_2ea830 *)this)->function_2fabb0(a, b, input, collector);
+		((c_havok_tree_closest_points *)this)->havok_welder_agent_closest_points(a, b, input, collector);
 	}
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
 	{
-		((class_2ea530 *)this)->function_2f9740(a, b, input, collector, start);
+		((c_havok_tree_linear_cast *)this)->havok_welder_agent_linear_cast(a, b, input, collector, start);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 	{
-		((class_2fa2f0 *)this)->function_2fa2f0(a, b, input, collector);
+		((c_havok_convex_contact_welder *)this)->havok_convex_welder_update_contacts(a, b, input, collector);
 	}
-	virtual void update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context)
+	virtual void update_filter(s_havok_tree_body_view const *a, s_havok_tree_type_view **b, s_havok_tree_filter_context const *context)
 	{
-		function_2fac30((typed_2e9210 **)a, (description_2e9210 const *)b, context);
+		havok_welder_update_filter((s_havok_tree_type_view **)a, (s_havok_tree_body_view const *)b, context);
 	}
 };
 
+// Creates a convex welding agent that filters contacts on the parts of the second shape.
 // @retail 0x2f9bb0
-bounded_2f9bb0 *__cdecl function_2f9bb0(long arg_0, long arg_1, long arg_2, long value)
+c_havok_convex_welder *__cdecl havok_convex_welder_create(long arg_0, long arg_1, long arg_2, long value)
 {
-	return new bounded_2f9bb0(value);
+	return new c_havok_convex_welder(value);
 }

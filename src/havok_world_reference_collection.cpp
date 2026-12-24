@@ -4,19 +4,19 @@
 // object's members list into one array.
 #include "growable_array_2d91d0.h"
 
-struct pointers_30c650
+struct s_havok_object_pointer_array
 {
 	ELEMENTS_2D91D0_MEMBERS(void *)
 
-	pointers_30c650() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_object_pointer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
 	// a view of `count` pointers at `elements`, whose storage it does not own
-	pointers_30c650(void **elements, long count)
+	s_havok_object_pointer_array(void **elements, long count)
 	{
 		size = count;
 		data = elements;
 		capacity_and_flags = count | 0x80000000;
 	}
-	~pointers_30c650()
+	~s_havok_object_pointer_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -25,15 +25,16 @@ struct pointers_30c650
 		}
 	}
 
-	void function_30c650(long index, pointers_30c650 const *other);
+	void havok_pointer_array_insert_range(long index, s_havok_object_pointer_array const *other);
 	long count() const
 	{
 		return size;
 	}
 };
 
+// Inserts all pointers from another array at the specified index, preserving the order of both ranges.
 // @retail 0x30c650
-void pointers_30c650::function_30c650(long index, pointers_30c650 const *other)
+void s_havok_object_pointer_array::havok_pointer_array_insert_range(long index, s_havok_object_pointer_array const *other)
 {
 	long count = other->size;
 	long new_size = size + count;
@@ -56,7 +57,7 @@ void pointers_30c650::function_30c650(long index, pointers_30c650 const *other)
 }
 
 // an entry of the first gathered list, with a flag at +0xc
-struct entry_30ced0
+struct s_havok_enumerated_body
 {
 	long field_0;
 	long field_4;
@@ -65,7 +66,7 @@ struct entry_30ced0
 };
 
 // an object a member lists at +0x58; slot 8 says its kind
-class part_30cf70
+class c_havok_enumerated_constraint
 {
 public:
 	virtual void slot_0() {}
@@ -79,40 +80,40 @@ public:
 	virtual int slot_8() { return 0; }
 };
 
-struct members_30d480_parts
+struct s_havok_island_constraint_list
 {
 	void **data;
 	long size;
 	long capacity_and_flags;
 };
 
-struct member_30d480
+struct s_havok_island_object_lists
 {
 	char field_0[0x3c];
-	pointers_30c650 field_3c;
+	s_havok_object_pointer_array field_3c;
 	long field_48;
-	pointers_30c650 field_4c;
-	// part_30cf70 pointers
-	members_30d480_parts parts;
+	s_havok_object_pointer_array field_4c;
+	// c_havok_enumerated_constraint pointers
+	s_havok_island_constraint_list parts;
 };
 
-struct members_30d480
+struct s_havok_world_island_list
 {
-	member_30d480 **data;
+	s_havok_island_object_lists **data;
 	long size;
 	long capacity_and_flags;
 };
 
-struct owner_30d480
+struct s_havok_world_reference_source
 {
 	long field_0;
 	long field_4;
-	members_30d480 first_members;
-	members_30d480 second_members;
+	s_havok_world_island_list first_members;
+	s_havok_world_island_list second_members;
 	long field_20;
 	long field_24;
 	long field_28;
-	member_30d480 *field_2c;
+	s_havok_island_object_lists *field_2c;
 	char field_30[0xd0 - 0x30];
 	void *field_d0;
 	char field_d4[0x120 - 0xd4];
@@ -124,51 +125,51 @@ struct owner_30d480
 // member of its two lists; the first is dropped (the last moved into its
 // place) when its +0xc flag is clear
 // @retail 0x30ced0
-static void __cdecl function_30ced0(owner_30d480 const *owner, pointers_30c650 *out)
+static void __cdecl havok_world_collect_bodies(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {
 	if (owner->field_2c)
 	{
-		out->function_30c650(0, &owner->field_2c->field_3c);
+		out->havok_pointer_array_insert_range(0, &owner->field_2c->field_3c);
 	}
-	if (((entry_30ced0 *)out->data[0])->field_c == 0)
+	if (((s_havok_enumerated_body *)out->data[0])->field_c == 0)
 	{
 		out->size--;
 		out->data[0] = out->data[out->size];
 	}
-	member_30d480 *const *member;
+	s_havok_island_object_lists *const *member;
 	for (member = owner->first_members.data; member != owner->first_members.data + owner->first_members.size; member++)
 	{
-		out->function_30c650(out->size, &(*member)->field_3c);
+		out->havok_pointer_array_insert_range(out->size, &(*member)->field_3c);
 	}
 	for (member = owner->second_members.data; member != owner->second_members.data + owner->second_members.size; member++)
 	{
-		out->function_30c650(out->size, &(*member)->field_3c);
+		out->havok_pointer_array_insert_range(out->size, &(*member)->field_3c);
 	}
 }
 
 // the parts of every member of the owner's two lists, except those of kind 11
 // @retail 0x30cf70
-static void __cdecl function_30cf70(pointers_30c650 *out, owner_30d480 const *owner)
+static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_pointer_array *out, s_havok_world_reference_source const *owner)
 {
-	for (member_30d480 *const *first = owner->first_members.data; first != owner->first_members.data + owner->first_members.size; first++)
+	for (s_havok_island_object_lists *const *first = owner->first_members.data; first != owner->first_members.data + owner->first_members.size; first++)
 	{
-		members_30d480_parts const *parts = &(*first)->parts;
+		s_havok_island_constraint_list const *parts = &(*first)->parts;
 		long part_count = parts->size;
 		for (long part = 0; part < part_count; part++)
 		{
-			if (((part_30cf70 *)parts->data[part])->slot_8() != 11)
+			if (((c_havok_enumerated_constraint *)parts->data[part])->slot_8() != 11)
 			{
 				out->append_copy(parts->data[part]);
 			}
 		}
 	}
-	for (member_30d480 *const *second = owner->second_members.data; second != owner->second_members.data + owner->second_members.size; second++)
+	for (s_havok_island_object_lists *const *second = owner->second_members.data; second != owner->second_members.data + owner->second_members.size; second++)
 	{
-		members_30d480_parts const *parts = &(*second)->parts;
+		s_havok_island_constraint_list const *parts = &(*second)->parts;
 		long part_count = parts->size;
 		for (long part = 0; part < part_count; part++)
 		{
-			if (((part_30cf70 *)parts->data[part])->slot_8() != 11)
+			if (((c_havok_enumerated_constraint *)parts->data[part])->slot_8() != 11)
 			{
 				out->append_copy(parts->data[part]);
 			}
@@ -178,44 +179,45 @@ static void __cdecl function_30cf70(pointers_30c650 *out, owner_30d480 const *ow
 
 // the pointers in the +0x4c lists of every member of the owner's two lists
 // @retail 0x30d0c0
-static void __cdecl function_30d0c0(owner_30d480 const *owner, pointers_30c650 *out)
+static void __cdecl havok_world_collect_actions(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {
-	member_30d480 *const *member;
+	s_havok_island_object_lists *const *member;
 	for (member = owner->first_members.data; member != owner->first_members.data + owner->first_members.size; member++)
 	{
-		out->function_30c650(out->size, &(*member)->field_4c);
+		out->havok_pointer_array_insert_range(out->size, &(*member)->field_4c);
 	}
 	for (member = owner->second_members.data; member != owner->second_members.data + owner->second_members.size; member++)
 	{
-		out->function_30c650(out->size, &(*member)->field_4c);
+		out->havok_pointer_array_insert_range(out->size, &(*member)->field_4c);
 	}
 }
 
+// Appends bodies, volumes, noncontact constraints, actions and the collision filter to the output list.
 // @retail 0x30d480
-void __cdecl function_30d480(owner_30d480 const *owner, pointers_30c650 *out)
+void __cdecl havok_world_collect_references(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {
 	{
-		pointers_30c650 gathered;
-		function_30ced0(owner, &gathered);
-		pointers_30c650 view(gathered.data, gathered.size);
-		out->function_30c650(out->count(), &view);
+		s_havok_object_pointer_array gathered;
+		havok_world_collect_bodies(owner, &gathered);
+		s_havok_object_pointer_array view(gathered.data, gathered.size);
+		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
 	if (owner->field_124 > 0)
 	{
-		pointers_30c650 view(owner->field_120, owner->field_124);
-		out->function_30c650(out->count(), &view);
+		s_havok_object_pointer_array view(owner->field_120, owner->field_124);
+		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
 	{
-		pointers_30c650 gathered;
-		function_30cf70(&gathered, owner);
-		pointers_30c650 view(gathered.data, gathered.size);
-		out->function_30c650(out->count(), &view);
+		s_havok_object_pointer_array gathered;
+		havok_world_collect_noncontact_constraints(&gathered, owner);
+		s_havok_object_pointer_array view(gathered.data, gathered.size);
+		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
 	{
-		pointers_30c650 gathered;
-		function_30d0c0(owner, &gathered);
-		pointers_30c650 view(gathered.data, gathered.size);
-		out->function_30c650(out->count(), &view);
+		s_havok_object_pointer_array gathered;
+		havok_world_collect_actions(owner, &gathered);
+		s_havok_object_pointer_array view(gathered.data, gathered.size);
+		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
 	void *last = owner->field_d0;
 	if (last)

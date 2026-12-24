@@ -198,13 +198,13 @@ def test_weak_start_inside_an_earlier_weak_function_is_dropped():
 @pytest.mark.retail
 def test_retail_known_functions(retail_xbe):
     found = discover(Xbe(retail_xbe), not_starts=NOT_STARTS)
-    assert found[0x163ba0].end == 0x163bf4      # function_163ba0, ends with ret 4
+    assert found[0x163ba0].end == 0x163bf4      # crc32_add_bytes, ends with ret 4
     # 0x2238f4 never returns: its callers end at the call and the pop after it
     assert found[0x2305d0].end == 0x2305f5 and found[0x2305f5].end == 0x230612
     assert found[0x236917].end == 0x236926 and found[0x236926].end == 0x236937
     assert found[0x120c30].end == 0x120c35      # call 0x120c40, which loops forever, then padding
     assert 0x231c00 not in found and found[0x231ae9].end == 0x231c8c
-    assert found[0x163c00].end == 0x163c35      # function_163c00
+    assert found[0x163c00].end == 0x163c35      # crc32_build_table
     assert found[0x163ba0].calls == {0x163c00}
     assert found[0x1782a0].tail_jumps == {0x17add0}
     ordered = list(found.values())

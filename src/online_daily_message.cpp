@@ -1,16 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_08CA00.CPP: the message of the day, kept in
+/* ONLINE_DAILY_MESSAGE.CPP: the message of the day, kept in
    n:\message_of_the_day.dat (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "files.h"
 #include <string.h>
 #include "pending_messages.h"
 
 /* the request that receives the message of the day: its flags (bit 1: there
    is a message) and its kind */
-struct s_4672bc;
-extern s_4672bc g_4672bc;
+struct s_message_of_the_day_definition;
+extern s_message_of_the_day_definition g_4672bc;
 s_pending_message_header g_479780 =
 {
 	(dword)&g_4672bc, 0, 0, 4, 0, 0, NONE,
@@ -18,27 +18,27 @@ s_pending_message_header g_479780 =
 };
 char const *g_4672b8 = "message_of_the_day.dat";
 
-static inline void function_x454397(s_type_acf665 *reference)
+static inline void file_ref_clear(s_file_path_record *reference)
 {
 	memset(reference, 0, sizeof(*reference));
 	reference->signature = FILE_REFERENCE_SIGNATURE;
 	reference->location = NONE;
 }
 
-static inline void function_x73bce5(s_type_acf665 *reference, char const *name)
+static inline void file_ref_set_name(s_file_path_record *reference, char const *name)
 {
 	if (reference->flags & 1)
-		function_1373c0(reference->path);
-	function_137320(reference->path, name);
+		file_path_string_cut_last_part(reference->path);
+	file_path_append_name(reference->path, name);
 	reference->flags |= 1;
 }
 
 // @retail 0x8ca00
-void message_of_the_day_get_file(s_type_acf665 *file)
+void message_of_the_day_get_file(s_file_path_record *file)
 {
-	function_x454397(file);
-	function_137320(file->path, "n:\\");
-	function_x73bce5(file, g_4672b8);
+	file_ref_clear(file);
+	file_path_append_name(file->path, "n:\\");
+	file_ref_set_name(file, g_4672b8);
 }
 
 // @retail 0x8ca50
@@ -51,25 +51,26 @@ bool message_of_the_day_available(void)
 
 #include "language.h"
 
+// Writes the message of the day and the list of lines in the language of the console to the file.
 // @retail 0x8c900
-bool __stdcall function_8c900(const byte *messages)
+bool __stdcall message_of_the_day_save(const byte *messages)
 {
 	bool result = false;
-	s_type_acf665 file;
+	s_file_path_record file;
 	message_of_the_day_get_file(&file);
-	if (function_1367d0(&file))
+	if (file_ref_create_on_disk(&file))
 	{
 		dword error;
-		if (function_136970(&file, 2, &error))
+		if (file_ref_open(&file, 2, &error))
 		{
 			if (g_47ff38 == NONE)
 			{
-				g_47ff38 = function_11ca80(XGetLanguage());
+				g_47ff38 = language_from_console_setting(XGetLanguage());
 			}
 			const byte *local_0 = messages + g_47ff38 * 0x200;
 			long language = g_47ff38;
-			if (function_136d00(&file, 0x200, local_0) &&
-				function_136d00(&file, 0x4004, messages + 0x1200 + language * 0x4004))
+			if (file_ref_write(&file, 0x200, local_0) &&
+				file_ref_write(&file, 0x4004, messages + 0x1200 + language * 0x4004))
 				result = true;
 			if (CloseHandle(file.handle))
 			{
@@ -102,25 +103,26 @@ struct s_name_list
 };
 
 s_name_list *name_list_clear(s_name_list *list);
-void function_08cc20(s_name_buffer *buffer, const wchar_t *name);
-bool function_1368f0(s_type_acf665 *file);
+void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
+bool file_ref_exists(s_file_path_record *file);
 
 #pragma inline_depth(0)
-static __forceinline bool function_8ca71(s_type_acf665 *arg_0, dword arg_1, bool arg_2)
+static __forceinline bool message_of_the_day_seek(s_file_path_record *arg_0, dword arg_1, bool arg_2)
 {
  return file_ref_seek(arg_0, arg_1, arg_2);
 }
 #pragma inline_depth(8)
+// Reads the message of the day from its file, or one line picked at random from the list behind it.
 // @retail 0x8ca70
-bool __stdcall function_8ca70(long mode, s_name_buffer *output)
+bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 {
 	bool result = false;
-	s_type_acf665 file;
+	s_file_path_record file;
 	message_of_the_day_get_file(&file);
-	if (function_1368f0(&file) && message_of_the_day_available())
+	if (file_ref_exists(&file) && message_of_the_day_available())
 	{
 		dword error;
-		if (function_136970(&file, 1, &error))
+		if (file_ref_open(&file, 1, &error))
 		{
 			bool local_c793c4 = true;
 			if (file.position != 0)
@@ -134,7 +136,7 @@ bool __stdcall function_8ca70(long mode, s_name_buffer *output)
 				{
 					s_name_list list;
 					name_list_clear(&list);
-					function_8ca71(&file, 0x200, true);
+					message_of_the_day_seek(&file, 0x200, true);
 					if (file_ref_read(&file, sizeof(list), &list, true))
 					{
 						if (list.count <= 32)
@@ -142,7 +144,7 @@ bool __stdcall function_8ca70(long mode, s_name_buffer *output)
 							short choice_count = (short)list.count;
 							g_4e7408->seed = g_4e7408->seed * 0x19660d + 0x3c6ef35f;
 							short index = (short)(((g_4e7408->seed >> 16) * choice_count) >> 16);
-							function_08cc20(output, list.names[index].name);
+							name_buffer_set(output, list.names[index].name);
 							result = true;
 						}
 					}
@@ -152,28 +154,28 @@ bool __stdcall function_8ca70(long mode, s_name_buffer *output)
 					wchar_t message[256] = { 0 };
 					if (file_ref_read(&file, sizeof(message), message, true))
 					{
-						function_08cc20(output, message);
+						name_buffer_set(output, message);
 						result = true;
 					}
 				}
 			}
-			function_136bb0(&file);
+			file_ref_close(&file);
 		}
 	}
 	return result;
 }
 
 
-#include "unknown_080e10.h"
+#include "texture_cache_allocation_retry.h"
 extern s_physical_object *g_4e6464;
-long __stdcall function_12d2f0(long size, long user_data, long update, long release);
-void function_12c600(void);
-void function_12d520(long memory);
+long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
+void texture_cache_update_frame(void);
+void texture_cache_take_back_block(long memory);
 double timing_ticks_to_seconds(__int64 ticks);
-dword function_199560(void *data, dword size);
-bool __stdcall function_199740(byte *buffer, long size, byte *destination, long *decompressed_size);
+dword zlib_block_get_unpacked_size(void *data, dword size);
+bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
-struct s_4672bc
+struct s_message_of_the_day_definition
 {
  long unknown00;
  const wchar_t *filename;
@@ -186,22 +188,23 @@ struct s_4672bc
 };
 
 /* folded with 0xa45d0 in retail */
-static bool __stdcall function_a45d0(const byte *request)
+static bool __stdcall message_of_the_day_skip_retry(const byte *request)
 {
  return true;
 }
 
-bool __stdcall function_8c790(const byte *request);
+bool __stdcall message_of_the_day_received(const byte *request);
 
-/* the message of the day's handlers, laid out like g_46729c (src/unknown_08c5b0.cpp) */
-s_4672bc g_4672bc =
+/* the message of the day's handlers, laid out like g_46729c (src/bungienet_user_settings.cpp) */
+s_message_of_the_day_definition g_4672bc =
 {
  0, L"message_of_the_day.dat", 1,
- { {0, function_a45d0}, {0, function_8c790} }
+ { {0, message_of_the_day_skip_retry}, {0, message_of_the_day_received} }
 };
 
+// Unpacks the downloaded message of the day, if its size is right, and saves it to the file.
 // @retail 0x8c790
-bool __stdcall function_8c790(const byte *request)
+bool __stdcall message_of_the_day_received(const byte *request)
 {
  volatile bool result = false;
  if (*(short *)(request + 8) && (request[4] & 2))
@@ -213,15 +216,15 @@ bool __stdcall function_8c790(const byte *request)
    if (*(byte **)(request + 0x24) && *(dword *)(request + 0x28) > 16)
     source = *(byte **)(request + 0x24) + 16;
    dword size = *(dword *)(request + 0x28) - 16;
-   if (source && size > 0 && function_199560(source, size) == 0x25224)
+   if (source && size > 0 && zlib_block_get_unpacked_size(source, size) == 0x25224)
    {
-    byte *allocation = (byte *)function_80e14(0x25224, 0, 0, 0, 90, 1.0f);
+    byte *allocation = (byte *)texture_cache_borrow_with_timeout(0x25224, 0, 0, 0, 90, 1.0f);
     if (allocation)
     {
      long decompressed = 0;
-     if (function_199740(source, size, allocation, &decompressed) && function_8c900(allocation))
+     if (zlib_block_decompress(source, size, allocation, &decompressed) && message_of_the_day_save(allocation))
       result = true;
-     function_12d520((long)allocation);
+     texture_cache_take_back_block((long)allocation);
     }
    }
   }

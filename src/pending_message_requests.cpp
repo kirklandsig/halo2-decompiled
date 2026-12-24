@@ -1,21 +1,21 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_080F30.CPP: the requests that send and receive messages through
+/* PENDING_MESSAGE_REQUESTS.CPP: the requests that send and receive messages through
    the pending messages (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "pending_messages.h"
 #include "crc.h"
 #include "physical_memory.h"
 #include <xtl.h>
 #include <d3d8.h>
 
-bool function_0b49a0(long index, real *result);
+bool online_task_transfer_get_fraction_done(long index, real *result);
 
 // @retail 0x812a0
 dword pending_message_payload_crc(const void *data, long size)
 {
 	dword crc = 0xffffffff;
-	function_163ba0(&crc, (const byte *)data + 4, size - 4);
+	crc32_add_bytes(&crc, (const byte *)data + 4, size - 4);
 	return crc;
 }
 
@@ -90,7 +90,7 @@ bool pending_message_request_get_progress(s_pending_message_header *header, real
 	{
 		s_pending_message *message = &g_4d8c28[index];
 		if (message->task_index != NONE)
-			return function_0b49a0(message->task_index, progress);
+			return online_task_transfer_get_fraction_done(message->task_index, progress);
 		*progress = 0.0f;
 		result = true;
 	}
@@ -148,7 +148,7 @@ bool pending_message_request_send(s_pending_message_header *header, long value10
 
 long g_55e700;
 
-static __forceinline void function_81051(word *arg_0, word arg_1, bool arg_2)
+static __forceinline void request_flags_set_to(word *arg_0, word arg_1, bool arg_2)
 {
 	if (arg_2)
 		*arg_0 |= arg_1;
@@ -156,8 +156,9 @@ static __forceinline void function_81051(word *arg_0, word arg_1, bool arg_2)
 		*arg_0 &= ~arg_1;
 }
 
+// Ends a request with its result, tells its owner, and queues it again if it failed.
 // @retail 0x81050
-void function_81050(s_pending_message_header *header, long result)
+void pending_message_request_finish(s_pending_message_header *header, long result)
 {
 	*(short *)&header->unknown0c = header->state;
 	bool completed = false;
@@ -214,8 +215,8 @@ retry:
 		if (definition && definition->retry)
 		{
 			handled = definition->retry(header);
-			function_81051(&header->flags, 2, handled);
-			function_81051(&header->flags, 8, handled);
+			request_flags_set_to(&header->flags, 2, handled);
+			request_flags_set_to(&header->flags, 8, handled);
 		}
 		if (!handled)
 		{
@@ -235,25 +236,26 @@ retry:
 	}
 }
 
-void __stdcall function_8e0f0(long index, long result);
-void function_12d520(long memory);
+void __stdcall pending_message_finish(long index, long result);
+void texture_cache_take_back_block(long memory);
 
+// Cancels the transfer of a request whose memory is being released, and forgets the memory.
 // @retail 0x812d0
-void __stdcall function_812d0(void *allocation, s_pending_message_header *header)
+void __stdcall pending_message_request_release_memory(void *allocation, s_pending_message_header *header)
 {
  if (header->kind && header->pending_index != NONE)
-  function_8e0f0(header->pending_index, 13);
+  pending_message_finish(header->pending_index, 13);
  if (header->data)
  {
-  function_12d520((long)header->data);
+  texture_cache_take_back_block((long)header->data);
   header->data = 0;
   header->size = 0;
  }
 }
 
 extern s_physical_object *g_4e6464;
-long __stdcall function_12d2f0(long size, long user_data, long update, long release);
-void function_12c600(void);
+long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
+void texture_cache_update_frame(void);
 double timing_ticks_to_seconds(__int64 ticks);
 
 static inline __int64 pending_read_ticks(void)
@@ -262,20 +264,21 @@ static inline __int64 pending_read_ticks(void)
  __asm rdtsc
 }
 
-#include "unknown_080e10.h"
+#include "texture_cache_allocation_retry.h"
 
 struct s_pending_message_storage : s_pending_message_header
 {
 };
 
+// Allocates memory for all a request may receive, trying for up to a second.
 // @retail 0x80e10
-bool function_80e10(s_pending_message_storage *request, void **output, long *size)
+bool pending_message_request_allocate(s_pending_message_storage *request, void **output, long *size)
 {
  long capacity = request->capacity;
  bool result = false;
  if ((dword)capacity >= 16 && !request->data)
  {
-  void *allocation = (void *)function_80e14(capacity, (long)request, 0, (long)function_812d0, 90, 1.0f);
+  void *allocation = (void *)texture_cache_borrow_with_timeout(capacity, (long)request, 0, (long)pending_message_request_release_memory, 90, 1.0f);
   request->data = allocation;
   if (allocation)
   {

@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1C62F0.CPP: the animation channels (0x1c62f0..0x1c7450) */
+/* ANIMATION_PLAYBACK_SAMPLING.CPP: the animation channels (0x1c62f0..0x1c7450) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1c62f0.h"
-#include "unknown_1cafc0.h"
-#include "unknown_0259d0.h"
+#include "animation_playback_sampling.h"
+#include "animation_state.h"
+#include "real_math_types.h"
 #include "normalize3d.h"
-#include "unknown_xd56787.h"
-#include "unknown_11cb00.h"
+#include "animation_node_decoders.h"
+#include "quaternion_and_segment_math.h"
 #include <float.h>
 #include <string.h>
 
@@ -78,7 +78,7 @@ void c_animation_channel::clear()
 }
 
 // @retail 0x1c6470
-bool c_animation_channel::set(long graph_tag_index, word flags, c_type_709360 animation_id, long unknown08,
+bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long unknown08,
 	char unknown0c, char unknown0d, char unknown0e)
 {
 	if (graph_tag_index != NONE && animation_id.index != NONE)
@@ -121,12 +121,12 @@ s_graph_tag *c_animation_channel_get_graph(c_animation_channel const *channel)
 // @retail 0x1c7380
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data)
 {
-	c_type_709360 animation_id = channel->animation_id;
+	c_animation_in_graph animation_id = channel->animation_id;
 
-	function_1ddb40(data, graph_tag_get(channel->graph_tag_index), animation_id);
+	animation_graph_get_codec_input(data, graph_tag_get(channel->graph_tag_index), animation_id);
 }
 
-/* the codecs' readers of an animation's data (unknown_20aa70.cpp, which
+/* the codecs' readers of an animation's data (animation_frame_motion.cpp, which
    names s_animation_data s_anim_data) */
 struct s_anim_header;
 struct s_anim_data
@@ -139,9 +139,9 @@ struct s_anim_data
 
 	void movement_get(vector3f *out, long index, real *w);
 };
-void function_20ad40(s_anim_data *data, vector3f *a, vector3f *b, long index);
+void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, long index);
 
-/* the sampling state the codecs' decoders read (unknown_279d80.cpp,
+/* the sampling state the codecs' decoders read (animation_node_sampling.cpp,
    animation_channel_decoders.cpp) */
 
 // @retail 0x1c73a0
@@ -176,14 +176,14 @@ void c_animation_channel_movement_get(c_animation_channel const *channel, vector
 	*value = 0.0f;
 	if (channel->animation_id.index != NONE)
 	{
-		struct s_movement_1c6dc0 : s_animation_data
+		struct s_animation_channel_movement : s_animation_data
 		{
 			__forceinline void movement_get(vector3f *vector, long frame, real *value)
 			{
 				((s_anim_data *)this)->movement_get(vector, frame, value);
 			}
 		};
-		s_movement_1c6dc0 data;
+		s_animation_channel_movement data;
 
 		c_animation_channel_data_get(channel, &data);
 		data.movement_get(vector, frame, value);
@@ -198,14 +198,14 @@ bool c_animation_channel_frame_sample(c_animation_channel const *channel, real f
 	if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 	{
 		long frame_index = real_truncate(frame);
-		struct s_sample_1c6c80 : s_animation_data
+		struct s_animation_channel_frame_sample : s_animation_data
 		{
 			__forceinline void frame_sample(vector3f *delta, vector3f *position, long frame_index)
 			{
-				function_20ad40((s_anim_data *)this, delta, position, frame_index);
+				animation_sample_position_key((s_anim_data *)this, delta, position, frame_index);
 			}
 		};
-		s_sample_1c6c80 data;
+		s_animation_channel_frame_sample data;
 
 		c_animation_channel_data_get(channel, &data);
 		data.frame_sample(delta, position, frame_index);
@@ -224,7 +224,7 @@ void c_animation_channel::update_events()
 	unknown16 = 0;
 	if (animation_id.index != NONE)
 	{
-		s_animation *animation = function_1c6440();
+		s_animation *animation = animation_channel_get_clip();
 		real position = frame_position;
 		real end = rate > 0.0f ? (real)animation->frame_count + 1.0f : 0.0f;
 		real lower;
@@ -257,14 +257,15 @@ void c_animation_channel::update_events()
 	}
 }
 
+// Looks up the current animation in the channel graph or returns null if the channel has no animation.
 // @retail 0x1c6440
-s_animation *c_animation_channel::function_1c6440() const
+s_animation *c_animation_channel::animation_channel_get_clip() const
 {
 	s_animation *animation = NULL;
 
 	if (animation_id.index != NONE)
 	{
-		animation = function_1daea0(graph_tag_get(graph_tag_index), animation_id);
+		animation = animation_graph_resolve_and_request(graph_tag_get(graph_tag_index), animation_id);
 	}
 	return animation;
 }
@@ -272,7 +273,7 @@ s_animation *c_animation_channel::function_1c6440() const
 // @retail 0x1c6500
 void c_animation_channel::set_frame_last()
 {
-	s_animation *animation = function_1c6440();
+	s_animation *animation = animation_channel_get_clip();
 	real frame = (real)(animation->frame_count - 1) + 0.0001f;
 
 	if (0.0f > frame)
@@ -287,7 +288,7 @@ void c_animation_channel::set_frame_last()
 // @retail 0x1c6560
 void c_animation_channel::set_frame_position(real frame)
 {
-	s_animation *animation = function_1c6440();
+	s_animation *animation = animation_channel_get_clip();
 
 	frame_position = PIN(frame, 0.0f, (real)animation->frame_count - 0.0001f);
 	if ((flags & 1) && !(unknown11 & 9))
@@ -307,7 +308,7 @@ void c_animation_channel::set_frame_position(real frame)
 // @retail 0x1c6620
 void c_animation_channel::set_frame_ratio(real ratio)
 {
-	s_animation *animation = function_1c6440();
+	s_animation *animation = animation_channel_get_clip();
 	real last_frame = (real)(animation->frame_count - 1) + 0.0001f;
 	real frame = last_frame * ratio;
 
@@ -333,7 +334,7 @@ void c_animation_channel::update(s_animation_state *state, animation_event_callb
 void c_animation_channel::set_frame_ratio_and_advance(real ratio, s_animation_state *state,
 	animation_event_callback callback, long user)
 {
-	s_animation *animation = function_1c6440();
+	s_animation *animation = animation_channel_get_clip();
 	real last_frame;
 	real frame;
 
@@ -350,7 +351,7 @@ real c_animation_channel::get_frame_ratio() const
 
 	if (animation_id.index != NONE)
 	{
-		real frame_count = (real)function_1c6440()->frame_count;
+		real frame_count = (real)animation_channel_get_clip()->frame_count;
 
 		if (frame_count > 0.0f)
 		{
@@ -369,7 +370,7 @@ real c_animation_channel::get_duration() const
 
 	if (animation_id.index != NONE)
 	{
-		result = (real)function_1c6440()->frame_count * (1.0f / 30.0f);
+		result = (real)animation_channel_get_clip()->frame_count * (1.0f / 30.0f);
 	}
 	return result;
 }
@@ -381,7 +382,7 @@ real c_animation_channel::get_event_time() const
 
 	if (animation_id.index != NONE)
 	{
-		long frame = animation_event_frame_get(function_1c6440(), 0);
+		long frame = animation_event_frame_get(animation_channel_get_clip(), 0);
 
 		if (frame != NONE)
 		{
@@ -398,7 +399,7 @@ bool c_animation_channel::is_unflagged0() const
 
 	if (graph_tag_index != NONE && animation_id.index != NONE)
 	{
-		result = !TEST_FIELD_BIT(function_1c6440()->flag0);
+		result = !TEST_FIELD_BIT(animation_channel_get_clip()->flag0);
 	}
 	return result;
 }
@@ -410,13 +411,13 @@ bool c_animation_channel::is_unflagged6() const
 
 	if (graph_tag_index != NONE && animation_id.index != NONE)
 	{
-		result = !TEST_FIELD_BIT(function_1c6440()->flag6);
+		result = !TEST_FIELD_BIT(animation_channel_get_clip()->flag6);
 	}
 	return result;
 }
 
-/* the animation sampler and the node masks (unknown_279d80.cpp) */
-void function_279d80(s_graph_tag *graph, c_type_709360 animation_id, long node_count, real frame, real weight,
+/* the animation sampler and the node masks (animation_node_sampling.cpp) */
+void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate);
 void node_mask_and(dword *mask, dword const *other);
 
@@ -428,7 +429,7 @@ dword const *node_masks_combine(dword const *mask, dword const *other);
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms, long unused6, long unused7)
 {
-	s_animation *animation = function_1c6440();
+	s_animation *animation = animation_channel_get_clip();
 	bool interpolate;
 	dword const *graph_mask;
 	dword const *mask;
@@ -438,8 +439,8 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 
 	if (unknown10 && animation->type)
 	{
-		c_type_709360 id = animation_id;
-		function_1dd9d0(graph_tag_get(graph_tag_index), id);
+		c_animation_in_graph id = animation_id;
+		animation_graph_request_variants(graph_tag_get(graph_tag_index), id);
 		return;
 	}
 	channel_flags = flags;
@@ -466,10 +467,10 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	inheritance = NULL;
 	if (animation_id.index != NONE && animation_id.graph_index != NONE)
 	{
-		inheritance = function_1daff0(graph_tag_get(*(volatile long const *)&graph_tag_index), animation_id);
+		inheritance = animation_graph_resolve_node_mapping(graph_tag_get(*(volatile long const *)&graph_tag_index), animation_id);
 	}
-	c_type_709360 id = animation_id;
-	function_279d80(graph_tag_get(graph_tag_index), id, node_count, frame_position, weight, inheritance, mask, transforms,
+	c_animation_in_graph id = animation_id;
+	animation_graph_sample_frame(graph_tag_get(graph_tag_index), id, node_count, frame_position, weight, inheritance, mask, transforms,
 		interpolate);
 }
 /* the graph's sound or effect an animation's event names, or NULL */
@@ -642,9 +643,9 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 void __stdcall c_animation_channel_advance(c_animation_channel *channel, real frame, s_animation_state *state,
 	animation_event_callback callback, long user)
 {
-	c_type_709360 animation_id = channel->animation_id;
+	c_animation_in_graph animation_id = channel->animation_id;
 	s_graph_tag *graph = c_animation_channel_get_graph(channel);
-	s_animation *animation = channel->function_1c6440();
+	s_animation *animation = channel->animation_channel_get_clip();
 	real position = channel->frame_position;
 	real last_frame;
 	real next_frame;
@@ -673,8 +674,8 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 				{
 					if ((channel->flags & 0x20) && animation->loop_frame_index == 0)
 					{
-						c_type_709360 current = channel->animation_id;
-						c_type_709360 variant;
+						c_animation_in_graph current = channel->animation_id;
+						c_animation_in_graph variant;
 						variant = state->variant_get(current);
 						channel->animation_id = variant;
 						if (channel->flags & 8)
@@ -682,7 +683,7 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 							channel->rate = 1.0f;
 						}
 						animation_id = variant;
-						animation = channel->function_1c6440();
+						animation = channel->animation_channel_get_clip();
 					}
 					position = (real)animation->loop_frame_index;
 					next_frame = next_frame - last_frame + position;
@@ -745,15 +746,15 @@ void c_animation_channel::movement_rate_get(vector3f *vector, real *value) const
 }
 
 /* the samplers of an aiming screen and of a frame ratio, and the node masks'
-   combination (unknown_279d80.cpp) */
-void function_279e40(s_aiming_screen const *screen, s_graph_tag *graph, c_type_709360 animation_id, long node_count,
+   combination (animation_node_sampling.cpp) */
+void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph, c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
 	real_quaternion_transform *transforms);
-void function_27a060(s_graph_tag *graph, c_type_709360 animation_id, long node_count, real ratio, real weight,
+void animation_sample_by_ratio(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real ratio, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms);
 dword const *node_masks_combine(dword const *mask, dword const *other);
 
-PRIVATE __forceinline dword const *function_1c7101(c_animation_channel const *arg_0)
+PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_channel const *arg_0)
 {
 	dword const *local_0 = NULL;
 	if (arg_0->flags & 0x800)
@@ -770,11 +771,11 @@ void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword
 	dword const *const *local_0 = &node_mask;
 	if (animation_id.index != NONE)
 	{
-		s_aiming_screen const *screen = (s_aiming_screen const *)function_1daf30(graph_tag_get(graph_tag_index), animation_id);
+		s_aiming_screen const *screen = (s_aiming_screen const *)animation_graph_get_aiming_screen(graph_tag_get(graph_tag_index), animation_id);
 
 		if (screen)
 		{
-			dword const *graph_mask = function_1c7101(this);
+			dword const *graph_mask = animation_channel_get_node_mask(this);
 			dword const *mask = NULL;
 			s_graph_inheritance *inheritance;
 
@@ -785,10 +786,10 @@ void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword
 			inheritance = NULL;
 			if (animation_id.index != NONE && animation_id.graph_index != NONE)
 			{
-				inheritance = function_1daff0(graph_tag_get(*(volatile long const *)&graph_tag_index), animation_id);
+				inheritance = animation_graph_resolve_node_mapping(graph_tag_get(*(volatile long const *)&graph_tag_index), animation_id);
 			}
-			c_type_709360 id = animation_id;
-			function_279e40(screen, graph_tag_get(graph_tag_index), id, node_count, yaw, pitch, weight,
+			c_animation_in_graph id = animation_id;
+			animation_sample_aiming_screen(screen, graph_tag_get(graph_tag_index), id, node_count, yaw, pitch, weight,
 				inheritance, mask, transforms);
 		}
 	}
@@ -819,9 +820,9 @@ void c_animation_channel::sample_ratio(real ratio, real weight, long node_count,
 	inheritance = NULL;
 	if (animation_id.index != NONE && animation_id.graph_index != NONE)
 	{
-		inheritance = function_1daff0(graph_tag_get(*(volatile long const *)&graph_tag_index), animation_id);
+		inheritance = animation_graph_resolve_node_mapping(graph_tag_get(*(volatile long const *)&graph_tag_index), animation_id);
 	}
-	c_type_709360 id = animation_id;
-	function_27a060(graph_tag_get(graph_tag_index), id, node_count, ratio, weight, inheritance, mask,
+	c_animation_in_graph id = animation_id;
+	animation_sample_by_ratio(graph_tag_get(graph_tag_index), id, node_count, ratio, weight, inheritance, mask,
 		transforms);
 }

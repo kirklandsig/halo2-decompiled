@@ -4,13 +4,14 @@
 #include "axis_sweep_2e1090.h"
 
 // @retail 0x2e0000
-long class_2e0000::entry_total() const
+long c_havok_sweep_size_view::entry_total() const
 {
 	return (field_44 - field_70) * 24 + 0x24;
 }
 
+// Computes the world bounds of a box from the values of its six endpoints.
 // @retail 0x2e0020
-void class_2e1090::function_2e0020(element_2e1090 const *element, bounds_2e0020 *bounds)
+void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds)
 {
 	__m128 corner;
 #if GAME_BUILD

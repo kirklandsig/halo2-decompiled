@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 #include "handles_storage.h"
-/* UNKNOWN_17D2A0.CPP: the decals (entry 37 of the lifecycle table) */
+/* DECAL_RECORDS.CPP: the decals (entry 37 of the lifecycle table) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "physical_memory.h"
 #include <string.h>
 #include <xtl.h>
@@ -62,19 +62,19 @@ struct s_decal_globals
 
 s_decal_globals *g_4ea94c;
 
-/* the first decal of each decal definition (unknown_03d380.cpp) */
+/* the first decal of each decal definition (game_state_module_callbacks.cpp) */
 
-void function_163ba0(dword *crc_reference, void const *buffer, long buffer_size);
-void function_43890(void);
-__declspec(noinline) void function_43990(void);
-void function_23aa70(void);
-void __stdcall function_23aad0(long a, long b, long c);
-void function_17d5f0(bool permanent);
-void function_17d860(long decal_index);
+void crc32_add_bytes(dword *crc_reference, void const *buffer, long buffer_size);
+void decal_vertex_cache_initialize(void);
+__declspec(noinline) void decal_vertex_cache_new_frame(void);
+void decals_clear_structure_clusters(void);
+void __stdcall decals_update_active_clusters(long a, long b, long c);
+void decals_clear_kept_marks(bool permanent);
+void decal_unlink_and_release(long decal_index);
 
 struct s_bsp3d;
 extern s_bsp3d *g_4e033c;
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 struct s_decal_structure_leaf
 {
@@ -90,8 +90,9 @@ struct s_decal_structure_bsp
 
 #define DECAL(index) ((s_decal_datum *)g_4ea950->data + ((index) & 0xffff))
 
+// Allocates the decal records and the decal lists of the game state, and sets up the vertex cache.
 // @retail 0x17d220
-void function_17d220(void)
+void decals_allocate_pool(void)
 {
 	g_4ea950 = data_new_inlined("decals", 0x400, sizeof(s_decal_datum), 0, g_510c2c);
 
@@ -99,13 +100,14 @@ void function_17d220(void)
 	byte *base = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 
 	game_state_globals.cpu_allocation_size += sizeof(s_decal_globals);
-	function_163ba0(&game_state_globals.allocation_size_checksum, &size, 4);
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
 	g_4ea94c = (s_decal_globals *)base;
-	function_43890();
+	decal_vertex_cache_initialize();
 }
 
+// Forgets the decal records and releases the vertex buffer and the vertex cache.
 // @retail 0x17d2a0
-void function_17d2a0(void)
+void decals_free_vertex_memory(void)
 {
 	g_4ea950 = 0;
 	if (g_509444)
@@ -131,10 +133,11 @@ void decals_initialize_for_new_map(void)
 	record_pool_release_all(decals);
 }
 
+// Unmarks all kept and permanent decals, empties the vertex cache and closes the decal records.
 // @retail 0x17d330
-void function_17d330(void)
+void decals_end_map(void)
 {
-	function_17d5f0(true);
+	decals_clear_kept_marks(true);
 	physical_memory_flush((s_physical_object *)g_509448);
 	g_4ea950->valid = false;
 }
@@ -156,8 +159,9 @@ void decal_link(short cell_y, short cell_x, long decal_index)
 	*cell = decal_index;
 }
 
+// Makes a copy of a decal that belongs to the same group and links it into another cluster.
 // @retail 0x17d100
-long __stdcall function_17d100(long cell_y, long source_index)
+long __stdcall decal_copy_to_cluster(long cell_y, long source_index)
 {
 	long decal_index = record_pool_allocate(g_4ea950);
 
@@ -194,7 +198,7 @@ void decals_update_locations(void)
 
 			if (g_4686c4 != NONE)
 			{
-				long leaf_index = function_14a280(g_4e033c, 0, &decal->position);
+				long leaf_index = bsp3d_find_leaf(g_4e033c, 0, &decal->position);
 
 				if (leaf_index != NONE)
 				{
@@ -221,10 +225,11 @@ void decals_update_locations(void)
 	}
 }
 
+// Deletes the decals placed by the level and moves all others from the cluster lists to the unassigned list.
 // @retail 0x17d440
-void function_17d440(void)
+void decals_leave_structure_bsp(void)
 {
-	function_23aa70();
+	decals_clear_structure_clusters();
 
 	if (g_4ea950->valid)
 	{
@@ -258,7 +263,7 @@ void function_17d440(void)
 	}
 }
 
-PRIVATE __forceinline long data_scan_17d5f0(s_record_pool *data, long index)
+PRIVATE __forceinline long record_pool_find_used_index(s_record_pool *data, long index)
 {
 	if (index >= 0)
 	{
@@ -277,8 +282,9 @@ PRIVATE __forceinline long data_scan_17d5f0(s_record_pool *data, long index)
 	return NONE;
 }
 
+// Clears the kept mark of every decal, and the permanent mark too when asked.
 // @retail 0x17d5f0
-void function_17d5f0(bool permanent)
+void decals_clear_kept_marks(bool permanent)
 {
 	s_record_pool *decals = g_4ea950;
 
@@ -290,7 +296,7 @@ void function_17d5f0(bool permanent)
 
 		for (;;)
 		{
-			long next_index = data_scan_17d5f0(decals, index + 1);
+			long next_index = record_pool_find_used_index(decals, index + 1);
 			if (next_index == NONE)
 				break;
 			decal = (s_decal_datum *)(decals->data + decals->size * next_index);
@@ -317,13 +323,13 @@ void __stdcall decals_render(long a, long b, long c)
 	long const *a_reference = &a;
 	long const *b_reference = &b;
 	long const *c_reference = &c;
-	function_23aad0(*a_reference, *b_reference, *c_reference);
+	decals_update_active_clusters(*a_reference, *b_reference, *c_reference);
 }
 
-PRIVATE __forceinline s_decal_datum *data_step_17ce60(s_record_pool_iterator *it)
+PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator *it)
 {
 	s_record_pool *data = it->data;
-	long next = data_scan_17d5f0(data, it->index + 1);
+	long next = record_pool_find_used_index(data, it->index + 1);
 	if (next == NONE)
 		return 0;
 	s_decal_datum *datum = (s_decal_datum *)(data->data + data->size * next);
@@ -332,8 +338,9 @@ PRIVATE __forceinline s_decal_datum *data_step_17ce60(s_record_pool_iterator *it
 	return datum;
 }
 
+// Unmarks kept decal groups at random until at most 128 are left; gives up after 100 passes.
 // @retail 0x17ce60
-bool function_17ce60(void)
+bool decals_reduce_kept_count(void)
 {
 	s_record_pool_iterator iterator;
 	iterator.data = g_4ea950;
@@ -345,7 +352,7 @@ bool function_17ce60(void)
 	{
 		if (globals->fading_count <= 0x80)
 			return true;
-		s_decal_datum *decal = data_step_17ce60(&iterator);
+		s_decal_datum *decal = decal_iterator_next(&iterator);
 		if (!(!decal))
 		{} else {
 			iterator.data = g_4ea950;
@@ -381,8 +388,9 @@ bool function_17ce60(void)
 	return false;
 }
 
+// Creates a decal for a vertex cache block, marks some at random to be kept, and links it into its cluster.
 // @retail 0x17cfa0
-long function_17cfa0(long definition_index, long first_index, short cluster_index, short decal_type, bool permanent)
+long decal_create(long definition_index, long first_index, short cluster_index, short decal_type, bool permanent)
 {
 	s_record_pool *decals = g_4ea950;
 	long decal_index = record_pool_allocate(decals);
@@ -433,7 +441,7 @@ long function_17cfa0(long definition_index, long first_index, short cluster_inde
 		{
 			decal->flags = 0;
 		}
-		if (globals->fading_count > 0x100 && !function_17ce60())
+		if (globals->fading_count > 0x100 && !decals_reduce_kept_count())
 		{
 			record_pool_release(decals, decal_index);
 			return NONE;
@@ -450,8 +458,9 @@ long function_17cfa0(long definition_index, long first_index, short cluster_inde
 	return decal_index;
 }
 
+// Fades a decal near the end of its life and deletes its group when the time is up; returns true if deleted.
 // @retail 0x17ccd0
-bool function_17ccd0(long decal_index)
+bool decal_update_lifetime(long decal_index)
 {
 	s_decal_datum *decal = DECAL(decal_index);
 	real age = (real)(g_510c54->game_time - decal->creation_time) * g_510c54->rate;
@@ -497,8 +506,9 @@ bool function_17ccd0(long decal_index)
 	return result;
 }
 
+// Ages the first decal of a group and gives its opacity to the other members.
 // @retail 0x17cc60
-void function_17cc60(long decal_index)
+void decal_group_update_fade(long decal_index)
 {
 	s_decal_datum *decal = DECAL(decal_index);
 
@@ -507,7 +517,7 @@ void function_17cc60(long decal_index)
 		long index = decal->next_in_group_index;
 		long alpha = decal->alpha;
 
-		if (!function_17ccd0(decal->first_index))
+		if (!decal_update_lifetime(decal->first_index))
 		{
 			while (index != NONE)
 			{
@@ -520,24 +530,26 @@ void function_17cc60(long decal_index)
 	}
 }
 
+// Starts a new frame of the vertex cache and ages and fades every decal group.
 // @retail 0x17d690
-void function_17d690(void)
+void decals_frame_update(void)
 {
 	s_record_pool_iterator iterator;
 	iterator.data = g_4ea950;
 	if (iterator.data->valid)
 	{
-		function_43990();
+		decal_vertex_cache_new_frame();
 		iterator.index = NONE;
 		while (data_iterator_next_inlined(&iterator))
-			function_17cc60(iterator.datum_index);
+			decal_group_update_fade(iterator.datum_index);
 	}
 }
 
+// Clears the kept marks and deletes every decal group that is not permanent.
 // @retail 0x17d520
-void function_17d520(void)
+void decals_delete_all_temporary(void)
 {
-	function_17d5f0(false);
+	decals_clear_kept_marks(false);
 
 	s_physical_object *manager = (s_physical_object *)g_509448;
 
@@ -553,7 +565,7 @@ void function_17d520(void)
 
 	for (;;)
 	{
-		long next_index = data_scan_17d5f0(decals, index + 1);
+		long next_index = record_pool_find_used_index(decals, index + 1);
 		if (next_index == NONE)
 			break;
 
@@ -566,8 +578,9 @@ void function_17d520(void)
 	}
 }
 
+// Deletes the permanent decal groups of a cluster, or of the unassigned list when given -1.
 // @retail 0x17d710
-void function_17d710(short cluster_index)
+void decals_delete_permanent_in_cluster(short cluster_index)
 {
 	if (g_4ea950->valid)
 	{
@@ -618,18 +631,19 @@ void decal_delete_group(long decal_index)
 {
 	long next_index = DECAL(decal_index)->next_in_group_index;
 
-	function_17d860(decal_index);
+	decal_unlink_and_release(decal_index);
 	while (next_index != NONE)
 	{
 		long index = next_index;
 
 		next_index = DECAL(index)->next_in_group_index;
-		function_17d860(index);
+		decal_unlink_and_release(index);
 	}
 }
 
+// Takes one decal out of its cluster list or the unassigned list and releases its record.
 // @retail 0x17d860
-void function_17d860(long decal_index)
+void decal_unlink_and_release(long decal_index)
 {
 	s_decal_datum *decal = DECAL(decal_index);
 

@@ -165,12 +165,17 @@ class Run:
     (False, True, False), (True, True, False), (False, False, True), (True, False, True)])
 def test_owner_gathering(solver_images, precision, grow, alias, mutate):
     retail, compiled, mapping = solver_images
-    entries = [0x30d480, symbol(mapping, 'function_30d480')]
+    entries = [0x30d480, symbol(mapping, 'havok_world_collect_references')]
     allocators = [0x480118, symbol(mapping, 'g_480118')]
-    names = {0x30c650: 'insert', 0x30ced0: 'first', 0x30cf70: 'parts', 0x30d0c0: 'actions',
-             0x2d9160: 'reserve', 0x2d91d0: 'grow', 0x2d8db0: 'copy'}
-    helpers = [names, {symbol(mapping, ('pointers_30c650::' if va == 0x30c650 else '') +
-                             'function_%x' % va): name for va, name in names.items()}]
+    helpers = [(0x30c650, 'insert', 's_havok_object_pointer_array::havok_pointer_array_insert_range'),
+               (0x30ced0, 'first', 'havok_world_collect_bodies'),
+               (0x30cf70, 'parts', 'havok_world_collect_noncontact_constraints'),
+               (0x30d0c0, 'actions', 'havok_world_collect_actions'),
+               (0x2d9160, 'reserve', 'havok_array_set_capacity'),
+               (0x2d91d0, 'grow', 'havok_array_double_capacity'),
+               (0x2d8db0, 'copy', 'havok_memory_copy_bytes')]
+    helpers = [{va: label for va, label, _ in helpers},
+               {symbol(mapping, name): label for _, label, name in helpers}]
     for seed in range(96):
         results = [Run(machine, entry, allocator, helper, seed, grow, alias, mutate, precision).run()
                    for machine, entry, allocator, helper in zip((retail, compiled), entries, allocators, helpers)]

@@ -5,33 +5,33 @@
 #include "owned_reference_318b90.h"
 #include "contact_manager_30c3b0.h"
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
-class deletable_30c770
+class c_havok_releasable_contact_factory
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-class table_2e5a20
+class c_havok_contact_factory_table
 {
 public:
 	char unknown0[0xc];
-	referenced_2d88a0 *entry[8][8];
+	c_havok_referenced_object *entry[8][8];
 
-	void set_all(referenced_2d88a0 *object, long index);
+	void set_all(c_havok_referenced_object *object, long index);
 };
 
-typedef holder_30c760 third_30c770;
+typedef c_havok_null_contact_factory third_30c770;
 
 // drops a reference, deleting the object with the last one; objects that
 // came with the cache file are never deleted, their count goes back to 1
-inline void release_30c770(referenced_2d88a0 *object)
+inline void release_30c770(c_havok_referenced_object *object)
 {
 	object->reference_count--;
 	if (object->reference_count == 0)
 	{
-		if (function_279740((long)object))
+		if (havok_object_is_cache_resident((long)object))
 		{
 			object->reference_count = 1;
 		}
@@ -39,27 +39,28 @@ inline void release_30c770(referenced_2d88a0 *object)
 		{
 			// the deleting destructor, first in the vtable, without the null
 			// test `delete` adds
-			((deletable_30c770 *)object)->destroy(1);
+			((c_havok_releasable_contact_factory *)object)->destroy(1);
 		}
 	}
 }
 
-class class_30c770
+class c_havok_pair_factory_setup
 {
 public:
 	char unknown0[0xc8];
-	table_2e5a20 *table;
+	c_havok_contact_factory_table *table;
 
-	void function_30c770();
+	void havok_world_register_contact_factories();
 };
 
+// Installs the constraint, simple and null contact manager factories by collision response type.
 // @retail 0x30c770
-void class_30c770::function_30c770()
+void c_havok_pair_factory_setup::havok_world_register_contact_factories()
 {
-	referenced_2d88a0 *first = (referenced_2d88a0 *)new class_319080(this);
-	referenced_2d88a0 *second = (referenced_2d88a0 *)new class_318b90(this);
+	c_havok_referenced_object *first = (c_havok_referenced_object *)new c_havok_contact_constraint_factory(this);
+	c_havok_referenced_object *second = (c_havok_referenced_object *)new c_havok_simple_contact_factory(this);
 	third_30c770 *third = new third_30c770;
-	table_2e5a20 *kinds = table;
+	c_havok_contact_factory_table *kinds = table;
 	kinds->set_all(first, 1);
 	kinds->set_all(second, 2);
 	kinds->set_all(third, 3);

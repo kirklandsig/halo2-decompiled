@@ -16,12 +16,12 @@
    is compared with the memory (graphics_vulkan.c).
 
    What the game's code shows:
-   - The clear covers the viewport: function_14b60 calls function_14ac0
+   - The clear covers the viewport: render_target_clear calls render_target_clear_full_screen
      first when the picture is letterboxed (g_485607), which sets the
      viewport to the whole 640 x 480, clears, and sets the saved viewport
      back before the caller's own clear. Every caller passes no rectangles
      (count 0, a null pointer).
-   - The flag word: function_14b60 builds it from the game's own flags:
+   - The flag word: render_target_clear builds it from the game's own flags:
      its bit 0 gives 0xf0 (the colour), its bits 1 to 4 give 0x10, 0x20,
      0x40 and 0x80 (one colour channel each), its bits 5 and 6 give 1 and
      2 (depth and stencil, cleared to the depth and stencil arguments).
@@ -31,17 +31,17 @@
    - The colour is a 32-bit word with alpha in the top byte, then red,
      green and blue (the game clears a normal map's target to 0x8080ff,
      the flat normal: x and y a half, z one), and a 32-bit frame buffer
-     pixel is the same word (function_13d80 writes one word a pixel,
-     function_13f10 copies frame buffer rows into 32-bit bitmaps).
+     pixel is the same word (screen_overlay_draw writes one word a pixel,
+     back_buffer_swap copies frame buffer rows into 32-bit bitmaps).
    - The back buffer is linear, 32 bits a pixel, and the game makes its
-     own headers over the frame buffers' memory (function_14600: the back
+     own headers over the frame buffers' memory (frame_buffers_create: the back
      buffer's words over the depth buffer's data as a colour target), so a
      target is known by where its data is, not by its header.
-   - The depth and stencil buffer is format 0x2a (function_12490, and
-     function_128c0 unless g_485ac8 asks for 0x2b), 32 bits a pixel
-     (function_13f10 reads it at 4 bytes a pixel); the clear's depth is a
-     float from 0 to 1 (every caller passes 1.0, function_14b60 passes its
-     caller's) and its stencil a byte (function_14b60's argument). The
+   - The depth and stencil buffer is format 0x2a (render_device_create_basic, and
+     render_device_configure unless g_485ac8 asks for 0x2b), 32 bits a pixel
+     (back_buffer_swap reads it at 4 bytes a pixel); the clear's depth is a
+     float from 0 to 1 (every caller passes 1.0, render_target_clear passes its
+     caller's) and its stencil a byte (render_target_clear's argument). The
      public register descriptions of the graphics unit give a 24-bit
      depth above an 8-bit stencil in each word of such a buffer, the depth
      as a fraction of the largest 24-bit number; the device keeps that
@@ -66,9 +66,9 @@ struct port_target_counts port_target_counts;
 /* ---- targets ---- */
 
 /* the linear 32-bit colour formats: 0x12 and 0x1e, the linear twins of
-   the game's bitmap formats 11 and 10 in g_450768 (function_12490 asks
-   for the back buffer in 6, whose twin is 0x12; function_14600's views of
-   the frame buffers carry 0x12; function_13f10 reads frame buffer rows
+   the game's bitmap formats 11 and 10 in g_450768 (render_device_create_basic asks
+   for the back buffer in 6, whose twin is 0x12; frame_buffers_create's views of
+   the frame buffers carry 0x12; back_buffer_swap reads frame buffer rows
    into bitmaps of formats 10 and 11) */
 static int port_target_format(DWORD format)
 {
@@ -78,9 +78,9 @@ static int port_target_format(DWORD format)
 /* where a colour target's pixels may be: in the device's video memory
    (the frame buffers and what the game creates through the device), or in
    the game's own physical memory, 0x61000 up to the device's window
-   (function_12b400), where the game puts its own render targets:
-   function_1db10 takes them from the top of its physical allocator and
-   function_1df20 makes linear headers over them (function_1d770: one of
+   (physical_memory_reserve_game_range), where the game puts its own render targets:
+   render_target_create_permanent takes them from the top of its physical allocator and
+   render_target_create makes linear headers over them (render_targets_initialize: one of
    640 x 480, several of 320 x 240, two of 160 x 120), which the scene's
    passes draw into and later passes read as textures. Both are reached
    at | 0x80000000. */
@@ -144,16 +144,16 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 }
 
 /* round 346: a swizzled 32-bit colour target. The game makes swizzled
-   render textures in two places. function_14850 makes two 64 x 64
-   textures (function_0158f0 with bitmap format 11, one level), whose
-   level 0 surfaces are function_14bc0's targets 16, 29 and 17; and
-   function_1d770 makes render entries 13, 21 and 22 swizzled (entry 13:
-   function_1df20(13, 2, 256, 256, false, false, 3, ...), 256 x 256 with
+   render textures in two places. small_render_targets_create makes two 64 x 64
+   textures (texture_create_2d with bitmap format 11, one level), whose
+   level 0 surfaces are surface_select_with_viewport's targets 16, 29 and 17; and
+   render_targets_initialize makes render entries 13, 21 and 22 swizzled (entry 13:
+   render_target_create(13, 2, 256, 256, false, false, 3, ...), 256 x 256 with
    three levels, each level with a header of its own: Common 0x50001, the
-   level's data, no size word, function_1d6f0's format word with the
-   level's shape; function_14bc0's case 13 binds one of its levels as the
-   colour target with no depth buffer, function_01dd20(13, element)). The
-   whole game's runs draw into function_14850's (round 347's scratch
+   level's data, no size word, texture_pack_format's format word with the
+   level's shape; surface_select_with_viewport's case 13 binds one of its levels as the
+   colour target with no depth buffer, render_target_get_level_surface(13, element)). The
+   whole game's runs draw into small_render_targets_create's (round 347's scratch
    print: one target, the format word 0x06610629, its data in the
    textures' memory and not in the render entries'; 50 draws and clears
    before the second level, the rest from its start).
@@ -192,7 +192,7 @@ static int port_swizzled_describe(struct D3DPixelContainer const *surface, struc
 }
 
 /* the swizzled target's pixels in rows (the copy the draw or clear works
-   on), and back to the memory in function_358d0's order.
+   on), and back to the memory in bitmap_get_swizzled_offsets's order.
    Round 369 (lane 2's request of its round 254): with the software path
    alone both copies go into lane 2's queue, in the draws' order
    (port_raster_swizzled_open and _close, graphics.h), and the rows are
@@ -472,7 +472,7 @@ DWORD port_depth_of(float z)
    asked. A picture asked for longer than that and read after the game
    stopped making it is the last drawn frame's, at most an interval old.
    The runs show one: target 18, a copy of the scene's picture
-   (function_13b90), which a frame left out does not draw anyway. */
+   (saved_screen_fade_draw), which a frame left out does not draw anyway. */
 #define PORT_LATE_ROW 32
 #define PORT_LATE_TARGETS 64
 static struct port_late_target
@@ -732,7 +732,7 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 /* the colour word's bytes the game lets a draw write: one bit per byte of
    the word in D3DRS_COLORWRITEENABLE (the game writes 0x1010101 for all
    four and 0x10101 for the colours without the alpha, the top byte:
-   function_023540's passes) */
+   light_transfer_set_section_offsets's passes) */
 static DWORD port_write_mask(void)
 {
 	return (D3D__RenderState[D3DRS_COLORWRITEENABLE] & 0x01010101u) * 0xffu;
@@ -1165,9 +1165,9 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	}
 	/* round 345: with the depth test on z and D3DRS_DEPTHCLIPCONTROL's
 	   bit 0 set (the light passes that draw the casters into the shadow
-	   map: function_0495e0 sets 1, or 0x10 when g_4ba014's bit 4 is set;
-	   function_0496f0 sets 0x10 for the passes that read the map, and
-	   function_0496a0, function_13450 and function_049740 0), a pixel
+	   map: shadow_map_states_begin sets 1, or 0x10 when g_4ba014's bit 4 is set;
+	   shadow_compare_states_begin sets 0x10 for the passes that read the map, and
+	   shadow_map_states_end, depth_range_apply_parameters and shadow_compare_states_end 0), a pixel
 	   whose depth lies outside 0 to the largest is left out: the
 	   triangles are cut at that range before they are drawn, for both
 	   paths alike (graphics_raster.c), which leaves out their parts at or
@@ -3274,13 +3274,13 @@ void port_target_present(void)
    after the last draw that reads that memory (a lock, an unlock, a busy
    test of that memory, a block, a callback, the device's busy test), and
    the game's code holds to that: every write of its own into a texture's memory
-   follows a lock in the same function (function_1d5e0's glyphs and level
-   images, function_1d0e0, function_023540's curve, function_1568d0's
+   follows a lock in the same function (bitmap_lock_pixels's glyphs and level
+   images, placeholder_textures_create, light_transfer_set_section_offsets's curve, bink_decode_frame's
    movie frames, a palette's lock); the texture cache reads a bitmap only
    into blocks whose earlier textures were busy-tested when they went
-   (texture_cache_block_delete, function_13d370); and a map's in-place
+   (texture_cache_block_delete, physical_memory_allocator_reserve); and a map's in-place
    bitmaps are read again (texture_cache_load_shared_data) only after the
-   old map's going called the device's busy test (function_12d0a0), with
+   old map's going called the device's busy test (texture_cache_empty_everything), with
    no draw of that memory between. -1 not read yet */
 static int port_present_epoch = -1;
 

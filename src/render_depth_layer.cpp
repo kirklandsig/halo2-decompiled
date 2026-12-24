@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_013450.CPP: depth range setup */
+/* RENDER_DEPTH_LAYER.CPP: depth range setup */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "frame_storage.h"
 #include "depth_parameters_storage.h"
@@ -24,17 +24,18 @@ extern real g_485adc, g_485ae0;
 extern long g_4858b8;
 extern bool g_485a74;
 
-void function_14bc0(short index, short element, bool use_depth);
-void function_14ac0(void);
-void function_0222d0(D3DRENDERSTATETYPE state, dword value);
+void surface_select_with_viewport(short index, short element, bool use_depth);
+void render_target_clear_full_screen(void);
+void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
 // Also defines g_4b893c (nothing else defines it). An earlier build of this body padded matched 0x14ac0 (LTCG stack
 // alignment: a 'push ecx' here, 0x14ac0's frame 0x30 -> 0x34); that no longer happens since tools/build.py holds
 // the SDK's viewport and clear calls outside the link's alignment plan (LIBRARY_OUTSIDE).
 real g_4b893c;
 
+// Starts a layer of the view: sets the near and far planes, clears the near layer, empties the sorted list.
 // @retail 0x13450
-bool function_13450(s_depth_parameters_13450 const *parameters)
+bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
 {
     g_4850c4 = *parameters;
     g_485a74 = false;
@@ -50,13 +51,13 @@ bool function_13450(s_depth_parameters_13450 const *parameters)
         {
             depth_value_store(&g_485ae0, parameters->distance * (1.0f / g_485ad4.hi) * 16777215.0f);
             g_4858b8 = 18;
-            function_14bc0(18, 0, true);
-            if (g_485607 && !g_4858b8) function_14ac0();
+            surface_select_with_viewport(18, 0, true);
+            if (g_485607 && !g_4858b8) render_target_clear_full_screen();
             D3DDevice_Clear(0, 0, 0xf3, 0, 1.0f, 0);
         }
     }
     D3DDevice_SetDepthClipPlanes(g_485adc, g_485ae0, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
-    function_0222d0(D3DRS_DEPTHCLIPCONTROL, 0);
+    device_state_write_cached(D3DRS_DEPTHCLIPCONTROL, 0);
     g_4b6280.count = 0;
     g_4b6280.unknown04 = 0;
     g_4b6280.unknown10 = true;

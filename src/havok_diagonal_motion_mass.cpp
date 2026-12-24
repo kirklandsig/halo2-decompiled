@@ -5,7 +5,7 @@
 #include "motion_31ad80.h"
 
 // @retail 0x31aaa0
-void class_31ad80::set_mass(float value)
+void c_havok_diagonal_inertia_motion::set_mass(float value)
 {
 	set_inverse(1.0f / value);
 }

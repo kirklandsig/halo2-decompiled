@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 
@@ -68,7 +68,7 @@ struct s_player_settings_snapshot
    volatile pointer (it takes the global's address, and 13 matches were lost
    that way). */
 // @retail 0x152450
-void function_152450(s_player_settings_snapshot *snapshot)
+void game_options_store_players(s_player_settings_snapshot *snapshot)
 {
 	unsigned long count = 0;
 	s_player_settings_globals *source = (s_player_settings_globals *)g_4e8c20;

@@ -3,8 +3,9 @@
 // empty array that owns nothing and its flag set.
 #include "description_312430.h"
 
+// Describes the shape, broadphase type, collision filter and properties of a world object.
 // @retail 0x315b50
-description_312430::description_312430()
+s_havok_world_object_description::s_havok_world_object_description()
 {
 	pairs.data = 0;
 	pairs.size = 0;

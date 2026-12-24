@@ -1,9 +1,9 @@
-/* UNKNOWN_272B70.H: the ai references of the script functions (src/unknown_272b70.cpp) */
+/* AI_SCRIPT_COMMANDS.H: the ai references of the script functions (src/ai_script_commands.cpp) */
 
-#ifndef UNKNOWN_272B70_H
-#define UNKNOWN_272B70_H
+#ifndef AI_SCRIPT_COMMANDS_H
+#define AI_SCRIPT_COMMANDS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "squads.h"
 
 /* walks the actors an ai index names */
@@ -50,7 +50,7 @@ inline void ai_squad_iterator_new_inline(s_ai_squad_iterator *iterator, long ai_
 	{
 		long squad_group_index = ai_index & 0xffff;
 		iterator->squad_group_index = squad_group_index;
-		function_204db0(&iterator->group_iterator, squad_group_index);
+		squad_group_begin_subtree_walk(&iterator->group_iterator, squad_group_index);
 	}
 	else if (ai_index_get_type(ai_index) == _ai_index_type_squad)
 	{
@@ -83,7 +83,7 @@ inline s_squad_datum *ai_squad_iterator_next(s_ai_squad_iterator *squad_cursor)
 	}
 	else
 	{
-		squad = function_204e10(&iterator->group_iterator);
+		squad = squad_group_advance_subtree_cursor(&iterator->group_iterator);
 		iterator->squad_index = iterator->group_iterator.squad_index;
 	}
 	return squad;
@@ -92,43 +92,43 @@ inline s_squad_datum *ai_squad_iterator_next(s_ai_squad_iterator *squad_cursor)
 void ai_actor_iterator_new(long ai_index, s_ai_actor_iterator *iterator);
 s_actor_datum *ai_actor_iterator_next(s_ai_actor_iterator *iterator);
 
-long function_272b70(long ai_index);
-long function_272c90(long ai_index);
-long function_272ff0(long object_index);
-void function_273150(long list_index);
-void function_273200(long ai_index, bool flag);
-bool function_2732e0(long ai_index);
-void function_275160(long list_index, bool flag);
-void function_275270(long list_index, bool flag);
-void function_2738a0(long ai_index, bool flag);
-void function_273900(long ai_index, bool flag);
-void function_2739d0(long ai_index, bool flag);
-void function_273d30(long ai_index, long object_index);
-void function_273ef0(long ai_index, bool flag);
-long function_273f30(long ai_index, short mode, long *actor_count, real *average_vitality);
-void function_2742f0(short team_a, short team_b);
-void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load);
-void function_274da0(long ai_index, long filter_range);
-void function_275a50(long ai_index, bool flag);
-void function_275b20(long ai_index, bool value);
+long ai_index_resolve_actor(long ai_index);
+long ai_find_starting_location_vehicle(long ai_index);
+long ai_get_unit_actor_reference(long object_index);
+void ai_detach_list_actors(long list_index);
+void ai_set_death_prevention(long ai_index, bool flag);
+bool ai_is_at_vitality_floor(long ai_index);
+void ai_set_units_ignored(long list_index, bool flag);
+void ai_set_target_priority_bonus(long list_index, bool flag);
+void ai_set_cleanup_eligibility(long ai_index, bool flag);
+void ai_suppress_squad_hearing(long ai_index, bool flag);
+void ai_set_perception_suppressed(long ai_index, bool flag);
+void ai_reveal_object_to_squad(long ai_index, long object_index);
+void ai_set_close_approach(long ai_index, bool flag);
+long ai_get_population_statistics(long ai_index, short mode, long *actor_count, real *average_vitality);
+void ai_create_team_alliance(short team_a, short team_b);
+void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool load);
+void ai_exit_vehicles(long ai_index, long filter_range);
+void ai_squads_set_always_active(long ai_index, bool flag);
+void ai_set_aggressive_pursuit(long ai_index, bool value);
 void function_275ad0(long unit_index, bool flag);
-short function_275d70(long ai_index);
-long function_275e20(long ai_index);
-bool function_275eb0(long vehicle_index, long seat_label, bool flag);
-bool function_275fc0(long vehicle_index, bool flag);
-short function_276050(long ai_index);
-real function_2760a0(long actor_index, long script_index, long name, long sound_index, real scale, real pitch);
-bool function_276380(long ai_index);
-void function_276440(long ai_index, short script_index);
-void function_276480(long ai_index, short script_index);
-void function_2764c0(long ai_index, short script_index);
-bool function_276500(short script_index, long ai_index0, long ai_index1);
-bool function_276560(short script_index, long ai_index0, long ai_index1, long ai_index2);
-void function_2768d0(long role_name);
-bool function_2766f0(long ai_index, long name_index);
-bool function_276770(long ai_index, long name_index);
-short function_2767f0(long ai_index);
-void function_276b40(long object_index, real a, real b, real c);
-void function_276cc0(real a, real b, real c);
+short ai_get_spawn_count(long ai_index);
+long ai_find_current_transport(long ai_index);
+bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool flag);
+bool ai_set_all_seats_reserved(long vehicle_index, bool flag);
+short ai_get_maximum_alertness(long ai_index);
+real ai_play_sound_and_wait(long actor_index, long script_index, long name, long sound_index, real scale, real pitch);
+bool ai_request_cover_pose(long ai_index);
+void ai_enqueue_command_script(long ai_index, short script_index);
+void ai_push_command_script(long ai_index, short script_index);
+void ai_replace_command_scripts(long ai_index, short script_index);
+bool joint_command_script_start_pair(short script_index, long ai_index0, long ai_index1);
+bool joint_command_script_start_trio(short script_index, long ai_index0, long ai_index1, long ai_index2);
+void joint_command_script_select_role(long role_name);
+bool ai_is_command_script_running(long ai_index, long name_index);
+bool ai_has_command_script_queued(long ai_index, long name_index);
+short ai_command_script_count(long ai_index);
+void command_script_approach_object(long object_index, real a, real b, real c);
+void command_script_approach_nearest_player(real a, real b, real c);
 
 #endif

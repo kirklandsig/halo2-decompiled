@@ -1,53 +1,53 @@
 #include <string.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "screen_widgets.h"
-#include "unknown_19b510.h"
+#include "dialog_screens.h"
 #include "user_interface_lists.h"
-#include "unknown_19b516.h"
+#include "ui_widget_base.h"
 
 // @flags /O1 /Oi /Gr
 
-/* UNKNOWN_2BB295.CPP: the squad settings screen (vtable 0x45c518)
+/* SQUAD_SETTINGS_SCREEN.CPP: the squad settings screen (vtable 0x45c518)
    and its list of what the squad's leader can change */
 
 struct s_message;
-void function_149f49(s_message *message, word a, dword *id, short b, long c, long d, long e);
+void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
 byte *network_session_interface_get_data_4db0(void);
-long function_19989d(void);
-long function_1480ff(long screen_id);
-bool function_1999b3(void);
-void function_199a57(void);
-void function_199a03(long mode);
-void function_19a864(void);
-bool function_19a76d(short index);
-void function_121100(long *value);
-void function_148d42(long value);
+long session_lobby_get_mode(void);
+long ui_definition_get_screen_tag(long screen_id);
+bool session_lobby_is_offline(void);
+void session_lobby_reset_settings(void);
+void session_lobby_initialize_game(long mode);
+void session_lobby_restore_custom_game(void);
+bool session_lobby_set_difficulty(short index);
+void global_preferences_get_lobby_difficulty(long *value);
+void window_manager_set_campaign_difficulty(long value);
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
-void __stdcall function_2c83e6(long type, long a, long b, word user_flags);
+void __stdcall variant_category_screen_open(long type, long a, long b, word user_flags);
 
-/* the squad settings that open a screen (unknown_2b116a.cpp) */
-void function_2bb8ac(s_controller_reference **controller);
-void function_2bb8df(s_controller_reference **controller);
-void function_2bb912(s_controller_reference **controller);
-void function_2bb945(s_controller_reference **controller);
-void function_2bb9ce(s_controller_reference **controller);
-void function_2bbf06(long controller_index, bool alternate);
+/* the squad settings that open a screen (settings_and_options_screens.cpp) */
+void squad_settings_open_maps(s_controller_reference **controller);
+void squad_settings_open_game_types(s_controller_reference **controller);
+void squad_settings_open_levels(s_controller_reference **controller);
+void squad_settings_open_difficulty(s_controller_reference **controller);
+void squad_settings_open_privacy(s_controller_reference **controller);
+void playlist_listing_screen_open(long controller_index, bool alternate);
 
-struct s_widget_view_2b0a;
-struct s_type_7ba8e9;
-void function_2b0a14(s_widget_view_2b0a *widget, short index);
-void function_2b0a7b(s_widget_view_2b0a *widget, s_type_7ba8e9 *bitmap);
-void function_2b0ad3(long index, s_widget_view_2b0a *widget, long bitmap_index);
-s_type_7ba8e9 *function_137550(long group_index, short bitmap_index);
-bool function_19a84e(long *a, long *b);
+struct s_picture_widget_view;
+struct s_bitmap_element;
+void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
+void bitmap_widget_set_bitmap(s_picture_widget_view *widget, s_bitmap_element *bitmap);
+void bitmap_widget_set_screen_bitmap(long index, s_picture_widget_view *widget, long bitmap_index);
+s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index);
+bool session_lobby_get_map(long *a, long *b);
 short network_session_interface_get_value_5dd0(void);
 struct s_entry_b;
 struct s_entry_c;
-s_entry_b *function_19c1f0(long key);
-s_entry_c *function_19c5f0(long key);
+s_entry_b *level_find_campaign_definition(long key);
+s_entry_c *level_find_multiplayer_map(long key);
 
-/* the maps' and the variants' definitions (unknown_19c1d0.cpp): their
+/* the maps' and the variants' definitions (level_catalog.cpp): their
    bitmaps */
 struct s_map_definition_view
 {
@@ -68,7 +68,7 @@ extern bool g_54e7cc;
 #endif
 
 /* "squad setting list" (vtable 0x45c5f8) */
-class c_squad_setting_list : public c_class_1474e8
+class c_squad_setting_list : public c_ui_item_list
 {
 public:
 	c_squad_setting_list(word user_flags);
@@ -78,16 +78,16 @@ public:
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_class_1a2c81 *item, long unused);
+	virtual void v20(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
-	c_class_14750b items[7];
+	c_ui_list_entry items[7];
 	c_list_item_handler handler;
 };
 
 /* the squad settings screen (vtable 0x45c518) */
-class c_squad_settings_screen : public c_class_1473c9
+class c_squad_settings_screen : public c_ui_screen
 {
 public:
 	c_squad_settings_screen(long a, long b, word user_flags);
@@ -102,21 +102,22 @@ public:
 	c_squad_setting_list list;
 };
 
-long function_2bbaad(c_squad_setting_list *list);
+long squad_settings_get_focused_item(c_squad_setting_list *list);
 
+// Creates the squad settings screen for the requested window and controllers.
 // @retail 0x2bbacb
-c_class_1473c9 *__stdcall function_2bbacb(s_screen_parameters *parameters)
+c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameters)
 {
 	c_squad_settings_screen *screen = new c_squad_settings_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
 // @retail 0x2bbb07
 c_squad_settings_screen::c_squad_settings_screen(long a, long b, word user_flags) :
-	c_class_1473c9(0x17, a, b, user_flags),
+	c_ui_screen(0x17, a, b, user_flags),
 	list(user_flags)
 {
 }
@@ -129,7 +130,7 @@ c_squad_settings_screen::c_squad_settings_screen(long a, long b, word user_flags
 // @retail 0x2bbb6d
 void c_squad_settings_screen::v18(void *parameters)
 {
-	volatile long definition_index = function_1480ff(screen_id);
+	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
 		0,
@@ -138,21 +139,21 @@ void c_squad_settings_screen::v18(void *parameters)
 			{ 0, 0, &list, 0 }
 		}
 	};
-	c_text_widget_45a5e0 *text;
+	c_label_widget_base *text;
 
 	build(&layout);
 	v7(&list);
-	c_class_1a2c81::v1();
-	text = (c_text_widget_45a5e0 *)find_child(6, 1, false);
+	c_ui_widget::v1();
+	text = (c_label_widget_base *)find_child(6, 1, false);
 	if (text)
 	{
-		if (function_1999b3())
+		if (session_lobby_is_offline())
 		{
-			text->function_253b1a(0xb0005f9);
+			text->widget_text_set_from_screen(0xb0005f9);
 		}
 		else
 		{
-			text->function_253b1a(0xa0005f8);
+			text->widget_text_set_from_screen(0xa0005f8);
 		}
 	}
 }
@@ -160,28 +161,28 @@ void c_squad_settings_screen::v18(void *parameters)
 // @retail 0x2bb299
 screen_load_proc c_squad_settings_screen::get_load_proc()
 {
-	return function_2bbacb;
+	return squad_settings_screen_load;
 }
 
 // @retail 0x2bbbf6
 void c_squad_settings_screen::v3()
 {
-	long setting = function_2bbaad(&list);
-	c_text_widget_45a5e0 *name_text = (c_text_widget_45a5e0 *)find_child(6, 2, false);
-	c_text_widget_45a5e0 *description_text = (c_text_widget_45a5e0 *)find_child(6, 3, false);
-	c_text_widget_45a5e0 *value_text = (c_text_widget_45a5e0 *)find_child(6, 4, false);
-	s_widget_view_2b0a *bitmap = (s_widget_view_2b0a *)find_child(8, 4, false);
+	long setting = squad_settings_get_focused_item(&list);
+	c_label_widget_base *name_text = (c_label_widget_base *)find_child(6, 2, false);
+	c_label_widget_base *description_text = (c_label_widget_base *)find_child(6, 3, false);
+	c_label_widget_base *value_text = (c_label_widget_base *)find_child(6, 4, false);
+	s_picture_widget_view *bitmap = (s_picture_widget_view *)find_child(8, 4, false);
 	long name;
 	long description;
 	long value;
 	long bitmap_index = 0;
 	long map_id;
 	long variant_id;
-	bool valid = function_19a84e(&map_id, &variant_id);
+	bool valid = session_lobby_get_map(&map_id, &variant_id);
 
 	if (bitmap)
 	{
-		function_2b0a7b(bitmap, 0);
+		bitmap_widget_set_bitmap(bitmap, 0);
 	}
 	switch (setting)
 	{
@@ -191,11 +192,11 @@ void c_squad_settings_screen::v3()
 		value = 0x30005f4;
 		if (valid && bitmap)
 		{
-			s_map_definition_view *map = (s_map_definition_view *)function_19c5f0(variant_id);
+			s_map_definition_view *map = (s_map_definition_view *)level_find_multiplayer_map(variant_id);
 
 			if (map)
 			{
-				function_2b0a7b(bitmap, function_137550(map->bitmap_tag_index, 0));
+				bitmap_widget_set_bitmap(bitmap, bitmap_tag_get_bitmap(map->bitmap_tag_index, 0));
 			}
 		}
 		break;
@@ -237,7 +238,7 @@ void c_squad_settings_screen::v3()
 			default:
 				goto done;
 			}
-			function_2b0ad3(1, bitmap, index);
+			bitmap_widget_set_screen_bitmap(1, bitmap, index);
 		}
 		break;
 	}
@@ -247,11 +248,11 @@ void c_squad_settings_screen::v3()
 		value = 0x50005f5;
 		if (valid && bitmap)
 		{
-			s_variant_definition_view *definition = (s_variant_definition_view *)function_19c1f0(variant_id);
+			s_variant_definition_view *definition = (s_variant_definition_view *)level_find_campaign_definition(variant_id);
 
 			if (definition)
 			{
-				function_2b0a7b(bitmap, function_137550(definition->bitmap_tag_index, 0));
+				bitmap_widget_set_bitmap(bitmap, bitmap_tag_get_bitmap(definition->bitmap_tag_index, 0));
 			}
 		}
 		goto done;
@@ -284,7 +285,7 @@ void c_squad_settings_screen::v3()
 			default:
 				goto done;
 			}
-			function_2b0ad3(0, bitmap, index);
+			bitmap_widget_set_screen_bitmap(0, bitmap, index);
 		}
 		goto done;
 	}
@@ -328,37 +329,37 @@ void c_squad_settings_screen::v3()
 done:
 	if (name_text)
 	{
-		name_text->function_253b1a(name);
+		name_text->widget_text_set_from_screen(name);
 	}
 	if (description_text)
 	{
-		description_text->function_253b1a(description);
+		description_text->widget_text_set_from_screen(description);
 	}
 	if (value_text)
 	{
-		value_text->function_253b1a(value);
+		value_text->widget_text_set_from_screen(value);
 	}
 	if (bitmap)
 	{
-		function_2b0a14(bitmap, (short)bitmap_index);
+		bitmap_widget_set_frame(bitmap, (short)bitmap_index);
 	}
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 }
 
 // @retail 0x2bbed0
 bool c_squad_settings_screen::v10(s_widget_event *event)
 {
-	if (event->type == 5 && event->param == 2 && !function_1999b3())
+	if (event->type == 5 && event->param == 2 && !session_lobby_is_offline())
 	{
-		function_2bb9ce((s_controller_reference **)&event);
+		squad_settings_open_privacy((s_controller_reference **)&event);
 		return true;
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 /* the setting the list's focused item stands for, or NONE */
 // @retail 0x2bbaad
-long function_2bbaad(c_squad_setting_list *list)
+long squad_settings_get_focused_item(c_squad_setting_list *list)
 {
 	s_list_item_datum *datum = (s_list_item_datum *)record_pool_lookup(list->data, list->get_focused_datum());
 
@@ -371,13 +372,13 @@ long function_2bbaad(c_squad_setting_list *list)
 
 // @retail 0x2bb4d2
 c_squad_setting_list::c_squad_setting_list(word user_flags) :
-	c_class_1474e8(user_flags),
+	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_squad_setting_list::handle_item)
 {
-	long state = function_19989d();
+	long state = session_lobby_get_mode();
 
 	data = user_interface_data_new("squad setting list", 10, 4);
-	function_16b790(data);
+	record_pool_activate(data);
 	switch (state)
 	{
 	case 0:
@@ -422,7 +423,7 @@ long c_squad_setting_list::get_item_count()
 }
 
 // @retail 0x2bb74f
-void c_squad_setting_list::v20(c_class_1a2c81 *item, long unused)
+void c_squad_setting_list::v20(c_ui_widget *item, long unused)
 {
 	s_list_item_text table[9];
 
@@ -444,12 +445,12 @@ void c_squad_setting_list::v20(c_class_1a2c81 *item, long unused)
 	table[7].string_handle = 0x130005dc;
 	table[8].item = 9;
 	table[8].string_handle = 0xd0005d8;
-	function_24c75c(this, item, table, 0, 9);
+	list_item_set_table_text(this, item, table, 0, 9);
 }
 
 /* opens the settings of the session's variant's game engine */
 // @retail 0x2bb978
-void function_2bb978(s_controller_reference **controller)
+void squad_settings_open_variant_rules(s_controller_reference **controller)
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_data_4db0();
 	long type;
@@ -480,12 +481,12 @@ void function_2bb978(s_controller_reference **controller)
 	default:
 		return;
 	}
-	function_2c83e6(type, 3, 4, 1 << (*controller)->controller_index);
+	variant_category_screen_open(type, 3, 4, 1 << (*controller)->controller_index);
 }
 
 /* starts the game */
 // @retail 0x2bba01
-void __stdcall function_2bba01(c_squad_setting_list *list, s_controller_reference **controller)
+void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_controller_reference **controller)
 {
 	if (g_54d5a0)
 	{
@@ -495,36 +496,38 @@ void __stdcall function_2bba01(c_squad_setting_list *list, s_controller_referenc
 	{
 		long value;
 
-		function_199a57();
-		function_199a03(0);
-		function_121100(&value);
-		function_148d42(value);
+		session_lobby_reset_settings();
+		session_lobby_initialize_game(0);
+		global_preferences_get_lobby_difficulty(&value);
+		window_manager_set_campaign_difficulty(value);
 		g_54e7cc = false;
-		function_19a76d((short)value);
+		session_lobby_set_difficulty((short)value);
 		list->get_screen()->start_animation(3);
 	}
 }
 
+// Switches the squad to a custom game, restores its map and variant and closes the settings screen.
 // @retail 0x2bba66
-void __stdcall function_2bba66(c_squad_setting_list *list)
+void __stdcall squad_settings_select_custom_game(c_squad_setting_list *list)
 {
-	function_199a57();
-	function_199a03(2);
-	function_19a864();
+	session_lobby_reset_settings();
+	session_lobby_initialize_game(2);
+	session_lobby_restore_custom_game();
 	list->get_screen()->start_animation(3);
 }
 
+// Opens the matchmaking playlists and starts closing the squad settings screen.
 // @retail 0x2bba8c
-void __stdcall function_2bba8c(c_squad_setting_list *list, s_controller_reference **controller)
+void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_controller_reference **controller)
 {
-	function_2bbf06((*controller)->controller_index, true);
+	playlist_listing_screen_open((*controller)->controller_index, true);
 	list->get_screen()->start_animation(3);
 }
 
-/* the same as function_2bba8c (retail folded the two) */
-void __stdcall function_2bba8c_alternate(c_squad_setting_list *list, s_controller_reference **controller)
+/* the same as squad_settings_open_matchmaking (retail folded the two) */
+void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_controller_reference **controller)
 {
-	function_2bbf06((*controller)->controller_index, true);
+	playlist_listing_screen_open((*controller)->controller_index, true);
 	list->get_screen()->start_animation(3);
 }
 
@@ -533,7 +536,7 @@ bool c_squad_setting_list::v10(s_widget_event *event)
 {
 	if (event->type == 6)
 	{
-		function_2bba8c(this, (s_controller_reference **)&event);
+		squad_settings_open_matchmaking(this, (s_controller_reference **)&event);
 	}
 	return ((c_widget *)this)->c_widget::v18((s_event *)event);
 }
@@ -548,31 +551,31 @@ void c_squad_setting_list::handle_item(s_controller_reference **controller, long
 		switch (datum->item)
 		{
 		case 0:
-			function_2bb8ac(controller);
+			squad_settings_open_maps(controller);
 			break;
 		case 1:
-			function_2bb8df(controller);
+			squad_settings_open_game_types(controller);
 			break;
 		case 2:
-			function_2bb912(controller);
+			squad_settings_open_levels(controller);
 			break;
 		case 3:
-			function_2bb945(controller);
+			squad_settings_open_difficulty(controller);
 			break;
 		case 4:
-			function_2bb978(controller);
+			squad_settings_open_variant_rules(controller);
 			break;
 		case 6:
-			function_2bba01(this, controller);
+			squad_settings_switch_to_campaign(this, controller);
 			break;
 		case 7:
-			function_2bba66(this);
+			squad_settings_select_custom_game(this);
 			break;
 		case 8:
-			function_2bba8c(this, controller);
+			squad_settings_open_matchmaking(this, controller);
 			break;
 		case 9:
-			function_2bba8c_alternate(this, controller);
+			squad_settings_change_playlist(this, controller);
 			break;
 		default:
 			__assume(0);

@@ -1,18 +1,18 @@
-/* UNKNOWN_03BCB0.H: predicting a bitmap's texture: unless the texture was
+/* BITMAP_TEXTURE_FETCH.H: predicting a bitmap's texture: unless the texture was
    used in the frames ahead of the cache's current one, prefetch the bitmap
    and its texture header and ask the texture cache for it, falling back to a
-   request (src/unknown_03bcb0.cpp; retail also inlines it) */
+   request (src/render_queue.cpp; retail also inlines it) */
 
-#ifndef UNKNOWN_03BCB0_H
-#define UNKNOWN_03BCB0_H
+#ifndef BITMAP_TEXTURE_FETCH_H
+#define BITMAP_TEXTURE_FETCH_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xmmintrin.h>
 
 struct s_bitmap_data;
 struct D3DTexture;
 
-/* the parts of a bitmap (0x74 bytes, unknown_12c0d0.cpp) read here */
+/* the parts of a bitmap (0x74 bytes, texture_cache_bitmaps.cpp) read here */
 struct s_bitmap_predict_view
 {
 	byte unknown00[0xe];
@@ -30,7 +30,7 @@ struct s_bitmap_predict_view
 extern long g_4e6488;
 
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
-D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias);
+D3DTexture *texture_cache_bitmap_fetch_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, dword flags)
 {
@@ -49,11 +49,11 @@ static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, d
 		_mm_prefetch((char const *)bitmap->texture, _MM_HINT_T0);
 		if (!texture_cache_bitmap_get_texture((s_bitmap_data *)bitmap, flags, 0.0f))
 		{
-			function_12ce00((s_bitmap_data *)bitmap, flags, 0.0f);
+			texture_cache_bitmap_fetch_texture((s_bitmap_data *)bitmap, flags, 0.0f);
 		}
 	}
 }
 
-D3DTexture *function_3bcb0(s_bitmap_data *bitmap);
+D3DTexture *bitmap_predict_texture(s_bitmap_data *bitmap);
 
 #endif

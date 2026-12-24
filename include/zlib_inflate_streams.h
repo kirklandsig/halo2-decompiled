@@ -1,10 +1,10 @@
-/* UNKNOWN_2CB5B0.H: the streams and states of the game's zlib 1.1.4 inflate
-   copy (src/unknown_2cb5b0.cpp, src/unknown_2cc9d0.cpp) */
+/* ZLIB_INFLATE_STREAMS.H: the streams and states of the game's zlib 1.1.4 inflate
+   copy (src/zlib_inflate_streams.cpp, src/zlib_inflate_loop.cpp) */
 
-#ifndef UNKNOWN_2CB5B0_H
-#define UNKNOWN_2CB5B0_H
+#ifndef ZLIB_INFLATE_STREAMS_H
+#define ZLIB_INFLATE_STREAMS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
@@ -111,7 +111,7 @@ enum
 	_block_codes
 };
 
-void function_2ce8e0(s_block_state *blocks, s_inflate_stream *stream, dword *checksum);
-long function_2cc9d0(s_inflate_stream *stream, long flush);
+void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum);
+long zlib_inflate_stream_run(s_inflate_stream *stream, long flush);
 
 #endif

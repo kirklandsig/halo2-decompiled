@@ -1,7 +1,7 @@
-#include "unknown_440dd8.h"
-#include "unknown_11c920.h"
+#include "game_subsystem_callbacks.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0820f0.h"
+#include "link_connection.h"
 // @flags /O2 /Gr
 #include "counters_storage.h"
 
@@ -12,17 +12,17 @@ extern s_bsp3d *g_4e033c;
 extern s_slot_entry_list *g_4e0340;
 extern s_connection_counter g_4e6398;
 
-void __stdcall function_d4e60(short arg_0);
-void function_137da0();
-void function_137d40();
+void __stdcall object_placement_on_bsp_change(short arg_0);
+void game_bsp_end();
+void game_bsp_begin();
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *arg_0);
 void cache_files_unload_structure_bsp(s_structure_bsp_reference *arg_0);
-void function_16e2c0(long arg_0);
+void structure_bsp_build_instance_shapes(long arg_0);
 
 /* switches the loaded structure bsp to bsp_index (NONE unloads it); bsp_index then holds the
-   game's current bsp index, read again after function_137da0 */
+   game's current bsp index, read again after game_bsp_end */
 // @retail 0x11c1b0 standard
-bool __stdcall function_11c1b0(short bsp_index, bool arg_1)
+bool __stdcall structure_change(short bsp_index, bool arg_1)
 {
     short requested_index = bsp_index;
     bsp_index = g_4e6948->index;
@@ -39,7 +39,7 @@ bool __stdcall function_11c1b0(short bsp_index, bool arg_1)
         }
         if (local_0 != NONE && local_0 != requested_index)
         {
-            function_137da0();
+            game_bsp_end();
             bsp_index = g_4e6948->index;
         }
         if (g_4686c4 != NONE && g_4686c4 != requested_index)
@@ -65,7 +65,7 @@ bool __stdcall function_11c1b0(short bsp_index, bool arg_1)
             g_4686c4 = requested_index;
             if (cache_files_load_structure_bsp((s_structure_bsp_reference *)local_4))
             {
-                function_16e2c0(*(long *)(local_4 + 0x14));
+                structure_bsp_build_instance_shapes(*(long *)(local_4 + 0x14));
                 long local_6 = *(long *)(local_4 + 0x1c);
                 if (local_6 != NONE)
                     g_4e0344 = (s_structure_bsp_globals *)g_4e3b44[local_6 & 0xffff].bytes;
@@ -83,7 +83,7 @@ bool __stdcall function_11c1b0(short bsp_index, bool arg_1)
             }
         }
         if (bsp_index != requested_index)
-            function_137d40();
+            game_bsp_begin();
     local_5:
         g_4e6398 = g_485ab0;
         result = local_1;

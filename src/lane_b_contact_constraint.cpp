@@ -5,7 +5,7 @@
 #include <string.h>
 
 // @retail 0x31bdf0
-void contact_default_31c000::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+void c_havok_default_contact_constraint::build(lane_a_solver_input const *input, lane_a_solver_output *output)
 {
 	lane_b_contact_build(points.data, points.size, properties.data, &solver_data, input, output);
 }
@@ -14,11 +14,11 @@ void contact_default_31c000::build(lane_a_solver_input const *input, lane_a_solv
 // Startup constructs them in this order, and shutdown destroys them in reverse.
 class c_contact_prototypes
 {
-	contact_sizes_315720 mass_scales;
-	contact_sizes_3155f0 velocity;
-	contact_default_31c000 unmodified;
+	c_havok_mass_scaled_contact mass_scales;
+	c_havok_velocity_bias_contact velocity;
+	c_havok_default_contact_constraint unmodified;
 
-	static void *primary_table(contact_default_31c000 const &object)
+	static void *primary_table(c_havok_default_contact_constraint const &object)
 	{
 		void *table;
 		memcpy(&table, &object, sizeof(table));

@@ -1,15 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_0B6320.CPP: filling a buffer with the next bytes of an upload (built
-   with SSE, apart from its neighbours in unknown_0b66c0.cpp) */
+/* HTTP_UPLOAD_READ.CPP: filling a buffer with the next bytes of an upload (built
+   with SSE, apart from its neighbours in http_connection.cpp) */
 
 #include "transaction_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <xtl.h>
 #include <stdlib.h>
-#include "unknown_0b4da0.h"
+#include "network_socket.h"
 
 struct s_upload_file_ab
 {
@@ -18,7 +18,7 @@ struct s_upload_file_ab
     dword position;
 };
 
-void function_b65f0(s_upload_ab *upload);
+void http_upload_build_headers(s_upload_ab *upload);
 
 static inline bool upload_read_ab(s_upload_file_ab *file, long position, void *buffer, long count)
 {
@@ -41,8 +41,9 @@ static inline bool upload_read_ab(s_upload_file_ab *file, long position, void *b
     return result;
 }
 
+// Fills a buffer with the next bytes of an upload: headers, data from memory or a file, and ending.
 // @retail 0xb6320
-bool function_b6320(s_upload_ab *upload, byte *buffer, long maximum, long *written)
+bool http_upload_read_next(s_upload_ab *upload, byte *buffer, long maximum, long *written)
 {
     s_upload_ab &state = *upload;
     bool result = false;
@@ -58,7 +59,7 @@ bool function_b6320(s_upload_ab *upload, byte *buffer, long maximum, long *writt
     if (length && valid)
     {
         if (!state.position)
-            function_b65f0(&state);
+            http_upload_build_headers(&state);
         result = true;
         while (state.position != state.ending_length + state.file_length + state.part_length + state.header_length && remaining > 0)
         {

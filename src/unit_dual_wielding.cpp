@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_0CD660.CPP: whether a unit holds weapons in both of its slots.
-   Moved out of unknown_0cbd50.cpp (lane T) into its own /Ob1 file: retail
+/* UNIT_DUAL_WIELDING.CPP: whether a unit holds weapons in both of its slots.
+   Moved out of unit_weapon_queries.cpp (lane T) into its own /Ob1 file: retail
    calls it out of line from 0x101690. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* the unit fields read here */
@@ -19,8 +19,9 @@ struct s_unit_slots_header
 	s_unit_slots_view *unit;
 };
 
+// Reports whether the unit has a weapon slot selected for each hand.
 // @retail 0xcd660
-bool function_cd660(long unit_index)
+bool unit_is_dual_wielding(long unit_index)
 {
 	s_unit_slots_view *unit = ((s_unit_slots_header *)g_4e0300->data)[unit_index & 0xffff].unit;
 	bool result = false;

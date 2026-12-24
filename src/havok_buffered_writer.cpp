@@ -4,19 +4,20 @@
 // frees the buffer when it owns it.
 #include "buffered_writer_2d9e40.h"
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
+// Accumulates bytes for another output stream or writes them into memory supplied by the caller.
 // @retail 0x2d9e40
-buffered_writer_2d9e40::~buffered_writer_2d9e40()
+c_havok_buffered_writer::~c_havok_buffered_writer()
 {
 	flush();
-	stream_writer_2d9e40 *object = stream;
+	c_havok_stream_writer *object = stream;
 	if (object)
 	{
 		object->reference_count--;
 		if (object->reference_count == 0)
 		{
-			if (function_279740((long)object))
+			if (havok_object_is_cache_resident((long)object))
 			{
 				object->reference_count = 1;
 			}
@@ -32,13 +33,14 @@ buffered_writer_2d9e40::~buffered_writer_2d9e40()
 	}
 }
 
-// @retail 0x2d9ed0 deleting buffered_writer_2d9e40
+// Accumulates bytes for another output stream or writes them into memory supplied by the caller.
+// @retail 0x2d9ed0 deleting c_havok_buffered_writer
 
 // a writer over a stream, which it holds a reference to, with a buffer of
 // its own
 // An inline logical-value constructor preserves the initialization boundary.
 // @retail 0x2d9f80
-buffered_writer_2d9e40::buffered_writer_2d9e40(stream_writer_2d9e40 *stream_, long capacity_)
+c_havok_buffered_writer::c_havok_buffered_writer(c_havok_stream_writer *stream_, long capacity_)
 	: stream(stream_), owns_buffer(true)
 {
 	if (stream)

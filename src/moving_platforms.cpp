@@ -1,8 +1,8 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "object_list.h"
-#include "unknown_1428b0.h"
+#include "matrix_products.h"
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "object_tag_definitions.h"
@@ -61,14 +61,14 @@ struct s_carrier_motion
 
 struct s_small_index;
 struct s_location;
-short function_0b67a0(s_small_index const *data);
-transform4x3f *function_ba160(long object_index, transform4x3f *matrix);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void function_b75a0(long object_index, point3f const *point, vector3f const *forward,
+short havok_component_main_body_index(s_small_index const *data);
+transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool unknown);
 
 
-bool function_109a00(long object_index, vector3f *delta, bool rotate, vector3f *velocity);
+bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity);
 
 /* the time globals' tick count as a real */
 static inline real game_time_ticks_as_real(void)
@@ -99,15 +99,15 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 					s_carrier_definition *definition = (s_carrier_definition *)g_4e3b44[platform->definition_index & 0xffff].bytes;
 					long component_index = platform->component_index;
 					if (component_index != NONE &&
-						function_0b67a0((s_small_index *)(g_51e9b8->data + (component_index & 0xffff) * 0xa0)) != NONE)
+						havok_component_main_body_index((s_small_index *)(g_51e9b8->data + (component_index & 0xffff) * 0xa0)) != NONE)
 					{
 						transform4x3f matrix;
-						function_ba160(object_index, &matrix);
+						object_compute_world_transform(object_index, &matrix);
 						if (rotate && TEST_FIELD_BIT(definition->flag7))
 						{
 							transform4x3f moved;
 							vector3f previous_velocity;
-							function_142a60(&motion->transform, &matrix, &moved);
+							matrix4x3_concatenate(&motion->transform, &matrix, &moved);
 							vector3f previous_offset;
 							vector3d_from_points3d(&motion->previous_center, &matrix.position, &previous_offset);
 							cross3f_staged(&motion->previous_angular_velocity, &previous_offset, &previous_velocity);
@@ -116,10 +116,10 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 							object_velocity->i -= previous_velocity.i;
 							object_velocity->j -= previous_velocity.j;
 							object_velocity->k -= previous_velocity.k;
-							function_142640(&motion->transform, object_velocity, object_velocity);
+							matrix4x3_turn_and_scale_vector(&motion->transform, object_velocity, object_velocity);
 							carrier_point_velocity(&motion->center, &motion->velocity,
 								&motion->angular_velocity, &moved.position, delta);
-							function_b75a0(object_index, &moved.position, &moved.forward, &moved.up, NULL, false);
+							object_set_position_and_axes(object_index, &moved.position, &moved.forward, &moved.up, NULL, false);
 							*velocity = *object_velocity;
 						}
 						else
@@ -136,7 +136,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 								displacement.j * scale,
 								displacement.k * scale
 							};
-							function_b75a0(object_index, &moved, NULL, NULL, NULL, false);
+							object_set_position_and_axes(object_index, &moved, NULL, NULL, NULL, false);
 							*velocity = object->velocity;
 							vector3f_add(&object->velocity, &change, &object->velocity);
 							delta->i = change.i * -1.0f;
@@ -153,8 +153,9 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	return result;
 }
 
+// Moves an object along with the platform that carries it and gives the velocity it gains; false if none does.
 // @retail 0x109a00
-bool function_109a00(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
+bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
 {
 	return carried_object_motion_apply(object_index, delta, rotate, velocity);
 }
@@ -167,18 +168,19 @@ struct s_carrier_search_view
 	real radius;
 };
 
-short __stdcall function_bb050(long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects, short maximum_count);
-void function_b7360(long object_index);
-void function_bba20(long object_index);
+short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects, short maximum_count);
+void object_wake_with_parents(long object_index);
+void object_request_late_update(long object_index);
 
+// Marks the active objects near a moving platform as carried by it and wakes them.
 // @retail 0x109580
-void function_109580(long object_index)
+void platform_mark_carried_objects(long object_index)
 {
 	(void)&object_index;
 	long objects[1024];
 	s_record_pool *pool = g_4e0300;
 	s_carrier_search_view *object = (s_carrier_search_view *)((s_carried_object_header *)pool->data)[object_index & 0xffff].object;
-	long count = function_bb050(0, 0x3f, object->location, &object->center, object->radius, objects, 1024);
+	long count = objects_search_by_radius(0, 0x3f, object->location, &object->center, object->radius, objects, 1024);
 	for (long i = 0; i < count; i++)
 	{
 		long index = objects[i];
@@ -191,10 +193,10 @@ void function_109580(long object_index)
 				s_carried_object *attached = ((s_carried_object_header *)pool->data)[index & 0xffff].object;
 				attached->flag2 = true;
 				attached->platform_index = object_index;
-				function_b7360(index);
+				object_wake_with_parents(index);
 				if ((1 << header->type) & 0x3c)
 				{
-					function_bba20(index);
+					object_request_late_update(index);
 					header->flags |= 8;
 				}
 			}
@@ -258,8 +260,8 @@ struct s_carrier_physics_definition
 };
 
 struct s_havok_component;
-real function_30bf0(vector3f *vector);
-void function_141590(transform4x3f const *in, transform4x3f *out);
+real vector3f_normalize_get_length(vector3f *vector);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 
 PRIVATE inline short carrier_component_default_body(s_carrier_component const *component)
 {
@@ -320,17 +322,17 @@ static __forceinline void vector3f_subtract(vector3f const *a, vector3f const *b
 static __forceinline void carrier_motion_delta_update(s_carrier_motion *entry)
 {
 	transform4x3f inverse;
-	function_141590(&entry->previous_transform, &inverse);
-	function_142a60(&entry->current_transform, &inverse, &entry->transform);
-	function_30bf0(&entry->transform.forward);
-	function_30bf0(&entry->transform.left);
-	function_30bf0(&entry->transform.up);
+	matrix4x3_invert(&entry->previous_transform, &inverse);
+	matrix4x3_concatenate(&entry->current_transform, &inverse, &entry->transform);
+	vector3f_normalize_get_length(&entry->transform.forward);
+	vector3f_normalize_get_length(&entry->transform.left);
+	vector3f_normalize_get_length(&entry->transform.up);
 	vector3f scaled;
 	vector3f_scale(&entry->transform.forward, dot3f(&entry->transform.up, &entry->transform.forward), &scaled);
 	vector3f_subtract(&entry->transform.up, &scaled, &entry->transform.up);
-	function_30bf0(&entry->transform.up);
+	vector3f_normalize_get_length(&entry->transform.up);
 	cross3f_staged(&entry->transform.up, &entry->transform.forward, &entry->transform.left);
-	function_30bf0(&entry->transform.left);
+	vector3f_normalize_get_length(&entry->transform.left);
 }
 
 /* the component's rigid body, through the shared getter, as this file's view of it */
@@ -339,8 +341,9 @@ PRIVATE inline s_carrier_body *carrier_component_body(s_carrier_component const 
 	return (s_carrier_body *)havok_component_rigid_body_get(body_index, (s_havok_component const *)component);
 }
 
+// Records a platform's transform, velocities and center, and how it moved since the last record.
 // @retail 0x109660
-void function_109660(long object_index, long entry_index)
+void platform_update_motion(long object_index, long entry_index)
 {
 	s_carried_object_header *headers = (s_carried_object_header *)g_4e0300->data;
 	s_carried_object *object = headers[object_index & 0xffff].object;

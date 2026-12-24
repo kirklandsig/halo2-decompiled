@@ -1,12 +1,12 @@
-/* UNKNOWN_107590.H */
+/* MACHINE_DOOR_AUTOMATION.H */
 
-#ifndef UNKNOWN_107590_H
-#define UNKNOWN_107590_H
+#ifndef MACHINE_DOOR_AUTOMATION_H
+#define MACHINE_DOOR_AUTOMATION_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-void function_107590(long device_index, bool flag);
-void function_1075e0(long device_index, bool flag);
-void function_1130a0(long unit_index, bool flag);
+void machine_door_set_automatic_opening(long device_index, bool flag);
+void machine_door_set_automatic_closing(long device_index, bool flag);
+void unit_eyes_set_follow_player(long unit_index, bool flag);
 
 #endif

@@ -8,7 +8,7 @@
 #ifndef ARRAY_SORT_H
 #define ARRAY_SORT_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* compare(a, b, context) says whether a goes after b */
 typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);

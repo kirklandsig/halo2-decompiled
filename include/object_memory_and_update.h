@@ -1,13 +1,13 @@
-/* UNKNOWN_0BBF40.H: object flag setters of the script functions */
+/* OBJECT_MEMORY_AND_UPDATE.H: object flag setters of the script functions */
 
-#ifndef UNKNOWN_0BBF40_H
-#define UNKNOWN_0BBF40_H
+#ifndef OBJECT_MEMORY_AND_UPDATE_H
+#define OBJECT_MEMORY_AND_UPDATE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-void function_b9d70(long object_index, bool flag);
-void function_bbf40(long object_index, bool flag);
-void function_bbf80(long object_index, bool flag);
-void function_bc150(long object_index, bool flag);
+void object_set_shadow_disabled(long object_index, bool flag);
+void object_set_never_fades(long object_index, bool flag);
+void object_set_uses_scripted_lighting(long object_index, bool flag);
+void object_set_in_all_clusters(long object_index, bool flag);
 
 #endif

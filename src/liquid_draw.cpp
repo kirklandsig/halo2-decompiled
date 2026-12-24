@@ -1,17 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_050690.CPP: random seeds drawn from the game's random generator
+/* LIQUID_DRAW.CPP: random seeds drawn from the game's random generator
    (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "impacts.h"
 #include "camera_storage.h"
 #include "reset_storage.h"
 #include "sound_sources.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "vector_products.h"
 #include "slot_handler.h"
-#include "unknown_1765e0.h"
+#include "effect_new_from_impact.h"
 #include <xtl.h>
 #include <string.h>
 #include <math.h>
@@ -35,8 +35,9 @@ static inline real random_draw_real(dword *seed)
 	return (real)random_draw_next(seed) * (1.f / 65535.f);
 }
 
+// Clears the noise state of a liquid element and gives it new random seeds and time offsets.
 // @retail 0x50690
-void function_50690(s_random_draw *draw)
+void liquid_noise_randomize(s_random_draw *draw)
 {
 	memset(draw, 0, sizeof(*draw));
 	dword *seed = &g_4e7408->seed;
@@ -65,8 +66,9 @@ static __forceinline void random_draw_advance(real *value, real elapsed)
 	*value = elapsed;
 }
 
+// Advances a liquid element's noise phases by the elapsed time, or the shared state when none is given.
 // @retail 0x507e0
-void __stdcall function_507e0(s_random_draw *draw, const s_random_draw_definition *definition, real elapsed)
+void __stdcall liquid_noise_advance(s_random_draw *draw, const s_random_draw_definition *definition, real elapsed)
 {
 	long count = definition->additional_word_count + 2;
 	if (!draw)
@@ -74,7 +76,7 @@ void __stdcall function_507e0(s_random_draw *draw, const s_random_draw_definitio
 		draw = &g_4c9828;
 		if (g_50944d)
 		{
-			function_50690(draw);
+			liquid_noise_randomize(draw);
 			g_50944d = true;
 		}
 	}
@@ -140,11 +142,11 @@ struct s_noise_point
 	dword flags;
 };
 
-real function_13b390(void const *function, real input, real range);
+real tag_function_evaluate_fraction(void const *function, real input, real range);
 
-/* the liquid draw callback (0x508d0): the types it reads; see docs/unknown_0508d0.md */
+/* the liquid draw callback (0x508d0): the types it reads; see docs/liquid_draw_callback.md */
 
-/* the payload of a queued liquid record (unknown_01cf50.cpp's 0x429a0) */
+/* the payload of a queued liquid record (render_device.cpp's 0x429a0) */
 struct s_liquid_draw_payload
 {
 	bool type;
@@ -225,46 +227,46 @@ typedef char assert_liquid_arc_size[(sizeof(s_liquid_arc) == 0xec) ? 1 : -1];
 typedef char assert_liquid_collision_size[(sizeof(s_liquid_collision) == 0x5c) ? 1 : -1];
 
 struct s_render_reset_state;
-struct s_collision_result_1697c0;
+struct s_collision_test_result;
 struct s_tag_data;
-struct s_501e0;
+struct s_sprite_strip_point;
 extern byte g_46713c;
 extern byte g_4670bc;
 extern short g_47d8e0;
-real function_30bf0(vector3f *v);
-void function_16b10(s_render_reset_state *state);
-byte *function_c4210(long index, long element_index);
-long function_c4250(long index);
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *collision);
-void function_1883e0(long tag_index, bool ignore_distance, point3f const *point, c_type_47f957 element_index,
-	c_type_47f957 entry_element_index, long index, long variant, long *first_value04, long *second_value04,
+real vector3f_normalize_get_length(vector3f *v);
+void shader_state_reset(s_render_reset_state *state);
+byte *liquid_get_arc_noise(long index, long element_index);
+long liquid_get_object(long index);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
+void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index,
+	c_surface_material_index entry_element_index, long index, long variant, long *first_value04, long *second_value04,
 	long *first_value, long *second_value, long *first_value0c, long *second_value0c);
 dword vector3d_compress(vector3f const *vector);
-long function_1895f0(s_sound_position const *position, real scale, long tag_index);
-real function_13bb90(s_tag_data const *function, real input, real range);
-dword function_13bc00(s_tag_data const *function, real input);
-void function_13be80(s_tag_data const *function, real input, color3f *color);
+long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
+real tag_function_evaluate(s_tag_data const *function, real input, real range);
+dword tag_function_get_packed_color(s_tag_data const *function, real input);
+void tag_function_get_color(s_tag_data const *function, real input, color3f *color);
 color3f *unpack_color3f(dword pixel, color3f *color);
 dword __cdecl pack_color4f(const color4f *color);
-bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
+bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, long count, long bitmap,
 	real cosine, real sine, bool segments, bool perspective, bool filtered);
-void function_0222d0(D3DRENDERSTATETYPE state, dword value);
-long __stdcall function_516d0(bool reduced, dword seed,
+void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
+long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
 	const s_noise_basis *basis, real amplitude, s_noise_point *points);
 
 /* draws one queued liquid record: up to eight copies of an arc of noise-displaced points
    for each element of the liquid definition, faded by the distance from the
    camera, each arc cut short where it hits something */
-// The inline decision for 0x131bb0 at the colour-curve site matches retail only with src/unknown_1317a0.cpp built
+// The inline decision for 0x131bb0 at the colour-curve site matches retail only with src/color_conversion.cpp built
 // /Ob1. The bitmap argument of 0x4f7e0 is a long, as its callers push it. The two bases are scoped to the arc block:
 // declared above the loop, the escaped transform pins the arc reads behind the base stores. The cone's second and
 // third steps are written per component with the step scale in each row; the third step names the base's left k
 // component, which gives retail's operand order in the cross product and the cone rows. The kind-1 fraction
 // measures a delta vector of its own.
 // @retail 0x508d0
-void __stdcall function_508d0(void *payload_data)
+void __stdcall liquid_draw(void *payload_data)
 {
 	s_liquid_draw_payload *payload = (s_liquid_draw_payload *)payload_data;
 	if (payload->definition_index == NONE)
@@ -277,7 +279,7 @@ void __stdcall function_508d0(void *payload_data)
 	vector3f to_camera;
 	real fade = 1.0f;
 	vector3d_from_points3d(&payload->position, &g_4b9da0, &to_camera);
-	real distance = function_30bf0(&to_camera);
+	real distance = vector3f_normalize_get_length(&to_camera);
 	if (definition->far_distance > definition->near_distance)
 	{
 		if (0.0f > (definition->far_distance - distance) / (definition->far_distance - definition->near_distance))
@@ -294,7 +296,7 @@ void __stdcall function_508d0(void *payload_data)
 
 	g_46713c = true;
 	g_4670bc = true;
-	function_16b10((s_render_reset_state *)g_485b48);
+	shader_state_reset((s_render_reset_state *)g_485b48);
 
 	s_noise_point points[257];
 	s_liquid_collision collision;
@@ -310,12 +312,12 @@ void __stdcall function_508d0(void *payload_data)
 			transform4x3f bases[2];
 			s_random_draw *draw;
 			if (payload->liquid_index != NONE)
-				draw = (s_random_draw *)function_c4210(payload->liquid_index, i);
+				draw = (s_random_draw *)liquid_get_arc_noise(payload->liquid_index, i);
 			else
 				draw = &g_4c9828;
 			long copies = arc->copies > 8 ? 8 : arc->copies;
 			if (payload->liquid_index == NONE)
-				function_507e0(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
+				liquid_noise_advance(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
 
 			bases[0].position = payload->position;
 			bases[0].scale = 1.0f;
@@ -333,7 +335,7 @@ void __stdcall function_508d0(void *payload_data)
 				*up = payload->first;
 				*left = *g_4687b0;
 				cross3f_staged(up, left, &bases[0].forward);
-				if (function_30bf0(forward) < 0.0001f)
+				if (vector3f_normalize_get_length(forward) < 0.0001f)
 				{
 					*forward = *g_4687a4;
 					*left = *g_4687a4;
@@ -375,21 +377,21 @@ void __stdcall function_508d0(void *payload_data)
 					vector3f ray;
 					collision.material = NONE;
 					vector3d_from_points3d(&bases[0].position, &bases[1].position, &ray);
-					if (function_1697c0(0x680000d, &bases[0].position, &ray,
-						function_c4250(payload->liquid_index), NONE, (s_collision_result_1697c0 *)&collision))
+					if (collision_trace_line(0x680000d, &bases[0].position, &ray,
+						liquid_get_object(payload->liquid_index), NONE, (s_collision_test_result *)&collision))
 					{
 						long effect_tag = arc->effect_tag_index;
 						fraction = collision.t;
 						bases[1].position = collision.point;
-						if (effect_tag != NONE && function_30bf0(&ray) > 0.0001f)
+						if (effect_tag != NONE && vector3f_normalize_get_length(&ray) > 0.0001f)
 						{
-							function_1883e0(effect_tag, false, &collision.point, c_type_47f957(g_47d8e0),
-								c_type_47f957(collision.material), 15, 0, &first_values[0], &second_values[0],
+							material_effects_select_tags(effect_tag, false, &collision.point, c_surface_material_index(g_47d8e0),
+								c_surface_material_index(collision.material), 15, 0, &first_values[0], &second_values[0],
 								&first_values[1], &second_values[1], &first_values[2], &second_values[2]);
 							for (long n = 0; n < 3; n++)
 							{
 								if (second_values[n] != NONE)
-									function_1765e0(&collision.point, &ray, &collision.plane.n, second_values[n], 0, 0);
+									effect_new_from_impact(&collision.point, &ray, &collision.plane.n, second_values[n], 0, 0);
 								if (first_values[n] != NONE)
 								{
 									memset(&sound_position, 0, sizeof(sound_position));
@@ -397,7 +399,7 @@ void __stdcall function_508d0(void *payload_data)
 									sound_position.compressed_forward = vector3d_compress(&ray);
 									sound_position.velocity = *g_4687a4;
 									sound_position.location = collision.end_location;
-									function_1895f0(&sound_position, 1.0f, first_values[n]);
+									sound_play_at_position(&sound_position, 1.0f, first_values[n]);
 								}
 							}
 						}
@@ -408,9 +410,9 @@ void __stdcall function_508d0(void *payload_data)
 				else if (fraction > 1.0f)
 					fraction = 1.0f;
 
-				real amplitude = function_13bb90((s_tag_data const *)&arc->amplitude_curve, fraction, 0.0f);
-				real alpha_scale = function_13bb90((s_tag_data const *)&arc->alpha_curve, fraction, 0.0f);
-				long count = function_516d0(payload->type, j << 8, (const s_noise_draw_definition *)arc,
+				real amplitude = tag_function_evaluate((s_tag_data const *)&arc->amplitude_curve, fraction, 0.0f);
+				real alpha_scale = tag_function_evaluate((s_tag_data const *)&arc->alpha_curve, fraction, 0.0f);
+				long count = liquid_build_noise_arc(payload->type, j << 8, (const s_noise_draw_definition *)arc,
 					draw, (const s_noise_basis *)bases, amplitude, points);
 				if (count <= 1)
 					continue;
@@ -419,22 +421,22 @@ void __stdcall function_508d0(void *payload_data)
 				{
 					s_liquid_strip *strip = &arc->strips[m];
 					real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
-					alpha = function_13bb90((s_tag_data const *)&strip->index_curve, (real)m + draw->reals[1], 0.0f) * alpha;
+					alpha = tag_function_evaluate((s_tag_data const *)&strip->index_curve, (real)m + draw->reals[1], 0.0f) * alpha;
 					real facing = (real)fabs((double)g_4b9dac.i * first->i + g_4b9dac.j * first->j +
 						g_4b9dac.k * first->k);
-					alpha = function_13bb90((s_tag_data const *)&strip->facing_curve, facing, 0.0f) * alpha;
+					alpha = tag_function_evaluate((s_tag_data const *)&strip->facing_curve, facing, 0.0f) * alpha;
 					for (long k = 0; k < count; k++)
 					{
 						real t = (real)k * step;
 						color4f colour;
-						function_13be80((s_tag_data const *)&strip->colour_curve,
-							function_13b390(&strip->colour_curve, t, 0.0f), (color3f *)&colour.red);
+						tag_function_get_color((s_tag_data const *)&strip->colour_curve,
+							tag_function_evaluate_fraction(&strip->colour_curve, t, 0.0f), (color3f *)&colour.red);
 						colour.alpha = alpha;
 						points[k].flags = pack_color4f(&colour);
-						points[k].width = function_13bb90((s_tag_data const *)&strip->width_curve, t, 0.0f);
-						points[k].amount = function_13bb90((s_tag_data const *)&strip->amount_curve, t, 0.0f);
+						points[k].width = tag_function_evaluate((s_tag_data const *)&strip->width_curve, t, 0.0f);
+						points[k].amount = tag_function_evaluate((s_tag_data const *)&strip->amount_curve, t, 0.0f);
 					}
-					function_4f7e0(arc->bitmap_tag_index, (s_501e0 const *)points, count, strip->sequence,
+					sprite_strip_draw(arc->bitmap_tag_index, (s_sprite_strip_point const *)points, count, strip->sequence,
 						1.0f, 0.0f, true, !(arc->flags & 8), false);
 				}
 			}
@@ -442,7 +444,7 @@ void __stdcall function_508d0(void *payload_data)
 	}
 
 	if (!g_46713c)
-		function_0222d0(D3DRS_SAMPLEALPHA, 0);
+		device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
 	g_46713c = true;
 }
 
@@ -452,7 +454,7 @@ void __stdcall function_508d0(void *payload_data)
 
 /* builds a multi-octave displaced point strip between two basis endpoints */
 // @retail 0x516d0
-long __stdcall function_516d0(bool reduced, dword seed,
+long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,
 	const s_noise_basis *basis, real amplitude, s_noise_point *points)
 {
@@ -485,20 +487,20 @@ long __stdcall function_516d0(bool reduced, dword seed,
 		long i;
 		for (i = 0; i < count; i += stride)
 		{
-			noise[i].x = function_259d0(&state, NULL, 0, -1.0f, 1.0f) * factors[0];
-			noise[i].y = function_259d0(&state, NULL, 0, -1.0f, 1.0f) * factors[0];
+			noise[i].x = random_real_between(&state, NULL, 0, -1.0f, 1.0f) * factors[0];
+			noise[i].y = random_real_between(&state, NULL, 0, -1.0f, 1.0f) * factors[0];
 		}
 		state = level_seed + 1;
 		for (i = 0; i < count; i += stride)
 		{
-			noise[i].x += function_259d0(&state, NULL, 0, -1.0f, 1.0f) * factors[1];
-			noise[i].y += function_259d0(&state, NULL, 0, -1.0f, 1.0f) * factors[1];
+			noise[i].x += random_real_between(&state, NULL, 0, -1.0f, 1.0f) * factors[1];
+			noise[i].y += random_real_between(&state, NULL, 0, -1.0f, 1.0f) * factors[1];
 		}
 		state = level_seed + 2;
 		for (i = 0; i < count; i += stride)
 		{
-			noise[i].x += function_259d0(&state, NULL, 0, -1.0f, 1.0f) * factors[2];
-			noise[i].y += function_259d0(&state, NULL, 0, -1.0f, 1.0f) * factors[2];
+			noise[i].x += random_real_between(&state, NULL, 0, -1.0f, 1.0f) * factors[2];
+			noise[i].y += random_real_between(&state, NULL, 0, -1.0f, 1.0f) * factors[2];
 		}
 		if (stride > 1)
 		{
@@ -545,7 +547,7 @@ long __stdcall function_516d0(bool reduced, dword seed,
 		}
 		for (i = 0; i < count; i++)
 		{
-			real value = function_13bb90((s_tag_data const *)&definition->weight_curve, (real)i * inverse_count, 0.0f);
+			real value = tag_function_evaluate((s_tag_data const *)&definition->weight_curve, (real)i * inverse_count, 0.0f);
 			real weight = (real)pow(2.0, -(double)((1.0f - value) * (real)level));
 			sums[i].x += weight * noise[i].x;
 			sums[i].y += weight * noise[i].y;
@@ -581,9 +583,9 @@ long __stdcall function_516d0(bool reduced, dword seed,
 		}
 		vector3f_add_scaled((vector3f const *)basis[0].origin, &delta, fraction, (vector3f *)points[i].position);
 		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[0].forward,
-			function_13bb90((s_tag_data const *)&definition->horizontal_curve, fraction, 0.0f) * horizontal * amplitude,
+			tag_function_evaluate((s_tag_data const *)&definition->horizontal_curve, fraction, 0.0f) * horizontal * amplitude,
 			(vector3f *)points[i].position);
-		real vertical_scale = function_13bb90((s_tag_data const *)&definition->vertical_curve, fraction, 0.0f) * vertical * amplitude;
+		real vertical_scale = tag_function_evaluate((s_tag_data const *)&definition->vertical_curve, fraction, 0.0f) * vertical * amplitude;
 		vector3f_add_scaled((vector3f const *)points[i].position, (vector3f const *)basis[0].left, vertical_scale,
 			(vector3f *)points[i].position);
 		points[i].width = 1.0f;

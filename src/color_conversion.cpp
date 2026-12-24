@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_1317A0.CPP: weighted accumulation, global table lookup, colour conversions */
+/* COLOR_CONVERSION.CPP: weighted accumulation, global table lookup, colour conversions */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -17,8 +17,9 @@ struct s_weighted_accumulator
 	real remainder;
 };
 
+// Adds two colors and four values of a fog layer to a sum, scaled by a weight kept between 0 and 1.
 // @retail 0x1317a0
-void function_1317a0(const real *a, const real *b, real c0, real c1, real c2, real c3, real t, s_weighted_accumulator *acc)
+void fog_accumulate_layer_settings(const real *a, const real *b, real c0, real c1, real c2, real c3, real t, s_weighted_accumulator *acc)
 {
 	if (t < 0.0f)
 	{
@@ -49,8 +50,9 @@ struct s_color_table_globals
 	byte *table;
 };
 
+// Gets an entry of the scenario list of planar fogs by its index, or null if there is none.
 // @retail 0x1318a0
-byte *function_1318a0(long index)
+byte *scenario_get_planar_fog_entry(long index)
 {
 	s_color_table_globals *globals = (s_color_table_globals *)g_4e0350;
 	byte *result = 0;
@@ -62,8 +64,9 @@ byte *function_1318a0(long index)
 	return result;
 }
 
+// Converts a color from red, green and blue to hue, saturation and value, each from 0 to 1.
 // @retail 0x1318d0
-hsv3f *function_1318d0(const color3f *rgb, hsv3f *hsv)
+hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv)
 {
 	real max_value = MAX(rgb->red, MAX(rgb->green, rgb->blue));
 	real min_value = MIN(rgb->red, MIN(rgb->green, rgb->blue));
@@ -106,8 +109,9 @@ hsv3f *function_1318d0(const color3f *rgb, hsv3f *hsv)
 	return hsv;
 }
 
+// Converts a color from hue, saturation and value to red, green and blue.
 // @retail 0x131a00
-color3f *function_131a00(const hsv3f *hsv, color3f *rgb)
+color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb)
 {
 	real h = hsv->hue * 6.0f;
 

@@ -10,10 +10,10 @@
 # When the game's source corrects one, delete its row; add a row only for a variable read through and explained.
 kind	file	function	variable	size	reached	why
 global	port/graphics/graphics_raster.c	-	port_raster_swizzled_sizes	96	108	not a fault: the search leaves its pointer one past the table's eight entries only when none matched, and the next line returns then
-local	src/unknown_01cf50.cpp	function_37a60	configuration	52	108	not a fault: read past its end only in a mode this caller does not ask for
-local	src/unknown_023540.cpp	function_26e50	configuration	24	108	not a fault: read past its end only in a mode this caller does not ask for
-local	src/unknown_07f720.cpp	function_7f790	team_index.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
-local	src/unknown_211600.cpp	function_211600	arg_1.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
-local	src/unknown_218ac0.cpp	function_218f50	previous.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
-local	src/unknown_136490.cpp	function_136140	result	4	64	not a fault: written past its end only for a null block, which this caller never passes
-parameter	src/unknown_187ec0.cpp	function_188690	index	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
+local	src/render_device.cpp	weather_layer_draw	configuration	52	108	not a fault: read past its end only in a mode this caller does not ask for
+local	src/fullscreen_passes.cpp	fog_sheets_depth_begin	configuration	24	108	not a fault: read past its end only in a mode this caller does not ask for
+local	src/player_team_colors.cpp	player_get_appearance_colors	team_index.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
+local	src/creature_controller_events.cpp	creature_controller_on_death	arg_1.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
+local	src/sound_permutation_timing.cpp	sound_definition_choose_pitch_range	previous.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part
+local	src/bitmap_pixels.cpp	bitmap_read_pixel	result	4	64	not a fault: written past its end only for a null block, which this caller never passes
+parameter	src/material_impact_response.cpp	global_material_get_by_index	index	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part

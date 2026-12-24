@@ -1,13 +1,13 @@
 /* port/runtime/console_test.cpp: tests of the console calls through the
-   game's declarations: the settings (function_11ca80's languages,
-   function_11cbb0's regions, function_123b0's video standard), launch data
-   (function_12200) and launching (unknown_22376b.cpp), sections
-   (function_191300), the floating-point state (function_24970), saved games
-   (function_215c00, function_2164c0, function_217590), the content search
-   (content_find_first) and save signatures (unknown_120d80.cpp,
-   unknown_2accd0.cpp). The last check leaves through the dashboard, which
+   game's declarations: the settings (language_from_console_setting's languages,
+   console_get_region's regions, video_settings_read's video standard), launch data
+   (launch_data_check_demo) and launching (xbox_image_launch.cpp), sections
+   (sound_effects_load_image), the floating-point state (exposure_histogram_read_back), saved games
+   (saved_game_file_allocate_disk_slot, saved_game_storage_list_files, saved_game_storage_count_directories), the content search
+   (content_find_first) and save signatures (saved_preferences.cpp,
+   saved_game_file_tasks.cpp). The last check leaves through the dashboard, which
    ends the program, with launch data for the online menu as
-   function_2238f4 fills it; the runtime's line about it on the standard
+   xbox_open_system_menu fills it; the runtime's line about it on the standard
    error is test.py's to check. */
 
 #include "test.h"
@@ -21,7 +21,7 @@ extern "C" void *__cdecl port_host_dlopen(const char *name, int flags);
 extern "C" void *__cdecl port_host_dlsym(void *library, const char *name);
 #endif
 
-/* the game declares this itself (unknown_249fa3.cpp) */
+/* the game declares this itself (profile_selection_callbacks.cpp) */
 extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);
 
 static void __cdecl dashboard_reached(void)
@@ -551,23 +551,23 @@ int main()
 	host_language_check();
 	setenv("LC_ALL", "C", 1);
 	setenv("HALO2_PORT_LANGUAGE", "8", 1);
-	TEST_CHECK("XGetLanguage", "HALO2_PORT_LANGUAGE chooses one of function_11ca80's 1-9", XGetLanguage() == 8);
+	TEST_CHECK("XGetLanguage", "HALO2_PORT_LANGUAGE chooses one of language_from_console_setting's 1-9", XGetLanguage() == 8);
 	setenv("HALO2_PORT_LANGUAGE", "", 1);
 	TEST_CHECK("XGetVideoStandard", "not the 50 Hz standard (3) by default", XGetVideoStandard() != 3);
 	setenv("HALO2_PORT_VIDEO_STANDARD", "3", 1);
 	TEST_CHECK("XGetVideoStandard", "HALO2_PORT_VIDEO_STANDARD sets it", XGetVideoStandard() == 3);
 	TEST_CHECK("XGetVideoFlags", "no flags by default", XGetVideoFlags() == 0);
 	setenv("HALO2_PORT_VIDEO_FLAGS", "0x50", 1);
-	TEST_CHECK("XGetVideoFlags", "HALO2_PORT_VIDEO_FLAGS sets them (function_123b0's 0x10 and 0x40)", XGetVideoFlags() == 0x50);
-	TEST_CHECK("XGetGameRegion", "North America by default (function_11cbb0)", XGetGameRegion() == XC_GAME_REGION_NA);
+	TEST_CHECK("XGetVideoFlags", "HALO2_PORT_VIDEO_FLAGS sets them (video_settings_read's 0x10 and 0x40)", XGetVideoFlags() == 0x50);
+	TEST_CHECK("XGetGameRegion", "North America by default (console_get_region)", XGetGameRegion() == XC_GAME_REGION_NA);
 	setenv("HALO2_PORT_GAME_REGION", "4", 1);
 	TEST_CHECK("XGetGameRegion", "HALO2_PORT_GAME_REGION sets it", XGetGameRegion() == XC_GAME_REGION_RESTOFWORLD);
 
-	TEST_CHECK("XGetAutoLogonFlag", "no automatic sign-in offline (function_24aae8 wants 1)", XGetAutoLogonFlag() == 0);
+	TEST_CHECK("XGetAutoLogonFlag", "no automatic sign-in offline (online_can_sign_in_automatically wants 1)", XGetAutoLogonFlag() == 0);
 	setenv("HALO2_PORT_AUTO_LOGON", "1", 1);
 	TEST_CHECK("XGetAutoLogonFlag", "HALO2_PORT_AUTO_LOGON sets it", XGetAutoLogonFlag() == 1);
 
-	/* launch data (function_12200) */
+	/* launch data (launch_data_check_demo) */
 	{
 		DWORD type = 99;
 		/* static: a frame over 4 KB calls the stack probe, a compiler helper
@@ -616,7 +616,7 @@ int main()
 		test_copy(file_path + test_length(file_path), "savegame.bin");
 		HANDLE file = CreateFileA(file_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
 		DWORD count;
-		TEST_CHECK("XCreateSaveGame", "the game's files go straight after it (function_216d70)",
+		TEST_CHECK("XCreateSaveGame", "the game's files go straight after it (saved_game_compose_file_path)",
 			file != INVALID_HANDLE_VALUE && WriteFile(file, "save", 4, &count, NULL) && count == 4);
 		CloseHandle(file);
 		TEST_CHECK("XCreateSaveGame", "CREATE_NEW fails on a name that exists", XCreateSaveGame("u:\\", slot1, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS);
@@ -725,7 +725,7 @@ int main()
 	}
 
 	/* downloaded content (content_find_first, content_find_next,
-	   function_19bfd0): each folder in t:\content is a package */
+	   level_load_map_patch): each folder in t:\content is a package */
 	{
 		static XCONTENT_FIND_DATA data;
 		SetLastError(0);
@@ -772,7 +772,7 @@ int main()
 		TEST_CHECK("XFindFirstContent", "the display name is the folder's", named);
 		XFindClose(find);
 		TEST_CHECK("XFindClose", "closes a content search", XFindNextContent(find, &data) == FALSE);
-		/* function_19bfd0 opens "<directory>\patch.lvl" */
+		/* level_load_map_patch opens "<directory>\patch.lvl" */
 		char path[MAX_PATH];
 		test_copy(path, directory_a);
 		test_copy(path + test_length(path), "\\patch.lvl");
@@ -795,13 +795,13 @@ int main()
 		bool done_b = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, 20, text + 20, sizeof(text) - 20, &b);
 		bool done_c = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text) - 1, "", 0, &c);
 		bool done_d = sign(0, text, sizeof(text), "", 0, &d);
-		TEST_CHECK("XCalculateSignatureBegin", "gives a handle (unknown_120d80.cpp tests INVALID_HANDLE_VALUE)", done_a);
+		TEST_CHECK("XCalculateSignatureBegin", "gives a handle (saved_preferences.cpp tests INVALID_HANDLE_VALUE)", done_a);
 		TEST_CHECK("XCalculateSignatureUpdate", "data in pieces signs as in one", done_a && done_b && same_bytes(&a, &b, sizeof(a)));
 		TEST_CHECK("XCalculateSignatureEnd", "different data signs differently", done_c && !same_bytes(&a, &c, sizeof(a)));
 		TEST_CHECK("XCalculateSignatureBegin", "the non-roamable flag changes the signature", done_d && !same_bytes(&a, &d, sizeof(a)));
 		HANDLE handle = XCalculateSignatureBegin(0);
 		XCalculateSignatureUpdate(handle, (const BYTE *)text, 4);
-		TEST_CHECK("XCalculateSignatureEnd", "NULL abandons a calculation (unknown_2accd0.cpp)", XCalculateSignatureEnd(handle, NULL) == ERROR_SUCCESS);
+		TEST_CHECK("XCalculateSignatureEnd", "NULL abandons a calculation (saved_game_file_tasks.cpp)", XCalculateSignatureEnd(handle, NULL) == ERROR_SUCCESS);
 		TEST_CHECK("XCalculateSignatureUpdate", "fails once the calculation has ended", XCalculateSignatureUpdate(handle, (const BYTE *)text, 4) != ERROR_SUCCESS);
 	}
 

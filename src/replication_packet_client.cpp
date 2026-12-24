@@ -1,7 +1,7 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_096ed0.h"
-#include "unknown_08b110.h"
+#include "replication_entity_channel.h"
+#include "simulation_event_dispatch_and_controls.h"
 
 // @flags /O2 /Gr
 
@@ -45,7 +45,7 @@ struct s_request
 /* asks each child for its blocks (up to 256 in all), lets each child handle its own range unless the
    request is of type 4, then hands every block item back to the allocator */
 // @retail 0x97d80
-long c_vtable_450cf4::v5(dword *source, s_request *request)
+long c_replication_packet_client::v5(dword *source, s_request *request)
 {
 	s_block blocks[256];
 	long starts[4];
@@ -96,7 +96,7 @@ long c_vtable_450cf4::v5(dword *source, s_request *request)
 }
 
 // @retail 0x97f00
-void c_vtable_450cf4::v6(void *a)
+void c_replication_packet_client::v6(void *a)
 {
 	for (long i = 0; i < 3; i++)
 	{
@@ -107,7 +107,7 @@ void c_vtable_450cf4::v6(void *a)
 }
 
 // @retail 0x97f30
-void c_vtable_450cf4::v7(long a, long b)
+void c_replication_packet_client::v7(long a, long b)
 {
 	long local_0 = *(volatile long *)&a;
 	for (long i = 0; i < 3; i++)
@@ -120,7 +120,7 @@ void c_vtable_450cf4::v7(long a, long b)
 
 /* ---- class B: a handle table ---- */
 // @retail 0x97f60
-void function_97f60(s_handle_peers *t, long a, c_handle_table_450cd0 *self)
+void replication_entity_channel_initialize(s_handle_peers *t, long a, c_replication_entity_channel *self)
 {
 	self->table = t;
 	long local_0 = 1 << a;
@@ -149,8 +149,9 @@ void function_97f60(s_handle_peers *t, long a, c_handle_table_450cd0 *self)
 	self->unknown08 = 1;
 }
 
+// Settles all packets under way as lost and forgets every entity, freeing deleted ones nobody else waits for.
 // @retail 0x97fe0
-void c_handle_table_450cd0::function_97fe0()
+void c_replication_entity_channel::release_all_entities()
 {
 	while (head != 0)
 		v8(head->handle, false);
@@ -189,8 +190,9 @@ void c_handle_table_450cd0::function_97fe0()
 	unknown5024 = NONE;
 }
 
+// Adds the given parts of an entity to those that are still to be sent to the other machine.
 // @retail 0x980d0
-void c_handle_table_450cd0::function_980d0(long handle, dword mask)
+void c_replication_entity_channel::mark_entity_changed(long handle, dword mask)
 {
 	long index = handle & 0x3ff;
 	s_handle_entry *entry = &entries[index];
@@ -203,7 +205,7 @@ void c_handle_table_450cd0::function_980d0(long handle, dword mask)
 }
 
 // @retail 0x98120
-bool c_handle_table_450cd0::v0()
+bool c_replication_entity_channel::v0()
 {
 	bool result = false;
 	if (unknown09)

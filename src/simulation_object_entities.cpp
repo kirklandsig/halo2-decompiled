@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_09A9F0.CPP: the turret simulation entity definition (vtable at
+/* SIMULATION_OBJECT_ENTITIES.CPP: the turret simulation entity definition (vtable at
    0x452788) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 #include "object_types_21_2.h"
-#include "unknown_xa19f52.h"
+#include "simulation_world_entities.h"
 #include <string.h>
 
 c_turret_entity_definition g_479848;
@@ -16,7 +16,7 @@ c_turret_entity_definition g_479848;
 
 void object_dispatch_attach_simulation_entity(long object_index);
 void object_dispatch_detach_simulation_entity(long object_index);
-__declspec(noinline) void function_bb7b0(long object_index);
+__declspec(noinline) void object_detach_simulation_entity(long object_index);
 // @retail 0x9f9d0
 long c_turret_entity_definition::v0()
 {
@@ -93,21 +93,21 @@ void c_turret_entity_definition::v10(s_creation_request *request, long parameter
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
 	{
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
 	}
-	function_11c9c0(buffer, size, "turret creation: relevance=%5.3f", relevance);
+	string_format_bounded(buffer, size, "turret creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0xa0ab0
 void c_object_type_definition::v11(long a, long b, long c)
 {
-	((s_flags_a6900 const *)b)->function_a6900((long *)c, this);
+	((s_object_update_flags const *)b)->object_minimum_update_bits((long *)c, this);
 }
 
 // @retail 0xa3b90
 void c_turret_entity_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
-	function_a6660(info, stream, this);
+	simulation_object_write_creation(info, stream, this);
 	if (stream->size_in_bytes * 8 - stream->bit_position >= 1 && info->identifier != NONE)
 	{
 		stream->data[stream->bit_position / 8] |= (byte)(1 << (stream->bit_position % 8));
@@ -122,11 +122,11 @@ void c_turret_entity_definition::v12(long a, s_entity_info *info, long c, s_bits
 // @retail 0xa3c00
 bool c_turret_entity_definition::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
-	bool valid = function_a6810(info, stream, this);
-	if (function_1957d0(stream))
+	bool valid = simulation_object_read_creation(info, stream, this);
+	if (bitstream_read_flag(stream))
 	{
-		long index = function_1959c0(stream, 10);
-		info->identifier = ((byte)function_1959c0(stream, 4) << 28) | index;
+		long index = bitstream_read_number(stream, 10);
+		info->identifier = ((byte)bitstream_read_number(stream, 4) << 28) | index;
 	}
 	else
 	{
@@ -143,7 +143,7 @@ bool c_turret_entity_definition::v13(long a, s_entity_info *info, s_bitstream *s
 bool c_object_type_definition::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
 {
 	bool result = false;
-	if (function_a69a0(a1, a2 & 0x3ff, a3, a5, a7, v33(), a8))
+	if (simulation_object_write_update(a1, a2 & 0x3ff, a3, a5, a7, v33(), a8))
 	{
 		result = true;
 	}
@@ -153,7 +153,7 @@ bool c_object_type_definition::v14(long a1, long a2, long a3, long a4, long a5, 
 // @retail 0xa0960
 bool c_object_type_definition::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
-	if (function_a6d50(b, d, stream, this) && stream->bit_position <= stream->size_in_bytes * 8)
+	if (simulation_object_read_update(b, d, stream, this) && stream->bit_position <= stream->size_in_bytes * 8)
 	{
 		return true;
 	}
@@ -163,7 +163,7 @@ bool c_object_type_definition::v15(long a, long b, long c, long d, s_bitstream *
 // @retail 0xa3d10
 bool c_object_type_definition::v16(long a, long b, long c)
 {
-	return function_a7180(a, b, this);
+	return simulation_object_states_match(a, b, this);
 }
 
 // @retail 0xa4870
@@ -183,7 +183,7 @@ bool c_object_type_definition::v19(long a, long b, long c, s_entity_data *data)
 {
 	bool result = false;
 	memset(data, 0, sizeof(s_entity_data));
-	if (function_a5bd0((s_entity_info const *)b, (s_z_initial_state *)data, this))
+	if (simulation_object_build_initial_state((s_entity_info const *)b, (s_z_initial_state *)data, this))
 	{
 		result = true;
 	}
@@ -234,8 +234,8 @@ bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info
         // This volatile read prevents the compiler from reusing the first load.
         if (!(((s_object_header *)((s_record_pool volatile *)g_4e0300)->data)[entity->object_index & 0xFFFF].flags & 0x10))
         {
-            extern void function_bb780(long object_index, long value);
-            function_bb780(entity->object_index, entity->field0);
+            extern void object_attach_simulation_entity(long object_index, long value);
+            object_attach_simulation_entity(entity->object_index, entity->field0);
             result = true;
             if (value)
             {
@@ -270,8 +270,8 @@ bool c_object_type_definition::v24(s_entity *entity)
 	{
 		if (!v30(entity->object_index))
 		{
-			function_bb7b0(entity->object_index);
-			function_b8540(entity->object_index);
+			object_detach_simulation_entity(entity->object_index);
+			object_request_deletion(entity->object_index);
 		}
 		entity->object_index = NONE;
 		result = true;
@@ -302,13 +302,13 @@ void c_turret_entity_definition::v26(long index, long b, s_entity_state *state)
 	state->field0 = current->field1a;
 	state->field8 = current->field_af;
 	state->fieldc = current->field24;
-	state->field10 = function_a5930(object->field14);
+	state->field10 = simulation_object_get_owned_entity(object->field14);
 }
 
 // @retail 0xa3a00
 long c_object_type_definition::v27(long a, long b, long c, long d)
 {
-	return function_a5e70(a, b & 0x3ff, d, this);
+	return simulation_object_collect_changes(a, b & 0x3ff, d, this);
 }
 
 // @retail 0xa09b0
@@ -327,7 +327,7 @@ bool c_object_type_definition::v28(long index)
 long c_turret_entity_definition::v29(long a, s_entity_info *info, long *c, long d, long e)
 {
 	long result = NONE;
-	long found = function_a58d0(info->identifier);
+	long found = simulation_entity_get_object(info->identifier);
 	if (found != NONE)
 	{
 		long child = OBJECT(found)->first_child;
@@ -371,7 +371,7 @@ void c_object_type_definition::v31(long a, long b, long c, long d)
 	long index = b & 0x3ff;
 	if (index)
 	{
-		function_a6430(this, index, a, d);
+		simulation_object_state_take_over(this, index, a, d);
 	}
 }
 
@@ -429,8 +429,8 @@ void c_item_type::v10(s_creation_request *request, long parameter, long size, ch
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "item creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "item creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0xa0890
@@ -439,8 +439,8 @@ void c_generic_type::v10(s_creation_request *request, long parameter, long size,
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "generic creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "generic creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0xa0ee0
@@ -449,8 +449,8 @@ void c_projectile_type::v10(s_creation_request *request, long parameter, long si
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "projectile creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "projectile creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0xa2310
@@ -459,8 +459,8 @@ void c_weapon_type::v10(s_creation_request *request, long parameter, long size, 
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "weapon creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "weapon creation: relevance=%5.3f", relevance);
 }
 
 // @retail 0xa40a0
@@ -469,8 +469,8 @@ void c_device_type::v10(s_creation_request *request, long parameter, long size, 
 	real relevance = -1.0f;
 	s_creation_weight *entry = &g_4cef68[request->definition_index];
 	if (!(entry->weight > g_45dbd8))
-		relevance = function_aa4d0(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
-	function_11c9c0(buffer, size, "device creation: relevance=%5.3f", relevance);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)parameter, 0);
+	string_format_bounded(buffer, size, "device creation: relevance=%5.3f", relevance);
 }
 
 
@@ -478,7 +478,7 @@ void c_device_type::v10(s_creation_request *request, long parameter, long size, 
 long c_item_type::v27(long a, long b, long c, long d)
 {
  byte *object = (byte *)OBJECT(a);
- long result = function_a5e70(a, b & 0x3ff, d, this);
+ long result = simulation_object_collect_changes(a, b & 0x3ff, d, this);
  if (b & 0x400)
  {
   bool flag = (object[0xc1] & 1) != 0;
@@ -494,7 +494,7 @@ long c_item_type::v27(long a, long b, long c, long d)
 // @retail 0xa0be0
 long c_projectile_type::v27(long a, long b, long c, long d)
 {
- long result = function_a5e70(a, b & 0x3ff, d, this);
+ long result = simulation_object_collect_changes(a, b & 0x3ff, d, this);
  if (b & 0x400)
  {
   byte *object = (byte *)OBJECT(a);
@@ -508,8 +508,8 @@ long c_projectile_type::v27(long a, long b, long c, long d)
  return result;
 }
 
-class c_handle_table_450cd0;
-__declspec(noinline) bool function_99640(c_handle_table_450cd0 *self, long handle);
+class c_replication_entity_channel;
+__declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle);
 
 // @retail 0xa0e50
 bool c_projectile_type::v8(long a, long b)
@@ -519,7 +519,7 @@ bool c_projectile_type::v8(long a, long b)
  if (*(long const *)(state + 0x14) != NONE)
  {
   byte *table = *(byte **)(*(long *)(*(long *)b + 4) + 8);
-  if (!function_99640((c_handle_table_450cd0 *)(table + 0x30), *(long const *)(state + 0x14))) result = false;
+  if (!replication_entity_is_known_to_peer((c_replication_entity_channel *)(table + 0x30), *(long const *)(state + 0x14))) result = false;
  }
  return result;
 }
@@ -531,7 +531,7 @@ bool c_projectile_type::v8(long a, long b)
 long c_device_type::v27(long a, long b, long c, long d)
 {
  byte *object = (byte *)OBJECT(a);
- long result = function_a5e70(a, b & 0x3ff, d, this);
+ long result = simulation_object_collect_changes(a, b & 0x3ff, d, this);
  if ((b & 0x400) && *(real *)(d + 0x90) != *(real *)(object + 0x140))
  {
   *(real *)(d + 0x90) = *(real *)(object + 0x140);
@@ -553,7 +553,7 @@ long c_device_type::v27(long a, long b, long c, long d)
  return result;
 }
 
-#include "unknown_1946f0.h"
+#include "bitstream_vectors.h"
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside);
@@ -576,12 +576,12 @@ struct s_z_impact_payload
 
 PRIVATE inline void z_write_impact_scale(s_bitstream *stream, real value)
 {
- function_195720(stream, real_to_long(value * 126.0f), 7);
+ bitstream_write_number(stream, real_to_long(value * 126.0f), 7);
 }
 
 PRIVATE inline real z_read_impact_scale(s_bitstream *stream)
 {
- long value = function_1959c0(stream, 7);
+ long value = bitstream_read_number(stream, 7);
  real result;
  if (value == 0) result = 0.0f;
  else if (value >= 126) result = 1.0f;
@@ -599,7 +599,7 @@ struct s_z_impact_scenario
 PRIVATE __forceinline long z_impact_read_name(s_bitstream *stream)
 {
  long result = NONE;
- long index = function_1959c0(stream, 9) - 1;
+ long index = bitstream_read_number(stream, 9) - 1;
  if (index != NONE)
  {
   s_z_impact_scenario *scenario = (s_z_impact_scenario *)g_4e0350;
@@ -618,10 +618,10 @@ void c_projectile_impact_effect_event::v9(long a, void const *data, s_bitstream 
  scenario_object_name_encode(event->object_name, stream);
  z_write_impact_scale(stream, event->scale_a);
  z_write_impact_scale(stream, event->scale_b);
- function_194bc0(stream, &event->direction);
+ bitstream_write_direction(stream, &event->direction);
  simulation_write_position(stream, (real const *)&event->position, 12, true);
- function_194bc0(stream, &event->normal);
- function_1955d0(stream, &event->field_30, 16);
+ bitstream_write_direction(stream, &event->normal);
+ bitstream_write_buffer(stream, &event->field_30, 16);
 }
 
 // @retail 0xa1ba0
@@ -631,10 +631,10 @@ void c_projectile_object_impact_effect_event::v9(long a, void const *data, s_bit
  scenario_object_name_encode(event->object_name, stream);
  z_write_impact_scale(stream, event->scale_a);
  z_write_impact_scale(stream, event->scale_b);
- function_194bc0(stream, &event->direction);
+ bitstream_write_direction(stream, &event->direction);
  simulation_write_position(stream, (real const *)&event->position, 12, true);
- function_194bc0(stream, &event->normal);
- function_1955d0(stream, &event->field_30, 16);
+ bitstream_write_direction(stream, &event->normal);
+ bitstream_write_buffer(stream, &event->field_30, 16);
  stream_write_checked(stream, event->field_38, 8);
  stream_write_bit(stream, event->field_34);
 }
@@ -646,12 +646,12 @@ bool c_projectile_impact_effect_event::v10(long a, void *data, s_bitstream *stre
  event->object_name = z_impact_read_name(stream);
  event->scale_a = z_read_impact_scale(stream);
  event->scale_b = z_read_impact_scale(stream);
- long packed_direction_1 = function_1959c0(stream, 17);
- function_24f6b0(packed_direction_1, &event->direction);
+ long packed_direction_1 = bitstream_read_number(stream, 17);
+ direction_unpack_unit_vector(packed_direction_1, &event->direction);
  simulation_read_position(stream, (real *)&event->position, 12);
- long packed_direction_2 = function_1959c0(stream, 17);
- function_24f6b0(packed_direction_2, &event->normal);
- function_195820(stream, &event->field_30, 16);
+ long packed_direction_2 = bitstream_read_number(stream, 17);
+ direction_unpack_unit_vector(packed_direction_2, &event->normal);
+ bitstream_read_buffer(stream, &event->field_30, 16);
  return true;
 }
 
@@ -662,30 +662,31 @@ bool c_projectile_object_impact_effect_event::v10(long a, void *data, s_bitstrea
  event->object_name = z_impact_read_name(stream);
  event->scale_a = z_read_impact_scale(stream);
  event->scale_b = z_read_impact_scale(stream);
- long packed_direction_3 = function_1959c0(stream, 17);
- function_24f6b0(packed_direction_3, &event->direction);
+ long packed_direction_3 = bitstream_read_number(stream, 17);
+ direction_unpack_unit_vector(packed_direction_3, &event->direction);
  simulation_read_position(stream, (real *)&event->position, 12);
- long packed_direction_4 = function_1959c0(stream, 17);
- function_24f6b0(packed_direction_4, &event->normal);
- function_195820(stream, &event->field_30, 16);
- event->field_38 = function_1959c0(stream, 8);
- event->field_34 = function_1957d0(stream);
+ long packed_direction_4 = bitstream_read_number(stream, 17);
+ direction_unpack_unit_vector(packed_direction_4, &event->normal);
+ bitstream_read_buffer(stream, &event->field_30, 16);
+ event->field_38 = bitstream_read_number(stream, 8);
+ event->field_34 = bitstream_read_flag(stream);
  return true;
 }
 
-void __stdcall function_107520(long object_index);
-void function_107370(long device_index, real value);
-bool __stdcall function_1071e0(long group_index, real value);
+void __stdcall device_mark_moved(long object_index);
+void device_snap_position(long device_index, real value);
+bool __stdcall device_group_request_value(long group_index, real value);
 
+// Sets the value of a device and of its group, each if asked and within 0 to 1, at once or gradually.
 // @retail 0xa3fd0
-void function_a3fd0(long index, bool immediate, bool set_position, real position, bool set_power, real power)
+void device_apply_network_values(long index, bool immediate, bool set_position, real position, bool set_power, real power)
 {
  byte *object = (byte *)OBJECT(index);
  if (set_position && !(position < 0.0f || position > 1.0f))
  {
   *(real *)(object + 0x140) = position;
   *(real *)(object + 0x144) = 0.0f;
-  function_107520(index);
+  device_mark_moved(index);
   long group = *(long *)(object + 0x13c);
   if (group != NONE)
    *(real *)(g_4e0328.groups->data + (group & 0xffff) * 12 + 4) = position;
@@ -696,15 +697,15 @@ void function_a3fd0(long index, bool immediate, bool set_position, real position
   if (group != NONE)
   {
    if (immediate)
-    function_107370(index, power);
+    device_snap_position(index, power);
    else
-    function_1071e0(group, power);
+    device_group_request_value(group, power);
   }
  }
 }
 
-__declspec(noinline) void *function_122c10(long group_tag, long tag_index);
-void function_fd0e0(long definition_index, real scale_a, real scale_b, vector3f const *direction,
+__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
+void projectile_play_impact_effects(long definition_index, real scale_a, real scale_b, vector3f const *direction,
  point3f const *point, vector3f const *normal, word index, bool attached, long object_index,
  long node_index, bool alternate);
 
@@ -712,17 +713,17 @@ void function_fd0e0(long definition_index, real scale_a, real scale_b, vector3f 
 bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c, void const *data)
 {
  s_z_impact_payload const *event = (s_z_impact_payload const *)data;
- if (event->object_name != NONE && function_122c10(0x70726f6a, event->object_name) &&
+ if (event->object_name != NONE && cache_tag_get_in_group(0x70726f6a, event->object_name) &&
   !(event->scale_a < 0.0f || event->scale_a > 1.0f || event->scale_b < 0.0f || event->scale_b > 1.0f))
  {
-  function_fd0e0(event->object_name, event->scale_a, event->scale_b, &event->direction,
+  projectile_play_impact_effects(event->object_name, event->scale_a, event->scale_b, &event->direction,
    (point3f const *)&event->position, &event->normal, event->field_30, false, NONE, NONE, false);
  }
  return true;
 }
 
 
-bool function_100f00(long weapon_index);
+bool weapon_has_ammunition(long weapon_index);
 
 /* Copies the weapon's flag bits, counters and timer into the update record
    for each requested field that changed, after the item fields. */
@@ -760,7 +761,7 @@ long c_weapon_type::v27(long a, long b, long c, long d)
  {
   definition = g_4e3b44[*(long *)object & 0xffff].bytes;
   bool changed = false;
-  bool force = !function_100f00(a);
+  bool force = !weapon_has_ammunition(a);
   if (*(real *)(d + 0x9c) != *(real *)(object + 0x184) || force)
   {
    *(real *)(d + 0x9c) = *(real *)(object + 0x184);
@@ -782,17 +783,18 @@ long c_weapon_type::v27(long a, long b, long c, long d)
 
 
 // Retail calls this decoder out of line and still passes its two unused inputs.
-__declspec(noinline) bool function_a0640(c_object_type_definition *definition, long a, long *flags, long state, s_bitstream *stream);
+__declspec(noinline) bool item_type_read_update(c_object_type_definition *definition, long a, long *flags, long state, s_bitstream *stream);
 
+// Reads the update of an item: the common object fields, then whether it is at rest.
 // @retail 0xa0640
-bool function_a0640(c_object_type_definition *definition, long a, long *flags, long state, s_bitstream *stream)
+bool item_type_read_update(c_object_type_definition *definition, long a, long *flags, long state, s_bitstream *stream)
 {
  long const *a_reference = &a;
  (void)*a_reference;
- bool result = function_a6d50((long)flags, state, stream, definition);
- if (function_1957d0(stream))
+ bool result = simulation_object_read_update((long)flags, state, stream, definition);
+ if (bitstream_read_flag(stream))
  {
-  *(bool *)(state + 0x90) = function_1957d0(stream);
+  *(bool *)(state + 0x90) = bitstream_read_flag(stream);
   *flags |= 0x400;
  }
  if (result && stream->bit_position <= (stream->size_in_bytes << 3)) return true;
@@ -802,16 +804,16 @@ bool function_a0640(c_object_type_definition *definition, long a, long *flags, l
 // @retail 0xa0520
 bool c_item_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
- return function_a0640(this, a, (long *)b, d, stream);
+ return item_type_read_update(this, a, (long *)b, d, stream);
 }
 
 // @retail 0xa1350
 bool c_projectile_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
- bool result = function_a6d50(b, d, stream, this);
- if (function_1957d0(stream))
+ bool result = simulation_object_read_update(b, d, stream, this);
+ if (bitstream_read_flag(stream))
  {
-  *(bool *)(d + 0x90) = function_1957d0(stream);
+  *(bool *)(d + 0x90) = bitstream_read_flag(stream);
   *(long *)b |= 0x400;
  }
  if (result && stream->bit_position <= (stream->size_in_bytes << 3)) return true;
@@ -820,7 +822,7 @@ bool c_projectile_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 
 PRIVATE inline real z_read_object_fraction(s_bitstream *stream, long bits, long maximum)
 {
- long value = function_1959c0(stream, bits);
+ long value = bitstream_read_number(stream, bits);
  real result;
  if (!value) result = 0.0f;
  else if (value >= maximum) result = 1.0f;
@@ -831,13 +833,13 @@ PRIVATE inline real z_read_object_fraction(s_bitstream *stream, long bits, long 
 // @retail 0xa4320
 bool c_device_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
- bool result = function_a6d50(b, d, stream, this);
- if (function_1957d0(stream))
+ bool result = simulation_object_read_update(b, d, stream, this);
+ if (bitstream_read_flag(stream))
  {
   *(real *)(d + 0x90) = z_read_object_fraction(stream, 14, 16383);
   *(long *)b |= 0x400;
  }
- if (function_1957d0(stream))
+ if (bitstream_read_flag(stream))
  {
   *(real *)(d + 0x94) = z_read_object_fraction(stream, 14, 16383);
   *(long *)b |= 0x800;
@@ -849,23 +851,23 @@ bool c_device_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 // @retail 0xa26d0
 bool c_weapon_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
- bool result = function_a0640(this, a, (long *)b, d, stream) != false;
- if (function_1957d0(stream))
+ bool result = item_type_read_update(this, a, (long *)b, d, stream) != false;
+ if (bitstream_read_flag(stream))
  {
-  *(byte *)(d + 0x94) = (byte)function_1959c0(stream, 4);
+  *(byte *)(d + 0x94) = (byte)bitstream_read_number(stream, 4);
   *(long *)b |= 0x800;
  }
- if (function_1957d0(stream))
+ if (bitstream_read_flag(stream))
  {
-  *(short *)(d + 0x96) = (short)(function_1959c0(stream, 5) - 1);
+  *(short *)(d + 0x96) = (short)(bitstream_read_number(stream, 5) - 1);
   *(long *)b |= 0x1000;
   if (*(short *)(d + 0x96) != NONE)
    result = result && *(short *)(d + 0x96) >= 0 && *(short *)(d + 0x96) < 9;
  }
- if (function_1957d0(stream))
+ if (bitstream_read_flag(stream))
  {
-  *(word *)(d + 0x98) = (word)function_1959c0(stream, 8);
-  *(word *)(d + 0x9a) = (word)function_1959c0(stream, 11);
+  *(word *)(d + 0x98) = (word)bitstream_read_number(stream, 8);
+  *(word *)(d + 0x9a) = (word)bitstream_read_number(stream, 11);
   *(real *)(d + 0x9c) = z_read_object_fraction(stream, 7, 126);
   *(long *)b |= 0x2000;
  }
@@ -875,22 +877,23 @@ bool c_weapon_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 
 
 #include "flags_writer.h"
-void function_194830(s_bitstream *stream, bool value);
+void bitstream_write_flag(s_bitstream *stream, bool value);
 
+// Writes the update of an item: the common object fields, then whether it is at rest.
 // @retail 0xa0540
-bool function_a0540(c_object_type_definition *definition, long a, long requested, long *written, long state, s_bitstream *stream, long reserve)
+bool item_type_write_update(c_object_type_definition *definition, long a, long requested, long *written, long state, s_bitstream *stream, long reserve)
 {
  bool result = false;
  long const *reserve_reference = &reserve;
  long total_reserve = reserve + 1;
- if (function_a69a0(a, requested & 0x3ff, (long)written, state, (long)stream, definition->v33(), total_reserve))
+ if (simulation_object_write_update(a, requested & 0x3ff, (long)written, state, (long)stream, definition->v33(), total_reserve))
  {
   s_flags_writer writer;
   flags_writer_initialize(&writer, stream, 10, 1, requested & 0x400, *reserve_reference);
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 10, "at-rest-exists"))
-    function_194830(stream, *(bool const *)(state + 0x90));
+    bitstream_write_flag(stream, *(bool const *)(state + 0x90));
    flags_writer_end(&writer);
    *written |= writer.written;
    result = true;
@@ -905,7 +908,7 @@ bool c_projectile_type::v14(long a1, long a2, long a3, long a4, long a5, long a6
  bool result = false;
  long const *reserve_reference = &a8;
  long reserve = a8 + 1;
- if (function_a69a0(a1, a2 & 0x3ff, a3, a5, a7, v33(), reserve))
+ if (simulation_object_write_update(a1, a2 & 0x3ff, a3, a5, a7, v33(), reserve))
  {
   s_flags_writer writer;
   s_bitstream *stream = (s_bitstream *)a7;
@@ -913,7 +916,7 @@ bool c_projectile_type::v14(long a1, long a2, long a3, long a4, long a5, long a6
   if (writer.space)
   {
    if (flags_writer_begin(&writer, 10, "at-rest-exists"))
-    function_194830(stream, *(bool const *)(a5 + 0x90));
+    bitstream_write_flag(stream, *(bool const *)(a5 + 0x90));
    flags_writer_end(&writer);
    *(long *)a3 |= writer.written;
    result = true;
@@ -924,7 +927,7 @@ bool c_projectile_type::v14(long a1, long a2, long a3, long a4, long a5, long a6
 
 PRIVATE inline void z_write_device_fraction(s_bitstream *stream, real value)
 {
- function_195720(stream, real_to_long(value * 16383.0f), 14);
+ bitstream_write_number(stream, real_to_long(value * 16383.0f), 14);
 }
 
 // @retail 0xa41b0
@@ -933,7 +936,7 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
  bool result = false;
  long const *reserve_reference = &a8;
  long reserve = a8 + 2;
- if (function_a69a0(a1, a2 & 0x3ff, a3, a5, a7, v33(), reserve))
+ if (simulation_object_write_update(a1, a2 & 0x3ff, a3, a5, a7, v33(), reserve))
  {
   s_flags_writer writer;
   s_bitstream *stream = (s_bitstream *)a7;
@@ -958,7 +961,7 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
 // @retail 0xa4170
 bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
- bool valid = function_a6810(info, stream, this);
+ bool valid = simulation_object_read_creation(info, stream, this);
  if (stream->bit_position <= (stream->size_in_bytes << 3) && valid)
   return true;
  return false;
@@ -967,7 +970,7 @@ bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 // @retail 0xa23a0
 bool c_weapon_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
- bool valid = function_a6810(info, stream, this);
+ bool valid = simulation_object_read_creation(info, stream, this);
  valid = stream->bit_position <= (stream->size_in_bytes << 3) && valid;
  if (stream->bit_position <= (stream->size_in_bytes << 3) && valid)
   return true;
@@ -977,12 +980,12 @@ bool c_weapon_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 // @retail 0xa04f0
 bool c_item_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, long a7, long a8)
 {
- return function_a0540(this, a1, a2, (long *)a3, a5, (s_bitstream *)a7, a8);
+ return item_type_write_update(this, a1, a2, (long *)a3, a5, (s_bitstream *)a7, a8);
 }
 
 PRIVATE inline void z_write_weapon_fraction(s_bitstream *stream, real value)
 {
- function_195720(stream, real_to_long(value * 126.0f), 7);
+ bitstream_write_number(stream, real_to_long(value * 126.0f), 7);
 }
 
 // @retail 0xa2470
@@ -992,7 +995,7 @@ bool c_weapon_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
  long const *reserve_reference = &a8;
  long reserve = a8 + 3;
  s_bitstream *stream = (s_bitstream *)a7;
- if (function_a0540(this, a1, a2 & 0x7ff, (long *)a3, a5, stream, reserve))
+ if (item_type_write_update(this, a1, a2 & 0x7ff, (long *)a3, a5, stream, reserve))
  {
   s_flags_writer writer;
   flags_writer_initialize(&writer, stream, 11, 3, a2 & 0x3800, *reserve_reference);
@@ -1023,10 +1026,10 @@ bool c_weapon_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
 void c_item_type::v31(long a, long b, long c, long d)
 {
  if (b & 0x400)
-  function_b9b90(a, *(bool const *)(d + 0x90));
+  object_set_physics_at_rest(a, *(bool const *)(d + 0x90));
  long mask = b & 0x3ff;
  if (mask)
-  function_a6430(this, mask, a, d);
+  simulation_object_state_take_over(this, mask, a, d);
 }
 
 // @retail 0xa0e10
@@ -1034,16 +1037,16 @@ void c_projectile_type::v31(long a, long b, long c, long d)
 {
  long mask = b & 0x3ff;
  if (mask)
-  function_a6430(this, mask, a, d);
+  simulation_object_state_take_over(this, mask, a, d);
  if (b & 0x400)
-  function_b9b90(a, *(bool const *)(d + 0x90));
+  object_set_physics_at_rest(a, *(bool const *)(d + 0x90));
 }
 
 
 // @retail 0xa27f0
 bool c_weapon_type::v16(long a, long b, long c)
 {
- bool result = function_a7180(a, b, this) &&
+ bool result = simulation_object_states_match(a, b, this) &&
   fabs(*(real const *)(b + 0x9c) - *(real const *)(a + 0x9c)) < 0.007936508394777775f;
  *(real *)(b + 0x9c) = 0.0f;
  *(real *)(a + 0x9c) = 0.0f;
@@ -1055,16 +1058,16 @@ void c_device_type::v31(long a, long b, long c, long d)
 {
  long mask = b & 0x3ff;
  if (mask)
-  function_a6430(this, mask, a, d);
+  simulation_object_state_take_over(this, mask, a, d);
  if (b & 0xc00)
-  function_a3fd0(a, false, (bool)(((dword)b >> 10) & 1), *(real const *)(d + 0x90),
+  device_apply_network_values(a, false, (bool)(((dword)b >> 10) & 1), *(real const *)(d + 0x90),
    (bool)(((dword)b >> 11) & 1), *(real const *)(d + 0x94));
 }
 
 // @retail 0xa4410
 bool c_device_type::v16(long a, long b, long c)
 {
- bool result = function_a7180(a, b, this) &&
+ bool result = simulation_object_states_match(a, b, this) &&
   fabs(*(real const *)(b + 0x90) - *(real const *)(a + 0x90)) < 6.103888154029846e-05f;
  *(real *)(b + 0x90) = 0.0f;
  *(real *)(a + 0x90) = 0.0f;
@@ -1076,8 +1079,8 @@ bool c_device_type::v16(long a, long b, long c)
 }
 
 
-void function_15e130(long object_index);
-void function_15e050(long object_index, short value);
+void game_engine_unregister_objective(long object_index);
+void game_engine_register_objective(long object_index, short value);
 
 struct s_z_weapon_update_object
 {
@@ -1116,10 +1119,10 @@ void c_weapon_type::v31(long a, long b, long c, long d)
  if (mask)
  {
   if (mask & 0x400)
-   function_b9b90(a, *(bool const *)(d + 0x90));
+   object_set_physics_at_rest(a, *(bool const *)(d + 0x90));
   long low_mask = mask & 0x3ff;
   if (low_mask)
-   function_a6430(this, low_mask, a, d);
+   simulation_object_state_take_over(this, low_mask, a, d);
  }
  long state_mask = b & 0x800;
  if (state_mask || (b & 0x1000))
@@ -1141,10 +1144,10 @@ void c_weapon_type::v31(long a, long b, long c, long d)
    if ((b & 0x1000) && object->field17e != *(short const *)(d + 0x96))
    {
     if (TEST_FIELD_BIT(object->flag6))
-     function_15e130(a);
+     game_engine_unregister_objective(a);
     word value = *(word const *)(d + 0x96);
     if (value != 0xffff)
-     function_15e050(a, value);
+     game_engine_register_objective(a, value);
    }
   }
  }
@@ -1169,22 +1172,22 @@ void c_weapon_type::v31(long a, long b, long c, long d)
 // @retail 0xa1120
 bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
-    bool valid = (unsigned char)function_a6810(info, stream, this) != 0;
+    bool valid = (unsigned char)simulation_object_read_creation(info, stream, this) != 0;
     long *fields = (long *)info->vehicle_data;
-    if (function_1957d0(stream))
+    if (bitstream_read_flag(stream))
     {
-        fields[0] = function_1959c0(stream, 4);
+        fields[0] = bitstream_read_number(stream, 4);
         valid = valid && fields[0] >= 0 && fields[0] < 16;
     }
     else
         fields[0] = NONE;
-    if (function_1957d0(stream))
+    if (bitstream_read_flag(stream))
     {
-        long index = function_1959c0(stream, 10);
-        byte salt = (byte)function_1959c0(stream, 4);
+        long index = bitstream_read_number(stream, 10);
+        byte salt = (byte)bitstream_read_number(stream, 4);
         fields[1] = index | ((dword)salt << 28);
-        if (function_1957d0(stream))
-            fields[2] = function_1959c0(stream, 5);
+        if (bitstream_read_flag(stream))
+            fields[2] = bitstream_read_number(stream, 5);
         else
             fields[2] = NONE;
     }
@@ -1193,8 +1196,8 @@ bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
         fields[1] = NONE;
         fields[2] = NONE;
     }
-    info->vehicle_data[12] = function_1957d0(stream);
-    info->vehicle_data[13] = function_1957d0(stream);
+    info->vehicle_data[12] = bitstream_read_flag(stream);
+    info->vehicle_data[13] = bitstream_read_flag(stream);
     if (valid && stream->bit_position <= (stream->size_in_bytes << 3))
         return true;
     return false;
@@ -1207,7 +1210,7 @@ bool c_device_type::v19(long a, long info, long c, s_entity_data *data)
 {
     memset(data, 0, 0x98);
     bool result = false;
-    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data, this)) result = true;
+    if (simulation_object_build_initial_state((s_entity_info *)info, (s_z_initial_state *)data, this)) result = true;
     return result;
 }
 
@@ -1216,7 +1219,7 @@ bool c_item_type::v19(long a, long info, long c, s_entity_data *data)
 {
     memset(data, 0, 0x94);
     bool result = false;
-    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data, this))
+    if (simulation_object_build_initial_state((s_entity_info *)info, (s_z_initial_state *)data, this))
     {
         ((byte *)data)[0x90] = 0;
         result = true;
@@ -1230,7 +1233,7 @@ bool c_weapon_type::v19(long a, long info, long c, s_entity_data *data)
     memset(data, 0, 0xa0);
     memset(data, 0, 0x94);
     bool result = false;
-    if (function_a5bd0((s_entity_info *)info, (s_z_initial_state *)data, this))
+    if (simulation_object_build_initial_state((s_entity_info *)info, (s_z_initial_state *)data, this))
     {
         ((byte *)data)[0x90] = 0;
         ((byte *)data)[0x94] = 0;
@@ -1243,7 +1246,7 @@ bool c_weapon_type::v19(long a, long info, long c, s_entity_data *data)
 // @retail 0xa2380
 void c_item_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
-    function_a6660(info, stream, this);
+    simulation_object_write_creation(info, stream, this);
 }
 
 
@@ -1251,7 +1254,7 @@ void c_item_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 // @retail 0xa0f50
 void c_projectile_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
-    function_a6660(info, stream, this);
+    simulation_object_write_creation(info, stream, this);
     byte const *data = (byte const *)info;
     stream_write_bit(stream, *(long const *)(data + 0x10) != NONE);
     long first = *(long const *)(data + 0x10);
@@ -1274,10 +1277,10 @@ void c_projectile_type::v12(long a, s_entity_info *info, long c, s_bitstream *st
 long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
     byte creation[0xc4];
-    function_a5d90(creation, info, flags, state, this);
+    simulation_object_fill_placement(creation, info, flags, state, this);
     long index;
-    if (info->field0 != NONE) index = function_a73b0(info);
-    else index = function_b7b40(creation);
+    if (info->field0 != NONE) index = simulation_object_create_from_scenario(info);
+    else index = object_new_from_placement(creation);
     if (index != NONE) ((byte *)((s_object_header *)g_4e0300->data)[index & 0xffff].object)[0xaf] = info->byte8;
     return index;
 }
@@ -1286,16 +1289,16 @@ long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long 
 long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
     byte creation[0xc4];
-    function_a5d90(creation, info, flags, state, this);
+    simulation_object_fill_placement(creation, info, flags, state, this);
     long index;
-    if (info->field0 != NONE) index = function_a73b0(info);
-    else index = function_b7b40(creation);
+    if (info->field0 != NONE) index = simulation_object_create_from_scenario(info);
+    else index = object_new_from_placement(creation);
     if (index != NONE)
     {
         ((byte *)((s_object_header *)g_4e0300->data)[index & 0xffff].object)[0xaf] = info->byte8;
         if (*flags & 0xc00)
         {
-            function_a3fd0(index, true, (*flags & 0x400) != 0, *(real *)(state + 0x90),
+            device_apply_network_values(index, true, (*flags & 0x400) != 0, *(real *)(state + 0x90),
                 (*flags & 0x800) != 0, *(real *)(state + 0x94));
             *flags &= ~0xc00;
         }
@@ -1311,13 +1314,13 @@ struct s_projectile_target
 };
 void projectile_set_target(long index, s_projectile_target const *target);
 
-void function_0bfe20(dword *flags, long bit, bool value);
+void dword_flag_set(dword *flags, long bit, bool value);
 
 // @retail 0xa0c50
 long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
     byte creation[0xc4];
-    function_a5d90(creation, info, flags, state, this);
+    simulation_object_fill_placement(creation, info, flags, state, this);
     byte *fields = (byte *)info;
     if (*(long *)(fields + 0x10) != NONE)
     {
@@ -1334,8 +1337,8 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
         }
     }
     long index;
-    if (info->field0 != NONE) index = function_a73b0(info);
-    else index = function_b7b40(creation);
+    if (info->field0 != NONE) index = simulation_object_create_from_scenario(info);
+    else index = object_new_from_placement(creation);
     if (index != NONE)
     {
         long offset = (index & 0xffff) * 12;
@@ -1344,7 +1347,7 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
         if (fields[0x1d])
         {
             object = *(byte **)(g_4e0300->data + offset + 8);
-            function_0bfe20((dword *)(object + 0x12c), 8, true);
+            dword_flag_set((dword *)(object + 0x12c), 8, true);
         }
         long target = *(long *)(fields + 0x14);
         if (target != NONE)
@@ -1362,7 +1365,7 @@ long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size,
         if (!fields[0x1c])
         {
             object = *(byte **)(g_4e0300->data + offset + 8);
-            function_0bfe20((dword *)(object + 0x12c), 1, false);
+            dword_flag_set((dword *)(object + 0x12c), 1, false);
         }
     }
     return index;

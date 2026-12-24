@@ -1,11 +1,11 @@
-/* UNKNOWN_13927E.H: the 0x90 byte marker list the multiplayer engines build for
+/* MAP_MARKER_LISTS.H: the 0x90 byte marker list the multiplayer engines build for
    a player or a point (162550, 243ed0, 2440a0) and pass to 24e59f */
 
-#ifndef UNKNOWN_13927E_H
-#define UNKNOWN_13927E_H
+#ifndef MAP_MARKER_LISTS_H
+#define MAP_MARKER_LISTS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 /* a color copied as three dwords */
 struct s_color_bits
@@ -41,16 +41,16 @@ struct s_marker_list
 	s_list_item items[2];
 };
 
-/* the two marker colors, alpha then red, green and blue (unknown_2420a0.cpp) */
+/* the two marker colors, alpha then red, green and blue (ctf_assault.cpp) */
 extern color4f g_468c80[2];
 
-/* the color of a player's markers (unknown_13927e.cpp) */
-__declspec(noinline) s_color_bits *function_13927e(long player_index);
+/* the color of a player's markers (player_marker_color.cpp) */
+__declspec(noinline) s_color_bits *player_get_marker_color(long player_index);
 
-/* the marker list over a player (unknown_162550.cpp) */
-bool function_162550(long player_index, s_marker_list *list);
+/* the marker list over a player (player_hud_markers.cpp) */
+bool player_marker_build(long player_index, s_marker_list *list);
 
-/* not decompiled yet (src/stubs/unknown_1523c0.cpp) */
-void __stdcall function_24e59f(s_marker_list *list);
+/* not decompiled yet (src/stubs/multiplayer_mode_classes.cpp) */
+void __stdcall hud_marker_draw_list(s_marker_list *list);
 
 #endif

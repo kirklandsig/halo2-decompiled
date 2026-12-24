@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
-#include "unknown_223b60.h"
+#include "timing_counters_and_fixups.h"
 
 __int64 timing_counter_peek(timing_counter *c);
 
@@ -73,8 +73,9 @@ __int64 timing_counter_peek(timing_counter *c)
 	return total;
 }
 
+// Expands a packed RGB565 color into three eight-bit channels by repeating the high bits.
 // @retail 0x223e70
-void function_223e70(const word *rgb, S3TC_COLOR *out)
+void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out)
 {
 	S3TC_COLOR color;
 	word w = *rgb;
@@ -146,7 +147,7 @@ void fixup_group_apply(s_fixup_group *group, byte *base)
 	}
 }
 
-PRIVATE inline bool fixup_element_busy_223d80(s_fixup_element *element)
+PRIVATE inline bool fixup_element_is_busy(s_fixup_element *element)
 {
 	D3DResource *resource = (D3DResource *)element->trailer;
 	bool busy = false;
@@ -165,7 +166,7 @@ bool fixup_group_has_resource(s_fixup_group *group, byte *base)
 		s_fixup_entry *entry = &group->entries[i];
 		if (entry->offset != NONE && entry->type == 2)
 		{
-			if (fixup_element_busy_223d80(fixup_entry_target(entry, base8)))
+			if (fixup_element_is_busy(fixup_entry_target(entry, base8)))
 			{
 				result = true;
 				break;

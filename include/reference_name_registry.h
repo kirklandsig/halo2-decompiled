@@ -1,20 +1,20 @@
 #ifndef REFERENCE_NAME_REGISTRY_H
 #define REFERENCE_NAME_REGISTRY_H
 
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 #include "hash_table_2d9240.h"
 #include "sized_reference_a9ef0.h"
 
 // Distinct registry member table: retail's EH cleanup uses its implicit
 // forwarding destructor at 0x2d70f0, rather than the base destructor directly.
-struct lane_a_name_table : class_2d9240
+struct lane_a_name_table : c_havok_hash_table
 {
 	lane_a_name_table();
 };
 
 // Polymorphic reference header (8 bytes), followed by the name table.
 // Retail constructor 0x2d7270 and destructor 0x2d72f0 establish this layout.
-class c_reference_name_registry : public c_sized_reference_a9ef0
+class c_reference_name_registry : public c_sized_reference_base
 {
 public:
 	c_reference_name_registry();

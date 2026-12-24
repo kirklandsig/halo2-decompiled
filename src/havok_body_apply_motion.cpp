@@ -5,10 +5,10 @@
 // keyframed, two of the motion's words and the kind of its shared object;
 // and two values of its own.
 #include "motion_description_3115a0.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
 // the motion with the slots this function calls
-class motion_312150
+class c_havok_motion_settings_target
 {
 public:
 	virtual void slot_0() {}
@@ -44,17 +44,18 @@ public:
 	long field_18;
 };
 
-class c_library_311690
+class c_havok_entity_deactivator_view
 {
 public:
 	void update(long value);
 };
 
+// Sets the motion type and applies the permitted velocity, mass, damping and deactivation settings.
 // @retail 0x312150
-void class_3115a0::function_312150(description_3115a0 const *description)
+void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {
-	function_311e40(description->field_b4);
-	motion_312150 *state = (motion_312150 *)motion;
+	havok_body_set_motion_type(description->field_b4);
+	c_havok_motion_settings_target *state = (c_havok_motion_settings_target *)motion;
 	if (state->slot_6() != 7)
 	{
 		hkRigidBody *body = (hkRigidBody *)this;
@@ -62,20 +63,20 @@ void class_3115a0::function_312150(description_3115a0 const *description)
 		{
 			body->activate();
 		}
-		((motion_312150 *)motion)->slot_20(&description->field_40);
+		((c_havok_motion_settings_target *)motion)->slot_20(&description->field_40);
 		if (!body->body_is_simulating().m_bool && group)
 		{
 			body->activate();
 		}
-		((motion_312150 *)motion)->slot_21(&description->field_50);
-		if (((motion_312150 *)motion)->slot_6() != 6)
+		((c_havok_motion_settings_target *)motion)->slot_21(&description->field_50);
+		if (((c_havok_motion_settings_target *)motion)->slot_6() != 6)
 		{
-			((motion_312150 *)motion)->slot_11(description->field_60);
-			((motion_312150 *)motion)->slot_15(&description->field_90);
-			((motion_312150 *)motion)->slot_7(description->field_a0);
+			((c_havok_motion_settings_target *)motion)->slot_11(description->field_60);
+			((c_havok_motion_settings_target *)motion)->slot_15(&description->field_90);
+			((c_havok_motion_settings_target *)motion)->slot_7(description->field_a0);
 		}
-		((motion_312150 *)motion)->field_14 = description->field_a4;
-		((motion_312150 *)motion)->field_18 = description->field_a8;
+		((c_havok_motion_settings_target *)motion)->field_14 = description->field_a4;
+		((c_havok_motion_settings_target *)motion)->field_18 = description->field_a8;
 		// the query is asked whether it lets the body through: when it does
 		// and its answer is the one the description holds, nothing is updated,
 		// so the jump leaves the update to the other cases
@@ -87,7 +88,7 @@ void class_3115a0::function_312150(description_3115a0 const *description)
 				goto after_update;
 			}
 		}
-		((c_library_311690 *)this)->update(description->field_b5);
+		((c_havok_entity_deactivator_view *)this)->update(description->field_b5);
 	}
 after_update:
 	field_4c = description->field_ac;

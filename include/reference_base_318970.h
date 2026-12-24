@@ -8,18 +8,18 @@
 
 // At 0x318970 teardown restores 0x452c30. Its slot at 0xa9ef0 releases
 // a block of the recorded size with allocator tag 0x10.
-class reference_base_318970 : public c_sized_reference_a9ef0
+class c_havok_reference_base : public c_sized_reference_base
 {
 public:
 	// built with one reference
-	reference_base_318970() {}
+	c_havok_reference_base() {}
 	// built leaving the count as it is (0x318bb0's contact manager: retail
 	// stores no count there)
-	enum count_untouched_318970 { count_untouched };
-	explicit reference_base_318970(count_untouched_318970)
-		: c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()) {}
+	enum e_havok_preserve_reference_count { count_untouched };
+	explicit c_havok_reference_base(e_havok_preserve_reference_count)
+		: c_sized_reference_base(c_havok_referenced_object::preserve_reference()) {}
 
-	virtual ~reference_base_318970();
+	virtual ~c_havok_reference_base();
 };
 
 #endif

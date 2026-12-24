@@ -8,7 +8,7 @@
 __declspec(align(16)) static unsigned long const solver_sign_bits[4] =
 	{0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-static inline __m128 rotated_axis(__m128 const &axis, solver_body_31e7b0 const *body)
+static inline __m128 rotated_axis(__m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	__m128 z = _mm_mul_ps(body->rotation[2], _mm_shuffle_ps(axis, axis, 0xaa));
 	__m128 y = _mm_mul_ps(body->rotation[1], _mm_shuffle_ps(axis, axis, 0x55));
@@ -16,7 +16,7 @@ static inline __m128 rotated_axis(__m128 const &axis, solver_body_31e7b0 const *
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-static inline __m128 body_axis(__m128 const &axis, solver_body_31e7b0 const *body)
+static inline __m128 body_axis(__m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	__m128 result = axis;
 	if (!body->axes_already_local)
@@ -41,7 +41,7 @@ static inline float sum_three(__m128 const &value)
 }
 
 static inline __m128 angular_diagonal_terms(__m128 const &a, __m128 const &b,
-	solver_body_31e7b0 const *body_a, solver_body_31e7b0 const *body_b)
+	s_havok_jacobian_body_input const *body_a, s_havok_jacobian_body_input const *body_b)
 {
 	__m128 b_squared = _mm_mul_ps(b, b);
 	__m128 b_weighted = _mm_mul_ps(b_squared, body_b->inverse_inertia);
@@ -51,7 +51,7 @@ static inline __m128 angular_diagonal_terms(__m128 const &a, __m128 const &b,
 }
 
 // Retail keeps this helper inline in the conditional row-construction path.
-static __forceinline void store_body_axis(__m128 &result, __m128 const &axis, solver_body_31e7b0 const *body)
+static __forceinline void store_body_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	if (body->axes_already_local)
 		result = axis;
@@ -61,12 +61,12 @@ static __forceinline void store_body_axis(__m128 &result, __m128 const &axis, so
 
 // A single angular error row and its four-byte operation.
 // @retail 0x31e7b0
-void __cdecl build_angular_error_31e7b0(solver_angular_error_31e7b0 const *input,
-	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
+void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
-	solver_body_31e7b0 const *body_a = pair->a;
-	solver_body_31e7b0 const *body_b = pair->b;
-	solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)output->terms;
+	s_havok_jacobian_body_input const *body_a = pair->a;
+	s_havok_jacobian_body_input const *body_b = pair->b;
+	s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)output->terms;
 	store_body_axis(row->a, input->axis, body_a);
 	if (body_b->axes_already_local)
 	{
@@ -91,18 +91,18 @@ void __cdecl build_angular_error_31e7b0(solver_angular_error_31e7b0 const *input
 
 // One row per supplied axis, with a scalar operation value for each row.
 // @retail 0x31e900
-void __cdecl build_angular_array_31e900(solver_angular_array_31e900 const *input,
-	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
+void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
-	solver_angular_array_31e900 const * const &input_ref = input;
+	s_havok_angular_friction_input const * const &input_ref = input;
 	__m128 const *axis = input_ref->axes;
-	solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)output->terms;
-	solver_scalar_op_31e7b0 *op = (solver_scalar_op_31e7b0 *)output->operations;
-	solver_axis_values_31e900 const *value = input_ref->values;
+	s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)output->terms;
+	s_havok_friction_limit_operation *op = (s_havok_friction_limit_operation *)output->operations;
+	s_havok_friction_axis_result const *value = input_ref->values;
 	for (long count = input_ref->count; --count >= 0; ++op, ++axis, ++row, ++value)
 	{
-		solver_body_31e7b0 const *body_a = pair->a;
-		solver_body_31e7b0 const *body_b = pair->b;
+		s_havok_jacobian_body_input const *body_a = pair->a;
+		s_havok_jacobian_body_input const *body_b = pair->b;
 		store_body_axis(row->a, *axis, body_a);
 		if (body_b->axes_already_local)
 		{
@@ -125,13 +125,13 @@ void __cdecl build_angular_array_31e900(solver_angular_array_31e900 const *input
 
 // An angular row with lower/upper impulse bounds and half inverse mass.
 // @retail 0x31f000
-void __cdecl build_angular_range_31f000(solver_angular_range_31f000 const *input,
-	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
+void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
-	solver_body_31e7b0 const *body_a = pair->a;
-	solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)output->terms;
-	solver_range_op_31e7b0 *op = (solver_range_op_31e7b0 *)output->operations;
-	solver_body_31e7b0 const *body_b = pair->b;
+	s_havok_jacobian_body_input const *body_a = pair->a;
+	s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)output->terms;
+	s_havok_angular_limit_operation *op = (s_havok_angular_limit_operation *)output->operations;
+	s_havok_jacobian_body_input const *body_b = pair->b;
 	store_body_axis(row->a, input->axis, body_a);
 	if (body_b->axes_already_local)
 	{
@@ -160,12 +160,12 @@ void __cdecl build_angular_range_31f000(solver_angular_range_31f000 const *input
 // A linear velocity row at a common point, retaining its diagonal as well
 // as its reciprocal for the solver's velocity operation.
 // @retail 0x31ea90
-void __cdecl build_linear_velocity_31ea90(solver_linear_velocity_31ea90 const *input,
-	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
+void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
-	solver_body_31e7b0 const *body_a = pair->a;
-	solver_body_31e7b0 const *body_b = pair->b;
-	solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)output->terms;
+	s_havok_jacobian_body_input const *body_a = pair->a;
+	s_havok_jacobian_body_input const *body_b = pair->b;
+	s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)output->terms;
 	row->linear = input->axis;
 	__m128 relative_a = _mm_sub_ps(input->point, body_a->center);
 	__m128 relative_b = _mm_sub_ps(input->point, body_b->center);
@@ -192,7 +192,7 @@ void __cdecl build_linear_velocity_31ea90(solver_linear_velocity_31ea90 const *i
 	row->b.m128_f32[3] = diagonal;
 	row->a.m128_f32[3] = 1.0f / diagonal;
 	float bias = input->result[1] * pair->error_scale;
-	solver_scalar_op_31e7b0 *op = (solver_scalar_op_31e7b0 *)output->operations;
+	s_havok_friction_limit_operation *op = (s_havok_friction_limit_operation *)output->operations;
 	op->value = input->velocity * pair->velocity_scale;
 	op->opcode = 0x30806;
 	output->terms = (__m128 *)(row + 1);
@@ -202,12 +202,12 @@ void __cdecl build_linear_velocity_31ea90(solver_linear_velocity_31ea90 const *i
 
 // Constrain the projected separation between two world-space points.
 // @retail 0x31ec30
-void __cdecl build_linear_axis_31ec30(solver_linear_axis_31ec30 const *input,
-	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
+void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
-	solver_body_31e7b0 const *body_a = pair->a;
-	solver_body_31e7b0 const *body_b = pair->b;
-	solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)output->terms;
+	s_havok_jacobian_body_input const *body_a = pair->a;
+	s_havok_jacobian_body_input const *body_b = pair->b;
+	s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)output->terms;
 	unsigned long *op = output->operations;
 	row->linear = input->axis;
 	__m128 relative_a = _mm_sub_ps(input->point_a, body_a->center);
@@ -233,12 +233,12 @@ void __cdecl build_linear_axis_31ec30(solver_linear_axis_31ec30 const *input,
 
 // A projected separation row with lower and upper operation bounds.
 // @retail 0x31ee10
-void __cdecl build_linear_range_31ee10(solver_linear_range_31ee10 const *input,
-	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
+void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *input,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
-	solver_body_31e7b0 const *body_a = pair->a;
-	solver_body_31e7b0 const *body_b = pair->b;
-	solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)output->terms;
+	s_havok_jacobian_body_input const *body_a = pair->a;
+	s_havok_jacobian_body_input const *body_b = pair->b;
+	s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)output->terms;
 	row->linear = input->axis;
 	__m128 relative_a = _mm_sub_ps(input->point_a, body_a->center);
 	__m128 relative_b = _mm_sub_ps(input->point_b, body_b->center);
@@ -274,12 +274,12 @@ extern __declspec(align(16)) const float g_461ea0[16];
 
 // Three Cartesian rows between world-space points.
 // @retail 0x31f3e0
-void __cdecl build_point_axes_31f3e0(__m128 const *point_a, __m128 const *point_b,
-	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
+void __cdecl havok_solver_constrain_world_pivots(__m128 const *point_a, __m128 const *point_b,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
-	solver_body_31e7b0 const *body_a = pair->a;
-	solver_body_31e7b0 const *body_b = pair->b;
-	solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)output->terms;
+	s_havok_jacobian_body_input const *body_a = pair->a;
+	s_havok_jacobian_body_input const *body_b = pair->b;
+	s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)output->terms;
 	unsigned long *op = output->operations;
 	__m128 const *axis = (__m128 const *)solver_identity_axes;
 	for (long count = 3; count > 0; --count, ++op, ++row, ++axis)
@@ -308,7 +308,7 @@ void __cdecl build_point_axes_31f3e0(__m128 const *point_a, __m128 const *point_
 	output->terms = (__m128 *)row;
 }
 
-static inline __m128 transform_point(solver_transform_31f160 const *transform, __m128 const &point)
+static inline __m128 transform_point(s_havok_joint_body_transform const *transform, __m128 const &point)
 {
 	__m128 z = _mm_add_ps(_mm_mul_ps(transform->rotation[2], _mm_shuffle_ps(point, point, 0xaa)), transform->translation);
 	__m128 y = _mm_mul_ps(transform->rotation[1], _mm_shuffle_ps(point, point, 0x55));
@@ -318,15 +318,15 @@ static inline __m128 transform_point(solver_transform_31f160 const *transform, _
 
 // Transform local pivots and constrain their three world-space components.
 // @retail 0x31f160
-void __cdecl build_transformed_points_31f160(solver_transform_31f160 const *transform_a,
-	solver_transform_31f160 const *transform_b, __m128 const *pivot_a, __m128 const *pivot_b,
-	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
+void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform const *transform_a,
+	s_havok_joint_body_transform const *transform_b, __m128 const *pivot_a, __m128 const *pivot_b,
+	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
 {
 	__m128 point_a = transform_point(transform_a, *pivot_a);
 	__m128 point_b = transform_point(transform_b, *pivot_b);
-	solver_body_31e7b0 const *body_a = pair->a;
-	solver_body_31e7b0 const *body_b = pair->b;
-	solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)output->terms;
+	s_havok_jacobian_body_input const *body_a = pair->a;
+	s_havok_jacobian_body_input const *body_b = pair->b;
+	s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)output->terms;
 	unsigned long *op = output->operations;
 	__m128 const *axis = (__m128 const *)solver_identity_axes;
 	__m128 difference = _mm_sub_ps(point_b, point_a);
@@ -364,31 +364,31 @@ void __cdecl build_transformed_points_31f160(solver_transform_31f160 const *tran
 	output->terms = (__m128 *)row;
 }
 
-struct contact_property_31f620
+struct s_havok_solver_contact_properties
 {
 	float impulse, bias, friction, unknown0c, unknown10, distance;
 	unsigned short flags, unknown1a;
 };
-struct contact_state_31f620
+struct s_havok_contact_friction_state
 {
 	unsigned long flags;
 	float unknown04, tangent_bias_a, unknown0c, tangent_bias_b, unknown14;
 	float angular_bias, radius;
 	__m128 tangent_a, tangent_b;
 };
-struct contact_input_31f620 : solver_pair_31e7b0
+struct s_havok_contact_solver_input : s_havok_constraint_row_input
 {
 	float maximum_shift, unknown14, coupling_scale, friction_scale;
 };
-struct contact_header_31f620
+struct s_havok_contact_operation_header
 {
 	unsigned long opcode;
 	__m128 *terms;
-	contact_property_31f620 *properties;
-	solver_body_31e7b0 const *a, *b;
+	s_havok_solver_contact_properties *properties;
+	s_havok_jacobian_body_input const *a, *b;
 	long property_stride;
 };
-struct contact_friction_op_31f620
+struct s_havok_contact_friction_operation
 {
 	unsigned long opcode;
 	void *results;
@@ -396,13 +396,13 @@ struct contact_friction_op_31f620
 	long result_stride;
 	float radius;
 };
-typedef char contact_property_size_31f620[sizeof(contact_property_31f620) == 28 ? 1 : -1];
-typedef char contact_state_size_31f620[sizeof(contact_state_31f620) == 64 ? 1 : -1];
-typedef char contact_property_flags_offset[offsetof(contact_property_31f620, flags) == 24 ? 1 : -1];
-typedef char contact_state_tangent_offset[offsetof(contact_state_31f620, tangent_a) == 32 ? 1 : -1];
+typedef char contact_property_size_31f620[sizeof(s_havok_solver_contact_properties) == 28 ? 1 : -1];
+typedef char contact_state_size_31f620[sizeof(s_havok_contact_friction_state) == 64 ? 1 : -1];
+typedef char contact_property_flags_offset[offsetof(s_havok_solver_contact_properties, flags) == 24 ? 1 : -1];
+typedef char contact_state_tangent_offset[offsetof(s_havok_contact_friction_state, tangent_a) == 32 ? 1 : -1];
 
 // Explicit aligned stores retain the closest contact-row register allocation.
-static inline void store_contact_axis_31f620(__m128 &result, __m128 const &axis, solver_body_31e7b0 const *body)
+static inline void havok_contact_store_local_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	if (body->axes_already_local)
 		_mm_store_ps((float *)&result, axis);
@@ -423,9 +423,9 @@ static __forceinline __m128 normalized_axis(__m128 const &axis)
 }
 
 // Retail also inlines the normal-row and friction-row coupling calculations.
-static __forceinline __m128 linear_coupling_terms(solver_linear_row_31e7b0 const *a,
-	solver_linear_row_31e7b0 const *b, solver_body_31e7b0 const *body_a,
-	solver_body_31e7b0 const *body_b)
+static __forceinline __m128 linear_coupling_terms(s_havok_linear_jacobian_row const *a,
+	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
+	s_havok_jacobian_body_input const *body_b)
 {
 	__m128 linear = _mm_mul_ps(a->linear, b->linear);
 	__m128 inverse_a = _mm_set_ss(body_a->inverse_inertia.m128_f32[3]);
@@ -438,18 +438,18 @@ static __forceinline __m128 linear_coupling_terms(solver_linear_row_31e7b0 const
 	return _mm_add_ps(_mm_add_ps(angular_a, angular_b), linear_mass);
 }
 
-static __forceinline float linear_coupling(solver_linear_row_31e7b0 const *a,
-	solver_linear_row_31e7b0 const *b, solver_body_31e7b0 const *body_a,
-	solver_body_31e7b0 const *body_b)
+static __forceinline float linear_coupling(s_havok_linear_jacobian_row const *a,
+	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
+	s_havok_jacobian_body_input const *body_b)
 {
 	return sum_three(linear_coupling_terms(a, b, body_a, body_b));
 }
 
 // The output reference keeps friction coupling and its inverse determinant
 // in the separate scalar stack slots used by retail.
-static __forceinline void store_linear_coupling_31f620(float &result, solver_linear_row_31e7b0 const *a,
-	solver_linear_row_31e7b0 const *b, solver_body_31e7b0 const *body_a,
-	solver_body_31e7b0 const *body_b)
+static __forceinline void havok_contact_compute_tangent_coupling(float &result, s_havok_linear_jacobian_row const *a,
+	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
+	s_havok_jacobian_body_input const *body_b)
 {
 	__m128 value = linear_coupling_terms(a, b, body_a, body_b);
 	__m128 xy = _mm_add_ss(_mm_shuffle_ps(value, value, 0x55), value);
@@ -459,7 +459,7 @@ static __forceinline void store_linear_coupling_31f620(float &result, solver_lin
 
 // The wide argument retains retail's x87 float copy and the preceding SIMD
 // reduction's address scheduling; a plain float assignment uses integer moves.
-static __forceinline void store_contact_radius_31f620(float &result, double value)
+static __forceinline void havok_contact_store_friction_radius(float &result, double value)
 {
 	result = value;
 }
@@ -471,13 +471,13 @@ static __forceinline float contact_minimum(float a, float b)
 }
 
 // By-value negation retains retail's normal-accumulation and bias-store order.
-static __forceinline float contact_negate_31f620(float value)
+static __forceinline float havok_contact_negate_separation(float value)
 {
 	return -value;
 }
 
 // Keep the local cursor in its stack slot and preserve the loop-exit reload order.
-static __forceinline void advance_contact_cursor_31f620(unsigned long *volatile &cursor, unsigned long *position)
+static __forceinline void havok_contact_advance_operation_cursor(unsigned long *volatile &cursor, unsigned long *position)
 {
 	cursor = position + 1;
 }
@@ -489,23 +489,23 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 	void *properties_, void *solver_data_, void const *input_, void *output_)
 {
 	lane_b_contact_point const *points = (lane_b_contact_point const *)points_;
-	contact_property_31f620 *properties = (contact_property_31f620 *)properties_;
-	contact_state_31f620 *state = (contact_state_31f620 *)solver_data_;
-	contact_input_31f620 const *input = (contact_input_31f620 const *)input_;
-	solver_output_31e7b0 *output = (solver_output_31e7b0 *)output_;
-	solver_body_31e7b0 const *body_a = input->a;
-	solver_body_31e7b0 const *body_b = input->b;
+	s_havok_solver_contact_properties *properties = (s_havok_solver_contact_properties *)properties_;
+	s_havok_contact_friction_state *state = (s_havok_contact_friction_state *)solver_data_;
+	s_havok_contact_solver_input const *input = (s_havok_contact_solver_input const *)input_;
+	s_havok_solver_output_cursors *output = (s_havok_solver_output_cursors *)output_;
+	s_havok_jacobian_body_input const *body_a = input->a;
+	s_havok_jacobian_body_input const *body_b = input->b;
 	float total_impulse = 0.0f;
 	float inverse_count = 1.0f / count;
 	__m128 *first_terms = output->terms;
-	contact_header_31f620 *header = (contact_header_31f620 *)output->operations;
+	s_havok_contact_operation_header *header = (s_havok_contact_operation_header *)output->operations;
 	header->properties = properties;
 	header->opcode = 0x11801;
 	header->a = body_a;
 	header->b = body_b;
 	header->property_stride = sizeof(*properties);
 	header->terms = first_terms;
-	solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)output->terms;
+	s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)output->terms;
 	float total_friction = 0.0f;
 	__m128 position_sum = _mm_setzero_ps();
 	__m128 normal_sum = _mm_setzero_ps();
@@ -513,15 +513,15 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 	// paired/unpaired paths, leaving retail's point-pointer register available.
 	unsigned long *op = (unsigned long *)(header + 1);
 	lane_b_contact_point const *point = points;
-	contact_property_31f620 *property = properties;
+	s_havok_solver_contact_properties *property = properties;
 	for (long remaining = count; --remaining >= 0; ++point, ++property, ++row)
 	{
-		solver_linear_row_31e7b0 *previous_row = row - 1;
+		s_havok_linear_jacobian_row *previous_row = row - 1;
 		row->linear = point->normal;
 		__m128 relative_a = _mm_sub_ps(point->position, body_a->center);
 		__m128 relative_b = _mm_sub_ps(point->position, body_b->center);
 		__m128 angular_a = cross_axis(relative_a, point->normal);
-		store_contact_axis_31f620(row->a, angular_a, body_a);
+		havok_contact_store_local_axis(row->a, angular_a, body_a);
 		__m128 angular_b = cross_axis(point->normal, relative_b);
 		__m128 normal_axis_a;
 		if (body_b->axes_already_local)
@@ -561,12 +561,12 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 		property->distance = adjusted_distance < 0.0f ? adjusted_distance : 0.0f;
 		position_sum = _mm_add_ps(position_sum, point->position);
 		normal_sum = _mm_add_ps(normal_sum, point->normal);
-		row->linear.m128_f32[3] = contact_negate_31f620(separation) * input->error_scale;
+		row->linear.m128_f32[3] = havok_contact_negate_separation(separation) * input->error_scale;
 		if (!property->flags)
 		{
 			unsigned long *operation = *(unsigned long * const volatile *)&op;
 			*operation = 0x30402;
-			advance_contact_cursor_31f620(op, operation);
+			havok_contact_advance_operation_cursor(op, operation);
 		}
 		else
 		{
@@ -581,7 +581,7 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 			previous_row[0].b.m128_f32[3] = inverse_determinant * current_diagonal;
 			row->b.m128_f32[3] = inverse_determinant * previous_diagonal;
 			*(float *)operation = -(inverse_determinant * coupling);
-			advance_contact_cursor_31f620(op, operation);
+			havok_contact_advance_operation_cursor(op, operation);
 		}
 	}
 	float friction_limit = (total_friction * inverse_count) * total_impulse;
@@ -632,7 +632,7 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 		__m128 relative_a = _mm_sub_ps(mean_point, body_a->center);
 		__m128 relative_b = _mm_sub_ps(mean_point, body_b->center);
 		__m128 angular_a = cross_axis(relative_a, state->tangent_a);
-		store_contact_axis_31f620(row->a, angular_a, body_a);
+		havok_contact_store_local_axis(row->a, angular_a, body_a);
 		__m128 angular_b = cross_axis(state->tangent_a, relative_b);
 		__m128 first_tangent_axis_a;
 		if (body_b->axes_already_local)
@@ -657,7 +657,7 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 		relative_a = _mm_sub_ps(mean_point, body_a->center);
 		relative_b = _mm_sub_ps(mean_point, body_b->center);
 		angular_a = cross_axis(relative_a, state->tangent_b);
-		store_contact_axis_31f620(row->a, angular_a, body_a);
+		havok_contact_store_local_axis(row->a, angular_a, body_a);
 		angular_b = cross_axis(state->tangent_b, relative_b);
 		__m128 second_tangent_axis_a;
 		if (body_b->axes_already_local)
@@ -679,9 +679,9 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 		row->linear.m128_f32[3] = state->tangent_bias_b * input->error_scale;
 		++row;
 		float coupling;
-		store_linear_coupling_31f620(coupling, row - 1, row - 2, body_a, body_b);
+		havok_contact_compute_tangent_coupling(coupling, row - 1, row - 2, body_a, body_b);
 		float maximum_friction = friction_limit * input->friction_scale;
-		contact_friction_op_31f620 *friction_op = (contact_friction_op_31f620 *)op;
+		s_havok_contact_friction_operation *friction_op = (s_havok_contact_friction_operation *)op;
 		friction_op->opcode = 0x51407;
 		float first_diagonal = row[-2].b.m128_f32[3];
 		float second_diagonal = row[-1].b.m128_f32[3];
@@ -721,17 +721,17 @@ void __cdecl lane_b_contact_build(void const *points_, long count,
 			}
 			if (radius_valid)
 			{
-				solver_angular_row_31e7b0 *angular_row = (solver_angular_row_31e7b0 *)row;
-				store_contact_axis_31f620(angular_row->a, normal, body_a);
+				s_havok_angular_jacobian_row *angular_row = (s_havok_angular_jacobian_row *)row;
+				havok_contact_store_local_axis(angular_row->a, normal, body_a);
 				__m128 negative_normal = _mm_xor_ps(normal, *(__m128 const *)solver_sign_bits);
 				store_body_axis(angular_row->b, negative_normal, body_b);
 				angular_row->a.m128_f32[3] = 1.0f / (sum_three(angular_diagonal_terms(angular_row->a, angular_row->b, body_a, body_b)) + 1.1920928955078125e-7f);
 				float inverse_radius = 1.0f / state->radius;
-				store_contact_radius_31f620(friction_op->radius, state->radius);
+				havok_contact_store_friction_radius(friction_op->radius, state->radius);
 				friction_op->opcode = 0x61808;
 				angular_row->a.m128_f32[3] *= inverse_radius;
 				angular_row->b.m128_f32[3] = state->angular_bias * input->error_scale;
-				row = (solver_linear_row_31e7b0 *)(angular_row + 1);
+				row = (s_havok_linear_jacobian_row *)(angular_row + 1);
 				next_op = (unsigned long *)friction_op + 6;
 			}
 			else

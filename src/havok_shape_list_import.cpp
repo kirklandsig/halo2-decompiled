@@ -2,13 +2,13 @@
 // Havok (third-party physics library): setting an object from a description,
 // as a free function.
 
-struct entry_2fc0e0
+struct s_havok_shape_filter_entry
 {
 	long key;
 	long value;
 };
 
-struct s_2fc0e0
+struct s_havok_shape_list_settings
 {
 	long field_0;
 	char field_4[0xc];
@@ -16,18 +16,19 @@ struct s_2fc0e0
 	int count;
 };
 
-class class_2fc0e0
+class c_havok_shape_list_filters
 {
 public:
 	char field_0[0xc];
-	entry_2fc0e0 *entries;
+	s_havok_shape_filter_entry *entries;
 	int count;
 
-	void function_2fc0e0(s_2fc0e0 const *arg_0);
+	void havok_shape_list_apply_filters(s_havok_shape_list_settings const *arg_0);
 };
 
+// Sets the user value and copies filters when the description has one filter per child.
 // @retail 0x2fde20
-void __cdecl function_2fde20(class_2fc0e0 *object, s_2fc0e0 const *description)
+void __cdecl havok_shape_list_apply_description(c_havok_shape_list_filters *object, s_havok_shape_list_settings const *description)
 {
-	object->function_2fc0e0(description);
+	object->havok_shape_list_apply_filters(description);
 }

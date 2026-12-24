@@ -3,9 +3,9 @@
 #ifndef X87_ROUND_H
 #define X87_ROUND_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-/* rounds as the x87 does (unknown_0259d0's fld/fistp idiom) */
+/* rounds as the x87 does (random_real_between's fld/fistp idiom) */
 static __forceinline long real_to_long(real value)
 {
 	long result;

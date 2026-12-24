@@ -2,16 +2,17 @@
 // Havok (third-party physics library): copying an object's description out,
 // as a free function.
 
-struct s_2ddcd0;
+struct s_havok_capsule_values;
 
-class class_2ddcd0
+class c_havok_capsule_source_view
 {
 public:
-	void function_2ddcd0(s_2ddcd0 *out) const;
+	void havok_capsule_get_description(s_havok_capsule_values *out) const;
 };
 
+// Copies the description of a capsule out, as an operation of its type descriptor.
 // @retail 0x2df2f0
-void __cdecl function_2df2f0(class_2ddcd0 const *object, s_2ddcd0 *out)
+void __cdecl havok_capsule_type_get_description(c_havok_capsule_source_view const *object, s_havok_capsule_values *out)
 {
-	object->function_2ddcd0(out);
+	object->havok_capsule_get_description(out);
 }

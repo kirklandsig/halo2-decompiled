@@ -4,7 +4,7 @@
 // points grown by the radius.
 #include <xmmintrin.h>
 
-class query_2ef260
+class c_havok_box_box_query
 {
 public:
 	long field_0;
@@ -21,11 +21,12 @@ public:
 	float radius;
 	float tolerance;
 
-	query_2ef260(long a, long b, long c, long d, long e, long f, __m128 const &from_, long g, __m128 const &to_, float radius_);
+	c_havok_box_box_query(long a, long b, long c, long d, long e, long f, __m128 const &from_, long g, __m128 const &to_, float radius_);
 };
 
+// Tests a box pair for the deepest contact or updates its saved manifold of face and edge contacts.
 // @retail 0x2ef260
-query_2ef260::query_2ef260(long a, long b, long c, long d, long e, long f, __m128 const &from_, long g, __m128 const &to_, float radius_)
+c_havok_box_box_query::c_havok_box_box_query(long a, long b, long c, long d, long e, long f, __m128 const &from_, long g, __m128 const &to_, float radius_)
 	: field_0(a), field_4(b), field_8(c), field_c(d), field_10(e), field_14(f), field_18(g)
 {
 	_mm_store_ps((float *)&from, from_);

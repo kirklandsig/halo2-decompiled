@@ -9,8 +9,8 @@
 #define GAME_VARIANT_SETTINGS_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
-#include "unknown_234c64.h"
+#include "base_definitions.h"
+#include "window_channels.h"
 
 /* a value a setting can take, and the string that names it */
 struct s_game_variant_preset;

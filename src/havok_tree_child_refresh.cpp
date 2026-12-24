@@ -8,30 +8,31 @@
 #include "bounded_2e9530.h"
 #include "child_refresh_2e9210.h"
 
+// Creates, updates or releases each child agent according to the current collision filter.
 // @retail 0x2e9210
-void bounded_2e9530::function_2e9210(typed_2e9210 **other, description_2e9210 const *description, context_2e9210 const *context)
+void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context)
 {
-	child_buffer_2e9210 buffer;
-	child_description_2e9210 child;
-	collection_2e9210 const *shape = (collection_2e9210 const *)description->shape->inner;
+	s_havok_tree_child_buffer buffer;
+	s_havok_tree_child_body child;
+	s_havok_tree_child_collection const *shape = (s_havok_tree_child_collection const *)description->shape->inner;
 	for (long i = 0; i < elements.size; i++)
 	{
-		typed_2e9210 const *element_part = shape->child(elements.data[i].value_0, &buffer);
+		s_havok_tree_type_view const *element_part = shape->child(elements.data[i].value_0, &buffer);
 		child.parent = description;
 		child.field_8 = description->field_8;
 		child.index = elements.data[i].value_0;
 		child.key = (long)element_part;
 		if (context->filter->accept(context, other, description, shape, elements.data[i].value_0).value)
 		{
-			kept_child_2e9210 *agent = (kept_child_2e9210 *)elements.data[i].value_8;
-			if ((object_4805a4 *)agent == function_301a40())
+			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].value_8;
+			if ((s_havok_empty_agent_storage *)agent == havok_get_empty_pair_agent())
 			{
 				long arg_3 = value;
-				dispatcher_2e9210 *table = context->dispatcher;
+				s_havok_tree_agent_dispatcher *table = context->dispatcher;
 				long first = (*other)->type();
-				long second = ((typed_2e9210 *)child.key)->type();
+				long second = ((s_havok_tree_type_view *)child.key)->type();
 				handler_2e9210 handler = table->handlers[first][second];
-				element_2e9530 *destination = &elements.data[i];
+				s_havok_child_agent_entry *destination = &elements.data[i];
 				destination->value_8 = handler(other, &child, context, arg_3);
 			}
 			else
@@ -41,19 +42,20 @@ void bounded_2e9530::function_2e9210(typed_2e9210 **other, description_2e9210 co
 		}
 		else
 		{
-			kept_child_2e9210 *agent = (kept_child_2e9210 *)elements.data[i].value_8;
-			if ((object_4805a4 *)agent != function_301a40())
+			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].value_8;
+			if ((s_havok_empty_agent_storage *)agent != havok_get_empty_pair_agent())
 			{
 				agent->release();
-				element_2e9530 *destination = &elements.data[i];
-				destination->value_8 = (long)function_301a40();
+				s_havok_child_agent_entry *destination = &elements.data[i];
+				destination->value_8 = (long)havok_get_empty_pair_agent();
 			}
 		}
 	}
 }
 
+// Sorts a range of child keys from low to high.
 // @retail 0x2e9360
-void __cdecl function_2e9360(unsigned long *keys, int low, int high, key_order_2e9360 order)
+void __cdecl havok_child_keys_sort_range(unsigned long *keys, int low, int high, s_havok_child_key_order order)
 {
 	int j = high;
 	int i = low;
@@ -82,19 +84,19 @@ void __cdecl function_2e9360(unsigned long *keys, int low, int high, key_order_2
 	} while (i <= j);
 	if (low < j)
 	{
-		function_2e9360(keys, low, j, order);
+		havok_child_keys_sort_range(keys, low, j, order);
 	}
 	if (i < high)
 	{
-		function_2e9360(keys, i, high, order);
+		havok_child_keys_sort_range(keys, i, high, order);
 	}
 }
 
 // a block from the top of the allocator's stack area, or from its slot 9 when
 // the area is too small
-inline void *stack_allocate_2e93e0(long size)
+inline void *havok_stack_area_allocate(long size)
 {
-	memory_2d88a0 *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_memory_2d88a0;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -106,18 +108,20 @@ inline void *stack_allocate_2e93e0(long size)
 	return block;
 }
 
+// Reserves temporary space for child agent entries on the allocator stack and returns it on destruction.
 // @retail 0x2e93e0
-stack_elements_2e93e0::stack_elements_2e93e0(long capacity)
+s_havok_stack_child_agents::s_havok_stack_child_agents(long capacity)
 {
-	void *block = stack_allocate_2e93e0((capacity * sizeof(element_2e9530) + 15) & ~15);
-	data = (element_2e9530 *)block;
+	void *block = havok_stack_area_allocate((capacity * sizeof(s_havok_child_agent_entry) + 15) & ~15);
+	data = (s_havok_child_agent_entry *)block;
 	capacity_and_flags = capacity | 0x80000000;
-	stack_block = (element_2e9530 *)block;
+	stack_block = (s_havok_child_agent_entry *)block;
 	stack_capacity = capacity;
 }
 
+// Reserves temporary space for child agent entries on the allocator stack and returns it on destruction.
 // @retail 0x2e9480
-stack_elements_2e93e0::~stack_elements_2e93e0()
+s_havok_stack_child_agents::~s_havok_stack_child_agents()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(element_2e9530) + 15) & ~15);
+	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(s_havok_child_agent_entry) + 15) & ~15);
 }

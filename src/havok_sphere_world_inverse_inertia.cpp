@@ -4,7 +4,7 @@
 // value at +0x10.
 #include <xmmintrin.h>
 
-inline void set_diagonal_319af0(__m128 *rows, float x, float y, float z)
+inline void havok_sphere_set_diagonal_matrix(__m128 *rows, float x, float y, float z)
 {
 	__m128 zero = _mm_setzero_ps();
 	_mm_store_ps((float *)&rows[0], zero);
@@ -16,12 +16,12 @@ inline void set_diagonal_319af0(__m128 *rows, float x, float y, float z)
 }
 
 // @retail 0x319af0
-void class_311890::inertia_world(__m128 *rows) const
+void c_havok_sphere_motion::inertia_world(__m128 *rows) const
 {
-	set_diagonal_319af0(rows, value, value, value);
+	havok_sphere_set_diagonal_matrix(rows, value, value, value);
 }
 
-void class_311890::inverse_inertia_world(__m128 *out) const
+void c_havok_sphere_motion::inverse_inertia_world(__m128 *out) const
 {
-	class_311890::inertia_world(out);
+	c_havok_sphere_motion::inertia_world(out);
 }

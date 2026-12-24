@@ -3,7 +3,7 @@
 #ifndef DOT_PRODUCT_JKI_H
 #define DOT_PRODUCT_JKI_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 /* Dot product of two vectors, with the components summed in the order j, k, i. */
 static inline real dot3f_jki(vector3f const *a, vector3f const *b)

@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_1d5120.h"
+#include "base_definitions.h"
+#include "havok_component_query_volumes.h"
 #include <float.h>
 #include <new>
 // @flags /O2 /arch:SSE /Gr
@@ -7,14 +7,14 @@
 extern hkWorld *g_51e9a4;
 
 
-long __stdcall function_1d5940(s_havok_component *component, bool first, bool second, bool third);
-__declspec(noinline) void function_1d4360(s_havok_component *component, transform4x3f *result);
+long __stdcall havok_component_build_from_model(s_havok_component *component, bool first, bool second, bool third);
+__declspec(noinline) void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
 struct s_havok_transform;
-void function_181f80(s_havok_transform *result, transform4x3f const *matrix);
-bool function_f1320(long object_index);
-bool function_205510(s_havok_component *component, void const *definition_physics, void *buffer);
+void havok_transform_from_matrix(s_havok_transform *result, transform4x3f const *matrix);
+bool vehicle_is_disabled_by_damage(long object_index);
+bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer);
 
-class c_1d56f0_shape
+class c_havok_vehicle_shape_list
 {
 public:
     virtual void slot0() = 0;
@@ -30,15 +30,16 @@ public:
     virtual long slot10() = 0;
 };
 
-__declspec(noinline) void function_1d56f0(s_havok_component *component);
+__declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component *component);
 
+// Builds the vehicle bodies and creates optional shape and box query volumes for vehicle contacts.
 // @retail 0x1d56f0
-void function_1d56f0(s_havok_component *component)
+void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
     byte *object = *(byte **)((byte *)g_4e0300->data + (component->object_index & 0xffff) * 12 + 8);
     byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
     bool enabled = (bool)((object[0x348] >> 2) & 1);
-    component->unknown1c = (byte)function_1d5940(component, enabled, false, true);
+    component->unknown1c = (byte)havok_component_build_from_model(component, enabled, false, true);
     char index = component->unknown18;
     if (index >= 0 && index < component->rigid_bodies.size)
     {
@@ -52,16 +53,16 @@ void function_1d56f0(s_havok_component *component)
                 byte *shape = *(byte **)(physics + 0x50);
                 if (*(long *)(shape + 0x38) > 0)
                 {
-                    if (((c_1d56f0_shape *)shape)->slot10() <= 1)
+                    if (((c_havok_vehicle_shape_list *)shape)->slot10() <= 1)
                         shape += 0x60;
                     if (shape)
                     {
                         c_contact_query_transform_info info;
                         transform4x3f matrix;
-                        function_1d4360(component, &matrix);
+                        havok_component_object_matrix_get(component, &matrix);
                         info.shape = shape;
                         info.filter = ((component->object_index + 1) << 16) | 0xc;
-                        function_181f80((s_havok_transform *)&info.transform, &matrix);
+                        havok_transform_from_matrix((s_havok_transform *)&info.transform, &matrix);
                         component->rigid_body = (hkRigidBody *)::new (contact_query_allocate(sizeof(c_contact_query_transform_volume))) c_contact_query_transform_volume(&info);
                     }
                 }
@@ -70,10 +71,10 @@ void function_1d56f0(s_havok_component *component)
                     skip = (bool)((*(dword *)(*(byte **)(physics + 0x50) + 0x3c) >> 1) & 1);
                 }
             }
-            if (skip || !function_f1320(component->object_index))
+            if (skip || !vehicle_is_disabled_by_damage(component->object_index))
             {
                 real bounds[6];
-                if (function_205510(component, physics, bounds))
+                if (vehicle_get_contact_query_bounds(component, physics, bounds))
                 {
                     c_contact_query_bounds_info info;
                     info.lower.set(bounds[0], bounds[2], bounds[4]);
@@ -88,9 +89,9 @@ void function_1d56f0(s_havok_component *component)
 
 /* A member of the component: with `this` the rigid-body lookup reads retail's `[edx + eax + 0x40]` (as the matched
    member 0x1d08e0). The tail sets the body's frame through the transform setter's inline member spelling (see
-   0x1d0cf0 in src/unknown_1cec30.cpp). */
+   0x1d0cf0 in src/havok_components.cpp). */
 // @retail 0x1d5120
-bool s_havok_component::function_1d5120(long arg_1, long arg_2, long arg_3,
+bool s_havok_component::havok_component_adjust_body_height(long arg_1, long arg_2, long arg_3,
  real arg_4, long arg_5, long *arg_6)
 {
  bool local_0 = false;

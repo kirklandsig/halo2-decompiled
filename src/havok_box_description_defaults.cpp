@@ -4,30 +4,30 @@
 #include <new>
 #include <xmmintrin.h>
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
-struct class_2df1a0 : class_2df1d0
+struct s_havok_radius_description : s_havok_convex_description
 {
 	float field_4;
 
-	class_2df1a0();
+	s_havok_radius_description();
 };
 
-struct description_2fe2d0 : class_2df1a0
+struct s_havok_default_box_description : s_havok_radius_description
 {
 	__m128 field_10;
 
-	description_2fe2d0()
+	s_havok_default_box_description()
 	{
 		field_10.m128_f32[0] = 1.0f;
 		field_10.m128_f32[1] = 1.0f;
@@ -36,8 +36,9 @@ struct description_2fe2d0 : class_2df1a0
 	}
 };
 
+// Constructs a box description in place with the default radius and all three half extents set to one.
 // @retail 0x2fe2d0
-void __cdecl function_2fe2d0(void *memory)
+void __cdecl havok_box_type_init_description(void *memory)
 {
-	new (memory) description_2fe2d0;
+	new (memory) s_havok_default_box_description;
 }

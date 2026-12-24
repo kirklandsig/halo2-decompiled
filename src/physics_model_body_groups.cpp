@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_181A80.CPP: which sections of an object's render model are drawn
+/* PHYSICS_MODEL_BODY_GROUPS.CPP: which sections of an object's render model are drawn
    with the object's current region permutations */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 
@@ -92,8 +92,9 @@ static inline s_model_object *model_object_get(long object_index)
 	return ((s_model_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
+// Finds a region by name and reports its active permutation only when that permutation has the given name.
 // @retail 0x181cf0
-void function_181cf0(long model_index, long object_index, long *region_index, long region_name, long permutation_name, long *permutation_index)
+void object_model_find_active_permutation(long model_index, long object_index, long *region_index, long region_name, long permutation_name, long *permutation_index)
 {
 	s_model_regions *model = (s_model_regions *)g_4e3b44[model_index & 0xffff].bytes;
 	s_model_object *object = model_object_get(object_index);
@@ -137,8 +138,9 @@ void function_181cf0(long model_index, long object_index, long *region_index, lo
 	}
 }
 
+// Groups model sections by node, optionally limiting them to the active region permutations.
 // @retail 0x181a80
-s_section_lists *function_181a80(s_section_lists *lists, long object_index, bool all_sections)
+s_section_lists *physics_model_build_node_section_lists(s_section_lists *lists, long object_index, bool all_sections)
 {
 	s_model_object *object = model_object_get(object_index);
 	long model_index = ((s_model_object_definition *)g_4e3b44[object->definition_index & 0xffff].bytes)->model_index;
@@ -169,7 +171,7 @@ s_section_lists *function_181a80(s_section_lists *lists, long object_index, bool
 
 				if (!all_sections)
 				{
-					function_181cf0(model_index, object_index, &region_index, section->region, section->permutation, &permutation_index);
+					object_model_find_active_permutation(model_index, object_index, &region_index, section->region, section->permutation, &permutation_index);
 					if (region_index == NONE || permutation_index == NONE)
 					{
 						continue;
@@ -207,8 +209,9 @@ struct s_list_rigid_bodies
 	char unlisted;
 };
 
+// Finds which component rigid body moves each section list, including the unlisted sections.
 // @retail 0x181bd0
-s_list_rigid_bodies *function_181bd0(long object_index, s_list_rigid_bodies *rigid_bodies)
+s_list_rigid_bodies *havok_component_map_node_bodies(long object_index, s_list_rigid_bodies *rigid_bodies)
 {
 	s_model_object *object = model_object_get(object_index);
 	long model_index = ((s_model_object_definition *)g_4e3b44[object->definition_index & 0xffff].bytes)->model_index;

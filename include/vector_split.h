@@ -3,7 +3,7 @@
 #ifndef VECTOR_SPLIT_H
 #define VECTOR_SPLIT_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 /* along: the part of vector along the unit normal; rest: what is left of it, perpendicular to the normal */
 static inline void vector3f_split_by_normal(vector3f const *vector, vector3f const *normal, vector3f *rest,

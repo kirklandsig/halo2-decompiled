@@ -5,17 +5,17 @@
 // kept on the caller's stack.
 #include <xmmintrin.h>
 
-class convex_2fefd0;
+class c_havok_pair_support_shape;
 struct c_query_transform;
-struct pair_state_2fefd0;
+struct s_havok_convex_search_state;
 
 // the closest point found, its distance in the fourth lane
-struct closest_3048a0
+struct s_havok_convex_search_result
 {
 	__m128 point;
 };
 
-class __declspec(align(16)) class_3048a0
+class __declspec(align(16)) c_havok_convex_feature_search
 {
 public:
 	char unknown0[0xc];
@@ -24,9 +24,9 @@ public:
 	char unknownd[0x170 - 0xd];
 
 	// a status: nonzero passes the pair on without testing the distance
-	int function_3048a0(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform, pair_state_2fefd0 *state, closest_3048a0 *closest);
-	int function_303dd0(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform, pair_state_2fefd0 *state);
+	int havok_convex_find_closest_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest);
+	int havok_convex_find_penetration_features(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform, s_havok_convex_search_state *state);
 };
 
-typedef char assert_search_state_3048a0[(sizeof(class_3048a0) == 0x170) ? 1 : -1];
+typedef char assert_search_state_3048a0[(sizeof(c_havok_convex_feature_search) == 0x170) ? 1 : -1];
 #endif

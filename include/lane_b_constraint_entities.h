@@ -4,7 +4,7 @@
 // Existing canonical entity prefixes retained verbatim; they are different
 // pre-existing views of the same retail entity, not new complete entity types.
 class hkWorld;
-class entity_30bcc0
+class c_havok_constraint_entity_view
 {
 public:
 	char unknown0[8];
@@ -18,14 +18,14 @@ public:
 			if (listeners[i] == listener) return i;
 		return -1;
 	}
-	void function_30bcc0(void *listener);
+	void havok_entity_remove_constraint_listener(void *listener);
 };
 ELEMENTS_2D91D0(words_30bdc0, long);
-class class_30bdc0
+class c_havok_entity_listener_list
 {
 public:
 	char unknown0[0x88];
 	words_30bdc0 words;
-	void function_30bdc0(long value);
+	void havok_entity_add_constraint_listener(long value);
 };
 #endif

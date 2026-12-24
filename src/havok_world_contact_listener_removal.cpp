@@ -4,15 +4,15 @@
 // cleared entries later), or the entry before the array when it is not
 // there.
 
-class listener_30c420;
+class c_havok_world_contact_listener;
 
-struct listener_array_30c420
+struct s_havok_world_contact_listeners
 {
-	listener_30c420 **data;
+	c_havok_world_contact_listener **data;
 	int size;
 	int capacity;
 
-	int index_of(listener_30c420 *listener) const
+	int index_of(c_havok_world_contact_listener *listener) const
 	{
 		for (int i = 0; i < size; i++)
 		{
@@ -25,17 +25,18 @@ struct listener_array_30c420
 	}
 };
 
-class class_30c420
+class c_havok_world_contact_unsubscription
 {
 public:
 	char unknown0[0xb4];
-	listener_array_30c420 listeners;
+	s_havok_world_contact_listeners listeners;
 
-	void function_30c420(listener_30c420 *listener);
+	void havok_world_remove_contact_listener(c_havok_world_contact_listener *listener);
 };
 
+// Clears the entry of a registered contact listener in the world list.
 // @retail 0x30c420
-void class_30c420::function_30c420(listener_30c420 *listener)
+void c_havok_world_contact_unsubscription::havok_world_remove_contact_listener(c_havok_world_contact_listener *listener)
 {
 	int index = listeners.index_of(listener);
 	listeners.data[index] = 0;

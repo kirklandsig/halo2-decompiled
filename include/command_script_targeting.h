@@ -1,19 +1,19 @@
-/* UNKNOWN_276F80.H */
+/* COMMAND_SCRIPT_TARGETING.H */
 
-#ifndef UNKNOWN_276F80_H
-#define UNKNOWN_276F80_H
+#ifndef COMMAND_SCRIPT_TARGETING_H
+#define COMMAND_SCRIPT_TARGETING_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-void function_276d50(real a, real b, real c);
-void function_276c00(long object_index, real a, real b, real c);
-void function_276f80(bool enable, long point_index);
-void function_276fd0(bool enable);
-void function_277060(bool enable, long object_index);
-void function_277120(real a, real b, real c);
-void function_2771d0(bool enable, long object_index);
-void function_277210(bool enable, long point_index);
-void function_2775d0(short index);
-void function_277620(short value, long index_a, long index_b, long index_c);
+void command_script_start_player_follow(real a, real b, real c);
+void command_script_start_object_follow(long object_index, real a, real b, real c);
+void command_script_target_point(bool enable, long point_index);
+void command_script_target_player(bool enable);
+void command_script_target_object(bool enable, long object_index);
+void command_script_move_by_heading(real a, real b, real c);
+void command_script_fire_at_object(bool enable, long object_index);
+void command_script_fire_at_point(bool enable, long point_index);
+void command_script_set_animation_mode(short index);
+void command_script_set_formation(short value, long index_a, long index_b, long index_c);
 
 #endif

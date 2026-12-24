@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 // @flags /O2 /arch:SSE /Gr
@@ -44,8 +44,9 @@ struct s_decal_bitmap_group
 	s_decal_bitmap_size *bitmaps;
 };
 
+// Gets a sprite frame's texture bounds and scales its position bounds about the frame origin.
 // @retail 0x17cb00
-bool function_17cb00(s_decal_sprite_definition const *definition, short sequence_index, short frame_index,
+bool decal_compute_frame_rectangles(s_decal_sprite_definition const *definition, short sequence_index, short frame_index,
 	real scale, box2f *texture_bounds, box2f *position_bounds)
 {
 	if (definition->bitmap_index != NONE)

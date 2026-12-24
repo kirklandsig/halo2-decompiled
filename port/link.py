@@ -765,13 +765,13 @@ def stand_in_defines(args, src):
 # The game source's own answer to a stand-in's question
 # (port/window/demo.py's own_answers is the same rule): a start-up
 # registration whose record holds the global's address, the kind
-# src/unknown_2d7540.cpp's GAME_BUILD block links into the physics
+# src/havok_service_registration.cpp's GAME_BUILD block links into the physics
 # library's list of services (a create function, the next record, the
 # global the made object is kept in). The registration makes its object
 # only into an empty global, and a stand-in fills the global before the
 # game's main runs, so with both the game's start-up makes no object of its
 # own: the menus run on the stand-in's, until the game tears its services
-# down and makes them again, at the first level's load (function_2d7dd0
+# down and makes them again, at the first level's load (havok_registered_services_release
 # sets each global back to zero).
 # Found by the global's address taken in a game file (src/*.cpp,
 # include/*.h): not in a comment or a string, not a logical and, not a
@@ -1203,8 +1203,8 @@ REACH_KNOWN_FILE = "port/link/reach_known.tsv"
 
 def bare_name(text):
     """A demangled function's or variable's name alone, without its type,
-    calling convention or parameters ('void __fastcall function_cfec0(long)'
-    -> 'function_cfec0', 'unsigned char *g_4771c8' -> 'g_4771c8', a member
+    calling convention or parameters ('void __fastcall unit_begin_wandering(long)'
+    -> 'unit_begin_wandering', 'unsigned char *g_4771c8' -> 'g_4771c8', a member
     with its class); the text itself when no name can be told."""
     t = text.strip()
     for tail in (" const", " volatile"):
@@ -13542,7 +13542,7 @@ def main():
         # a const global defined with no extern of its own reads as the
         # file's own, but a header's extern declaration of it, which the
         # file includes, makes it external (g_43fa1c in
-        # src/unknown_01cf50.cpp, declared in include/render_modes_storage.h)
+        # src/render_device.cpp, declared in include/render_modes_storage.h)
         if not hits and "::" not in q and any(f.startswith("include/") for f, l, t in index.var_decls.get(ident, ())):
             hits = [d for d in ds if d.kind == "variable" and d.linkage == "internal" and d.file.startswith("src/")]
         # only file-local definitions: the name is still the game's (its

@@ -1,15 +1,15 @@
-/* SESSION_SEARCHES.H: the two searches of the session manager (g_477088, src/unknown_072c80.cpp):
+/* SESSION_SEARCHES.H: the two searches of the session manager (g_477088, src/session_searches.cpp):
    each is a helper object (a vtable, then the fields of c_helper_a); the first is a c_helper_b, the
-   second a c_helper_update. Bodies: src/unknown_072db0.cpp, and v5 in src/unknown_0738f0.cpp. */
+   second a c_helper_update. Bodies: src/online_session_and_ratings.cpp, and v5 in src/session_listing_description.cpp. */
 
 #ifndef SESSION_SEARCHES_H
 #define SESSION_SEARCHES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 
-class c_class_58d20;
+class c_network_game_session;
 class c_session_state_matchmaking;
 
 struct s_helper_game
@@ -30,7 +30,7 @@ struct s_helper_source
 	byte unknown04[0x2c];
 	s_helper_game *game;
 	long unknown34;
-	c_class_58d20 *other_game;
+	c_network_game_session *other_game;
 };
 
 struct s_helper_output

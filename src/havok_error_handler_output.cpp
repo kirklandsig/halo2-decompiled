@@ -5,28 +5,28 @@
 #include "stream_holder_2d8e70.h"
 #include "error_handler_2d8030.h"
 
-struct class_2d9070;
-class_2d9070 *__cdecl function_2d9070(class_2d9070 *writer);
+struct c_havok_flushed_text_stream;
+c_havok_flushed_text_stream *__cdecl havok_text_stream_flush_and_return(c_havok_flushed_text_stream *writer);
 
-class reporter_2ff210;
-extern reporter_2ff210 *g_48017c;
+class c_havok_output_stream_source;
+extern c_havok_output_stream_source *g_48017c;
 
-class reporter_2d7fb0
+class c_havok_error_stream_source
 {
 public:
 	virtual void slot_0() = 0;
 	virtual void slot_1() = 0;
-	virtual stream_holder_2d8e70 *slot_2() = 0;
+	virtual c_havok_text_stream *slot_2() = 0;
 };
 
 #include "service_streams_2d8780.h"
 
 // @retail 0x2d7f70
-char const *error_handler_2d8030::file_name(char const *path) const
+char const *c_havok_default_error_handler::file_name(char const *path) const
 {
 	for (int i = 0; i < 2; i++)
 	{
-		char const *separator = function_2d8da0(path, "/\\"[i]);
+		char const *separator = havok_string_find_last_character(path, "/\\"[i]);
 		if (separator)
 		{
 			path = separator + 1;
@@ -35,15 +35,17 @@ char const *error_handler_2d8030::file_name(char const *path) const
 	return path;
 }
 
+// Writes a text to the error stream and flushes it.
 // @retail 0x2d7fb0
-void error_handler_2d8030::function_2d7fb0(char const *text) const
+void c_havok_default_error_handler::havok_error_handler_write_text(char const *text) const
 {
-	reporter_2d7fb0 *reporter = (reporter_2d7fb0 *)g_48017c;
-	function_2d9070((class_2d9070 *)reporter->slot_2()->function_2d8f10(text));
+	c_havok_error_stream_source *reporter = (c_havok_error_stream_source *)g_48017c;
+	havok_text_stream_flush_and_return((c_havok_flushed_text_stream *)reporter->slot_2()->havok_text_stream_write_string(text));
 }
 
+// Tells whether reports with this id are still shown.
 // @retail 0x2d7fe0
-flag_2d8e70 error_handler_2d8030::function_2d7fe0(long id)
+s_havok_boolean_flag c_havok_default_error_handler::havok_error_handler_is_report_enabled(long id)
 {
-	return flag_2d8e70(silenced.find(id) == 0);
+	return s_havok_boolean_flag(silenced.find(id) == 0);
 }

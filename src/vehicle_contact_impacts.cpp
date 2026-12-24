@@ -1,10 +1,10 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "impacts.h"
-#include "unknown_2055f0.h"
+#include "havok_component_impact_list.h"
 
 struct s_impact;
 extern s_record_pool *g_51ebfc;
@@ -16,10 +16,11 @@ real impact_distance_squared_to_nearest_player(point3f const *point, long type);
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real strength);
 long impact_new(s_impact_data const *data, long type);
 void impact_set_contact(s_impact *impact, s_impact_data const *data, vector3f const *vector, real unknown44, bool unknownf);
-void function_2079f0(long const *object_index, long type, bool preserve);
+void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve);
 
+// Finds or creates the impact for a friction point, updates its primary contact and returns the index or -1.
 // @retail 0x2078f0
-long function_2078f0(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag)
+long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag)
 {
 	(void)&object_index;
 	(void)&data;
@@ -32,7 +33,7 @@ long function_2078f0(long const *object_index, s_impact_data const *data, vector
 	if (index == NONE)
 	{
 		real strength = impact_distance_squared_to_nearest_player(&data->position, 1);
-		function_2079f0(object_index, data->type, data->unknown38);
+		vehicle_release_contact_impacts(object_index, data->type, data->unknown38);
 		if (!havok_component_impact_make_room(NONE, component, strength))
 			goto local_0;
 		index = impact_new(data, 1);

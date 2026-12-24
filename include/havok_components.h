@@ -1,11 +1,11 @@
-/* UNKNOWN_1CEC30.H: the parts of Havok's rigid body (hkEntity) that the
-   game's havok components (src/unknown_1cec30.cpp) read: the property list
+/* HAVOK_COMPONENTS.H: the parts of Havok's rigid body (hkEntity) that the
+   game's havok components (src/havok_components.cpp) read: the property list
    at +0x30, whose keys 0x2001..0x2003 the game uses for its own indices. */
 
-#ifndef UNKNOWN_1CEC30_H
-#define UNKNOWN_1CEC30_H
+#ifndef HAVOK_COMPONENTS_H
+#define HAVOK_COMPONENTS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <xmmintrin.h>
 
@@ -254,7 +254,7 @@ inline s_havok_object *havok_object_get(long object_index)
 /* counts the object in g_51e9a0, once (0x1c3980) */
 void havok_object_count(long object_index);
 
-/* the havok components (src/unknown_1cec30.cpp): a data array of 0x200
+/* the havok components (src/havok_components.cpp): a data array of 0x200
    components of 0xa0 bytes, one per object with Havok rigid bodies.
    Their arrays: data, size, capacity (the top bit set when the array does
    not own its storage); Havok's thread memory (g_480118) frees the storage */
@@ -264,7 +264,7 @@ struct s_havok_component_rigid_body
 	vector3f linear_velocity;
 	vector3f angular_velocity;
 	byte unknown24[0x30 - 0x24];
-	/* the velocity of the surfaces the body rests on (function_1d87b0) */
+	/* the velocity of the surfaces the body rests on (havok_body_update_surface_velocity) */
 	hkVector4 unknown30;
 	hkRigidBody *rigid_body;
 	byte unknown44;
@@ -423,7 +423,7 @@ struct s_havok_component
 		struct
 		{
 			dword : 18;
-			/* no surface-velocity push (function_1d87b0, function_1cf520) */
+			/* no surface-velocity push (havok_body_update_surface_velocity, havok_component_update_contact) */
 			dword flag18 : 1;
 		};
 	};
@@ -450,19 +450,19 @@ struct s_havok_component
 
 	~s_havok_component();
 	void initialize(long object_index);
-	void function_1d3d20(long node_index, dword *updated, dword const *restore,
+	void havok_component_rebuild_node_subtree(long node_index, dword *updated, dword const *restore,
 		rigid_transform_scaled *orientations, long unknown);
 
 	bool rigid_body_keyframed(long rigid_body_index);
 	void rigid_body_inertia_get(long rigid_body_index, struct matrix3x3 *inertia);
 	real rigid_body_mass_get(long rigid_body_index);
-	real function_1d1230(long rigid_body_index);
+	real havok_component_body_radius_get(long rigid_body_index);
 	void rigid_body_matrix_get(long rigid_body_index, struct transform4x3f *matrix);
 	void rigid_body_linear_velocity_add(long rigid_body_index, vector3f const *velocity);
 	void rigid_body_linear_velocity_change(long rigid_body_index, vector3f const *change);
 	void rigid_body_transform_set(long rigid_body_index, hkTransform const *transform);
-	bool function_1d5120(long rigid_body_index, long a, long b, real rate, long value, long *result);
-	bool function_1d48f0(point3f *arg_11, long rigid_body_index, long arg_2, point3f const *arg_3,
+	bool havok_component_adjust_body_height(long rigid_body_index, long a, long b, real rate, long value, long *result);
+	bool havok_component_find_clear_position(point3f *arg_11, long rigid_body_index, long arg_2, point3f const *arg_3,
 		vector3f const *arg_4, struct s_location *arg_5, real arg_6, real arg_7, bool arg_8,
 		point3f const *arg_9, long arg_10);
 };
@@ -485,7 +485,7 @@ inline hkRigidBody *havok_component_rigid_body_get(long rigid_body_index, s_havo
 void havok_component_rigid_body_transform_set(long rigid_body_index, s_havok_component *component, hkTransform const *transform);
 
 /* the member spelling of havok_component_rigid_body_transform_set (0x1d0cf0); every caller uses it (see the
-   function's comment in src/unknown_1cec30.cpp) */
+   function's comment in src/havok_components.cpp) */
 inline void s_havok_component::rigid_body_transform_set(long rigid_body_index, hkTransform const *transform)
 {
 	havok_component_rigid_body_transform_set(rigid_body_index, this, transform);

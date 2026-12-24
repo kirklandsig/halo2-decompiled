@@ -1,21 +1,21 @@
 // @flags /O2 /arch:SSE /Gr
 #include "shader_cache.h"
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
-#include "unknown_224240.h"
+#include "particle_render_passes.h"
 #include "effects.h"
 #include "vertex_inputs.h"
 
 struct s_particle_system_datum;
 struct s_particle_location_datum;
-struct s_particle_175610;
+struct s_particle_motion_view;
 struct s_particle_value_cache;
 struct s_draw_sprite_seed;
 struct s_draw_value_cache;
 struct s_draw_sprite_context;
 
-typedef void (__stdcall *particle_callback_175610)(s_particle_175610 *, s_particle_value_cache *,
+typedef void (__stdcall *particle_callback_175610)(s_particle_motion_view *, s_particle_value_cache *,
 	point3f const *, vector3f const *, real, color4f const *, void *);
 
 struct s_interface_function_context
@@ -25,7 +25,7 @@ struct s_interface_function_context
 	byte field_8[0x70];
 };
 
-struct s_2243c0
+struct s_particle_sprite_draw_context
 {
 	s_interface_definition const *field_0;
 	byte const *field_4;
@@ -33,7 +33,7 @@ struct s_2243c0
 	real field_c;
 };
 
-struct s_2243c1
+struct s_particle_input_cache
 {
 	real field_0[17];
 	dword field_44;
@@ -46,30 +46,31 @@ s_interface_function_context g_55edd8;
 s_interface_function_context g_55ed60;
 extern byte g_470a2c;
 extern transform4x3f *g_4687d0;
-void function_2c3b0(s_interface_function_context *);
-void function_1bd50(void *);
-real __stdcall function_173c30(s_particle_system_datum const *, long);
-bool function_23ea80(long tag, transform4x3f const *matrix, long variant, long stage, long pass);
-void __stdcall function_173ba0(dword, void *, void *, void const *, real *);
-void function_175610(s_particle_value_cache *, s_particle_system_datum *, s_particle_location_datum *,
+void render_context_initialize(s_interface_function_context *);
+void shader_inputs_set_context(void *);
+real __stdcall particle_system_get_shader_input(s_particle_system_datum const *, long);
+bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass);
+void __stdcall particle_evaluate_inputs(dword, void *, void *, void const *, real *);
+void particle_location_visit_particles(s_particle_value_cache *, s_particle_system_datum *, s_particle_location_datum *,
 	particle_callback_175610, void *);
-void __stdcall function_224550(s_draw_sprite_seed const *, s_particle_value_cache *,
+void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *, s_particle_value_cache *,
 	point3f *, point3f *, real, color4f const *, s_draw_sprite_context *);
 
+// Selects the bitmap sequence and shader pass and draws each particle at the location as a sprite.
 // @retail 0x2243c0
-void __stdcall function_2243c0(s_interface_definition *arg_0, long arg_1, long arg_2,
+void __stdcall particle_render_sprite_pass(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4, long arg_5)
 {
-	s_2243c0 local_0;
-	s_2243c1 local_1;
+	s_particle_sprite_draw_context local_0;
+	s_particle_input_cache local_1;
 	byte const *local_2 = (byte const *)arg_0;
 	if (*(long const *)(local_2 + 0x8c) > 0)
 	{
-		function_2c3b0(&g_55edd8);
+		render_context_initialize(&g_55edd8);
 		g_55edd8.field_0 = (s_particle_system_datum const *)arg_1;
-		g_55edd8.field_4 = function_173c30;
-		function_1bd50(&g_55edd8);
-		if (function_23ea80(arg_3, g_4687d0, *(word const *)(local_2 + 4), arg_4, arg_5))
+		g_55edd8.field_4 = particle_system_get_shader_input;
+		shader_inputs_set_context(&g_55edd8);
+		if (particle_sprite_bind_shader_pass(arg_3, g_4687d0, *(word const *)(local_2 + 4), arg_4, arg_5))
 		{
 			byte const *local_3 = *(byte const *const *)(local_2 + 0x90);
 			local_1.field_44 = 0;
@@ -112,12 +113,12 @@ void __stdcall function_2243c0(s_interface_definition *arg_0, long arg_1, long a
 				local_1.field_44 = 0;
 			}
 			dword local_11 = *(dword const *)(local_2 + 0x98) & 0x107f0;
-			function_173ba0(local_11, local_1.field_48, local_1.field_4c,
+			particle_evaluate_inputs(local_11, local_1.field_48, local_1.field_4c,
 				local_1.field_50, local_1.field_0);
 			local_1.field_44 |= local_11;
-			function_175610((s_particle_value_cache *)&local_1,
+			particle_location_visit_particles((s_particle_value_cache *)&local_1,
 				(s_particle_system_datum *)arg_1, (s_particle_location_datum *)arg_2,
-				(particle_callback_175610)function_224550, &local_0);
+				(particle_callback_175610)particle_on_sprite_draw, &local_0);
 			}
 		local_7:
 			g_470a2c = false;
@@ -125,7 +126,7 @@ void __stdcall function_2243c0(s_interface_definition *arg_0, long arg_1, long a
 	}
 }
 
-struct s_224db0
+struct s_particle_model_draw_context
 {
 	s_interface_definition const *field_0;
 	long field_4;
@@ -135,21 +136,21 @@ struct s_shader_cache;
 struct s_geometry_block_info;
 struct s_draw_mesh_seed;
 struct s_draw_mesh_context;
-c_type_4e7709 *function_137bd0(long);
-bool function_12de70(s_geometry_block_info *, dword);
-void function_1c590(s_shader_cache *, long, long);
-void function_1c620(s_shader_cache *, long, long, long, byte const *);
-void __stdcall function_1c710(void *);
-void function_1cdd0(real const *, long);
-void function_1bbf0(long, long, long, long, long, real);
-void __stdcall function_224fd0(s_draw_mesh_seed const *, s_draw_value_cache *,
+c_particle_tag_interface *particle_get_tag_interface(long);
+bool geometry_cache_block_acquire(s_geometry_block_info *, dword);
+void vertex_shader_load(s_shader_cache *, long, long);
+void vertex_stream_add(s_shader_cache *, long, long, long, byte const *);
+void __stdcall vertex_shader_apply(void *);
+void vertex_compression_set_constants(real const *, long);
+void shader_pass_set(long, long, long, long, long, real);
+void __stdcall particle_on_model_draw(s_draw_mesh_seed const *, s_draw_value_cache *,
 	point3f const *, vector3f const *, real, color4f const *, s_draw_mesh_context const *);
 
 /* the values of the shader-pass lookup are the fields of one local record, as
    in 0x4b2d0 and 0x16610: retail masks the fallback tag in place, keeps the
    tag table in EDI, forms the pass entry's address before reading through it,
    and carries the vertex stream's type and offset alongside the lookup */
-struct s_lookup_224db0
+struct s_particle_shader_pass_lookup
 {
 	s_tag_instance const *instance;
 	long const *parameters;
@@ -168,19 +169,20 @@ struct s_lookup_224db0
 	long vertex_offset;
 };
 
+// Binds the model geometry and vertex program and draws a mesh for each particle at the location.
 // @retail 0x224db0
-void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
+void __stdcall particle_render_model_pass(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)
 {
-	s_224db0 local_0;
-	s_2243c1 local_1;
-	s_lookup_224db0 lookup;
+	s_particle_model_draw_context local_0;
+	s_particle_input_cache local_1;
+	s_particle_shader_pass_lookup lookup;
 	byte *local_2 = (byte *)arg_0;
 	long const local_tag = *(long const *)(local_2 + 0x1c);
 	lookup.instance = &g_4e3b44[(short)*(long const *)(local_2 + 0x1c)];
 	dword group = *(dword const *)lookup.instance->unknown00;
 	if (group == 0x5052544d || group == 0x70727433)
-		lookup.parameters = function_137bd0(local_tag)->function_x947334();
+		lookup.parameters = particle_get_tag_interface(local_tag)->particle_get_material_parameters();
 	else
 	{
 		lookup.fallback_data = g_4e3b44[local_tag & 0xffff].bytes;
@@ -202,22 +204,22 @@ void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long a
 	local_1.field_48 = 0;
 	local_1.field_4c = 0;
 	local_1.field_50 = 0;
-	if (function_12de70((s_geometry_block_info *)(local_2 + 0xa0), 3))
+	if (geometry_cache_block_acquire((s_geometry_block_info *)(local_2 + 0xa0), 3))
 	{
 		lookup.program = *(long const *)(lookup.record + 0x100);
-		function_1c590((s_shader_cache *)g_51f0f0, lookup.program, 1);
+		vertex_shader_load((s_shader_cache *)g_51f0f0, lookup.program, 1);
 		byte const *local_12 = *(byte const *const *)(local_2 + 0x9c);
 		lookup.vertex_type = local_12[0];
 		lookup.vertex_offset = *(long const *)(local_12 + 8);
-		function_1c620((s_shader_cache *)g_51f0f0, *(long const *)(local_12 + 0x10),
+		vertex_stream_add((s_shader_cache *)g_51f0f0, *(long const *)(local_12 + 0x10),
 			local_12[1], lookup.vertex_offset, g_43f408[lookup.vertex_type]);
-		function_1c710(g_51f0f0);
-		function_1cdd0(0, 0);
-		function_2c3b0(&g_55ed60);
-		g_55ed60.field_4 = function_173c30;
+		vertex_shader_apply(g_51f0f0);
+		vertex_compression_set_constants(0, 0);
+		render_context_initialize(&g_55ed60);
+		g_55ed60.field_4 = particle_system_get_shader_input;
 		g_55ed60.field_0 = (s_particle_system_datum const *)arg_1;
-		function_1bd50(&g_55ed60);
-		function_1bbf0(*(long const *)(local_2 + 0x1c), 0, arg_3, arg_4, 1, 10000.0f);
+		shader_inputs_set_context(&g_55ed60);
+		shader_pass_set(*(long const *)(local_2 + 0x1c), 0, arg_3, arg_4, 1, 10000.0f);
 		local_0.field_0 = arg_0;
 		local_0.field_4 = vertex_input_index(local_11, 14);
 		if ((void *)arg_1 != local_1.field_48)
@@ -231,11 +233,11 @@ void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long a
 			local_1.field_44 &= 0xfffecf7f;
 		}
 		dword local_16 = *(dword const *)(local_2 + 0xd8) & 0x107f0;
-		function_173ba0(~local_1.field_44 & local_16, local_1.field_48, local_1.field_4c,
+		particle_evaluate_inputs(~local_1.field_44 & local_16, local_1.field_48, local_1.field_4c,
 			local_1.field_50, local_1.field_0);
 		local_1.field_44 |= local_16;
-		function_175610((s_particle_value_cache *)&local_1,
+		particle_location_visit_particles((s_particle_value_cache *)&local_1,
 			(s_particle_system_datum *)arg_1, (s_particle_location_datum *)arg_2,
-			(particle_callback_175610)function_224fd0, &local_0);
+			(particle_callback_175610)particle_on_model_draw, &local_0);
 	}
 }

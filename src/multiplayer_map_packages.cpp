@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_19BD50.CPP: the level handle tables (entry 13 of the game
+/* MULTIPLAYER_MAP_PACKAGES.CPP: the level handle tables (entry 13 of the game
    module table) and the multiplayer maps loaded from files */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "crc.h"
@@ -54,7 +54,7 @@ bool map_file_checksum_valid(s_map_file_header *header)
 
 	header->checksum = 0;
 	crc = 0xffffffff;
-	function_163ba0(&crc, header, 0x2d3fc);
+	crc32_add_bytes(&crc, header, 0x2d3fc);
 	bool valid = checksum == crc;
 	header->checksum = checksum;
 
@@ -107,16 +107,17 @@ struct s_bitmap_data;
 struct s_bitmap_view;
 struct D3DTexture;
 struct s_level_path { char string[0x104]; };
-s_entry_c *function_19c5f0(long map_id);
-D3DTexture *function_1cfb0(s_bitmap_view *bitmap);
-void *function_1d5e0(s_bitmap_view *bitmap, long wait, long *pitch);
-bool function_12cb80(s_bitmap_data *bitmap);
+s_entry_c *level_find_multiplayer_map(long map_id);
+D3DTexture *bitmap_get_full_texture(s_bitmap_view *bitmap);
+void *bitmap_lock_pixels(s_bitmap_view *bitmap, long wait, long *pitch);
+bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
 char *level_path_print(s_level_path *path, char const *format, ...);
-s_type_acf665 *file_ref_create(s_type_acf665 *file, bool replace, const char *name);
-bool function_1368f0(s_type_acf665 *file);
+s_file_path_record *file_ref_create(s_file_path_record *file, bool replace, const char *name);
+bool file_ref_exists(s_file_path_record *file);
 
+// Validates a map package and fills an existing or unused entry with its text, settings, preview and path.
 // @retail 0x19be00
-bool __stdcall function_19be00(s_content_item *item, s_map_package *package)
+bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *package)
 {
 	bool result = false;
 	if (package->kind == 1)
@@ -124,9 +125,9 @@ bool __stdcall function_19be00(s_content_item *item, s_map_package *package)
 		result = map_file_checksum_valid(&package->header);
 		if (result)
 		{
-			s_loaded_map_view *entry = (s_loaded_map_view *)function_19c5f0(package->map_id);
+			s_loaded_map_view *entry = (s_loaded_map_view *)level_find_multiplayer_map(package->map_id);
 			if (!entry)
-				entry = (s_loaded_map_view *)function_19c5f0(NONE);
+				entry = (s_loaded_map_view *)level_find_multiplayer_map(NONE);
 			if (!entry)
 				result = false;
 			else
@@ -144,10 +145,10 @@ bool __stdcall function_19be00(s_content_item *item, s_map_package *package)
 				entry->tags.tag_index = tags.tag_index;
 				long const *bitmap_tag_index = &entry->tags.bitmap_tag_index;
 				s_bitmap_data *bitmap = *(s_bitmap_data **)(g_4e3b44[*bitmap_tag_index & 0xffff].bytes + 0x48);
-				function_1cfb0((s_bitmap_view *)bitmap);
-				function_12cb80(bitmap);
+				bitmap_get_full_texture((s_bitmap_view *)bitmap);
+				texture_cache_bitmap_load_and_pin(bitmap);
 				long stride;
-				void *bits = function_1d5e0((s_bitmap_view *)bitmap, false, &stride);
+				void *bits = bitmap_lock_pixels((s_bitmap_view *)bitmap, false, &stride);
 				if (bits)
 				{
 					byte *pixels = (byte *)bits;
@@ -158,7 +159,7 @@ bool __stdcall function_19be00(s_content_item *item, s_map_package *package)
 						image += sizeof(package->images[0]);
 						pixels += stride;
 					}
-					function_1cfb0((s_bitmap_view *)bitmap);
+					bitmap_get_full_texture((s_bitmap_view *)bitmap);
 				}
 				s_level_path path;
 				path.string[0] = 0;
@@ -177,28 +178,29 @@ bool __stdcall function_19be00(s_content_item *item, s_map_package *package)
 	return result;
 }
 
+// Reads patch.lvl from a content directory and applies the multiplayer map package.
 // @retail 0x19bfd0
-bool __stdcall function_19bfd0(s_content_item *item)
+bool __stdcall level_load_map_patch(s_content_item *item)
 {
-	s_type_acf665 file;
+	s_file_path_record file;
 	s_map_package package;
 	package.flags = 0;
 	file_ref_create(&file, true, item->directory);
 	bool result = false;
 	if ((byte)file.flags & 1)
-		function_1373c0(file.path);
-	function_137320(file.path, "patch.lvl");
+		file_path_string_cut_last_part(file.path);
+	file_path_append_name(file.path, "patch.lvl");
 	*(byte *)&file.flags |= 1;
-	if (function_1368f0(&file))
+	if (file_ref_exists(&file))
 	{
 		dword error;
-		result = function_136970(&file, 1, &error);
+		result = file_ref_open(&file, 1, &error);
 		if (!result)
 			return result;
 		result = file_ref_read(&file, 0x2d3fc, &package, false);
-		function_136bb0(&file);
+		file_ref_close(&file);
 		if (result)
-			return function_19be00(item, &package);
+			return level_apply_map_package(item, &package);
 	}
 	return result;
 }

@@ -2,27 +2,28 @@
 // Havok (third-party physics library): constructing a description in place.
 #include <new>
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
-struct class_2df1a0 : class_2df1d0
+struct s_havok_radius_description : s_havok_convex_description
 {
 	float field_4;
 
-	class_2df1a0();
+	s_havok_radius_description();
 };
 
+// Constructs the default description of a sphere in the given memory.
 // @retail 0x2df460
-void __cdecl function_2df460(void *memory)
+void __cdecl havok_sphere_type_init_description(void *memory)
 {
-	new (memory) class_2df1a0;
+	new (memory) s_havok_radius_description;
 }

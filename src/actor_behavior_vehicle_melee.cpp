@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_0259a0.h"
+#include "actor_shared_records.h"
 #include <math.h>
-#include "unknown_1f4460.h"
+#include "actor_movement_goals.h"
 
 /* slot handler 0x7c (g_47ef08) */
 
@@ -23,7 +23,7 @@ struct s_slot_7c
 /* the collision result this caller reserves: retail's object is 0x5c bytes with
    its flag word at +0x24 (the shared declaration is 0x4c bytes, so the shared
    declaration cannot describe this caller's output) */
-struct s_collision_result_1697c0_caller
+struct s_melee_ground_hit
 {
 	byte unknown00[8];
 	point3f point;
@@ -32,7 +32,7 @@ struct s_collision_result_1697c0_caller
 	byte unknown26[0x5c - 0x26];
 };
 
-/* the prop state's position (unknown_25d690.cpp) */
+/* the prop state's position (actor_props.cpp) */
 struct s_prop_state_position
 {
 	long unknown00;
@@ -51,14 +51,14 @@ struct s_object_header_type_view
 	byte *object;
 };
 
-/* (0, 0, -1), defined in unknown_11d180.cpp */
+/* (0, 0, -1), defined in vector_basis_and_quaternion.cpp */
 extern vector3f *g_4687bc;
 
 real normalize2d(point2f *v);
-void function_1f86a0(long index);
-real function_1c9ee0(real fraction);
-long function_baf80(long object_index);
-point3f *function_b9dd0(long object_index, point3f *result);
+void actor_reset_movement_goal(long index);
+real ai_probability_per_tick(real fraction);
+long object_get_root(long object_index);
+point3f *object_get_world_position(long object_index, point3f *result);
 
 PRIVATE inline byte object_header_type(long object_index)
 {
@@ -91,8 +91,9 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
+// Tells whether the actor's unit has the two markers this attack needs.
 // @retail 0x1c0290
-bool function_1c0290(long actor_index)
+bool actor_has_vehicle_melee_markers(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -101,11 +102,11 @@ bool function_1c0290(long actor_index)
 	{
 		s_object_marker marker;
 
-		if (function_b8d30(actor->unknown018, 0x11000799, &marker, 1, false))
+		if (object_find_markers(actor->unknown018, 0x11000799, &marker, 1, false))
 		{
 			long object_index = actor->unknown018;
 
-			if (function_b8d30(object_index, 0x1100079a, &marker, 1, false))
+			if (object_find_markers(object_index, 0x1100079a, &marker, 1, false))
 			{
 				result = true;
 			}
@@ -114,7 +115,7 @@ bool function_1c0290(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline real function_1c0301(point2f const *arg_0, point2f const *arg_1)
+PRIVATE __forceinline real point2f_distance(point2f const *arg_0, point2f const *arg_1)
 {
 	real local_0 = arg_0->x - arg_1->x;
 	real local_1 = arg_0->y - arg_1->y;
@@ -122,23 +123,24 @@ PRIVATE __forceinline real function_1c0301(point2f const *arg_0, point2f const *
 	return (real)sqrt(local_0 + local_1 * local_1);
 }
 
+// Returns the priority for striking a target in a vehicle: in range, not too soon, and by chance.
 // @retail 0x1c0300
-short __stdcall function_1c0300(long actor_index)
+short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 {
 	long result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE && function_1c0290(actor_index))
+	if (actor->prop_index != NONE && actor_has_vehicle_melee_markers(actor_index))
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_state_position *prop = (s_prop_state_position *)prop_node_state(node);
-		s_actor_tag_entry_1e4f90 *entry;
+		s_character_melee_settings *entry;
 
 		if ((prop->unknown3c != NONE || object_header_type(node->object_index) == 1) &&
-			(entry = (s_actor_tag_entry_1e4f90 *)function_1e4f90(actor_index)) != NULL &&
-			entry->unknown04 >= function_1c0301(&prop->position, (point2f *)&actor->position) &&
+			(entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index)) != NULL &&
+			entry->unknown04 >= point2f_distance(&prop->position, (point2f *)&actor->position) &&
 			(actor->times[3] == NONE || game_ticks_to_seconds(g_510c54->game_time - actor->times[3]) > entry->unknown18) &&
-			function_1c9ee0(entry->unknown08) > function_259a0(&g_4e7408->unknown0))
+			ai_probability_per_tick(entry->unknown08) > random_draw_fraction(&g_4e7408->unknown0))
 		{
 			result = 3;
 		}
@@ -146,26 +148,27 @@ short __stdcall function_1c0300(long actor_index)
 	return result;
 }
 
+// Ends when the target leaves its vehicle or gets away, or the attack takes too long.
 // @retail 0x1c04f0
-short __stdcall function_1c04f0(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_7c *state = (s_slot_7c *)slot;
 	short result = g_46fbe4;
 
-	if (actor->prop_index == state->prop_index && actor->prop_index != NONE && function_1c0290(actor_index))
+	if (actor->prop_index == state->prop_index && actor->prop_index != NONE && actor_has_vehicle_melee_markers(actor_index))
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_state_position *prop = (s_prop_state_position *)prop_node_state(node);
 
 		long local_4 = actor->unknown018;
-		if (function_110ab0(local_4))
+		if (unit_animation_blocks_new_action(local_4))
 		{
 			result = g_46fbe8;
 		}
 		else if (prop->unknown3c != NONE || object_header_type(node->object_index) == 1)
 		{
-			s_actor_tag_entry_1e4f90 *entry = (s_actor_tag_entry_1e4f90 *)function_1e4f90(actor_index);
+			s_character_melee_settings *entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 			bool started = *(volatile bool const *)&state->unknown18;
 			real distance = distance2d(&prop->position, (point2f *)&actor->position);
 
@@ -186,7 +189,7 @@ short __stdcall function_1c04f0(long actor_index, s_slot *slot, bool active)
 			else
 			{
 				long current_time = g_510c54->game_time;
-				if (current_time - state->unknown10 > function_1469f0(*(real const *)&entry->unknown14))
+				if (current_time - state->unknown10 > game_time_seconds_to_ticks(*(real const *)&entry->unknown14))
 				{
 					result = g_46fbe4;
 				}
@@ -200,16 +203,17 @@ short __stdcall function_1c04f0(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Moves the actor to a point above the target's vehicle and strikes when it is just over it.
 // @retail 0x1c0670
-bool __stdcall function_1c0670(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 {
 	s_slot_7c *state = (s_slot_7c *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node = prop_node_get(actor->prop_index);
-	s_actor_tag_entry_1e4f90 *entry = (s_actor_tag_entry_1e4f90 *)function_1e4f90(actor_index);
+	s_character_melee_settings *entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 	point3f position;
 
-	function_b9dd0(node->object_index, &position);
+	object_get_world_position(node->object_index, &position);
 	state->unknown0c = false;
 	if (2.0f > distance2d((point2f *)&position, (point2f *)&actor->position))
 	{
@@ -226,21 +230,21 @@ bool __stdcall function_1c0670(long actor_index, s_slot *slot)
 				state->unknown14 = game->game_time;
 			}
 			long unit_index = actor->unknown018;
-			if (!function_110ab0(unit_index))
+			if (!unit_animation_blocks_new_action(unit_index))
 			{
 				s_unit_request action;
 
 				action.type = 0x1a;
 				action.type1a.unknown4 = 0;
 				action.type1a.unknown6 = false;
-				function_e6900(actor->unknown018, &action);
+				unit_request_dispatch(actor->unknown018, &action);
 			}
 		}
 	}
 	if (actor->unknown040)
 	{
 		vector3f vector;
-		s_collision_result_1697c0_caller collision;
+		s_melee_ground_hit collision;
 
 		collision.unknown24 = NONE;
 		vector.i = g_4687bc->i * 4.0f;
@@ -249,10 +253,10 @@ bool __stdcall function_1c0670(long actor_index, s_slot *slot)
 		position.x += g_4687b0->i;
 		position.y += g_4687b0->j;
 		position.z += g_4687b0->k;
-		if (function_1697c0(0x1808c0d, &position, &vector, node->object_index, actor->unknown018,
-			(s_collision_result_1697c0 *)&collision))
+		if (collision_trace_line(0x1808c0d, &position, &vector, node->object_index, actor->unknown018,
+			(s_collision_test_result *)&collision))
 		{
-			long object_index = function_baf80(node->object_index);
+			long object_index = object_get_root(node->object_index);
 			s_actor_point_target target;
 
 			point3f point;
@@ -262,15 +266,16 @@ bool __stdcall function_1c0670(long actor_index, s_slot *slot)
 			point.z = g_4687b0->k * 2.5f + collision.point.z;
 			target.point = point;
 			target.output_index = NONE;
-			return function_1f4460(actor_index, &target, NONE, object_index, true);
+			return actor_set_point_goal(actor_index, &target, NONE, object_index, true);
 		}
 		return false;
 	}
 	return true;
 }
 
+// Notes the target and the time and resets the actor.
 // @retail 0x1c0430
-bool __stdcall function_1c0430(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_7c *state = (s_slot_7c *)slot;
@@ -284,13 +289,14 @@ bool __stdcall function_1c0430(long actor_index, s_slot *slot)
 	return true;
 }
 
+// Notes the time at which the actor's melee behavior ended, to space out the next one.
 // @retail 0x1c04c0
-void __stdcall function_1c04c0(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->times[3] = g_510c54->game_time;
 }
 
-PRIVATE __forceinline bool function_1c0a31(point2f *arg_0)
+PRIVATE __forceinline bool point2f_normalize_succeeds(point2f *arg_0)
 {
 	return normalize2d(arg_0) > 0.0f;
 }
@@ -301,8 +307,9 @@ PRIVATE __forceinline void vector2d_from_points2d_1c0a30(point2f const *a, point
 	out->y = b->y - a->y;
 }
 
+// Sets the actor's attack control when over the target, else its rush flag when headed straight for it.
 // @retail 0x1c0a30
-void __stdcall function_1c0a30(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *slot)
 {
 	s_slot_7c *state = (s_slot_7c *)slot;
 
@@ -321,10 +328,10 @@ void __stdcall function_1c0a30(long actor_index, s_slot *slot)
 			point2f facing;
 
 			vector2d_from_points2d_1c0a30((point2f const *)&actor->position, &prop->position, &direction);
-			if (function_1c0a31(&direction))
+			if (point2f_normalize_succeeds(&direction))
 			{
 				facing = *(point2f *)&actor->unknown290;
-				if (function_1c0a31(&facing) && direction.y * facing.y + direction.x * facing.x > 0.9f)
+				if (point2f_normalize_succeeds(&facing) && direction.y * facing.y + direction.x * facing.x > 0.9f)
 				{
 					actor->unknown482 = true;
 				}
@@ -333,8 +340,9 @@ void __stdcall function_1c0a30(long actor_index, s_slot *slot)
 	}
 }
 
+// Clears the index the behavior keeps when what it refers to goes away.
 // @retail 0x1c0b60
-void __stdcall function_1c0b60(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, long index)
 {
 	s_slot_7c *state = (s_slot_7c *)slot;
 
@@ -348,8 +356,8 @@ s_slot_handler_2 g_47ef08 =
 {
 	{
 		0x7c, 2, NONE, -2, 0,
-		function_1c0300, function_1c04f0, function_1c0430, function_1c04c0, NONE, {0},
-		0, function_1c0b60, slot_release_nothing, 0, 0, 0, 0
+		actor_behavior_vehicle_melee_priority, actor_behavior_vehicle_melee_evaluate, actor_behavior_vehicle_melee_start, actor_behavior_melee_stop, NONE, {0},
+		0, actor_behavior_release_reference, slot_release_nothing, 0, 0, 0, 0
 	},
-	(t_slot_proc)function_1c0670, 0, function_1c0a30
+	(t_slot_proc)actor_behavior_vehicle_melee_move, 0, actor_behavior_vehicle_melee_control
 };

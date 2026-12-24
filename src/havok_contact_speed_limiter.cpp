@@ -5,129 +5,132 @@
 // down on contacts the game asks it to.
 #include "reference_counted_2d88a0.h"
 #include "overlap_callback_2784c0.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include <math.h>
 #include <xmmintrin.h>
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
-class listener_30c420;
+class c_havok_world_contact_listener;
 class hkWorld;
 
-class class_30caf0
+class c_havok_world_contact_subscription
 {
 public:
-	void function_30caf0(void *pointer);
+	void havok_world_add_contact_listener(void *pointer);
 };
 
-class c_2784c4
+class c_havok_boundary_world_view
 {
 public:
-	void function_30cb30(void *arg_0);
+	void havok_world_add_destruction_listener(void *arg_0);
 };
 
-class c_library_30c470
+class c_havok_world_listener_list
 {
 public:
 	void detach(void *callback);
 };
 
-class class_30c420
+class c_havok_world_contact_unsubscription
 {
 public:
-	void function_30c420(listener_30c420 *listener);
+	void havok_world_remove_contact_listener(c_havok_world_contact_listener *listener);
 };
 
-class deletable_2da9f0
+class c_havok_listener_deletion_view
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-class interface_b_2da9f0
+class c_havok_contact_event_listener
 {
 public:
 	// a contact between two bodies
-	virtual void contact_2daae0(void *contact) {}
+	virtual void havok_contact_slow_swept_bodies(void *contact) {}
 	// retail's slot (0x412278) is 0x72c70, `ret 4`: the world's contact-removed
 	// event (0x3183b0) passes one argument
 	virtual void slot_1(void *) {}
-	// Trivial folded default; canonical 0x72c70 is marked in src/unknown_072c70.cpp.
+	// Trivial folded default; canonical 0x72c70 is marked in src/game_engine_defaults.cpp.
 	virtual void slot_2(void *) {}
 };
 
-typedef c_interface_2777f0 interface_c_2da9f0;
+typedef c_havok_world_removal_listener c_havok_world_release_listener;
 
-struct s_2da9d0;
-void __cdecl function_2da9d0(s_2da9d0 *object);
+struct s_havok_contact_listener_block;
+void __cdecl havok_contact_listener_free_block(s_havok_contact_listener_block *object);
 
-class class_2da9f0 : public referenced_2d88a0, public interface_b_2da9f0, public interface_c_2da9f0
+class c_havok_contact_speed_limiter : public c_havok_referenced_object, public c_havok_contact_event_listener, public c_havok_world_release_listener
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0xb, s_2da9d0, function_2da9d0)
+	REFERENCED_NEW_WITH_RELEASE(0xb, s_havok_contact_listener_block, havok_contact_listener_free_block)
 
 	void *world;
 
-	class_2da9f0(void *world_);
-	~class_2da9f0();
+	c_havok_contact_speed_limiter(void *world_);
+	~c_havok_contact_speed_limiter();
 	void slot4(void *world_);
-	void contact_2daae0(void *contact);
+	void havok_contact_slow_swept_bodies(void *contact);
 };
 
 // @retail 0x2da9f0
-void class_2da9f0::slot4(void *world_)
+void c_havok_contact_speed_limiter::slot4(void *world_)
 {
-	((c_library_30c470 *)world)->detach(static_cast<interface_c_2da9f0 *>(this));
-	((class_30c420 *)world)->function_30c420((listener_30c420 *)static_cast<interface_b_2da9f0 *>(this));
+	((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_release_listener *>(this));
+	((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener((c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
 	world = 0;
-	referenced_2d88a0 *object = this;
+	c_havok_referenced_object *object = this;
 	object->reference_count--;
 	if (object->reference_count == 0)
 	{
-		if (function_279740((long)object))
+		if (havok_object_is_cache_resident((long)object))
 		{
 			object->reference_count = 1;
 		}
 		else
 		{
-			((deletable_2da9f0 *)object)->destroy(1);
+			((c_havok_listener_deletion_view *)object)->destroy(1);
 		}
 	}
 }
 
 // attaches itself to the world through both interfaces
 // @retail 0x2dacf0
-class_2da9f0::class_2da9f0(void *world_)
+c_havok_contact_speed_limiter::c_havok_contact_speed_limiter(void *world_)
 {
 	world = world_;
-	((c_2784c4 *)world_)->function_30cb30(static_cast<interface_c_2da9f0 *>(this));
-	((class_30caf0 *)world_)->function_30caf0(static_cast<interface_b_2da9f0 *>(this));
+	((c_havok_boundary_world_view *)world_)->havok_world_add_destruction_listener(static_cast<c_havok_world_release_listener *>(this));
+	((c_havok_world_contact_subscription *)world_)->havok_world_add_contact_listener(static_cast<c_havok_contact_event_listener *>(this));
 }
 
-// @retail 0x2dad80 deleting class_2da9f0
+// Creates the listener that slows swept bodies down on contacts and attaches it to the world.
+// @retail 0x2dad80 deleting c_havok_contact_speed_limiter
 
 // makes a new listener on the world
 // @retail 0x2dadb0
-void __cdecl function_2dadb0(hkWorld *arg_0)
+void __cdecl havok_contact_speed_limiter_create(hkWorld *arg_0)
 {
-	new class_2da9f0(arg_0);
+	new c_havok_contact_speed_limiter(arg_0);
 }
 
-// @retail 0x2dace0 adjustor class_2da9f0 0xc
+// Slows bodies with a swept shape down on the contacts that the game picks.
+// @retail 0x2dace0 adjustor c_havok_contact_speed_limiter 0xc
 
+// Slows bodies with a swept shape down on the contacts that the game picks.
 // @retail 0x2daa60
-class_2da9f0::~class_2da9f0()
+c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 {
 	if (world)
 	{
-		((c_library_30c470 *)world)->detach(static_cast<interface_c_2da9f0 *>(this));
-		((class_30c420 *)world)->function_30c420((listener_30c420 *)static_cast<interface_b_2da9f0 *>(this));
+		((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_release_listener *>(this));
+		((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener((c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
 	}
 }
 
 // the world's collision filter (game code): slot 1 says whether two
 // collidables may collide
-class filter_2daae0
+class c_havok_collision_pair_filter
 {
 public:
 	virtual void slot_0() {}
@@ -135,15 +138,15 @@ public:
 };
 
 // the world as 0x30c190 sees it
-class c_278b60_filter;
-class c_library_30c190
+class c_havok_body_pair_filter;
+class c_havok_collision_world_view
 {
 public:
-	c_278b60_filter *filter();
+	c_havok_body_pair_filter *filter();
 };
 
 // a collidable's shape: slot 5 says its kind
-class shape_2daae0
+class c_havok_sweep_distance_shape
 {
 public:
 	virtual void slot_0() {}
@@ -159,45 +162,45 @@ public:
 };
 
 // a collidable, held by its parent when it is part of another
-struct collidable_2daae0
+struct s_havok_contact_collidable
 {
-	shape_2daae0 *shape;
+	c_havok_sweep_distance_shape *shape;
 	char unknown4[0xc - 4];
-	collidable_2daae0 *parent;
+	s_havok_contact_collidable *parent;
 	char unknown10[0x20 - 0x10];
 	hkEntity *entity;
 };
 
-struct contact_state_2daae0
+struct s_havok_new_contact_state
 {
 	char unknown0[0xc];
 	long field_c;
 };
 
 // a contact the world reports: its two collidables
-struct contact_event_2daae0
+struct s_havok_contact_event
 {
 	char unknown0[8];
-	collidable_2daae0 *first;
-	collidable_2daae0 *second;
+	s_havok_contact_collidable *first;
+	s_havok_contact_collidable *second;
 	char unknown10[0x18 - 0x10];
-	contact_state_2daae0 *state;
+	s_havok_new_contact_state *state;
 	float field_1c;
 };
 
 struct s_component_contact_pair;
 // whether the game slows the moving entity on this contact (game code)
-bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
+bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
 	hkEntity *opposing, real limit, real reduction, real approach);
 
 // sets a rigid body's linear velocity (game code)
-struct s_1d8e40 : hkRigidBody
+struct s_havok_body_motion_control : hkRigidBody
 {
-	void function_1d8e40(hkVector4 const &arg_0);
+	void havok_body_set_linear_velocity(hkVector4 const &arg_0);
 };
 
 // the squared length of a vector's first three components
-static __forceinline float length_squared_2daae0(hkVector4 const &vector)
+static __forceinline float havok_velocity_length_squared(hkVector4 const &vector)
 {
 	__m128 const squares = _mm_mul_ps(vector.m_quad, vector.m_quad);
 	float result;
@@ -209,34 +212,34 @@ static __forceinline float length_squared_2daae0(hkVector4 const &vector)
 // gets its speed set to its shape's two values' difference, when the game
 // asks for it
 // @retail 0x2daae0
-void class_2da9f0::contact_2daae0(void *contact_)
+void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contact_)
 {
-	contact_event_2daae0 *contact = (contact_event_2daae0 *)contact_;
-	collidable_2daae0 *first = contact->first;
+	s_havok_contact_event *contact = (s_havok_contact_event *)contact_;
+	s_havok_contact_collidable *first = contact->first;
 	while (first->parent)
 	{
 		first = first->parent;
 	}
-	collidable_2daae0 *second = contact->second;
+	s_havok_contact_collidable *second = contact->second;
 	while (second->parent)
 	{
 		second = second->parent;
 	}
-	if (((c_library_30c190 *)world)->filter() == 0)
+	if (((c_havok_collision_world_view *)world)->filter() == 0)
 	{
 		return;
 	}
-	if (!((filter_2daae0 *)((c_library_30c190 *)world)->filter())->slot_1(first, second).m_bool)
+	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->filter())->slot_1(first, second).m_bool)
 	{
 		return;
 	}
 	if (contact->first->shape->slot_5() == 0x17)
 	{
 		hkEntity *entity = first->entity;
-		shape_2daae0 *shape = contact->first->shape;
-		float speed_squared = length_squared_2daae0(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
+		c_havok_sweep_distance_shape *shape = contact->first->shape;
+		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
 		hkEntity *other = second->entity;
-		if (function_279410((s_component_contact_pair const *)contact, entity, other,
+		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
 			shape->field_24, shape->field_24 - shape->field_28, contact->field_1c))
 		{
 			float const inverse = 1.0f / (float)sqrt(speed_squared);
@@ -244,17 +247,17 @@ void class_2da9f0::contact_2daae0(void *contact_)
 			__m128 const single = _mm_set_ss(scale);
 			hkVector4 velocity;
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
-			((s_1d8e40 *)entity)->function_1d8e40(velocity);
+			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
 			contact->state->field_c = 0;
 		}
 	}
 	if (contact->second->shape->slot_5() == 0x17)
 	{
 		hkEntity *entity = second->entity;
-		shape_2daae0 *shape = contact->second->shape;
-		float speed_squared = length_squared_2daae0(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
+		c_havok_sweep_distance_shape *shape = contact->second->shape;
+		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
 		hkEntity *other = first->entity;
-		if (function_279410((s_component_contact_pair const *)contact, entity, other,
+		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
 			shape->field_24, shape->field_24 - shape->field_28, contact->field_1c))
 		{
 			float const inverse = 1.0f / (float)sqrt(speed_squared);
@@ -262,7 +265,7 @@ void class_2da9f0::contact_2daae0(void *contact_)
 			__m128 const single = _mm_set_ss(scale);
 			hkVector4 velocity;
 			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
-			((s_1d8e40 *)entity)->function_1d8e40(velocity);
+			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
 			contact->state->field_c = 0;
 		}
 	}

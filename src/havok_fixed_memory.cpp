@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_22C0A0.CPP: the fixed buffer allocator Havok's memory uses
-   (vtable 0x4576a4; unknown_146a20.h): allocations grow up from the buffer's
+/* HAVOK_FIXED_MEMORY.CPP: the fixed buffer allocator Havok's memory uses
+   (vtable 0x4576a4; havok_memory_pools.h): allocations grow up from the buffer's
    start and their table (an offset and a size each) down from its end */
 
 #include <string.h>
-#include "unknown_11c920.h"
-#include "unknown_146a20.h"
+#include "base_definitions.h"
+#include "havok_memory_pools.h"
 
 struct s_fixed_memory_entry
 {
@@ -16,7 +16,7 @@ struct s_fixed_memory_entry
 /* places an allocation at the offset (rounded up to 16 bytes for an
    alignment above 1) when it ends within the limit, and fills its entry */
 // @retail 0x22c330
-inline void *c_havok_fixed_memory::function_22c330(long alignment, long limit,
+inline void *c_havok_fixed_memory::havok_fixed_memory_place_block(long alignment, long limit,
 	long size, s_fixed_memory_entry *entry, long offset)
 {
 	void *result = NULL;
@@ -187,7 +187,7 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 				s_fixed_memory_entry entry;
 				s_fixed_memory_entry *placed = &entry;
 
-				result = function_22c330(alignment, gap_end, size, placed, offset);
+				result = havok_fixed_memory_place_block(alignment, gap_end, size, placed, offset);
 				if (result)
 				{
 					m_count++;
@@ -206,7 +206,7 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 		{
 			s_fixed_memory_entry entry;
 
-			result = function_22c330(alignment, m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry),
+			result = havok_fixed_memory_place_block(alignment, m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry),
 				size, &entry, offset);
 			if (result)
 			{
@@ -219,8 +219,9 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 }
 
 
+// Reports the startup pool size, the number of live allocations and their total size in bytes.
 // @retail 0x22c390
-void function_22c390(c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics)
+void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics)
 {
     c_havok_fixed_memory *storage = (c_havok_fixed_memory *)memory;
     statistics->header_size = 0x15040;
@@ -302,7 +303,7 @@ c_havok_page_pool_allocator::c_havok_page_pool_allocator()
     unknown2d0[3] = 0;
     page_size = 0x2000;
     unknown2e4 = 0x40;
-    function_2d6fc0((void *)(((dword)pages + 0xf) & ~0xf), 0x4000);
+    havok_allocator_set_stack_buffer((void *)(((dword)pages + 0xf) & ~0xf), 0x4000);
 }
 
 
@@ -314,7 +315,7 @@ struct s_physics_pool_statistics
     long metadata_size, entry_count;
 };
 
-struct s_22cb00_memory
+struct s_havok_page_pool_view
 {
     byte unknown00[0x1c];
     long field_1c;
@@ -329,10 +330,11 @@ struct s_22cb00_memory
     long field_f038c[16];
 };
 
+// Reports the runtime pool capacity, used pages, remaining space in the current page and fraction in use.
 // @retail 0x22cb00
-void function_22cb00(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics)
+void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics)
 {
-    s_22cb00_memory *storage = (s_22cb00_memory *)memory;
+    s_havok_page_pool_view *storage = (s_havok_page_pool_view *)memory;
     statistics->allocated = 0xf03d0;
     statistics->pages = 0x76;
     statistics->used_pages = storage->field_f0340;
@@ -353,7 +355,7 @@ void function_22cb00(c_havok_abstract_allocator *memory, s_physics_pool_statisti
 // @retail 0x22cb90
 real c_havok_page_pool_allocator::get_used_fraction(void)
 {
-    s_22cb00_memory *storage = (s_22cb00_memory *)this;
+    s_havok_page_pool_view *storage = (s_havok_page_pool_view *)this;
     long used = 0;
     for (long i = 15; i >= 0; --i)
     {

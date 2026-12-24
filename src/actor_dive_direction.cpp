@@ -1,6 +1,6 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "ai_actor.h"
-#include "unknown_26c380.h"
+#include "path_sector_traces.h"
 #include "vector_products.h"
 
 // @flags /O2 /arch:SSE /Gr
@@ -8,10 +8,10 @@
 union vector2f;
 extern vector2f *g_468778;
 real normalize2d(point2f *arg_0);
-bool function_1f5110(long arg_0, point2f const *arg_1, real arg_2,
+bool actor_can_evade_along_direction(long arg_0, point2f const *arg_1, real arg_2,
     real arg_3, bool *arg_4, s_path_trace_result *arg_5);
 
-PRIVATE __forceinline real function_1a83e1(point3f const *point, point3f const *start, vector3f const *segment)
+PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, point3f const *start, vector3f const *segment)
 {
     real result;
     if (length_sq3f(segment) > 0.0001f)
@@ -32,7 +32,7 @@ PRIVATE __forceinline real function_1a83e1(point3f const *point, point3f const *
     return result;
 }
 
-PRIVATE __forceinline real function_1a83e2(point2f *arg_0)
+PRIVATE __forceinline real vector2f_normalize_get_length(point2f *arg_0)
 {
     real local_0 = (real)sqrt(arg_0->y * arg_0->y + arg_0->x * arg_0->x);
     if (!(fabs(local_0) < 0.0001f))
@@ -45,8 +45,9 @@ PRIVATE __forceinline real function_1a83e2(point2f *arg_0)
     return 0.0f;
 }
 
+// Traces both possible dives and favors the side that clears the projected path of the threat.
 // @retail 0x1a83e0
-bool __stdcall function_1a83e0(long arg_0, short *arg_1, real *arg_2, point2f *arg_3, bool *arg_4)
+bool __stdcall actor_choose_dive_side(long arg_0, short *arg_1, real *arg_2, point2f *arg_3, bool *arg_4)
 {
     s_actor_view *local_0 = actor_get(arg_0);
     byte *local_1 = g_4e3b44[ai_object_get(local_0->unknown018)->definition_index & 0xffff].bytes;
@@ -59,7 +60,7 @@ bool __stdcall function_1a83e0(long arg_0, short *arg_1, real *arg_2, point2f *a
     {
         local_6.x = -local_0->unknown37c.i;
         local_6.y = -local_0->unknown37c.j;
-        if (function_1a83e2(&local_6) < 1.0f)
+        if (vector2f_normalize_get_length(&local_6) < 1.0f)
         {
             local_6.x = local_0->unknown370.x - local_0->position.x;
             local_6.y = local_0->unknown370.y - local_0->position.y;
@@ -87,11 +88,11 @@ bool __stdcall function_1a83e0(long arg_0, short *arg_1, real *arg_2, point2f *a
         bool local_12;
         bool local_13;
         s_path_trace_result local_14;
-        bool local_15 = function_1f5110(arg_0, (point2f const *)&local_10, local_2, 0.0f, &local_12, &local_14);
-        real local_16 = (real)sqrt(function_1a83e1(&local_8, &local_0->unknown370, &local_7));
+        bool local_15 = actor_can_evade_along_direction(arg_0, (point2f const *)&local_10, local_2, 0.0f, &local_12, &local_14);
+        real local_16 = (real)sqrt(point_segment_squared_distance(&local_8, &local_0->unknown370, &local_7));
         bool local_17 = local_15 && local_16 > local_0->unknown36c;
-        bool local_18 = function_1f5110(arg_0, (point2f const *)&local_11, local_2, 0.0f, &local_13, &local_14);
-        real local_19 = (real)sqrt(function_1a83e1(&local_9, &local_0->unknown370, &local_7));
+        bool local_18 = actor_can_evade_along_direction(arg_0, (point2f const *)&local_11, local_2, 0.0f, &local_13, &local_14);
+        real local_19 = (real)sqrt(point_segment_squared_distance(&local_9, &local_0->unknown370, &local_7));
         bool local_20 = local_18 && local_19 > local_0->unknown36c;
         if (local_15)
         {

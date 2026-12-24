@@ -8,7 +8,7 @@
 #include "stack_array_30d740.h"
 
 // a body of a pair, as the pair lists sort it
-struct pair_body_30ed40
+struct s_havok_pair_body_id
 {
 	long unknown0;
 	unsigned long id;
@@ -18,7 +18,7 @@ struct pair_body_30ed40
 
 // an agent of a pair; a pair both islands held calls slot 5 of its agent
 // and slot 4 of the agent at +8
-class pair_agent_30ed40
+class c_havok_island_pair_agent
 {
 public:
 	virtual void slot_0() {}
@@ -29,24 +29,24 @@ public:
 	virtual void slot_5() {}
 
 	long unknown4;
-	pair_agent_30ed40 *second;
+	c_havok_island_pair_agent *second;
 };
 
 // a pair of an island: its two bodies, sorted by id, and its agent
-struct pair_30ed40
+struct s_havok_island_collision_pair
 {
-	pair_body_30ed40 const *first;
-	pair_body_30ed40 const *second;
-	pair_agent_30ed40 *agent;
+	s_havok_pair_body_id const *first;
+	s_havok_pair_body_id const *second;
+	c_havok_island_pair_agent *agent;
 	long field_c;
 };
 
 // whether a pair sorts before another: by its first body's id, then by its
 // second's
-inline bool pair_less_30ed40(pair_30ed40 const *a, pair_30ed40 const *b)
+inline bool havok_pair_is_earlier(s_havok_island_collision_pair const *a, s_havok_island_collision_pair const *b)
 {
-	pair_body_30ed40 const *const mine = a->first;
-	pair_body_30ed40 const *const other = b->first;
+	s_havok_pair_body_id const *const mine = a->first;
+	s_havok_pair_body_id const *const other = b->first;
 	unsigned long const id = mine->read_id();
 	if (id < other->read_id())
 	{
@@ -54,23 +54,23 @@ inline bool pair_less_30ed40(pair_30ed40 const *a, pair_30ed40 const *b)
 	}
 	if (a->first->read_id() == b->first->read_id())
 	{
-		pair_body_30ed40 const *const second = a->second;
-		pair_body_30ed40 const *const other_second = b->second;
+		s_havok_pair_body_id const *const second = a->second;
+		s_havok_pair_body_id const *const other_second = b->second;
 		return second->read_id() < other_second->read_id();
 	}
 	return false;
 }
 
 // whether two pairs hold the same bodies
-inline bool pair_same_30ed40(pair_30ed40 const &a, pair_30ed40 const &b)
+inline bool havok_pair_has_same_bodies(s_havok_island_collision_pair const &a, s_havok_island_collision_pair const &b)
 {
 	return a.first->read_id() == b.first->read_id() && a.second->read_id() == b.second->read_id();
 }
 
-ELEMENTS_2D91D0(pairs_30ed40, pair_30ed40);
+ELEMENTS_2D91D0(s_havok_sorted_collision_pairs, s_havok_island_collision_pair);
 
 // the number of pairs of an array
-inline long size_30ed40(pairs_30ed40 const &pairs)
+inline long havok_collision_pair_count(s_havok_sorted_collision_pairs const &pairs)
 {
 	return pairs.size;
 }
@@ -79,12 +79,12 @@ inline long size_30ed40(pairs_30ed40 const &pairs)
 // `destination`; a pair both hold is kept once, and its agent in `source`
 // told through its slots
 // @retail 0x30ed40
-static void __cdecl function_30ed40(pairs_30ed40 *destination, pairs_30ed40 const *source)
+static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *destination, s_havok_sorted_collision_pairs const *source)
 {
-	vectors_30d9a0 copy_storage(size_30ed40(*destination));
-	pairs_30ed40 *copy = (pairs_30ed40 *)&copy_storage;
-	copy->resize(size_30ed40(*destination));
-	for (int i = 0; i < size_30ed40(*destination); i++)
+	s_havok_stack_vector_buffer copy_storage(havok_collision_pair_count(*destination));
+	s_havok_sorted_collision_pairs *copy = (s_havok_sorted_collision_pairs *)&copy_storage;
+	copy->resize(havok_collision_pair_count(*destination));
+	for (int i = 0; i < havok_collision_pair_count(*destination); i++)
 	{
 		copy->data[i] = destination->data[i];
 	}
@@ -93,20 +93,20 @@ static void __cdecl function_30ed40(pairs_30ed40 *destination, pairs_30ed40 cons
 	int copy_cursor = 0;
 	int to = 0;
 	int both = 0;
-	while (copy_cursor < size_30ed40(*copy) && from_source < source->size)
+	while (copy_cursor < havok_collision_pair_count(*copy) && from_source < source->size)
 	{
-		pair_30ed40 const *b = &source->data[from_source];
-		pair_30ed40 const *a = &copy->data[copy_cursor];
-		if (pair_less_30ed40(a, b))
+		s_havok_island_collision_pair const *b = &source->data[from_source];
+		s_havok_island_collision_pair const *a = &copy->data[copy_cursor];
+		if (havok_pair_is_earlier(a, b))
 		{
 			destination->data[to] = copy->data[copy_cursor];
 			copy_cursor++;
 			to++;
 		}
-		else if (pair_same_30ed40(copy->data[copy_cursor], source->data[from_source]))
+		else if (havok_pair_has_same_bodies(copy->data[copy_cursor], source->data[from_source]))
 		{
-			pair_agent_30ed40 *agent = b->agent;
-			pair_agent_30ed40 *second = agent->second;
+			c_havok_island_pair_agent *agent = b->agent;
+			c_havok_island_pair_agent *second = agent->second;
 			agent->slot_5();
 			second->slot_4();
 			from_source++;
@@ -119,17 +119,17 @@ static void __cdecl function_30ed40(pairs_30ed40 *destination, pairs_30ed40 cons
 			to++;
 		}
 	}
-	destination->resize(size_30ed40(*copy) - both + size_30ed40(*source));
-	if (copy_cursor == size_30ed40(*copy))
+	destination->resize(havok_collision_pair_count(*copy) - both + havok_collision_pair_count(*source));
+	if (copy_cursor == havok_collision_pair_count(*copy))
 	{
-		for (; from_source < size_30ed40(*source); from_source++, to++)
+		for (; from_source < havok_collision_pair_count(*source); from_source++, to++)
 		{
 			destination->data[to] = source->data[from_source];
 		}
 	}
 	else
 	{
-		for (; copy_cursor < size_30ed40(*copy); copy_cursor++, to++)
+		for (; copy_cursor < havok_collision_pair_count(*copy); copy_cursor++, to++)
 		{
 			destination->data[to] = copy->data[copy_cursor];
 		}
@@ -139,7 +139,7 @@ static void __cdecl function_30ed40(pairs_30ed40 *destination, pairs_30ed40 cons
 class c_havok_body_group;
 
 // a body of an island: its island and its index in the island's list
-struct island_body_30f030
+struct s_havok_merged_body
 {
 	char unknown0[0x44];
 	c_havok_body_group *island;
@@ -147,28 +147,28 @@ struct island_body_30f030
 	long index;
 };
 
-struct island_entry_10_30f030
+struct s_havok_merged_action
 {
 	char unknown0[0x10];
 	c_havok_body_group *island;
 };
 
-struct island_entry_14_30f030
+struct s_havok_merged_constraint
 {
 	char unknown0[0x14];
 	c_havok_body_group *island;
 };
 
-struct pair_value_30f030
+struct s_havok_deferred_pair
 {
 	void *first;
 	long second;
 };
 
-ELEMENTS_2D91D0(bodies_30f030, island_body_30f030 *);
-ELEMENTS_2D91D0(entries_10_30f030, island_entry_10_30f030 *);
-ELEMENTS_2D91D0(entries_14_30f030, island_entry_14_30f030 *);
-ELEMENTS_2D91D0(values_30f030, pair_value_30f030);
+ELEMENTS_2D91D0(s_havok_merged_bodies, s_havok_merged_body *);
+ELEMENTS_2D91D0(s_havok_merged_actions, s_havok_merged_action *);
+ELEMENTS_2D91D0(s_havok_merged_constraints, s_havok_merged_constraint *);
+ELEMENTS_2D91D0(s_havok_deferred_pairs, s_havok_deferred_pair);
 
 class c_havok_body_group
 {
@@ -188,39 +188,39 @@ public:
 	char field_28;
 	bool active;
 	char unknown2a[0x3c - 0x2a];
-	bodies_30f030 bodies;
+	s_havok_merged_bodies bodies;
 	char unknown48[0x4c - 0x48];
-	entries_10_30f030 entries_4c;
-	entries_14_30f030 entries_58;
+	s_havok_merged_actions entries_4c;
+	s_havok_merged_constraints entries_58;
 	char unknown64[0x68 - 0x64];
-	pairs_30ed40 pairs;
-	values_30f030 values;
+	s_havok_sorted_collision_pairs pairs;
+	s_havok_deferred_pairs values;
 	char unknown80[0xae - 0x80];
 	bool field_ae;
 };
 
-ELEMENTS_2D91D0(islands_30f030, c_havok_body_group *);
+ELEMENTS_2D91D0(s_havok_active_island_list, c_havok_body_group *);
 
 // the world, as 0x30ccd0 sees it
 class hkWorld
 {
 public:
-	void function_30ccd0(c_havok_body_group *island);
+	void havok_world_activate_island(c_havok_body_group *island);
 };
 
 // the world
-class class_30f030
+class c_havok_island_merger
 {
 public:
 	char unknown0[8];
-	islands_30f030 active_islands;
+	s_havok_active_island_list active_islands;
 
-	void *function_30f030(void *island, void *other);
+	void *havok_world_merge_islands(void *island, void *other);
 };
 
 // `other` merged into `island`, both made active first; `other` is deleted
 // @retail 0x30f030
-void *class_30f030::function_30f030(void *island_, void *other_)
+void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *other_)
 {
 	c_havok_body_group *island = (c_havok_body_group *)island_;
 	c_havok_body_group *other = (c_havok_body_group *)other_;
@@ -228,13 +228,13 @@ void *class_30f030::function_30f030(void *island_, void *other_)
 	{
 		if (!island->active)
 		{
-			((hkWorld *)this)->function_30ccd0(island);
+			((hkWorld *)this)->havok_world_activate_island(island);
 		}
 		if (!other->active)
 		{
-			((hkWorld *)this)->function_30ccd0(other);
+			((hkWorld *)this)->havok_world_activate_island(other);
 		}
-		function_30ed40(&island->pairs, &other->pairs);
+		havok_island_merge_pairs(&island->pairs, &other->pairs);
 
 		int index = island->bodies.size;
 		island->bodies.resize(index + other->bodies.size);
@@ -257,7 +257,7 @@ void *class_30f030::function_30f030(void *island_, void *other_)
 		island->entries_58.resize(first_58 + other->entries_58.size);
 		for (int i = 0; i < other->entries_58.size; i++)
 		{
-			island_entry_14_30f030 *entry = other->entries_58.data[i];
+			s_havok_merged_constraint *entry = other->entries_58.data[i];
 			island->entries_58.data[first_58 + i] = entry;
 			entry->island = island;
 		}

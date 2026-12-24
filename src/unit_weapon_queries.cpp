@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_0CBD50.CPP: unit weapon queries (lane T decompiled them for
-   unknown_165ce5.cpp, which calls them with register arguments) */
+/* UNIT_WEAPON_QUERIES.CPP: unit weapon queries (lane T decompiled them for
+   first_person_users.cpp, which calls them with register arguments) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* the unit fields read here */
@@ -25,8 +25,9 @@ static inline s_unit_weapons_view *unit_weapons_get(long unit_index)
 	return ((s_unit_weapons_header *)g_4e0300->data)[unit_index & 0xffff].unit;
 }
 
+// Returns the weapon object index in a unit inventory slot or -1 if no slot is selected.
 // @retail 0xcbd50
-long function_cbd50(long unit_index, short weapon_index)
+long unit_inventory_weapon_index(long unit_index, short weapon_index)
 {
 	long result = NONE;
 
@@ -37,7 +38,7 @@ long function_cbd50(long unit_index, short weapon_index)
 	return result;
 }
 
-/* 0xcd660 is in unknown_0cd660.cpp: retail calls it out of line from
+/* 0xcd660 is in unit_dual_wielding.cpp: retail calls it out of line from
    0x101690, which needs an /Ob1 file */
 
 /* the weapon fields read here */
@@ -56,8 +57,9 @@ struct s_weapon_flags_header
 	s_weapon_flags_view *weapon;
 };
 
+// Checks whether the weapon in the given hand is overheated and has yet to start its recovery animation.
 // @retail 0xee8a0
-bool function_ee8a0(long unit_index, long field_x11c898)
+bool unit_weapon_is_awaiting_recovery(long unit_index, long field_x11c898)
 {
 	bool result = false;
 	s_unit_weapons_view *unit = unit_weapons_get(unit_index);

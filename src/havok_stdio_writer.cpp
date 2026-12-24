@@ -1,14 +1,15 @@
 // @flags /O2 /Ob1 /GL- /GX
 // A binary file stream: writing, closing on failure, flushing and seeking.
 #include "stdio_writer_2d7aa0.h"
+// Writes and flushes a standard I/O file and tracks whether the stream owns it.
 // @retail 0x2d7aa0
-stdio_writer_2d7aa0::stdio_writer_2d7aa0(const char *name)
+c_havok_stdio_writer::c_havok_stdio_writer(const char *name)
 	: owns_file(true)
 {
 	file = fopen(name, "wb");
 }
 // @retail 0x2d7ad0
-int stdio_writer_2d7aa0::write(const void *data, int count)
+int c_havok_stdio_writer::write(const void *data, int count)
 {
 	if (file)
 	{
@@ -22,7 +23,7 @@ int stdio_writer_2d7aa0::write(const void *data, int count)
 	return 0;
 }
 // @retail 0x2d7b10
-void stdio_writer_2d7aa0::close()
+void c_havok_stdio_writer::close()
 {
 	if ((unsigned long)file > 0 && owns_file)
 	{
@@ -31,7 +32,7 @@ void stdio_writer_2d7aa0::close()
 	file = 0;
 }
 // @retail 0x2d7b40
-void stdio_writer_2d7aa0::flush_stream()
+void c_havok_stdio_writer::flush_stream()
 {
 	if (file)
 	{
@@ -39,22 +40,23 @@ void stdio_writer_2d7aa0::flush_stream()
 	}
 }
 // @retail 0x2d7b50
-bool_2d9e00 stdio_writer_2d7aa0::status()
+s_havok_stream_status c_havok_stdio_writer::status()
 {
 	return file != 0;
 }
 // @retail 0x2d7b70
-long stdio_writer_2d7aa0::seek(long offset, long origin)
+long c_havok_stdio_writer::seek(long offset, long origin)
 {
 	return fseek(file, offset, origin) != 0;
 }
 // @retail 0x2d7b90
-long stdio_writer_2d7aa0::tell()
+long c_havok_stdio_writer::tell()
 {
 	return ftell(file);
 }
+// Writes and flushes a standard I/O file and tracks whether the stream owns it.
 // @retail 0x2d7bd0
-stdio_writer_2d7aa0::~stdio_writer_2d7aa0()
+c_havok_stdio_writer::~c_havok_stdio_writer()
 {
 	if ((unsigned long)file > 0 && owns_file)
 	{
@@ -62,4 +64,4 @@ stdio_writer_2d7aa0::~stdio_writer_2d7aa0()
 	}
 	file = 0;
 }
-// @retail 0x2d7ba0 deleting stdio_writer_2d7aa0
+// @retail 0x2d7ba0 deleting c_havok_stdio_writer

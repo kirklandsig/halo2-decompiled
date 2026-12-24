@@ -11,22 +11,22 @@ public:
 	hkBool() {}
 	char m_bool;
 };
-class c_1d1261
+class c_havok_component_removal_view
 {
 public:
 	char unknown0[0x12c];
 	char field_12c;
-	hkBool function_30ca30(void *entry);
+	hkBool havok_world_remove_constraint(void *entry);
 };
-class class_318e60 : public referenced_2d88a0
+class c_havok_contact_constraint_manager : public c_havok_referenced_object
 {
 public:
-	c_1d1261 *world;
+	c_havok_component_removal_view *world;
 	long unknownc;
-	contact_default_31c000 constraint;
+	c_havok_default_contact_constraint constraint;
 	REFERENCED_NEW_2D88A0(0x1d)
-	class_318e60(c_1d1261 *, hkEntity *, hkEntity *);
-	virtual ~class_318e60();
+	c_havok_contact_constraint_manager(c_havok_component_removal_view *, hkEntity *, hkEntity *);
+	virtual ~c_havok_contact_constraint_manager();
 	__forceinline lane_b_contact_constraint_prefix &contacts()
 	{ return *(lane_b_contact_constraint_prefix *)&constraint; }
 	virtual unsigned short add(lane_a_contact_body const *, lane_a_contact_body const *,
@@ -34,8 +34,8 @@ public:
 	virtual void remove(unsigned short id);
 	virtual void processed(lane_a_contact_body const *, lane_a_contact_body const *, void const *, void const *);
 	virtual void cleanup() { delete this; }
-	virtual s_contact_property_318f30 *property(unsigned short id);
-	virtual s_contact_point_318f10 *point(unsigned short id);
-	virtual void collect(array_2d91d0 *out) const;
+	virtual s_havok_contact_properties *property(unsigned short id);
+	virtual s_havok_stored_contact_point *point(unsigned short id);
+	virtual void collect(s_havok_growable_array *out) const;
 };
 #endif

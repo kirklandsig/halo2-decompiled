@@ -1,37 +1,38 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): copying an object's description out:
 // the base's values, then one field of its own.
-struct s_2fc4e0
+struct s_havok_rounded_shape_values
 {
 	long field_0;
 	long field_4;
 };
 
-class class_2fc4e0
+class c_havok_rounded_shape_view
 {
 public:
 	char field_0[0xc];
 	long field_c;
 
-	void function_2fc4e0(s_2fc4e0 *out) const;
+	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
 
-struct s_2df5b0 : s_2fc4e0
+struct s_havok_tree_shape_values : s_havok_rounded_shape_values
 {
 	long field_8;
 };
 
-class class_2df5b0 : public class_2fc4e0
+class c_havok_tree_shape_source_view : public c_havok_rounded_shape_view
 {
 public:
 	long field_10;
 
-	void function_2df5b0(s_2df5b0 *out) const;
+	void havok_tree_shape_get_description(s_havok_tree_shape_values *out) const;
 };
 
+// Copies the user value, child and tree of a tree shape into a description.
 // @retail 0x2df5b0
-void class_2df5b0::function_2df5b0(s_2df5b0 *out) const
+void c_havok_tree_shape_source_view::havok_tree_shape_get_description(s_havok_tree_shape_values *out) const
 {
-	function_2fc4e0(out);
+	havok_shape_export_common_fields(out);
 	out->field_8 = field_10;
 }

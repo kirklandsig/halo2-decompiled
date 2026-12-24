@@ -7,11 +7,11 @@
 
 #include <xtl.h>
 #include <xonline.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "screen_widgets.h"
-#include "unknown_18f576.h"
-#include "unknown_24b5bc.h"
+#include "player_slot_online_status.h"
+#include "player_slot_sign_in.h"
 
 #define k_player_slot_count 4
 

@@ -1,21 +1,21 @@
 // @flags /O2 /Gr /arch:SSE
 /* the render state constants of a projected source: built without /Op, which
-   keeps sqrt and tan inline (src/unknown_0494b0.cpp is /Op) */
+   keeps sqrt and tan inline (src/render_pass_states.cpp is /Op) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "reset_storage.h"
 #include "globals.h"
 #include "render_view_storage.h"
 #include "render_source_storage.h"
 #include "texture_stage_storage.h"
-#include "unknown_0494b0.h"
+#include "render_pass_states.h"
 #include <xtl.h>
 #include <math.h>
 #include "vector_products.h"
 
-void function_1cf50(void);
-void function_01ddd0(long index, dword width, dword height);
-long function_48e70(real value);
+void texture_stages_apply(void);
+void render_target_set_size(long index, dword width, dword height);
+long real_ceiled_to_long(real value);
 /* byte +0x183 of the reset storage (0x485a47, include/reset_storage.h; verified at 0x4914b) */
 #define g_485a47 (g_reset_storage.unknown_485a45[2])
 extern real g_4c9798[36];
@@ -27,7 +27,7 @@ extern real g_4c9798[36];
    source's direction. The source's kind is 1 or 2 here; only kind 1 has an
    offset. */
 // @retail 0x48ee0
-void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
+void light_shadow_set_constants(byte const *matrix, byte const *state, byte const *tag)
 {
     real border = 0.0f;
     real aspect = (real)sqrt(*(real const *)(state + 8));
@@ -71,8 +71,8 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
     real size = ((real)sqrt(extent * extent * *(real const *)(state + 8)) * 0.33333334f + *(real const *)(tag + 0x10) * 0.125f) *
         (maximum - 128.0f) * g_485a34 + 128.0f;
     real clamped = size < 128.0f ? 128.0f : size > maximum ? maximum : size;
-    long width = (function_48e70(clamped / aspect) + 63) & ~63;
-    long height = (function_48e70(clamped * aspect) + 63) & ~63;
+    long width = (real_ceiled_to_long(clamped / aspect) + 63) & ~63;
+    long height = (real_ceiled_to_long(clamped * aspect) + 63) & ~63;
     if (width * height > max_width * max_height)
     {
         if (width > height) width = (max_width * max_height / height) & ~63;
@@ -83,7 +83,7 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
     g_51f3c8[1][1] = 0;
     g_51f3c8[1][2] = 0;
     g_51f3c8[1][3] = 0;
-    function_1cf50();
+    texture_stages_apply();
     if ((bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1))
     {
         g_4c9798[8] = maximum;
@@ -93,7 +93,7 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
     }
     else
     {
-        function_01ddd0(9, width, height);
+        render_target_set_size(9, width, height);
         g_4c9798[8] = (real)width;
         g_4c9798[9] = (real)height;
         g_4c9798[10] = 16777215.0f;

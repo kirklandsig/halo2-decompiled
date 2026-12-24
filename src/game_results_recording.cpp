@@ -1,25 +1,26 @@
 // @flags /O2 /Gr
-/* UNKNOWN_196D20.CPP: game speed (input/player state accessors and a
+/* GAME_RESULTS_RECORDING.CPP: game speed (input/player state accessors and a
    clamped counter update) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "input_record.h"
 #include <string.h>
 #include <time.h>
 
-struct s_196d20_sample
+struct s_game_results_event_words
 {
 	dword data[9];
 };
 
-#define g_515c34 (*(s_196d20_sample (*)[1000])g_game_results.samples)
+#define g_515c34 (*(s_game_results_event_words (*)[1000])g_game_results.samples)
 
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
+// Gets the team of a player from the final results, or -1.
 // @retail 0x196d20
-long function_196d20(long index)
+long game_results_get_player_team(long index)
 {
 	long result = NONE;
 	if (g_510cb1 && index != NONE && g_511000.entries[index].active)
@@ -27,8 +28,9 @@ long function_196d20(long index)
 	return result;
 }
 
+// Copies the emblem and colors of a player from the final results, or clears them.
 // @retail 0x196d50
-void function_196d50(long index, s_input_vector *out)
+void game_results_get_player_appearance(long index, s_input_vector *out)
 {
 	if (g_510cb1 && index != NONE && g_511000.entries[index].active)
 	{
@@ -38,8 +40,9 @@ void function_196d50(long index, s_input_vector *out)
 	memset(out, 0, sizeof(*out));
 }
 
+// Gets the matchmaking level of a player from the final results, or -1.
 // @retail 0x196da0
-long function_196da0(long index)
+long game_results_get_player_level(long index)
 {
 	long result = NONE;
 	if (g_510cb1 && index != NONE && g_511000.entries[index].active)
@@ -47,8 +50,9 @@ long function_196da0(long index)
 	return result;
 }
 
+// Adds to the kills or deaths that a player has against one other player, held within the limits.
 // @retail 0x196dd0
-void function_196dd0(long b, long a, long c, long delta)
+void game_results_add_versus_statistic(long b, long a, long c, long delta)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -60,8 +64,9 @@ void function_196dd0(long b, long a, long c, long delta)
 	}
 }
 
+// Adds to a statistic that a player has with one kind of damage, held within the limits.
 // @retail 0x196e60
-void function_196e60(long b, long a, long c, long delta)
+void game_results_add_category_statistic(long b, long a, long c, long delta)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -73,8 +78,9 @@ void function_196e60(long b, long a, long c, long delta)
 	}
 }
 
+// Turns the kind of damage in a damage code into the category its statistics are kept under.
 // @retail 0x196ef0
-long function_196ef0(byte code)
+long game_results_category_from_damage_type(byte code)
 {
 	long result = 0;
 	switch (code & 0x3f)
@@ -124,8 +130,9 @@ long function_196ef0(byte code)
 	return result;
 }
 
+// Adds to the number of one medal that a player earned, held within the limits.
 // @retail 0x1970a0
-void function_1970a0(long b, long a, long delta)
+void game_results_add_medal(long b, long a, long delta)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -137,8 +144,9 @@ void function_1970a0(long b, long a, long delta)
 	}
 }
 
+// Stores an event in the results; after a thousand events the oldest are overwritten.
 // @retail 0x197120
-void function_197120(const s_196d20_sample *sample)
+void game_results_append_event(const s_game_results_event_words *sample)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -171,11 +179,12 @@ struct s_result_event
 };
 
 
-long function_196ef0(byte code);
-bool function_1994d0(long player_index, point3f *position);
+long game_results_category_from_damage_type(byte code);
+bool player_get_body_position(long player_index, point3f *position);
 
+// Records a kill: both players and their positions, the kind of damage and the time.
 // @retail 0x197160
-void function_197160(long player_index, long other_player_index, byte code)
+void game_results_record_kill(long player_index, long other_player_index, byte code)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -186,14 +195,15 @@ void function_197160(long player_index, long other_player_index, byte code)
 		event.player_index = (byte)player_index;
 		event.other_player_index = (byte)other_player_index;
 		event.time = time(NULL) - g_511020.value;
-		event.code = function_196ef0(code);
-		if (function_1994d0(player_index, &event.position) && function_1994d0(other_player_index, &event.other_position))
-			function_197120((s_196d20_sample *)&event);
+		event.code = game_results_category_from_damage_type(code);
+		if (player_get_body_position(player_index, &event.position) && player_get_body_position(other_player_index, &event.other_position))
+			game_results_append_event((s_game_results_event_words *)&event);
 	}
 }
 
+// Records where and when a player scored with a flag, and which flag it was.
 // @retail 0x197210
-void function_197210(long player_index, long value14, long value10)
+void game_results_record_flag_score(long player_index, long value14, long value10)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -206,13 +216,14 @@ void function_197210(long player_index, long value14, long value10)
 		event.time = time(NULL) - g_511020.value;
 		event.value14 = value14;
 		event.value10 = value10;
-		if (function_1994d0(player_index, &event.position))
-			function_197120((s_196d20_sample *)&event);
+		if (player_get_body_position(player_index, &event.position))
+			game_results_append_event((s_game_results_event_words *)&event);
 	}
 }
 
+// Records, at most once a second, where a player holds the flag, bomb, ball or hill.
 // @retail 0x1972a0
-void function_1972a0(long player_index, long value14, long value10)
+void game_results_record_objective_holder(long player_index, long value14, long value10)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -229,8 +240,8 @@ void function_1972a0(long player_index, long value14, long value10)
 			event.time = time(NULL) - g_511020.value;
 			event.value14 = value14;
 			event.value10 = value10;
-			if (function_1994d0(player_index, &event.position))
-				function_197120((s_196d20_sample *)&event);
+			if (player_get_body_position(player_index, &event.position))
+				game_results_append_event((s_game_results_event_words *)&event);
 			g_510ca8 = now;
 		}
 	}

@@ -3,8 +3,9 @@
 // a list of points from its description.
 #include "allocated_primitive_shapes.h"
 
+// Creates a shape containing a copy of the supplied sphere centers and radii.
 // @retail 0x2fc550
-points_2fca10 *__cdecl function_2fc550(points_info_2fca10 const &info)
+c_havok_allocated_sphere_set *__cdecl havok_multisphere_type_create(s_havok_sphere_set_info const &info)
 {
-	return new points_2fca10(info);
+	return new c_havok_allocated_sphere_set(info);
 }

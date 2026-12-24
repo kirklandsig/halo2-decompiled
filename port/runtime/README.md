@@ -273,7 +273,7 @@ all three together.
   one that was there while the program ran and has gone (its disk was pulled out).
 - **Each start begins without the copy of the menu's map** (`n:\cache002.map`, `port_menu_copy_remove`), as a real console's opening
   shows: with no copy the game copies the map behind the opening film and opens it afterwards, so menu and music fade in after the
-  film (`function_163890`); with a copy both run unseen behind it (`main_play_intro_movie`). The copies of the levels stay, so a
+  film (`map_request_and_wait`); with a copy both run unseen behind it (`main_play_intro_movie`). The copies of the levels stay, so a
   level played before loads faster; whether a console's start finds them is not known.
 
 ## Saved games
@@ -408,7 +408,7 @@ a real Windows PC can show of these starts is in [port/README.md](../README.md),
 ## Memory the game asks for without an address
 
 `VirtualAlloc` with no address gives memory below 0x80000000 while there is room.
-The game counts on it: the allocator of its caches (`src/unknown_13d170.cpp`)
+The game counts on it: the allocator of its caches (`src/physical_memory.cpp`)
 compares an address as a signed number, so with a higher one every request of its
 highest kind was refused, and no animation was loaded ahead. Windows gives low
 addresses by itself. On Linux `port_pages_low` picks the place, from the top down

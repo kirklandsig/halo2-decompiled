@@ -1,13 +1,13 @@
-#ifndef UNKNOWN_0662E0_H
-#define UNKNOWN_0662E0_H
+#ifndef NETWORK_CONFIGURATION_RECORDS_H
+#define NETWORK_CONFIGURATION_RECORDS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <wchar.h>
 
 // The network configuration (retail 0x4ce040, 0x1730 bytes): the tuning values of the
 // network session, the simulation and the bandwidth controller. network_configuration_set_defaults
 // fills it in; it can be replaced by a .dat configuration file (the wide string in
-// src/unknown_0662e0.cpp), downloaded from Xbox Live title storage through the online file g_477058. The field names give their offsets.
+// src/network_tuning_defaults.cpp), downloaded from Xbox Live title storage through the online file g_477058. The field names give their offsets.
 
 struct s_connection_config
 {
@@ -33,7 +33,7 @@ struct s_network_configuration_entry_d20
 };
 
 /* The handler passes the 32 bits at +8 as an integer argument. */
-struct s_definition_4ced60
+struct s_simulation_event_configuration
 {
 	real unknown00;
 	long unknown04;
@@ -43,7 +43,7 @@ struct s_definition_4ced60
 };
 
 typedef char assert_network_event_record_size[(sizeof(s_network_configuration_entry_d20) == 0x14 &&
-	sizeof(s_definition_4ced60) == 0x14) ? 1 : -1];
+	sizeof(s_simulation_event_configuration) == 0x14) ? 1 : -1];
 
 struct s_network_configuration_entry_f28
 {
@@ -205,7 +205,7 @@ struct s_network_configuration
 	union
 	{
 		s_network_configuration_entry_d20 entries_d20[26];
-		s_definition_4ced60 event_definitions[26];
+		s_simulation_event_configuration event_definitions[26];
 	};
 	union
 	{

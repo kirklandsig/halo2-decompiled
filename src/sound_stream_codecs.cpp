@@ -1,22 +1,22 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_2AE170.CPP: streamed sounds: the WMA and PCM stream codecs, the
+/* SOUND_STREAM_CODECS.CPP: streamed sounds: the WMA and PCM stream codecs, the
    DirectSound stream wrappers that feed them cached sound chunks */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_01e930.h"
-#include "unknown_053310.h"
-#include "unknown_218850.h"
-#include "unknown_2ae170.h"
-#include "unknown_21e230.h"
+#include "movie_player.h"
+#include "voice_memory.h"
+#include "sound_cache.h"
+#include "sound_stream_codecs.h"
+#include "sound_mixbins.h"
 
 // retail .rdata 0x44f70c, 0x44f710
 extern s_decibels const g_44f70c = 0.0f;
 extern s_decibels const g_44f710 = -64.0f;
 
-/* the sound globals (unknown_01e930.h), viewed for their DirectSound object */
+/* the sound globals (movie_player.h), viewed for their DirectSound object */
 struct s_sound_globals_view
 {
 	byte unknown0000[0x2ab0];
@@ -81,10 +81,11 @@ void c_wma_codec::release_decoder()
 	}
 }
 
-struct s_47f0d0;
+struct s_sound_wma_codec_view;
 
+// Allocates a double buffer for WMA packets and clears both packet status entries.
 // @retail 0x2ae1d0
-void function_2ae1d0(s_47f0d0 *codec_view)
+void sound_wma_allocate_packets(s_sound_wma_codec_view *codec_view)
 {
 	c_wma_codec *codec = (c_wma_codec *)codec_view;
 	long buffer;
@@ -247,7 +248,7 @@ void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 add_chunk:
 	if (stream->chunk_count < k_maximum_stream_chunks)
 	{
-		function_218850(NONE, chunk, 4);
+		sound_cache_chunk_acquire_page(NONE, chunk, 4);
 		stream->chunks[stream->chunk_count] = chunk;
 		stream->chunk_count++;
 	}

@@ -6,10 +6,10 @@
 #include "growable_array_2d91d0.h"
 #include "stack_array_30d740.h"
 
-struct member_30c8e0;
-class island_30f380;
+struct s_havok_world_entity;
+class c_havok_constraint_owner;
 
-struct info_30f380
+struct s_havok_added_constraint_info
 {
 	long field_0;
 	long field_4;
@@ -18,7 +18,7 @@ struct info_30f380
 };
 
 // a constraint between two members
-class constraint_30f380
+class c_havok_entity_constraint
 {
 public:
 	virtual void slot_0() {}
@@ -31,34 +31,34 @@ public:
 	virtual void slot_7() {}
 	virtual long type() { return 0; }
 	virtual void slot_9() {}
-	virtual void get_info(info_30f380 *info) {}
+	virtual void get_info(s_havok_added_constraint_info *info) {}
 
 	char unknown4[8];
-	member_30c8e0 *first;
-	member_30c8e0 *second;
-	island_30f380 *owner;
+	s_havok_world_entity *first;
+	s_havok_world_entity *second;
+	c_havok_constraint_owner *owner;
 };
 
-ELEMENTS_2D91D0(constraints_30f380, constraint_30f380 *);
+ELEMENTS_2D91D0(s_havok_entity_constraints, c_havok_entity_constraint *);
 
-class action_30f380;
-ELEMENTS_2D91D0(actions_30f380, action_30f380 *);
+class c_havok_entity_action;
+ELEMENTS_2D91D0(s_havok_owned_actions, c_havok_entity_action *);
 
 // what keeps constraints and actions: an island, or the world
-class island_30f380
+class c_havok_constraint_owner
 {
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void add_constraint(constraint_30f380 *constraint, info_30f380 const *info) {}
+	virtual void add_constraint(c_havok_entity_constraint *constraint, s_havok_added_constraint_info const *info) {}
 
 	char unknown4[0x4c - 4];
-	actions_30f380 owned;
-	constraints_30f380 constraints;
+	s_havok_owned_actions owned;
+	s_havok_entity_constraints constraints;
 };
 
 // something acting on members, which can list them
-class action_30f380
+class c_havok_entity_action
 {
 public:
 	virtual void slot_0() {}
@@ -70,61 +70,61 @@ public:
 	virtual void members(array_longs_30d740 *out) {}
 
 	char unknown4[0x10 - 4];
-	island_30f380 *owner;
+	c_havok_constraint_owner *owner;
 };
 
-struct member_30c8e0
+struct s_havok_world_entity
 {
 	char unknown0[0x40];
 	bool fixed;
-	island_30f380 *island;
+	c_havok_constraint_owner *island;
 	char unknown48[0x88 - 0x48];
-	constraint_30f380 **constraints;
+	c_havok_entity_constraint **constraints;
 	long link_total;
 	char unknown90[0x94 - 0x90];
-	action_30f380 **actions;
+	c_havok_entity_action **actions;
 	long action_count;
 };
 
-struct member_316d60;
-struct entry_3169c0;
+struct s_havok_owned_island_action;
+struct s_havok_detachable_island_action;
 
-class class_316c50
+class c_havok_island_membership
 {
 public:
-	void function_316d60(member_316d60 *member);
+	void havok_island_add_action(s_havok_owned_island_action *member);
 };
 
-class list_owner_3169c0
+class c_havok_island_action_remover
 {
 public:
-	void function_3169c0(entry_3169c0 *entry);
+	void havok_island_remove_action(s_havok_detachable_island_action *entry);
 };
 
 // two members something ties together
-struct pair_30f380
+struct s_havok_entity_connection
 {
-	member_30c8e0 *first;
-	member_30c8e0 *second;
+	s_havok_world_entity *first;
+	s_havok_world_entity *second;
 };
 
-ELEMENTS_2D91D0(pairs_30f380, pair_30f380);
+ELEMENTS_2D91D0(s_havok_island_merge_queue, s_havok_entity_connection);
 
-class owner_30c8e0
+class c_havok_entity_inserter
 {
 public:
 	char unknown0[0x20];
-	pairs_30f380 pairs;
-	island_30f380 *fixed_island;
+	s_havok_island_merge_queue pairs;
+	c_havok_constraint_owner *fixed_island;
 	char unknown30[0x12c - 0x30];
 	char flag_12c;
 
-	void function_30c8e0(member_30c8e0 *member);
-	void function_30df80(member_30c8e0 *member);
-	void function_30f340(member_30c8e0 *member);
-	void function_30f380(member_30c8e0 *member, constraints_30f380 const *added);
+	void havok_world_assign_entity_island(s_havok_world_entity *member);
+	void havok_broadphase_insert_entity(s_havok_world_entity *member);
+	void havok_world_reinsert_entity(s_havok_world_entity *member);
+	void havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added);
 
-	__forceinline void append_pair(member_30c8e0 *first, member_30c8e0 *second)
+	__forceinline void append_pair(s_havok_world_entity *first, s_havok_world_entity *second)
 	{
 		pairs.resize(pairs.size + 1);
 		long first_count = pairs.size;
@@ -135,13 +135,14 @@ public:
 
 };
 
+// Temporarily locks the world while assigning the entity to an island and reinserting it in the broadphase.
 // @retail 0x30f340
-void owner_30c8e0::function_30f340(member_30c8e0 *member)
+void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *member)
 {
 	int flag = flag_12c;
 	flag_12c = 1;
-	function_30c8e0(member);
-	function_30df80(member);
+	havok_world_assign_entity_island(member);
+	havok_broadphase_insert_entity(member);
 	flag_12c = flag;
 }
 
@@ -152,26 +153,26 @@ void owner_30c8e0::function_30f340(member_30c8e0 *member)
 // each member its constraints and actions tie it to that is not fixed; an
 // action the fixed island held moves to the member's island
 // @retail 0x30f380
-void owner_30c8e0::function_30f380(member_30c8e0 *member, constraints_30f380 const *added)
+void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added)
 {
-	function_30f340(member);
-	island_30f380 *island = member->island;
+	havok_world_reinsert_entity(member);
+	c_havok_constraint_owner *island = member->island;
 	for (int i = 0; i < added->size; i++)
 	{
 		island->constraints.append_copy(added->data[i]);
-		info_30f380 info;
+		s_havok_added_constraint_info info;
 		added->data[i]->get_info(&info);
 		island->add_constraint(added->data[i], &info);
-		constraint_30f380 *last = added->data[i];
+		c_havok_entity_constraint *last = added->data[i];
 		last->owner = island;
 	}
 	for (int j = 0; j < member->link_total; j++)
 	{
 		if (member->constraints[j]->type() != 11)
 		{
-			constraint_30f380 *constraint = member->constraints[j];
-			member_30c8e0 *first = constraint->first;
-			member_30c8e0 *second;
+			c_havok_entity_constraint *constraint = member->constraints[j];
+			s_havok_world_entity *first = constraint->first;
+			s_havok_world_entity *second;
 			if (first == member && !(second = constraint->second)->fixed)
 			{
 				append_pair(member, second);
@@ -182,17 +183,17 @@ void owner_30c8e0::function_30f380(member_30c8e0 *member, constraints_30f380 con
 			}
 		}
 	}
-	longs_30d740 others(0x10);
-	actions_30f380 *owned = &fixed_island->owned;
+	s_havok_stack_word_array others(0x10);
+	s_havok_owned_actions *owned = &fixed_island->owned;
 	for (int k = 0; k < member->action_count; k++)
 	{
 		for (int m = 0; m < owned->size; m++)
 		{
 			if (member->actions[k] == owned->data[m])
 			{
-				((class_316c50 *)island)->function_316d60((member_316d60 *)member->actions[k]);
-				((list_owner_3169c0 *)fixed_island)->function_3169c0((entry_3169c0 *)owned->data[m]);
-				action_30f380 *last = member->actions[k];
+				((c_havok_island_membership *)island)->havok_island_add_action((s_havok_owned_island_action *)member->actions[k]);
+				((c_havok_island_action_remover *)fixed_island)->havok_island_remove_action((s_havok_detachable_island_action *)owned->data[m]);
+				c_havok_entity_action *last = member->actions[k];
 				last->owner = island;
 				break;
 			}
@@ -200,7 +201,7 @@ void owner_30c8e0::function_30f380(member_30c8e0 *member, constraints_30f380 con
 		member->actions[k]->members(&others);
 		for (int n = 0; n < others.size; n++)
 		{
-			member_30c8e0 *other = (member_30c8e0 *)others.data[n];
+			s_havok_world_entity *other = (s_havok_world_entity *)others.data[n];
 			if (!other->fixed && other != member)
 			{
 				append_pair(other, member);

@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_2551C0.CPP: slot handler 0xc (handler at 0x47f790) */
+/* ACTOR_BEHAVIOR_FLEE_PROJECTILE.CPP: slot handler 0xc (handler at 0x47f790) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_2551c0.h"
-#include "unknown_0259a0.h"
-#include "unknown_1dacb0.h"
+#include "ai_object_iterators.h"
+#include "actor_shared_records.h"
+#include "animation_graph_lookups.h"
 #include "object_tag_definitions.h"
 #include "axis_rotation.h"
 
@@ -26,33 +26,34 @@ struct s_unit_0c_view
 	short unknown346;
 };
 
-real function_30bf0(vector3f *v);
-bool function_26bf10(long object_index);
-long function_1fa7f0(void);
-void function_cfec0(long unit_index);
-bool function_e68c0(long unit_index, long type);
+real vector3f_normalize_get_length(vector3f *v);
+bool path_can_use_ground_contact(long object_index);
+long pathfinding_get_current_block(void);
+void unit_begin_wandering(long unit_index);
+bool unit_request_by_type(long unit_index, long type);
 
 short g_470b4c = -1;
 short g_470b50 = -2;
 
-short __stdcall function_2551c0(long actor_index);
-short __stdcall function_255570(long actor_index, s_slot *slot, bool active);
-bool __stdcall function_2551f0(long actor_index, s_slot *slot);
-void __stdcall function_255520(long actor_index, s_slot *slot);
-void __stdcall function_255660(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_flee_projectile_priority(long actor_index);
+short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active);
+bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot);
 
 s_slot_handler_2 g_47f790 =
 {
 	{
 		0xc, 2, NONE, -2, 0,
-		function_2551c0, function_255570, function_2551f0, function_255520, NONE, {0},
+		actor_behavior_flee_projectile_priority, actor_behavior_flee_projectile_evaluate, actor_behavior_flee_projectile_start, actor_behavior_flee_projectile_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, 0, function_255660
+	(t_slot_proc)slot_start_true, 0, actor_behavior_flee_projectile_update_movement
 };
 
+// Rates the behavior: 3 when the actor has a unit, else 0.
 // @retail 0x2551c0
-short __stdcall function_2551c0(long actor_index)
+short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 {
 	short local_0 = 0;
 	s_actor_view *local_1 = actor_get(actor_index);
@@ -71,8 +72,9 @@ static inline real direction_score(vector3f const *forward_direction, vector3f c
 	return alignment * reach;
 }
 
+// Picks the most open of eight directions to run in, for up to ten seconds, and gets the unit going.
 // @retail 0x2551f0
-bool __stdcall function_2551f0(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_0c_state *state = (s_slot_0c_state *)slot;
@@ -86,28 +88,28 @@ bool __stdcall function_2551f0(long actor_index, s_slot *slot)
 	state->timer = g_510c54->field_2_3 * 10;
 	*(vector3f *)&state->point = actor->unknown290;
 	state->point.z = 0.f;
-	if (function_30bf0((vector3f *)&state->point) > 0.f)
+	if (vector3f_normalize_get_length((vector3f *)&state->point) > 0.f)
 	{
-		if (function_26bf10(actor->unknown018))
+		if (path_can_use_ground_contact(actor->unknown018))
 		{
-			function_26c180(actor_index);
+			actor_update_path_location(actor_index);
 			if (actor->unknown27c.unknown10 != NONE)
 			{
-				s_pathfinding_data *pathfinding = (s_pathfinding_data *)function_1fa7f0();
+				s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
 				real best_score = 0.f;
 				bool found = false;
 				vector3f forward;
 				vector3f best_direction;
 
-				function_210770(actor->unknown27c.point.output_index, &actor->unknown290, &forward);
+				path_node_vector_from_world(actor->unknown27c.point.output_index, &actor->unknown290, &forward);
 				for (short i = 0; i < 8; i++)
 				{
 					real angle = (real)i * 0.7853982f;
 					vector3f direction = forward;
 					s_path_trace_result trace;
 
-					function_x84d9e8(&direction, g_4687b0, (real)sin(angle), (real)cos(angle));
-					function_26c590(actor->unknown27c.unknown10, &actor->unknown27c.point.point, &trace, pathfinding,
+					vector3d_rotate_about_axis(&direction, g_4687b0, (real)sin(angle), (real)cos(angle));
+					path_trace_sectors(actor->unknown27c.unknown10, &actor->unknown27c.point.point, &trace, pathfinding,
 						&actor->unknown27c.point.point, NONE, &direction, 5.f, 0);
 
 					real score = direction_score(&forward, &direction, trace.distance);
@@ -121,16 +123,16 @@ bool __stdcall function_2551f0(long actor_index, s_slot *slot)
 
 				if (found)
 				{
-					function_210770(actor->unknown27c.point.output_index, &best_direction, (vector3f *)&state->point);
+					path_node_vector_from_world(actor->unknown27c.point.output_index, &best_direction, (vector3f *)&state->point);
 				}
 			}
 		}
 
-		function_cfec0(actor->unknown018);
+		unit_begin_wandering(actor->unknown018);
 		s_unit_0c_view *unit = (s_unit_0c_view *)object_get(actor->unknown018);
 		if (*(short *)((byte *)unit + unit->unknown346 + 0x36) != 0)
 		{
-			function_e68c0(actor->unknown018, 0x27);
+			unit_request_by_type(actor->unknown018, 0x27);
 		}
 		result = true;
 	}
@@ -138,15 +140,17 @@ done:
 	return result;
 }
 
+// Clears the unit flag that the behavior set when it started.
 // @retail 0x255520
-void __stdcall function_255520(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot)
 {
 	dword *flags = &handler_object_get(actor_get(actor_index)->unknown018)->flags134;
 	*flags &= ~0x200000;
 }
 
+// Ends the behavior by its timer, cut to half a second once no projectile is attached to the unit.
 // @retail 0x255570
-short __stdcall function_255570(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_0c_state *state = (s_slot_0c_state *)slot;
 	short result = g_470b50;
@@ -182,8 +186,9 @@ short __stdcall function_255570(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Makes the actor face and run in the direction it picked.
 // @retail 0x255660
-void __stdcall function_255660(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_0c_state *state = (s_slot_0c_state *)slot;
@@ -200,12 +205,13 @@ struct s_2556c0
 	byte field_6[10];
 };
 
+// Tells whether the way from a point is clear for 1.5 units, and how far it reaches.
 // @retail 0x2556b0
-bool function_2556b0(point3f const *arg_0, vector3f const *arg_1, long arg_2, real *arg_3)
+bool actor_obstacle_side_is_clear(point3f const *arg_0, vector3f const *arg_1, long arg_2, real *arg_3)
 {
-	s_pathfinding_data *local_0 = (s_pathfinding_data *)function_1fa7f0();
+	s_pathfinding_data *local_0 = (s_pathfinding_data *)pathfinding_get_current_block();
 	s_sector_trace_result local_2;
-	function_26c590(local_0, arg_0, arg_2, NONE, arg_1, 1.5f, NULL, (s_path_trace_result *)&local_2);
+	path_trace_sectors(local_0, arg_0, arg_2, NONE, arg_1, 1.5f, NULL, (s_path_trace_result *)&local_2);
 	if (local_2.blocked)
 	{
 		long local_5 = local_2.edge_index;
@@ -227,7 +233,7 @@ bool function_2556b0(point3f const *arg_0, vector3f const *arg_1, long arg_2, re
 	return !local_2.blocked;
 }
 
-struct s_255d60
+struct s_clump_member_view
 {
 	byte field_0[4];
 	point3f field_4;
@@ -237,7 +243,7 @@ struct s_255d60
 	long field_18;
 };
 
-point3f *function_b9dd0(long object_index, point3f *result);
+point3f *object_get_world_position(long object_index, point3f *result);
 
 /* walks the clumps of g_502420, only while the ai is active */
 struct s_clump_datum_walk
@@ -258,9 +264,9 @@ static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
 
 /* the next clump, or NULL; retail inlines it with the index scan, where LTCG
    keeps a plain inline out of line */
-PRIVATE __forceinline s_255d60 *clump_datum_walk_next(s_clump_datum_walk *iterator)
+PRIVATE __forceinline s_clump_member_view *clump_datum_walk_next(s_clump_datum_walk *iterator)
 {
-	s_255d60 *clump = NULL;
+	s_clump_member_view *clump = NULL;
 
 	if (g_4f55d0->active)
 	{
@@ -282,14 +288,15 @@ PRIVATE __forceinline s_255d60 *clump_datum_walk_next(s_clump_datum_walk *iterat
 		}
 		iterator->iterator.datum = datum;
 		if (datum)
-			clump = (s_255d60 *)datum;
+			clump = (s_clump_member_view *)datum;
 		iterator->clump_index = iterator->iterator.datum_index;
 	}
 	return clump;
 }
 
+// Tells whether an ally or a friendly player is near a point, and counts the enemies near it.
 // @retail 0x255d60
-bool function_255d60(long arg_0, point3f const *arg_1, real arg_2, real arg_3, short *arg_4)
+bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, real arg_3, short *arg_4)
 {
 	real local_20 = arg_2 > arg_3 ? arg_2 : arg_3;
 	s_actor_view *local_0 = actor_get(arg_0);
@@ -301,17 +308,17 @@ bool function_255d60(long arg_0, point3f const *arg_1, real arg_2, real arg_3, s
 	clump_datum_walk_new(&local_5);
 	for (;;)
 	{
-		s_255d60 *local_6 = clump_datum_walk_next(&local_5);
+		s_clump_member_view *local_6 = clump_datum_walk_next(&local_5);
 		if (!local_6)
 		{
 			break;
 		}
-		bool local_8 = function_1df560(local_0->unknown024, local_6->field_12);
+		bool local_8 = game_is_team_hostile(local_0->unknown024, local_6->field_12);
 		vector3f local_9;
 		vector3d_from_points3d(&local_6->field_4, arg_1, &local_9);
 		if (sqrt(length_sq3f(&local_9)) < local_20 + 6.0)
 		{
-			s_element_502420_member_iterator local_10;
+			s_clump_member_iterator local_10;
 			s_actor_view *local_11;
 			local_10.next_index = local_6->field_18;
 			local_10.index = NONE;
@@ -321,7 +328,7 @@ bool function_255d60(long arg_0, point3f const *arg_1, real arg_2, real arg_3, s
 				{
 					point3f local_12;
 					vector3f local_13;
-					function_b9dd0(local_11->unknown018, &local_12);
+					object_get_world_position(local_11->unknown018, &local_12);
 					vector3d_from_points3d(arg_1, &local_12, &local_13);
 					real local_14 = length_sq3f(&local_13);
 					if (local_8)
@@ -372,7 +379,7 @@ bool function_255d60(long arg_0, point3f const *arg_1, real arg_2, real arg_3, s
 	return local_3;
 }
 
-struct s_255b10
+struct s_unit_animation_names_view
 {
 	byte field_0[0x68];
 	long field_68;
@@ -382,43 +389,44 @@ struct s_255b10
 	long field_78;
 };
 
-struct s_255ce0
+struct s_actor_grenade_plan_view
 {
 	byte field_0[0x7cc];
 	bool field_7cc;
 	byte field_7cd[3];
-	s_type_c3b527 field_7d0;
+	s_path_node_position field_7d0;
 	long field_7e0;
 };
 
 real normalize2d(point2f *v);
-bool function_10f340(long unit_index, long mode, long set);
-void *function_1e5380(long actor_index);
-bool function_1ff6c0(long actor_index, long prop_index, point3f const *point, long *target);
-bool __stdcall function_1ffa30(s_type_c3b527 const *arg_0, long arg_4, long arg_1, long arg_2, bool arg_3);
+bool unit_animation_has_action(long unit_index, long mode, long set);
+void *actor_get_current_grenade_settings(long actor_index);
+bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f const *point, long *target);
+bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *arg_0, long arg_4, long arg_1, long arg_2, bool arg_3);
 
+// Plans a grenade throw at a point when the actor can make it and no ally is too close to the point.
 // @retail 0x255b10
-bool function_255b10(long arg_0, s_type_c3b527 const *arg_1, long arg_2, bool arg_3)
+bool actor_plan_grenade_throw(long arg_0, s_path_node_position const *arg_1, long arg_2, bool arg_3)
 {
 	s_actor_view *local_0 = actor_get(arg_0);
 	bool result = false;
 	long local_2 = NONE;
 	point3f local_3;
-	if (arg_1->output_index == NONE || !function_2104b0(arg_1->output_index, &arg_1->point, &local_3))
+	if (arg_1->output_index == NONE || !path_node_point_to_world(arg_1->output_index, &arg_1->point, &local_3))
 	{
 		local_3 = arg_1->point;
 	}
 	long local_4 = local_0->unknown018;
 	byte *local_5 = (byte *)object_get(local_4);
-	s_255b10 *local_6 = (s_255b10 *)(local_5 + *(short *)(local_5 + 0x12a));
+	s_unit_animation_names_view *local_6 = (s_unit_animation_names_view *)(local_5 + *(short *)(local_5 + 0x12a));
 	long local_7 = local_6->field_70;
 	if (local_7 == NONE)
 	{
 		local_7 = 0x6000086;
 	}
-	c_type_709360 local_8 = ((s_graph_tag *)g_4e3b44[local_6->field_68 & 0xffff].bytes)->overlay_get(
+	c_animation_in_graph local_8 = ((s_graph_tag *)g_4e3b44[local_6->field_68 & 0xffff].bytes)->overlay_get(
 		local_7, local_6->field_74, local_6->field_78, 0xd000021, NULL, NULL, NULL);
-	if ((local_8.index != NONE || function_10f340(local_4, 0x7000101, 0xd000021)) && local_0->unknown07c != NONE)
+	if ((local_8.index != NONE || unit_animation_has_action(local_4, 0x7000101, 0xd000021)) && local_0->unknown07c != NONE)
 	{
 		point2f local_9;
 		local_9.x = local_3.x - local_0->position.x;
@@ -426,12 +434,12 @@ bool function_255b10(long arg_0, s_type_c3b527 const *arg_1, long arg_2, bool ar
 		if (normalize2d(&local_9) > 0.f &&
 			local_0->unknown290.i * local_9.x + local_0->unknown290.j * local_9.y >= 0.f)
 		{
-			byte *local_10 = (byte *)function_1e5380(arg_0);
-			if (local_10 && function_1ff6c0(arg_0, arg_2, &local_3, &local_2))
+			byte *local_10 = (byte *)actor_get_current_grenade_settings(arg_0);
+			if (local_10 && actor_is_grenade_target_valid(arg_0, arg_2, &local_3, &local_2))
 			{
 				short local_11;
-				if (!function_255d60(arg_0, &local_3, *(real *)(local_10 + 0xc), *(real *)(local_10 + 0x20), &local_11) &&
-					function_1ffa30(arg_1, arg_0, arg_2, local_2, arg_3))
+				if (!actor_has_friend_near_point(arg_0, &local_3, *(real *)(local_10 + 0xc), *(real *)(local_10 + 0x20), &local_11) &&
+					actor_prepare_grenade_throw(arg_1, arg_0, arg_2, local_2, arg_3))
 				{
 					result = true;
 				}
@@ -441,35 +449,37 @@ bool function_255b10(long arg_0, s_type_c3b527 const *arg_1, long arg_2, bool ar
 	return result;
 }
 
+// Plans the actor's pending grenade throw again, to see whether it is still possible.
 // @retail 0x255ce0
-bool function_255ce0(long arg_0)
+bool actor_refresh_grenade_throw(long arg_0)
 {
 	bool local_2 = false;
 	s_actor_view *local_0 = actor_get(arg_0);
 	byte *local_1 = (byte *)object_get(local_0->unknown018);
-	if (!function_110ab0(local_0->unknown018) && *(real *)(local_1 + 0xf8) == 0.f)
+	if (!unit_animation_blocks_new_action(local_0->unknown018) && *(real *)(local_1 + 0xf8) == 0.f)
 	{
-		s_255ce0 *local_3 = (s_255ce0 *)local_0;
-		local_2 = function_255b10(arg_0, &local_3->field_7d0, local_3->field_7e0, local_3->field_7cc);
+		s_actor_grenade_plan_view *local_3 = (s_actor_grenade_plan_view *)local_0;
+		local_2 = actor_plan_grenade_throw(arg_0, &local_3->field_7d0, local_3->field_7e0, local_3->field_7cc);
 	}
 	return local_2;
 }
 
-long function_1e4a50(long arg_0);
-void function_26bfa0(long object_index, long *location_index, s_location_view *location);
+long character_movement_settings_get(long arg_0);
+void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location);
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance);
-short __stdcall function_255740(long arg_0, s_slot *arg_1);
+short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1);
 
-s_slot_handler_0 g_47f7dc = {8, 0, 0, -2, 0, function_255740};
+s_slot_handler_0 g_47f7dc = {8, 0, 0, -2, 0, actor_behavior_smash_obstacle_trigger};
 
+// Has the unit smash the obstacle in its path ahead or to the clearer side, once it is in reach.
 // @retail 0x255740
-short __stdcall function_255740(long arg_0, s_slot *arg_1)
+short __stdcall actor_behavior_smash_obstacle_trigger(long arg_0, s_slot *arg_1)
 {
 	s_actor_view *local_0 = actor_get(arg_0);
 	if (local_0->unknown5ac != NONE && local_0->unknown5b0 == 2)
 	{
 		long unit_index = local_0->unknown018;
-		if (!function_110ab0(unit_index) && local_0->unknown5d0)
+		if (!unit_animation_blocks_new_action(unit_index) && local_0->unknown5d0)
 		{
 			long local_1 = local_0->unknown5ac;
 			s_slot_object_view *local_2 = object_get(local_1);
@@ -477,13 +487,13 @@ short __stdcall function_255740(long arg_0, s_slot *arg_1)
 			local_3.k = 0.f;
 			vector3f local_4 = local_0->unknown290;
 			local_4.k = 0.f;
-			real local_5 = function_30bf0(&local_3);
+			real local_5 = vector3f_normalize_get_length(&local_3);
 			real heading_length = 0.f;
 			if (local_5 > 0.f)
-				heading_length = function_30bf0(&local_4);
+				heading_length = vector3f_normalize_get_length(&local_4);
 			if (heading_length > 0.f)
 			{
-				real local_6 = *(real *)((byte *)function_1e4a50(local_0->unknown054) + 4);
+				real local_6 = *(real *)((byte *)character_movement_settings_get(local_0->unknown054) + 4);
 				vector3f local_7;
 				vector3d_from_points3d(&local_0->position, &local_2->unknown030, &local_7);
 				real local_8 = dot3f(&local_7, &local_3);
@@ -511,16 +521,16 @@ short __stdcall function_255740(long arg_0, s_slot *arg_1)
 									real local_14 = 0.f;
 									long local_15;
 									s_location_view local_16;
-									function_26bfa0(local_1, &local_15, &local_16);
+									path_find_root_ground_point(local_1, &local_15, &local_16);
 									vector3f local_25;
 									local_25.i = local_10.i * -1.f;
 									local_25.j = local_10.j * -1.f;
 									local_25.k = local_10.k * -1.f;
-									if (function_2556b0(&local_16.point.point, &local_10, local_15, &local_13) && local_11 > 0.f)
+									if (actor_obstacle_side_is_clear(&local_16.point.point, &local_10, local_15, &local_13) && local_11 > 0.f)
 										local_17 = 1;
 									else
 									{
-										if (function_2556b0(&local_16.point.point, &local_25, local_15, &local_14) && local_11 < 0.f)
+										if (actor_obstacle_side_is_clear(&local_16.point.point, &local_25, local_15, &local_14) && local_11 < 0.f)
 											local_17 = 2;
 										else if ((local_13 > local_14 ? local_13 : local_14) > 0.5f)
 										{
@@ -552,7 +562,7 @@ short __stdcall function_255740(long arg_0, s_slot *arg_1)
 									*(short *)local_24.arguments = local_17;
 									*(long *)(local_24.arguments + 4) = local_0->unknown5ac;
 									local_24.type = 0x29;
-									function_e6900(local_0->unknown018, &local_24);
+									unit_request_dispatch(local_0->unknown018, &local_24);
 								}
 							}
 						}

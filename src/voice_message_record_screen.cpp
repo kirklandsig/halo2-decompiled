@@ -1,19 +1,19 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_2C8F36.CPP: the screen that records a voice message
+/* VOICE_MESSAGE_RECORD_SCREEN.CPP: the screen that records a voice message
    for an xbox live message (vtable 0x45d560). Its five buttons record, stop the recording, play, stop the
    playback and leave; the message send list gives it the buffer to record
    into (unknown_2b7b48.cpp). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include "screen_widgets.h"
-#include "unknown_223b60.h"
-#include "unknown_234c64.h"
+#include "timing_counters_and_fixups.h"
+#include "window_channels.h"
 
 /* the user interface's time (the window manager's, 0x54d5b8) */
 #define user_interface_time() ((dword)g_54d598.m20)
 
-long function_1480ff(long screen_id);
+long ui_definition_get_screen_tag(long screen_id);
 
 /* network_voice.cpp. Its voice_record_voice_mail takes what XHV's
    VoiceMailRecord takes: the port, the longest time, the buffer's size and
@@ -27,7 +27,7 @@ void voice_mail_stop_if_present(long port);
 void voice_play_voice_mail(long port, const long *data, long size);
 void voice_mail_stop(long port);
 
-/* unknown_223b60.cpp */
+/* timing_counters_and_fixups.cpp */
 timing_counter *timing_counter_start(timing_counter *c);
 __int64 timing_counter_resume(timing_counter *c);
 __int64 timing_counter_stop(timing_counter *c);
@@ -78,10 +78,10 @@ public:
 };
 
 /* the buttons of the screen (vtable 0x45d5d0) */
-class c_button_widget_45d5d0 : public c_class_19b8b1
+class c_voice_message_record_button : public c_menu_push_button
 {
 public:
-	c_button_widget_45d5d0(short valuef8, word user_flags);
+	c_voice_message_record_button(short valuef8, word user_flags);
 
 	/* move the focus to the next (or previous) shown button, wrapping round */
 	virtual void v8();
@@ -89,7 +89,7 @@ public:
 };
 
 /* the voice message record screen (vtable 0x45d560) */
-class c_voice_message_record_screen : public c_class_1473c9
+class c_voice_message_record_screen : public c_ui_screen
 {
 public:
 	c_voice_message_record_screen(long a, long b, word user_flags);
@@ -132,11 +132,11 @@ public:
 	dword *size;
 	dword *duration;
 	long port_mode;
-	c_button_widget_45d5d0 record_button;
-	c_button_widget_45d5d0 stop_button;
-	c_button_widget_45d5d0 play_button;
-	c_button_widget_45d5d0 stop_playing_button;
-	c_button_widget_45d5d0 done_button;
+	c_voice_message_record_button record_button;
+	c_voice_message_record_button stop_button;
+	c_voice_message_record_button play_button;
+	c_voice_message_record_button stop_playing_button;
+	c_voice_message_record_button done_button;
 	c_voice_message_record_handler record_handler;
 	c_voice_message_record_handler stop_handler;
 	c_voice_message_record_handler play_handler;
@@ -145,18 +145,19 @@ public:
 	bool recording[4];
 };
 
-c_class_1473c9 *__stdcall function_2c9012(s_screen_parameters *parameters);
+c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters);
 
+// Moves focus forward or backward through the visible recorder buttons, wrapping around at either end.
 // @retail 0x2c8f36
-c_button_widget_45d5d0::c_button_widget_45d5d0(short valuef8, word user_flags) :
-	c_class_19b8b1(valuef8, user_flags)
+c_voice_message_record_button::c_voice_message_record_button(short valuef8, word user_flags) :
+	c_menu_push_button(valuef8, user_flags)
 {
 }
 
 // @retail 0x2c8f56
-void c_button_widget_45d5d0::v8()
+void c_voice_message_record_button::v8()
 {
-	c_class_1a2c81 *widget = next_wrapped();
+	c_ui_widget *widget = next_wrapped();
 	while (widget)
 	{
 		if (widget->has_valid_type() && widget->value6e)
@@ -170,9 +171,9 @@ void c_button_widget_45d5d0::v8()
 }
 
 // @retail 0x2c8fb4
-void c_button_widget_45d5d0::v9()
+void c_voice_message_record_button::v9()
 {
-	c_class_1a2c81 *widget = previous_wrapped();
+	c_ui_widget *widget = previous_wrapped();
 	while (widget)
 	{
 		if (widget->has_valid_type() && widget->value6e)
@@ -188,22 +189,23 @@ void c_button_widget_45d5d0::v9()
 // @retail 0x2c8f50
 screen_load_proc c_voice_message_record_screen::get_load_proc()
 {
-	return function_2c9012;
+	return voice_message_record_screen_load;
 }
 
+// Creates the voice recording screen for an outgoing message and applies the supplied screen parameters.
 // @retail 0x2c9012
-c_class_1473c9 *__stdcall function_2c9012(s_screen_parameters *parameters)
+c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters)
 {
 	c_voice_message_record_screen *screen = new c_voice_message_record_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
 // @retail 0x2c9054
 c_voice_message_record_screen::c_voice_message_record_screen(long a, long b, word user_flags) :
-	c_class_1473c9(0x24, a, b, user_flags),
+	c_ui_screen(0x24, a, b, user_flags),
 	state(_voice_record_state_none),
 	start_time(0),
 	stop_time(0),
@@ -244,8 +246,8 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 // @retail 0x2c9285
 void c_voice_message_record_screen::v18(void *parameters)
 {
-	volatile long definition_index = function_1480ff(screen_id);
-	c_class_1a2c81 *buttons[5] = { &record_button, &stop_button, &play_button, &stop_playing_button, &done_button };
+	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
+	c_ui_widget *buttons[5] = { &record_button, &stop_button, &play_button, &stop_playing_button, &done_button };
 	s_screen_layout layout =
 	{
 		0,
@@ -256,7 +258,7 @@ void c_voice_message_record_screen::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_class_1a2c81::v1();
+	c_ui_widget::v1();
 	if (record_button.parent == this)
 	{
 		v7(&record_button);
@@ -279,7 +281,7 @@ void c_voice_message_record_screen::v18(void *parameters)
 void c_voice_message_record_screen::v2()
 {
 	voice_set_port_mode(get_controller_index(), port_mode);
-	c_class_1a2c81::v2();
+	c_ui_widget::v2();
 }
 
 // @retail 0x2c93ca
@@ -302,14 +304,14 @@ void c_voice_message_record_screen::v3()
 	}
 	update_title();
 	update_progress();
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 }
 
 /* the text says what the screen is doing */
 // @retail 0x2c9438
 void c_voice_message_record_screen::update_title()
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_text(1);
+	c_label_widget_base *text = (c_label_widget_base *)find_text(1);
 
 	if (text)
 	{
@@ -332,7 +334,7 @@ void c_voice_message_record_screen::update_title()
 		default:
 			return;
 		}
-		text->function_253b1a(string_handle);
+		text->widget_text_set_from_screen(string_handle);
 	}
 }
 
@@ -340,7 +342,7 @@ void c_voice_message_record_screen::update_title()
 // @retail 0x2c9482
 void c_voice_message_record_screen::update_progress()
 {
-	c_class_2b01eb *bar = (c_class_2b01eb *)find_bitmap(5);
+	c_ui_image *bar = (c_ui_image *)find_bitmap(5);
 
 	if (bar)
 	{
@@ -387,7 +389,7 @@ bool c_voice_message_record_screen::v10(s_widget_event *event)
 	}
 	if (!result)
 	{
-		result = c_class_1473c9::v10(event);
+		result = c_ui_screen::v10(event);
 	}
 	return result;
 }

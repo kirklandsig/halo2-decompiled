@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_08C5B0.CPP: the settings bungie.net keeps for a signed-in
+/* BUNGIENET_USER_SETTINGS.CPP: the settings bungie.net keeps for a signed-in
    user; each handler applies one to the user's controller (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "pending_messages.h"
 #include <xtl.h>
@@ -45,7 +45,7 @@ struct s_user_settings_payload
 };
 s_user_settings_payload g_4d8800;
 
-void function_18fe9e(long index);
+void player_slot_send_session_record(long index);
 
 static inline s_controller_voice_view *controller_voice_view_get(long controller_index)
 {
@@ -63,7 +63,7 @@ bool __stdcall bungienet_user_voice_reset(s_bungienet_user_request *request)
 		changed = true;
 	controller->voice_setting = 1;
 	if (changed)
-		function_18fe9e(controller_index);
+		player_slot_send_session_record(controller_index);
 	return true;
 }
 
@@ -105,7 +105,7 @@ bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 		changed = true;
 	controller->voice_setting = setting;
 	if (changed)
-		function_18fe9e(controller_index);
+		player_slot_send_session_record(controller_index);
 	return true;
 }
 
@@ -162,8 +162,9 @@ static __forceinline void user_settings_request(long controller, XUID *identity)
  }
 }
 
+// Requests the stored settings of each signed-in user who has none yet; a guest gets the default.
 // @retail 0x8c660
-void function_8c660(void)
+void bungienet_user_settings_request_all(void)
 {
  XONLINE_USER users[4];
  memset(users, 0, sizeof(users));
@@ -187,7 +188,7 @@ void function_8c660(void)
     bool changed = false;
     if (old_setting != 1) changed = true;
     slot->voice_setting = 1;
-    if (changed) function_18fe9e(controller);
+    if (changed) player_slot_send_session_record(controller);
    }
   }
 

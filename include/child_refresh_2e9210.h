@@ -7,16 +7,16 @@
 // wanted, and a table picks the handler that makes a child's object.
 #include <xmmintrin.h>
 
-struct object_4805a4;
-object_4805a4 *__cdecl function_301a40();
+struct s_havok_empty_agent_storage;
+s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
 // room for a child shape the collection builds on request
-struct child_buffer_2e9210
+struct s_havok_tree_child_buffer
 {
 	__m128 storage[16];
 };
 
-struct typed_2e9210
+struct s_havok_tree_type_view
 {
 	virtual void slot_0() {}
 	virtual void slot_1() {}
@@ -27,7 +27,7 @@ struct typed_2e9210
 };
 
 // a shape holding children it hands out by key
-struct collection_2e9210
+struct s_havok_tree_child_collection
 {
 	virtual void slot_0() {}
 	virtual void slot_1() {}
@@ -42,61 +42,61 @@ struct collection_2e9210
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void slot_12() {}
-	virtual typed_2e9210 const *child(long key, child_buffer_2e9210 *buffer) const { return 0; }
+	virtual s_havok_tree_type_view const *child(long key, s_havok_tree_child_buffer *buffer) const { return 0; }
 };
 
 // a shape that wraps another
-struct wrapper_2e9210
+struct s_havok_tree_collection_wrapper
 {
 	char unknown0[0xc];
 	void const *inner;
 };
 
-struct description_2e9210
+struct s_havok_tree_body_view
 {
-	wrapper_2e9210 const *shape;
+	s_havok_tree_collection_wrapper const *shape;
 	long field_4;
 	long field_8;
-	description_2e9210 const *parent;
+	s_havok_tree_body_view const *parent;
 };
 
-struct child_description_2e9210
+struct s_havok_tree_child_body
 {
 	long key;
 	long index;
 	long field_8;
-	description_2e9210 const *parent;
+	s_havok_tree_body_view const *parent;
 };
 
-struct context_2e9210;
+struct s_havok_tree_filter_context;
 
-typedef long (__cdecl *handler_2e9210)(typed_2e9210 **other, child_description_2e9210 const *child, context_2e9210 const *context, long arg_3);
+typedef long (__cdecl *handler_2e9210)(s_havok_tree_type_view **other, s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long arg_3);
 
-struct dispatcher_2e9210
+struct s_havok_tree_agent_dispatcher
 {
 	char unknown0[0x18c];
 	handler_2e9210 handlers[1][32];
 };
 
-struct bool_result_2e9210
+struct s_havok_tree_filter_result
 {
 	bool value;
 };
 
-struct filter_2e9210
+struct s_havok_tree_child_filter
 {
-	virtual bool_result_2e9210 accept(context_2e9210 const *context, typed_2e9210 **other, description_2e9210 const *parent, collection_2e9210 const *shape, long key) = 0;
+	virtual s_havok_tree_filter_result accept(s_havok_tree_filter_context const *context, s_havok_tree_type_view **other, s_havok_tree_body_view const *parent, s_havok_tree_child_collection const *shape, long key) = 0;
 };
 
-struct context_2e9210
+struct s_havok_tree_filter_context
 {
-	dispatcher_2e9210 *dispatcher;
-	filter_2e9210 *filter;
+	s_havok_tree_agent_dispatcher *dispatcher;
+	s_havok_tree_child_filter *filter;
 };
 
 // a child's object: let go through its sixth slot, brought up to date through
 // its eighth
-struct kept_child_2e9210
+struct s_havok_tree_child_agent
 {
 	virtual void slot_0() {}
 	virtual void slot_1() {}
@@ -105,7 +105,7 @@ struct kept_child_2e9210
 	virtual void slot_4() {}
 	virtual void release() {}
 	virtual void slot_6() {}
-	virtual void refresh(typed_2e9210 **other, child_description_2e9210 const *child, context_2e9210 const *context) {}
+	virtual void refresh(s_havok_tree_type_view **other, s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context) {}
 };
 
 #endif

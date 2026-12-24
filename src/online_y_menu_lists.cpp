@@ -4,36 +4,36 @@
    games, copied from the player configuration cache when the list is built
    (its item filler is SSE code: online_y_menu_recent_players_item.cpp) */
 
-#include "unknown_4cf790.h"
-#include "unknown_11c920.h"
+#include "transport_and_player_cache.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "data_array.h"
 #include "globals.h"
 #include "screen_widgets.h"
-#include "unknown_19b516.h"
-#include "unknown_2312b4.h"
-#include "unknown_2b116a.h"
-#include "unknown_x8d43e5.h"
+#include "ui_widget_base.h"
+#include "online_y_menu.h"
+#include "settings_and_options_screens.h"
+#include "friends_and_clan_lists.h"
 #include "online_friends.h"
 #include "online_y_menu_lists.h"
 
 struct s_message;
-void function_149f49(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void function_238c21(long controller, long type, word *name, long maximum_count);
+void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
+void virtual_keyboard_open(long controller, long type, word *name, long maximum_count);
 struct s_friend;
 void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result);
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-c_class_1473c9 *__stdcall function_2b71f0(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_2b7212(s_screen_parameters *parameters);
+c_ui_screen *__stdcall y_menu_select_friend(s_screen_parameters *parameters);
+c_ui_screen *__stdcall y_menu_select_recent_player(s_screen_parameters *parameters);
 void unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
-bool function_6c7e0();
-void function_22f042(s_widget_item *items, c_class_1a2c81 *widget, long count);
-void __stdcall function_2b2ed4(c_y_menu_list *list, bool friends, bool empty,
-    c_class_1a2c81 *item, s_friend *datum);
-struct s_screen_view_2b2d;
-long function_2b2d81(s_screen_view_2b2d *screen);
+bool online_is_logged_on();
+void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
+void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool empty,
+    c_ui_widget *item, s_friend *datum);
+struct s_y_menu_friends_screen_view;
+long y_menu_friends_list_is_current(s_y_menu_friends_screen_view *screen);
 
 /* the next player of the player configuration cache after the iterator's */
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
@@ -79,7 +79,7 @@ c_y_menu_list::~c_y_menu_list()
 /* the players list's deleting destructor is this one */
 // @retail 0x2b2dfd deleting c_y_menu_friends_list
 
-/* slot 1 of the list (c_widget::v9 in unknown_19b516.h's view) */
+/* slot 1 of the list (c_widget::v9 in ui_widget_base.h's view) */
 // @retail 0x2b2e19
 void c_y_menu_friends_list::v1()
 {
@@ -99,7 +99,7 @@ void c_y_menu_friends_list::v3()
 		if (item_count != g_global_4acf62.field_4_4->actual_count)
 		{
 			item_count = g_global_4acf62.field_4_4->actual_count;
-			function_24c0c4((c_widget *)this);
+			list_assign_initial_records((c_widget *)this);
 		}
 	}
 	else
@@ -144,9 +144,9 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 	{
 		if (entry->xuid == 0)
 		{
-			function_148893(0, 1);
+			window_manager_set_target_player(0, 1);
 			name[0] = 0;
-			function_238c21((*controller)->controller_index, 0xc, name, 0x10);
+			virtual_keyboard_open((*controller)->controller_index, 0xc, name, 0x10);
 		}
 		else
 		{
@@ -156,8 +156,8 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 			parameters.field_c = 0;
 			request.type = 2;
 			friend_get_online_friend((s_friend const *)entry, &request.friend_);
-			function_148893(&request, 1);
-			function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)function_2b71f0);
+			window_manager_set_target_player(&request, 1);
+			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_friend);
 			parameters.load(&parameters);
 		}
 	}
@@ -165,21 +165,21 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 
 /* fills in a friend's item while the friends tab is shown */
 // @retail 0x2b37fd
-void c_y_menu_friends_list::v20(c_class_1a2c81 *item, long unused)
+void c_y_menu_friends_list::v20(c_ui_widget *item, long unused)
 {
-    if ((byte)function_2b2d81((s_screen_view_2b2d *)parent->parent->parent))
+    if ((byte)y_menu_friends_list_is_current((s_y_menu_friends_screen_view *)parent->parent->parent))
     {
-        long index = function_6c7e0() ? widget_item(item)->value70 : NONE;
+        long index = online_is_logged_on() ? widget_item(item)->value70 : NONE;
         s_friend *entry = data ? (s_friend *)record_pool_lookup(data, index) : 0;
         if (entry)
         {
             bool empty = true;
             if (((s_friend_list_entry *)entry)->xuid != 0)
                 empty = false;
-            function_2b2ed4(this, true, empty, item, entry);
+            y_menu_fill_player_row(this, true, empty, item, entry);
         }
         else
-            function_22f042(0, item, 0);
+            widget_populate_item_groups(0, item, 0);
     }
 }
 
@@ -204,7 +204,7 @@ static __forceinline unsigned __int64 *name_request_xuid(s_name_request *request
    at most) */
 // @retail 0x2b393c
 c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
-	c_class_1474e8(user_flags),
+	c_ui_item_list(user_flags),
 	value88(NONE),
 	handler(this, (list_item_method)&c_y_menu_recent_players_list::handle_item)
 {
@@ -213,7 +213,7 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 	long i;
 
 	data = user_interface_data_new("recent players list", 100, sizeof(s_recent_player_datum));
-	function_16b790(data);
+	record_pool_activate(data);
 	iterator = g_4cf984;
 	for (i = 0; i < 100 && player_configuration_cache_next_recent_player(&player, &iterator); i++)
 	{
@@ -252,11 +252,11 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 			parameters.field_c = 0;
 			request.type = 1;
 			recent_player_get_name_request(&datum->player, &request.player);
-			function_148893(&request, 1);
+			window_manager_set_target_player(&request, 1);
 			xuid = name_request_xuid(&request);
 			if (xuid && *xuid)
 			{
-				function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)function_2b7212);
+				screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_recent_player);
 				parameters.load(&parameters);
 			}
 		}
@@ -276,7 +276,7 @@ dword friend_get_flags(XUID const *xuid)
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.iterator.data = g_global_4acf62.field_4_4;
-		while (function_2b2327(&iterator))
+		while (list_item_iterator_next(&iterator))
 		{
 			if (xuid_equal((XUID const *)&((s_friend_list_entry *)iterator.item)->xuid, xuid, false))
 			{

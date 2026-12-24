@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_1EB1B0.CPP: the shape blocks of a physics model */
+/* PHYSICS_MODEL_BLOCKS.CPP: the shape blocks of a physics model */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "impacts.h"
 
 // @retail 0x1eb1b0
@@ -51,8 +51,9 @@ struct s_physics_constraint_iterator
 	short index;
 };
 
+// Positions the iterator at the first constraint, skipping empty blocks.
 // @retail 0x1eb110
-void function_1eb110(s_physics_constraint_iterator *iterator)
+void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator)
 {
 	byte *volatile element;
 	iterator->type = 0;
@@ -76,8 +77,9 @@ void function_1eb110(s_physics_constraint_iterator *iterator)
 	}
 }
 
+// Moves to the next constraint, continuing through later blocks as needed.
 // @retail 0x1eb160
-void function_1eb160(s_physics_constraint_iterator *iterator)
+void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *iterator)
 {
 	byte *volatile element;
 	iterator->index++;
@@ -112,8 +114,9 @@ struct s_shape_block_table
 	s_impact_tag_block block108;
 };
 
+// Returns the shape for a model block type and index, or null for an unknown type.
 // @retail 0x1eaf30
-void *function_1eaf30(short type, s_shape_block_table *table, short index)
+void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index)
 {
 	void *result = NULL;
 	switch (type)

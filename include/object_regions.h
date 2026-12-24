@@ -1,7 +1,7 @@
-#ifndef UNKNOWN_0BAD50_H
-#define UNKNOWN_0BAD50_H
-#include "unknown_11c920.h"
-#include "unknown_246cd0.h"
+#ifndef OBJECT_REGIONS_H
+#define OBJECT_REGIONS_H
+#include "base_definitions.h"
+#include "particle_properties.h"
 
 struct s_object
 {

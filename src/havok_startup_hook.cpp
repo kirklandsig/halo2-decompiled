@@ -4,11 +4,13 @@
 
 #include "service_streams_2d8780.h"
 
-// @retail 0x2da270 deleting class_2da270
+// Creates the service that is called once the other services are in place.
+// @retail 0x2da270 deleting c_havok_startup_hook
 
 
+// Creates the service that is called once the other services are in place.
 // @retail 0x2d7f40
-class_2da270 *__cdecl function_2d7f40()
+c_havok_startup_hook *__cdecl havok_startup_hook_create()
 {
-	return new class_2da270;
+	return new c_havok_startup_hook;
 }

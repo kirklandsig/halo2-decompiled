@@ -4,8 +4,9 @@
 // for this function in the pair table).
 #include "convex_pair_2ee2e0.h"
 
+// Creates the object that follows a pair of convex shapes of which one or both may sweep.
 // @retail 0x2dae40
-void *__cdecl function_2dae40(long arg_0, long arg_1, long arg_2, long value)
+void *__cdecl havok_swept_pair_agent_create(long arg_0, long arg_1, long arg_2, long value)
 {
-	return new convex_pair_2dae40((description_2ed170 const *)arg_0, (description_2ed170 const *)arg_1, value);
+	return new c_havok_swept_pair_agent((s_havok_transform_agent_side const *)arg_0, (s_havok_transform_agent_side const *)arg_1, value);
 }

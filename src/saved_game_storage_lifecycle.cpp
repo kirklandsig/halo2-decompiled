@@ -1,45 +1,48 @@
 // @flags /O2 /Gr
-/* UNKNOWN_215720.CPP: a lifecycle callback (entry 9, field_10_2) */
+/* SAVED_GAME_STORAGE_LIFECYCLE.CPP: a lifecycle callback (entry 9, field_10_2) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "saved_game_storage.h"
 
-void function_216760(void);
+void saved_game_add_default_profile(void);
 
+// Clears the reference to the map string list used for saved game type names.
 // @retail 0x215720
-void function_215720(void)
+void saved_game_on_map_unload(void)
 {
 	g_55c158 = NONE;
 }
 
+// Sets the type name string list if supplied and resets the built-in files to the default profile.
 // @retail 0x2157c0
-void function_2157c0(long selection)
+void saved_game_initialize_for_menu(long selection)
 {
 	if (selection != NONE)
 		g_55c158 = selection;
 	if (g_51ea14)
 	{
 		*(long *)g_51ea14 = 0;
-		function_216760();
+		saved_game_add_default_profile();
 	}
 }
 
 
 #include <xtl.h>
 
-void function_125d60(void);
-void function_215810(void);
-void function_120d50(bool volatile *done, bool idle);
+void sound_system_update_while_waiting(void);
+void saved_game_memory_dispose(void);
+void async_wait_until_done(bool volatile *done, bool idle);
 
+// Waits for pending storage work, resets the subsystem flags and releases the saved game cache.
 // @retail 0x215730
-void function_215730(void)
+void saved_game_storage_dispose(void)
 {
     if (g_55c14d)
     {
-        function_120d50(&g_55c14c, true);
+        async_wait_until_done(&g_55c14c, true);
         memset(&g_51e9f8, 0, sizeof(g_51e9f8));
         g_55c14d = false;
         g_55c158 = NONE;
     }
-    function_215810();
+    saved_game_memory_dispose();
 }

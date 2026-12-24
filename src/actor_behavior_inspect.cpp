@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_0259a0.h"
+#include "actor_shared_records.h"
 
 /* slot type 0x23 */
 
@@ -16,7 +16,7 @@ struct s_slot_23
 	bool unknown1c;
 	char unknown1d;
 	byte unknown1e[2];
-	s_type_c3b527 point;
+	s_path_node_position point;
 	vector3f facing;
 	byte unknown3c[0x40 - 0x3c];
 };
@@ -32,19 +32,20 @@ struct s_slot_23_data
     bool unknown10;
     char unknown11;
     byte unknown12[2];
-    s_type_c3b527 point;
+    s_path_node_position point;
     vector3f facing;
     byte unknown30[0x34 - 0x30];
 };
 
-short __stdcall function_1b84a0(long actor_index);
-bool __stdcall function_1b85a0(long actor_index, s_slot *slot);
-void __stdcall function_1b89d0(long actor_index, s_slot *slot);
-void __stdcall function_1b8ae0(long actor_index, s_slot *slot);
-bool function_25da00(s_prop_node_view *node);
+short __stdcall actor_behavior_inspect_priority(long actor_index);
+bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot);
+bool prop_is_last_position_checked(s_prop_node_view *node);
 
+// Returns the priority for checking the place where a lost target is believed to be.
 // @retail 0x1b84a0
-short __stdcall function_1b84a0(long actor_index)
+short __stdcall actor_behavior_inspect_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
@@ -54,14 +55,15 @@ short __stdcall function_1b84a0(long actor_index)
 		s_prop_node_view *node = prop_node_get(actor->prop_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && node->unknown24 >= 3 && (view->unknown70 == 1 || !function_25da00(node)))
+		if (view && node->unknown24 >= 3 && (view->unknown70 == 1 || !prop_is_last_position_checked(node)))
 			result = 3;
 	}
 	return result;
 }
 
+// Clears the behavior's state; refuses when the actor has no target or still perceives it well.
 // @retail 0x1b8540
-bool __stdcall function_1b8540(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
@@ -78,10 +80,10 @@ bool __stdcall function_1b8540(long actor_index, s_slot *slot)
 	return result;
 }
 
-real function_1f8940(long actor_index);
-void *function_1e4db0(long actor_index);
+real actor_get_remaining_path_length(long actor_index);
+void *actor_get_character_tracking_settings(long actor_index);
 
-/* the block of the actor's character tag function_1e4db0 returns */
+/* the block of the actor's character tag actor_get_character_tracking_settings returns */
 struct s_character_db0_flags
 {
 	byte flags;
@@ -90,14 +92,14 @@ struct s_character_db0_flags
 	real unknown10;
 };
 
-bool function_1f86f0(long index);
-bool function_1f4f40(long actor_index, short unknown, s_type_c3b527 const *point, bool face_prop, vector3f const *facing);
-void function_262800(long actor_index, s_reference reference, bool unknown);
+bool actor_has_arrived(long index);
+bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_position const *point, bool face_prop, vector3f const *facing);
+void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown);
 
 /* slot type 0x23, update: once the actor stands at its prop's position, it
    turns to face it; then it lets the prop go */
 // @retail 0x1b89d0
-void __stdcall function_1b89d0(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_23_data *state = (s_slot_23_data *)slot->unknownc;
@@ -115,29 +117,30 @@ void __stdcall function_1b89d0(long actor_index, s_slot *slot)
 		if (state->unknown00)
 			return;
 
-		state->unknown00 = state->unknown01 && function_1f86f0(actor_index);
+		state->unknown00 = state->unknown01 && actor_has_arrived(actor_index);
 		if (state->unknown00)
 		{
 			if (!state->unknown0f || !state->unknown11 || state->unknown10)
 				return;
 
-			function_1f4f40(actor_index, state->unknown11, &state->point, true, &state->facing);
+			actor_request_cover_pose(actor_index, state->unknown11, &state->point, true, &state->facing);
 			state->unknown10 = true;
 			state->unknown00 = false;
 		}
 
-		if (view->unknown70 != 0 || !function_25da00(node))
+		if (view->unknown70 != 0 || !prop_is_last_position_checked(node))
 			return;
 
-		function_262800(actor_index, actor->unknown418, false);
+		actor_remember_firing_position(actor_index, actor->unknown418, false);
 		state->unknown00 = true;
 	}
 	else
 		state->unknown00 = true;
 }
 
+// Looks at the target's believed place, or along the path while the actor still has far to go.
 // @retail 0x1b8ae0
-void __stdcall function_1b8ae0(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -154,7 +157,7 @@ void __stdcall function_1b8ae0(long actor_index, s_slot *slot)
 
 		s_actor_view *current = actor_get(actor_index);
 		if (current->unknown50c && current->unknown504 == 1 &&
-			!(function_1f8940(actor_index) < 2.0f) && state->unknown02 <= 0)
+			!(actor_get_remaining_path_length(actor_index) < 2.0f) && state->unknown02 <= 0)
 		{
 			actor->unknown41c = 3;
 			actor->unknown420 = 0;
@@ -168,7 +171,7 @@ void __stdcall function_1b8ae0(long actor_index, s_slot *slot)
 		{
 			point3f point;
 
-			function_210850(&view->unknown78, &point);
+			path_point_get_world_position(&view->unknown78, &point);
 			actor->unknown420 = 3;
 			actor->unknown424.point = point;
 			actor->unknown41c = 4;
@@ -177,15 +180,16 @@ void __stdcall function_1b8ae0(long actor_index, s_slot *slot)
 		if (actor->unknown229)
 			actor->unknown482 = true;
 
-		s_character_db0_flags *character = (s_character_db0_flags *)function_1e4db0(actor_index);
+		s_character_db0_flags *character = (s_character_db0_flags *)actor_get_character_tracking_settings(actor_index);
 
 		if (character && (character->flags & 2) && actor->unknown086 <= 3)
 			actor->unknown483 = true;
 	}
 }
 
+// Ends the behavior once its finished flag is set.
 // @retail 0x1b8c60
-short __stdcall function_1b8c60(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_23 *state = (s_slot_23 *)slot;
 	short result = g_46fbe8;
@@ -202,25 +206,26 @@ s_slot_handler_2 g_47e908 =
 {
 	{
 		0x23, 2, 0, -2, 0,
-		function_1b84a0, function_1b8c60, function_1b8540, slot_proc_nothing, NONE, {0},
+		actor_behavior_inspect_priority, actor_behavior_inspect_evaluate, actor_behavior_inspect_start, slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)function_1b85a0, function_1b89d0, function_1b8ae0
+	(t_slot_proc)actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
 };
 static c_slot_mask_initializer initialize_mask_47e908(g_47e908.head.mask, g_46fb88);
 
-void *function_1e4be0(long actor_index);
-bool __stdcall function_1ac610(long actor_index, point3f const *point,
+void *actor_get_character_crouch_settings(long actor_index);
+bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *point,
     s_object_marker *markers, short *indices);
-short __stdcall function_272af0(s_match_globals *structure, point3f const *point);
-struct s_1f4a20_entry;
-struct s_1f4a20_source;
-bool function_1f4a20(s_1f4a20_entry const *entries, long actor_index, s_reference reference, s_1f4a20_source const *source,
-    bool alternate, s_type_c3b527 *point, vector3f *facing,
+short __stdcall structure_find_cluster_above_point(s_match_globals *structure, point3f const *point);
+struct s_actor_cover_pose;
+struct s_actor_cover_marker;
+bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_index, s_reference reference, s_actor_cover_marker const *source,
+    bool alternate, s_path_node_position *point, vector3f *facing,
     signed char *type, bool *available);
 
+// Picks a position that overlooks the target's believed place, or a corner to peek from, and moves there.
 // @retail 0x1b85a0
-bool __stdcall function_1b85a0(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 {
     bool result = true;
     s_actor_view *actor = actor_get(actor_index);
@@ -233,12 +238,12 @@ bool __stdcall function_1b85a0(long actor_index, s_slot *slot)
         bool has_markers;
         s_object_marker markers[32];
         short marker_indices[32];
-        s_2605d0_request request;
+        s_firing_position_request request;
         real distance;
         {
             s_prop_node_view *node = prop_node_get(actor->prop_index);
             s_prop_view_fields *view = prop_node_view(node);
-            character = (byte *)function_1e4be0(actor_index);
+            character = (byte *)actor_get_character_crouch_settings(actor_index);
             state->unknown0f = false;
             state->unknown10 = false;
             state->unknown11 = 0;
@@ -246,7 +251,7 @@ bool __stdcall function_1b85a0(long actor_index, s_slot *slot)
             if (!*((bool *)actor + 0x3c) && actor->unknown227)
             {
                 s_prop_state_view *node_state = prop_node_state(node);
-                has_markers = function_1ac610(actor_index, &node_state->position,
+                has_markers = actor_collect_object_cover_positions(actor_index, &node_state->position,
                     markers, marker_indices);
             }
 
@@ -254,15 +259,15 @@ bool __stdcall function_1b85a0(long actor_index, s_slot *slot)
             request.type = 3;
             if (view && view->unknown70 == 1)
             {
-                function_210850(&view->unknown78, (point3f *)((byte *)&request + 0x24));
+                path_point_get_world_position(&view->unknown78, (point3f *)((byte *)&request + 0x24));
                 short sector = *(short *)((byte *)view + 0x84) == NONE ?
                     *(short *)((byte *)view + 0x72) :
-                    function_272af0(g_4e0348, (point3f *)((byte *)&request + 0x24));
+                    structure_find_cluster_above_point(g_4e0348, (point3f *)((byte *)&request + 0x24));
                 *((bool *)&request + 0x20) = true;
-                *(s_type_c3b527 *)((byte *)&request + 0x30) = view->unknown78;
+                *(s_path_node_position *)((byte *)&request + 0x30) = view->unknown78;
                 *(long *)((byte *)&request + 0x40) = *(long *)((byte *)view + 0x74);
                 *(short *)((byte *)&request + 0x44) = sector;
-                distance = function_210ac0(&view->unknown78, &actor->position);
+                distance = path_point_world_distance(&view->unknown78, &actor->position);
             }
             else
             {
@@ -270,7 +275,7 @@ bool __stdcall function_1b85a0(long actor_index, s_slot *slot)
                 distance = node->unknown28;
             }
     }
-        s_character_db0_flags const *movement = (s_character_db0_flags const *)function_1e4db0(actor_index);
+        s_character_db0_flags const *movement = (s_character_db0_flags const *)actor_get_character_tracking_settings(actor_index);
         long minimum;
         if (movement)
         {
@@ -304,11 +309,11 @@ bool __stdcall function_1b85a0(long actor_index, s_slot *slot)
     }
 
         byte *scratch = ai_scratch_buffer_get();
-        s_261d20_entry entry;
+        s_firing_position_candidate_view entry;
         {
             long other_actor;
             bool unknown;
-            s_reference reference = function_261280((s_prop_search *)&request, actor_index,
+            s_reference reference = firing_position_search_with_fallback((s_prop_search *)&request, actor_index,
                 &entry, &other_actor, scratch, &unknown);
             if (REFERENCE_EQUAL(reference, g_470fa0) || *(short *)((byte *)&entry + 8) > 1)
             {
@@ -317,15 +322,15 @@ bool __stdcall function_1b85a0(long actor_index, s_slot *slot)
             }
             else
             {
-                s_262b40_result *location = function_262b40(reference);
+                s_firing_position_definition_view *location = firing_position_resolve_reference(reference);
                 bool available = false;
                 bool success = false;
                 if (*(short *)((byte *)&entry + 0x5c) != 0 &&
                     *(long *)((byte *)location + 0x14) != NONE &&
                     *(long *)((byte *)location + 0x14) != 0xffff)
                 {
-                    success = function_1f4a20((s_1f4a20_entry const *)&entry, actor_index, reference,
-                        (s_1f4a20_source const *)request_markers, true, &state->point, &state->facing,
+                    success = actor_set_cover_pose_goal((s_actor_cover_pose const *)&entry, actor_index, reference,
+                        (s_actor_cover_marker const *)request_markers, true, &state->point, &state->facing,
                         (signed char *)&state->unknown11, &available);
                     if (success)
                     {
@@ -336,7 +341,7 @@ bool __stdcall function_1b85a0(long actor_index, s_slot *slot)
                         reference = g_470fa0;
                 }
                 if (!available && !success)
-                    reference = function_2626b0(actor_index, reference, other_actor, scratch, unknown, true);
+                    reference = actor_adopt_firing_position(actor_index, reference, other_actor, scratch, unknown, true);
                 if (!REFERENCE_EQUAL(reference, g_470fa0))
                 {
                     state->unknown01 = true;

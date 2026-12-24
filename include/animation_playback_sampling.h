@@ -1,13 +1,13 @@
-/* UNKNOWN_1C62F0.H: the animation channels (src/unknown_1c62f0.cpp) and the
-   object that holds three of them with the graph's tag index (src/unknown_1cafc0.cpp).
+/* ANIMATION_PLAYBACK_SAMPLING.H: the animation channels (src/animation_playback_sampling.cpp) and the
+   object that holds three of them with the graph's tag index (src/animation_state.cpp).
 
    A channel plays one animation of a graph tag (arg_0e6cbc.h). */
 
-#ifndef UNKNOWN_1C62F0_H
-#define UNKNOWN_1C62F0_H
+#ifndef ANIMATION_PLAYBACK_SAMPLING_H
+#define ANIMATION_PLAYBACK_SAMPLING_H
 
-#include "unknown_11c920.h"
-#include "unknown_1dacb0.h"
+#include "base_definitions.h"
+#include "animation_graph_lookups.h"
 
 struct real_quaternion_transform;
 struct s_animation_state;
@@ -33,9 +33,9 @@ public:
 	void reset();
 	void clear();
 	c_animation_channel *copy_from(c_animation_channel const *other);
-	bool set(long graph_tag_index, word flags, c_type_709360 animation_id, long unknown08, char unknown0c,
+	bool set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long unknown08, char unknown0c,
 		char unknown0d, char unknown0e);
-	s_animation *function_1c6440() const;
+	s_animation *animation_channel_get_clip() const;
 	void set_frame_last();
 	void set_frame_position(real frame);
 	void update_events();
@@ -59,7 +59,7 @@ public:
 		dword const *node_mask);
 
 	long graph_tag_index;
-	c_type_709360 animation_id;
+	c_animation_in_graph animation_id;
 	long unknown08;
 	char unknown0c;
 	char unknown0d;

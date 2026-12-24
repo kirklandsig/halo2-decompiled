@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): an array of 48-byte elements whose
 // storage comes from the allocator's stack area: its constructor and
-// destructor (the same shape as the arrays in unknown_2e18e0.cpp).
+// destructor (the same shape as the arrays in havok_axis_sweep.cpp).
 #include "reference_counted_2d88a0.h"
 #include "pair_agents_2eab70.h"
 #include "side_swap_collectors_2eb1d0.h"
@@ -11,7 +11,7 @@
 // the area is too small
 inline void *stack_allocate_2faeb0(long size)
 {
-	memory_2d88a0 *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_memory_2d88a0;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -23,83 +23,85 @@ inline void *stack_allocate_2faeb0(long size)
 	return block;
 }
 
-struct element_2faeb0
+struct s_havok_triangle_contact_slot
 {
 	char bytes[0x30];
 };
 
-struct array_2faeb0
+struct s_havok_triangle_contact_array
 {
-	element_2faeb0 *data;
+	s_havok_triangle_contact_slot *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	array_2faeb0() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_2faeb0()
+	s_havok_triangle_contact_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_triangle_contact_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(element_2faeb0), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_triangle_contact_slot), 0x12);
 		}
 	}
 };
 
-struct stack_array_2faeb0 : array_2faeb0
+struct s_havok_triangle_contact_stack : s_havok_triangle_contact_array
 {
-	element_2faeb0 *stack_block;
+	s_havok_triangle_contact_slot *stack_block;
 	long stack_capacity;
 
-	stack_array_2faeb0(long capacity);
-	~stack_array_2faeb0();
+	s_havok_triangle_contact_stack(long capacity);
+	~s_havok_triangle_contact_stack();
 };
 
+// Borrows stack space for one contact per part and returns the block after the query.
 // @retail 0x2faeb0
-stack_array_2faeb0::stack_array_2faeb0(long capacity)
+s_havok_triangle_contact_stack::s_havok_triangle_contact_stack(long capacity)
 {
-	void *block = stack_allocate_2faeb0((capacity * sizeof(element_2faeb0) + 15) & ~15);
+	void *block = stack_allocate_2faeb0((capacity * sizeof(s_havok_triangle_contact_slot) + 15) & ~15);
 	capacity_and_flags = capacity | 0x80000000;
 	stack_capacity = capacity;
-	data = (element_2faeb0 *)block;
-	stack_block = (element_2faeb0 *)block;
+	data = (s_havok_triangle_contact_slot *)block;
+	stack_block = (s_havok_triangle_contact_slot *)block;
 }
 
+// Borrows stack space for one contact per part and returns the block after the query.
 // @retail 0x2faf50
-stack_array_2faeb0::~stack_array_2faeb0()
+s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 {
-	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(element_2faeb0) + 15) & ~15);
+	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(s_havok_triangle_contact_slot) + 15) & ~15);
 }
 
 // the query with the first side replaced by the child of the shape that wraps
 // it, and the two sides the other way round, its pairs passed on swapped back
 // @retail 0x2faff0
-void class_2eab70::function_2faff0(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
 	swapped_collector_2eb1d0 swapped(collector);
-	body_2ea940 const *side = (body_2ea940 const *)a;
-	wrapper_2f9950 const *wrapper = (wrapper_2f9950 const *)side->shape;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
+	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
-	body_2ea940 child;
+	s_havok_child_query_body child;
 	child.placement = placement;
 	child.parent = side;
 	child.shape = wrapper->child;
 	child.key = side->key;
-	function_2eab70(b, &child, input, &swapped);
+	havok_tree_agent_penetrations(b, &child, input, &swapped);
 }
 
 // the query with the first side replaced by the child of the shape that wraps
 // it, and the two sides the other way round, its hits passed on as seen from
 // the other side
 // @retail 0x2fb070
-void class_2ea830::function_2fb070(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_closest_points::havok_reversed_sphere_welder_proximity(void const *a, void const *b, void const *input, void *collector)
 {
 	flipped_collector_2ed110 swapped(collector);
-	body_2ea940 const *side = (body_2ea940 const *)a;
-	wrapper_2f9950 const *wrapper = (wrapper_2f9950 const *)side->shape;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
+	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
-	body_2ea940 child;
+	s_havok_child_query_body child;
 	child.placement = placement;
 	child.parent = side;
 	child.shape = wrapper->child;
 	child.key = side->key;
-	function_2ea830(b, &child, input, &swapped);
+	havok_tree_agent_closest_points(b, &child, input, &swapped);
 }

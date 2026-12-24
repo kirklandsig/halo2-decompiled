@@ -1,9 +1,9 @@
-/* UNKNOWN_120D80.H: the console's preferences in z:\preferences.dat
-   (unknown_120d80.cpp) */
-#ifndef UNKNOWN_120D80_H
-#define UNKNOWN_120D80_H
+/* SAVED_PREFERENCES.H: the console's preferences in z:\preferences.dat
+   (saved_preferences.cpp) */
+#ifndef SAVED_PREFERENCES_H
+#define SAVED_PREFERENCES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "job_queue.h"
 #include <xtl.h>
 #include <stddef.h>

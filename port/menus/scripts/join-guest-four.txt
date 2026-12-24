@@ -14,7 +14,7 @@
 # down and A join the host's game: its lobby as a member with four players of
 # its own (the host's session: two members, five players). There the fourth,
 # third and second players' B each sign that player out (more than one signed
-# in: function_2511b6, function_251242), and the first player's B, with the
+# in: session_lobby_back_pressed, session_lobby_remove_controller), and the first player's B, with the
 # host's copy still in, asks whether to leave (two members: choice dialog
 # 0x8b); up and A leave, and B goes back out of the games list and the sign-in,
 # B on the main menu opens the sign-out dialog and B keeps the profile signed

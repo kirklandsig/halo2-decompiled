@@ -7,80 +7,80 @@
 #include <stddef.h>
 #include "side_swap_collectors_2eb1d0.h"
 
-void __cdecl function_2ead90(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 
 // the query with the two sides the other way round, its pairs passed on swapped back
 // @retail 0x2eb5b0
-void __cdecl function_2eb5b0(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_mopp_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
 {
 	swapped_collector_2eb1d0 swapped(collector);
-	function_2ead90(b, a, input, &swapped);
+	havok_tree_query_penetrations(b, a, input, &swapped);
 }
 
-struct description_2ecc80;
-struct hits_2ed460;
-struct query_2ed2a0;
-class typed_2ecd80;
+struct s_havok_transform_query_side;
+struct s_havok_transform_contact_array;
+struct s_havok_swapped_cast_query;
+class c_havok_typed_shape_view;
 
-class class_2ecc80
+class c_havok_transform_agent_view
 {
 public:
-	void function_2ed460(long other, description_2ecc80 const *description, long input, hits_2ed460 **hits);
+	void havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *description, long input, s_havok_transform_contact_array **hits);
 };
 
-class swapped_2ed4e0 : public class_2ecc80
+class c_havok_transform_agent_swapped_view : public c_havok_transform_agent_view
 {
 public:
-	void function_2ed4e0(typed_2ecd80 **other, description_2ecc80 const *description,
-		query_2ed2a0 const *query, void *collector, void *start);
+	void havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description,
+		s_havok_swapped_cast_query const *query, void *collector, void *start);
 };
 
-class class_2ecc60_object;
-class class_2ecc60
+class c_havok_releasable_child;
+class c_havok_single_child_owner
 {
 public:
 	virtual void slot0(int flags) = 0;
 	long field_4;
 	long field_8;
-	class_2ecc60_object *object;
-	void function_2ecc60();
+	c_havok_releasable_child *object;
+	void havok_transform_agent_cleanup();
 };
 
-typedef char assert_pair_child_offset[(offsetof(swapped_pair_agent_2ed170, result) ==
-	offsetof(class_2ecc60, object)) ? 1 : -1];
+typedef char assert_pair_child_offset[(offsetof(c_havok_transform_agent_swapped, result) ==
+	offsetof(c_havok_single_child_owner, object)) ? 1 : -1];
 
-void swapped_pair_agent_2ed170::get_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_transform_agent_swapped::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	((class_2ecf20 *)this)->function_2ed3a0(a, b, input, collector);
+	((c_havok_transform_overlap_view *)this)->havok_transform_agent_penetrations_swapped(a, b, input, collector);
 }
 
-void swapped_pair_agent_2ed170::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_transform_agent_swapped::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	((class_2ece10 *)this)->function_2ed400(a, b, input, collector);
+	((c_havok_transform_distance_view *)this)->havok_transform_agent_closest_points_swapped(a, b, input, collector);
 }
 
-void swapped_pair_agent_2ed170::cast_pair(void const *a, void const *b, void const *input, void *collector, void *start)
+void c_havok_transform_agent_swapped::cast_pair(void const *a, void const *b, void const *input, void *collector, void *start)
 {
-	((swapped_2ed4e0 *)this)->function_2ed4e0((typed_2ecd80 **)a, (description_2ecc80 const *)b,
-		(query_2ed2a0 const *)input, collector, start);
+	((c_havok_transform_agent_swapped_view *)this)->havok_transform_agent_linear_cast_swapped((c_havok_typed_shape_view **)a, (s_havok_transform_query_side const *)b,
+		(s_havok_swapped_cast_query const *)input, collector, start);
 }
 
-void swapped_pair_agent_2ed170::process_contacts(void const *a, void const *b, void const *input, void *hits)
+void c_havok_transform_agent_swapped::process_contacts(void const *a, void const *b, void const *input, void *hits)
 {
-	((class_2ecc80 *)this)->function_2ed460((long)a, (description_2ecc80 const *)b, (long)input, (hits_2ed460 **)hits);
+	((c_havok_transform_agent_view *)this)->havok_transform_agent_collect_contacts_swapped((long)a, (s_havok_transform_query_side const *)b, (long)input, (s_havok_transform_contact_array **)hits);
 }
 
-void swapped_pair_agent_2ed170::cleanup()
+void c_havok_transform_agent_swapped::cleanup()
 {
-	((class_2ecc60 *)this)->function_2ecc60();
+	((c_havok_single_child_owner *)this)->havok_transform_agent_cleanup();
 }
 
-void swapped_pair_agent_2ed170::is_symmetric(bool *result)
+void c_havok_transform_agent_swapped::is_symmetric(bool *result)
 {
-	query_31bc80::function_31bc80(result);
+	c_havok_pair_symmetry_query::havok_pair_agent_is_symmetric(result);
 }
 
-void swapped_pair_agent_2ed170::update_filter(void const *a, void const *b, void *input)
+void c_havok_transform_agent_swapped::update_filter(void const *a, void const *b, void *input)
 {
-	((class_2ed030 *)this)->function_2ed4c0(a, b, input);
+	((c_havok_transform_filter_view *)this)->havok_transform_agent_update_filter_swapped(a, b, input);
 }

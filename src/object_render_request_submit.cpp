@@ -1,11 +1,11 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include <string.h>
 
 // @flags /O2 /arch:SSE /Gr
 
-struct s_133f70
+struct s_object_render_request
 {
 	long field_0;
 	long field_4[4];
@@ -54,19 +54,20 @@ struct s_133f70
 	real field_1e0;
 };
 
-typedef char c_133f70[sizeof(s_133f70) == 0x1e4 ? 1 : -1];
+typedef char t_object_render_request_size_check[sizeof(s_object_render_request) == 0x1e4 ? 1 : -1];
 
-short function_2cbf0(long arg_1, dword arg_3,
+short visible_geometry_add(long arg_1, dword arg_3,
 	long arg_4, dword arg_5, long arg_6, short arg_2, long arg_7, byte *arg_8, short arg_9, byte arg_10,
 	void *arg_11, long arg_12, real arg_13, long arg_14, long arg_15,
 	bool arg_16, bool arg_17, bool arg_18, real arg_19, real arg_20,
 	real arg_21, word arg_22, point3f const *arg_23, real arg_24);
 
+// Adds each section of the prepared models of an object to the visible geometry list.
 // @retail 0x133f70
-void function_133f70(s_133f70 const *record, bool arg_2)
+void object_render_request_submit(s_object_render_request const *record, bool arg_2)
 {
-	s_133f70 const *const original = record;
-	s_133f70 copy;
+	s_object_render_request const *const original = record;
+	s_object_render_request copy;
 	for (long i = 0; i < record->field_166; i++)
 	{
 		record = original;
@@ -106,7 +107,7 @@ void function_133f70(s_133f70 const *record, bool arg_2)
 					first = (bool)((entry_flags >> 3) & 1);
 					second = (bool)((entry_flags >> 4) & 1);
 				}
-				function_2cbf0(index, flags,
+				visible_geometry_add(index, flags,
 					record->field_5c[i], record->field_4[i], record->field_2c[i], record->field_16a, j, record->field_48[i],
 					record->field_1be, record->field_1bc, NULL, record->field_1d0, record->field_1b4,
 					record->field_1c0, record->field_1c4, first, second, record->field_1d4,

@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
 #include "pool_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "crc.h"
 #include "globals.h"
-#include "unknown_21e230.h"
-#include "unknown_221810.h"
+#include "sound_mixbins.h"
+#include "sound_class_definitions.h"
 #include "sound_driver.h"
 #include <math.h>
 
@@ -98,7 +98,7 @@ char const *g_470090[k_sound_class_count] =
 	"test", "multilingual_test"
 };
 
-PRIVATE __forceinline void function_221491(long arg_0, long arg_1, LPDIRECTSOUNDBUFFER *arg_2)
+PRIVATE __forceinline void sound_driver_create_silent_loop(long arg_0, long arg_1, LPDIRECTSOUNDBUFFER *arg_2)
 {
 	s_wave_format format;
 	DSBUFFERDESC description;
@@ -138,7 +138,7 @@ PRIVATE __forceinline void function_221491(long arg_0, long arg_1, LPDIRECTSOUND
 	memory = (byte *)(((dword)top + 3) & ~3);
 	aligned_size = (memory - top) + k_silence_buffer_size;
 	g_510804_pool_size += aligned_size;
-	function_163ba0(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
+	crc32_add_bytes(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
 
 	memset(memory, 0, k_silence_buffer_size);
 	IDirectSoundBuffer_SetBufferData(buffer, memory, k_silence_buffer_size);
@@ -149,11 +149,12 @@ PRIVATE __forceinline void function_221491(long arg_0, long arg_1, LPDIRECTSOUND
 	*arg_2 = buffer;
 }
 
+// Sets up one impulse output as a silent looping mono buffer.
 // @retail 0x221490
-void function_221490(
+void sound_driver_create_impulse_buffer(
 	LPDIRECTSOUNDBUFFER *buffer_reference)
 {
-    function_221491(1, 0, buffer_reference);
+    sound_driver_create_silent_loop(1, 0, buffer_reference);
 }
 
 /* updates a stream's mix bin volumes in place when only the volumes changed,
@@ -302,15 +303,17 @@ void s_mixbin_settings::set_on_buffer(
 		IDirectSoundBuffer_SetMixBinVolumes(buffer, &out_mixbins);
 }
 
+// Allocates and clears the game state table of fades for all sound classes.
 // @retail 0x221850
-void function_221850(void)
+void sound_class_fades_initialize(void)
 {
-	g_502118 = (s_sound_class_fade *)function_123d40("", "", k_sound_class_count * sizeof(s_sound_class_fade));
+	g_502118 = (s_sound_class_fade *)game_state_reserve_block("", "", k_sound_class_count * sizeof(s_sound_class_fade));
 	memset(g_502118, 0, k_sound_class_count * sizeof(s_sound_class_fade));
 }
 
+// Enables class fades for the new map and resets every current and target level to zero decibels.
 // @retail 0x2218a0
-void function_2218a0(void)
+void sound_class_fades_begin_map(void)
 {
 	long i;
 
@@ -323,14 +326,16 @@ void function_2218a0(void)
 	}
 }
 
+// Marks the sound class fades inactive when the map ends.
 // @retail 0x2218e0
-void function_2218e0(void)
+void sound_class_fades_end_map(void)
 {
 	g_50211c = false;
 }
 
+// Clears the pointer to the sound class fade table.
 // @retail 0x2218f0
-void function_2218f0(void)
+void sound_class_fades_dispose(void)
 {
 	g_502118 = NULL;
 }
@@ -338,7 +343,7 @@ void function_2218f0(void)
 // The step's fraction and the new time share one local, bound to a reference
 // so the compiler keeps it in its own register and re-reads the stored time.
 // @retail 0x221900
-void function_221900(
+void sound_class_fades_update(
 	real delta)
 {
 	long i;
@@ -367,8 +372,9 @@ void function_221900(
 	}
 }
 
+// Sets a target gain and fade time for every named sound class containing the supplied text.
 // @retail 0x221980
-void __stdcall function_221980(
+void __stdcall sound_classes_fade_by_name(
 	char const *name,
 	long value_bits,
 	real time)
@@ -410,8 +416,9 @@ PRIVATE inline void set_fade_flag(
 		arg_0.fade_flag = false;
 }
 
+// Enables or disables ambience ducking for sound classes whose names contain the supplied text.
 // @retail 0x221a20
-void function_221a20(
+void sound_classes_set_ducking(
 	char const *name,
 	bool set)
 {
@@ -426,7 +433,7 @@ void function_221a20(
 
 void (__stdcall *const g_221980_callbacks[])(char const *, long, real) =
 {
-	function_221980
+	sound_classes_fade_by_name
 };
 
 // @retail 0x220a70
@@ -566,8 +573,9 @@ short sound_driver_voice_new(
 	return result;
 }
 
+// Clamps global gains, sets room and filter parameters and marks every voice for an update.
 // @retail 0x220fd0
-void function_220fd0(
+void sound_driver_set_volumes(
 	s_sound_driver_volumes const *volumes)
 {
 	s_sound_driver_globals *globals;
@@ -599,7 +607,7 @@ void function_220fd0(
 /* where a level lies between -64 decibels (0) and 0 decibels (1) */
 PRIVATE inline real sound_decibels_to_fraction(s_decibels decibels)
 {
-	return function_12aff0(-64.0f, 0.0f, decibels.value, true);
+	return real_inverse_lerp_clamped(-64.0f, 0.0f, decibels.value, true);
 }
 
 // @retail 0x2211e0
@@ -650,14 +658,14 @@ struct s_sound_driver_voice_parameters
 };
 
 /* the voice's flag byte as 0x220e00 writes it */
-struct s_voice_flags_220e00
+struct s_sound_voice_listener_flags
 {
 	byte bit0 : 1;
 	byte unknown_1 : 7;
 };
 
 /* a change limited to plus or minus a rate (0x220e00) */
-static __forceinline real pin_rate_220e00(real delta, real rate)
+static __forceinline real sound_voice_limit_occlusion_change(real delta, real rate)
 {
 	return PIN(delta, -rate, rate);
 }
@@ -701,13 +709,13 @@ void sound_driver_voice_update(
 	}
 	if (!force && (voice->flags & 1) == flag && !(0.0f >= parameters->occlusion_rate))
 	{
-		voice->unknown2c += pin_rate_220e00(occlusion - voice->unknown2c, parameters->occlusion_rate);
+		voice->unknown2c += sound_voice_limit_occlusion_change(occlusion - voice->unknown2c, parameters->occlusion_rate);
 	}
 	else
 	{
 		voice->unknown2c = occlusion;
 	}
-	((s_voice_flags_220e00 *)&voice->flags)->bit0 = flag;
+	((s_sound_voice_listener_flags *)&voice->flags)->bit0 = flag;
 	sound_driver_voice_environment_set(voice_index, parameters->decibels);
 local_0:
 	voice->flags |= 2;

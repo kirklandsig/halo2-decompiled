@@ -3,7 +3,7 @@
 #ifndef PROJECTION_AXIS_H
 #define PROJECTION_AXIS_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <math.h>
 
 /* the axis (0 to 2) of the vector's largest component: the text of 0x120850, which retail calls in some functions and

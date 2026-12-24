@@ -4,23 +4,23 @@
 #include <math.h>
 
 // Keep the SSE reduction in a scalar result object before x87 arithmetic.
-struct solver_scalar_31c940 { float value; };
+struct s_havok_solver_scalar { float value; };
 
 // Construct the scalar in its consumer's storage. This avoids the integer
 // copies introduced by returning the plain scalar aggregate above.
-struct solver_projection_31c940
+struct s_havok_solver_projection
 {
 	float value;
-	__forceinline explicit solver_projection_31c940(__m128 const &v) { _mm_store_ss(&value, v); }
+	__forceinline explicit s_havok_solver_projection(__m128 const &v) { _mm_store_ss(&value, v); }
 };
 
 // The output view retains the scalar destination across the SSE reduction.
 // Its copy keeps the next projection's input reads after the first store.
-struct solver_projection_output_31c940
+struct s_havok_projection_destination
 {
 	float *address;
-	__forceinline explicit solver_projection_output_31c940(float &value) : address(&value) {}
-	__forceinline solver_projection_output_31c940(solver_projection_output_31c940 const &other) : address(other.address) {}
+	__forceinline explicit s_havok_projection_destination(float &value) : address(&value) {}
+	__forceinline s_havok_projection_destination(s_havok_projection_destination const &other) : address(other.address) {}
 	__forceinline void store(__m128 const &value) const { _mm_store_ss(address, value); }
 };
 
@@ -55,7 +55,7 @@ struct solver_vec
 #define VV(x) (*(solver_vec *)&(x))
 #define CV(x) (*(solver_vec const *)&(x))
 
-static __forceinline float bounded_error_impulse(float error, solver_step_31c940 *const &step, unsigned char *op, float mass)
+static __forceinline float bounded_error_impulse(float error, s_havok_solver_step *const &step, unsigned char *op, float mass)
 {
 	mass = error * mass * step->error_scale;
 	if (mass > operation_float(op, 4))
@@ -64,7 +64,7 @@ static __forceinline float bounded_error_impulse(float error, solver_step_31c940
 		mass = mass * (operation_float(op, 8) / mass);
 	return mass;
 }
-static __forceinline float lin_vel(solver_linear_row_31e7b0 const *row, solver_velocity_31c940 *const &a, solver_velocity_31c940 *const &b)
+static __forceinline float lin_vel(s_havok_linear_jacobian_row const *row, s_havok_solver_velocity_accumulator *const &a, s_havok_solver_velocity_accumulator *const &b)
 {
 	solver_vec r, v, w;
 	r.set_sub(CV(a->linear), CV(b->linear));
@@ -75,7 +75,7 @@ static __forceinline float lin_vel(solver_linear_row_31e7b0 const *row, solver_v
 	v.add(r);
 	return v.sum3();
 }
-static __forceinline float ang_vel(solver_angular_row_31e7b0 const *row, solver_velocity_31c940 *const &a, solver_velocity_31c940 *const &b)
+static __forceinline float ang_vel(s_havok_angular_jacobian_row const *row, s_havok_solver_velocity_accumulator *const &a, s_havok_solver_velocity_accumulator *const &b)
 {
 	solver_vec v, w;
 	v.set_mul(CV(a->angular), CV(row->a));
@@ -83,7 +83,7 @@ static __forceinline float ang_vel(solver_angular_row_31e7b0 const *row, solver_
 	v.add(w);
 	return v.sum3();
 }
-static __forceinline void lin_apply(float impulse, solver_linear_row_31e7b0 const *row, solver_body_pair_31c940 bodies)
+static __forceinline void lin_apply(float impulse, s_havok_linear_jacobian_row const *row, s_havok_solver_body_pair bodies)
 {
 	solver_vec i, j, k, l;
 	i.set_mul(impulse, CV(bodies.a->inverse_inertia));
@@ -99,7 +99,7 @@ static __forceinline void lin_apply(float impulse, solver_linear_row_31e7b0 cons
 	VV(bodies.a->angular).add(i);
 	VV(bodies.b->angular).add(j);
 }
-static __forceinline void ang_apply(float impulse, solver_angular_row_31e7b0 const *row, solver_body_pair_31c940 bodies)
+static __forceinline void ang_apply(float impulse, s_havok_angular_jacobian_row const *row, s_havok_solver_body_pair bodies)
 {
 	solver_vec i, j;
 	i.set_mul(impulse, CV(bodies.a->inverse_inertia));
@@ -110,9 +110,9 @@ static __forceinline void ang_apply(float impulse, solver_angular_row_31e7b0 con
 	VV(bodies.b->angular).add(j);
 }
 
-static __forceinline void update_residual_pair(__m128 *const &cursor, solver_velocity_31c940 *const &a, solver_velocity_31c940 *const &b)
+static __forceinline void update_residual_pair(__m128 *const &cursor, s_havok_solver_velocity_accumulator *const &a, s_havok_solver_velocity_accumulator *const &b)
 {
-	solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)cursor;
+	s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)cursor;
 	solver_vec v1 = CV(a->angular), r1, v0, w0, w1;
 	v0.set_mul(v1, CV(row[0].a));
 	v1.mul(CV(row[1].a));
@@ -133,7 +133,7 @@ static __forceinline void update_residual_pair(__m128 *const &cursor, solver_vel
 	VV(row[1].linear).w() -= s1.x();
 }
 
-static __forceinline float lin_vel_axes(__m128 const &linear, __m128 const *axes, solver_velocity_31c940 *const &a, solver_velocity_31c940 *const &b)
+static __forceinline float lin_vel_axes(__m128 const &linear, __m128 const *axes, s_havok_solver_velocity_accumulator *const &a, s_havok_solver_velocity_accumulator *const &b)
 {
 	solver_vec r, v, w;
 	r.set_sub(CV(a->linear), CV(b->linear));
@@ -144,7 +144,7 @@ static __forceinline float lin_vel_axes(__m128 const &linear, __m128 const *axes
 	v.add(r);
 	return v.sum3();
 }
-static __forceinline void lin_apply_axes(float impulse, __m128 const &linear, __m128 const *axes, solver_velocity_31c940 *const &a, solver_velocity_31c940 *const &b)
+static __forceinline void lin_apply_axes(float impulse, __m128 const &linear, __m128 const *axes, s_havok_solver_velocity_accumulator *const &a, s_havok_solver_velocity_accumulator *const &b)
 {
 	solver_vec i, j, k, l;
 	i.set_mul(impulse, CV(a->inverse_inertia));
@@ -163,11 +163,11 @@ static __forceinline void lin_apply_axes(float impulse, __m128 const &linear, __
 
 // Solver state stays together through the iterations. Result publication then
 // reuses its storage for the result stride and current operation kind.
-union solver_phase_state_31c940
+union u_havok_solver_phase_state
 {
 	struct
 	{
-		solver_velocity_31c940 *a_home;
+		s_havok_solver_velocity_accumulator *a_home;
 		float saved_velocity;
 		long iteration;
 		float saved_error;
@@ -182,7 +182,7 @@ union solver_phase_state_31c940
 	} writing;
 };
 
-static __forceinline float const &capture_writeback_time(solver_step_31c940 *const &step)
+static __forceinline float const &capture_writeback_time(s_havok_solver_step *const &step)
 {
 	return step->inverse_time;
 }
@@ -190,8 +190,8 @@ static __forceinline float const &capture_writeback_time(solver_step_31c940 *con
 // once, case 8 names its factor, and the gotos back into the switches and case 5's goto loop
 // give retail's block layout (case 5's loop label is what aligns its multiply).
 // @retail 0x31c940
-long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *operations,
-	solver_velocity_31c940 *bodies, float *impulses)
+long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigned char *operations,
+	s_havok_solver_velocity_accumulator *bodies, float *impulses)
 {
 	long iteration;
 	float saved_error;
@@ -203,25 +203,25 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 
 	if (!g_480c60)
 	{
-		function_31c7d0();
+		havok_solver_startup();
 		if (!g_480c60) return 0;
 	}
 	for (iteration = 0; iteration < step->iterations; ++iteration)
 	{
-		solver_step_31c940 *initial_parameters = step;
+		s_havok_solver_step *initial_parameters = step;
 		saved_error = initial_parameters->error_scale;
 		saved_velocity = initial_parameters->velocity_scale;
 		unsigned char *op = operations;
 		__m128 *terms;
-		solver_velocity_31c940 *a;
+		s_havok_solver_velocity_accumulator *a;
 
-		solver_velocity_31c940 *b;
+		s_havok_solver_velocity_accumulator *b;
 		float *result = impulses;
 		for (;;)
 		{
-			solver_header_31c940 *header = (solver_header_31c940 *)op;
+			s_havok_constraint_operation_header *header = (s_havok_constraint_operation_header *)op;
 			a = header->bodies.a; b = header->bodies.b;
-			solver_body_pair_31c940 pair = { a, b };
+			s_havok_solver_body_pair pair = { a, b };
 			terms = header->terms;
 			op += sizeof(*header);
 			for (;;)
@@ -240,7 +240,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				do
 				{
-					solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+					s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 					float error = row->linear.m128_f32[3] * step->error_scale - lin_vel(row, a, b) * step->velocity_scale;
 					if (error > 0.0f)
 					{
@@ -297,7 +297,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 					terms += 6; normal_axes += 6; result += 2; op += 8;
 				if (*op != 3) goto dispatch;
 					{
-						solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+						s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 						float velocity_0 = lin_vel(row, a, b);
 						float velocity_1 = lin_vel(row + 1, a, b);
 						float error_0 = row[0].linear.m128_f32[3] * step->error_scale - velocity_0 * step->velocity_scale;
@@ -341,8 +341,8 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			// Two tangential rows and a spinning row share one friction limit.
 			case 8:
 			{
-				solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
-				solver_angular_row_31e7b0 *spin = (solver_angular_row_31e7b0 *)(row + 2);
+				s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
+				s_havok_angular_jacobian_row *spin = (s_havok_angular_jacobian_row *)(row + 2);
 				float factor = 1.0f;
 				float spin_mass = spin->a.m128_f32[3];
 				float spin_target = spin->b.m128_f32[3];
@@ -379,7 +379,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			// Two tangential rows share a circular friction limit.
 			case 7:
 			{
-				solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+				s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 				float velocity_0 = lin_vel(row, a, b);
 				float velocity_1 = lin_vel(row + 1, a, b);
 				float error_0 = row[0].linear.m128_f32[3] * step->friction_scale - velocity_0 * step->velocity_scale;
@@ -412,7 +412,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				do
 				{
-					solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)terms;
+					s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)terms;
 					angular_limit = operation_float(op, 4);
 					float &target = row->b.m128_f32[3];
 					float value = target;
@@ -435,7 +435,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				do
 				{
-					solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)terms;
+					s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)terms;
 					float velocity = ang_vel(row, a, b) * step->velocity_scale;
 					float error = (row->b.m128_f32[3] - operation_float(op, 4)) * operation_float(op, 12) - velocity;
 					if (error > 0.0f)
@@ -463,7 +463,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				do
 				{
-					solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)terms;
+					s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)terms;
 					float velocity = ang_vel(row, a, b);
 					float target = row->b.m128_f32[3];
 					float impulse = bounded_error_impulse(target - velocity, step, op, row->a.m128_f32[3]);
@@ -478,7 +478,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				do
 				{
-					solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)terms;
+					s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)terms;
 					float mass = row->a.m128_f32[3];
 					float target = row->b.m128_f32[3];
 					float velocity = ang_vel(row, a, b);
@@ -494,7 +494,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				do
 				{
-					solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+					s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 					float mass = row->a.m128_f32[3];
 					float target = row->linear.m128_f32[3];
 					float velocity = lin_vel(row, a, b);
@@ -510,7 +510,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				do
 				{
-					solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+					s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 					linear_limit = operation_float(op, 4);
 					float target = row->linear.m128_f32[3];
 					float impulse = (target * step->friction_scale - lin_vel(row, a, b) * step->velocity_scale) * row->a.m128_f32[3];
@@ -532,7 +532,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				do
 				{
-					solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+					s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 					float velocity = lin_vel(row, a, b) * step->velocity_scale;
 					float low = (row->linear.m128_f32[3] - operation_float(op, 4)) * step->error_scale - velocity;
 					if (low > 0.0f)
@@ -557,13 +557,13 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 			next_bounded_linear:
 				{
-					solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+					s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 					float velocity = lin_vel(row, a, b);
 					float target = row->linear.m128_f32[3];
 					float impulse = bounded_error_impulse(target - velocity, step, op, row->a.m128_f32[3]);
 					lin_apply(impulse, row, pair);
 					*result += impulse;
-					terms = (__m128 *)((s_linear_term_31c530 *)terms)->offset(1);
+					terms = (__m128 *)((s_havok_solver_linear_term *)terms)->offset(1);
 					++result; op += 16;
 				}
 				if (*op == 5)
@@ -572,7 +572,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			}
 			case 15:
 			{
-				solver_step_31c940 *parameters = ((solver_step_31c940 *const &)step);
+				s_havok_solver_step *parameters = ((s_havok_solver_step *const &)step);
 				saved_velocity = parameters->velocity_scale;
 				saved_error = parameters->error_scale;
 				parameters->velocity_scale = operation_float(op, 8);
@@ -599,7 +599,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 		// Retail consumes consecutive kind-2 bodies before checking the sentinel.
 		if (iteration == 0)
 		{
-			for (solver_velocity_31c940 *body = bodies;;)
+			for (s_havok_solver_velocity_accumulator *body = bodies;;)
 			{
 				switch ((signed char)body->kind)
 				{
@@ -618,7 +618,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 		}
 		else
 		{
-			for (solver_velocity_31c940 *body = bodies;;)
+			for (s_havok_solver_velocity_accumulator *body = bodies;;)
 			{
 				switch ((signed char)body->kind)
 				{
@@ -639,14 +639,14 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 		// The third operation byte classifies the residual row layout.
 		{
 		// This pass keeps B in a register across consecutive residual rows.
-		solver_velocity_31c940 *b;
+		s_havok_solver_velocity_accumulator *b;
 		op = operations;
 		// Retail advances the impulse cursor with each residual row, while
 		// this pass writes the remaining errors back into the row stream.
 		result = impulses;
 		for (;;)
 		{
-		solver_header_31c940 *header = (solver_header_31c940 *)op;
+		s_havok_constraint_operation_header *header = (s_havok_constraint_operation_header *)op;
 		a = header->bodies.a; b = header->bodies.b; terms = header->terms; op += 24;
 		for (;;)
 		{
@@ -671,7 +671,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			{
 				{
 					update_residual_pair(terms, a, b);
-					solver_angular_row_31e7b0 *spin = (solver_angular_row_31e7b0 *)(terms + 6);
+					s_havok_angular_jacobian_row *spin = (s_havok_angular_jacobian_row *)(terms + 6);
 					VV(spin->b).w() -= ang_vel(spin, a, b);
 					terms += 8;
 					result += 3;
@@ -683,7 +683,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			}
 			case 3:
 			{
-				solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+				s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 				do
 				{
 					solver_vec v, r, w;
@@ -701,7 +701,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			}
 			case 4:
 			{
-				solver_angular_row_31e7b0 *row = (solver_angular_row_31e7b0 *)terms;
+				s_havok_angular_jacobian_row *row = (s_havok_angular_jacobian_row *)terms;
 				do
 				{
 					VV(row->b).w() -= ang_vel(row, a, b);
@@ -730,7 +730,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 	float const *inverse_time_pointer;
 	for (;;)
 	{
-	solver_header_31c940 *header = (solver_header_31c940 *)op;
+	s_havok_constraint_operation_header *header = (s_havok_constraint_operation_header *)op;
 	long captured_stride = header->result_stride;
 	terms = header->terms;
 	destination = header->results;
@@ -747,7 +747,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			goto next_output_header;
 		case 3:
 		{
-			solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+			s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 
 			// Keep each stride read in retail order and retain the coefficient
 			// address through both outputs, which may overlap the input buffers.
@@ -760,7 +760,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			long second_stride = written_stride;
 			*(float *)(destination + 4) = row[1].linear.m128_f32[3] * inverse_time;
 			destination += second_stride;
-			terms = (__m128 *)((s_linear_term_31c530 *)terms)->offset(2);
+			terms = (__m128 *)((s_havok_solver_linear_term *)terms)->offset(2);
 			result += 2; op += 8; break;
 		}
 		case 2: case 5: case 6: case 11: case 13:
@@ -772,7 +772,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 				*(float *)destination = *result;
 				*(float *)(destination + 4) = terms[0].m128_f32[3] * *inverse_time_pointer;
 				destination += written_stride;
-				terms = (__m128 *)((s_linear_term_31c530 *)terms)->offset(1);
+				terms = (__m128 *)((s_havok_solver_linear_term *)terms)->offset(1);
 				++result; op += op[1];
 			} while (*(signed char *)op == written_kind);
 			break;
@@ -785,7 +785,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 				*(float *)destination = *result;
 				*(float *)(destination + 4) = terms[1].m128_f32[3] * *inverse_time_pointer;
 				destination += written_stride;
-				terms = (__m128 *)((s_angular_cursor_31c520 *)terms)->offset(1);
+				terms = (__m128 *)((s_havok_angular_term_cursor *)terms)->offset(1);
 				++result; op += op[1];
 			} while (*(signed char *)op == written_kind);
 			break;
@@ -795,14 +795,14 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			unsigned char *friction_result = *(unsigned char **)(op + 4);
 			// Earlier output may replace this word; read it after each store.
 			long const &friction_stride = *(long const *)(op + 16);
-			solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+			s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 			*(float *)friction_result = result[0];
 			*(float *)(friction_result + 4) = row[0].linear.m128_f32[3] * step->inverse_time;
 			inverse_time_pointer = &step->inverse_time;
 			friction_result += friction_stride;
 			*(float *)friction_result = result[1];
 			*(float *)(friction_result + 4) = row[1].linear.m128_f32[3] * *inverse_time_pointer;
-			terms = (__m128 *)((s_linear_term_31c530 *)terms)->offset(2);
+			terms = (__m128 *)((s_havok_solver_linear_term *)terms)->offset(2);
 			result += 2; op += 20; break;
 		}
 		case 8:
@@ -810,7 +810,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 			unsigned char *friction_result = *(unsigned char **)(op + 4);
 			// Earlier output may replace this word; read it after each store.
 			long const &friction_stride = *(long const *)(op + 16);
-			solver_linear_row_31e7b0 *row = (solver_linear_row_31e7b0 *)terms;
+			s_havok_linear_jacobian_row *row = (s_havok_linear_jacobian_row *)terms;
 			*(float *)friction_result = result[0];
 			*(float *)(friction_result + 4) = row[0].linear.m128_f32[3] * step->inverse_time;
 			inverse_time_pointer = &step->inverse_time;
@@ -823,7 +823,7 @@ long __cdecl solve_operations_31c940(solver_step_31c940 *step, unsigned char *op
 
 			*(float *)friction_result = result[2];
 			*(float *)(friction_result + 4) = terms[7].m128_f32[3] * *inverse_time_pointer;
-			terms = (__m128 *)((s_angular_cursor_31c520 *)(terms + 6))->offset(1);
+			terms = (__m128 *)((s_havok_angular_term_cursor *)(terms + 6))->offset(1);
 
 			result += 3; op += 24;
 			break;

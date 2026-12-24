@@ -15,8 +15,8 @@ A, B, SHAPES, PLACEMENTS, INPUT, COLLECTOR, CALLBACK = [
 
 @pytest.mark.parametrize('geometry', ['crossed', 'clamped', 'parallel', 'point', 'nonfinite', 'alias'])
 @pytest.mark.parametrize('precision', [0x007f, 0x027f, 0x037f])
-@pytest.mark.parametrize('va,name', [(0x2f3920, 'capsule_pair_2f3920::function_2f3920'),
-                                   (0x2f3d00, 'function_2f3d00')])
+@pytest.mark.parametrize('va,name', [(0x2f3920, 'c_havok_capsule_capsule_closest_view::havok_capsule_capsule_agent_closest'),
+                                   (0x2f3d00, 'havok_capsule_capsule_closest_points')])
 def test_capsule_contacts_against_retail(solver_images, precision, va, name, geometry):
     retail, compiled, symbols = solver_images
     entry = {s.va for s in symbols.find(name)}

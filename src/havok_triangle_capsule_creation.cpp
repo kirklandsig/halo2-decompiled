@@ -3,8 +3,9 @@
 // of shapes whose first is a triangle.
 #include "triangle_agent_2f42f0.h"
 
+// Creates the agent of a triangle and a capsule, in that order.
 // @retail 0x2f43b0
-swapped_triangle_agent_2f42f0 *__cdecl function_2f43b0(triangle_2f42f0 const **description, typed_2ed170 **other, dispatcher_2ed170 **dispatcher, long arg_3)
+c_havok_triangle_capsule_agent *__cdecl havok_triangle_capsule_agent_create(s_havok_capsule_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3)
 {
-	return new swapped_triangle_agent_2f42f0(description, arg_3);
+	return new c_havok_triangle_capsule_agent(description, arg_3);
 }

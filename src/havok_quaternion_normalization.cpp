@@ -1,15 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xmmintrin.h>
 
-struct s_1d8d60
+struct s_havok_rotation_quaternion
 {
 	__m128 field_0;
-	void function_1d8d60();
+	void havok_quaternion_normalize();
 };
 
+// Scales all four components of a rotation quaternion to give it unit length.
 // @retail 0x1d8d60
-void s_1d8d60::function_1d8d60()
+void s_havok_rotation_quaternion::havok_quaternion_normalize()
 {
 	__m128 local_0 = field_0;
 	__m128 local_1 = _mm_mul_ps(local_0, local_0);

@@ -1,11 +1,11 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "normalize3d.h"
 // @flags /O2 /arch:SSE /Gr
 
-struct s_294050
+struct s_flock_avoidance_state
 {
 	byte field_0[0x12];
 	short field_12;
@@ -14,7 +14,7 @@ struct s_294050
 	short field_24;
 };
 
-struct s_294051
+struct s_flock_avoidance_settings
 {
 	byte field_0[0x54];
 	real field_54;
@@ -24,17 +24,17 @@ struct s_294051
 	real field_70;
 };
 
-point3f *function_b9dd0(long arg_0, point3f *arg_1);
-real function_30bf0(vector3f *arg_0);
+point3f *object_get_world_position(long arg_0, point3f *arg_1);
+real vector3f_normalize_get_length(vector3f *arg_0);
 
-__forceinline real function_2941a7(vector3f const *vector)
+__forceinline real vector3f_magnitude(vector3f const *vector)
 {
 	return (real)sqrt(vector->i * vector->i + (vector->j * vector->j + vector->k * vector->k));
 }
 
-__forceinline real function_29419d(vector3f *arg_0)
+__forceinline real vector3f_normalize_with_length(vector3f *arg_0)
 {
-	real local_0 = function_2941a7(arg_0);
+	real local_0 = vector3f_magnitude(arg_0);
 	if (!(fabs(local_0) < 0.0001f))
 		vector3f_scale(arg_0, 1.0f / local_0, arg_0);
 	else
@@ -42,15 +42,16 @@ __forceinline real function_29419d(vector3f *arg_0)
 	return local_0;
 }
 
-__forceinline void function_294240(vector3f *arg_0, real arg_1, vector3f const *arg_2)
+__forceinline void vector3f_accumulate_scaled(vector3f *arg_0, real arg_1, vector3f const *arg_2)
 {
 	arg_0->i = arg_1 * arg_2->i + arg_0->i;
 	arg_0->j = arg_2->j * arg_1 + arg_0->j;
 	arg_0->k = arg_2->k * arg_1 + arg_0->k;
 }
 
+// Computes a steering vector, strength and speed for moving away from players and recent disturbances.
 // @retail 0x294050
-void function_294050(s_294050 const *arg_0, s_294051 const *arg_1, point3f const *arg_2,
+void flock_compute_avoidance(s_flock_avoidance_state const *arg_0, s_flock_avoidance_settings const *arg_1, point3f const *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5)
 {
 	*arg_3 = *g_4687a4;
@@ -70,10 +71,10 @@ void function_294050(s_294050 const *arg_0, s_294051 const *arg_1, point3f const
 			if (local_4 != NONE)
 			{
 				point3f local_5;
-				function_b9dd0(local_4, &local_5);
+				object_get_world_position(local_4, &local_5);
 				vector3f local_6;
 				vector3d_from_points3d(arg_2, &local_5, &local_6);
-				real local_7 = function_29419d(&local_6);
+				real local_7 = vector3f_normalize_with_length(&local_6);
 				real local_8;
 				if (local_1 > local_7)
 					local_8 = 1.0f;
@@ -83,7 +84,7 @@ void function_294050(s_294050 const *arg_0, s_294051 const *arg_1, point3f const
 					continue;
 				if (local_8 > 0.0f)
 				{
-					function_294240(arg_3, 0.0f - local_8, &local_6);
+					vector3f_accumulate_scaled(arg_3, 0.0f - local_8, &local_6);
 					if (local_8 > local_0)
 						local_0 = local_8;
 				}
@@ -94,7 +95,7 @@ void function_294050(s_294050 const *arg_0, s_294051 const *arg_1, point3f const
 	{
 		vector3f local_9;
 		vector3d_from_points3d(arg_2, &arg_0->field_14, &local_9);
-		real local_10 = function_30bf0(&local_9);
+		real local_10 = vector3f_normalize_get_length(&local_9);
 		real local_11 = arg_0->field_20 * local_1;
 		real local_12 = 0.0f;
 		if (local_11 > local_10)
@@ -104,14 +105,14 @@ void function_294050(s_294050 const *arg_0, s_294051 const *arg_1, point3f const
 		if (local_12 > 0.0f)
 		{
 			local_12 = arg_0->field_20 * local_12;
-			function_294240(arg_3, 0.0f - local_12, &local_9);
+			vector3f_accumulate_scaled(arg_3, 0.0f - local_12, &local_9);
 			if (local_12 > local_0)
 				local_0 = local_12;
 		}
 	}
 	if (local_0 > 0.0f)
 	{
-		function_30bf0(arg_3);
+		vector3f_normalize_get_length(arg_3);
 		real local_13 = arg_1->field_70 * local_0;
 		arg_3->i *= local_13;
 		arg_3->j *= local_13;

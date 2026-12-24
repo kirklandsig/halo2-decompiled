@@ -11,35 +11,35 @@
 #include "sphere_box_2f1ea0.h"
 
 // a contact: where the two sides touch, and its id
-struct contact_2f1b80
+struct s_havok_sphere_box_kept_contact
 {
-	contact_point_2f1ea0 where;
+	s_havok_sphere_box_contact where;
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(contacts_2f1b80, contact_2f1b80);
+ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_box_kept_contacts, s_havok_sphere_box_kept_contact);
 
-struct results_2f1b80
+struct s_havok_sphere_box_results
 {
-	contacts_2f1b80 *contacts;
+	s_havok_sphere_box_kept_contacts *contacts;
 };
 
-class contact_owner_2f1b80
+class c_havok_sphere_box_contact_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, contact_2f1b80 *contact) { return 0; }
+	virtual unsigned short add_contact(void const *a, void const *b, void const *input, s_havok_sphere_box_kept_contact *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 
 // the contact of a sphere with a box, added to the output with the id the
 // owner hands out; a miss drops it and hands the id back
 // @retail 0x2f1b80
-void class_2f1b80::function_2f1b80(void const *a, void const *b, void const *input, void *collector)
+void c_havok_sphere_box_update::havok_sphere_box_agent_update(void const *a, void const *b, void const *input, void *collector)
 {
 	timer_add_2ebc80("TtSphereBox");
-	results_2f1b80 *results = (results_2f1b80 *)collector;
-	contact_2f1b80 *contact = &results->contacts->next_slot();
+	s_havok_sphere_box_results *results = (s_havok_sphere_box_results *)collector;
+	s_havok_sphere_box_kept_contact *contact = &results->contacts->next_slot();
 	if (sphere_box_contact_2f1ea0(a, b, input, contact->where))
 	{
 		if (id == 0xffff)

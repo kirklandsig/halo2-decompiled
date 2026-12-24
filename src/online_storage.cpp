@@ -1,9 +1,9 @@
 // @flags /O2 /Gr
 #include "transaction_storage.h"
 #include "upload_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_053310.h"
+#include "voice_memory.h"
 #include "online_tasks.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -13,12 +13,13 @@
 struct s_http_connection_ab;
 extern s_http_connection_ab g_546a8c;
 
-bool __stdcall function_b5e40(void *block);
+bool __stdcall http_connection_close(void *block);
 void online_result_registration_clear(void);
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 
+// Allocates the upload buffer, of a size that depends on the stage of the program.
 // @retail 0xb3d30
-void __stdcall function_b3d30(long stage)
+void __stdcall online_result_upload_memory_initialize(long stage)
 {
 	long size;
 
@@ -39,12 +40,13 @@ void __stdcall function_b3d30(long stage)
 	g_547614 = size;
 }
 
+// Closes the upload connection and forgets the upload buffer and what waits in it.
 // @retail 0xb3db0
-void function_b3db0(void)
+void online_result_upload_memory_dispose(void)
 {
 	if (g_547610)
 	{
-		function_b5e40(&g_546a8c);
+		http_connection_close(&g_546a8c);
 		g_547610 = 0;
 		g_547614 = 0;
 		g_547618 = 0;
@@ -52,15 +54,16 @@ void function_b3db0(void)
 	}
 }
 
+// Ends an upload that is through: nothing waits any more, and the server query is closed.
 // @retail 0xb4020
-void function_b4020(void)
+void online_result_upload_finish(void)
 {
 	g_54761c = 0;
 	online_result_registration_clear();
 	long task_index = g_510584;
 	if (task_index != NONE)
 	{
-		function_6b640(task_index);
+		online_task_close(task_index);
 		g_510584 = NONE;
 	}
 	g_510580 = false;
@@ -70,10 +73,11 @@ void function_b4020(void)
 void online_result_upload_record_failure(void);
 
 
+// Gets the total and received size of a finished download to memory, and flags the task if that fails.
 // @retail 0xb45f0
-long function_b45f0(long task_index, dword *total_size, dword *received_size)
+long online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size)
 {
-    s_type_9df9da *task = online_task_try_get(task_index);
+    s_online_operation_record *task = online_task_try_get(task_index);
     BYTE *received = 0;
     ULONGLONG owner;
     FILETIME creation;
@@ -91,7 +95,7 @@ void unicode_string_snprintf(word *buffer, long maximum_count, word const *forma
 /* builds the server path of a file: the facility from the kind, then the title prefix, and the
    owner's id passed as the user or team id */
 // @retail 0xb4120
-bool function_b4120(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *arg_d4faef, dword *path_size)
+bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *arg_d4faef, dword *path_size)
 {
     bool result = true;
     long facility;
@@ -137,11 +141,11 @@ bool function_b4120(long kind, struct _XUID owner, wchar_t const *filename, wcha
     return result;
 }
 
-#include "unknown_0b4da0.h"
+#include "network_socket.h"
 
 struct s_http_connection_ab
 {
-    s_type_99af70 address;
+    s_network_address_and_port address;
     char hostname[16];
     s_transport_endpoint internal_endpoint;
     s_transport_endpoint *endpoint;
@@ -180,8 +184,9 @@ extern char const g_453094[] = "/upload_server/stats.ashx";
 char const *g_4672d8 = g_453094;
 bool online_result_get_address(long index, IN_ADDR *address);
 
+// Connects to one of the known upload servers, picked by the number of failed attempts.
 // @retail 0xb40b0
-bool function_b40b0()
+bool online_result_upload_connect()
 {
     long index = (dword)g_547620 % g_510588.count;
     bool result = false;
@@ -194,23 +199,24 @@ bool function_b40b0()
     return result;
 }
 
-bool function_b5e90(s_http_connection_ab *connection, bool *complete);
+bool http_connection_update(s_http_connection_ab *connection, bool *complete);
 
+// Connects to an upload server or carries on the transfer, and records a failure or the end of it.
 // @retail 0xb3fc0
-void function_b3fc0()
+void online_result_upload_advance()
 {
     if (!g_546a8c.state)
     {
-        if (!g_510580 || !function_b40b0())
+        if (!g_510580 || !online_result_upload_connect())
             online_result_upload_record_failure();
     }
     else
     {
         bool complete = false;
-        if (!function_b5e90(&g_546a8c, &complete) || GetTickCount() >= g_547624)
+        if (!http_connection_update(&g_546a8c, &complete) || GetTickCount() >= g_547624)
             online_result_upload_record_failure();
         else if (complete)
-            function_b4020();
+            online_result_upload_finish();
     }
 }
 
@@ -219,8 +225,9 @@ bool online_result_service_connected();
 void online_result_cache_start();
 void online_result_cache_update();
 
+// Runs the pending upload: finds the servers, sends the data and gives up when the time is over.
 // @retail 0xb3de0
-void function_b3de0()
+void online_result_upload_update()
 {
     bool connected = online_result_service_connected();
     if (g_546a89 != connected)
@@ -229,11 +236,11 @@ void function_b3de0()
         online_result_registration_clear();
         if (g_510584 != NONE)
         {
-            function_6b640(g_510584);
+            online_task_close(g_510584);
             g_510584 = NONE;
         }
         g_510580 = false;
-        function_b5e40(&g_546a8c);
+        http_connection_close(&g_546a8c);
         g_547620 = 0;
     }
     else if (connected && g_510584 != NONE)
@@ -253,7 +260,7 @@ void function_b3de0()
         else if (!g_510580)
             online_result_cache_start();
         else
-            function_b3fc0();
+            online_result_upload_advance();
     }
 }
 
@@ -293,8 +300,9 @@ static __forceinline long storage_error_ab(HRESULT error)
     }
 }
 
+// Starts the task that downloads a file from online storage to a directory; returns 0 or an error kind.
 // @retail 0xb4810
-long function_b4810(long kind, long controller, struct _XUID owner, wchar_t const *filename, char const *directory, long *task_out)
+long online_storage_download_to_file(long kind, long controller, struct _XUID owner, wchar_t const *filename, char const *directory, long *task_out)
 {
     (void)&controller;
     *task_out = NONE;
@@ -302,10 +310,10 @@ long function_b4810(long kind, long controller, struct _XUID owner, wchar_t cons
     long facility = storage_facility_ab(kind);
     wchar_t path[0x100];
     dword path_size = 0x100;
-    if (function_b4120(kind, owner, filename, path, &path_size))
+    if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
     {
         long task_index = online_task_new_if_logged_on();
-        s_type_9df9da *task = function_6b910(task_index);
+        s_online_operation_record *task = online_task_from_index(task_index);
         if (task)
         {
             HRESULT status = XOnlineStorageDownload(facility, controller, path, directory, 0, 0, (XONLINETASK_HANDLE *)&task->handle);
@@ -319,15 +327,16 @@ long function_b4810(long kind, long controller, struct _XUID owner, wchar_t cons
                 goto done;
             }
             result = storage_error_ab(status);
-            function_6b640(task_index);
+            online_task_close(task_index);
         }
     }
 done:
     return result;
 }
 
+// Starts the task that downloads a file from online storage to a buffer; returns 0 or an error kind.
 // @retail 0xb4450
-long function_b4450(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out)
+long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out)
 {
     (void)&controller;
     *task_out = NONE;
@@ -335,10 +344,10 @@ long function_b4450(long kind, long controller, struct _XUID owner, wchar_t cons
     long facility = storage_facility_ab(kind);
     wchar_t path[0x100];
     dword path_size = 0x100;
-    if (function_b4120(kind, owner, filename, path, &path_size))
+    if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
     {
         long task_index = online_task_new_if_logged_on();
-        s_type_9df9da *task = function_6b910(task_index);
+        s_online_operation_record *task = online_task_from_index(task_index);
         if (task)
         {
             HRESULT status = XOnlineStorageDownloadToMemory(facility, controller, path, buffer, size, 0, 0, (XONLINETASK_HANDLE *)&task->handle);
@@ -352,15 +361,16 @@ long function_b4450(long kind, long controller, struct _XUID owner, wchar_t cons
                 goto done;
             }
             result = storage_error_ab(status);
-            function_6b640(task_index);
+            online_task_close(task_index);
         }
     }
 done:
     return result;
 }
 
+// Starts the task that uploads a file from a directory to online storage; returns 0 or an error kind.
 // @retail 0xb4670
-long function_b4670(long controller, long kind, struct _XUID owner, wchar_t const *filename, char const *directory, long *task_out)
+long online_storage_upload_from_file(long controller, long kind, struct _XUID owner, wchar_t const *filename, char const *directory, long *task_out)
 {
     (void)&controller;
     *task_out = NONE;
@@ -368,10 +378,10 @@ long function_b4670(long controller, long kind, struct _XUID owner, wchar_t cons
     long facility = storage_facility_ab(kind);
     wchar_t path[0x100];
     dword path_size = 0x100;
-    if (function_b4120(kind, owner, filename, path, &path_size))
+    if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
     {
         long task_index = online_task_new_if_logged_on();
-        s_type_9df9da *task = function_6b910(task_index);
+        s_online_operation_record *task = online_task_from_index(task_index);
         if (task)
         {
             FILETIME expiration;
@@ -388,25 +398,26 @@ long function_b4670(long controller, long kind, struct _XUID owner, wchar_t cons
             else
             {
                 result = storage_error_ab(status);
-                function_6b640(task_index);
+                online_task_close(task_index);
             }
         }
     }
     return result;
 }
 
+// Starts the task that uploads a buffer to online storage; returns 0 or an error kind.
 // @retail 0xb42b0
-long function_b42b0(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out)
+long online_storage_upload_from_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out)
 {
     long result = 1;
     *task_out = NONE;
     long facility = storage_facility_ab(kind);
     wchar_t path[0x100];
     dword path_size = 0x100;
-    if (function_b4120(kind, owner, filename, path, &path_size))
+    if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
     {
         long task_index = online_task_new_if_logged_on();
-        s_type_9df9da *task = function_6b910(task_index);
+        s_online_operation_record *task = online_task_from_index(task_index);
         if (task)
         {
             FILETIME expiration = { 0, 0 };
@@ -436,7 +447,7 @@ long function_b42b0(long kind, long controller, struct _XUID owner, wchar_t cons
                 case 0x8015c009: result = 4; break;
                 default: result = 1; break;
                 }
-                function_6b640(task_index);
+                online_task_close(task_index);
             }
         }
     }
@@ -451,29 +462,31 @@ struct s_grs_source;
 struct s_packed_grs;
 struct s_packed_clc;
 void packed_grs_write(s_grs_source const *source, s_packed_grs *packed);
-bool __stdcall function_b3ed0(s_packed_clc const *data, long kind, char const *name);
+bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name);
 
+// Packs the results of a game and starts their upload.
 // @retail 0xb3e90
-void __stdcall function_b3e90(byte *results)
+void __stdcall online_result_upload_game_results(byte *results)
 {
     byte packed[0x150bc];
     packed_grs_write((s_grs_source const *)results, (s_packed_grs *)packed);
-    function_b3ed0((s_packed_clc const *)packed, sizeof(packed), "application/x-halo2pcr");
+    online_result_upload_start((s_packed_clc const *)packed, sizeof(packed), "application/x-halo2pcr");
 }
 
 s_upload_storage g_upload_storage;
 
 byte g_546a88;
-bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
-bool function_b6570(s_upload_ab *upload);
+bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
+bool http_upload_rewind(s_upload_ab *upload);
 
+// Compresses a block into the upload buffer and marks it to be sent, if no other upload is waiting.
 // @retail 0xb3ed0
-bool __stdcall function_b3ed0(s_packed_clc const *data, long kind, char const *name)
+bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name)
 {
     bool result = false;
     if (g_547610 && !g_54761c && !g_546a88)
     {
-        if (function_1995a0((byte const *)data, (dword)kind, (byte *)(g_547610 + 8), &g_547618, g_547614 - 8, 3))
+        if (zlib_block_compress((byte const *)data, (dword)kind, (byte *)(g_547610 + 8), &g_547618, g_547614 - 8, 3))
         {
             long *header = (long *)g_547610;
             header[0] = g_547618 + 8;
@@ -482,7 +495,7 @@ bool __stdcall function_b3ed0(s_packed_clc const *data, long kind, char const *n
             g_546abc = 1;
             g_5473f0 = (byte *)g_547610;
             g_5473f8 = g_547618;
-            function_b6570((s_upload_ab *)&g_546abc);
+            http_upload_rewind((s_upload_ab *)&g_546abc);
             strncpy(g_5470cc, name, 32);
             g_5470cc[31] = 0;
             g_547620 = 0;

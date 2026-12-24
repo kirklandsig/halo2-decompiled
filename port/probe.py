@@ -138,7 +138,7 @@ HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 # constant accepted as C++98 accepts it (-Wno-c++11-narrowing: the game
 # switches on an HRESULT with cases written as 0x8007000e, which clang's
 # C++11 rejects as narrowing by default and Microsoft's compiler, of C++98's
-# time, converts; unknown_0b3d30.cpp). Five more flags take back what
+# time, converts; online_storage.cpp). Five more flags take back what
 # clang's optimiser assumes and Microsoft's compiler does not: that memory
 # is only read by the type it was written with (-fno-strict-aliasing: the
 # game reads a float as a long everywhere), that signed arithmetic never
@@ -563,7 +563,7 @@ def game_build(args):
     """Whether a file is compiled with GAME_BUILD=1, as tools/game_build.py
     compiles the whole game: drafts that do not match yet in, the checker's
     stand-ins for them out, and the few globals and class members whose
-    form differs between the two builds (globals.cpp, unknown_30e4b0.cpp,
+    form differs between the two builds (globals.cpp, havok_world_query_volumes.cpp,
     include/game_results_object.h) as the whole game has them. The port
     builds the whole game, so clang, the port's compiler, defines it unless
     told not to (--no-game-build, or no_game_build in the settings another
@@ -2928,7 +2928,7 @@ def run_narrow_params(args):
 # depend on loads alone, not on a value the cycle changes, and that writes nothing its loads could read. msvc.h
 # declares the ones that are real with PORT_WAITS, which keeps clang from optimising the function.
 WAITS_READ = {
-    "function_68e20": "an empty last view leaves the count as it is, so the console's loop would not end either",
+    "simulation_world_dispose": "an empty last view leaves the count as it is, so the console's loop would not end either",
 }
 IR_NAME = r'%(?:"[^"]+"|[-\w$.]+)'
 IR_GLOBAL_RE = re.compile(r'^(?:getelementptr inbounds \(.*)?@(?:"[^"]+"|[\w$.?@]+)')

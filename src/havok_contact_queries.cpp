@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_1cec30.h"
-#include "unknown_181a10.h"
+#include "real_math_types.h"
+#include "havok_components.h"
+#include "havok_contact_queries.h"
 #include "matrix_transform.h"
 #include "contact_shape.h"
 #include "dot_product_jki.h"
@@ -40,11 +40,11 @@ struct s_query_collector_entries
 	}
 };
 
-struct source_2df020;
-class class_2df020
+struct s_havok_found_contact;
+class c_havok_contact_array_writer
 {
 public:
-	void function_2df020(source_2df020 const *source);
+	void havok_contact_array_append(s_havok_found_contact const *source);
 };
 
 class c_query_array_collector : public c_query_collector
@@ -57,7 +57,7 @@ public:
 	   from far away) */
 	virtual void collect(s_batch_contact const *contact)
 	{
-		((class_2df020 *)this)->function_2df020((source_2df020 const *)contact);
+		((c_havok_contact_array_writer *)this)->havok_contact_array_append((s_havok_found_contact const *)contact);
 	}
 	byte unknown08[8];
 	s_query_collector_entries entries;
@@ -147,7 +147,7 @@ void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 	}
 }
 
-// s_query_batch_result moved to include/unknown_181a10.h
+// s_query_batch_result moved to include/havok_contact_queries.h
 
 class c_query_batch_collector : public c_query_collector
 {
@@ -192,8 +192,9 @@ struct s_query_component
 
 extern short g_54e898;
 
+// Finds the nearest ground contact above the slope threshold for each vehicle contact sphere.
 // @retail 0x1821d0
-void __stdcall function_1821d0(long component_index, real scale,
+void __stdcall havok_component_query_ground_contacts(long component_index, real scale,
 	s_query_batch_result *results, long count)
 {
 	s_query_component *component = &((s_query_component *)g_51e9b8->data)[component_index & 0xffff];
@@ -236,7 +237,7 @@ class c_bounded_query_world
 {
 public:
 	void cast_ray(s_bounded_ray const *ray, c_query_callback *callback);
-	bool function_182800(struct s_vehicle_ray *ray_data, long excluded_component);
+	bool havok_bounded_ray_find_nearest(struct s_vehicle_ray *ray_data, long excluded_component);
 	byte unknown00[0x60];
 	__m128 lower;
 	__m128 upper;
@@ -249,7 +250,7 @@ static inline real query_coordinate_pin(real value, real lower, real upper)
 
 struct s_vehicle_ray;
 
-__forceinline real function_182801(real arg_0, real const *arg_1, real const *arg_2)
+__forceinline real havok_clamp_ray_coordinate(real arg_0, real const *arg_1, real const *arg_2)
 {
     return *arg_1 > arg_0 ? *arg_1 : (arg_0 > *arg_2 ? *arg_2 : arg_0);
 }
@@ -257,7 +258,7 @@ __forceinline real function_182801(real arg_0, real const *arg_1, real const *ar
 /* casts a ray through the bounded world and reports the nearest hit. A member: retail's callers load the
    world straight into ESI and test it there (0xf6670, 0x206090), which a free function's argument does not give */
 // @retail 0x182800
-bool c_bounded_query_world::function_182800(s_vehicle_ray *ray_data, long excluded_component)
+bool c_bounded_query_world::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {
 	s_query_result *result = (s_query_result *)ray_data;
 	point3f end;
@@ -280,8 +281,8 @@ bool c_bounded_query_world::function_182800(s_vehicle_ray *ray_data, long exclud
 	collector.found = false;
 	for (long i = 0; i < 3; i++)
 	{
-		ray.from.m128_f32[i] = function_182801(origin.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
-		ray.to.m128_f32[i] = function_182801(end.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
+		ray.from.m128_f32[i] = havok_clamp_ray_coordinate(origin.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
+		ray.to.m128_f32[i] = havok_clamp_ray_coordinate(end.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
 	}
 	_control87(0x9001f, 0x8001f);
 	_mm_setcsr(_mm_getcsr() | 0x1f80);
@@ -366,7 +367,7 @@ class hkWorld;
 extern hkWorld *g_51e9a4;
 void voice_fpu_enter();
 
-__forceinline void function_183672(point3f *arg_0, point3f const *arg_1, __m128 const *arg_2, real arg_3)
+__forceinline void havok_get_opposite_contact_point(point3f *arg_0, point3f const *arg_1, __m128 const *arg_2, real arg_3)
 {
     vector3f local_0;
     local_0.i = arg_2->m128_f32[0];
@@ -380,7 +381,7 @@ __forceinline void function_183672(point3f *arg_0, point3f const *arg_1, __m128 
 /* The collector and its eight in-place contacts are one aggregate, as 0x183910 declares them;
    that puts j, first and i in retail's spill slots. */
 // @retail 0x183670
-bool __stdcall function_183670(long component_a, long component_b, point3f *a, point3f *b, real *distance)
+bool __stdcall havok_components_find_closest_points(long component_a, long component_b, point3f *a, point3f *b, real *distance)
 {
 	bool result = false;
 	if (component_a != NONE && component_b != NONE)
@@ -419,7 +420,7 @@ bool __stdcall function_183670(long component_a, long component_b, point3f *a, p
 						{
 							*distance = contacts[k].position_distance.m128_f32[3];
 							real_point3d_set(b, contacts[k].position_distance.m128_f32[0], contacts[k].position_distance.m128_f32[1], contacts[k].position_distance.m128_f32[2]);
-							function_183672(a, b, &contacts[k].normal, *distance);
+							havok_get_opposite_contact_point(a, b, &contacts[k].normal, *distance);
 							result = true;
 						}
 					}
@@ -439,10 +440,10 @@ extern s_slot_entry_list *g_4e0340;
 struct s_lookup_source;
 struct s_bsp3d;
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
-short *function_1ee410(s_lookup_source const *source, short *result);
-void function_182b90(c_material_shape *shape, hkEntity const *entity, real *friction, real *restitution, short *material);
+short *havok_surface_get_material_index(s_lookup_source const *source, short *result);
+void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity, real *friction, real *restitution, short *material);
 long havok_entity_property_2002_get(hkEntity const *entity);
-bool function_181db0(long index, vector3f *result);
+bool structure_get_surface_velocity(long index, vector3f *result);
 
 struct s_batch_contact
 {
@@ -568,7 +569,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 				byte *record = *(byte **)((byte *)g_4e0340 + 0x2c) + entry * 8;
 				bsp3d_get_plane((s_bsp3d *)g_4e0340, *(short *)record, &plane);
 				if (record[4] & 0x20)
-					results[key].flag2c = function_181db0(*(short *)(record + 6), &results[key].surface_vector);
+					results[key].flag2c = structure_get_surface_velocity(*(short *)(record + 6), &results[key].surface_vector);
 				if (dot3f_jki(&plane.n, (vector3f const *)&origin) - plane.d > 0.0f)
 					results[key].normal = plane.n;
 				else
@@ -586,7 +587,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	{
 		hkEntity *entity = query_node_entity((s_node *)second);
 		real friction, restitution;
-		function_182b90((c_material_shape *)second->shape, entity, &friction, &restitution, &results[key].material.m_index);
+		havok_get_contact_material((c_material_shape *)second->shape, entity, &friction, &restitution, &results[key].material.m_index);
 		if (entity)
 		{
 			index = havok_entity_component_index_get(entity);

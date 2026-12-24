@@ -1,13 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_13E8A0.CPP: the text drawing state: font, colours, shadow,
+/* TEXT_LAYOUT.CPP: the text drawing state: font, colours, shadow,
    justification and tab stops */
 
-#include "unknown_11c920.h"
-#include "unknown_13eeb0.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "font_prediction_argument.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "font_loading.h"
-#include "unknown_030290.h"
+#include "render_view_records.h"
 #include "text_style_clear.h"
 #include <string.h>
 
@@ -25,11 +25,12 @@ s_text_bounds g_4e7394;
 
 typedef void (__stdcall *text_glyph_callback)(long, long, long, long, long,
 	real, real, real, real, real, real, real, long, long);
-void __stdcall function_13f0e0(text_glyph_callback callback, short_rectangle2d const *bounds,
+void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text);
 
+// Grows the measured bounds by one character, called for each character of a text being measured.
 // @retail 0x13e8e0
-void __stdcall function_13e8e0(long unknown0, long font, long unknown2, long unknown3, long unknown4,
+void __stdcall text_measure_add_glyph(long unknown0, long font, long unknown2, long unknown3, long unknown4,
 	real x, real y, real unknown7, real unknown8, real width, real height, real scale, long unknown12, long unknown13)
 {
 	s_font_header *header = font_get(g_4e28f4[font]);
@@ -50,8 +51,9 @@ void __stdcall function_13e8e0(long unknown0, long font, long unknown2, long unk
 	}
 }
 
+// Measures decoded characters laid out in a rectangle: the ink bounds and the place of the end.
 // @retail 0x13ea60
-void function_13ea60(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
+void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *line_bounds, dword const *text, real scale)
 {
 	short position[2];
@@ -65,7 +67,7 @@ void function_13ea60(short_rectangle2d const *bounds, short_rectangle2d *ink_bou
 		g_4e7394.ascending_height = header->ascending_height;
 		g_4e7394.descending_height = header->descending_height;
 	}
-	function_13f0e0(function_13e8e0, bounds, position, NULL, 0, scale, text);
+	text_layout_lines(text_measure_add_glyph, bounds, position, NULL, 0, scale, text);
 	line_bounds->left = position[0];
 	line_bounds->right = position[0] + 1;
 	line_bounds->top = position[1] - g_4e7394.ascending_height;
@@ -73,14 +75,15 @@ void function_13ea60(short_rectangle2d const *bounds, short_rectangle2d *ink_bou
 	*ink_bounds = g_4e7394.rectangle;
 }
 
-void function_13eb60(color4f const *color);
+void text_set_color_unlimited(color4f const *color);
 
 /* the brightest colour text is drawn in: a colour with every channel above
    this is scaled down to it */
 #define k_maximum_text_brightness 0.68f
 
+// Sets the text color, darkened when all its channels are brighter than text may be.
 // @retail 0x13ec70
-void function_13ec70(color4f const *color)
+void text_set_color(color4f const *color)
 {
 	color4f c = *color;
 	bool local_1 = true;
@@ -100,17 +103,19 @@ void function_13ec70(color4f const *color)
 		c.green *= scale;
 		c.blue *= scale;
 	}
-	function_13eb60(&c);
+	text_set_color_unlimited(&c);
 }
 
+// Clears the text style: first font, no tab stops, left justified, in the default color.
 // @retail 0x13e8a0
-void function_13e8a0()
+void text_style_reset()
 {
 	text_style_clear();
 }
 
+// Sets the tab stops of the text style, at most sixteen.
 // @retail 0x13eb20
-void function_13eb20(short const *tab_stops, short count)
+void text_set_tab_stops(short const *tab_stops, short count)
 {
 	g_4e73a0.tab_stop_count = count > 16 ? 16 : count;
 	if (g_4e73a0.tab_stop_count > 0)
@@ -119,8 +124,9 @@ void function_13eb20(short const *tab_stops, short count)
 	}
 }
 
+// Sets the text color, with each channel kept from 0 to 1 but no limit on brightness.
 // @retail 0x13eb60
-void function_13eb60(color4f const *color)
+void text_set_color_unlimited(color4f const *color)
 {
 	bool valid =
 		color->alpha >= 0.0f && 1.0f >= color->alpha &&
@@ -150,8 +156,9 @@ void function_13eb60(color4f const *color)
 	}
 }
 
+// Sets the shadow color of text, or turns the shadow off when none is given.
 // @retail 0x13ed50
-void function_13ed50(color4f const *field_24)
+void text_set_shadow_color(color4f const *field_24)
 {
 	if (field_24)
 	{
@@ -164,19 +171,21 @@ void function_13ed50(color4f const *field_24)
 	}
 }
 
+// Loads a font and selects it for the text that follows.
 // @retail 0x13ed90
-void function_13ed90(long font)
+void text_set_font(long font)
 {
 	font_get(g_4e28f4[font]);
 	g_4e73a0.font = font;
 }
 
+// Sets font, style, justification, flags, color and shadow of the text that follows.
 // @retail 0x13edb0
-void function_13edb0(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24)
+void text_set_style(long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24)
 {
 	font_get(g_4e28f4[font]);
 	g_4e73a0.font = font;
-	function_13ec70(color);
+	text_set_color(color);
 	if (field_24)
 	{
 		g_4e73a0.shadow = true;
@@ -193,9 +202,9 @@ void function_13edb0(long font, long style, long justification, dword flags, col
 
 /* ---- string iteration ---- */
 
-#include "unknown_13fd90.h"
+#include "unicode_characters.h"
 
-bool font_cache_predict_character(s_13eeb1 font_index, s_13eeb1 character);
+bool font_cache_predict_character(s_font_prediction_argument font_index, s_font_prediction_argument character);
 long unicode_escape_character_lookup(word character, bool *found);
 bool unicode_line_break_allowed(utf32 previous, utf32 character);
 
@@ -245,8 +254,9 @@ static __forceinline dword alpha_rgb_to_pixel32(real alpha, real const *rgb)
 	return pixel;
 }
 
+// Prepares a walk over decoded characters with a font, a justification and packed colors.
 // @retail 0x13f470
-bool function_13f470(s_text_iterator *iterator, long font, short justification, dword const *string, short style, color4f const *color, bool const *shadow, color4f const *field_24)
+bool text_iterator_initialize(s_text_iterator *iterator, long font, short justification, dword const *string, short style, color4f const *color, bool const *shadow, color4f const *field_24)
 {
 	memset(iterator, 0, sizeof(*iterator));
 	iterator->string = string;
@@ -270,8 +280,9 @@ bool function_13f470(s_text_iterator *iterator, long font, short justification, 
 	return iterator->field_4_3 != NULL;
 }
 
+// Reads the next token: a character, tab, new line, change of justification or the end.
 // @retail 0x13f5a0
-void function_13f5a0(s_text_iterator *iterator)
+void text_iterator_next(s_text_iterator *iterator)
 {
 	long character;
 	long token;
@@ -334,21 +345,22 @@ void function_13f5a0(s_text_iterator *iterator)
 	iterator->token = token;
 }
 
+// Asks the font cache for all the decoded characters, and returns whether all are loaded.
 // @retail 0x13eeb0
-bool function_13eeb0(dword const *string, long font)
+bool text_characters_are_ready(dword const *string, long font)
 {
 	bool result = true;
 	s_text_iterator iterator;
 
-	if (function_13f470(&iterator, font, (short)g_4e73a0.justification, string, (short)g_4e73a0.style, &g_4e73a0.color, &g_4e73a0.shadow, &g_4e73a0.field_24))
+	if (text_iterator_initialize(&iterator, font, (short)g_4e73a0.justification, string, (short)g_4e73a0.style, &g_4e73a0.color, &g_4e73a0.shadow, &g_4e73a0.field_24))
 	{
 		for (;;)
 		{
-			function_13f5a0(&iterator);
+			text_iterator_next(&iterator);
 			if (iterator.token == _text_token_character)
 			{
-				s_13eeb1 local_1 = { iterator.character };
-				s_13eeb1 local_2 = { font };
+				s_font_prediction_argument local_1 = { iterator.character };
+				s_font_prediction_argument local_2 = { font };
 				if (!font_cache_predict_character(local_2, local_1))
 				{
 					result = false;
@@ -403,23 +415,25 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 		maximum_count--;
 	}
 }
+// Asks the font cache for all characters of a string, and returns whether all are loaded.
 // @retail 0x13ee20
-bool function_13ee20(word const *string, long font)
+bool text_string_is_ready(word const *string, long font)
 {
 	dword characters[0x800];
 	unicode_string_to_characters(0x800, string, characters);
-	return function_13eeb0(characters, font);
+	return text_characters_are_ready(characters, font);
 }
 
+// Returns whether all characters of a string are loaded in the font of the text style.
 // @retail 0x13ef30
-bool function_13ef30(word const *string)
+bool text_string_is_ready_as_styled(word const *string)
 {
-	return function_13ee20(string, g_4e73a0.font);
+	return text_string_is_ready(string, g_4e73a0.font);
 }
 /* whether a private use character is drawn as a glyph (rather than being a
    formatting code) */
 // @retail 0x13f660
-bool function_13f660(utf32 codepoint)
+bool text_character_is_colored_icon(utf32 codepoint)
 {
 	long character = codepoint.value;
 	bool result = false;
@@ -494,7 +508,7 @@ struct s_font_cache_flags
 long font_cache_get_character(long font_index, long character, s_font_cache_flags flags);
 bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags);
 s_font_character_header *font_cache_get_character_header(long font_index, long character, s_font_cache_flags flags);
-short function_122570(s_font_header const *header, dword first_character, dword second_character);
+short font_get_kerning(s_font_header const *header, dword first_character, dword second_character);
 
 struct s_text_line_measurement
 {
@@ -507,7 +521,7 @@ struct s_text_line_measurement
    and the index it stops at. Retail computes the advance product once and copies it into a
    second register (movaps) for the width update: the edge test and the update each name it */
 // @retail 0x13ef40
-s_text_line_measurement function_13ef40(s_text_iterator *iterator, point2f const *position, box2f const *bounds, real scale)
+s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f const *position, box2f const *bounds, real scale)
 {
 	long index = 0;
 	real width = 0.0f;
@@ -518,14 +532,14 @@ s_text_line_measurement function_13ef40(s_text_iterator *iterator, point2f const
 	do
 	{
 		bool wrapped = false;
-		function_13f5a0(iterator);
+		text_iterator_next(iterator);
 		if (iterator->token == _text_token_character)
 		{
 			s_font_cache_flags flags = { true, true };
 			s_font_character_header *header = font_cache_get_character_header(iterator->font, iterator->character, flags);
 			if (header)
 			{
-				real kerning = function_122570(iterator->field_4_3, iterator->previous_character, iterator->character) * scale;
+				real kerning = font_get_kerning(iterator->field_4_3, iterator->previous_character, iterator->character) * scale;
 				real offset = *(short *)header->unknown08 * scale;
 				real advance = (short)header->unknown00 * scale;
 				real edge_advance = (short)header->unknown00 * scale;
@@ -563,8 +577,9 @@ s_text_line_measurement function_13ef40(s_text_iterator *iterator, point2f const
 	return result;
 }
 
+// Places each character of a line, clips it to the bounds and calls back for those still visible.
 // @retail 0x13f700
-void function_13f700(box2f const *bounds, box2f const *clip, short first,
+void text_layout_line_characters(box2f const *bounds, box2f const *clip, short first,
 	text_glyph_callback callback, point2f *position, dword color, dword shadow,
 	dword const *text, short last, real scale)
 {
@@ -589,13 +604,13 @@ void function_13f700(box2f const *bounds, box2f const *clip, short first,
 	if (right > left && bottom > top)
 	{
 		s_text_iterator iterator;
-		if (function_13f470(&iterator, g_4e73a0.font, (short)g_4e73a0.justification, text,
+		if (text_iterator_initialize(&iterator, g_4e73a0.font, (short)g_4e73a0.justification, text,
 			(short)g_4e73a0.style, &g_4e73a0.color, &g_4e73a0.shadow, &g_4e73a0.field_24))
 		{
 			iterator.index = first;
 			while (iterator.index < last)
 			{
-				function_13f5a0(&iterator);
+				text_iterator_next(&iterator);
 				if (!iterator.character)
 					break;
 				if (iterator.token == _text_token_character && ((long)iterator.character < 0 || (long)iterator.character > 31))
@@ -608,7 +623,7 @@ void function_13f700(box2f const *bounds, box2f const *clip, short first,
 						real source_y = 0.0f;
 						real width = header->width;
 						real height = header->height;
-						real kerning = function_122570(iterator.field_4_3, iterator.previous_character, iterator.character) * scale;
+						real kerning = font_get_kerning(iterator.field_4_3, iterator.previous_character, iterator.character) * scale;
 						real offset = *(short *)header->unknown08 * scale;
 						real x = position->x + offset + kerning;
 						real y = position->y - *(short *)(header->unknown08 + 2) * scale;
@@ -630,7 +645,7 @@ void function_13f700(box2f const *bounds, box2f const *clip, short first,
 						{
 							dword pixel = color;
 							utf32 codepoint = { iterator.character };
-							if (function_13f660(codepoint)) pixel |= 0xffffff;
+							if (text_character_is_colored_icon(codepoint)) pixel |= 0xffffff;
 							callback((long)&iterator, iterator.font, iterator.character, pixel, shadow,
 								x, y, source_x, source_y, width, height, scale,
 								(long)g_4e73a0.vertex_proc, g_4e73a0.vertex_proc_parameter);
@@ -643,8 +658,9 @@ void function_13f700(box2f const *bounds, box2f const *clip, short first,
 	}
 }
 
+// Lays out text in a rectangle, line by line and tab by tab, and calls back for each character.
 // @retail 0x13f0e0
-void __stdcall function_13f0e0(text_glyph_callback callback, short_rectangle2d const *bounds,
+void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *arg_c5cac5, short_rectangle2d const *clip, short line_gap, real scale, dword const *text)
 {
 	long tab = 0;
@@ -653,7 +669,7 @@ void __stdcall function_13f0e0(text_glyph_callback callback, short_rectangle2d c
 	long wrapped_line = 0;
 	point2f position = { (real)bounds->left, (real)bounds->top };
 	s_text_iterator iterator;
-	if (!function_13f470(&iterator, g_4e73a0.font, (short)g_4e73a0.justification, text,
+	if (!text_iterator_initialize(&iterator, g_4e73a0.font, (short)g_4e73a0.justification, text,
 		(short)g_4e73a0.style, &g_4e73a0.color, &g_4e73a0.shadow, &g_4e73a0.field_24))
 		goto done;
 	do
@@ -689,7 +705,7 @@ void __stdcall function_13f0e0(text_glyph_callback callback, short_rectangle2d c
 		long ascent = header->ascending_height;
 		height += ascent;
 		position.y = (ascent + height * ((short)wrapped_line + (short)line)) * scale + line_bounds.y0;
-		s_text_line_measurement measured = function_13ef40(&iterator, &position, &line_bounds, scale);
+		s_text_line_measurement measured = text_measure_line(&iterator, &position, &line_bounds, scale);
 		header = iterator.field_4_3;
 		switch (justification)
 		{
@@ -714,7 +730,7 @@ void __stdcall function_13f0e0(text_glyph_callback callback, short_rectangle2d c
 			}
 			else
 				clipping = NULL;
-			function_13f700(&line_bounds, clipping, (short)first, callback, &position, iterator.color, iterator.field_24, text, (short)measured.index, scale);
+			text_layout_line_characters(&line_bounds, clipping, (short)first, callback, &position, iterator.color, iterator.field_24, text, (short)measured.index, scale);
 		}
 		iterator.index = (short)measured.index;
 		switch (iterator.token)
@@ -752,10 +768,11 @@ done:
 	}
 }
 
+// Measures a string laid out in a rectangle: the bounds of its ink and the place where it ends.
 // @retail 0x13e9c0
-void function_13e9c0(word const *text, short_rectangle2d const *bounds, short_rectangle2d *a, short_rectangle2d *b, real scale)
+void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *a, short_rectangle2d *b, real scale)
 {
 	dword characters[0x800];
 	unicode_string_to_characters(0x800, text, characters);
-	function_13ea60(bounds, a, b, characters, scale);
+	text_measure_characters(bounds, a, b, characters, scale);
 }

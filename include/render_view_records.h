@@ -1,7 +1,7 @@
-/* UNKNOWN_030290.H: view, camera and flag structures used by 0x30290..0x30e30 */
+/* RENDER_VIEW_RECORDS.H: view, camera and flag structures used by 0x30290..0x30e30 */
 
-#ifndef UNKNOWN_030290_H
-#define UNKNOWN_030290_H
+#ifndef RENDER_VIEW_RECORDS_H
+#define RENDER_VIEW_RECORDS_H
 
 #include "camera_storage.h"
 

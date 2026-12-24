@@ -4,7 +4,7 @@
 #ifndef GAME_LOOP_H
 #define GAME_LOOP_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
 #include <stddef.h>
@@ -25,7 +25,7 @@ __forceinline short game_options_difficulty(s_game_options_view const *options)
 }
 
 /* the kinds of thing the game focuses on (g_4e6948->value11fa); the scripts
-   set _game_focus_object with an object index (unknown_29f5b0) */
+   set _game_focus_object with an object index (hs_game_evaluators) */
 enum e_game_focus
 {
 	_game_focus_none = 0,
@@ -38,7 +38,7 @@ enum e_game_focus
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
 
-/* the per tick timer at g_510c6c (unknown_1552e0.cpp, 0x78 bytes), as the
+/* the per tick timer at g_510c6c (camera_lifecycle.cpp, 0x78 bytes), as the
    tick reads it */
 struct s_game_loop_tick_timer
 {

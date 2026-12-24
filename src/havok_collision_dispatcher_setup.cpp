@@ -6,9 +6,10 @@
 // (0x2e5990).
 #include "dispatcher_views_2e5990.h"
 
+// Selects collision routines by shape pair and tracks response objects, fallback types and registrations.
 // @retail 0x2e5fd0
-s_1c3a40::s_1c3a40(void *default_entry_, referenced_2d88a0 *empty)
-	: dispatcher_base_2e5fd0(default_entry_)
+s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *default_entry_, c_havok_referenced_object *empty)
+	: c_havok_dispatcher_base(default_entry_)
 {
 	field_4d8c = false;
 	field_4d8d = true;
@@ -27,5 +28,5 @@ s_1c3a40::s_1c3a40(void *default_entry_, referenced_2d88a0 *empty)
 	{
 		type_mask[type] = 1 << type;
 	}
-	((table_2e5990 *)this)->reset();
+	((s_havok_agent_reset_view *)this)->reset();
 }

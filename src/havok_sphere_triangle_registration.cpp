@@ -3,35 +3,35 @@
 // shape types in the handler table.
 #include "agent_table_2e5d50.h"
 
-struct description_2ed170;
-struct dispatcher_2ed170;
-class swapped_triangle_terms_2f0e70;
-struct triangle_2f0e70;
-class triangle_terms_2f0e70;
-class typed_2ed170;
-swapped_triangle_terms_2f0e70 *__cdecl function_2f0ef0(triangle_2f0e70 const **description, typed_2ed170 **other, dispatcher_2ed170 **dispatcher, long arg_3);
-void __cdecl function_2f1830(void const *a, void const *b, void const *input, void *collector);
-void __cdecl function_2f18f0(void const *a, void const *b, void const *input, void *collector);
-void __cdecl function_2f1950(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-triangle_terms_2f0e70 *__cdecl function_2f0e70(description_2ed170 const *description, triangle_2f0e70 const **other, dispatcher_2ed170 **dispatcher, long arg_3);
-void __cdecl function_2f1690(void const *a, void const *b, void const *input, void *collector);
-void __cdecl function_2f13e0(void const *a, void const *b, void const *input, void *collector);
-void __cdecl function_2fe830(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+struct s_havok_transform_agent_side;
+struct s_havok_transform_factory_table;
+class c_havok_triangle_sphere_agent;
+struct s_havok_sphere_query_triangle;
+class c_havok_sphere_triangle_agent;
+class c_havok_transform_type_view;
+c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3);
+void __cdecl havok_triangle_sphere_penetrations(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_triangle_sphere_closest_points(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_triangle_sphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_sphere_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long arg_3);
+void __cdecl havok_sphere_triangle_penetrations(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_sphere_triangle_closest_points(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // registers handlers for pairs of shape types, each pair both ways round
 // where the pair differs
 // @retail 0x2f1ab0
-void __cdecl function_2f1ab0(s_1c3a40 *table)
+void __cdecl havok_sphere_triangle_agent_register(s_havok_collision_dispatcher *table)
 {
-	handlers_2e5d50 handlers;
-	handlers.handler[0] = (handler_2e5d50)function_2f0ef0;
-	handlers.handler[1] = (handler_2e5d50)function_2f1830;
-	handlers.handler[2] = (handler_2e5d50)function_2f18f0;
-	handlers.handler[3] = (handler_2e5d50)function_2f1950;
-	table->function_2e5d50(&handlers, 5, 4);
-	handlers.handler[0] = (handler_2e5d50)function_2f0e70;
-	handlers.handler[1] = (handler_2e5d50)function_2f1690;
-	handlers.handler[2] = (handler_2e5d50)function_2f13e0;
-	handlers.handler[3] = (handler_2e5d50)function_2fe830;
-	table->function_2e5d50(&handlers, 4, 5);
+	s_havok_agent_callbacks handlers;
+	handlers.handler[0] = (handler_2e5d50)havok_triangle_sphere_agent_create;
+	handlers.handler[1] = (handler_2e5d50)havok_triangle_sphere_penetrations;
+	handlers.handler[2] = (handler_2e5d50)havok_triangle_sphere_closest_points;
+	handlers.handler[3] = (handler_2e5d50)havok_triangle_sphere_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, 5, 4);
+	handlers.handler[0] = (handler_2e5d50)havok_sphere_triangle_agent_create;
+	handlers.handler[1] = (handler_2e5d50)havok_sphere_triangle_penetrations;
+	handlers.handler[2] = (handler_2e5d50)havok_sphere_triangle_closest_points;
+	handlers.handler[3] = (handler_2e5d50)havok_pair_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, 4, 5);
 }

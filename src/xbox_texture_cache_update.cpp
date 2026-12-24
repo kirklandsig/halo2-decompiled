@@ -1,32 +1,33 @@
 // @flags /O2 /Ob1 /Gr
-/* the texture cache's per-frame update (unknown_12c0d0.cpp's state).
+/* the texture cache's per-frame update (texture_cache_bitmaps.cpp's state).
    Retail calls both functions out of line, so they live in a file of their own
    built /Ob1, where LTCG doesn't inline them: 0x12c600 from its callers (bink
    playback, havok memory, the simulation world's buffers), and 0x12c5b0 from
    the update's text, also where that stands in 0x146e30's loop. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "physical_memory.h"
 #include "texture_cache_update.h"
 
 extern s_physical_object *g_4e6464;
 extern long g_4e6488;
 
-void function_12c530(void);
+void texture_cache_forget_recent_textures(void);
 
+// Counts a frame of the texture cache and moves the clock of its memory on.
 // @retail 0x12c5b0
-void function_12c5b0(void)
+void texture_cache_advance_frame(void)
 {
 	if (++g_4e6488 == 0)
 	{
-		function_12c530();
+		texture_cache_forget_recent_textures();
 	}
 	physical_memory_new_frame(g_4e6464);
 }
 
 /* updates the locks and the loads, and every 200 milliseconds the scale */
 // @retail 0x12c600
-void function_12c600(void)
+void texture_cache_update_frame(void)
 {
 	texture_cache_update_inlined();
 }

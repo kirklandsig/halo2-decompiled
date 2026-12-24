@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_219880.CPP: a randomized sound parameter: a value interpolated
+/* SOUND_RANDOM_PARAMETERS.CPP: a randomized sound parameter: a value interpolated
    between two bounds, plus an offset and a random variation */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "interpolate_linear.h"
 
 /* (16 bytes) */
@@ -20,8 +20,9 @@ static inline real sound_random_range(dword *seed, real lower, real upper)
 	return lower + (upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f));
 }
 
+// Interpolates between the bounds and adds the fixed offset and a random variation.
 // @retail 0x219880
-real function_219880(s_sound_random_parameter const *parameter, dword *seed, real interpolation)
+real sound_evaluate_random_parameter(s_sound_random_parameter const *parameter, dword *seed, real interpolation)
 {
 	real value = interpolate_linear(parameter->lower, parameter->upper, interpolation);
 

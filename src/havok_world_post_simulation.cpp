@@ -5,16 +5,16 @@
 
 struct event_318700;
 
-class listener_318700
+class c_havok_post_simulation_listener
 {
 public:
 	virtual void slot_0() {}
-	virtual void notify(struct class_30c180 *source, event_318700 *event) {}
+	virtual void notify(struct s_havok_saved_motion_slot *source, event_318700 *event) {}
 };
 
-struct array_318700
+struct s_havok_post_simulation_listeners
 {
-	listener_318700 **data;
+	c_havok_post_simulation_listener **data;
 	int size;
 
 	void remove_at_ordered(int index)
@@ -27,21 +27,22 @@ struct array_318700
 	}
 };
 
-struct class_30c180
+struct s_havok_saved_motion_slot
 {
 	char unknown0[0x84];
-	array_318700 listeners;
+	s_havok_post_simulation_listeners listeners;
 
-	long function_30c180() const;
+	long havok_get_saved_dynamic_motion() const;
 };
 
+// Notifies world listeners after simulation, removes cleared entries and calls the final listener.
 // @retail 0x318700
-void __cdecl function_318700(class_30c180 *source, event_318700 *event)
+void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, event_318700 *event)
 {
 	int i;
 	for (i = source->listeners.size - 1; i >= 0; i--)
 	{
-		listener_318700 *listener = source->listeners.data[i];
+		c_havok_post_simulation_listener *listener = source->listeners.data[i];
 		if (listener)
 		{
 			listener->notify(source, event);
@@ -54,7 +55,7 @@ void __cdecl function_318700(class_30c180 *source, event_318700 *event)
 			source->listeners.remove_at_ordered(i);
 		}
 	}
-	listener_318700 *last = (listener_318700 *)source->function_30c180();
+	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)source->havok_get_saved_dynamic_motion();
 	if (last)
 	{
 		last->notify(source, event);

@@ -3,12 +3,12 @@
 #include "force_motion_31acd0.h"
 #include <stddef.h>
 
-typedef char force_motion_size[sizeof(force_motion_31acd0) == 0x110 ? 1 : -1];
-typedef char force_motion_force[offsetof(force_motion_31acd0, force) == 0xf0 ? 1 : -1];
-typedef char force_motion_torque[offsetof(force_motion_31acd0, torque) == 0x100 ? 1 : -1];
+typedef char force_motion_size[sizeof(c_havok_motion_force_view) == 0x110 ? 1 : -1];
+typedef char force_motion_force[offsetof(c_havok_motion_force_view, force) == 0xf0 ? 1 : -1];
+typedef char force_motion_torque[offsetof(c_havok_motion_force_view, torque) == 0x100 ? 1 : -1];
 
 // @retail 0x31acd0
-void force_motion_31acd0::add_force_at(__m128 const &value, __m128 const &point)
+void c_havok_motion_force_view::add_force_at(__m128 const &value, __m128 const &point)
 {
 	force = _mm_add_ps(force, value);
 	__m128 const arm = _mm_sub_ps(point, field_70);
@@ -25,7 +25,7 @@ void force_motion_31acd0::add_force_at(__m128 const &value, __m128 const &point)
 // use its float broadcast. The angle multiplies length by field_c first.
 // Separate quaternion and centre scopes let both phases reuse vector slots.
 // @retail 0x31b700
-void force_motion_31acd0::interpolate_sweep(float fraction, float delta_time)
+void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_time)
 {
 	{
 		double step = -delta_time * as_vector_319f70(field_70)(3);
@@ -33,18 +33,18 @@ void force_motion_31acd0::interpolate_sweep(float fraction, float delta_time)
 		as_vector_319f70(field_70).add_mul(broadcast_319f70(step), saved_linear);
 		as_vector_319f70(field_60)(3) = as_vector_319f70(saved_angular).xyz_length() * field_c * step;
 		{
-			quaternion_319300 spin;
+			c_havok_rotation_quaternion spin;
 			as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), saved_angular);
 			spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_415120);
-			quaternion_319300 change;
-			change.function_319300(spin, *(quaternion_319300 const *)&rotation);
+			c_havok_rotation_quaternion change;
+			change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
 			rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(step), change.vector));
-			((s_1d8d60 *)&rotation)->function_1d8d60();
+			((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
 		}
-		transform_rotation.function_372500(&rotation);
+		transform_rotation.havok_rotation_from_quaternion(&rotation);
 		{
-			vector_2db7a0 centre;
-			centre.function_2db7a0(*(rotation_2db630 const *)&rotation, *(vector_2db7a0 const *)&field_20);
+			s_havok_quaternion_rotated_vector centre;
+			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&field_20);
 			transform_translation = _mm_sub_ps(field_70, centre.v);
 		}
 	}
@@ -55,30 +55,30 @@ void force_motion_31acd0::interpolate_sweep(float fraction, float delta_time)
 		as_vector_319f70(field_70).add_mul(broadcast_319f70(step), saved_linear);
 		as_vector_319f70(field_60)(3) = as_vector_319f70(saved_angular).xyz_length() * field_c * step;
 		{
-			quaternion_319300 spin;
+			c_havok_rotation_quaternion spin;
 			as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), saved_angular);
 			spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_415120);
-			quaternion_319300 change;
-			change.function_319300(spin, *(quaternion_319300 const *)&rotation);
+			c_havok_rotation_quaternion change;
+			change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
 			rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(step), change.vector));
-			((s_1d8d60 *)&rotation)->function_1d8d60();
+			((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
 		}
-		transform_rotation.function_372500(&rotation);
+		transform_rotation.havok_rotation_from_quaternion(&rotation);
 		{
-			vector_2db7a0 centre;
-			centre.function_2db7a0(*(rotation_2db630 const *)&rotation, *(vector_2db7a0 const *)&field_20);
+			s_havok_quaternion_rotated_vector centre;
+			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&field_20);
 			transform_translation = _mm_sub_ps(field_70, centre.v);
 		}
 	}
 	as_vector_319f70(field_70)(3) = fraction;
 }
 
-void class_31ad80::push_at(__m128 const &value, __m128 const &point)
+void c_havok_diagonal_inertia_motion::push_at(__m128 const &value, __m128 const &point)
 {
-	((force_motion_31acd0 *)this)->add_force_at(value, point);
+	((c_havok_motion_force_view *)this)->add_force_at(value, point);
 }
 
-void class_31ad80::interpolate(float fraction, float step_length)
+void c_havok_diagonal_inertia_motion::interpolate(float fraction, float step_length)
 {
-	((force_motion_31acd0 *)this)->interpolate_sweep(fraction, step_length);
+	((c_havok_motion_force_view *)this)->interpolate_sweep(fraction, step_length);
 }

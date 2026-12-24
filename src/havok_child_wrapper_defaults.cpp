@@ -3,22 +3,23 @@
 // second field in place.
 #include <new>
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct cleared_2fbff0 : class_2df1e0
+struct s_havok_empty_wrapper_info : s_havok_shape_description
 {
 	long field_4;
 
-	cleared_2fbff0() : field_4(0) {}
+	s_havok_empty_wrapper_info() : field_4(0) {}
 };
 
+// Constructs a child wrapper description with a zero user value and a null child.
 // @retail 0x2fbff0
-void __cdecl function_2fbff0(void *memory)
+void __cdecl havok_child_wrapper_initialize_info(void *memory)
 {
-	new (memory) cleared_2fbff0();
+	new (memory) s_havok_empty_wrapper_info();
 }

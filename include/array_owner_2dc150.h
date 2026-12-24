@@ -1,21 +1,21 @@
 #ifndef ARRAY_OWNER_2DC150_H
 #define ARRAY_OWNER_2DC150_H
 // Havok (third-party physics library): one of the services the library
-// creates at start-up (unknown_2d7540.cpp registers it).
+// creates at start-up (havok_service_registration.cpp registers it).
 #include "reference_counted_2d88a0.h"
 
 // an array of 8-byte elements, empty and not owning its storage at first;
 // its storage goes back to the allocator unless the array does not own it
 // (top bit of the capacity)
-struct array_2dc1c0
+struct s_havok_service_array
 {
 	void *data;
 	long count;
 	unsigned long capacity_and_flags;
 
-	array_2dc1c0() : data(0), count(0), capacity_and_flags(0x80000000) {}
+	s_havok_service_array() : data(0), count(0), capacity_and_flags(0x80000000) {}
 
-	~array_2dc1c0()
+	~s_havok_service_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -26,13 +26,13 @@ struct array_2dc1c0
 
 // an object holding such an array. Retail's table is 0x4123d8, its deleting
 // destructor (0x2dc190); the destructor is 0x2dc1c0 and the factory 0x2dc150.
-class array_owner_2dc150 : public referenced_2d88a0
+class c_havok_array_service : public c_havok_referenced_object
 {
 public:
 	REFERENCED_NEW_2D88A0(0x13)
 
-	array_2dc1c0 items;
+	s_havok_service_array items;
 };
 
-typedef char assert_array_owner_2dc150_size[(sizeof(array_owner_2dc150) == 0x14) ? 1 : -1];
+typedef char assert_array_owner_2dc150_size[(sizeof(c_havok_array_service) == 0x14) ? 1 : -1];
 #endif

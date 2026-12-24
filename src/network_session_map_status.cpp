@@ -1,15 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_065340.CPP: publishing the current session's map status (built with
-   SSE, apart from its neighbours in unknown_054fe0.cpp) */
+/* NETWORK_SESSION_MAP_STATUS.CPP: publishing the current session's map status (built with
+   SSE, apart from its neighbours in session_local_users.cpp) */
 
-#include "unknown_4cf790.h"
-#include "unknown_11c920.h"
+#include "transport_and_player_cache.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_058ee0.h"
+#include "network_session_records.h"
+#include "party_and_match_sessions.h"
 
 /* one local user's state (0xd0 bytes) */
 #pragma pack(push, 1)
@@ -64,13 +64,13 @@ extern s_session_interface_globals g_4cd868;
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
-void __stdcall function_65530(long user_index);
+void __stdcall network_session_interface_update_ratings(long user_index);
 bool game_loop_running(void);
 long map_location_progress_get(char const *map_name);
-real __stdcall function_122dd0(byte *map_name, long mode, long type);
-bool __stdcall function_163890(char const *map_name, long mode);
+real __stdcall map_load_get_progress(byte *map_name, long mode, long type);
+bool __stdcall map_request_and_wait(char const *map_name, long mode);
 
-static __forceinline bool function_65341(c_class_58d20 **out)
+static __forceinline bool network_session_interface_get_active_session(c_network_game_session **out)
 {
  long state = 0;
  if (g_527330.initialized)
@@ -82,7 +82,7 @@ static __forceinline bool function_65341(c_class_58d20 **out)
    bool result = false;
    if (g_527330.initialized)
    {
-    c_class_58d20 *current = (c_class_58d20 *)g_527330.session_a;
+    c_network_game_session *current = (c_network_game_session *)g_527330.session_a;
     if (current->state) { *out = current; result = true; }
    }
    return result;
@@ -92,7 +92,7 @@ static __forceinline bool function_65341(c_class_58d20 **out)
    bool result = false;
    if (g_527330.initialized)
    {
-    c_class_58d20 *current = (c_class_58d20 *)g_527330.session_b;
+    c_network_game_session *current = (c_network_game_session *)g_527330.session_b;
     if (current->state) { *out = current; result = true; }
    }
    return result;
@@ -104,13 +104,13 @@ static __forceinline bool function_65341(c_class_58d20 **out)
 /* publishes the current session's map status, load progress and variant to the
    session interface globals, then refreshes each valid local user */
 // @retail 0x65340
-void function_065340(void)
+void network_session_interface_update_map_status(void)
 {
-	c_class_58d20 *session = 0;
+	c_network_game_session *session = 0;
 	long status = 0;
 	real progress = 0.0f;
 	long variant_index = NONE;
-	bool found = function_65341(&session);
+	bool found = network_session_interface_get_active_session(&session);
 	if (found && session && SESSION_STATE_IS_LIVE(session->state))
 	{
 		long first_id;
@@ -129,14 +129,14 @@ void function_065340(void)
 			else
 			{
 				long location = map_location_progress_get((char const *)name);
-				progress = function_122dd0(name, 0, first_id == NONE);
+				progress = map_load_get_progress(name, 0, first_id == NONE);
 				switch (location)
 				{
 				case 1: status = 2; break;
 				case 2: status = 3; break;
 				case 3: status = 1; break;
 				default:
-					function_163890((char const *)name, 1);
+					map_request_and_wait((char const *)name, 1);
 					break;
 				}
 			}
@@ -152,7 +152,7 @@ void function_065340(void)
 	for (long i = 0; i < 4; i++)
 	{
 		if (g_4cd868.users[i].valid)
-			function_65530(i);
+			network_session_interface_update_ratings(i);
 	}
 }
 

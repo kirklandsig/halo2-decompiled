@@ -8,7 +8,7 @@
 // turned into the world's frame, their last lanes cleared, then a step with
 // the transform's position from the quaternion; the next result is returned
 // @retail 0x31a8c0
-solver_result_31a8c0 const *class_31a870::function_31a8c0(float const *step, float scale, solver_result_31a8c0 const *result)
+s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_velocity_motion_advance(float const *step, float scale, s_havok_solver_motion_result const *result)
 {
 	as_vector_319f70(field_40).set_mul(broadcast_319f70(scale), result->linear_velocity);
 	as_vector_319f70(field_50).set_mul(broadcast_319f70(scale), rotate_319f70(transform_rotation, result->angular_velocity));
@@ -19,22 +19,22 @@ solver_result_31a8c0 const *class_31a870::function_31a8c0(float const *step, flo
 }
 
 // Both diagonal-motion tables call the same step on this prefix.
-class motion_31b060 : public class_3114d0
+class c_havok_diagonal_motion_step : public class_3114d0
 {
 public:
 	__m128 saved_40;
 	__m128 saved_50;
-	void function_31b060(float const *step);
+	void havok_diagonal_motion_integrate_pose(float const *step);
 
 	MOTION_STEP_319F70
 };
 
 typedef char assert_diagonal_step_prefix[
-	offsetof(class_31ad80, saved_40) == offsetof(motion_31b060, saved_40) &&
-	offsetof(class_31ad80, saved_50) == offsetof(motion_31b060, saved_50) &&
-	offsetof(class_31ad80, diagonal) == sizeof(motion_31b060) ? 1 : -1];
+	offsetof(c_havok_diagonal_inertia_motion, saved_40) == offsetof(c_havok_diagonal_motion_step, saved_40) &&
+	offsetof(c_havok_diagonal_inertia_motion, saved_50) == offsetof(c_havok_diagonal_motion_step, saved_50) &&
+	offsetof(c_havok_diagonal_inertia_motion, diagonal) == sizeof(c_havok_diagonal_motion_step) ? 1 : -1];
 
-void class_31ad80::integrate(lane_a_motion_step const *step)
+void c_havok_diagonal_inertia_motion::integrate(lane_a_motion_step const *step)
 {
-	((motion_31b060 *)this)->function_31b060(&step->delta_time);
+	((c_havok_diagonal_motion_step *)this)->havok_diagonal_motion_integrate_pose(&step->delta_time);
 }

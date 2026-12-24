@@ -3,14 +3,14 @@
 // object to the allocator with the last one.
 #include "physics_allocator.h"
 
-class class_3009c0_allocator
+class c_havok_tree_allocator
 {
 public:
 	virtual void slot0() = 0;
 	virtual void free_object(void *object) = 0;
 };
 
-class class_3009c0
+class c_havok_counted_tree
 {
 public:
 	char unknown0[0x24];
@@ -20,11 +20,11 @@ public:
 };
 
 // @retail 0x3009c0
-void class_3009c0::drop_one_reference()
+void c_havok_counted_tree::drop_one_reference()
 {
 	if (--reference_count == 0)
 	{
-		class_3009c0_allocator *allocator = (class_3009c0_allocator *)g_480118;
+		c_havok_tree_allocator *allocator = (c_havok_tree_allocator *)g_480118;
 		allocator->free_object(this);
 	}
 }

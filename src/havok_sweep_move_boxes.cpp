@@ -6,7 +6,7 @@
 
 // non-zero when the boxes are apart on x or z: a box's upper words less the
 // other's lower words go negative
-__forceinline unsigned long apart_xz_2e0350(element_2e1090 const &box, element_2e1090 const &other)
+__forceinline unsigned long apart_xz_2e0350(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	short const a = box.slots[5] - other.slots[4];
 	short const b = box.slots[3] - other.slots[1];
@@ -16,7 +16,7 @@ __forceinline unsigned long apart_xz_2e0350(element_2e1090 const &box, element_2
 }
 
 // non-zero when the boxes are apart on x or y
-__forceinline unsigned long apart_xy_2e0350(element_2e1090 const &box, element_2e1090 const &other)
+__forceinline unsigned long apart_xy_2e0350(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	short const a = box.slots[2] - other.slots[0];
 	short const b = box.slots[5] - other.slots[4];
@@ -26,14 +26,14 @@ __forceinline unsigned long apart_xy_2e0350(element_2e1090 const &box, element_2
 }
 
 // whether the boxes are apart on the two axes other than `axis`
-__forceinline bool apart_elsewhere_2e0350(int axis, element_2e1090 const &box, element_2e1090 const &other)
+__forceinline bool apart_elsewhere_2e0350(int axis, s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	return (axis == 0 && apart_yz_2e1090(box, other)) || (axis == 1 && apart_xz_2e0350(box, other))
 		|| (axis == 2 && apart_xy_2e0350(box, other));
 }
 
 // where `value` sits in the cell's list of boxes, or -1
-__forceinline long find_box_2e0350(cell_2e1090 const *cell, unsigned short value)
+__forceinline long find_box_2e0350(s_havok_sweep_grid_cell const *cell, unsigned short value)
 {
 	for (long position = 0; position < cell->boxes.size; position++)
 	{
@@ -46,17 +46,17 @@ __forceinline long find_box_2e0350(cell_2e1090 const *cell, unsigned short value
 }
 
 // a pair of the two boxes' owners appended to `pairs`
-__forceinline void add_pair_2e0350(pairs_2e1090 *pairs, element_2e1090 const &box, element_2e1090 const &other)
+__forceinline void add_pair_2e0350(pairs_2e1090 *pairs, s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
-	pair_2e1090 &pair = pairs->next_slot();
+	s_havok_sweep_overlap_pair &pair = pairs->next_slot();
 	pair.first = (long *)box.owner;
 	pair.second = other.owner;
 }
 
 // the boxes start overlapping: a pair, or for a grid cell's box, the box
 // joins the cell's list
-__forceinline void start_overlap_2e0350(cell_2e1090 *cells, element_2e1090 const &box, unsigned long index,
-	element_2e1090 const &other, pairs_2e1090 *pairs, bool cell_mode)
+__forceinline void start_overlap_2e0350(s_havok_sweep_grid_cell *cells, s_havok_sweep_box const &box, unsigned long index,
+	s_havok_sweep_box const &other, pairs_2e1090 *pairs, bool cell_mode)
 {
 	if (!cell_mode)
 	{
@@ -68,14 +68,14 @@ __forceinline void start_overlap_2e0350(cell_2e1090 *cells, element_2e1090 const
 	}
 	else
 	{
-		((cell_2e1090 *)((char *)cells + (other.owner & ~1)))->boxes.append((unsigned short)index);
+		((s_havok_sweep_grid_cell *)((char *)cells + (other.owner & ~1)))->boxes.append((unsigned short)index);
 	}
 }
 
 // the boxes stop overlapping: a pair, or for a grid cell's box, the box
 // leaves the cell's list
-__forceinline void stop_overlap_2e0350(cell_2e1090 *cells, element_2e1090 const &box, unsigned long index,
-	element_2e1090 const &other, pairs_2e1090 *pairs, bool cell_mode)
+__forceinline void stop_overlap_2e0350(s_havok_sweep_grid_cell *cells, s_havok_sweep_box const &box, unsigned long index,
+	s_havok_sweep_box const &other, pairs_2e1090 *pairs, bool cell_mode)
 {
 	if (!cell_mode)
 	{
@@ -87,7 +87,7 @@ __forceinline void stop_overlap_2e0350(cell_2e1090 *cells, element_2e1090 const 
 	}
 	else
 	{
-		cell_2e1090 *const cell = (cell_2e1090 *)((char *)cells + (other.owner & ~1));
+		s_havok_sweep_grid_cell *const cell = (s_havok_sweep_grid_cell *)((char *)cells + (other.owner & ~1));
 		long const found = find_box_2e0350(cell, (unsigned short)index);
 		cell->boxes.size--;
 		cell->boxes.data[found] = cell->boxes.data[cell->boxes.size];
@@ -99,21 +99,21 @@ __forceinline void stop_overlap_2e0350(cell_2e1090 *cells, element_2e1090 const 
 // another on this axis while the other two overlap already, the pair is
 // added (or removed); on the x axis a grid cell's box instead gains (or
 // loses) the box
-__forceinline void move_on_axis_2e0350(class_2e1090 *sweep, int axis, element_2e1090 *data, element_2e1090 &box,
+__forceinline void move_on_axis_2e0350(c_havok_axis_sweep *sweep, int axis, s_havok_sweep_box *data, s_havok_sweep_box &box,
 	unsigned long index, int new_low, int new_high, bool cell_mode, pairs_2e1090 *added, pairs_2e1090 *removed)
 {
 	int const low_slot = axis == 0 ? 4 : axis == 1 ? 0 : 1;
 	int const high_slot = axis == 0 ? 5 : axis == 1 ? 2 : 3;
-	endpoints_2e0f80 &endpoints = sweep->axes[axis];
+	s_havok_sweep_axis &endpoints = sweep->axes[axis];
 	// the lower end moves down
 	{
 		int position = box.slots[low_slot];
-		endpoint_2e0f80 *endpoint = endpoints.data + position;
+		s_havok_sweep_endpoint *endpoint = endpoints.data + position;
 		int value;
 		while (new_low < (value = endpoint[-1].value))
 		{
 			int const other_id = endpoint[-1].id;
-			element_2e1090 &other = data[other_id];
+			s_havok_sweep_box &other = data[other_id];
 			endpoint->value = (unsigned short)value;
 			endpoint->id = other_id;
 			if (value & 1)
@@ -137,13 +137,13 @@ __forceinline void move_on_axis_2e0350(class_2e1090 *sweep, int axis, element_2e
 	}
 	// the upper end moves up
 	{
-		endpoint_2e0f80 *endpoint = endpoints.data + box.slots[high_slot];
+		s_havok_sweep_endpoint *endpoint = endpoints.data + box.slots[high_slot];
 		int value;
 		while (new_high > (value = endpoint[1].value))
 		{
 			endpoint++;
 			box.slots[high_slot]++;
-			element_2e1090 &other = data[endpoint->id];
+			s_havok_sweep_box &other = data[endpoint->id];
 			endpoint[-1] = endpoint[0];
 			endpoint->id = (unsigned short)index;
 			if ((value & 1) == 0)
@@ -162,13 +162,13 @@ __forceinline void move_on_axis_2e0350(class_2e1090 *sweep, int axis, element_2e
 	}
 	// the upper end moves down
 	{
-		endpoint_2e0f80 *endpoint = endpoints.data + box.slots[high_slot];
+		s_havok_sweep_endpoint *endpoint = endpoints.data + box.slots[high_slot];
 		int value;
 		while (new_high < (value = endpoint[-1].value))
 		{
 			endpoint--;
 			box.slots[high_slot]--;
-			element_2e1090 &other = data[endpoint->id];
+			s_havok_sweep_box &other = data[endpoint->id];
 			endpoint[1] = endpoint[0];
 			endpoint->id = (unsigned short)index;
 			if ((value & 1) == 0)
@@ -188,13 +188,13 @@ __forceinline void move_on_axis_2e0350(class_2e1090 *sweep, int axis, element_2e
 	}
 	// the lower end moves up
 	{
-		endpoint_2e0f80 *endpoint = endpoints.data + box.slots[low_slot];
+		s_havok_sweep_endpoint *endpoint = endpoints.data + box.slots[low_slot];
 		int value;
 		while (new_low > (value = endpoint[1].value))
 		{
 			endpoint++;
 			box.slots[low_slot]++;
-			element_2e1090 &other = data[endpoint->id];
+			s_havok_sweep_box &other = data[endpoint->id];
 			endpoint[-1] = endpoint[0];
 			endpoint->id = (unsigned short)index;
 			if (value & 1)
@@ -215,10 +215,10 @@ __forceinline void move_on_axis_2e0350(class_2e1090 *sweep, int axis, element_2e
 }
 
 // both corners of a box quantized
-__forceinline void quantize_box_2e0350(class_2e1090 const *sweep, bounds_2e0020 const &box, quantized_box_2e1090 &out)
+__forceinline void quantize_box_2e0350(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, quantized_box_2e1090 &out)
 {
-	corner_words_2e1090 lower;
-	corner_words_2e1090 upper;
+	s_havok_quantized_corner lower;
+	s_havok_quantized_corner upper;
 	quantize_corner_2e1090(box.lower, sweep->lower_offset, sweep->scale,
 		*(__m128 const *)g_4125e0, *(__m128 const *)g_4125d0, lower);
 	quantize_corner_2e1090(box.upper, sweep->upper_offset, sweep->scale,
@@ -233,19 +233,20 @@ __forceinline void quantize_box_2e0350(class_2e1090 const *sweep, bounds_2e0020 
 
 // one box moved to its quantized bounds along x (where grid cells' boxes
 // gain or lose it), then y, then z
-__forceinline void move_box_2e0350(class_2e1090 *sweep, long *owner, quantized_box_2e1090 const &bounds,
+__forceinline void move_box_2e0350(c_havok_axis_sweep *sweep, long *owner, quantized_box_2e1090 const &bounds,
 	pairs_2e1090 *added, pairs_2e1090 *removed)
 {
-	element_2e1090 *data = sweep->elements.data;
+	s_havok_sweep_box *data = sweep->elements.data;
 	unsigned long index = *owner;
-	element_2e1090 &box = data[index];
+	s_havok_sweep_box &box = data[index];
 	move_on_axis_2e0350(sweep, 0, data, box, index, bounds.low[0], bounds.high[0], true, added, removed);
 	move_on_axis_2e0350(sweep, 1, data, box, index, bounds.low[1], bounds.high[1], false, added, removed);
 	move_on_axis_2e0350(sweep, 2, data, box, index, bounds.low[2], bounds.high[2], false, added, removed);
 }
 
+// Moves boxes to new bounds along each axis and lists the pairs that start and stop overlapping.
 // @retail 0x2e0350
-void class_2e1090::function_2e0350(long *const *owners, bounds_2e0020 const *bounds, long count, pairs_2e1090 *added, pairs_2e1090 *removed)
+void c_havok_axis_sweep::havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, pairs_2e1090 *added, pairs_2e1090 *removed)
 {
 	long *const *end = owners + count;
 	for (long *const *owner = owners; owner < end; owner++)

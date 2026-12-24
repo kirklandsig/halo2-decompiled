@@ -1,45 +1,46 @@
 // @flags /O1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_03bcb0.h"
-#include "unknown_19b516.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "bitmap_texture_fetch.h"
+#include "ui_widget_base.h"
 #include "bitmap_sequences.h"
 #include "globals.h"
 #include <xtl.h>
 
-struct s_widget_quad_2b11;
+struct s_widget_quad;
 
 struct s_interface_function_context;
 extern s_interface_function_context g_5021d0;
-struct s_4e6950
+struct s_shader_player_values
 {
 	byte field_0[0x28];
 	long field_28, field_2c;
 	byte field_30[0x50];
 };
-extern s_4e6950 g_4e6950;
-void function_1be50(void);
-void function_1bd50(void *);
-void function_1bbf0(long, long, long, long, long, real);
-void function_1cf50(void);
-dword function_1cc30(long);
-void function_1cd90(void);
+extern s_shader_player_values g_4e6950;
+void shader_inputs_mark_light_changed(void);
+void shader_inputs_set_context(void *);
+void shader_pass_set(long, long, long, long, long, real);
+void texture_stages_apply(void);
+dword vertex_shader_select_global(long);
+void vertex_shader_apply_current(void);
 
-struct s_22a664
+struct s_widget_bitmap_corner
 {
 	real field_0, field_4, field_8, field_c;
 	real field_10, field_14;
 	dword field_18;
 };
 
+// Applies a shader and draws a bitmap region across four supplied screen corners if its texture is ready.
 // @retail 0x22a664
-void function_22a664(s_widget_quad_2b11 const *quad, s_float_rect const *coordinates,
+void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
 	long bitmap_index, long sequence, long color)
 {
-	s_22a664 vertices[4];
-	s_bitmap_tag_22ae21 *tag = (s_bitmap_tag_22ae21 *)g_4e3b44[bitmap_index & 0xffff].bytes;
-	s_bitmap_dimensions_22ae21 *bitmap = &tag->bitmaps[sequence];
-	if (function_3bcb0((s_bitmap_data *)bitmap))
+	s_widget_bitmap_corner vertices[4];
+	s_bitmap_sequence_tag_view *tag = (s_bitmap_sequence_tag_view *)g_4e3b44[bitmap_index & 0xffff].bytes;
+	s_bitmap_dimensions *bitmap = &tag->bitmaps[sequence];
+	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
 		real width = (((s_bitmap_predict_view *)bitmap)->flags & 0x10) ? (real)bitmap->width : 1.0f;
 		real height = (((s_bitmap_predict_view *)bitmap)->flags & 0x10) ? (real)bitmap->height : 1.0f;
@@ -64,16 +65,16 @@ void function_22a664(s_widget_quad_2b11 const *quad, s_float_rect const *coordin
 		vertices[3].field_14 = vertices[2].field_14;
 		g_4e6950.field_28 = bitmap_index;
 		g_4e6950.field_2c = sequence;
-		function_1be50();
-		function_1bd50(0);
-		function_1bd50(&g_5021d0);
-		function_1bbf0(color, 0, 1, 0, 0, 100.0f);
-		function_1cf50();
-		function_1cc30(20);
-		function_1cd90();
+		shader_inputs_mark_light_changed();
+		shader_inputs_set_context(0);
+		shader_inputs_set_context(&g_5021d0);
+		shader_pass_set(color, 0, 1, 0, 0, 100.0f);
+		texture_stages_apply();
+		vertex_shader_select_global(20);
+		vertex_shader_apply_current();
 		D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 		D3DDevice_SetVertexDataColor(9, 0xffffffff);
-		s_22a664 const *vertex = vertices;
+		s_widget_bitmap_corner const *vertex = vertices;
 		bitmap_index = 4;
 		do
 		{

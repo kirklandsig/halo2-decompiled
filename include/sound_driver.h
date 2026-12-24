@@ -1,15 +1,15 @@
 /* SOUND_DRIVER.H: the DirectSound driver globals (g_51ebe4, 0x2ad8 bytes in
-   the physical memory pool; src/unknown_221490.cpp and src/unknown_21e330.cpp,
-   both of retail's unknown_21e330.cpp). unknown_01e930.h views the same
+   the physical memory pool; src/sound_driver_voices_and_fades.cpp and src/sound_driver_channels.cpp,
+   both of retail's sound_driver_channels.cpp). movie_player.h views the same
    globals for their DirectSound object. */
 
 #ifndef SOUND_DRIVER_H
 #define SOUND_DRIVER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
-#include "unknown_0259d0.h"
-#include "unknown_2ae170.h"
+#include "real_math_types.h"
+#include "sound_stream_codecs.h"
 
 enum
 {
@@ -62,7 +62,7 @@ struct s_sound_driver_occlusion
 };
 
 /* the effects processor (vtable 0x457140, instance 0x47f088; its methods
-   are in src/unknown_2ae170.cpp) */
+   are in src/sound_stream_codecs.cpp) */
 class c_sound_driver_effects
 {
 public:

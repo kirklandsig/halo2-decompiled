@@ -5,10 +5,12 @@
 
 #include "buffered_writer_2d9e40.h"
 
-// @retail 0x2d90b0 deleting stream_holder_2d8e70
+// Retains a destination stream and writes characters, strings, integers and formatted text to it.
+// @retail 0x2d90b0 deleting c_havok_text_stream
 
+// Retains a destination stream and writes characters, strings, integers and formatted text to it.
 // @retail 0x2d90e0
-stream_holder_2d8e70::stream_holder_2d8e70(char *buffer, long size, flag_2d8e70 zero)
+c_havok_text_stream::c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero)
 {
-	stream = (referenced_2d88a0 *)new buffered_writer_2d9e40(buffer, size, zero.value);
+	stream = (c_havok_referenced_object *)new c_havok_buffered_writer(buffer, size, zero.value);
 }

@@ -1,62 +1,62 @@
 // @flags /O1 /arch:SSE /Gr
-/* UNKNOWN_23760B.CPP: the virtual keyboard screen (vtable 0x459ba0), which
+/* SCREEN_TEXT_ENTRY.CPP: the virtual keyboard screen (vtable 0x459ba0), which
    edits a string in place: opening it and handing it the string, its keys
    (vtable 0x459b58), moving between them, typing and finishing. What the
    string is (its type) decides the title, the checks the finished string must
    pass and what finishing does with it. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include <ctype.h>
 #include <wchar.h>
 #include <math.h>
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_030290.h"
+#include "render_view_records.h"
 
 #pragma intrinsic(memset)
 #include <xtl.h>
 #include <xonline.h>
 #include "screen_widgets.h"
-#include "unknown_234c64.h"
-#include "unknown_19b516.h"
-#include "unknown_19b510.h"
-#include "unknown_19d220.h"
-#include "unknown_24b5bc.h"
+#include "window_channels.h"
+#include "ui_widget_base.h"
+#include "dialog_screens.h"
+#include "game_variant_validation.h"
+#include "player_slot_sign_in.h"
 #include "saved_game_storage.h"
 
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
-c_class_1473c9 *__stdcall function_23784f(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_23764f(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_237713(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall xbox_live_message_send_screen_load_type1_to_gamertag(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall xbox_live_message_send_screen_load_type2_to_gamertag(s_screen_parameters *parameters);
-long function_1480ff(long screen_id);
-s_screen_definition *function_22f871(c_class_1473c9 *screen);
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1_to_gamertag(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2_to_gamertag(s_screen_parameters *parameters);
+long ui_definition_get_screen_tag(long screen_id);
+s_screen_definition *screen_get_definition(c_ui_screen *screen);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 void parse_text(word *string);
-bool function_13ee20(word const *string, long font);
+bool text_string_is_ready(word const *string, long font);
 bool unicode_character_is_private_use(word c);
-void function_236299(long sound);
-void __stdcall function_215e60(long index);
-bool function_216120(word *string, long type);
-void function_148a58();
-void function_120df0(long index, wchar_t const *name);
-void function_120e20(long *profile_index, long controller_index);
+void ui_play_sound(long sound);
+void __stdcall saved_game_file_remove_from_storage(long index);
+bool saved_game_name_is_available(word *string, long type);
+void game_variant_commit_changes();
+void global_preferences_set_profile_name(long index, wchar_t const *name);
+void global_preferences_get_profile_index(long *profile_index, long controller_index);
 long __stdcall player_profile_make(long controller_index, word *name);
 bool player_profile_load(long profile_index, s_player_profile_settings *settings);
-void function_19060a(long controller_index, long profile_index);
+void player_slot_sign_in_profile(long controller_index, long profile_index);
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties);
-void function_1487c3(long controller_index, long task_index, long callback, long value, long context);
+void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
 class c_online_task_screen;
-void __stdcall function_1a2cb7(c_online_task_screen *screen);
+void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen);
 struct s_friend_request;
 bool friend_request_get(s_friend_request *request);
-void function_148ca8(long error, short controller_flags);
+void dialog_show_profile_storage_error(long error, short controller_flags);
 bool gamertag_valid(word *string);
 
 /* a key of the virtual keyboard (vtable 0x459b58) */
-class c_keyboard_key_widget : public c_class_19b8b1
+class c_keyboard_key_widget : public c_menu_push_button
 {
 public:
 	c_keyboard_key_widget();
@@ -85,7 +85,7 @@ enum
 };
 
 /* the keyboard screen */
-class c_virtual_keyboard_screen : public c_class_1473c9
+class c_virtual_keyboard_screen : public c_ui_screen
 {
 public:
 	c_virtual_keyboard_screen(long a, long b, word user_flags);
@@ -145,20 +145,20 @@ struct s_keyboard_type
 	bool (__stdcall *check)(c_virtual_keyboard_screen *keyboard);
 };
 
-bool __stdcall function_2380a6(c_virtual_keyboard_screen *keyboard);
-bool __stdcall function_2380c0(c_virtual_keyboard_screen *keyboard);
-bool __stdcall function_2380d6(c_virtual_keyboard_screen *keyboard);
+bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboard);
+bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyboard);
+bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyboard);
 
 const s_keyboard_type g_44a9f8[] =
 {
-	{ 2, function_2380c0 },
-	{ 2, function_2380c0 },
-	{ 2, function_2380c0 },
-	{ 2, function_2380c0 },
-	{ 2, function_2380c0 },
-	{ 2, function_2380d6 },
-	{ 2, function_2380d6 },
-	{ 2, function_2380a6 },
+	{ 2, virtual_keyboard_can_name_profile },
+	{ 2, virtual_keyboard_can_name_profile },
+	{ 2, virtual_keyboard_can_name_profile },
+	{ 2, virtual_keyboard_can_name_profile },
+	{ 2, virtual_keyboard_can_name_profile },
+	{ 2, virtual_keyboard_can_name_variant },
+	{ 2, virtual_keyboard_can_name_variant },
+	{ 2, virtual_keyboard_can_name_copy },
 	{ 1, 0 },
 	{ 1, 0 },
 	{ 1, 0 },
@@ -270,13 +270,13 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 
 /* opens the keyboard on a string */
 // @retail 0x238c21
-void function_238c21(long controller, long type, word *name, long maximum_count)
+void virtual_keyboard_open(long controller, long type, word *name, long maximum_count)
 {
 	s_screen_parameters parameters;
 	c_virtual_keyboard_screen *keyboard;
 
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 0, 0, 1 << controller, 2, 4, (long)function_23784f);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << controller, 2, 4, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = type;
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
@@ -284,32 +284,32 @@ void function_238c21(long controller, long type, word *name, long maximum_count)
 
 /* the same, with a second value */
 // @retail 0x238c69
-void function_238c69(long controller, long mode, long type, word *name, long maximum_count)
+void virtual_keyboard_open_for_variant(long controller, long mode, long type, word *name, long maximum_count)
 {
 	s_screen_parameters parameters;
 	c_virtual_keyboard_screen *keyboard;
 
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 0, 0, 1 << controller, 2, 4, (long)function_23784f);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << controller, 2, 4, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = mode;
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
 	keyboard->value614 = type;
 }
 
-bool function_199bef(const word *machine_name, const word *session_name);
+bool session_lobby_set_names(const word *machine_name, const word *session_name);
 
 /* the keyboard's string names a session to join */
 // @retail 0x238922
-bool function_238922(c_virtual_keyboard_screen *keyboard)
+bool finish_session_name(c_virtual_keyboard_screen *keyboard)
 {
-	function_199bef(0, keyboard->string);
+	session_lobby_set_names(0, keyboard->string);
 	return true;
 }
 
 // @retail 0x23760b
 c_keyboard_key_widget::c_keyboard_key_widget() :
-	c_class_19b8b1(NONE, 0)
+	c_menu_push_button(NONE, 0)
 {
 }
 
@@ -329,10 +329,10 @@ bool c_keyboard_key_widget::v10(s_widget_event *event)
 		}
 		if (event->param == 1 && (keyboard->type == 7 || keyboard->type == 5) && g_54e49c != NONE)
 		{
-			function_215e60(g_54e49c);
+			saved_game_file_remove_from_storage(g_54e49c);
 		}
 	}
-	return c_class_1a2c81::v10(event);
+	return c_ui_widget::v10(event);
 }
 
 // @retail 0x2377f6
@@ -347,44 +347,45 @@ long c_keyboard_key_widget::v17()
 		{
 			goto active;
 		}
-		return c_class_19b8b1::v17();
+		return c_menu_push_button::v17();
 	case 0x2a:
 		if ((bool)(((dword)(char)keyboard->key_flags >> 1) & 1))
 		{
 			goto active;
 		}
-		return c_class_19b8b1::v17();
+		return c_menu_push_button::v17();
 	case 0x2b:
 		if ((bool)(((dword)(char)keyboard->key_flags >> 2) & 1))
 		{
 			goto active;
 		}
-		return c_class_19b8b1::v17();
+		return c_menu_push_button::v17();
 	case 0x2c:
 		if ((bool)(((dword)(char)keyboard->key_flags >> 3) & 1))
 		{
 			goto active;
 		}
-		return c_class_19b8b1::v17();
+		return c_menu_push_button::v17();
 	}
-	return c_class_19b8b1::v17();
+	return c_menu_push_button::v17();
 active:
 	return 1;
 }
 
+// Creates the virtual keyboard screen for the specified users and loads it with the screen parameters.
 // @retail 0x23784f
-c_class_1473c9 *__stdcall function_23784f(s_screen_parameters *parameters)
+c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters)
 {
 	c_virtual_keyboard_screen *screen = new c_virtual_keyboard_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
 // @retail 0x23788f
 c_virtual_keyboard_screen::c_virtual_keyboard_screen(long a, long b, word user_flags) :
-	c_class_1473c9(0xa7, a, b, user_flags),
+	c_ui_screen(0xa7, a, b, user_flags),
 	type(NONE),
 	value614(NONE),
 	string(0),
@@ -411,17 +412,17 @@ c_virtual_keyboard_screen::c_virtual_keyboard_screen(long a, long b, word user_f
 // @retail 0x237649
 screen_load_proc c_virtual_keyboard_screen::get_load_proc()
 {
-	return function_23784f;
+	return virtual_keyboard_screen_load;
 }
 
-void function_238de7(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count);
+void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count);
 
 // @retail 0x237998
 void c_virtual_keyboard_screen::v18(void *parameters)
 {
-	if (function_1480ff(screen_id) != NONE)
+	if (ui_definition_get_screen_tag(screen_id) != NONE)
 	{
-		c_class_1a2c81 *buttons[k_keyboard_key_count];
+		c_ui_widget *buttons[k_keyboard_key_count];
 		s_screen_layout layout =
 		{
 			0,
@@ -437,11 +438,11 @@ void c_virtual_keyboard_screen::v18(void *parameters)
 		}
 		build(&layout);
 	}
-	c_class_1a2c81::v1();
-	function_238de7(this, g_44a900, k_keyboard_key_count);
-	function_238de7(this, g_44a540, k_keyboard_key_count);
-	function_238de7(this, g_44a780, k_keyboard_key_count);
-	function_238de7(this, g_44a600, k_keyboard_key_count);
+	c_ui_widget::v1();
+	virtual_keyboard_precache_key_glyphs(this, g_44a900, k_keyboard_key_count);
+	virtual_keyboard_precache_key_glyphs(this, g_44a540, k_keyboard_key_count);
+	virtual_keyboard_precache_key_glyphs(this, g_44a780, k_keyboard_key_count);
+	virtual_keyboard_precache_key_glyphs(this, g_44a600, k_keyboard_key_count);
 	update_title();
 	if (!(g_44a9f8[type].flags & 0xa))
 	{
@@ -459,7 +460,7 @@ void c_virtual_keyboard_screen::v18(void *parameters)
 // @retail 0x237a74
 void c_virtual_keyboard_screen::update_title()
 {
-	c_text_widget_45a5e0 *description = (c_text_widget_45a5e0 *)find_child(6, 3, false);
+	c_label_widget_base *description = (c_label_widget_base *)find_child(6, 3, false);
 	long title_id = 0;
 	long description_id = 0;
 
@@ -532,10 +533,10 @@ void c_virtual_keyboard_screen::update_title()
 		virtual_keyboard_set_string(this, team.wszURL, 0x100);
 		break;
 	}
-	title.function_253b1a(title_id);
+	title.widget_text_set_from_screen(title_id);
 	if (description)
 	{
-		description->function_253b1a(description_id);
+		description->widget_text_set_from_screen(description_id);
 	}
 	v7(&keys[_keyboard_key_done]);
 }
@@ -543,7 +544,7 @@ void c_virtual_keyboard_screen::update_title()
 // @retail 0x237bff
 void c_virtual_keyboard_screen::v3()
 {
-	c_class_1473c9::v3();
+	c_ui_screen::v3();
 }
 
 /* moves the focus a step (1 up, 2 left, 3 down, 4 right) to the next
@@ -653,7 +654,7 @@ bool c_virtual_keyboard_screen::v10(s_widget_event *event)
 shifted_labels:
 		string_ids = g_44a900;
 replace_labels:
-		function_238de7(this, string_ids, k_keyboard_key_count);
+		virtual_keyboard_precache_key_glyphs(this, string_ids, k_keyboard_key_count);
 labels_done:
 		if (g_44a9f8[type].flags & 0xa && (key == 0x2b || key == 0x2c))
 		{
@@ -703,7 +704,7 @@ labels_done:
 		}
 	}
 	if (!result)
-		result = c_class_1473c9::v10(event);
+		result = c_ui_screen::v10(event);
 	return result;
 }
 
@@ -857,7 +858,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 	case 0x22:
 	case 0x23:
 		{
-			word const *text = keys[key].function_22f52e()->function_22f52e();
+			word const *text = keys[key].widget_get_text_buffer()->widget_get_text_buffer();
 
 			for (long index = 0; text[index]; index++)
 			{
@@ -932,7 +933,7 @@ void c_virtual_keyboard_screen::finish()
 		done = finish_friend_gamertag(this);
 		break;
 	case 15:
-		done = function_238922(this);
+		done = finish_session_name(this);
 		break;
 	case 16:
 		create_team();
@@ -982,12 +983,12 @@ bool c_virtual_keyboard_screen::insert(word character)
 			{
 				toggle_shift();
 			}
-			function_236299(7);
+			ui_play_sound(7);
 			result = true;
 		}
 		else
 		{
-			function_236299(2);
+			ui_play_sound(2);
 		}
 	}
 	return result;
@@ -1024,7 +1025,7 @@ void c_virtual_keyboard_screen::backspace()
 		string[maximum_length - 1] = 0;
 		end--;
 	}
-	function_236299(6);
+	ui_play_sound(6);
 }
 
 /* moves the cursor a character left or right */
@@ -1046,7 +1047,7 @@ void c_virtual_keyboard_screen::move_cursor(long direction)
 			end--;
 		}
 	}
-	function_236299(6);
+	ui_play_sound(6);
 }
 
 // @retail 0x238aa6
@@ -1117,7 +1118,7 @@ void c_virtual_keyboard_screen::update_keys()
 			string_handle = g_44a840[i];
 		else
 			string_handle = g_44a900[i];
-		key->function_253b1a(string_handle);
+		key->widget_text_set_from_screen(string_handle);
 	}
 }
 
@@ -1130,7 +1131,7 @@ void c_virtual_keyboard_screen::create_team()
 
 	if (task_index != NONE)
 	{
-		function_1487c3(controller_index, task_index, (long)function_1a2cb7, 0, 0);
+		online_task_screen_open(controller_index, task_index, (long)online_task_screen_end_clan_change, 0, 0);
 	}
 }
 
@@ -1138,7 +1139,7 @@ void c_virtual_keyboard_screen::create_team()
 // @retail 0x238cba
 void c_virtual_keyboard_screen::update_string()
 {
-	c_class_1a2c81 *text = find_child(6, 2, false);
+	c_ui_widget *text = find_child(6, 2, false);
 
 	if (text)
 	{
@@ -1146,7 +1147,7 @@ void c_virtual_keyboard_screen::update_string()
 
 		if (s)
 		{
-			text->function_22f52e()->set_text(s);
+			text->widget_get_text_buffer()->set_text(s);
 		}
 	}
 }
@@ -1216,41 +1217,44 @@ done:
 
 /* loads the keys' strings (precaching their characters) */
 // @retail 0x238de7
-void function_238de7(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count)
+void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, long const *string_ids, long count)
 {
 	word buffer[0x100];
 
 	buffer[0] = 0;
 	for (long i = 0; i < count; i++)
 	{
-		function_1a0180(function_22f871(keyboard)->string_list_index, string_ids[i], buffer);
+		localized_text_copy(screen_get_definition(keyboard)->string_list_index, string_ids[i], buffer);
 		parse_text(buffer);
-		function_13ee20(buffer, 1);
+		text_string_is_ready(buffer, 1);
 	}
 }
 
 /* ---- the checks ---- */
 
+// Checks that the proposed name for a variant copy is available for its saved game type.
 // @retail 0x2380a6
-bool __stdcall function_2380a6(c_virtual_keyboard_screen *keyboard)
+bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboard)
 {
-	return function_216120(keyboard->string, keyboard->value614);
+	return saved_game_name_is_available(keyboard->string, keyboard->value614);
 }
 
+// Checks that the entered name is available for a saved player profile.
 // @retail 0x2380c0
-bool __stdcall function_2380c0(c_virtual_keyboard_screen *keyboard)
+bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyboard)
 {
-	return function_216120(keyboard->string, 0);
+	return saved_game_name_is_available(keyboard->string, 0);
 }
 
+// Accepts the original variant name or checks that a changed name is available for the save type.
 // @retail 0x2380d6
-bool __stdcall function_2380d6(c_virtual_keyboard_screen *keyboard)
+bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyboard)
 {
 	long result;
 	wchar_t *value = (wchar_t *)keyboard->string;
 	wchar_t **value_reference = &value;
 
-	if (wcscmp(*value_reference, (wchar_t *)keyboard->original) == 0 || function_216120(keyboard->string, keyboard->value614))
+	if (wcscmp(*value_reference, (wchar_t *)keyboard->original) == 0 || saved_game_name_is_available(keyboard->string, keyboard->value614))
 	{
 		result = true;
 	}
@@ -1285,12 +1289,12 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
 		player_slot_profile_get(keyboard->get_controller_index())->set_profile(profile_index);
-		function_149f49((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)function_237713);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
 	}
 	else
 	{
-		function_148ca8(g_55c154, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_55c154, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1305,11 +1309,11 @@ bool finish_profile_create_1(c_virtual_keyboard_screen *keyboard)
 	{
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
-		function_19060a(keyboard->get_controller_index(), profile_index);
+		player_slot_sign_in_profile(keyboard->get_controller_index(), profile_index);
 	}
 	else
 	{
-		function_148ca8(g_55c154, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_55c154, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1327,12 +1331,12 @@ bool finish_profile_create_2(c_virtual_keyboard_screen *keyboard)
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
 		parameters.field_c = 0;
-		function_149f49((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)function_237713);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
 	}
 	else
 	{
-		function_148ca8(g_55c154, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_55c154, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1352,7 +1356,7 @@ bool finish_profile_create_3(c_virtual_keyboard_screen *keyboard)
 	}
 	else
 	{
-		function_148ca8(g_55c154, keyboard->user_flags);
+		dialog_show_profile_storage_error(g_55c154, keyboard->user_flags);
 	}
 	return true;
 }
@@ -1372,11 +1376,11 @@ bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 	if (controller_index != NONE)
 	{
 
-		function_120e20(&current, controller_index);
+		global_preferences_get_profile_index(&current, controller_index);
 		long saved_value = saved_profile_index;
 		if (current == saved_value)
 		{
-			function_120df0(controller_index, (wchar_t const *)g_54e5d0.settings.name);
+			global_preferences_set_profile_name(controller_index, (wchar_t const *)g_54e5d0.settings.name);
 		}
 	}
 	profile_edit_end();
@@ -1393,7 +1397,7 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	{
 		unicode_string_copy((word *)g_54e4a0.name, keyboard->string, 0x20);
 	}
-	function_149f49((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)function_23764f);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)variant_editing_screen_load);
 	if (parameters.load)
 	{
 		parameters.load(&parameters);
@@ -1407,7 +1411,7 @@ bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 	if (!(bool)(((dword)g_54e49c >> 21) & 1))
 	{
 		unicode_string_copy((word *)g_54e4a0.name, keyboard->string, 0x20);
-		function_148a58();
+		game_variant_commit_changes();
 	}
 	return true;
 }
@@ -1423,9 +1427,9 @@ bool finish_message_gamertag(c_virtual_keyboard_screen *keyboard)
 	request.type = 3;
 	strncpy(request.name, name, 0x10);
 	request.name[0xf] = 0;
-	function_148893((s_name_request *)&request, 1);
+	window_manager_set_target_player((s_name_request *)&request, 1);
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 0, 0, keyboard->user_flags, 3, 4, (long)xbox_live_message_send_screen_load_type1_to_gamertag);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 3, 4, (long)xbox_live_message_send_screen_load_type1_to_gamertag);
 	parameters.load(&parameters);
 	return true;
 }
@@ -1445,16 +1449,16 @@ bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard)
 		request.type = 3;
 		strncpy(request.name, name, 0x10);
 		request.name[0xf] = 0;
-		function_148893((s_name_request *)&request, 1);
+		window_manager_set_target_player((s_name_request *)&request, 1);
 		parameters.field_c = 0;
-		function_149f49((s_message *)&parameters, 0, 0, keyboard->user_flags, 3, 4, (long)xbox_live_message_send_screen_load_type2_to_gamertag);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 3, 4, (long)xbox_live_message_send_screen_load_type2_to_gamertag);
 		parameters.load(&parameters);
 	}
 	return true;
 }
 
-struct s_type_7ba8e9;
-s_type_7ba8e9 *function_236235(short frame_index, short sequence_index);
+struct s_bitmap_element;
+s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
@@ -1464,7 +1468,7 @@ extern dword g_54d5b8;
 void c_virtual_keyboard_screen::v4(long screen_rect_address)
 {
 	short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
 	update_string();
 	if (text && string && (dword)text->animation.end_time <= g_54d5b8 && !ANIMATION_FLAG(text->animation, 1))
 	{
@@ -1475,7 +1479,7 @@ void c_virtual_keyboard_screen::v4(long screen_rect_address)
 			s_sprite_element *sprite = *(s_sprite_element **)(g_4e3b44[tag_index & 0xffff].bytes + 0x48);
 			sprite = (s_sprite_element *)((byte *)sprite + 0x74);
 			short_rectangle2d selected;
-			text->function_253ab4(screen, &selected);
+			text->widget_text_project_selection_bounds(screen, &selected);
 			s_float_rect from, to;
 			from.y0 = 0.0f;
 			from.x0 = 0.0f;
@@ -1485,9 +1489,9 @@ void c_virtual_keyboard_screen::v4(long screen_rect_address)
 			to.x1 = selected.right;
 			to.y0 = selected.top;
 			to.y1 = selected.bottom;
-			function_235e5e(sprite, &from, &to, 0xffffffff, 1, 0);
+			ui_draw_sprite(sprite, &from, &to, 0xffffffff, 1, 0);
 		}
-		s_sprite_element *cursor = (s_sprite_element *)function_236235(0, 0);
+		s_sprite_element *cursor = (s_sprite_element *)ui_get_cursor_bitmap(0, 0);
 		if (cursor)
 		{
 			// Reading the timer through a const pointer here keeps the comparison above in retail's operand order.
@@ -1501,12 +1505,12 @@ void c_virtual_keyboard_screen::v4(long screen_rect_address)
 			from.x1 = cursor->width;
 			from.y1 = cursor->height;
 			short_rectangle2d position;
-			text->function_253a73(screen, (end - string), &position);
+			text->widget_text_project_cursor_bounds(screen, (end - string), &position);
 			to.x0 = position.left;
 			to.x1 = position.right;
 			to.y0 = position.top;
 			to.y1 = position.bottom;
-			function_235e5e(cursor, &from, &to, ((dword)alpha << 24) | 0xffffff, 0, 0);
+			ui_draw_sprite(cursor, &from, &to, ((dword)alpha << 24) | 0xffffff, 0, 0);
 		}
 	}
 }

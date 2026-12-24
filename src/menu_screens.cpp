@@ -1,41 +1,41 @@
 // @flags /O1 /Gr
-/* UNKNOWN_23068B.CPP: the screens' create function getters (slot 26 of the
+/* MENU_SCREENS.CPP: the screens' create function getters (slot 26 of the
    screen vtables), one class per vtable until the screens are written */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 
 #pragma intrinsic(memcpy)
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
-#include "unknown_234c64.h"
+#include "window_channels.h"
 #include "globals.h"
-#include "unknown_19b510.h"
-#include "unknown_2b116a.h"
-#include "unknown_24b5bc.h"
+#include "dialog_screens.h"
+#include "settings_and_options_screens.h"
+#include "player_slot_sign_in.h"
 
-void function_148a58();
-word function_1901fc(void);
+void game_variant_commit_changes();
+word player_slots_signed_in_mask(void);
 void profile_edit_end();
 
-c_class_1473c9 *__stdcall function_230616(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_230691(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_2312c2(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_2313a8(s_screen_parameters *request);
-c_class_1473c9 *__stdcall online_y_menu_open(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_2320c4(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_231db5(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_23252e(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_2325fb(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_2323c3(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_23246a(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_23334f(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_23764f(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_237713(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_2312af(s_screen_parameters *request);
-c_class_1473c9 *__stdcall function_25245a(s_screen_parameters *parameters);
+c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *request);
+c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *request);
+c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *request);
+c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *request);
+c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *request);
+c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *request);
+c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request);
+c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *parameters);
 
 /* the settings screen (vtable 0x458ac8) */
 class c_settings_screen : public c_screen_with_menu
@@ -45,7 +45,7 @@ public:
 
 	virtual screen_load_proc get_load_proc();
 
-	c_class_232671 list;
+	c_profile_variant_menu list;
 };
 
 /* the xbox live menu screen (vtable 0x458ba0) */
@@ -166,36 +166,39 @@ public:
 	bool value9b4;
 };
 
+// Creates the dialog that offers a new campaign or the saved one.
 // @retail 0x230616
-c_class_1473c9 *__stdcall function_230616(s_screen_parameters *parameters)
+c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *parameters)
 {
-	c_screen_458a00 *screen = new c_screen_458a00(parameters->a, parameters->b, parameters->user_flags);
+	c_campaign_options_dialog *screen = new c_campaign_options_dialog(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
+// Offers a new or saved campaign and displays the description of the focused option.
 // @retail 0x230656
-c_screen_458a00::c_screen_458a00(long a, long b, word user_flags) :
+c_campaign_options_dialog::c_campaign_options_dialog(long a, long b, word user_flags) :
 	c_screen_with_menu(0xda, a, b, user_flags, &list),
 	list(user_flags)
 {
 }
 
 // @retail 0x23068b
-screen_load_proc c_screen_458a00::get_load_proc()
+screen_load_proc c_campaign_options_dialog::get_load_proc()
 {
-	return function_230616;
+	return campaign_options_dialog_load;
 }
 
+// Creates the settings screen of the main menu.
 // @retail 0x230691
-c_class_1473c9 *__stdcall function_230691(s_screen_parameters *parameters)
+c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters)
 {
 	c_settings_screen *screen = new c_settings_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -204,7 +207,7 @@ c_settings_screen::c_settings_screen(long a, long b, word user_flags) :
 	c_screen_with_menu(0x13, a, b, user_flags, &list),
 	list(user_flags)
 {
-	function_148a58();
+	game_variant_commit_changes();
 	g_54d598.m1224 = NONE;
 	g_54d598.m1220 = false;
 }
@@ -212,13 +215,13 @@ c_settings_screen::c_settings_screen(long a, long b, word user_flags) :
 // @retail 0x230714
 screen_load_proc c_settings_screen::get_load_proc()
 {
-	return function_230691;
+	return settings_screen_load;
 }
 
 // @retail 0x23071a deleting c_settings_screen
 // @retail 0x2326a7 destructor c_settings_screen
-// @retail 0x232671 destructor c_class_232671
-// @retail 0x14750b destructor c_class_14750b
+// @retail 0x232671 destructor c_profile_variant_menu
+// @retail 0x14750b destructor c_ui_list_entry
 
 // @retail 0x2311b1
 bool c_xbox_live_menu_screen::v10(s_widget_event *event)
@@ -229,33 +232,33 @@ bool c_xbox_live_menu_screen::v10(s_widget_event *event)
 		{
 		case 1:
 		case 13:
-			if (!function_148044(5, 4, 0x1e))
+			if (!window_manager_return_to_screen(5, 4, 0x1e))
 			{
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				function_149f49((s_message *)&parameters, 7, 0, function_1901fc(), 5, 4, (long)function_25245a);
+				screen_parameters_initialize((s_message *)&parameters, 7, 0, player_slots_signed_in_mask(), 5, 4, (long)signin_screen_load_xbox_live);
 				parameters.load(&parameters);
 			}
 			return true;
 		}
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 // @retail 0x230c87
 screen_load_proc c_xbox_live_menu_screen::get_load_proc()
 {
-	return function_2310b7;
+	return xbox_live_menu_screen_load;
 }
 
 // @retail 0x230ea2
 c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
-	c_class_1474e8(user_flags),
+	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_xbox_live_menu_list::handle_item)
 {
 	data = user_interface_data_new("xbox live menu list", 4, 4);
-	function_16b790(data);
+	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
 		record_pool_allocate(data);
@@ -265,13 +268,13 @@ c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
 
 /* shows the item's text */
 // @retail 0x230f36
-void c_xbox_live_menu_list::v20(c_class_1a2c81 *item, long unused)
+void c_xbox_live_menu_list::v20(c_ui_widget *item, long unused)
 {
-	long datum = ((c_class_14750b *)item)->value70;
+	long datum = ((c_ui_list_entry *)item)->value70;
 
 	if (datum != NONE)
 	{
-		c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)item->find_child(6, 0, false);
+		c_label_widget_base *text = (c_label_widget_base *)item->find_child(6, 0, false);
 		if (text)
 		{
 			long string_handle;
@@ -294,20 +297,21 @@ void c_xbox_live_menu_list::v20(c_class_1a2c81 *item, long unused)
 				string_handle = 0;
 				break;
 			}
-			text->function_253b1a(string_handle);
+			text->widget_text_set_from_screen(string_handle);
 		}
 	}
 }
 
+// Creates the Xbox Live menu screen.
 // @retail 0x2310b7
-c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *parameters)
+c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters)
 {
 	c_xbox_live_menu_screen *screen = new c_xbox_live_menu_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	if (screen)
 	{
 		screen->m6c = true;
-		screen->function_147f6d(parameters);
+		screen->screen_queue_in_window(parameters);
 	}
 	return screen;
 }
@@ -326,7 +330,7 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long a, long b, word user_flags
 
 /* the last item chosen in the xbox live menu */
 #if GAME_BUILD // fields of the saved preferences in the whole game
-#include "unknown_120d80.h"
+#include "saved_preferences.h"
 #else
 long g_510a18;
 
@@ -339,25 +343,26 @@ struct s_game_variant_block
 	byte data[0x15cb8];
 };
 
-bool function_193f50(void);
-bool function_193f70(real *progress);
-long function_1902de(long index);
+bool matchmaking_is_available(void);
+bool matchmaking_hopper_file_is_downloading(real *progress);
+long player_slot_get_last_playlist(long index);
 bool game_variant_block_read(long index, s_game_variant_block *block);
-void function_199e2e(bool close);
+void session_lobby_leave_both(bool close);
 bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key);
-void function_199a57(void);
-void function_199a03(long mode);
+void session_lobby_reset_settings(void);
+void session_lobby_initialize_game(long mode);
 bool network_session_interface_set_value49a4(long value);
-void function_148cfc(long value);
-void function_19a0af(long value);
-c_class_1473c9 *window_manager_open_channel_5_screen(short user_flags, long load);
-c_class_1473c9 *__stdcall function_230c8d(s_screen_parameters *parameters);
-void function_22387b(void);
+void window_manager_set_variant_index(long value);
+void session_lobby_set_hopper(long value);
+c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load);
+c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters);
+void xbox_launch_content_downloader(void);
 
+// Leaves the game for the content downloader after the user confirmed it.
 // @retail 0x230e98
-bool __stdcall function_230e98(long controller_index)
+bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 {
-	function_22387b();
+	xbox_launch_content_downloader();
 	return true;
 }
 
@@ -378,77 +383,78 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 		switch (index)
 		{
 		case 0:
-			if (function_193f50())
+			if (matchmaking_is_available())
 			{
-				long player = function_1902de((*controller)->controller_index);
+				long player = player_slot_get_last_playlist((*controller)->controller_index);
 
 				if (game_variant_block_read(player, &block))
 				{
-					function_199e2e(true);
+					session_lobby_leave_both(true);
 					if (network_session_manager_host_session(2, NULL, NULL))
 					{
-						function_199a57();
-						function_199a03(3);
+						session_lobby_reset_settings();
+						session_lobby_initialize_game(3);
 						network_session_interface_set_value49a4(2);
-						function_148cfc(player);
-						function_19a0af(player);
+						window_manager_set_variant_index(player);
+						session_lobby_set_hopper(player);
 						g_51ec98 = true;
 					}
 				}
 			}
 			else
 			{
-				function_193f70(NULL);
+				matchmaking_hopper_file_is_downloading(NULL);
 			}
 			break;
 		case 1:
-			if (function_193f50())
+			if (matchmaking_is_available())
 			{
-				window_manager_open_channel_5_screen(1 << (*controller)->controller_index, (long)function_230c8d);
+				window_manager_open_channel_5_screen(1 << (*controller)->controller_index, (long)playlist_listing_screen_load_matchmaking);
 			}
 			else
 			{
-				function_193f70(NULL);
+				matchmaking_hopper_file_is_downloading(NULL);
 			}
 			break;
 		case 2:
-			function_199e2e(true);
+			session_lobby_leave_both(true);
 			if (network_session_manager_host_session(2, NULL, NULL))
 			{
-				function_199a03(2);
+				session_lobby_initialize_game(2);
 			}
 			break;
 		case 3:
-			dialog_choice_show(1, 0xa3, 4, 1 << (*controller)->controller_index, function_230e98, 0, 0);
+			dialog_choice_show(1, 0xa3, 4, 1 << (*controller)->controller_index, xbox_live_menu_download_confirmed, 0, 0);
 			break;
 		}
 	}
 }
 
-word function_1901fc(void);
+word player_slots_signed_in_mask(void);
 
 // @retail 0x231170
 void c_xbox_live_menu_screen::v19()
 {
 	g_54d598.m1224 = NONE;
 	g_54d598.m1220 = false;
-	set_user_flags(function_1901fc());
-	c_class_1473c9::v19();
+	set_user_flags(player_slots_signed_in_mask());
+	c_ui_screen::v19();
 	if (g_510a18 >= 0 && g_510a18 < 4)
 	{
 		list.select_item((short)g_510a18);
 	}
 }
 
+// Creates the screen with the clan options.
 // @retail 0x2312c2
-c_class_1473c9 *__stdcall function_2312c2(s_screen_parameters *parameters)
+c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters)
 {
 	c_clan_options_screen *screen = new c_clan_options_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	if (screen)
 	{
 		screen->m6c = true;
-		screen->function_147f6d(parameters);
+		screen->screen_queue_in_window(parameters);
 	}
 	return screen;
 }
@@ -467,18 +473,19 @@ c_clan_options_screen::c_clan_options_screen(long a, long b, word user_flags) :
 // @retail 0x231339
 screen_load_proc c_clan_options_screen::get_load_proc()
 {
-	return function_2312c2;
+	return clan_options_screen_load;
 }
 
+// Creates the screen with the friends options.
 // @retail 0x2313a8
-c_class_1473c9 *__stdcall function_2313a8(s_screen_parameters *parameters)
+c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *parameters)
 {
 	c_friends_options_screen *screen = new c_friends_options_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	if (screen)
 	{
 		screen->m6c = true;
-		screen->function_147f6d(parameters);
+		screen->screen_queue_in_window(parameters);
 	}
 	return screen;
 }
@@ -497,7 +504,7 @@ c_friends_options_screen::c_friends_options_screen(long a, long b, word user_fla
 // @retail 0x23141f
 screen_load_proc c_friends_options_screen::get_load_proc()
 {
-	return function_2313a8;
+	return friends_options_screen_load;
 }
 
 // @retail 0x231e2e
@@ -513,16 +520,16 @@ bool c_pause_game_list_item::v10(s_widget_event *event)
 		get_screen()->start_animation(3);
 		return true;
 	}
-	return c_class_14750b::v10(event);
+	return c_ui_list_entry::v10(event);
 }
 
 // @retail 0x231e88
 c_pause_game_list::c_pause_game_list(word user_flags) :
-	c_class_1474e8(user_flags),
+	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_pause_game_list::handle_item)
 {
 	data = user_interface_data_new("pause game list", 5, 4);
-	function_16b790(data);
+	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
 		record_pool_allocate(data);
@@ -530,16 +537,17 @@ c_pause_game_list::c_pause_game_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-long function_146840(void);
-void function_125a90(long value);
+long game_time_is_paused(void);
+void sound_system_pause_or_resume(long value);
 
+// Creates the pause screen of the campaign.
 // @retail 0x2320c4
-c_class_1473c9 *__stdcall function_2320c4(s_screen_parameters *parameters)
+c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *parameters)
 {
 	c_pause_game_screen *screen = new c_pause_game_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -548,26 +556,27 @@ c_pause_game_screen::c_pause_game_screen(long a, long b, word user_flags) :
 	c_screen_with_menu(0x12, a, b, user_flags, &list),
 	list(user_flags)
 {
-	if (!(byte)function_146840())
+	if (!(byte)game_time_is_paused())
 	{
 		g_510c54->unknown01 = true;
-		function_125a90(0);
+		sound_system_pause_or_resume(0);
 	}
 }
 
 // @retail 0x231daf
 screen_load_proc c_pause_game_screen::get_load_proc()
 {
-	return function_2320c4;
+	return campaign_pause_screen_create;
 }
 
+// Creates the screen with the controller settings that opens from the pause menus.
 // @retail 0x231db5
-c_class_1473c9 *__stdcall function_231db5(s_screen_parameters *parameters)
+c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *parameters)
 {
 	c_mp_controller_settings_screen *screen = new c_mp_controller_settings_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -594,7 +603,7 @@ bool c_mp_controller_settings_screen::v10(s_widget_event *event)
 			break;
 		}
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 // @retail 0x1475a9 deleting c_mp_controller_settings_screen
@@ -603,16 +612,17 @@ bool c_mp_controller_settings_screen::v10(s_widget_event *event)
 // @retail 0x231e28
 screen_load_proc c_mp_controller_settings_screen::get_load_proc()
 {
-	return function_231db5;
+	return mp_controller_settings_screen_load;
 }
 
+// Creates the screen with the player settings that opens from the multiplayer pause menu.
 // @retail 0x23252e
-c_class_1473c9 *__stdcall function_23252e(s_screen_parameters *parameters)
+c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *parameters)
 {
 	c_mp_player_settings_screen *screen = new c_mp_player_settings_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -637,22 +647,23 @@ bool c_mp_player_settings_screen::v10(s_widget_event *event)
 			break;
 		}
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 // @retail 0x2325a1
 screen_load_proc c_mp_player_settings_screen::get_load_proc()
 {
-	return function_23252e;
+	return mp_player_settings_screen_load;
 }
 
+// Creates the screen that sets who may join the squad.
 // @retail 0x2325fb
-c_class_1473c9 *__stdcall function_2325fb(s_screen_parameters *parameters)
+c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters)
 {
 	c_squad_privacy_screen *screen = new c_squad_privacy_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -666,16 +677,17 @@ c_squad_privacy_screen::c_squad_privacy_screen(long a, long b, word user_flags) 
 // @retail 0x23266b
 screen_load_proc c_squad_privacy_screen::get_load_proc()
 {
-	return function_2325fb;
+	return squad_privacy_screen_load;
 }
 
+// Creates the screen that sets a player's handicap.
 // @retail 0x2323c3
-c_class_1473c9 *__stdcall function_2323c3(s_screen_parameters *parameters)
+c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parameters)
 {
 	c_handicap_settings_screen *screen = new c_handicap_settings_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -692,16 +704,17 @@ c_handicap_settings_screen::c_handicap_settings_screen(long a, long b, word user
 // @retail 0x232433
 screen_load_proc c_handicap_settings_screen::get_load_proc()
 {
-	return function_2323c3;
+	return handicap_settings_screen_load;
 }
 
+// Creates the screen that changes a player's team during a multiplayer game.
 // @retail 0x23246a
-c_class_1473c9 *__stdcall function_23246a(s_screen_parameters *parameters)
+c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *parameters)
 {
 	c_mp_change_teams_screen *screen = new c_mp_change_teams_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -715,16 +728,17 @@ c_mp_change_teams_screen::c_mp_change_teams_screen(long a, long b, word user_fla
 // @retail 0x2324dd
 screen_load_proc c_mp_change_teams_screen::get_load_proc()
 {
-	return function_23246a;
+	return mp_change_teams_screen_load;
 }
 
+// Creates the screen with the categories of settings of the variant being edited.
 // @retail 0x23764f
-c_class_1473c9 *__stdcall function_23764f(s_screen_parameters *parameters)
+c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *parameters)
 {
 	c_variant_editing_screen *screen = new c_variant_editing_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -742,27 +756,29 @@ c_variant_editing_screen::c_variant_editing_screen(long a, long b, word user_fla
 // @retail 0x2376c2
 screen_load_proc c_variant_editing_screen::get_load_proc()
 {
-	return function_23764f;
+	return variant_editing_screen_load;
 }
 
+// Creates the profile editing screen for a new profile, which the controller takes on when it closes.
 // @retail 0x237713
-c_class_1473c9 *__stdcall function_237713(s_screen_parameters *parameters)
+c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *parameters)
 {
 	c_profile_edit_menu_screen *screen = new c_profile_edit_menu_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
 	screen->value9b4 = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
+// Creates the profile editing screen for a profile that was already there.
 // @retail 0x2ba666
-c_class_1473c9 *__stdcall function_2ba666(s_screen_parameters *parameters)
+c_ui_screen *__stdcall profile_edit_screen_load_existing(s_screen_parameters *parameters)
 {
 	c_profile_edit_menu_screen *screen = new c_profile_edit_menu_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -774,8 +790,8 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long a, long b, word user
 	value9b4 = false;
 }
 
-void function_19060a(long controller_index, long profile_index);
-void function_14800c(long channel, long index);
+void player_slot_sign_in_profile(long controller_index, long profile_index);
+void window_manager_go_back(long channel, long index);
 
 /* leaving the screen gives a new profile to the controller that made it and
    stops editing */
@@ -798,26 +814,26 @@ bool c_profile_edit_menu_screen::v10(s_widget_event *event)
 				}
 				else
 				{
-					function_19060a(controller, g_54e5d0.profile_index);
+					player_slot_sign_in_profile(controller, g_54e5d0.profile_index);
 				}
 			}
 			profile_edit_end();
-			function_14800c(v20(), v21());
+			window_manager_go_back(v20(), v21());
 			return true;
 		}
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 // @retail 0x237791
 screen_load_proc c_profile_edit_menu_screen::get_load_proc()
 {
-	return function_237713;
+	return profile_edit_screen_load_new;
 }
 
 /* the create function of the screens that cannot be created */
 // @retail 0x2312af
-c_class_1473c9 *__stdcall function_2312af(s_screen_parameters *request)
+c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request)
 {
 	return 0;
 }
@@ -826,9 +842,9 @@ c_class_1473c9 *__stdcall function_2312af(s_screen_parameters *request)
 short player_slot_count_active(void);
 
 // @retail 0x231f6c
-void c_pause_game_list::v20(c_class_1a2c81 *widget, long index)
+void c_pause_game_list::v20(c_ui_widget *widget, long index)
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
 
 	if (text)
 	{
@@ -855,12 +871,12 @@ void c_pause_game_list::v20(c_class_1a2c81 *widget, long index)
 			string_handle = NONE;
 			break;
 		}
-		text->function_253b1a(string_handle);
+		text->widget_text_set_from_screen(string_handle);
 	}
 }
 
 /* a player slot's flag at +0x46d */
-struct s_player_slot_view_46d
+struct s_player_slot_new_messages_view
 {
 	byte unknown000[0x46d];
 	bool value46d;
@@ -868,19 +884,19 @@ struct s_player_slot_view_46d
 };
 
 /* the text layout the objectives use (2 bytes) */
-struct s_text_layout_28
+struct s_text_tab_stop
 {
 	byte value0;
 	byte value1;
 };
 
-static s_text_layout_28 const g_459130 = { 0x1e, 0 };
+static s_text_tab_stop const g_459130 = { 0x1e, 0 };
 
 /* the text object's layout fields */
 struct s_text_object_view
 {
 	byte unknown00[0x28];
-	s_text_layout_28 layout;
+	s_text_tab_stop layout;
 	byte unknown2a[0x38 - 0x2a];
 	long value38;
 };
@@ -893,19 +909,19 @@ struct s_objectives_scenario_view
 
 long mission_objectives_state(long index);
 long mission_objectives_text_id(long item);
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 word *unicode_string_append(word *destination, const word *source, long maximum_count);
 
 /* lists the level's objectives in the screen's text, each with a box
    checked when it is done */
 // @retail 0x23223d
-void function_23223d(c_pause_game_screen *screen)
+void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 {
-	c_class_1a2c81 *text = screen->find_child(6, 2, false);
+	c_ui_widget *text = screen->find_child(6, 2, false);
 
 	s_text_object_view *text_object;
 
-	if (text && (text_object = (s_text_object_view *)text->function_22f52e()) != NULL)
+	if (text && (text_object = (s_text_object_view *)text->widget_get_text_buffer()) != NULL)
 	{
 		long size = sizeof(text_object->layout);
 		memcpy(&text_object->layout, &g_459130, size);
@@ -940,7 +956,7 @@ void function_23223d(c_pause_game_screen *screen)
 						unicode_string_append(buffer, checked_box, 0x100);
 					}
 					buffer[0xff] = 0;
-					function_1a0180(string_list_index, mission_objectives_text_id(i), objective);
+					localized_text_copy(string_list_index, mission_objectives_text_id(i), objective);
 					unicode_string_append(buffer, objective, 0x100);
 					buffer[0xff] = 0;
 					unicode_string_append(buffer, (word const *)L"\r\n", 0x100);
@@ -948,14 +964,14 @@ void function_23223d(c_pause_game_screen *screen)
 				}
 			}
 		}
-		text->function_22f52e()->set_text(buffer);
+		text->widget_get_text_buffer()->set_text(buffer);
 	}
 }
 
 // @retail 0x23212c
 void c_pause_game_screen::v3()
 {
-	c_class_1a2c81 *bitmap = find_child(8, 4, false);
+	c_ui_widget *bitmap = find_child(8, 4, false);
 
 	if (bitmap)
 	{
@@ -963,11 +979,11 @@ void c_pause_game_screen::v3()
 
 		if (controller_index != NONE)
 		{
-			bitmap->value6e = ((s_player_slot_view_46d *)g_54e8e0)[controller_index].value46d;
+			bitmap->value6e = ((s_player_slot_new_messages_view *)g_54e8e0)[controller_index].value46d;
 		}
 	}
-	c_class_1a2c81::v3();
-	function_23223d(this);
+	c_ui_widget::v3();
+	pause_game_screen_update_objectives(this);
 }
 
 /* B or back closes the pause screen */
@@ -983,7 +999,7 @@ bool c_pause_game_screen::v10(s_widget_event *event)
 	}
 	else
 	{
-		result = c_class_1473c9::v10(event);
+		result = c_ui_screen::v10(event);
 	}
 	return result;
 }
@@ -1008,12 +1024,12 @@ void c_handicap_settings_screen::v19()
 		handicap = ((s_handicap_player_slot_view *)g_54e8e0)[controller].handicap;
 	}
 	list.select_item((short)handicap);
-	c_class_1473c9::v19();
+	c_ui_screen::v19();
 }
 
-bool function_6c7e0();
-bool function_1900a5(long index);
-void function_253bc9(c_text_widget_458940 *widget, long subtitle_type);
+bool online_is_logged_on();
+bool player_slot_is_guest(long index);
+void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
 
 /* the subtitle of a player who is not signed in to Live */
 // @retail 0x232928
@@ -1021,35 +1037,35 @@ void c_pause_game_screen::v18(void *parameters)
 {
 	c_screen_with_menu::v18(parameters);
 
-	c_text_widget_458940 *text = (c_text_widget_458940 *)find_child(6, 1, false);
-	if (text && function_6c7e0() && !function_1900a5(get_controller_index()))
+	c_long_label_widget *text = (c_long_label_widget *)find_child(6, 1, false);
+	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
 	{
-		function_253bc9(text, 14);
+		widget_text_set_subtitle(text, 14);
 	}
 }
 
 struct s_name_buffer;
 bool message_of_the_day_available();
-bool __stdcall function_8ca70(long mode, s_name_buffer *output);
-void function_08cc20(s_name_buffer *buffer, const wchar_t *name);
+bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output);
+void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
 
 // @retail 0x231227
 void c_xbox_live_menu_screen::v3()
 {
     word buffer[256];
-    c_class_1a2c81 *widget = find_child(6, 5, false);
+    c_ui_widget *widget = find_child(6, 5, false);
     if (!name_valid)
     {
         buffer[0] = 0;
         name.text[0] = 0;
         if (message_of_the_day_available())
         {
-            if (function_8ca70(0, (s_name_buffer *)buffer))
-                function_08cc20((s_name_buffer *)name.text, (wchar_t *)buffer);
+            if (message_of_the_day_read(0, (s_name_buffer *)buffer))
+                name_buffer_set((s_name_buffer *)name.text, (wchar_t *)buffer);
             name_valid = true;
         }
     }
     if (widget)
-        widget->function_22f52e()->set_text(name.text);
-    c_class_1a2c81::v3();
+        widget->widget_get_text_buffer()->set_text(name.text);
+    c_ui_widget::v3();
 }

@@ -1,9 +1,10 @@
 // @flags /O2 /Gr
 
-#include "unknown_096ed0.h"
+#include "replication_entity_channel.h"
 
+// Changes how far an entity has come with the other machine, and keeps the counts and the list of entities.
 // @retail 0x99690
-c_handle_table_450cd0 *function_99690(c_handle_table_450cd0 *self, long index, long new_state)
+c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long index, long new_state)
 {
 	long i = index & 0x3ff;
 	short old_state = (short)self->entries[i].state;

@@ -1,41 +1,41 @@
 // @flags /O2 /Gr /arch:SSE
 #include "object_masks_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "props.h"
 #include <float.h>
-#include "unknown_26b230.h"
+#include "ai_clumps.h"
 #include "globals.h"
 #include "data_array.h"
 #include "data_iterator.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "slot_handler.h"
-#include "unknown_20f040.h"
-#include "unknown_2551c0.h"
+#include "ai_team_sides.h"
+#include "ai_object_iterators.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "object_iterator.h"
-#include "unknown_1e46c0.h"
-#include "unknown_0d0690.h"
+#include "ai_actor_traversal.h"
+#include "object_surface_lighting.h"
 
-void function_1e2a90(long actor_index);
-void __stdcall function_b83b0(long object_index, bool flag);
-void __stdcall function_b8460(long object_index, bool flag);
-void __stdcall function_b8540(long object_index);
+void actor_remove_and_adjust_drops(long actor_index);
+void __stdcall object_prepare_for_freeing(long object_index, bool flag);
+void __stdcall object_free_with_children(long object_index, bool flag);
+void __stdcall object_request_deletion(long object_index);
 void __stdcall swarm_delete(long index);
-bool function_bba80(long object_index);
-s_object *function_badc0(long object_index, dword type_mask);
-point3f *function_b9dd0(long object_index, point3f *position);
-void function_2691b0(long clump_index);
-void function_2687a0(long clump_index);
-void function_268900(long clump_index);
-void function_2689d0();
-__declspec(noinline) void function_268c90();
-void function_268700(long clump_index);
-void function_269870(long clump_index);
-void function_26a210(long clump_index);
-void function_26b290(long clump_index);
-__declspec(noinline) void function_268840();
+bool object_is_seen_by_player(long object_index);
+s_object *object_try_get(long object_index, dword type_mask);
+point3f *object_get_world_position(long object_index, point3f *position);
+void clump_release_group(long clump_index);
+void clump_refresh_activity(long clump_index);
+void clump_recalculate_center(long clump_index);
+void clump_assign_active_actors();
+__declspec(noinline) void clump_cull_marked_actors();
+void clump_remove_invalid_props(long clump_index);
+void clump_update_prop_list(long clump_index);
+void clump_refresh_prop_states(long clump_index);
+void clump_evaluate_alertness(long clump_index);
+__declspec(noinline) void clump_regroup_all();
 
 static __forceinline long real_to_long(real value);
 PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
@@ -99,8 +99,9 @@ PRIVATE __forceinline byte *clump_datum_walk_step(s_clump_datum_walk *iterator, 
 	return clump;
 }
 
+// Prunes invalid props each tick and schedules regrouping or a single clump perception update.
 // @retail 0x268510
-void function_268510()
+void clump_update_all()
 {
 	short interval = (short)real_to_long((real)g_510c54->field_2_3);
 	short slice_interval = (short)real_to_long((real)g_510c54->field_2_3 * 0.1f);
@@ -111,11 +112,11 @@ void function_268510()
 	while ((clump = clump_datum_walk_next(&clumps, g_4f55d0->active)) != NULL)
 	{
 		if (clump[0x1c])
-			function_268700(clumps.clump_index);
+			clump_remove_invalid_props(clumps.clump_index);
 	}
 	long time = g_510c54->game_time;
 	if (time % interval == 0)
-		function_268840();
+		clump_regroup_all();
 	else if (time % slice_interval == 0)
 	{
 		short maximum = 0;
@@ -128,9 +129,9 @@ void function_268510()
 			{
 				if (*(short *)(clump + 0x1e) == *(long *)((byte *)g_4f55d0 + 0x18) && !updated)
 				{
-					function_269870(clumps.clump_index);
-					function_26a210(clumps.clump_index);
-					function_26b290(clumps.clump_index);
+					clump_update_prop_list(clumps.clump_index);
+					clump_refresh_prop_states(clumps.clump_index);
+					clump_evaluate_alertness(clumps.clump_index);
 					*(short *)(clump + 0x1e) = 0;
 					updated = true;
 				}
@@ -151,7 +152,7 @@ void function_268510()
 /* runs 0x2687a0 and 0x268900 for each clump whose byte at +0x1c is set, then
    0x2689d0 and 0x268c90 */
 // @retail 0x268840
-void function_268840()
+void clump_regroup_all()
 {
 	s_clump_datum_walk clumps;
 	clump_datum_walk_new(&clumps);
@@ -160,16 +161,17 @@ void function_268840()
 	{
 		if (clump[0x1c])
 		{
-			function_2687a0(clumps.clump_index);
-			function_268900(clumps.clump_index);
+			clump_refresh_activity(clumps.clump_index);
+			clump_recalculate_center(clumps.clump_index);
 		}
 	}
-	function_2689d0();
-	function_268c90();
+	clump_assign_active_actors();
+	clump_cull_marked_actors();
 }
 
+// Removes marked actors after a delay, sparing active ones near or visible to players, and frees empty clumps.
 // @retail 0x268c90
-void function_268c90()
+void clump_cull_marked_actors()
 {
 	s_clump_datum_walk clumps;
 	clump_datum_walk_new(&clumps);
@@ -200,7 +202,7 @@ void function_268c90()
 						if (unit != NONE)
 						{
 							point3f point;
-							function_b9dd0(unit, &point);
+							object_get_world_position(unit, &point);
 							real x = point.x - *(real *)(actor + 0x238);
 							real y = point.y - *(real *)(actor + 0x23c);
 							real z = point.z - *(real *)(actor + 0x240);
@@ -208,7 +210,7 @@ void function_268c90()
 						}
 					}
 					if (!keep && *(long *)(actor + 0x18) != NONE)
-						keep = function_bba80(*(long *)(actor + 0x18));
+						keep = object_is_seen_by_player(*(long *)(actor + 0x18));
 					remove = !keep;
 				}
 				if (remove)
@@ -219,22 +221,22 @@ void function_268c90()
 					s_actor_view *current = actor_get(actors.index);
 					long unit = current->unknown018;
 					long proxy = *(long *)((byte *)current + 0x1c);
-					function_1e2a90(actors.index);
+					actor_remove_and_adjust_drops(actors.index);
 					if (unit != NONE)
 					{
-						function_b83b0(unit, true);
-						function_b8460(unit, true);
+						object_prepare_for_freeing(unit, true);
+						object_free_with_children(unit, true);
 					}
 					else if (proxy != NONE) swarm_delete(proxy);
 					if (extra != NONE)
 					{
-						byte *object = (byte *)function_badc0(extra, (dword)NONE);
+						byte *object = (byte *)object_try_get(extra, (dword)NONE);
 						if (object)
 						{
 							s_object_child_iterator children;
-							function_d0620(&children, extra);
+							unit_rider_iterator_begin(&children, extra);
 							bool delete_extra = true;
-							while (function_d0690(&children))
+							while (unit_rider_iterator_next(&children))
 							{
 								byte *child = *(byte **)(g_4e0300->data + (children.child_index & 0xffff) * 12 + 8);
 								if (!child[0xaa])
@@ -243,14 +245,14 @@ void function_268c90()
 									break;
 								}
 							}
-							if (delete_extra) function_b8540(extra);
+							if (delete_extra) object_request_deletion(extra);
 						}
 					}
 				}
 				else clump[0x3c] = 1;
 			}
 		}
-		if (!*(short *)(clump + 0x10)) function_2691b0(clumps.clump_index);
+		if (!*(short *)(clump + 0x10)) clump_release_group(clumps.clump_index);
 	}
 }
 
@@ -265,24 +267,25 @@ struct s_clump_state_entry
 	t_state_update update;
 };
 
-short __stdcall function_26b630(long clump_index, real *b, real *a);
-short __stdcall function_26b660(long clump_index, real *b, real *a);
-short __stdcall function_26b6b0(long clump_index, real *b, real *a);
-bool __stdcall function_26b6e0(long clump_index, real *b, real *a);
+short __stdcall clump_idle_update(long clump_index, real *b, real *a);
+short __stdcall clump_postcombat_update(long clump_index, real *b, real *a);
+short __stdcall clump_alert_update(long clump_index, real *b, real *a);
+bool __stdcall clump_can_enter_alert(long clump_index, real *b, real *a);
 
-short __stdcall function_26b700(long clump_index, real *b, real *a);
-bool __stdcall function_26b750(long clump_index, real *b, real *a);
+short __stdcall clump_combat_update(long clump_index, real *b, real *a);
+bool __stdcall clump_can_enter_combat(long clump_index, real *b, real *a);
 
 s_clump_state_entry g_470fac[4] =
 {
-	{0, 0, function_26b630},
-	{1, 0, function_26b660},
-	{2, function_26b6e0, function_26b6b0},
-	{3, function_26b750, function_26b700},
+	{0, 0, clump_idle_update},
+	{1, 0, clump_postcombat_update},
+	{2, clump_can_enter_alert, clump_alert_update},
+	{3, clump_can_enter_combat, clump_combat_update},
 };
 
+// Returns the clump prop with the given object index, or -1 if absent.
 // @retail 0x26b230
-long function_26b230(long clump_index, long prop_index)
+long clump_find_object_prop(long clump_index, long prop_index)
 {
 	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
 	long result = NONE;
@@ -304,8 +307,9 @@ long function_26b230(long clump_index, long prop_index)
 
 PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
 
+// Tallies member combat levels, selects the next clump state and records when it changes.
 // @retail 0x26b290
-void function_26b290(long clump_index)
+void clump_evaluate_alertness(long clump_index)
 {
 	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
 	real a[13];
@@ -319,7 +323,7 @@ void function_26b290(long clump_index)
 		a[i] = 0.0f;
 	}
 
-	function_26bda0(clump_index, &objects);
+	clump_actor_iterator_begin(clump_index, &objects);
 	s_actor_view *actor;
 	while ((actor = clump_next_actor(&objects)) != NULL)
 	{
@@ -364,16 +368,18 @@ void function_26b290(long clump_index)
 	}
 }
 
+// Clears the clump loss count while idle and requests no state change.
 // @retail 0x26b630
-short __stdcall function_26b630(long clump_index, real *b, real *a)
+short __stdcall clump_idle_update(long clump_index, real *b, real *a)
 {
 	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
 	clump->unknown3e = 0;
 	return NONE;
 }
 
+// Clears the first contact flag and returns to idle after thirty seconds in the postcombat state.
 // @retail 0x26b660
-short __stdcall function_26b660(long clump_index, real *b, real *a)
+short __stdcall clump_postcombat_update(long clump_index, real *b, real *a)
 {
 	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
 	if ((real)(g_510c54->game_time - clump->state_time) * g_510c54->rate > 30.0f)
@@ -384,8 +390,9 @@ short __stdcall function_26b660(long clump_index, real *b, real *a)
 	return NONE;
 }
 
+// Requests the postcombat state when no member remains at combat level two or higher.
 // @retail 0x26b6b0
-short __stdcall function_26b6b0(long clump_index, real *b, real *a)
+short __stdcall clump_alert_update(long clump_index, real *b, real *a)
 {
 	short result = NONE;
 	if (a[2] == 0.0f)
@@ -395,8 +402,9 @@ short __stdcall function_26b6b0(long clump_index, real *b, real *a)
 	return result;
 }
 
+// Checks whether any member has reached combat level three or higher.
 // @retail 0x26b6e0
-bool __stdcall function_26b6e0(long clump_index, real *b, real *a)
+bool __stdcall clump_can_enter_alert(long clump_index, real *b, real *a)
 {
 	return a[3] > 0.0;
 }
@@ -431,8 +439,9 @@ PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
 	return node;
 }
 
+// Checks whether another actor in the clump has current contact with the prop.
 // @retail 0x26b8a0
-bool function_26b8a0(long prop_index, long actor_index)
+bool clump_prop_has_other_observer(long prop_index, long actor_index)
 {
 	bool result = false;
 	s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
@@ -467,26 +476,27 @@ PRIVATE __forceinline bool next_clump_in_pool(s_clump_pool_iterator *iterator)
 	return result != NULL;
 }
 
+// Checks the clump and others on the same side for another actor in contact with the object.
 // @retail 0x26b900
-long function_26b900(long prop_index, long actor_index, long clump_index)
+long clump_side_has_other_observer(long prop_index, long actor_index, long clump_index)
 {
-	bool result = function_26b8a0(prop_index, actor_index);
+	bool result = clump_prop_has_other_observer(prop_index, actor_index);
 	if (!result)
 	{
 		s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
 		__assume(clump != NULL);
 		short team = clump->team;
-		short side = (short)function_20f040(team);
+		short side = (short)ai_team_get_side(team);
 		s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 		s_clump_datum_walk iterator;
 		clump_datum_walk_new(&iterator);
 		s_clump *other_clump;
 		while ((other_clump = (s_clump *)clump_datum_walk_next_calling(&iterator, g_4f55d0->active)) != NULL)
 		{
-			if (clump_index != iterator.clump_index && side == (short)function_20f040(other_clump->team))
+			if (clump_index != iterator.clump_index && side == (short)ai_team_get_side(other_clump->team))
 			{
-				long other_prop_index = function_26b230(iterator.clump_index, prop->type);
-				if (other_prop_index != NONE && function_26b8a0(other_prop_index, NONE))
+				long other_prop_index = clump_find_object_prop(iterator.clump_index, prop->type);
+				if (other_prop_index != NONE && clump_prop_has_other_observer(other_prop_index, NONE))
 				{
 					result = true;
 					break;
@@ -497,8 +507,9 @@ long function_26b900(long prop_index, long actor_index, long clump_index)
 	return result;
 }
 
+// Checks the prop, team, recent player activity and other contacts before allowing a search callout.
 // @retail 0x26ba60
-bool function_26ba60(long prop_index, long actor_index, long clump_index)
+bool clump_can_announce_search(long prop_index, long actor_index, long clump_index)
 {
 	bool result = false;
 	s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
@@ -533,7 +544,7 @@ bool function_26ba60(long prop_index, long actor_index, long clump_index)
 					s_iterator actors;
 					s_actor_view *actor;
 
-					function_26bda0(clump_index, &actors);
+					clump_actor_iterator_begin(clump_index, &actors);
 					while ((actor = clump_next_actor(&actors)) != NULL)
 					{
 						if (actor->prop_index != NONE)
@@ -549,7 +560,7 @@ bool function_26ba60(long prop_index, long actor_index, long clump_index)
 				}
 			}
 			else
-				result = !function_26b900(prop_index, actor_index, clump_index);
+				result = !clump_side_has_other_observer(prop_index, actor_index, clump_index);
 		}
 	}
 
@@ -609,8 +620,9 @@ PRIVATE __forceinline void clump_add_position(point3f const *a, point3f const *b
 	result->z = a->z + b->z;
 }
 
+// Updates the last active tick and deactivates the clump if no member remains active.
 // @retail 0x2687a0
-void function_2687a0(long clump_index)
+void clump_refresh_activity(long clump_index)
 {
 	s_clump_activity_view *clump = &((s_clump_activity_view *)g_502420->data)[clump_index & 0xffff];
 	if (clump->active)
@@ -635,16 +647,18 @@ void function_2687a0(long clump_index)
 	}
 }
 
+// Marks the clump active and resets its minimum prop priority to one.
 // @retail 0x268810
-void function_268810(long clump_index)
+void clump_wake(long clump_index)
 {
 	s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 	clump->active = true;
 	clump->update_state = 1;
 }
 
+// Recounts the members and sets the clump center to the mean of their positions.
 // @retail 0x268900
-void function_268900(long clump_index)
+void clump_recalculate_center(long clump_index)
 {
 	s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 	clump->center.x = 0.0f;
@@ -668,17 +682,19 @@ void function_268900(long clump_index)
 	}
 }
 
+// Records the tick of a nearby player sighting to postpone removal of marked actors.
 // @retail 0x268c60
-void function_268c60(long clump_index)
+void clump_record_player_contact(long clump_index)
 {
 	s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 	clump->time38 = g_510c54->game_time;
 }
 
-void function_1e2150(long actor_index, long object_index);
+void actor_on_prop_removed(long actor_index, long object_index);
 
+// Unlinks a prop reference from the actor and notifies the actor of its removal.
 // @retail 0x26abd0
-void function_26abd0(s_clump_link_view *node)
+void clump_unlink_actor_reference(s_clump_link_view *node)
 {
 	s_actor_view *actor = actor_get(node->actor_index);
 	long removed;
@@ -698,14 +714,15 @@ void function_26abd0(s_clump_link_view *node)
 		s_clump_link_view *next = (s_clump_link_view *)(g_502418->data + (*(long *)((byte *)node + 0x2c) & 0xffff) * sizeof(s_clump_link_view));
 		*(long *)((byte *)next + 0x30) = *(long *)((byte *)node + 0x30);
 	}
-	function_1e2150(node->actor_index, removed);
+	actor_on_prop_removed(node->actor_index, removed);
 	node->actor_index = NONE;
 	*(long *)((byte *)node + 0x30) = NONE;
 	*(long *)((byte *)node + 0x2c) = NONE;
 }
 
+// Removes an actor reference from the linked list belonging to a shared prop.
 // @retail 0x26ac60
-void function_26ac60(s_clump_link_view *node)
+void clump_unlink_prop_reference(s_clump_link_view *node)
 {
 	if (node->previous == NONE)
 	{
@@ -728,18 +745,19 @@ void function_26ac60(s_clump_link_view *node)
 }
 
 PRIVATE __forceinline s_prop_node_view *clump_member_prop_next(s_iterator *iterator);
-PRIVATE __forceinline s_type_76cf92 *clump_next_prop(s_iterator *iterator);
+PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator);
 
 /* a walk over a clump's props that keeps the current prop ahead of its iterator,
    as s_clump_pool_iterator keeps the current clump */
 struct s_clump_prop_walk
 {
-	s_type_76cf92 *prop;
+	s_ai_prop *prop;
 	s_iterator iterator;
 };
 
+// Unlinks and frees prop references with no awareness before the actor joins a clump.
 // @retail 0x26b1d0
-void function_26b1d0(long actor_index)
+void clump_prune_unnoticed_references(long actor_index)
 {
 	s_iterator iterator;
 	iterator.next = actor_get(actor_index)->first_prop_index;
@@ -748,14 +766,15 @@ void function_26b1d0(long actor_index)
 	{
 		if (node->unknown24 <= 0)
 		{
-			function_26abd0((s_clump_link_view *)node);
+			clump_unlink_actor_reference((s_clump_link_view *)node);
 			record_pool_release(g_502418, iterator.index);
 		}
 	}
 }
 
+// Unlinks and frees a prop along with its actor references and tracking records.
 // @retail 0x26aaf0
-void function_26aaf0(s_clump *clump, long prop_index)
+void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 {
 	s_clump *const *clump_reference = &clump;
 	long const *prop_reference = &prop_index;
@@ -765,8 +784,8 @@ void function_26aaf0(s_clump *clump, long prop_index)
 	{
 		s_clump_link_view *node = (s_clump_link_view *)(g_502418->data + (index & 0xffff) * sizeof(s_clump_link_view));
 		long next = node->next;
-		function_26abd0(node);
-		function_26ac60(node);
+		clump_unlink_actor_reference(node);
+		clump_unlink_prop_reference(node);
 		long tracking = ((s_prop_datum *)node)->tracking_index;
 		if (tracking != NONE) record_pool_release(g_502414, tracking);
 		record_pool_release(g_502418, index);
@@ -787,40 +806,42 @@ void function_26aaf0(s_clump *clump, long prop_index)
 	record_pool_release(g_50241c, *prop_reference);
 }
 
-void function_2694d0(long clump_index, long actor_index);
+void clump_detach_member(long clump_index, long actor_index);
 
 PRIVATE inline s_clump *clump_get(long clump_index)
 {
 	return (s_clump *)((clump_index & 0xffff) * 0x50 + g_502420->data);
 }
 
+// Removes and counts props below the given minimum priority.
 // @retail 0x26a480
-short function_26a480(long clump_index, short minimum)
+short clump_prune_low_priority_props(long clump_index, short minimum)
 {
 	short const *minimum_reference = &minimum;
 	s_iterator iterator;
 	iterator.next = clump_get(clump_index)->first_prop;
 	s_clump *clump = clump_get(clump_index);
 	short count = 0;
-	s_type_76cf92 *prop;
+	s_ai_prop *prop;
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
 		if (*(short *)((byte *)prop + 0xc) < *minimum_reference)
 		{
-			function_26aaf0(clump, iterator.index);
+			clump_prop_release_tracked_object(clump, iterator.index);
 			count++;
 		}
 	}
 	return count;
 }
 
+// Removes props whose object no longer exists.
 // @retail 0x268700
-void function_268700(long clump_index)
+void clump_remove_invalid_props(long clump_index)
 {
 	s_iterator iterator;
 	iterator.next = clump_get(clump_index)->first_prop;
 	s_clump *clump = clump_get(clump_index);
-	s_type_76cf92 *prop;
+	s_ai_prop *prop;
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
 		long object_index = *(long *)((byte *)prop + 8);
@@ -831,30 +852,31 @@ void function_268700(long clump_index)
 			if (header->salt && header->salt == (object_index >> 16) && ((1 << header->type) & -1))
 				object = header->object;
 		}
-		if (!object) function_26aaf0(clump, iterator.index);
+		if (!object) clump_prop_release_tracked_object(clump, iterator.index);
 	}
 }
 
+// Deletes all props, detaches the actors and releases the clump.
 // @retail 0x2691b0
-void function_2691b0(long clump_index)
+void clump_release_group(long clump_index)
 {
 	long const *clump_reference = &clump_index;
 	s_iterator props;
 	props.next = clump_get(clump_index)->first_prop;
 	s_clump *clump = clump_get(clump_index);
 	while (clump_next_prop(&props) != NULL)
-		function_26aaf0(clump, props.index);
+		clump_prop_release_tracked_object(clump, props.index);
 	s_iterator actors;
 	actors.next = ((s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_object;
 	while (clump_next_actor(&actors) != NULL)
-		function_2694d0(*clump_reference, actors.index);
+		clump_detach_member(*clump_reference, actors.index);
 	record_pool_release(g_502420, *clump_reference);
 }
 
 struct s_object;
-point3f *function_b9dd0(long object_index, point3f *result);
-bool function_bec70(long object_index);
-bool function_26add0(long prop_index);
+point3f *object_get_world_position(long object_index, point3f *result);
+bool object_mark_once(long object_index);
+bool clump_prop_is_known(long prop_index);
 
 struct s_prop_candidate_view
 {
@@ -866,8 +888,9 @@ struct s_prop_candidate_view
 	long prop_index;
 };
 
+// Assigns a prop type and priority from the object kind, allegiance, distance and prior contact.
 // @retail 0x269e60
-short function_269e60(long object_index, s_clump_activity_view const *clump, long prop_index,
+short clump_score_prop_candidate(long object_index, s_clump_activity_view const *clump, long prop_index,
 	s_prop_candidate_view *candidate, bool force)
 {
 	long const *object_reference = &object_index;
@@ -880,7 +903,7 @@ short function_269e60(long object_index, s_clump_activity_view const *clump, lon
 	bool unsupported;
 	type = priority = 0;
 	unsupported = false;
-	s_slot_object_view *object = (s_slot_object_view *)function_badc0(object_index, (dword)NONE);
+	s_slot_object_view *object = (s_slot_object_view *)object_try_get(object_index, (dword)NONE);
 	if (object)
 	{
 		if (candidate)
@@ -893,7 +916,7 @@ short function_269e60(long object_index, s_clump_activity_view const *clump, lon
 		if (prop_index != NONE)
 			force = prop_get(prop_index)->unknown10 > g_510c54->game_time;
 		point3f point;
-		function_b9dd0(*object_reference, &point);
+		object_get_world_position(*object_reference, &point);
 		vector3f delta;
 		delta.i = point.x - clump->center.x;
 		delta.j = point.y - clump->center.y;
@@ -924,7 +947,7 @@ short function_269e60(long object_index, s_clump_activity_view const *clump, lon
 					}
 					else
 						team = object->team;
-					bool enemy = team == clump->team ? false : function_1df560(team, clump->team);
+					bool enemy = team == clump->team ? false : game_is_team_hostile(team, clump->team);
 					if (flag)
 					{
 						priority = 1;
@@ -946,7 +969,7 @@ short function_269e60(long object_index, s_clump_activity_view const *clump, lon
 				if (*(long *)((byte *)object + 0x134) == 0)
 				{
 					byte *data = (byte *)object + *(short *)((byte *)object + 0x13a);
-					if (function_1df560(*(short *)((byte *)object + 0x12e), clump->team))
+					if (game_is_team_hostile(*(short *)((byte *)object + 0x12e), clump->team))
 					{
 						type = 1;
 						priority = 3;
@@ -963,7 +986,7 @@ short function_269e60(long object_index, s_clump_activity_view const *clump, lon
 						iterator.index = NONE;
 						iterator.next_index = perception_get(index)->object_index;
 						while (swarm_creature_iterator_next(&iterator))
-							function_bec70(iterator.index);
+							object_mark_once(iterator.index);
 					}
 				}
 				break;
@@ -985,7 +1008,7 @@ short function_269e60(long object_index, s_clump_activity_view const *clump, lon
 			if (!*force_reference && priority > 0)
 			{
 				real distance = (real)sqrt(distance_squared);
-				if (*prop_reference != NONE && function_26add0(prop_index))
+				if (*prop_reference != NONE && clump_prop_is_known(prop_index))
 					priority -= (long)(distance / (*(real *)((byte *)*clump_reference + 0x2c) * 0.6666666865348816f));
 				else
 					priority -= (long)(distance / (*(real *)((byte *)*clump_reference + 0x2c) * 0.3333333432674408f));
@@ -1004,8 +1027,9 @@ done:
 	return priority;
 }
 
+// Collects qualifying prop candidates from linked objects and their children, stopping at one hundred.
 // @retail 0x269de0
-void __stdcall function_269de0(long object_index, s_clump_activity_view const *clump, s_prop_candidate_view *candidates, short *count)
+void __stdcall clump_collect_prop_candidates(long object_index, s_clump_activity_view const *clump, s_prop_candidate_view *candidates, short *count)
 {
 	long const *object_reference = &object_index;
 	s_clump_activity_view const *const *clump_reference = &clump;
@@ -1015,16 +1039,17 @@ void __stdcall function_269de0(long object_index, s_clump_activity_view const *c
 	{
 		if (**count_reference >= 100) break;
 		s_slot_object_view *object = object_get(object_index);
-		if (function_269e60(object_index, *clump_reference, NONE, &(*candidates_reference)[*count], false) >= (*clump_reference)->update_state)
+		if (clump_score_prop_candidate(object_index, *clump_reference, NONE, &(*candidates_reference)[*count], false) >= (*clump_reference)->update_state)
 			++*count;
 		if (object->first_child_index != NONE)
-			function_269de0(object->first_child_index, *clump_reference, candidates, count);
+			clump_collect_prop_candidates(object->first_child_index, *clump_reference, candidates, count);
 		object_index = object->next_object_index;
 	}
 }
 
+// Checks whether the clump or any of its actors has noticed the prop.
 // @retail 0x26add0
-bool function_26add0(long prop_index)
+bool clump_prop_is_known(long prop_index)
 {
 	bool result = false;
 	s_clump_prop *const props = (s_clump_prop *)g_50241c->data;
@@ -1052,8 +1077,9 @@ done:
 	return result;
 }
 
+// Selects postcombat if all members are below level two, or alert if all are below level five.
 // @retail 0x26b700
-short __stdcall function_26b700(long clump_index, real *b, real *a)
+short __stdcall clump_combat_update(long clump_index, real *b, real *a)
 {
 	short result = NONE;
 	if (a[2] == 0.0)
@@ -1063,14 +1089,16 @@ short __stdcall function_26b700(long clump_index, real *b, real *a)
 	return result;
 }
 
+// Checks whether any member has reached combat level five or higher.
 // @retail 0x26b750
-bool __stdcall function_26b750(long clump_index, real *b, real *a)
+bool __stdcall clump_can_enter_combat(long clump_index, real *b, real *a)
 {
 	return a[5] > 0.0;
 }
 
+// Records the current tick in the clump when a member starts a grenade throw.
 // @retail 0x26b770
-void function_26b770(long clump_index)
+void clump_record_grenade_throw(long clump_index)
 {
 	if (clump_index != NONE)
 	{
@@ -1079,12 +1107,13 @@ void function_26b770(long clump_index)
 	}
 }
 
+// Allows an actor to report a reacquired target if no other actor on its side has contact with it.
 // @retail 0x26ba40
-bool function_26ba40(long clump_index, long actor_index, long prop_index)
+bool clump_can_announce_reacquisition(long clump_index, long actor_index, long prop_index)
 {
 	bool result = true;
 	if (clump_index != NONE)
-		result = !function_26b900(prop_index, actor_index, clump_index);
+		result = !clump_side_has_other_observer(prop_index, actor_index, clump_index);
 	return result;
 }
 
@@ -1101,8 +1130,9 @@ PRIVATE __forceinline s_prop_node_view *clump_member_prop_next(s_iterator *itera
 	return node;
 }
 
+// Unlinks the actor from the clump and detaches its references from the shared props.
 // @retail 0x2694d0
-void function_2694d0(long clump_index, long actor_index)
+void clump_detach_member(long clump_index, long actor_index)
 {
 	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
 	long *link = &clump->first_object;
@@ -1118,7 +1148,7 @@ void function_2694d0(long clump_index, long actor_index)
 			iterator.next = actor_get(actor_index)->first_prop_index;
 			s_prop_node_view *node;
 			while ((node = clump_member_prop_next(&iterator)) != NULL)
-				function_26ac60((s_clump_link_view *)node);
+				clump_unlink_prop_reference((s_clump_link_view *)node);
 			clump->divisor--;
 			return;
 		}
@@ -1167,13 +1197,14 @@ struct s_prop_copy_view
 	byte field52;
 	byte field53;
 	long field54;
-	s_type_5cfb45 observed;
+	s_actor_object_observation observed;
 };
 
-void prop_state_initialize(s_type_5cfb45 *state);
+void prop_state_initialize(s_actor_object_observation *state);
 
+// Sets the prop type, priority, owner and team relations and clears previous observations.
 // @retail 0x26a310
-void function_26a310(s_prop_copy_view *prop, short type, long object_index, s_clump *clump, short value)
+void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index, s_clump *clump, short value)
 {
 	prop->type = type;
 	prop->object_index = object_index;
@@ -1190,7 +1221,7 @@ void function_26a310(s_prop_copy_view *prop, short type, long object_index, s_cl
 		long actor_index = object->actor_index;
 		prop->actor_index = actor_index;
 		prop->team = object->team;
-		prop->field23 = function_1df560(clump->team, prop->team);
+		prop->field23 = game_is_team_hostile(clump->team, prop->team);
 		prop->field24 = !prop->field23;
 		prop->field25 = NONE != object->player_index;
 		prop->field22 = false;
@@ -1204,7 +1235,7 @@ void function_26a310(s_prop_copy_view *prop, short type, long object_index, s_cl
 			byte *extra = (byte *)object + *(short *)((byte *)object + 0x13a);
 			prop->actor_index = *(long *)(extra + 4);
 			prop->team = *(short *)((byte *)object + 0x12e);
-			prop->field23 = function_1df560(clump->team, prop->team);
+			prop->field23 = game_is_team_hostile(clump->team, prop->team);
 			prop->field24 = !prop->field23;
 			prop->field25 = false;
 			prop->field22 = *(long *)(extra + 8) != NONE;
@@ -1246,8 +1277,9 @@ void function_26a310(s_prop_copy_view *prop, short type, long object_index, s_cl
 	prop->field35 = false;
 }
 
+// Copies shared observations, notice history and flags between props without changing their links.
 // @retail 0x26a7d0
-void function_26a7d0(s_prop_copy_view *destination, s_prop_copy_view const *source)
+void clump_prop_copy_observations(s_prop_copy_view *destination, s_prop_copy_view const *source)
 {
 	destination->state = source->state;
 	destination->field2c = source->field2c;
@@ -1267,8 +1299,9 @@ void function_26a7d0(s_prop_copy_view *destination, s_prop_copy_view const *sour
 	destination->field38 = source->field38;
 }
 
+// Allocates an unlinked actor reference with the object, type and state of the given prop.
 // @retail 0x26a8d0
-long function_26a8d0(long prop_index)
+long clump_create_prop_reference(long prop_index)
 {
 	s_prop_copy_view *prop = (s_prop_copy_view *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view));
 	long index = record_pool_allocate(g_502418);
@@ -1295,10 +1328,11 @@ long function_26a8d0(long prop_index)
 }
 
 
-point3f *function_b9dd0(long object_index, point3f *position);
+point3f *object_get_world_position(long object_index, point3f *position);
 
+// Adds a reference at the head of the actor prop list and records the distance to the object.
 // @retail 0x26aa40
-void function_26aa40(long actor_index, long node_index)
+void clump_link_actor_reference(long actor_index, long node_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_datum *node = prop_ref_get(node_index);
@@ -1308,7 +1342,7 @@ void function_26aa40(long actor_index, long node_index)
 	actor->first_prop_index = node_index;
 	node->actor_index = actor_index;
 	point3f position;
-	function_b9dd0(node->object_index, &position);
+	object_get_world_position(node->object_index, &position);
 	vector3f delta;
 	vector3d_from_points3d(&position, &actor->position, &delta);
 	node->unknown28 = (real)sqrt(delta.j * delta.j + (delta.i * delta.i + delta.k * delta.k));
@@ -1338,9 +1372,9 @@ PRIVATE __forceinline long clump_object_actor_index(long object_index)
 	return result;
 }
 
-PRIVATE __forceinline s_type_76cf92 *clump_next_prop(s_iterator *iterator)
+PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 {
-	s_type_76cf92 *prop = NULL;
+	s_ai_prop *prop = NULL;
 	long index = iterator->next;
 	if (index != NONE)
 	{
@@ -1351,14 +1385,15 @@ PRIVATE __forceinline s_type_76cf92 *clump_next_prop(s_iterator *iterator)
 	return prop;
 }
 
+// Finds a prop for the object itself or for a swarm member controlled by the same actor.
 // @retail 0x26b120
-long function_26b120(long clump_index, long object_index)
+long clump_find_prop_including_swarm(long clump_index, long object_index)
 {
 	long result = NONE;
 	long actor_index = clump_object_actor_index(object_index);
 	s_iterator iterator;
 	iterator.next = ((s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
-	s_type_76cf92 *prop;
+	s_ai_prop *prop;
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
 		if (*(long *)((byte *)prop + 8) == object_index ||
@@ -1371,11 +1406,12 @@ long function_26b120(long clump_index, long object_index)
 	return result;
 }
 
+// Records a new enemy sighting and reports whether it is the first and whether to announce it.
 // @retail 0x26b7a0
-void function_26b7a0(long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify)
+void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify)
 {
 	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
-	s_type_76cf92 *prop = prop_get(prop_index);
+	s_ai_prop *prop = prop_get(prop_index);
 	long time = g_510c54->game_time;
 	*available = prop->unknown23;
 	if (prop->unknown23 && !((s_prop_copy_view *)prop)->field30)
@@ -1399,8 +1435,9 @@ void function_26b7a0(long prop_index, long clump_index, bool immediate, bool *av
 }
 
 
+// Scores a clump for an actor using its size and the distance to its center, returning zero beyond six units.
 // @retail 0x268bb0
-real function_268bb0(s_clump_activity_view const *clump, s_actor_view const *actor)
+real clump_score_actor_fit(s_clump_activity_view const *clump, s_actor_view const *actor)
 {
 	vector3f delta;
 	vector3d_from_points3d(&actor->position, &clump->center, &delta);
@@ -1415,8 +1452,9 @@ real function_268bb0(s_clump_activity_view const *clump, s_actor_view const *act
 	return (real)value;
 }
 
+// Links a prop into the clump and creates a reference for each member when space permits.
 // @retail 0x26a960
-void function_26a960(s_clump *clump, long prop_index)
+void clump_share_object_with_members(s_clump *clump, long prop_index)
 {
 	s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
 	prop->next = clump->first_prop;
@@ -1425,7 +1463,7 @@ void function_26a960(s_clump *clump, long prop_index)
 	iterator.next = clump->first_object;
 	while (clump_next_actor(&iterator))
 	{
-		long node_index = function_26a8d0(prop_index);
+		long node_index = clump_create_prop_reference(prop_index);
 		if (node_index != NONE)
 		{
 			prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
@@ -1436,14 +1474,15 @@ void function_26a960(s_clump *clump, long prop_index)
 			*(long *)((byte *)node + 0x34) = previous;
 			prop->first_node = node_index;
 			node->prop_index = prop_index;
-			function_26aa40(iterator.index, node_index);
+			clump_link_actor_reference(iterator.index, node_index);
 		}
 	}
 }
 
 
+// Compares losses with current membership across clumps on the same side to classify the postcombat report.
 // @retail 0x26bc60
-long function_26bc60(long clump_index)
+long clump_classify_side_losses(long clump_index)
 {
 	s_clump *clump = (s_clump *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump));
 	__assume(clump != NULL);
@@ -1457,7 +1496,7 @@ long function_26bc60(long clump_index)
 	state.count = 0.0f;
 	state.value = 0.0f;
 	state.team = clump->team;
-	long side = function_20f040((short)state.team);
+	long side = ai_team_get_side((short)state.team);
 	if (g_4f55d0->active)
 	{
 		state.iterator.pool.data = g_502420;
@@ -1471,7 +1510,7 @@ long function_26bc60(long clump_index)
 		state.iterator.current = other;
 		if (!other)
 			break;
-		long other_side = function_20f040(other->team);
+		long other_side = ai_team_get_side(other->team);
 		if ((short)other_side == (short)side)
 		{
 			state.count += other->divisor;
@@ -1488,7 +1527,7 @@ long function_26bc60(long clump_index)
 /* a new clump at the center for the team; when the pool is full, the clump
    whose active time is oldest is freed first */
 // @retail 0x269040
-long function_269040(point3f const *center, short team)
+long clump_create(point3f const *center, short team)
 {
 	long result = record_pool_allocate(g_502420);
 	if (result == NONE)
@@ -1508,7 +1547,7 @@ long function_269040(point3f const *center, short team)
 		}
 		if (oldest != NONE)
 		{
-			function_2691b0(oldest);
+			clump_release_group(oldest);
 			result = record_pool_allocate(g_502420);
 		}
 	}
@@ -1541,8 +1580,9 @@ long function_269040(point3f const *center, short team)
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 #endif
 
+// Allocates a qualifying prop, raising priority cutoffs to free space when the pool is full.
 // @retail 0x26a4f0
-long function_26a4f0(s_clump_activity_view *clump, short priority)
+long clump_prop_allocate(s_clump_activity_view *clump, short priority)
 {
 	long result = NONE;
 	if (priority >= clump->update_state)
@@ -1577,7 +1617,7 @@ long function_26a4f0(s_clump_activity_view *clump, short priority)
 				{
 					s_clump_activity_view *other = (s_clump_activity_view *)(g_502420->data + (selected & 0xffff) * sizeof(s_clump_activity_view));
 					other->update_state++;
-					removed = function_26a480(selected, other->update_state);
+					removed = clump_prune_low_priority_props(selected, other->update_state);
 				}
 			} while (selected != NONE && removed <= 0);
 			if (removed > 0) result = record_pool_allocate(g_50241c);
@@ -1586,45 +1626,49 @@ long function_26a4f0(s_clump_activity_view *clump, short priority)
 	return result;
 }
 
+// Allocates and initializes a prop using a candidate object, type and priority.
 // @retail 0x26a780
-long function_26a780(s_clump_activity_view *clump, s_prop_candidate_view const *candidate)
+long clump_create_prop_from_candidate(s_clump_activity_view *clump, s_prop_candidate_view const *candidate)
 {
-	long result = function_26a4f0(clump, candidate->priority);
+	long result = clump_prop_allocate(clump, candidate->priority);
 	if (result != NONE)
 	{
 		s_prop_copy_view *prop = (s_prop_copy_view *)(g_50241c->data + (result & 0xffff) * sizeof(s_prop_copy_view));
-		function_26a310(prop, candidate->type, candidate->object_index, (s_clump *)clump, candidate->priority);
+		clump_prop_initialize(prop, candidate->type, candidate->object_index, (s_clump *)clump, candidate->priority);
 	}
 	return result;
 }
 
+// Creates a prop for another clump and copies the original observations into it.
 // @retail 0x26a860
-long function_26a860(s_clump_activity_view *clump, s_prop_copy_view const *source)
+long clump_prop_clone(s_clump_activity_view *clump, s_prop_copy_view const *source)
 {
 	s_prop_copy_view copy = *source;
-	long result = function_26a4f0(clump, source->field0c);
+	long result = clump_prop_allocate(clump, source->field0c);
 	if (result != NONE)
 	{
 		s_prop_copy_view *prop = (s_prop_copy_view *)(g_50241c->data + (result & 0xffff) * sizeof(s_prop_copy_view));
-		function_26a310(prop, copy.type, copy.object_index, (s_clump *)clump, copy.field0c);
-		function_26a7d0(prop, &copy);
+		clump_prop_initialize(prop, copy.type, copy.object_index, (s_clump *)clump, copy.field0c);
+		clump_prop_copy_observations(prop, &copy);
 	}
 	return result;
 }
 
+// Creates a prop for an explicit object without reducing its priority for distance.
 // @retail 0x26a740
-long function_26a740(long object_index, s_clump_activity_view *clump)
+long clump_create_object_prop(long object_index, s_clump_activity_view *clump)
 {
 	s_prop_candidate_view candidate;
 	g_4de2fc++;
 	g_4de2f8 = true;
-	function_269e60(object_index, clump, NONE, &candidate, true);
+	clump_score_prop_candidate(object_index, clump, NONE, &candidate, true);
 	g_4de2f8 = false;
-	return function_26a780(clump, &candidate);
+	return clump_create_prop_from_candidate(clump, &candidate);
 }
 
+// Copies missing props from another clump and retains the greater range and higher combat state.
 // @retail 0x269580
-void function_269580(long destination_index, long source_index)
+void clump_merge_knowledge(long destination_index, long source_index)
 {
 	s_clump_activity_view *destination = (s_clump_activity_view *)(g_502420->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view));
 	s_clump_activity_view *source = (s_clump_activity_view *)(g_502420->data + (source_index & 0xffff) * sizeof(s_clump_activity_view));
@@ -1632,11 +1676,11 @@ void function_269580(long destination_index, long source_index)
 	g_4de2f8 = true;
 	s_iterator iterator;
 	iterator.next = ((s_clump_activity_view *)(g_502420->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view)))->first_prop;
-	s_type_76cf92 *prop;
+	s_ai_prop *prop;
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
 		long object_index = *(long *)((byte *)prop + 8);
-		byte *object = (byte *)function_badc0(object_index, (dword)NONE);
+		byte *object = (byte *)object_try_get(object_index, (dword)NONE);
 		if (!object) continue;
 		if (*(char *)(object + 0xaa) == 12 && *(long *)(object + 0x134) == 0)
 		{
@@ -1675,14 +1719,14 @@ void function_269580(long destination_index, long source_index)
 				if (copy->salt && copy->salt == (index >> 16))
 				{
 					long object_index = copy->object_index;
-					if (function_badc0(object_index, (dword)NONE))
+					if (object_try_get(object_index, (dword)NONE))
 					{
 						long object_slot = object_index & 0xffff;
 						if (g_4de300[object_slot] != g_4de2fc)
 						{
 							g_4de300[object_slot] = g_4de2fc;
-							long added = function_26a860(destination, copy);
-							if (added != NONE) function_26a960((s_clump *)destination, added);
+							long added = clump_prop_clone(destination, copy);
+							if (added != NONE) clump_share_object_with_members((s_clump *)destination, added);
 						}
 					}
 				}
@@ -1703,22 +1747,23 @@ void function_269580(long destination_index, long source_index)
 	}
 }
 
+// Finds the actor reference for an object, creating the shared prop first if needed.
 // @retail 0x26ace0
-long function_26ace0(long object_index, long actor_index, short type)
+long clump_ensure_actor_prop_reference(long object_index, long actor_index, short type)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long result = NONE;
 	if (actor->unknown07c != NONE)
 	{
 		s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (actor->unknown07c & 0xffff) * sizeof(s_clump_activity_view));
-		long prop_index = function_26b120(actor->unknown07c, object_index);
+		long prop_index = clump_find_prop_including_swarm(actor->unknown07c, object_index);
 		if (prop_index == NONE)
 		{
-			prop_index = function_26a740(object_index, clump);
+			prop_index = clump_create_object_prop(object_index, clump);
 			if (prop_index != NONE)
 			{
 				((s_prop_copy_view *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_prop_copy_view)))->field0c = type;
-				function_26a960((s_clump *)clump, prop_index);
+				clump_share_object_with_members((s_clump *)clump, prop_index);
 			}
 			else
 			{
@@ -1740,17 +1785,17 @@ long function_26ace0(long object_index, long actor_index, short type)
 	return result;
 }
 
-void function_269250(long clump_index, long actor_index);
+void clump_enroll_member(long clump_index, long actor_index);
 
 /* picks the clump group whose score beats the best so far for the actor; the score is computed and compared inside
    the team test, and the shared datum step scans through data_find_index */
 // @retail 0x2689d0
-void function_2689d0(void)
+void clump_assign_active_actors(void)
 {
 	s_actor_iterator actors;
-	function_x66da2b(&actors, true);
+	actor_iterator_initialize(&actors, true);
 	s_actor_view *actor;
-	while ((actor = (s_actor_view *)function_1e46c0(&actors)) != NULL)
+	while ((actor = (s_actor_view *)actor_iterator_advance(&actors)) != NULL)
 	{
 		s_clump_datum_walk groups;
 		clump_datum_walk_new(&groups);
@@ -1762,7 +1807,7 @@ void function_2689d0(void)
 		{
 			if (group->team == actor->unknown024)
 			{
-				real score = function_268bb0(group, actor);
+				real score = clump_score_actor_fit(group, actor);
 				if (score > best)
 				{
 					best = score;
@@ -1776,25 +1821,25 @@ void function_2689d0(void)
 			{
 				if (actor->unknown07c != NONE)
 				{
-					function_269580(selected, actor->unknown07c);
-					function_2694d0(actor->unknown07c, actors.actor_index);
+					clump_merge_knowledge(selected, actor->unknown07c);
+					clump_detach_member(actor->unknown07c, actors.actor_index);
 				}
-				function_269250(selected, actors.actor_index);
+				clump_enroll_member(selected, actors.actor_index);
 			}
 		}
 		else
 		{
-			long created = function_269040(&actor->position, actor->unknown024);
+			long created = clump_create(&actor->position, actor->unknown024);
 			if (created != NONE)
 			{
 				if (actor->unknown07c != NONE)
 				{
 					s_clump_activity_view *group = (s_clump_activity_view *)clump_get(created);
 					group->center = actor->position;
-					function_269580(created, actor->unknown07c);
-					function_2694d0(actor->unknown07c, actors.actor_index);
+					clump_merge_knowledge(created, actor->unknown07c);
+					clump_detach_member(actor->unknown07c, actors.actor_index);
 				}
-				function_269250(created, actors.actor_index);
+				clump_enroll_member(created, actors.actor_index);
 			}
 		}
 	}
@@ -1803,12 +1848,12 @@ void function_2689d0(void)
 /* adds an actor to a clump: links it into the clump's actors, moves the actor's prop
    nodes onto the clump's props and gives it a node for each clump prop it lacks */
 // @retail 0x269250
-void function_269250(long clump_index, long actor_index)
+void clump_enroll_member(long clump_index, long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_clump_activity_view *clump = (s_clump_activity_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_activity_view));
 	clump->count++;
-	function_26b1d0(actor_index);
+	clump_prune_unnoticed_references(actor_index);
 	actor->unknown07c = clump_index;
 	actor->next_index = clump->first_actor;
 	clump->first_actor = actor_index;
@@ -1830,7 +1875,7 @@ void function_269250(long clump_index, long actor_index)
 		long object_slot = node->object_index & 0xffff;
 		if (g_4de300[object_slot] != g_4de2fc)
 			g_4de300[object_slot] = g_4de2fc;
-		long prop_index = function_26b120(clump_index, node->object_index);
+		long prop_index = clump_find_prop_including_swarm(clump_index, node->object_index);
 		if (prop_index != NONE)
 		{
 			s_clump_prop *prop = (s_clump_prop *)(g_50241c->data + (prop_index & 0xffff) * sizeof(s_clump_prop));
@@ -1844,7 +1889,7 @@ void function_269250(long clump_index, long actor_index)
 		}
 		else
 		{
-			function_26abd0((s_clump_link_view *)node);
+			clump_unlink_actor_reference((s_clump_link_view *)node);
 			if (node->view_index != NONE) record_pool_release(g_502414, node->view_index);
 			record_pool_release(g_502418, nodes.index);
 		}
@@ -1857,7 +1902,7 @@ void function_269250(long clump_index, long actor_index)
 		if (g_4de300[slot] != g_4de2fc)
 		{
 			g_4de300[slot] = g_4de2fc;
-			long index = function_26a8d0(props.iterator.index);
+			long index = clump_create_prop_reference(props.iterator.index);
 			if (index != NONE)
 			{
 				s_clump_prop *current = (s_clump_prop *)(g_50241c->data + (props.iterator.index & 0xffff) * sizeof(s_clump_prop));
@@ -1868,7 +1913,7 @@ void function_269250(long clump_index, long actor_index)
 				link->next = first;
 				current->first_node = index;
 				link->prop_index = props.iterator.index;
-				function_26aa40(actor_index, index);
+				clump_link_actor_reference(actor_index, index);
 			}
 		}
 	}
@@ -1878,7 +1923,7 @@ void function_269250(long clump_index, long actor_index)
 /* an object is going away: every clump prop tracking it moves to a replacement member or is removed,
    and the references to it in the props, their nodes and the trackings are cleared */
 // @retail 0x26ae30
-void function_26ae30(long object_index)
+void clump_on_object_deleted(long object_index)
 {
 	bool group_object = false;
 	bool unit = false;
@@ -1920,7 +1965,7 @@ void function_26ae30(long object_index)
 		bool changed = false;
 		s_iterator props;
 		props.next = ((s_clump *)(g_502420->data + (groups.clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
-		s_type_76cf92 *prop;
+		s_ai_prop *prop;
 		while ((prop = clump_next_prop(&props)) != NULL)
 		{
 			if (*(long *)((byte *)prop + 8) == object_index)
@@ -1930,7 +1975,7 @@ void function_26ae30(long object_index)
 					*(long *)((byte *)prop + 8) = replacement;
 				else
 				{
-					function_26aaf0((s_clump *)group, props.index);
+					clump_prop_release_tracked_object((s_clump *)group, props.index);
 					prop = NULL;
 				}
 			}
@@ -1971,19 +2016,20 @@ void function_26ae30(long object_index)
 	}
 }
 
-struct s_2640c0;
-bool function_25ccd0(s_type_5cfb45 *state, long object_index, short value, s_2640c0 *motion);
+struct s_prop_motion_sample;
+bool prop_state_update_from_object(s_actor_object_observation *state, long object_index, short value, s_prop_motion_sample *motion);
 
+// Refreshes unit flags and updates the observed state of qualifying props from their objects.
 // @retail 0x26a210
-void function_26a210(long clump_index)
+void clump_refresh_prop_states(long clump_index)
 {
     s_iterator iterator;
     iterator.next = clump_get(clump_index)->first_prop;
-    s_type_76cf92 *prop;
+    s_ai_prop *prop;
     while ((prop = clump_next_prop(&iterator)) != NULL)
     {
         long object_index = *(long *)((byte *)prop + 8);
-        s_object *object = function_badc0(object_index, 3);
+        s_object *object = object_try_get(object_index, 3);
         if (object)
         {
             prop->unknown26[0] = (bool)((*(dword *)((byte *)object + 0x134) >> 7) & 1);
@@ -1991,16 +2037,17 @@ void function_26a210(long clump_index)
                 *((bool *)prop + 0xbf) = (bool)((*(dword *)((byte *)object + 0x134) >> 8) & 1);
         }
         if (g_470f10[*(short *)((byte *)prop + 2)].kind == 0 && prop->unknown04 == 1)
-            function_25ccd0(&prop->state, object_index, NONE, NULL);
+            prop_state_update_from_object(&prop->state, object_index, NONE, NULL);
     }
 }
 
-int __cdecl function_269da0(void const *a, void const *b);
+int __cdecl clump_prop_compare_priority(void const *a, void const *b);
 void bitset_or(dword const *a, dword const *b, dword *destination, long bit_count);
 void *actor_get_character_situation_entry(long actor_index);
 
+// Ranks existing and nearby props, adds selected objects and drops props that no longer qualify.
 // @retail 0x269870
-void function_269870(long clump_index)
+void clump_update_prop_list(long clump_index)
 {
     s_clump_activity_view *clump = (s_clump_activity_view *)clump_get(clump_index);
     byte *structure = (byte *)g_4e0348;
@@ -2060,23 +2107,23 @@ void function_269870(long clump_index)
     s_prop_candidate_view candidates[100];
     s_iterator props;
     props.next = clump_get(clump_index)->first_prop;
-    s_type_76cf92 *prop;
+    s_ai_prop *prop;
     while ((prop = clump_next_prop(&props)) != NULL)
     {
         long object_index = prop->object_index;
-        if (function_269e60(object_index, clump, props.index, &candidates[count], false) < clump->update_state)
-            function_26aaf0((s_clump *)clump, props.index);
+        if (clump_score_prop_candidate(object_index, clump, props.index, &candidates[count], false) < clump->update_state)
+            clump_prop_release_tracked_object((s_clump *)clump, props.index);
         else
             ++count;
     }
-    s_type_f1af8e iterator;
+    s_object_table_cursor iterator;
     iterator.signature = 0x86868686;
     iterator.type_mask = 0x1023;
     iterator.flags = 0;
     iterator.index = 0;
     iterator.object_index = NONE;
     s_slot_object_view *object;
-    while ((object = (s_slot_object_view *)function_baeb0(&iterator)) != NULL)
+    while ((object = (s_slot_object_view *)object_advance_walk(&iterator)) != NULL)
     {
         short cluster = *(short *)((byte *)object + 0x2c);
 #if GAME_BUILD
@@ -2086,10 +2133,10 @@ void function_269870(long clump_index)
 #else
         if (clusters[cluster >> 5] & (1 << (cluster & 31)))
 #endif
-            function_269de0(iterator.object_index, clump, candidates, &count);
+            clump_collect_prop_candidates(iterator.object_index, clump, candidates, &count);
     }
     g_4de2f8 = false;
-    qsort(candidates, count, sizeof(*candidates), function_269da0);
+    qsort(candidates, count, sizeof(*candidates), clump_prop_compare_priority);
     s_prop_candidate_view *candidate = candidates;
     while (selected < 50 && cursor < count)
     {
@@ -2097,12 +2144,12 @@ void function_269870(long clump_index)
             break;
         if (candidate->prop_index == NONE)
         {
-            long index = function_26a4f0(clump, candidate->priority);
+            long index = clump_prop_allocate(clump, candidate->priority);
             if (index != NONE)
             {
                 s_prop_copy_view *new_prop = (s_prop_copy_view *)prop_get(index);
-                function_26a310(new_prop, candidate->type, candidate->object_index, (s_clump *)clump, candidate->priority);
-                function_26a960((s_clump *)clump, index);
+                clump_prop_initialize(new_prop, candidate->type, candidate->object_index, (s_clump *)clump, candidate->priority);
+                clump_share_object_with_members((s_clump *)clump, index);
                 ++selected;
             }
         }
@@ -2114,7 +2161,7 @@ void function_269870(long clump_index)
                 existing->field0c = candidate->priority;
                 if (existing->type != candidate->type)
                 {
-                    s_type_5cfb45 *state = NULL;
+                    s_actor_object_observation *state = NULL;
                     short operation = g_470f10[candidate->type].unknown4;
                     if (operation != 0)
                     {
@@ -2128,7 +2175,7 @@ void function_269870(long clump_index)
                             if (node->state >= 1)
                             {
                                 if (*(long *)((byte *)node + 0x14) != NONE)
-                                    state = function_25d690((s_prop_datum *)node);
+                                    state = prop_state_get_from_ref((s_prop_datum *)node);
                                 break;
                             }
                         }
@@ -2139,7 +2186,7 @@ void function_269870(long clump_index)
                     if (state)
                         existing->observed = *state;
                     else
-                        function_25ccd0(&existing->observed, existing->object_index, NONE, NULL);
+                        prop_state_update_from_object(&existing->observed, existing->object_index, NONE, NULL);
                 type_ready:
                     existing->type = candidate->type;
                 }
@@ -2153,14 +2200,15 @@ void function_269870(long clump_index)
     {
         long index = candidate->prop_index;
         if (index != NONE && datum_get_inlined(g_50241c, index))
-            function_26aaf0((s_clump *)clump, index);
+            clump_prop_release_tracked_object((s_clump *)clump, index);
         ++cursor;
         candidate = &candidates[cursor];
     }
 }
 
+// Orders candidates by descending priority and favors existing props on ties with new ones.
 // @retail 0x269da0
-int __cdecl function_269da0(void const *first, void const *second)
+int __cdecl clump_prop_compare_priority(void const *first, void const *second)
 {
     s_prop_candidate_view const *a = (s_prop_candidate_view const *)first;
     s_prop_candidate_view const *b = (s_prop_candidate_view const *)second;

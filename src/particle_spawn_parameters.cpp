@@ -1,5 +1,5 @@
-#include "unknown_246cd0.h"
-#include "unknown_0259d0.h"
+#include "particle_properties.h"
+#include "real_math_types.h"
 #include <math.h>
 #include "effects.h"
 #include "normalize3d.h"
@@ -62,7 +62,7 @@ point2f const *g_468760 = (point2f const *)g_440af4;
 
 PRIVATE __forceinline void particle_random_fraction(dword *seed, real &result)
 {
-	result = function_x82e52f(seed, NULL, 0);
+	result = random_next_real(seed, NULL, 0);
 }
 
 PRIVATE __forceinline point2f const *particle_spawn_extents(s_particle_system_datum const *system)
@@ -74,12 +74,12 @@ PRIVATE __forceinline point2f const *particle_spawn_extents(s_particle_system_da
 
 /* a new particle's lifetime, rotation, spawn position and velocity, from its definition's spawn shape */
 // @retail 0x249170
-void function_249170(real const *values, s_particle_spawn_state *particle, s_particle_spawn_definition const *definition, s_particle_system_datum const *system)
+void particle_initialize_from_shape(real const *values, s_particle_spawn_state *particle, s_particle_spawn_definition const *definition, s_particle_system_datum const *system)
 {
 	dword *seed;
-	real lifetime = function_246cd0(&definition->lifetime, values);
+	real lifetime = particle_evaluate_scalar_property(&definition->lifetime, values);
 	particle->inverse_lifetime = 1.f / (lifetime > 0.01f ? lifetime : 0.01f);
-	particle->rotation = function_246cd0(&definition->rotation, values) * (1.f / 360.f);
+	particle->rotation = particle_evaluate_scalar_property(&definition->rotation, values) * (1.f / 360.f);
 	switch (definition->shape)
 	{
 	case 0:
@@ -87,7 +87,7 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		real azimuth;
 		particle_random_fraction(&g_4e7408->seed, azimuth);
 		azimuth *= 6.2831855f;
-		real angle = function_246cd0(&definition->angle, values) * 0.017453292f;
+		real angle = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
 		real polar;
 		particle_random_fraction(&g_4e7408->seed, polar);
 		polar *= angle;
@@ -102,8 +102,8 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 	}
 	case 1:
 	{
-		real azimuth = function_259d0(&g_4e7408->seed, NULL, 0, 0.f, 6.2831855f);
-		real radius = function_246cd0(&definition->radius, values);
+		real azimuth = random_real_between(&g_4e7408->seed, NULL, 0, 0.f, 6.2831855f);
+		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		real sine = (real)sin(azimuth);
 		particle->velocity.i = 0.f;
 		particle->velocity.j = sine;
@@ -115,7 +115,7 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 	}
 	case 2:
 	{
-		real radius = function_246cd0(&definition->radius, values);
+		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		random_unit_vector(&g_4e7408->seed, &particle->velocity);
 		particle->position.x = particle->velocity.i * radius;
 		particle->position.y = particle->velocity.j * radius;
@@ -126,7 +126,7 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 	{
 		vector3f direction;
 		random_unit_vector(&g_4e7408->seed, &direction);
-		real radius = function_246cd0(&definition->radius, values);
+		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		particle_scale_position(radius, &direction, &particle->position);
 		particle->velocity.i = -direction.i;
 		particle->velocity.j = -direction.j;
@@ -138,8 +138,8 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		real azimuth;
 		particle_random_fraction(&g_4e7408->seed, azimuth);
 		azimuth *= 6.2831855f;
-		real polar = function_246cd0(&definition->angle, values) * 0.017453292f;
-		real radius = function_246cd0(&definition->radius, values);
+		real polar = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
+		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		real sine = (real)sin(azimuth);
 		real cosine = (real)cos(azimuth);
 		particle->position.x = 0.f;
@@ -157,12 +157,12 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= 6.2831855f;
-		real angle = function_246cd0(&definition->angle, values) * 0.017453292f;
+		real angle = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
 		real polar;
 		particle_random_fraction(seed, polar);
 		polar *= angle;
 		real radial = (real)sin(polar);
-		real radius = function_246cd0(&definition->radius, values);
+		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		particle->velocity.i = (real)cos(polar);
 		particle->velocity.j = (real)sin(azimuth) * radial;
 		particle->velocity.k = (real)cos(azimuth) * radial;
@@ -174,7 +174,7 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 	case 6:
 	{
 		point2f const *extents = particle_spawn_extents(system);
-		real polar = function_246cd0(&definition->angle, values) * 0.017453292f;
+		real polar = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
 		seed = &g_4e7408->seed;
 		bool side = (real)(long)(random_next(seed) & 1) == 0.f;
 		particle->position.x = 0.f;
@@ -185,14 +185,14 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		{
 			real sign = ((byte)(local_sign >> 16) & 1) ? -1.f : 1.f;
 			particle->position.y = extents->x * sign;
-			particle->position.z = function_259d0(seed, NULL, 0, -extents->y, extents->y);
+			particle->position.z = random_real_between(seed, NULL, 0, -extents->y, extents->y);
 			particle->velocity.j = (real)sin(polar) * sign;
 			particle->velocity.k = 0.f;
 		}
 		else
 		{
 			real sign = ((byte)(local_sign >> 16) & 1) ? -1.f : 1.f;
-			particle->position.y = function_259d0(seed, NULL, 0, -extents->x, extents->x);
+			particle->position.y = random_real_between(seed, NULL, 0, -extents->x, extents->x);
 			particle->position.z = extents->y * sign;
 			particle->velocity.j = 0.f;
 			particle->velocity.k = (real)sin(polar) * sign;
@@ -206,11 +206,11 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= 6.2831855f;
-		real polar = function_246cd0(&definition->angle, values) * 0.017453292f;
+		real polar = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
 		real radial = (real)sin(polar);
 		particle->position.x = 0.f;
-		particle->position.y = function_259d0(seed, NULL, 0, -extents->x, extents->x);
-		particle->position.z = function_259d0(seed, NULL, 0, -extents->y, extents->y);
+		particle->position.y = random_real_between(seed, NULL, 0, -extents->x, extents->x);
+		particle->position.z = random_real_between(seed, NULL, 0, -extents->y, extents->y);
 		particle->velocity.i = (real)cos(polar);
 		particle->velocity.j = (real)sin(azimuth) * radial;
 		particle->velocity.k = (real)cos(azimuth) * radial;
@@ -221,7 +221,7 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		real azimuth;
 		particle_random_fraction(&g_4e7408->seed, azimuth);
 		azimuth *= 6.2831855f;
-		real radius = function_246cd0(&definition->radius, values);
+		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		real distance;
 		particle_random_fraction(&g_4e7408->seed, distance);
 		distance *= radius;
@@ -239,14 +239,14 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		real azimuth;
 		particle_random_fraction(seed, azimuth);
 		azimuth *= 6.2831855f;
-		real angle = function_246cd0(&definition->angle, values) * 0.017453292f;
+		real angle = particle_evaluate_scalar_property(&definition->angle, values) * 0.017453292f;
 		real polar;
 		particle_random_fraction(seed, polar);
 		polar *= angle;
 		real radial = (real)sin(polar);
-		real radius = function_246cd0(&definition->radius, values);
+		real radius = particle_evaluate_scalar_property(&definition->radius, values);
 		particle->position.x = 0.f;
-		particle->position.y = function_259d0(seed, NULL, 0, -radius, radius);
+		particle->position.y = random_real_between(seed, NULL, 0, -radius, radius);
 		particle->velocity.i = (real)cos(polar);
 		particle->velocity.j = (real)sin(azimuth) * radial;
 		particle->velocity.k = (real)cos(azimuth) * radial;
@@ -261,23 +261,24 @@ void function_249170(real const *values, s_particle_spawn_state *particle, s_par
 		real inverse_speed = particle_inverse_sqrt(speed_squared);
 		vector3f_scale(&particle->velocity, inverse_speed, &particle->velocity);
 	}
-	vector3f_scale(&particle->velocity, function_246cd0(&definition->speed, values), &particle->velocity);
+	vector3f_scale(&particle->velocity, particle_evaluate_scalar_property(&definition->speed, values), &particle->velocity);
 }
 
+// Sets lifetime, spin and position and applies the configured speed unless the velocity is nearly zero.
 // @retail 0x249aa0
-void function_249aa0(s_particle_spawn_definition const *definition, s_particle_spawn_state *particle, point3f const *position, real const *values, vector3f const *velocity)
+void particle_initialize_at_point(s_particle_spawn_definition const *definition, s_particle_spawn_state *particle, point3f const *position, real const *values, vector3f const *velocity)
 {
-	real lifetime = function_246cd0(&definition->lifetime, values);
+	real lifetime = particle_evaluate_scalar_property(&definition->lifetime, values);
 	real speed_squared = velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k;
 	particle->inverse_lifetime = 1.f / (lifetime > 0.01f ? lifetime : 0.01f);
-	particle->rotation = function_246cd0(&definition->rotation, values) * (1.f / 360.f);
+	particle->rotation = particle_evaluate_scalar_property(&definition->rotation, values) * (1.f / 360.f);
 	particle->position = *position;
 	vector3f *out_velocity = &particle->velocity;
 	*out_velocity = *velocity;
 	if (speed_squared > 0.0001f * 0.0001f)
 	{
 		real inverse_speed = particle_inverse_sqrt(speed_squared);
-		real speed = function_246cd0(&definition->speed, values) * inverse_speed;
+		real speed = particle_evaluate_scalar_property(&definition->speed, values) * inverse_speed;
 		/* Keep the component accesses in the order used by the particle update. */
 		volatile vector3f *target = out_velocity;
 		target->i = speed * out_velocity->i;

@@ -1,22 +1,22 @@
 // stubs for the game functions that lane W's code calls and that are not
 // decompiled yet
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "saved_frames_storage.h"
 #include "visibility_storage.h"
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
-struct s_frame_view_2c560;
-
-
+struct s_saved_frame_view;
 
 
 
 
 
 
-struct s_2f970_view;
+
+
+struct s_render_camera_viewport;
 struct s_speed_result;
 
 

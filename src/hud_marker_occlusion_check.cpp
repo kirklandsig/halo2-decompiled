@@ -1,6 +1,6 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_13927e.h"
+#include "map_marker_lists.h"
 
 // @flags /O1 /Gr
 
@@ -21,7 +21,7 @@ struct s_marker_kinds_view
 
 /* Whether any marker uses different values for the two display states. */
 // @retail 0x24e554
-bool function_24e554(s_marker_list const *list)
+bool hud_marker_has_occlusion_variant(s_marker_list const *list)
 {
 	bool result = false;
 	if (list->count > 0)

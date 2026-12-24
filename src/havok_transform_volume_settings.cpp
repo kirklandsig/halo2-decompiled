@@ -9,8 +9,9 @@ c_contact_query_transform_info::c_contact_query_transform_info()
 {
 }
 
+// Constructs the default description of a transform query volume in the supplied memory.
 // @retail 0x30b6b0
-void __cdecl function_30b6b0(void *memory)
+void __cdecl havok_transform_volume_info_construct(void *memory)
 {
 	new (memory) c_contact_query_transform_info;
 }

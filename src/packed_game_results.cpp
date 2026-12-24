@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_1C5E10.CPP: packing settings into tagged records (0x1c59a0..0x1c62e0):
+/* PACKED_GAME_RESULTS.CPP: packing settings into tagged records (0x1c59a0..0x1c62e0):
    each record starts with a 'b...' tag and ends with the matching 'e...'
    tag, and the records are byte packed */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 
@@ -411,7 +411,7 @@ inline s_player_slot_profile *local_profile_slot_get(long index)
 	return slot;
 }
 
-PRIVATE __forceinline long function_1c5ca1(s_player_slot_profile const *arg_0, s_ppr_source *arg_1)
+PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile const *arg_0, s_ppr_source *arg_1)
 {
     long local_0 = NONE;
     if (arg_0 && (arg_0->flags & 0x10))
@@ -442,7 +442,7 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 		s_player_slot_profile *slot = local_profile_slot_get(index);
 
 		s_ppr_source profile;
-		long local_0 = function_1c5ca1(slot, &profile);
+		long local_0 = player_slot_copy_active_profile(slot, &profile);
 		if (local_0 == NONE)
 			packed_ppr_clear(&packed->profiles[index]);
 		else

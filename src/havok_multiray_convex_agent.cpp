@@ -3,8 +3,9 @@
 // whose first holds a number of parts: one cleared flag per part.
 #include "parts_agent_2f8ff0.h"
 
+// Casts the rays of one shape against a convex shape and retains a contact for each ray that hits.
 // @retail 0x2f8ff0
-parts_agent_2f8ff0::parts_agent_2f8ff0(parts_description_2f8ff0 const *description, typed_2ed170 **other, dispatcher_2ed170 **dispatcher, long arg_3) :
+c_havok_multiray_convex_agent::c_havok_multiray_convex_agent(s_havok_multiray_body const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3) :
 	c_ray_pair_storage(arg_3)
 {
 	long count = description->shape->part_count;
@@ -15,18 +16,18 @@ parts_agent_2f8ff0::parts_agent_2f8ff0(parts_description_2f8ff0 const *descripti
 	}
 }
 
-class class_2ed7b0_listener;
-class class_2ed7b0
+class c_havok_body_pair_listener;
+class c_havok_pair_query_defaults
 {
 public:
-	virtual ~class_2ed7b0() {}
-	virtual void function_2ed7b0(long a, long b, long c, class_2ed7b0_listener *listener);
-	virtual void function_2ed7f0(long a, long b, long c, long d);
-	virtual void function_2ed800(long a, long b, long c, long d, long e);
+	virtual ~c_havok_pair_query_defaults() {}
+	virtual void havok_phantom_agent_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener);
+	virtual void havok_phantom_agent_ignore_query(long a, long b, long c, long d);
+	virtual void havok_phantom_agent_ignore_cast(long a, long b, long c, long d, long e);
 };
 
 // Both part-pair orders use the same four-argument empty query.
-void parts_agent_2f8ff0::get_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_multiray_convex_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	((class_2ed7b0 *)this)->class_2ed7b0::function_2ed7f0((long)a, (long)b, (long)input, (long)collector);
+	((c_havok_pair_query_defaults *)this)->c_havok_pair_query_defaults::havok_phantom_agent_ignore_query((long)a, (long)b, (long)input, (long)collector);
 }

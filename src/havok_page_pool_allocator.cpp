@@ -1,25 +1,25 @@
 // @flags /O2 /GL-
-/* UNKNOWN_22C720.CPP: Havok's pool memory (c_havok_page_pool_allocator,
-   vtable 0x457620; unknown_146a20.h). Blocks up to 0x2000 bytes come from
+/* HAVOK_PAGE_POOL_ALLOCATOR.CPP: Havok's pool memory (c_havok_page_pool_allocator,
+   vtable 0x457620; havok_memory_pools.h). Blocks up to 0x2000 bytes come from
    per-size-class free lists, refilled from 0x2000-byte pages; each block
    handed out by allocate or allocate_aligned carries a 16-byte header */
 
-#include "unknown_11c920.h"
-#include "unknown_146a20.h"
+#include "base_definitions.h"
+#include "havok_memory_pools.h"
 #include "stream_holder_2d8e70.h"
 
 /* frees a block too large for the pool (0x2d6fb0 jumps to 0x1edf40's int 3 in retail) */
-void __cdecl function_2d6fb0(void *address)
+void __cdecl havok_pool_on_oversized_free(void *address)
 {
 	__asm int 3
 }
-void (__cdecl *g_461ddc)(void *address) = function_2d6fb0;
+void (__cdecl *g_461ddc)(void *address) = havok_pool_on_oversized_free;
 
 /* the pool keeps no statistics: says so on the stream */
 // @retail 0x22c720
 void c_havok_page_pool_allocator::method6(long unknown)
 {
-	((stream_holder_2d8e70 *)unknown)->function_2d9000(
+	((c_havok_text_stream *)unknown)->havok_text_stream_write_formatted(
 		"Statistics are disabled, please enable them in hkbase/config/hkConfigMemoryStats.h\n");
 }
 

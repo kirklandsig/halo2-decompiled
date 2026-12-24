@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_2116F0.CPP: listing the seats of a unit that pass a filter (outside
+/* UNIT_SEAT_FILTERS.CPP: listing the seats of a unit that pass a filter (outside
    functions lane A's AI script functions need) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "units.h"
@@ -28,8 +28,9 @@ struct s_seat_definition_type_view
 	short type;
 };
 
+// Finds the first free seat of the requested kind and optionally counts occupied seats.
 // @retail 0x200ee0
-short function_200ee0(long object_index, short mode, long *selected_object, short *occupied_count)
+short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count)
 {
 	(void)&mode;
 	(void)&selected_object;
@@ -37,13 +38,13 @@ short function_200ee0(long object_index, short mode, long *selected_object, shor
 	s_object_seat seats[64];
 	short selected_seat = NONE;
 	short count = 0;
-	function_c8a40(object_index, seats, &count, 64);
+	unit_collect_seats(object_index, seats, &count, 64);
 	for (short i = 0; i < count; i++)
 	{
 		s_object_seat *seat = &seats[i];
 		long unit_index = seat->object_index;
 		word seat_index = seat->seat_index;
-		if (function_c8f60(unit_index, (short)seat_index) != NONE)
+		if (unit_seat_find_seated_child(unit_index, (short)seat_index) != NONE)
 		{
 			if (occupied_count)
 				(*occupied_count)++;
@@ -92,8 +93,9 @@ short function_200ee0(long object_index, short mode, long *selected_object, shor
 	return selected_seat;
 }
 
+// Returns the least occupied vehicle of the required type with a suitable seat and reports its seat index.
 // @retail 0x201010
-long function_201010(long object_index, short type_index, short mode, short *seat_index)
+long squad_choose_vehicle_for_seat(long object_index, short type_index, short mode, short *seat_index)
 {
 	(void)&type_index;
 	(void)&mode;
@@ -113,7 +115,7 @@ long function_201010(long object_index, short type_index, short mode, short *sea
 			{
 				long occupied = 0;
 				long selected_object = NONE;
-				short seat = function_200ee0(object_index, mode, &selected_object, (short *)&occupied);
+				short seat = squad_find_available_seat(object_index, mode, &selected_object, (short *)&occupied);
 				if (seat != NONE && (short)occupied < minimum)
 				{
 					selected = selected_object;
@@ -134,8 +136,9 @@ long function_201010(long object_index, short type_index, short mode, short *sea
 	return result;
 }
 
+// Checks whether the scenario filter allows a seat on this unit, accepting every seat if no filter is set.
 // @retail 0x211830
-bool function_211830(long filter_range, long object_index, long seat_index)
+bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 {
 	bool result = false;
 	long const *seat_reference = &seat_index;
@@ -163,20 +166,21 @@ bool function_211830(long filter_range, long object_index, long seat_index)
 	return result;
 }
 
+// Lists seats that pass the scenario, seat type and occupancy filters up to the supplied limit.
 // @retail 0x2116f0
-long function_2116f0(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count)
+long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count)
 {
 	long result_count = 0;
 	s_object_seat seats[64];
 	short seat_count = 0;
 
-	function_c8a40(unit_index, seats, &seat_count, 64);
+	unit_collect_seats(unit_index, seats, &seat_count, 64);
 	for (long i = 0; i < seat_count && result_count < maximum_count; i++)
 	{
 		s_object_seat *seat = &seats[i];
 		bool valid;
 
-		if (!function_211830(filter_range, seat->object_index, seat->seat_index))
+		if (!unit_seat_is_allowed(filter_range, seat->object_index, seat->seat_index))
 			continue;
 
 		switch (seat_type)
@@ -203,10 +207,10 @@ long function_2116f0(long unit_index, long filter_range, long seat_type, long oc
 		switch (occupancy)
 		{
 		case 1:
-			valid = function_c8f60(seat->object_index, seat->seat_index) != NONE;
+			valid = unit_seat_find_seated_child(seat->object_index, seat->seat_index) != NONE;
 			break;
 		case 2:
-			valid = function_c8f60(seat->object_index, seat->seat_index) == NONE;
+			valid = unit_seat_find_seated_child(seat->object_index, seat->seat_index) == NONE;
 			break;
 		default:
 			valid = true;
@@ -225,8 +229,9 @@ long function_2116f0(long unit_index, long filter_range, long seat_type, long oc
 
 bool swarm_creature_get_pending_velocity(long object_index, point3f *position);
 
+// Retrieves a pending launch velocity from the swarm when the creature uses swarm control.
 // @retail 0x211680
-bool function_211680(long object_index, point3f *position)
+bool creature_get_pending_launch_velocity(long object_index, point3f *position)
 {
     point3f *const *position_reference = &position;
     byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
@@ -242,7 +247,7 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index);
    hands the unit to the creature's swarm code (its two extra arguments are
    the animation state's fields, which the conversion ignores) */
 // @retail 0x2116c0
-void function_2116c0(long object_index, long arg_1, long arg_2)
+void creature_on_animation_end(long object_index, long arg_1, long arg_2)
 {
     /* taking the address of the two unused arguments keeps retail's
        code; without them the callee cleans no stack */

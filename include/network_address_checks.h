@@ -1,12 +1,12 @@
-/* UNKNOWN_07AEC0.H: the network address (src/unknown_07aec0.cpp holds
-   0x7aec0, 0x7af40 and 0x7af80; src/unknown_07aec0.cpp keeps its own copy of
+/* NETWORK_ADDRESS_CHECKS.H: the network address (src/network_address_checks.cpp holds
+   0x7aec0, 0x7af40 and 0x7af80; src/network_address_checks.cpp keeps its own copy of
    the structure, which it predates). An IPv4 address is a dword, an IPv6 one
    eight words; the length (4 or 16) sits at +0x12. */
 
-#ifndef UNKNOWN_07AEC0_H
-#define UNKNOWN_07AEC0_H
+#ifndef NETWORK_ADDRESS_CHECKS_H
+#define NETWORK_ADDRESS_CHECKS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 enum
 {
@@ -14,7 +14,7 @@ enum
 	k_ipv6_address_length = 16
 };
 
-struct s_type_99af70
+struct s_network_address_and_port
 {
 	union
 	{
@@ -25,8 +25,8 @@ struct s_type_99af70
 	short address_length;
 };
 
-bool function_07aec0(s_type_99af70 const *address, dword *ipv4_address);
-bool function_7af40(s_type_99af70 const *address);
-bool function_7af80(s_type_99af70 const *a, s_type_99af70 const *b, bool compare_ports);
+bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *address, dword *ipv4_address);
+bool transport_address_is_set(s_network_address_and_port const *address);
+bool transport_address_is_equal(s_network_address_and_port const *a, s_network_address_and_port const *b, bool compare_ports);
 
 #endif

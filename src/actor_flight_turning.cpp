@@ -1,9 +1,9 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_11cc90.h"
+#include "vector_magnitudes.h"
 #include <math.h>
-#include "unknown_124f90.h"
+#include "sound_playback.h"
 // @flags /O2 /arch:SSE /Gr
 #include "axis_rotation.h"
 #include "normalize3d.h"
@@ -11,10 +11,10 @@
 #include "effects.h"
 #include "object_dispatch.h"
 
-real function_11ce20(vector3f const *arg_0, vector3f const *arg_1);
-real function_11cc90(vector2f const *a, vector2f const *b);
+real vector3f_angle_between(vector3f const *arg_0, vector3f const *arg_1);
+real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 
-struct s_29b2e0
+struct s_actor_flight_turn_limits
 {
     byte field_0[0x30];
     real field_30;
@@ -22,7 +22,7 @@ struct s_29b2e0
     real field_38;
 };
 
-PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
+PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *arg_0, real *length = NULL)
 {
     arg_0->k = 0.0f;
     real local_0 = (real)sqrt(arg_0->i * arg_0->i + arg_0->j * arg_0->j);
@@ -39,13 +39,14 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
     return 0.0f;
 }
 
+// Rotates the current facing toward a desired direction while limiting yaw, pitch and their changes.
 // @retail 0x29b2e0
-void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
+void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)
 {
     s_actor_view *local_0 = DATUM(g_4f55f0, s_actor_view, arg_0);
     s_slot_object_view *local_1 = (s_slot_object_view *)OBJECT_DATUM_GET(arg_1);
-    s_29b2e0 const *local_2 = (s_29b2e0 const *)function_1e5450(arg_0, *(long *)local_1);
+    s_actor_flight_turn_limits const *local_2 = (s_actor_flight_turn_limits const *)actor_get_character_vehicle_entry(arg_0, *(long *)local_1);
     vector3f local_3 = *arg_3;
     local_3.k = 0.0f;
     real local_4 = normalize3d(&local_3);
@@ -57,11 +58,11 @@ void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     real local_9;
     if (local_4 > 0.0f && normalize2d_fast(&local_6) != 0.0f)
     {
-        local_8 = function_11cc90(&local_6, (vector2f const *)&local_3);
+        local_8 = vector2f_signed_angle_between(&local_6, (vector2f const *)&local_3);
         if (local_2->field_38 > 0.0f) local_8 *= local_2->field_38;
-        real local_11 = function_11ce20(&local_3, arg_3);
+        real local_11 = vector3f_angle_between(&local_3, arg_3);
         if (arg_3->k < 0.0f) local_11 = -local_11;
-        real local_12 = function_11ce20(arg_2, &local_5);
+        real local_12 = vector3f_angle_between(arg_2, &local_5);
         if (arg_2->k < 0.0f) local_12 = -local_12;
         local_9 = local_11 - local_12;
         real local_13 = local_2->field_30 > 0.0f ? local_2->field_30 * 0.01745329238474369f : 1.5707963705062866f;
@@ -110,8 +111,9 @@ void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     *arg_5 = local_3;
 }
 
+// Turns toward a level heading selected from a facing override, movement aim, fallback or current facing.
 // @retail 0x29b990
-void function_29b990(long arg_0, long arg_1, vector3f const *arg_2,
+void actor_flight_choose_facing(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, vector3f *arg_4)
 {
     s_actor_view *local_0 = actor_get(arg_0);
@@ -124,7 +126,7 @@ void function_29b990(long arg_0, long arg_1, vector3f const *arg_2,
         local_1 = *arg_3;
     else
         local_1 = *(vector3f *)((byte *)local_0 + 0x290);
-    if (function_29b32b(&local_1) == 0.0f)
+    if (actor_flight_normalize_heading(&local_1) == 0.0f)
         local_1 = *(vector3f *)((byte *)local_0 + 0x290);
-    function_29b2e0(arg_0, arg_1, arg_2, &local_1, 1.0f, arg_4);
+    actor_flight_turn_toward(arg_0, arg_1, arg_2, &local_1, 1.0f, arg_4);
 }

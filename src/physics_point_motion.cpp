@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_211060.CPP: moves a point through a medium by dt, with up to three
-   bounces (docs/unknown_211060.md); the flexible chains (0x1161f0) and the
+/* PHYSICS_POINT_MOTION.CPP: moves a point through a medium by dt, with up to three
+   bounces (docs/physics_point_motion.md); the flexible chains (0x1161f0) and the
    contrail points (0x17c540) call it */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "normalize3d.h"
 #include "object_queries.h"
-#include "unknown_1eb550.h"
-#include "unknown_211060.h"
+#include "physics_globals.h"
+#include "physics_point_motion.h"
 
 /* the point's physics definition, as read here */
 struct s_point_mover_settings
@@ -23,7 +23,7 @@ struct s_point_mover_settings
 	real restitution;
 };
 
-/* function_1697c0's result (0x5c bytes; src/unknown_1689b0.cpp) */
+/* collision_trace_line's result (0x5c bytes; src/collision_queries.cpp) */
 struct s_collision_location
 {
 	long leaf_index;
@@ -31,7 +31,7 @@ struct s_collision_location
 	short bsp_index;
 };
 
-struct s_collision_result_1697c0
+struct s_collision_test_result
 {
 	long type;
 	real t;
@@ -47,14 +47,15 @@ struct s_collision_result_1697c0
 extern real g_4f93ac;
 extern real g_4f93b0;
 
-void function_211b70(short index, real const *position, byte flags, vector3f *out);
-bool function_211b30(byte const *location, real const *position, byte flags, vector3f *out);
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *collision);
-void function_11bed0(s_location *location, point3f const *point);
+void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out);
+bool particle_direction_sample_location(byte const *location, real const *position, byte flags, vector3f *out);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
+void location_find_for_position(s_location *location, point3f const *point);
 
+// Moves a point under buoyancy, wind drag and applied force, resolving up to three bounces per step.
 // @retail 0x211060
-long function_211060(dword flags, void const *mover_settings, s_location *location, long cell_slot,
+long physics_move_point(dword flags, void const *mover_settings, s_location *location, long cell_slot,
 	point3f *position, vector3f *velocity, vector3f const *force, vector3f *normal, short *material_type, real radius,
 	real dt)
 {
@@ -82,11 +83,11 @@ long function_211060(dword flags, void const *mover_settings, s_location *locati
 		if (flags & 1)
 		{
 			medium_unknown4 = (flags >> 1) & 1;
-			function_211b70((short)cell_slot, position->n, (byte)mode, &cell);
+			particle_direction_sample_cell((short)cell_slot, position->n, (byte)mode, &cell);
 		}
 		else
 		{
-			medium_unknown4 = function_211b30((byte const *)location, position->n, (byte)mode, &cell);
+			medium_unknown4 = particle_direction_sample_location((byte const *)location, position->n, (byte)mode, &cell);
 		}
 
 		real total_unit_mass;
@@ -147,7 +148,7 @@ long function_211060(dword flags, void const *mover_settings, s_location *locati
 			position->x += velocity->i * dt;
 			position->y += velocity->j * dt;
 			position->z += velocity->k * dt;
-			function_11bed0(&new_location, position);
+			location_find_for_position(&new_location, position);
 			if (new_location.leaf_index != NONE)
 				*location = new_location;
 		}
@@ -157,13 +158,13 @@ long function_211060(dword flags, void const *mover_settings, s_location *locati
 			while (dt != 0.0f && bounce < 3)
 			{
 				vector3f displacement;
-				s_collision_result_1697c0 collision;
+				s_collision_test_result collision;
 
 				collision.material_type = NONE;
 				displacement.i = velocity->i * dt;
 				displacement.j = velocity->j * dt;
 				displacement.k = velocity->k * dt;
-				if (!function_1697c0(collision_flags, position, &displacement, NONE, NONE, &collision))
+				if (!collision_trace_line(collision_flags, position, &displacement, NONE, NONE, &collision))
 				{
 					if (collision.end_location.leaf_index != NONE)
 						*location = *(s_location *)&collision.end_location;

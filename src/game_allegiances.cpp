@@ -1,17 +1,17 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_1C9830.CPP: alliances between teams
+/* GAME_ALLEGIANCES.CPP: alliances between teams
 
-LTCG dropped the last argument of function_1df6c0 (always false) and
-the bool * of function_1df820.
+LTCG dropped the last argument of game_allegiance_set (always false) and
+the bool * of game_allegiance_apply_team_provocation.
 
 Two team-by-team bit vectors hold the alliances: ally_bits (read by
-function_1df5d0) and peace_bits (function_1df560 is its inverse). A
+game_has_team_alliance) and peace_bits (game_is_team_hostile is its inverse). A
 broken alliance keeps its ally bit but loses its peace bit until enough
 time passes without incidents. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include <string.h>
 
 enum
@@ -26,7 +26,7 @@ enum
 	_game_mode_multiplayer = 2
 };
 
-struct s_type_e695f2
+struct s_team_alliance
 {
 	short team_a;
 	short team_b;
@@ -45,29 +45,31 @@ struct s_game_allegiance_globals
 {
 	short allegiance_count;
 	byte unknown02[2];
-	s_type_e695f2 allegiances[k_maximum_game_allegiances];
+	s_team_alliance allegiances[k_maximum_game_allegiances];
 	dword ally_bits[k_maximum_game_teams * k_maximum_game_teams / 32];
 	dword peace_bits[k_maximum_game_teams * k_maximum_game_teams / 32];
 };
 
 s_game_allegiance_globals *g_4f55ec;
 
-bool function_0bfe60(const dword *flags, long bit);
-bool function_15e020(short a, short b);
-void __stdcall function_1c9830(short team_a, short team_b, bool broken, bool removed);
+bool bit_vector_has_bit(const dword *flags, long bit);
+bool game_engine_is_opposing_team(short a, short b);
+void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken, bool removed);
 
-PRIVATE void __stdcall function_1df9c0(s_type_e695f2 *allegiance, bool broken, bool removed);
+PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance, bool broken, bool removed);
 
+// Allocates and clears the game state that holds team alliances.
 // @retail 0x1df460
-void function_1df460(void)
+void game_allegiance_globals_allocate(void)
 {
-	g_4f55ec = (s_game_allegiance_globals *)function_123d40("game allegiance globals", "game_allegiance_globals",
+	g_4f55ec = (s_game_allegiance_globals *)game_state_reserve_block("game allegiance globals", "game_allegiance_globals",
 		sizeof(s_game_allegiance_globals));
 	memset(g_4f55ec, 0, sizeof(s_game_allegiance_globals));
 }
 
+// Clears alliances for a new map and puts each team at peace with itself.
 // @retail 0x1df4b0
-void function_1df4b0(void)
+void game_allegiances_reset_for_map(void)
 {
 	memset(g_4f55ec, 0, sizeof(s_game_allegiance_globals));
 	for (short team = 0; team < k_maximum_game_teams; team++)
@@ -77,25 +79,27 @@ void function_1df4b0(void)
 	}
 }
 
+// Counts down incident timers and restores peace when the last incident expires.
 // @retail 0x1df500
-void function_1df500(void)
+void game_allegiances_update(void)
 {
-	s_type_e695f2 *allegiance = g_4f55ec->allegiances;
+	s_team_alliance *allegiance = g_4f55ec->allegiances;
 
 	for (short i = 0; i < g_4f55ec->allegiance_count; i++, allegiance++)
 	{
 		if (allegiance->decay_timer > 0 && --allegiance->decay_timer == 0)
 		{
 			if (--allegiance->incidents == 0)
-				function_1df9c0(allegiance, false, false);
+				game_allegiance_apply_change(allegiance, false, false);
 			else
 				allegiance->decay_timer = allegiance->incident_decay_ticks;
 		}
 	}
 }
 
+// Checks whether two teams are enemies under the current game rules, including broken alliances.
 // @retail 0x1df560
-bool function_1df560(short team_a, short team_b)
+bool game_is_team_hostile(short team_a, short team_b)
 {
 	bool result = true;
 
@@ -109,12 +113,12 @@ bool function_1df560(short team_a, short team_b)
 		if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
 		{
 			long bit = team_a * k_maximum_game_teams + team_b;
-			result = !function_0bfe60(g_4f55ec->peace_bits, bit);
+			result = !bit_vector_has_bit(g_4f55ec->peace_bits, bit);
 		}
 	}
 	else if (mode == _game_mode_multiplayer)
 	{
-		result = function_15e020(team_a, team_b);
+		result = game_engine_is_opposing_team(team_a, team_b);
 	}
 	else
 	{
@@ -123,8 +127,9 @@ bool function_1df560(short team_a, short team_b)
 	return result;
 }
 
+// Checks whether two teams are allies, including campaign allies who are temporarily hostile.
 // @retail 0x1df5d0
-bool function_1df5d0(short team_a, short team_b)
+bool game_has_team_alliance(short team_a, short team_b)
 {
 	bool result = false;
 
@@ -138,12 +143,12 @@ bool function_1df5d0(short team_a, short team_b)
 		if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
 		{
 			long bit = team_a * k_maximum_game_teams + team_b;
-			result = function_0bfe60(g_4f55ec->ally_bits, bit);
+			result = bit_vector_has_bit(g_4f55ec->ally_bits, bit);
 		}
 	}
 	else if (mode == _game_mode_multiplayer)
 	{
-		result = !function_15e020(team_a, team_b);
+		result = !game_engine_is_opposing_team(team_a, team_b);
 	}
 	else
 	{
@@ -154,7 +159,7 @@ bool function_1df5d0(short team_a, short team_b)
 
 /* allies whose alliance is broken */
 // @retail 0x1df640
-bool function_1df640(short team_a, short team_b)
+bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 {
 	bool result = false;
 
@@ -164,16 +169,17 @@ bool function_1df640(short team_a, short team_b)
 	if (g_4e6948->state == _game_mode_campaign &&
 		team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
 	{
-		if (!function_0bfe60(g_4f55ec->ally_bits, team_a * k_maximum_game_teams + team_b) ||
-			function_0bfe60(g_4f55ec->peace_bits, team_a * k_maximum_game_teams + team_b))
+		if (!bit_vector_has_bit(g_4f55ec->ally_bits, team_a * k_maximum_game_teams + team_b) ||
+			bit_vector_has_bit(g_4f55ec->peace_bits, team_a * k_maximum_game_teams + team_b))
 			return false;
 		result = true;
 	}
 	return result;
 }
 
+// Creates or renews a campaign alliance, sets its incident rules and restores peace.
 // @retail 0x1df6c0
-void function_1df6c0(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
+void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
 	short incident_threshold, short incident_decay_ticks)
 {
 	if (g_4e6948->state != _game_mode_campaign)
@@ -183,7 +189,7 @@ void function_1df6c0(short team_a, short team_b, bool team_b_provokes, bool team
 	short count = globals->allegiance_count;
 	short i;
 
-	s_type_e695f2 *allegiance = globals->allegiances;
+	s_team_alliance *allegiance = globals->allegiances;
 
 	for (i = 0; i < globals->allegiance_count; i++, allegiance++)
 	{
@@ -208,26 +214,27 @@ void function_1df6c0(short team_a, short team_b, bool team_b_provokes, bool team
 		allegiance->incidents = 0;
 		allegiance->decay_timer = 0;
 		allegiance->broken = true;
-		function_1df9c0(allegiance, false, false);
+		game_allegiance_apply_change(allegiance, false, false);
 		allegiance->changed = false;
 	}
 }
 
+// Removes a campaign alliance between two teams and reports whether it existed.
 // @retail 0x1df770
-bool function_1df770(short team_a, short team_b)
+bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 {
 	bool result = false;
 
 	if (g_4e6948->state == _game_mode_campaign)
 	{
-		s_type_e695f2 *allegiance = g_4f55ec->allegiances;
+		s_team_alliance *allegiance = g_4f55ec->allegiances;
 
 		for (short i = 0; i < g_4f55ec->allegiance_count; i++, allegiance++)
 		{
 			if (allegiance->team_a == team_a && allegiance->team_b == team_b ||
 				allegiance->team_b == team_a && allegiance->team_a == team_b)
 			{
-				function_1df9c0(allegiance, true, true);
+				game_allegiance_apply_change(allegiance, true, true);
 				g_4f55ec->allegiance_count--;
 				if (g_4f55ec->allegiance_count > i)
 					g_4f55ec->allegiances[i] = g_4f55ec->allegiances[g_4f55ec->allegiance_count];
@@ -239,14 +246,15 @@ bool function_1df770(short team_a, short team_b)
 	return result;
 }
 
+// Adjusts the incident count after a short cooldown and breaks the alliance at its threshold.
 // @retail 0x1df820
-bool __stdcall function_1df820(short team_a, short team_b, short incident_type)
+bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {
 	bool local_4 = false;
 	if (g_4e6948->state == _game_mode_campaign)
 	{
 		s_game_allegiance_globals *globals = g_4f55ec;
-		s_type_e695f2 *allegiance = globals->allegiances;
+		s_team_alliance *allegiance = globals->allegiances;
 
 		for (short i = 0; i < globals->allegiance_count; i++, allegiance++)
 		{
@@ -279,8 +287,8 @@ bool __stdcall function_1df820(short team_a, short team_b, short incident_type)
 						allegiance->decay_timer = allegiance->incident_decay_ticks;
 					if (allegiance->incident_threshold != NONE && allegiance->incidents >= allegiance->incident_threshold)
 					{
-						function_1df9c0(allegiance, true, false);
-						function_1c9830(allegiance->team_a, allegiance->team_b, true, false);
+						game_allegiance_apply_change(allegiance, true, false);
+						ai_on_allegiance_changed(allegiance->team_a, allegiance->team_b, true, false);
 						local_4 = true;
 						goto local_5;
 					}
@@ -295,12 +303,12 @@ local_5:
 
 /* an incident between the teams restarts the decay of their grudge */
 // @retail 0x1df950
-void function_1df950(short team_a, short team_b)
+void game_allegiance_restart_decay(short team_a, short team_b)
 {
 	if (g_4e6948->state != _game_mode_campaign)
 		return;
 
-	s_type_e695f2 *allegiance = g_4f55ec->allegiances;
+	s_team_alliance *allegiance = g_4f55ec->allegiances;
 
 	for (short i = 0; i < g_4f55ec->allegiance_count; i++, allegiance++)
 	{
@@ -314,8 +322,9 @@ void function_1df950(short team_a, short team_b)
 	}
 }
 
+// Sets or clears one bit in a bit vector according to the supplied value.
 // @retail 0x1dfaa0
-PRIVATE void function_1dfaa0(dword *vector, long bit, bool value)
+PRIVATE void bit_vector_assign_bit(dword *vector, long bit, bool value)
 {
 	if (value)
 		vector[bit >> 5] |= 1 << (bit & 31);
@@ -330,7 +339,7 @@ PRIVATE void function_1dfaa0(dword *vector, long bit, bool value)
    Direct pointer copies, parameter references and a force-inline helper
    all used ret 8. Keeping the earlier guard held ret 12 but gave 217 bytes. */
 // @retail 0x1df9c0 standard
-PRIVATE void __stdcall function_1df9c0(s_type_e695f2 *allegiance, bool broken, bool removed)
+PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance, bool broken, bool removed)
 {
 	if (!removed && allegiance->broken == broken)
 		return;
@@ -338,23 +347,23 @@ PRIVATE void __stdcall function_1df9c0(s_type_e695f2 *allegiance, bool broken, b
 	allegiance->broken = broken;
 	if (allegiance->team_a < k_maximum_game_teams && allegiance->team_b < k_maximum_game_teams)
 	{
-		function_1dfaa0(g_4f55ec->ally_bits, allegiance->team_a * k_maximum_game_teams + allegiance->team_b, !removed);
-		function_1dfaa0(g_4f55ec->ally_bits, allegiance->team_b * k_maximum_game_teams + allegiance->team_a, !removed);
-		function_1dfaa0(g_4f55ec->peace_bits, allegiance->team_a * k_maximum_game_teams + allegiance->team_b, !broken);
-		function_1dfaa0(g_4f55ec->peace_bits, allegiance->team_b * k_maximum_game_teams + allegiance->team_a, !broken);
+		bit_vector_assign_bit(g_4f55ec->ally_bits, allegiance->team_a * k_maximum_game_teams + allegiance->team_b, !removed);
+		bit_vector_assign_bit(g_4f55ec->ally_bits, allegiance->team_b * k_maximum_game_teams + allegiance->team_a, !removed);
+		bit_vector_assign_bit(g_4f55ec->peace_bits, allegiance->team_a * k_maximum_game_teams + allegiance->team_b, !broken);
+		bit_vector_assign_bit(g_4f55ec->peace_bits, allegiance->team_b * k_maximum_game_teams + allegiance->team_a, !broken);
 	}
 	allegiance->changed = true;
-	function_1c9830(allegiance->team_a, allegiance->team_b, broken, removed);
+	ai_on_allegiance_changed(allegiance->team_a, allegiance->team_b, broken, removed);
 }
 
 #include "data_array.h"
-#include "unknown_1fb7e0.h"
-#include "unknown_26b230.h"
+#include "ai_dialogue_requests.h"
+#include "ai_clumps.h"
 #include "props.h"
 
-real __stdcall function_265d30(long actor_index, long prop_index);
+real __stdcall actor_score_target(long actor_index, long prop_index);
 
-/* the iterators of unknown_26b230.cpp (clump_next_prop and clump_next_node
+/* the iterators of ai_clumps.cpp (clump_next_prop and clump_next_node
    are copies of its own); this one also keeps the clump's datum index */
 struct s_indexed_clump_walk
 {
@@ -377,9 +386,9 @@ PRIVATE __forceinline bool indexed_clump_walk_next(s_indexed_clump_walk *iterato
 	return result != NULL;
 }
 
-PRIVATE __forceinline s_type_76cf92 *clump_next_prop(s_iterator *iterator)
+PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 {
-	s_type_76cf92 *prop = NULL;
+	s_ai_prop *prop = NULL;
 	long index = iterator->next;
 	if (index != NONE)
 	{
@@ -406,7 +415,7 @@ PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
 /* passes a change in the alliance of two teams on to the props each team's
    clumps hold of the other team */
 // @retail 0x1c9830
-void __stdcall function_1c9830(short team_a, short team_b, bool broken, bool removed)
+void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken, bool removed)
 {
 	if (!g_4f55d0->active)
 		return;
@@ -428,7 +437,7 @@ void __stdcall function_1c9830(short team_a, short team_b, bool broken, bool rem
 
 		s_iterator props;
 		props.next = ((s_clump *)(g_502420->data + (clumps.clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
-		s_type_76cf92 *prop;
+		s_ai_prop *prop;
 		while ((prop = clump_next_prop(&props)) != NULL)
 		{
 			if (prop->team != other_team)
@@ -438,7 +447,7 @@ void __stdcall function_1c9830(short team_a, short team_b, bool broken, bool rem
 			prop->unknown23 = broken;
 			prop->unknown3c = true;
 			if (!broken && !removed)
-				function_20ba60(0xc4, prop->object_index, NONE, NONE, NONE, NULL);
+				vocalization_request(0xc4, prop->object_index, NONE, NONE, NONE, NULL);
 			if (prop->unknown23)
 			{
 				s_iterator nodes;
@@ -446,10 +455,10 @@ void __stdcall function_1c9830(short team_a, short team_b, bool broken, bool rem
 				s_clump_node *node;
 				while ((node = clump_next_node(&nodes)) != NULL)
 				{
-					s_type_e5ff81 *tracking = node->tracking_index == NONE ? NULL : tracking_get(node->tracking_index);
-					s_type_f95cd3 *view = tracking ? &tracking->view : NULL;
+					s_prop_tracking *tracking = node->tracking_index == NONE ? NULL : tracking_get(node->tracking_index);
+					s_prop_tracking_view *view = tracking ? &tracking->view : NULL;
 					if (view && prop->unknown23)
-						view->unknown3c = function_265d30(node->actor_index, nodes.index);
+						view->unknown3c = actor_score_target(node->actor_index, nodes.index);
 				}
 			}
 		}

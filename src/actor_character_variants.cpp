@@ -1,30 +1,30 @@
 // @flags /O2 /Gr
-/* UNKNOWN_2729B0.CPP: the character variant tag of an actor */
+/* ACTOR_CHARACTER_VARIANTS.CPP: the character variant tag of an actor */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "slot_handler.h"
-#include "unknown_2729b0.h"
+#include "actor_character_variants.h"
 
 /* g_4e0350 (the scenario) as these functions see it */
-struct s_2729b0_variant
+struct s_scenario_character_variant_entry
 {
 	long unknown0;
 	long tag_index;
 };
 
-struct s_2729b0_scenario_view
+struct s_scenario_character_variants_view
 {
 	byte unknown000[0x150];
 	long variant_count;
-	s_2729b0_variant *variants;
+	s_scenario_character_variant_entry *variants;
 	byte unknown158[0x244 - 0x158];
 	byte *starting_locations;
 };
 
 /* the elements of g_502408 (0xd4 bytes) and g_51e9d8 (0x98 bytes) */
-struct s_2729b0_squad
+struct s_squad_character_variant_view
 {
 	byte unknown00[0x86];
 	bool has_variant;
@@ -33,25 +33,26 @@ struct s_2729b0_squad
 	byte unknown8c[0xd4 - 0x8c];
 };
 
-struct s_2729b0_swarm
+struct s_swarm_starting_location_view
 {
 	byte unknown00[0x2a];
 	short starting_location_index;
 	byte unknown2c[0x98 - 0x2c];
 };
 
+// Returns the character variant tag for a starting location, or null if it has no valid reference.
 // @retail 0x2729b0
-void *function_2729b0(s_2729b0_starting_location *location)
+void *scenario_starting_location_get_variant(s_scenario_starting_location_variant *location)
 {
 	void *result = 0;
 	short variant_index = location->variant_index;
 
 	if (variant_index >= 0)
 	{
-		s_2729b0_scenario_view *scenario = (s_2729b0_scenario_view *)g_4e0350;
+		s_scenario_character_variants_view *scenario = (s_scenario_character_variants_view *)g_4e0350;
 		if (variant_index < scenario->variant_count)
 		{
-			s_2729b0_variant *variant = &scenario->variants[variant_index];
+			s_scenario_character_variant_entry *variant = &scenario->variants[variant_index];
 			if (variant->tag_index != NONE)
 				result = g_4e3b44[variant->tag_index & 0xffff].bytes;
 		}
@@ -60,15 +61,16 @@ void *function_2729b0(s_2729b0_starting_location *location)
 	return result;
 }
 
+// Finds the squad variant or falls back to the variant at the starting location of the swarm.
 // @retail 0x272a00
-void *function_272a00(long actor_index)
+void *actor_get_character_variant(long actor_index)
 {
 	void *result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->unknown858 != NONE)
 	{
-		s_2729b0_squad *squad = (s_2729b0_squad *)(g_502408->data + (actor->unknown858 & 0xffff) * sizeof(s_2729b0_squad));
+		s_squad_character_variant_view *squad = (s_squad_character_variant_view *)(g_502408->data + (actor->unknown858 & 0xffff) * sizeof(s_squad_character_variant_view));
 		if (squad->has_variant)
 		{
 			result = g_4e3b44[squad->variant_tag_index & 0xffff].bytes;
@@ -79,24 +81,25 @@ void *function_272a00(long actor_index)
 
 	if (actor->unknown030 != NONE)
 	{
-		s_2729b0_swarm *swarm = (s_2729b0_swarm *)(g_51e9d8->data + (actor->unknown030 & 0xffff) * sizeof(s_2729b0_swarm));
+		s_swarm_starting_location_view *swarm = (s_swarm_starting_location_view *)(g_51e9d8->data + (actor->unknown030 & 0xffff) * sizeof(s_swarm_starting_location_view));
 		short location_index = *(volatile short *)&swarm->starting_location_index;
 		if (location_index != NONE)
 		{
-			s_2729b0_starting_location *location = (s_2729b0_starting_location *)(((s_2729b0_scenario_view *)g_4e0350)->starting_locations + location_index * 0x7c);
+			s_scenario_starting_location_variant *location = (s_scenario_starting_location_variant *)(((s_scenario_character_variants_view *)g_4e0350)->starting_locations + location_index * 0x7c);
 			if (location)
-				return function_2729b0(location);
+				return scenario_starting_location_get_variant(location);
 		}
 	}
 
 	return result;
 }
 
+// Returns the default settings index of the character variant, or zero if the actor has none.
 // @retail 0x272ab0
-short function_272ab0(long actor_index)
+short actor_get_default_variant_index(long actor_index)
 {
 	short result = 0;
-	s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+	s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 
 	if (variant)
 		result = variant->default_index;
@@ -104,8 +107,9 @@ short function_272ab0(long actor_index)
 	return result;
 }
 
+// Returns the index used to select a minimum weapon range, falling back to the variant default.
 // @retail 0x272ad0
-short function_272ad0(s_character_variant const *variant)
+short character_variant_weapon_range_index(s_character_variant const *variant)
 {
 	if (variant->block_indices[9] <= 0)
 		return variant->default_index;

@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_13BF00.CPP: the lifecycle callbacks of entry 53 */
+/* CUTSCENE_STATE.CPP: the lifecycle callbacks of entry 53 */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "camera_storage.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "globals.h"
-#include "unknown_030290.h"
+#include "render_view_records.h"
 #include "language.h"
 #include <string.h>
 
@@ -15,7 +15,7 @@ struct s_unknown_ids
 	long values[4];
 };
 
-struct s_unknown_13bf00
+struct s_cutscene_globals
 {
 	real unknown0;
 	bool flag4;
@@ -27,24 +27,26 @@ struct s_unknown_13bf00
 	byte unknown23;
 };
 
-s_unknown_13bf00 *g_510c50;
+s_cutscene_globals *g_510c50;
 
 PRIVATE __forceinline void ids_clear(s_unknown_ids *ids)
 {
 	memset(ids, 0xff, sizeof(*ids));
 }
 
+// Allocates the cutscene state in the saved game state and clears it.
 // @retail 0x13bf00
-void function_13bf00(void)
+void cutscene_initialize(void)
 {
-	g_510c50 = (s_unknown_13bf00 *)function_123d40("unknown", "unknown", sizeof(s_unknown_13bf00));
+	g_510c50 = (s_cutscene_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_cutscene_globals));
 	memset(g_510c50, 0, sizeof(*g_510c50));
 }
 
+// Clears the cutscene state and all titles, with the letterbox already shown in the campaign.
 // @retail 0x13bf60
-void function_13bf60(void)
+void cutscene_state_reset(void)
 {
-	s_unknown_13bf00 *data = g_510c50;
+	s_cutscene_globals *data = g_510c50;
 
 	memset(data, 0, sizeof(*data));
 	ids_clear(&data->ids);
@@ -55,8 +57,9 @@ void function_13bf60(void)
 	}
 }
 
+// Marks that no cutscene is playing, and hides the letterbox outside the campaign.
 // @retail 0x13bfc0
-void function_13bfc0(void)
+void cutscene_state_stop(void)
 {
 	if (g_4e6948->state != 1)
 	{
@@ -73,7 +76,7 @@ struct s_title_state
 	short ticks;
 };
 
-struct s_13bf00_view
+struct s_cutscene_overlay_view
 {
 	real fade;
 	bool fading_in;
@@ -90,17 +93,18 @@ struct s_title_definition
 	real up_time;
 };
 
-struct s_4e0350_titles_view
+struct s_scenario_titles_view
 {
 	byte unknown000[0x1f0];
 	long title_count;
 	s_title_definition *titles;
 };
 
+// Puts a title of the scenario in a free slot, to appear after the given seconds.
 // @retail 0x13c1e0
-void __stdcall function_13c1e0(short title_index, real seconds)
+void __stdcall cutscene_title_show(short title_index, real seconds)
 {
-	s_13bf00_view *data = (s_13bf00_view *)g_510c50;
+	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_510c50;
 	short i;
 	for (i = 0; i < 4; i++)
 	{
@@ -118,7 +122,7 @@ void __stdcall function_13c1e0(short title_index, real seconds)
 
 static inline void timer_update()
 {
-	s_13bf00_view *data = (s_13bf00_view *)g_510c50;
+	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_510c50;
 	if (data->timer_index)
 	{
 		data->timer -= g_510c54->rate;
@@ -129,16 +133,17 @@ static inline void timer_update()
 	}
 }
 
+// Advances the letterbox, the times of the titles and the subtitle by one tick, and ends old ones.
 // @retail 0x13c680
-void function_13c680(void)
+void cutscene_update(void)
 {
 	s_game_time_globals *game_time = g_510c54;
 	timer_update();
 
-	s_13bf00_view *data = (s_13bf00_view *)g_510c50;
+	s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_510c50;
 	if (data)
 	{
-		s_4e0350_titles_view *globals = (s_4e0350_titles_view *)g_4e0350;
+		s_scenario_titles_view *globals = (s_scenario_titles_view *)g_4e0350;
 		if (data->fading_in || data->fade > 0.0f)
 		{
 			real fade;
@@ -185,8 +190,9 @@ void function_13c680(void)
 	}
 }
 
+// Returns whether a script has started a cutscene and not yet ended it.
 // @retail 0x13cb40
-bool function_13cb40(void)
+bool cutscene_is_playing(void)
 {
 	bool result = false;
 	if (g_510c50)
@@ -196,37 +202,38 @@ bool function_13cb40(void)
 	return result;
 }
 
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-struct s_4e0350_strings_view
+struct s_scenario_subtitles_view
 {
 	byte unknown000[0x35c];
 	long strings_tag_index;
 };
 
+// Shows a subtitle of the scenario for the given seconds, if its string exists.
 // @retail 0x13cb50
-void function_13cb50(long string_handle, real seconds)
+void cutscene_subtitle_show(long string_handle, real seconds)
 {
 	if (g_4e0350)
 	{
 		word string[256];
 		string[0] = 0;
-		function_1a0180(((s_4e0350_strings_view *)g_4e0350)->strings_tag_index, string_handle, string);
+		localized_text_copy(((s_scenario_subtitles_view *)g_4e0350)->strings_tag_index, string_handle, string);
 		if (string[0])
 		{
-			s_13bf00_view *data = (s_13bf00_view *)g_510c50;
+			s_cutscene_overlay_view *data = (s_cutscene_overlay_view *)g_510c50;
 			data->timer_index = string_handle;
 			data->timer = seconds + 1.5f;
 		}
 	}
 }
 
-/* the window bounds (unknown_1a1c3e.cpp, unknown_139296.cpp) */
+/* the window bounds (radar_blips.cpp, new_hud_state_and_layouts.cpp) */
 
-/* defined with its other readers in src/unknown_0167a0.cpp: one flag at 0x485ac2 */
+/* defined with its other readers in src/shader_pass_parameters.cpp: one flag at 0x485ac2 */
 extern byte g_485ac2;
 
-static __forceinline real function_13ccf1(void)
+static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;
 	if ((g_4e6948 && g_4e6948->flag && g_4e6948->index != NONE && g_4e6948->state == 3) || !g_485ac2)
@@ -238,9 +245,9 @@ static __forceinline real function_13ccf1(void)
 
 /* the screen between the letterbox bars, and the two bars */
 // @retail 0x13ccf0
-void function_13ccf0(short_rectangle2d *screen, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar)
+void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangle2d *top_bar, short_rectangle2d *bottom_bar)
 {
-	real letterbox = function_13ccf1();
+	real letterbox = cutscene_letterbox_get_fraction();
 	real height;
 
 	height = (real)(g_4b9dd4 - g_4b9dd0);
@@ -295,7 +302,7 @@ long player_slot_iterate_next(long index);
 /* whether a signed in player wants subtitles: always, or when the map's
    language isn't the game's */
 // @retail 0x13cbf0
-bool function_13cbf0(void)
+bool cutscene_subtitles_are_wanted(void)
 {
 	long map_language;
 	long index;

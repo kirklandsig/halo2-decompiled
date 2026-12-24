@@ -2,94 +2,100 @@
 #include "reference_counted_2d88a0.h"
 #include "string_block_2d8e50.h"
 
-struct pointer_buffer_372680
+struct s_havok_pointer_array
 {
 	void **data;
 	long size;
 	unsigned long capacity_and_flags;
-	pointer_buffer_372680() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~pointer_buffer_372680()
+	s_havok_pointer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_pointer_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(void *), 0x12);
 	}
 };
-class pointer_storage_372680 : public referenced_2d88a0
+class c_havok_pointer_array_service : public c_havok_referenced_object
 {
 public:
 	REFERENCED_NEW_2D88A0(0x0c)
-	pointer_buffer_372680 values;
-	virtual ~pointer_storage_372680();
+	s_havok_pointer_array values;
+	virtual ~c_havok_pointer_array_service();
 };
-struct text_block_372800 : class_2d8e50
+struct s_havok_shared_string_header : c_havok_string_block
 {
 	long references;
 };
-struct text_record_372800
+struct s_havok_text_record
 {
 	char *text;
 	long unknown4, unknown8;
-	~text_record_372800()
+	~s_havok_text_record()
 	{
-		text_block_372800 *block = (text_block_372800 *)(text - 0xc);
+		s_havok_shared_string_header *block = (s_havok_shared_string_header *)(text - 0xc);
 		if (--block->references < 0)
 			block->release();
 	}
 };
-struct record_buffer_372760
+struct s_havok_text_record_buffer
 {
-	text_record_372800 *data;
+	s_havok_text_record *data;
 	long size;
 	unsigned long capacity_and_flags;
-	record_buffer_372760() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~record_buffer_372760();
+	s_havok_text_record_buffer() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_text_record_buffer();
 };
-struct records_372800 : record_buffer_372760
+struct s_havok_text_record_list : s_havok_text_record_buffer
 {
 	// Retail expands the owning-array cleanup into its owner's implicit
 	// destructor; the buffer base also supplies the unwind cleanup entry.
-	__forceinline ~records_372800()
+	__forceinline ~s_havok_text_record_list()
 	{
 		for (long i = 0; i < size; ++i)
-			data[i].~text_record_372800();
+			data[i].~s_havok_text_record();
 	}
 };
-class record_storage_372800 : public referenced_2d88a0
+class c_havok_text_record_service : public c_havok_referenced_object
 {
 public:
 	REFERENCED_NEW_2D88A0(0x13)
 	long unknown8;
-	records_372800 records;
-	record_storage_372800() : unknown8(0) {}
+	s_havok_text_record_list records;
+	c_havok_text_record_service() : unknown8(0) {}
 };
 
 #include <stddef.h>
 
-typedef char pointer_storage_size[sizeof(pointer_storage_372680) == 0x14 ? 1 : -1];
-typedef char record_storage_size[sizeof(record_storage_372800) == 0x18 ? 1 : -1];
-typedef char text_record_size[sizeof(text_record_372800) == 0xc ? 1 : -1];
-typedef char record_buffer_offset[offsetof(record_storage_372800, records) == 0xc ? 1 : -1];
+typedef char pointer_storage_size[sizeof(c_havok_pointer_array_service) == 0x14 ? 1 : -1];
+typedef char record_storage_size[sizeof(c_havok_text_record_service) == 0x18 ? 1 : -1];
+typedef char text_record_size[sizeof(s_havok_text_record) == 0xc ? 1 : -1];
+typedef char record_buffer_offset[offsetof(c_havok_text_record_service, records) == 0xc ? 1 : -1];
 
+// Owns the pointer array for a reference-counted service.
 // @retail 0x372680
-pointer_storage_372680::~pointer_storage_372680() {}
-// @retail 0x372730 deleting pointer_storage_372680
+c_havok_pointer_array_service::~c_havok_pointer_array_service() {}
+// Tracks the capacity and ownership of the text record array and frees its storage if owned.
+// @retail 0x372730 deleting c_havok_pointer_array_service
 
+// Tracks the capacity and ownership of the text record array and frees its storage if owned.
 // @retail 0x372760
-inline record_buffer_372760::~record_buffer_372760()
+inline s_havok_text_record_buffer::~s_havok_text_record_buffer()
 {
 	if ((capacity_and_flags & 0x80000000) == 0)
-		g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(text_record_372800), 0x12);
+		g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_text_record), 0x12);
 }
-// @retail 0x372800 destructor record_storage_372800
-// @retail 0x3727d0 deleting record_storage_372800
+// Creates the registered service with an empty pointer array.
+// @retail 0x372800 destructor c_havok_text_record_service
+// @retail 0x3727d0 deleting c_havok_text_record_service
 
+// Creates the registered service with an empty pointer array.
 // @retail 0x3726f0
-pointer_storage_372680 *__cdecl allocate_pointer_storage_3726f0()
+c_havok_pointer_array_service *__cdecl havok_pointer_array_service_create()
 {
-	return new pointer_storage_372680;
+	return new c_havok_pointer_array_service;
 }
+// Creates the registered service with an empty list of text records.
 // @retail 0x372790
-record_storage_372800 *__cdecl allocate_record_storage_372790()
+c_havok_text_record_service *__cdecl havok_text_record_service_create()
 {
-	return new record_storage_372800;
+	return new c_havok_text_record_service;
 }

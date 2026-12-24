@@ -5,22 +5,22 @@
 // merges the islands of the entities it joins.
 #include "growable_array_2d91d0.h"
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
-class entity_316000;
-struct member_316d60;
-struct listener_world_315d20;
+class c_havok_indexed_island_entity;
+struct s_havok_owned_island_action;
+struct s_havok_event_listener_groups;
 class c_havok_body_group;
 
-void __cdecl function_318010(listener_world_315d20 *world, void *event);
+void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *world, void *event);
 
-class deletable_30e2c0
+class c_havok_island_cleanup_target
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-class island_316000
+class c_havok_entity_island
 {
 public:
 	char unknown0[0x24];
@@ -30,46 +30,46 @@ public:
 	char unknown2a[0x40 - 0x2a];
 	long field_40;
 
-	void function_316000(entity_316000 *entity);
+	void havok_island_remove_entity(c_havok_indexed_island_entity *entity);
 };
 
-class class_316c50
+class c_havok_island_membership
 {
 public:
-	void function_316d60(member_316d60 *member);
+	void havok_island_add_action(s_havok_owned_island_action *member);
 };
 
 class hkWorld
 {
 public:
-	void function_30ccd0(c_havok_body_group *island);
+	void havok_world_activate_island(c_havok_body_group *island);
 };
 
-class class_30d160
+class c_havok_island_merge_queue
 {
 public:
-	void function_30d160(long first, long second);
+	void havok_world_queue_island_merge(long first, long second);
 };
 
-class class_30d320
+class c_havok_entity_list_compactor
 {
 public:
-	void function_30d400();
+	void havok_entity_compact_reference_lists();
 };
 
 // an entity: the island it belongs to at +0x44
-struct entity_30e2c0
+struct s_havok_island_member_entity
 {
 	char unknown0[8];
 	long field_8;
 	char unknownc[0x44 - 0xc];
-	island_316000 *island;
+	c_havok_entity_island *island;
 };
 
-class world_30e2c0;
+class c_havok_island_entity_remover;
 
 // an object joining entities: it lists them through its seventh slot
-class joint_30e3b0
+class c_havok_world_action
 {
 public:
 	virtual void slot_0() {}
@@ -83,56 +83,56 @@ public:
 	unsigned short memory_size;
 	unsigned short reference_count;
 	long field_8;
-	world_30e2c0 *world;
+	c_havok_island_entity_remover *world;
 };
 
-ELEMENTS_2D91D0(islands_30e2c0, island_316000 *);
-ELEMENTS_2D91D0(pointers_30e2c0, void *);
+ELEMENTS_2D91D0(s_havok_indexed_island_array, c_havok_entity_island *);
+ELEMENTS_2D91D0(s_havok_pending_entity_cleanup, void *);
 
 // a list of entities that starts out in the room for four held inside it
-struct entities_30e3b0
+struct s_havok_action_entity_list
 {
-	entity_30e2c0 **data;
+	s_havok_island_member_entity **data;
 	int size;
 	int capacity_and_flags;
-	entity_30e2c0 *embedded[4];
+	s_havok_island_member_entity *embedded[4];
 
-	entities_30e3b0()
+	s_havok_action_entity_list()
 	{
 		data = embedded;
 		size = 0;
 		capacity_and_flags = 0x80000004;
 	}
-	~entities_30e3b0()
+	~s_havok_action_entity_list()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(entity_30e2c0 *), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_member_entity *), 0x12);
 		}
 	}
 };
 
-class world_30e2c0
+class c_havok_island_entity_remover
 {
 public:
 	char unknown0[8];
-	islands_30e2c0 active_islands;
-	islands_30e2c0 inactive_islands;
+	s_havok_indexed_island_array active_islands;
+	s_havok_indexed_island_array inactive_islands;
 	char unknown20[0x114 - 0x20];
-	pointers_30e2c0 pending_114;
+	s_havok_pending_entity_cleanup pending_114;
 
-	void function_30e2c0(entity_316000 *entity);
-	joint_30e3b0 *function_30e3b0(joint_30e3b0 *joint);
+	void havok_entity_detach_from_island(c_havok_indexed_island_entity *entity);
+	c_havok_world_action *havok_world_add_action(c_havok_world_action *joint);
 };
 
 // takes the entity out of its island; an island left empty is taken out of
 // its list and deleted. Then each pending object is run and let go
 // @retail 0x30e2c0
-void world_30e2c0::function_30e2c0(entity_316000 *entity)
+void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_indexed_island_entity *entity)
 {
-	island_316000 *island = ((entity_30e2c0 *)entity)->island;
-	((entity_30e2c0 *)entity)->field_8 = 0;
-	island->function_316000(entity);
+	c_havok_entity_island *island = ((s_havok_island_member_entity *)entity)->island;
+	((s_havok_island_member_entity *)entity)->field_8 = 0;
+	island->havok_island_remove_entity(entity);
 	if (island->index != -1 && island->field_40 == 0)
 	{
 		if (!island->active)
@@ -147,22 +147,22 @@ void world_30e2c0::function_30e2c0(entity_316000 *entity)
 			active_islands.data[island->index]->index = island->index;
 			active_islands.size--;
 		}
-		((deletable_30e2c0 *)island)->destroy(1);
+		((c_havok_island_cleanup_target *)island)->destroy(1);
 	}
 	for (int i = 0; i < pending_114.size; i++)
 	{
-		((class_30d320 *)pending_114.data[i])->function_30d400();
-		referenced_2d88a0 *object = (referenced_2d88a0 *)pending_114.data[i];
+		((c_havok_entity_list_compactor *)pending_114.data[i])->havok_entity_compact_reference_lists();
+		c_havok_referenced_object *object = (c_havok_referenced_object *)pending_114.data[i];
 		object->reference_count--;
 		if (object->reference_count == 0)
 		{
-			if (function_279740((long)object))
+			if (havok_object_is_cache_resident((long)object))
 			{
 				object->reference_count = 1;
 			}
 			else
 			{
-				((deletable_30e2c0 *)object)->destroy(1);
+				((c_havok_island_cleanup_target *)object)->destroy(1);
 			}
 		}
 	}
@@ -172,35 +172,35 @@ void world_30e2c0::function_30e2c0(entity_316000 *entity)
 // the first linked entity's island takes the joint, and is woken when it
 // sleeps; each other entity in another island has that island merged in
 // @retail 0x30e3b0
-joint_30e3b0 *world_30e2c0::function_30e3b0(joint_30e3b0 *joint)
+c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_havok_world_action *joint)
 {
 	joint->reference_count++;
-	entities_30e3b0 entities;
+	s_havok_action_entity_list entities;
 	joint->entities(&entities);
 	joint->world = this;
-	entity_30e2c0 *first = 0;
+	s_havok_island_member_entity *first = 0;
 	for (int i = 0; i < entities.size; i++)
 	{
-		entity_30e2c0 *entity = entities.data[i];
-		island_316000 *island = entity->island;
+		s_havok_island_member_entity *entity = entities.data[i];
+		c_havok_entity_island *island = entity->island;
 		bool unlinked = island->index == -1;
 		if (!unlinked)
 		{
 			if (first == 0)
 			{
 				first = entity;
-				((class_316c50 *)island)->function_316d60((member_316d60 *)joint);
+				((c_havok_island_membership *)island)->havok_island_add_action((s_havok_owned_island_action *)joint);
 				if (!island->active)
 				{
-					((hkWorld *)this)->function_30ccd0((c_havok_body_group *)island);
+					((hkWorld *)this)->havok_world_activate_island((c_havok_body_group *)island);
 				}
 			}
 			else if (first->island != island)
 			{
-				((class_30d160 *)this)->function_30d160((long)first, (long)entity);
+				((c_havok_island_merge_queue *)this)->havok_world_queue_island_merge((long)first, (long)entity);
 			}
 		}
 	}
-	function_318010((listener_world_315d20 *)this, joint);
+	havok_world_notify_action_inserted((s_havok_event_listener_groups *)this, joint);
 	return joint;
 }

@@ -4,40 +4,40 @@
 // when the shape finds one.
 #include <xmmintrin.h>
 
-struct found_2df110
+struct s_havok_shape_cast_answer
 {
 	bool value;
 };
 
-struct hit_2df110
+struct s_havok_collected_hit
 {
 	__m128 point;
 	long field_10;
 	long field_14;
 };
 
-struct motion_2df110
+struct s_havok_body_rotation_view
 {
 	char pad_0[0x20];
 	__m128 rotation[3];
 };
 
-struct body_2df110
+struct s_havok_hit_body_view
 {
 	long field_0;
 	long field_4;
-	motion_2df110 *motion;
+	s_havok_body_rotation_view *motion;
 };
 
-class collector_2df110
+class c_havok_ray_hit_collector
 {
 public:
-	virtual void add(body_2df110 const *body, hit_2df110 const *hit) {}
+	virtual void add(s_havok_hit_body_view const *body, s_havok_collected_hit const *hit) {}
 
 	long field_4;
 };
 
-class shape_2df110
+class c_havok_castable_shape
 {
 public:
 	virtual void slot_0() {}
@@ -48,15 +48,16 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual found_2df110 find_point(void const *query, __m128 *out) const { found_2df110 found = { false }; return found; }
+	virtual s_havok_shape_cast_answer find_point(void const *query, __m128 *out) const { s_havok_shape_cast_answer found = { false }; return found; }
 
-	void function_2df110(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
+	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
+// Casts a ray against a shape and gives a hit to the collector, turned into world space.
 // @retail 0x2df110
-void shape_2df110::function_2df110(void const *query, body_2df110 const *body, collector_2df110 *collector) const
+void c_havok_castable_shape::havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
-	hit_2df110 hit;
+	s_havok_collected_hit hit;
 	hit.field_14 = collector->field_4;
 	if (find_point(query, &hit.point).value)
 	{

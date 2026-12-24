@@ -1,12 +1,12 @@
 #pragma once
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 struct s_record_pool;
 struct s_network_observer;
 
-struct s_4cf790
+struct s_transport_and_bandwidth_globals
 {
 	byte field_0;
 	bool field_1;
@@ -39,19 +39,19 @@ struct s_4cf790
 };
 
 typedef char assert_4cf790_layout[(
-    offsetof(s_4cf790, field_44) == 0x44 &&
-    offsetof(s_4cf790, field_148) == 0x148 &&
-    offsetof(s_4cf790, field_1d8) == 0x1d8 &&
-    sizeof(s_4cf790) == 0x1e0) ? 1 : -1];
+    offsetof(s_transport_and_bandwidth_globals, field_44) == 0x44 &&
+    offsetof(s_transport_and_bandwidth_globals, field_148) == 0x148 &&
+    offsetof(s_transport_and_bandwidth_globals, field_1d8) == 0x1d8 &&
+    sizeof(s_transport_and_bandwidth_globals) == 0x1e0) ? 1 : -1];
 
 /* Full-width addresses name the complete blocks. The shorter names below address their fields. */
-extern s_4cf790 g_004cf790;
+extern s_transport_and_bandwidth_globals g_004cf790;
 
-/* the cache of recently met players at 0x4cf970 (src/unknown_0805e0.cpp): its own
+/* the cache of recently met players at 0x4cf970 (src/recent_players_cache.cpp): its own
    object, the 0x8e4c bytes that 0x7fa40 reads from its file and 0x7fb50 writes back
    (a version, the checksum of the 0x8e44 bytes from the count on, the count, four
    list heads, then the entries) */
-struct s_4cf970
+struct s_recent_players_file
 {
 	long field_0;
 	long field_4;
@@ -64,17 +64,17 @@ struct s_4cf970
 };
 
 typedef char assert_4cf970_layout[(
-    offsetof(s_4cf970, field_8) == 0x8 &&
-    offsetof(s_4cf970, field_1c) == 0x1c &&
-    sizeof(s_4cf970) == 0x8e4c) ? 1 : -1];
+    offsetof(s_recent_players_file, field_8) == 0x8 &&
+    offsetof(s_recent_players_file, field_1c) == 0x1c &&
+    sizeof(s_recent_players_file) == 0x8e4c) ? 1 : -1];
 
-extern s_4cf970 g_004cf970;
+extern s_recent_players_file g_004cf970;
 
 #define g_4cf790 (g_004cf790.field_0)
 #define g_4cf791 (g_004cf790.field_1)
 #define g_4cf792 (g_004cf790.field_2)
 #define g_4cf793 (*(XNADDR *)g_004cf790.field_3)
-#define g_4cf7b8 (*(s_type_99af70 *)g_004cf790.field_28)
+#define g_4cf7b8 (*(s_network_address_and_port *)g_004cf790.field_28)
 #define g_4cf7cc (g_004cf790.field_3c)
 #define g_4cf7d4 (*(s_xnet_registry_entry (*)[8])g_004cf790.field_44)
 #define g_4cf8d4 (g_004cf790.field_144)

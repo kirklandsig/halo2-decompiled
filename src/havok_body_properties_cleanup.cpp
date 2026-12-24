@@ -1,18 +1,19 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-struct s_1c3d00
+struct s_havok_body_property_storage
 {
 	byte field_0[0xc];
 	void *field_c;
 	long field_10;
 	dword field_14;
-	void function_1c3d00();
+	void havok_body_properties_release();
 };
 
+// Frees the property array of a physics object description only when the description owns it.
 // @retail 0x1c3d00
-void s_1c3d00::function_1c3d00()
+void s_havok_body_property_storage::havok_body_properties_release()
 {
 	dword local_0 = field_14;
 	if (!(local_0 & 0x80000000))

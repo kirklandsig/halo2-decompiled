@@ -1,20 +1,20 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "crc.h"
-#include "unknown_01e930.h"
+#include "movie_player.h"
 #include "network_voice.h"
 
 // @flags /O2 /Gr
 #include "pool_storage.h"
 
-/* UNKNOWN_191270.CPP: the voice and sound settings and their string ids */
+/* SOUND_EFFECTS_IMAGE.CPP: the voice and sound settings and their string ids */
 
 /* network_voice.cpp */
 void voice_xhv_dispose(c_voice_xhv *xhv);
 void voice_start_engine(void);
 
-/* the sound driver (unknown_221490.cpp) */
+/* the sound driver (sound_driver_voices_and_fades.cpp) */
 short sound_driver_voice_new(dword flags, dword input_mixbin);
 
 /* the effects whose mix bins the DSP image routes, and the parameter of each
@@ -66,7 +66,7 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 
 /* creates a voice for each effect input mix bin of the DSP image */
 // @retail 0x191420
-void function_191420(LPDIRECTSOUND direct_sound)
+void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 {
 	if (g_510c90->description->dwEffectCount == 15)
 	{
@@ -86,8 +86,9 @@ void function_191420(LPDIRECTSOUND direct_sound)
 		}
 	}
 }
+// Gets the mix bin an effect of the given name plays into, or NONE.
 // @retail 0x1914f0
-long function_1914f0(long string_handle)
+long sound_effect_get_mixbin(long string_handle)
 {
 	long result = NONE;
 
@@ -116,8 +117,9 @@ long function_1914f0(long string_handle)
 	return result;
 }
 
+// Gets a mask of the processor effects a named sound effect uses, for one speaker or for all.
 // @retail 0x191660
-dword function_191660(long string_handle, long index)
+dword sound_effect_get_dsp_mask(long string_handle, long index)
 {
 	dword result = 0;
 
@@ -165,8 +167,9 @@ dword function_191660(long string_handle, long index)
 
 s_voice_effects *g_510c90;
 
+// Puts the saved settings back into the four speaker effects and marks none of them as in use.
 // @retail 0x191270
-void function_191270(void)
+void sound_effects_restore_defaults(void)
 {
 	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_51ebe4->direct_sound;
 
@@ -181,8 +184,9 @@ void function_191270(void)
 	}
 }
 
+// Puts the saved settings back into the speaker effects that were in use before and are not any more.
 // @retail 0x191550
-void function_191550(void)
+void sound_effects_restore_unused(void)
 {
 	dword changed = g_510c90->previous_changed & ~g_510c90->changed;
 	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_51ebe4->direct_sound;
@@ -201,7 +205,7 @@ void function_191550(void)
 
 /* downloads the DSP image again, with the voice engine stopped */
 // @retail 0x1915f0
-void function_1915f0(void)
+void sound_effects_reload_image(void)
 {
 	if (XLoadSection("DSPImage"))
 	{
@@ -219,10 +223,11 @@ void function_1915f0(void)
 		XFreeSection("DSPImage");
 	}
 }
-/* the static memory pool (unknown_221490.cpp) */
+/* the static memory pool (sound_driver_voices_and_fades.cpp) */
 
+// Downloads the effects image to the sound processor and saves the settings of its four speaker effects.
 // @retail 0x191300
-bool function_191300(LPDIRECTSOUND direct_sound)
+bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 {
 	bool result = false;
 
@@ -234,7 +239,7 @@ bool function_191300(LPDIRECTSOUND direct_sound)
 		DSEFFECTIMAGELOC location;
 
 		g_510804_pool_size += aligned_size;
-		function_163ba0(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
+		crc32_add_bytes(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
 		memset(effects->indices, 0xff, sizeof(effects->indices));
 		short *changed = (short *)&effects->changed;
 		*changed = 0;

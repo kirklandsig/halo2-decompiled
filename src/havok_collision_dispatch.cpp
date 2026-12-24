@@ -1,62 +1,63 @@
-#include "unknown_11c920.h"
-#include "unknown_1cec30.h"
+#include "base_definitions.h"
+#include "havok_components.h"
 // @flags /O2 /Gr
 #include "agent_table_2e5d50.h"
-void __cdecl function_2e6190(s_1c3a40 *arg_0);
-void __cdecl function_2e6cd0(s_1c3a40 *arg_0);
-void __cdecl function_2e7d10(s_1c3a40 *arg_0);
-void __cdecl function_2e9030(s_1c3a40 *arg_0);
-void __cdecl function_2eb540(s_1c3a40 *arg_0);
-void __cdecl function_2ebbb0(s_1c3a40 *arg_0);
-void __cdecl function_2ecbf0(s_1c3a40 *arg_0);
-void __cdecl function_2ed700(s_1c3a40 *arg_0);
-void __cdecl function_2ed9b0(s_1c3a40 *arg_0);
-void __cdecl function_2ee240(s_1c3a40 *arg_0);
-void __cdecl function_2eee90(s_1c3a40 *arg_0);
-void __cdecl function_2ef900(s_1c3a40 *arg_0);
-void __cdecl function_2efe20(s_1c3a40 *arg_0);
-void __cdecl function_2f0e00(s_1c3a40 *arg_0);
-void __cdecl function_2f1ab0(s_1c3a40 *arg_0);
-void __cdecl function_2f2800(s_1c3a40 *arg_0);
-void __cdecl function_2f42b0(s_1c3a40 *arg_0);
-void __cdecl function_2f7a70(s_1c3a40 *arg_0);
-void __cdecl function_2f8900(s_1c3a40 *arg_0);
-void __cdecl function_2f96d0(s_1c3a40 *arg_0);
-void __cdecl function_2faac0(s_1c3a40 *arg_0);
-void __cdecl function_2fb9d0(s_1c3a40 *arg_0);
-void __cdecl function_2daf00(s_1c3a40 *arg_0);
+void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_bounding_volume_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_multisphere_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_mopp_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_transform_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_convex_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_box_box_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_sphere_sphere_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_sphere_capsule_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_sphere_triangle_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_sphere_box_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_capsule_capsule_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_capsule_triangle_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_multisphere_triangle_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_multiray_convex_agent_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *arg_0);
+void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *arg_0);
 
 byte g_47f06f = 1;
 
+// Installs fallback shape types and the collision routines for each supported pair.
 // @retail 0x1c3a40
-void function_1c3a40(s_1c3a40 *arg_0)
+void havok_register_collision_agents(s_havok_collision_dispatcher *arg_0)
 {
- arg_0->function_2e5e70(0x18, 1);
- function_2e6190(arg_0);
- function_2e6cd0(arg_0);
- function_2e7d10(arg_0);
- function_2e9030(arg_0);
- arg_0->function_2e5a10(s_2e5a10(0));
- function_2eb540(arg_0);
- arg_0->function_2e5a10(s_2e5a10(1));
- function_2ebbb0(arg_0);
- arg_0->function_2e5a10(s_2e5a10(0));
- function_2ecbf0(arg_0);
- arg_0->function_2e5a10(s_2e5a10(1));
- function_2ed700(arg_0);
- function_2ed9b0(arg_0);
- function_2ee240(arg_0);
- function_2eee90(arg_0);
- function_2ef900(arg_0);
- function_2efe20(arg_0);
- function_2f0e00(arg_0);
- function_2f1ab0(arg_0);
- function_2f2800(arg_0);
- function_2f42b0(arg_0);
- function_2f7a70(arg_0);
- function_2f8900(arg_0);
- function_2f96d0(arg_0);
- function_2faac0(arg_0);
- function_2fb9d0(arg_0);
- if (g_47f06f) function_2daf00(arg_0);
+ arg_0->havok_dispatcher_add_alternate_type(0x18, 1);
+ havok_register_default_alternate_types(arg_0);
+ havok_wrapped_child_agent_register(arg_0);
+ havok_bounding_volume_agent_register(arg_0);
+ havok_multisphere_agent_register(arg_0);
+ arg_0->havok_agent_table_check_overrides(s_havok_agent_override_check(0));
+ havok_tree_agent_register(arg_0);
+ arg_0->havok_agent_table_check_overrides(s_havok_agent_override_check(1));
+ havok_mopp_agent_register(arg_0);
+ arg_0->havok_agent_table_check_overrides(s_havok_agent_override_check(0));
+ havok_collection_agent_register(arg_0);
+ arg_0->havok_agent_table_check_overrides(s_havok_agent_override_check(1));
+ havok_transform_agent_register(arg_0);
+ havok_phantom_agent_register(arg_0);
+ havok_shape_list_agent_register(arg_0);
+ havok_convex_agent_register(arg_0);
+ havok_box_box_agent_register(arg_0);
+ havok_sphere_sphere_agent_register(arg_0);
+ havok_sphere_capsule_agent_register(arg_0);
+ havok_sphere_triangle_agent_register(arg_0);
+ havok_sphere_box_agent_register(arg_0);
+ havok_capsule_capsule_agent_register(arg_0);
+ havok_capsule_triangle_agent_register(arg_0);
+ havok_multisphere_triangle_agent_register(arg_0);
+ havok_multiray_convex_agent_register(arg_0);
+ havok_convex_welder_register(arg_0);
+ havok_sphere_welder_register(arg_0);
+ if (g_47f06f) havok_swept_pair_register(arg_0);
 }

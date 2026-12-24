@@ -1,10 +1,10 @@
-/* UNKNOWN_2055F0.H: views of an object's and a component's impact records, shared by
-   src/unknown_2055f0.cpp, src/unknown_2078f0.cpp, src/unknown_1d5460.cpp and src/unknown_206090.cpp */
+/* HAVOK_COMPONENT_IMPACT_LIST.H: views of an object's and a component's impact records, shared by
+   src/havok_component_impact_list.cpp, src/vehicle_contact_impacts.cpp, src/havok_component_impacts.cpp and src/vehicle_ground_forces.cpp */
 
-#ifndef UNKNOWN_2055F0_H
-#define UNKNOWN_2055F0_H
+#ifndef HAVOK_COMPONENT_IMPACT_LIST_H
+#define HAVOK_COMPONENT_IMPACT_LIST_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 
 #define MAXIMUM_IMPACTS_PER_COMPONENT 15

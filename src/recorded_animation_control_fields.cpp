@@ -1,44 +1,50 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 // @flags /O2 /Ob1 /Gr /arch:SSE
 
+// Reads a signed byte into the unit stance identifier and advances the recording by one byte.
 // @retail 0x29ec30
-void __stdcall function_29ec30(long a, byte *dest, long c, char **cursor)
+void __stdcall recorded_animation_on_stance(long a, byte *dest, long c, char **cursor)
 {
 	*(long *)(dest + 0x0) = **cursor;
 	(*cursor)++;
 }
 
+// Reads a signed byte into the aiming mode and advances the recording by one byte.
 // @retail 0x29ec50
-void __stdcall function_29ec50(long a, byte *dest, long c, char **cursor)
+void __stdcall recorded_animation_on_aiming_mode(long a, byte *dest, long c, char **cursor)
 {
 	*(short *)(dest + 0x4) = **cursor;
 	(*cursor)++;
 }
 
+// Replaces the unit control flags with the next four bytes of the recording.
 // @retail 0x29ec70
-void __stdcall function_29ec70(long a, byte *dest, long c, long **cursor)
+void __stdcall recorded_animation_on_control_flags(long a, byte *dest, long c, long **cursor)
 {
 	*(long *)(dest + 0x10) = **cursor;
 	(*cursor)++;
 }
 
+// Reads the requested primary weapon slot from the first byte of a two-byte payload.
 // @retail 0x29ec90
-void __stdcall function_29ec90(long a, byte *dest, long c, byte **cursor)
+void __stdcall recorded_animation_on_primary_weapon(long a, byte *dest, long c, byte **cursor)
 {
 	dest[8] = **cursor;
 	*cursor += 2;
 }
 
+// Reads the requested secondary weapon slot from the first byte of a two-byte payload.
 // @retail 0x29ecb0
-void __stdcall function_29ecb0(long a, byte *dest, long c, byte **cursor)
+void __stdcall recorded_animation_on_secondary_weapon(long a, byte *dest, long c, byte **cursor)
 {
 	dest[9] = **cursor;
 	*cursor += 2;
 }
 
+// Reads two movement components and sets vertical movement to zero.
 // @retail 0x29ecd0
-void __stdcall function_29ecd0(long a, byte *dest, long c, real **cursor)
+void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real **cursor)
 {
 	real *p = *cursor;
 	*(real *)(dest + 0x14) = p[0];
@@ -52,16 +58,17 @@ void __stdcall function_29ecd0(long a, byte *dest, long c, real **cursor)
 // parameters on the stack.
 void *const g_29ec30_table[] =
 {
-	(void *)function_29ec30,
-	(void *)function_29ec50,
-	(void *)function_29ec70,
-	(void *)function_29ec90,
-	(void *)function_29ecb0,
-	(void *)function_29ecd0,
+	(void *)recorded_animation_on_stance,
+	(void *)recorded_animation_on_aiming_mode,
+	(void *)recorded_animation_on_control_flags,
+	(void *)recorded_animation_on_primary_weapon,
+	(void *)recorded_animation_on_secondary_weapon,
+	(void *)recorded_animation_on_movement,
 };
 
+// Adds signed byte changes to yaw and pitch and wraps yaw when it passes either limit.
 // @retail 0x29ed00
-void function_29ed00(const char *data, short *controller)
+void recorded_animation_add_byte_angles(const char *data, short *controller)
 {
 	controller[0] += data[0];
 	if (controller[0] > 1000)

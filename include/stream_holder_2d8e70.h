@@ -5,48 +5,48 @@
 #include "sized_reference_a9ef0.h"
 
 // The stream destructor at 0x2d8e70 restores the sized reference table, 0x452c30.
-class stream_base_2d8e70 : public c_sized_reference_a9ef0
+class c_havok_text_stream_base : public c_sized_reference_base
 {
 public:
-	stream_base_2d8e70() : c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()) {}
+	c_havok_text_stream_base() : c_sized_reference_base(c_havok_referenced_object::preserve_reference()) {}
 };
 
 // a yes-or-no argument passed as an object
-struct flag_2d8e70
+struct s_havok_boolean_flag
 {
 	bool value;
 
-	flag_2d8e70(bool value_)
+	s_havok_boolean_flag(bool value_)
 	{
 		value = value_;
 	}
 
-	flag_2d8e70(flag_2d8e70 const &other)
+	s_havok_boolean_flag(s_havok_boolean_flag const &other)
 	{
 		value = other.value;
 	}
 
 };
 
-class stream_holder_2d8e70 : public stream_base_2d8e70
+class c_havok_text_stream : public c_havok_text_stream_base
 {
 public:
 	REFERENCED_NEW_2D88A0(0x15)
 
-	referenced_2d88a0 *stream;
+	c_havok_referenced_object *stream;
 
-	stream_holder_2d8e70(referenced_2d88a0 *object);
-	stream_holder_2d8e70(char *buffer, long size, flag_2d8e70 zero);
-	stream_holder_2d8e70 *append_character(char value);
+	c_havok_text_stream(c_havok_referenced_object *object);
+	c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero);
+	c_havok_text_stream *append_character(char value);
 	// write a string, or "(null)" for none, or a number, signed (0x2d8f60) or
 	// not (0x2d8fb0); each gives back the stream (a pointer, not a reference,
 	// as the build's stand-ins cannot keep a reference)
-	stream_holder_2d8e70 *function_2d8f10(char const *text);
-	stream_holder_2d8e70 *function_2d8f60(int value);
-	stream_holder_2d8e70 *function_2d8fb0(unsigned int value);
+	c_havok_text_stream *havok_text_stream_write_string(char const *text);
+	c_havok_text_stream *havok_text_stream_write_integer(int value);
+	c_havok_text_stream *havok_text_stream_write_unsigned(unsigned int value);
 	// writes formatted text
-	void function_2d9000(char const *format, ...);
-	~stream_holder_2d8e70();
+	void havok_text_stream_write_formatted(char const *format, ...);
+	~c_havok_text_stream();
 };
 
 #endif

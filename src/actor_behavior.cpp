@@ -8,18 +8,18 @@
    replace the levels from there down, and run the current behavior's
    updates through its handler. */
 
-#include "unknown_11c920.h"
-#include "unknown_26b230.h"
+#include "base_definitions.h"
+#include "ai_clumps.h"
 #include "globals.h"
 #include "slot_owner.h"
 #include "slot_handler.h"
-#include "unknown_2626b0.h"
+#include "firing_position_ownership.h"
 #include "data_array.h"
-#include "unknown_1fb7e0.h"
-#include "unknown_1f4460.h"
+#include "ai_dialogue_requests.h"
+#include "actor_movement_goals.h"
 #include <string.h>
-#include "unknown_2605d0.h"
-#include "unknown_0259a0.h"
+#include "actor_firing_position_request.h"
+#include "actor_shared_records.h"
 #include "actor_behavior.h"
 
 /* the handlers by behavior type (slot_handler.h) */
@@ -174,11 +174,11 @@ s_slot_handler_1 g_47e548 =
 {
 	{
 		1, 1, NONE, -2, 0,
-		actor_behavior_priority_minimum, function_1bced0, 0, 0, NONE, {0},
+		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 #if GAME_BUILD // the list above, which the checker's build leaves out
-	function_1a79e0, 26, g_46f848 // verified at 0x47e588..0x47e590
+	actor_behavior_choose_prioritized, 26, g_46f848 // verified at 0x47e588..0x47e590
 #else
 	0, 0, 0
 #endif
@@ -188,7 +188,7 @@ s_slot_handler_2 g_47e0d0 =
 {
 	{
 		2, 2, NONE, -2, 0,
-		actor_behavior_priority_minimum, function_1bced0, 0, 0, NONE, {0},
+		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, 0, 0
@@ -268,7 +268,7 @@ done:
    behaviors at that level and below, then fills the level from the given
    state (or just the type) */
 // @retail 0x1a80e0
-bool function_1a80e0(long actor_index, short type, s_slot *state, short level)
+bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level)
 {
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
 	s_slot_handler *handler = g_46eeb8[type];
@@ -319,7 +319,7 @@ bool function_1a80e0(long actor_index, short type, s_slot *state, short level)
 /* records a request in the first free of the actor's three entries, or in
    place of the one with the lowest priority below the new one */
 // @retail 0x1a8220
-bool function_1a8220(long actor_index, short type, short field8, long priority, short field4, short field6, short field2)
+bool actor_behavior_queue_request(long actor_index, short type, short field8, long priority, short field4, short field6, short field2)
 {
 	short chosen = -1;
 	bool result = false;
@@ -409,17 +409,17 @@ s_slot_handler_1 g_actor_behavior_default_handler =
 {
 	{
 		0x68, 1, 0, -2, 0,
-		actor_behavior_priority_minimum, function_1bced0, actor_behavior_default_start, 0, NONE, {0},
+		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, actor_behavior_default_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	function_1a79e0, 3, g_actor_behavior_default_children
+	actor_behavior_choose_prioritized, 3, g_actor_behavior_default_children
 };
 
-bool __stdcall function_1f4280(long actor_index);
-bool __stdcall function_1f46f0(long actor_index, short type, s_reference reference, byte *scratch, bool unknown);
+bool __stdcall actor_hold_position(long actor_index);
+bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_reference reference, byte *scratch, bool unknown);
 void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot);
 
-/* behavior 0x3a's update48 (its handler is in unknown_1b0020.cpp): the
+/* behavior 0x3a's update48 (its handler is in actor_behavior_retreat.cpp): the
    actor moves to the slot's reference until it has one it can follow, or
    gives it up when its unit has fought too long or the player's team is
    its enemy */
@@ -440,22 +440,22 @@ void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot)
 
 	if (REFERENCE_EQUAL(reference, g_470fa0))
 	{
-		function_1f4280(actor_index);
+		actor_hold_position(actor_index);
 	}
 	else if (actor->unknown040)
 	{
-		if (function_1f46f0(actor_index, 4, reference, NULL, false))
+		if (actor_set_firing_position_goal(actor_index, 4, reference, NULL, false))
 		{
-			function_2628f0(actor_index, state->reference);
+			actor_claim_firing_position(actor_index, state->reference);
 			actor->unknown3f0 = state->reference_flag;
 		}
 		else if (actor->unknown5b4 > 4 || team_is_enemy(actor->unknown024, 1))
 		{
 			if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
 			{
-				function_262800(actor_index, actor->unknown418, false);
-				function_1f4280(actor_index);
-				function_2628f0(actor_index, g_470fa0);
+				actor_remember_firing_position(actor_index, actor->unknown418, false);
+				actor_hold_position(actor_index);
+				actor_claim_firing_position(actor_index, g_470fa0);
 			}
 			state->reference = g_470fa0;
 			state->gave_up = true;
@@ -475,14 +475,14 @@ static inline real actor_behavior_distance_squared3d(point3f const *a, point3f c
 
 void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot);
 
-/* behavior 0x64's update48 (its handler is in unknown_1b3590.cpp): the
+/* behavior 0x64's update48 (its handler is in actor_behavior_postcombat.cpp): the
    actor walks to the slot's point and, once there, faces its prop */
 // @retail 0x1b3c60
 void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_behavior_64_data *state = (s_actor_behavior_64_data *)slot;
-	s_type_c3b527 *destination = &state->destination;
+	s_path_node_position *destination = &state->destination;
 	real distance_squared;
 
 	if (destination->output_index == NONE)
@@ -502,18 +502,18 @@ void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot)
 	{
 		point3f point;
 
-		function_210850(destination, &point);
+		path_point_get_world_position(destination, &point);
 		distance_squared = actor_behavior_distance_squared3d(&actor->position, &point);
 	}
 	if (state->radius * state->radius > distance_squared)
-		function_1f4280(actor_index);
+		actor_hold_position(actor_index);
 	if (state->prop_index != NONE)
 	{
 		if (distance_squared < 4.0f)
 		{
 			if (!state->vocalized)
 			{
-				function_1fb7e0(0x37, actor_index, NULL, prop_node_get(state->prop_index)->object_index, NONE);
+				ai_dialogue_request_actor_line(0x37, actor_index, NULL, prop_node_get(state->prop_index)->object_index, NONE);
 				state->vocalized = true;
 			}
 			state->arrived = true;
@@ -537,8 +537,8 @@ void __stdcall actor_behavior_64_update48(long actor_index, s_slot *slot)
 	}
 }
 
-void function_1f86a0(long index);
-void *function_1e5030(long actor_index);
+void actor_reset_movement_goal(long index);
+void *actor_get_character_wait_range(long actor_index);
 
 bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot);
@@ -555,7 +555,7 @@ bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot)
 	memset(&request, 0, sizeof(request));
 	long unit_index = actor_get(actor_index)->unknown018;
 	request.type = 0x2c;
-	function_e6900(unit_index, &request);
+	unit_request_dispatch(unit_index, &request);
 	((s_counter_behavior_state *)slot)->counter = 0;
 	actor_reset_state(actor_index);
 	return true;
@@ -570,7 +570,7 @@ short __stdcall actor_behavior_6c_evaluate(long actor_index, s_slot *slot, bool 
 	{
 		s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
 
-		function_1f86a0(actor_index);
+		actor_reset_movement_goal(actor_index);
 		state->counter++;
 	}
 	return g_46fbe8;
@@ -605,9 +605,9 @@ short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, boo
 short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument active)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = function_1a79e0(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, active);
 
-	function_1f4280(actor_index);
+	actor_hold_position(actor_index);
 	if (actor->prop_index != NONE)
 	{
 		actor->unknown41c = 4;
@@ -620,7 +620,7 @@ s_slot_handler_2 g_actor_behavior_6c_handler =
 {
 	{
 		0x6c, 2, NONE, -2, 0,
-		function_1adcd0, actor_behavior_6c_evaluate, actor_behavior_6c_start, 0, NONE, {0},
+		actor_behavior_priority_high, actor_behavior_6c_evaluate, actor_behavior_6c_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_6c_update40, 0, actor_behavior_6c_update48
@@ -636,7 +636,7 @@ s_slot_handler_1 g_actor_behavior_wait_handler =
 {
 	{
 		7, 1, 0, -2, 0,
-		function_1adcd0, actor_behavior_wait_evaluate, actor_behavior_wait_start, slot_proc_nothing, NONE, {0},
+		actor_behavior_priority_high, actor_behavior_wait_evaluate, actor_behavior_wait_start, slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	actor_behavior_wait_choose, 1, g_actor_behavior_wait_children
@@ -654,11 +654,11 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 
 	if (actor->unknown328 < 12)
 	{
-		s_character_wait_range *range = (s_character_wait_range *)function_1e5030(actor_index);
+		s_character_wait_range *range = (s_character_wait_range *)actor_get_character_wait_range(actor_index);
 
 		if (range && range->upper > 0.0f)
 		{
-			state->counter = (short)real_to_long(function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, range->lower, range->upper) * g_510c54->field_2_3);
+			state->counter = (short)real_to_long(random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, range->lower, range->upper) * g_510c54->field_2_3);
 			if (state->counter > 0)
 			{
 				if (actor->unknown328 >= 10)
@@ -672,8 +672,8 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 }
 
 
-void __stdcall function_2628f0(long actor_index, s_reference reference);
-bool __stdcall function_1f8a70(long actor_index, long unknown);
+void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
+bool __stdcall actor_plan_path(long actor_index, long unknown);
 
 /* clears the actor's movement command */
 PRIVATE __forceinline void actor_move_command_clear(s_actor_move_command *command)
@@ -692,23 +692,23 @@ PRIVATE __forceinline void actor_move_command_clear(s_actor_move_command *comman
 
 /* orders the actor to move to the point, unless it already moves to within
    0.1 of it */
-PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_type_c3b527 const *destination)
+PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_path_node_position const *destination)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	if (!actor->unknown229)
-		function_1f86a0(actor_index);
+		actor_reset_movement_goal(actor_index);
 	else
 	{
-		function_2628f0(actor_index, g_470fa0);
+		actor_claim_firing_position(actor_index, g_470fa0);
 		if (actor->unknown4ac == 2 && actor->unknown4c8 == NONE &&
-			!(function_210a30(destination, &actor->unknown4b8) > 0.1f * 0.1f))
+			!(path_point_distance_squared(destination, &actor->unknown4b8) > 0.1f * 0.1f))
 		{
 			if (actor->unknown040 && !actor->unknown506)
-				function_1f8a70(actor_index, 0);
+				actor_plan_path(actor_index, 0);
 		}
 		else
 		{
-			function_1f86a0(actor_index);
+			actor_reset_movement_goal(actor_index);
 			actor_move_command_clear((s_actor_move_command *)&actor->unknown4ac);
 			actor->unknown4b8 = *destination;
 			actor->unknown4ac = 2;
@@ -717,32 +717,32 @@ PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_type_c3b5
 			actor->unknown4e4 = NONE;
 			if (actor->unknown229)
 				actor->unknown656 = 0;
-			function_1f8a70(actor_index, 0);
+			actor_plan_path(actor_index, 0);
 		}
 	}
 }
 
 /* behavior 0x6c's update40: unless the actor is moving, it heads for the
-   point the counter picks among those function_261d20 finds */
+   point the counter picks among those firing_position_collect_candidates finds */
 // @retail 0x1bcfd0
 bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	if (!actor->unknown50c || actor->unknown504 != 1)
 	{
-		s_2605d0_request request;
-		s_261d20_entry points[512];
+		s_firing_position_request request;
+		s_firing_position_candidate_view points[512];
 		memset(&request, 0, sizeof(request));
 		request.unknown056 = true;
-		short point_count = function_261d20(actor_index, points, 512, &request);
+		short point_count = firing_position_collect_candidates(actor_index, points, 512, &request);
 		if (point_count > 0)
 		{
 			s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
 			if (state->counter >= point_count)
 				state->counter = 0;
 			point3f position;
-			s_type_c3b527 destination;
-			function_210850(*(s_type_c3b527 const **)points[state->counter].unknown00, &position);
+			s_path_node_position destination;
+			path_point_get_world_position(*(s_path_node_position const **)points[state->counter].unknown00, &position);
 			destination.point = position;
 			destination.output_index = NONE;
 			actor_walk_toward_point(actor_index, &destination);
@@ -751,7 +751,7 @@ bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot)
 	return true;
 }
 
-/* behavior 0x50's update48 (its handler is in unknown_1bf990.cpp): the
+/* behavior 0x50's update48 (its handler is in actor_behavior_vehicle_board.cpp): the
    actor looks at the slot's point, when it has one */
 // @retail 0x1c0230
 void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot)
@@ -769,12 +769,12 @@ void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot)
 }
 
 short actor_behavior_find_level(long actor_index, short type);
-void function_1f86a0(long index);
+void actor_reset_movement_goal(long index);
 
 /* sets the value of the actor's behavior 0x82, if it runs one, and clears
    the actor's flag at +0x22a */
 // @retail 0x1c1540
-void function_1c1540(long actor_index, long value)
+void actor_behavior_record_deployed_weapon(long actor_index, long value)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long level = actor_behavior_find_level(actor_index, 0x82);
@@ -811,7 +811,7 @@ bool __stdcall actor_behavior_15_start(long actor_index, s_slot *slot)
 	state->repositioned = false;
 	state->prop_index = actor->prop_index;
 	actor->unknown354 = true;
-	function_265cb0(actor_index);
+	actor_refresh_target_scores(actor_index);
 	return true;
 }
 
@@ -846,20 +846,20 @@ short __stdcall actor_behavior_15_evaluate(long actor_index, s_slot *slot, bool 
 		state->prop_index = actor->prop_index;
 		state->repositioned = false;
 		state->settled = false;
-		function_1f86a0(actor_index);
+		actor_reset_movement_goal(actor_index);
 	}
 	if (state->repositioned)
 	{
 		if (prop->unknown28 > 3.75f)
 		{
-			function_1f86a0(actor_index);
+			actor_reset_movement_goal(actor_index);
 			state->repositioned = false;
 			state->settled = false;
 		}
 	}
 	else if (2.5f > prop->unknown28)
 	{
-		function_1f86a0(actor_index);
+		actor_reset_movement_goal(actor_index);
 	}
 	}
 	return result;
@@ -893,7 +893,7 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 
 		if (prop->unknown28 > 5.0f)
 		{
-			if (function_1f4810(actor_index, actor->prop_index, 0.0f, 0))
+			if (actor_set_prop_goal(actor_index, actor->prop_index, 0.0f, 0))
 			{
 				actor->unknown4cc = 2.5f;
 			}
@@ -905,7 +905,7 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 			long prop_index;
 			long other_actor_index;
 			bool flag;
-			s_261d20_entry entry;
+			s_firing_position_candidate_view entry;
 			s_reference reference;
 
 			memset(&search, 0, sizeof(search));
@@ -924,10 +924,10 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 					search.point_count++;
 				}
 			}
-			reference = function_261280(&search, actor_index, &entry, &other_actor_index, buffer, &flag);
+			reference = firing_position_search_with_fallback(&search, actor_index, &entry, &other_actor_index, buffer, &flag);
 			if (!REFERENCE_EQUAL(reference, g_470fa0))
 			{
-				function_2626b0(actor_index, reference, other_actor_index, buffer, flag, true);
+				actor_adopt_firing_position(actor_index, reference, other_actor_index, buffer, flag, true);
 			}
 			state->repositioned = true;
 			ai_scratch_buffer_release(buffer);

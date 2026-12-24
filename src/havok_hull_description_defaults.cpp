@@ -3,26 +3,26 @@
 // with two words of 0x80000000 (-0 as floats) among its zeros.
 #include <new>
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
-struct class_2df1a0 : class_2df1d0
+struct s_havok_radius_description : s_havok_convex_description
 {
 	float field_4;
 
-	class_2df1a0();
+	s_havok_radius_description();
 };
 
-struct description_2fd110 : class_2df1a0
+struct s_havok_default_hull_info : s_havok_radius_description
 {
 	unsigned long field_8;
 	unsigned long field_c;
@@ -31,7 +31,7 @@ struct description_2fd110 : class_2df1a0
 	unsigned long field_18;
 	unsigned long field_1c;
 
-	description_2fd110()
+	s_havok_default_hull_info()
 	{
 		field_8 = 0;
 		field_c = 0;
@@ -42,8 +42,9 @@ struct description_2fd110 : class_2df1a0
 	}
 };
 
+// Initializes a hull description in place with empty vertex and plane arrays and the default radius.
 // @retail 0x2fd110
-void __cdecl function_2fd110(void *memory)
+void __cdecl havok_hull_type_init_description(void *memory)
 {
-	new (memory) description_2fd110;
+	new (memory) s_havok_default_hull_info;
 }

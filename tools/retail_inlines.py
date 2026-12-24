@@ -36,6 +36,7 @@ from collections import Counter
 
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 
+import build
 from inventory import read_rows
 from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
 
@@ -44,6 +45,7 @@ MEMORY = re.compile(r'\[(.*)\]')
 REGISTER = re.compile(r'e[a-ds][xip]|e[sd]i|ebp|esp')
 NUMBER = re.compile(r'[+-]?0x[0-9a-f]+|[+-]?\b\d+\b')
 CONSTANT = re.compile(r'-?0x[0-9a-f]+|-?\d+')
+PLACEHOLDER = re.compile(r'function_([0-9a-f]{4,8})')
 
 
 def features(md, code, va):
@@ -97,7 +99,7 @@ def game_features(rows, retail):
 
 
 def named_callees(row, va, root=ROOT):
-    """The functions the target's source calls by their function_<va> name."""
+    """The functions the target's source calls: those that carry a marker, by the name below it, and any function_<va>."""
     source = row.get('source')
     if not source or not os.path.exists(os.path.join(root, source)):
         return set()
@@ -107,7 +109,9 @@ def named_callees(row, va, root=ROOT):
     if not at:
         return set()
     end = text.find('\n}', at.end())
-    return {int(m.group(1), 16) for m in re.finditer(r'\bfunction_([0-9a-f]{4,8})\s*\(', text[at.end():end])}
+    names = {m.name.rpartition('::')[2]: m.retail for m in build.marked_sources(root)}
+    called = set(re.findall(r'\b([A-Za-z_]\w*)\s*\(', text[at.end():end]))
+    return {names[n] for n in called if n in names} | {int(m.group(1), 16) for m in map(PLACEHOLDER.fullmatch, called) if m}
 
 
 def rank(va, rows, found, min_features=4, max_size=1200):

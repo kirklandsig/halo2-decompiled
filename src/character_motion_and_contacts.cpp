@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1E67A0.CPP: character physics update input datum setters */
+/* CHARACTER_MOTION_AND_CONTACTS.CPP: character physics update input datum setters */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "vector_products.h"
 #include "axis_rotation.h"
 #include "reciprocal_normalize.h"
@@ -29,22 +29,22 @@ struct s_biped_physics_result
 	long other_index;
 };
 struct s_shape_state;
-struct s_state_c570;
-void function_1f19c0(byte const *request, s_shape_state *history, byte *out);
-void function_1ed4a0(s_state_c570 *state, dword *output, byte const *input);
+struct s_biped_ragdoll_state;
+void character_physics_update_ground_contact(byte const *request, s_shape_state *history, byte *out);
+void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input);
 struct s_ease_state;
 struct s_tracked_point;
-void function_1f03e0(s_shape_state *state);
-void function_1ec570(s_state_c570 *state);
-void function_1eb640(s_ease_state *state);
-void function_1fc2f0(s_tracked_point *tracked, point3f const *point, bool unknown);
-void function_1fc350(long object_index, s_tracked_point *tracked);
-point3f *function_b9dd0(long object_index, point3f *result);
-void __stdcall function_1c3770(long object_index, dword flags);
+void character_physics_reset_walker(s_shape_state *state);
+void biped_ragdoll_reset(s_biped_ragdoll_state *state);
+void biped_lunge_reset(s_ease_state *state);
+void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool unknown);
+void character_physics_end_animation_tracking(long object_index, s_tracked_point *tracked);
+point3f *object_get_world_position(long object_index, point3f *result);
+void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
 /* Cleans up the previous state mode, initializes the new mode, and handles mode-transition updates. */
 // @retail 0x1e54d0
-void function_1e54d0(void *state, long mode)
+void character_physics_set_mode(void *state, long mode)
 {
 	byte *physics_state = (byte *)state;
 	byte old_mode_byte = physics_state[0];
@@ -65,7 +65,7 @@ void function_1e54d0(void *state, long mode)
 
 		case 4:
 		case 5:
-			function_1fc350(*(long *)(physics_state + 4), (s_tracked_point *)(physics_state + 0x10));
+			character_physics_end_animation_tracking(*(long *)(physics_state + 4), (s_tracked_point *)(physics_state + 0x10));
 			break;
 
 		case 6:
@@ -82,7 +82,7 @@ void function_1e54d0(void *state, long mode)
 	switch (local_27f376)
 	{
 	case 1:
-		function_1f03e0((s_shape_state *)(physics_state + 0x10));
+		character_physics_reset_walker((s_shape_state *)(physics_state + 0x10));
 		break;
 
 	case 2:
@@ -91,19 +91,19 @@ void function_1e54d0(void *state, long mode)
 		break;
 
 	case 3:
-		function_1ec570((s_state_c570 *)(physics_state + 0x10));
+		biped_ragdoll_reset((s_biped_ragdoll_state *)(physics_state + 0x10));
 		break;
 
 	case 6:
-		function_1eb640((s_ease_state *)(physics_state + 0x10));
+		biped_lunge_reset((s_ease_state *)(physics_state + 0x10));
 		break;
 
 	case 4:
 	case 5:
 	{
 		point3f point;
-		function_b9dd0(*(long *)(physics_state + 4), &point);
-		function_1fc2f0((s_tracked_point *)(physics_state + 0x10), &point, local_27f376 == 5);
+		object_get_world_position(*(long *)(physics_state + 4), &point);
+		character_physics_begin_animation_tracking((s_tracked_point *)(physics_state + 0x10), &point, local_27f376 == 5);
 		break;
 	}
 
@@ -118,12 +118,13 @@ void function_1e54d0(void *state, long mode)
 		 old_mode == 4 || old_mode == 5 ||
 		 local_792ecd_2 == 4 || local_792ecd_2 == 5))
 	{
-		function_1c3770(*(long *)(physics_state + 4), 0);
+		havok_object_rebuild_component(*(long *)(physics_state + 4), 0);
 	}
 }
 
+// Updates ground contacts or the tracked body position for the current mode and remembers repeated support.
 // @retail 0x1e5a60
-void function_1e5a60(void *physics, s_biped_physics_result *result, s_biped_physics_input const *input)
+void character_physics_update_contacts(void *physics, s_biped_physics_result *result, s_biped_physics_input const *input)
 {
 	byte *state = (byte *)physics;
 	result->contact_index = NONE;
@@ -132,9 +133,9 @@ void function_1e5a60(void *physics, s_biped_physics_result *result, s_biped_phys
 	result->flags = 1;
 	switch (*state)
 	{
-	case 1: function_1f19c0((byte const *)input, (s_shape_state *)(state + 0x10), (byte *)result); break;
+	case 1: character_physics_update_ground_contact((byte const *)input, (s_shape_state *)(state + 0x10), (byte *)result); break;
 	case 2: break;
-	case 3: function_1ed4a0((s_state_c570 *)(state + 0x10), (dword *)result, (byte const *)input); break;
+	case 3: biped_ragdoll_update_support((s_biped_ragdoll_state *)(state + 0x10), (dword *)result, (byte const *)input); break;
 	case 4:
 	case 5: *(vector3f *)(state + 0x10) = *(vector3f const *)((byte const *)input + 0x4c); break;
 	case 6: break;
@@ -212,8 +213,9 @@ struct s_physics_movement_globals
 	s_physics_movement_settings *settings;
 };
 
+// Builds ground movement input and blends standing and crouching speeds for the control direction.
 // @retail 0x1e6120
-void function_1e6120(s_biped_physics_output *output, void *physics,
+void character_physics_set_walking_input(s_biped_physics_output *output, void *physics,
 	bool airborne, bool limited, bool mode, real rate, real crouch)
 {
 	s_physics_movement_output *state = (s_physics_movement_output *)output;
@@ -262,10 +264,10 @@ void function_1e6120(s_biped_physics_output *output, void *physics,
 		state->speed = 3.4028234663852886e+38f;
 }
 
-void function_1f1930(s_shape_side *side, const s_shape_contact *contact);
-void function_1faeb0(const s_contact *contact, s_contact_result *result);
-void function_1fc620(s_tracking_result *result, const s_tracking_source *source, const s_tracking_target *target);
-void function_1ec3f0(s_unknown_object *object, s_unknown_output *output);
+void character_physics_select_step_direction(s_shape_side *side, const s_shape_contact *contact);
+void character_physics_select_flight_direction(const s_contact *contact, s_contact_result *result);
+void character_physics_choose_vertical_direction(s_tracking_result *result, const s_tracking_source *source, const s_tracking_target *target);
+void biped_lunge_set_step_direction(s_unknown_object *object, s_unknown_output *output);
 
 struct s_contact_dispatch_output
 {
@@ -274,8 +276,9 @@ struct s_contact_dispatch_output
 	bool forced;
 };
 
+// Selects the movement animation direction for the current mode, honoring a turn already ordered.
 // @retail 0x1e5b50
-void function_1e5b50(const byte *state, s_contact_dispatch_output *output, const byte *contact)
+void character_physics_select_animation_direction(const byte *state, s_contact_dispatch_output *output, const byte *contact)
 {
 	if (contact[0x14] & 0x20)
 	{
@@ -286,12 +289,12 @@ void function_1e5b50(const byte *state, s_contact_dispatch_output *output, const
 	{
 		switch (*state)
 		{
-		case 1: function_1f1930((s_shape_side *)output, (const s_shape_contact *)contact); break;
-		case 2: function_1faeb0((const s_contact *)contact, (s_contact_result *)output); break;
+		case 1: character_physics_select_step_direction((s_shape_side *)output, (const s_shape_contact *)contact); break;
+		case 2: character_physics_select_flight_direction((const s_contact *)contact, (s_contact_result *)output); break;
 		case 3: break;
-		case 6: function_1ec3f0((s_unknown_object *)contact, (s_unknown_output *)output); break;
-		case 4: function_1fc620((s_tracking_result *)output, (const s_tracking_source *)(state + 0x10), (const s_tracking_target *)contact); break;
-		case 5: function_1fc620((s_tracking_result *)output, (const s_tracking_source *)(state + 0x10), (const s_tracking_target *)contact); break;
+		case 6: biped_lunge_set_step_direction((s_unknown_object *)contact, (s_unknown_output *)output); break;
+		case 4: character_physics_choose_vertical_direction((s_tracking_result *)output, (const s_tracking_source *)(state + 0x10), (const s_tracking_target *)contact); break;
+		case 5: character_physics_choose_vertical_direction((s_tracking_result *)output, (const s_tracking_source *)(state + 0x10), (const s_tracking_target *)contact); break;
 		default: __assume(0);
 		}
 	}
@@ -306,9 +309,9 @@ struct s_character_physics_component
 	byte has_position;
 };
 
-#include "unknown_1dacb0.h"
+#include "animation_graph_lookups.h"
 
-struct s_type_94656b
+struct s_character_physics_motion_input
 {
 	long unknown00;
 	byte unknown04;
@@ -316,7 +319,7 @@ struct s_type_94656b
 	point3f point2c;
 	point3f point38;
 	point3f point44;
-	c_type_709360 unknown50;
+	c_animation_in_graph unknown50;
 	byte unknown54[0x58];
 	point3f pointac;
 	byte byteb8;
@@ -360,8 +363,9 @@ struct s_time_entry
 	short b;
 };
 
+// Supplies the support normal or world up and the state flags for ragdoll motion.
 // @retail 0x1e67a0
-void function_1e67a0(s_character_physics_component *component, s_type_94656b *datum, byte a, byte b)
+void character_physics_set_ragdoll_input(s_character_physics_component *component, s_character_physics_motion_input *datum, byte a, byte b)
 {
 	byte has_position = component->has_position;
 	/* the parameter itself moves on to the selected position */
@@ -374,8 +378,9 @@ void function_1e67a0(s_character_physics_component *component, s_type_94656b *da
 	datum->unknown04 = 1;
 }
 
+// Supplies the animation ID, body position, target point and velocity for animation tracking.
 // @retail 0x1e67f0
-void function_1e67f0(s_type_94656b *datum, s_character_physics_component *component, c_type_709360 animation_id, point3f *p1, point3f *p2, point3f *p3)
+void character_physics_set_tracking_input(s_character_physics_motion_input *datum, s_character_physics_component *component, c_animation_in_graph animation_id, point3f *p1, point3f *p2, point3f *p3)
 {
 	datum->unknown50 = animation_id;
 	datum->point2c = *p1;
@@ -384,8 +389,9 @@ void function_1e67f0(s_type_94656b *datum, s_character_physics_component *compon
 	datum->unknown04 = 1;
 }
 
+// Stores whether a lunge target is available along with its position, velocity and distance.
 // @retail 0x1e6850
-void function_1e6850(s_type_94656b *datum, byte a, point3f *p1, point3f *p2, real v)
+void character_physics_set_lunge_target(s_character_physics_motion_input *datum, byte a, point3f *p1, point3f *p2, real v)
 {
 	datum->bytebc = a;
 	datum->pointc0 = *p1;
@@ -394,8 +400,9 @@ void function_1e6850(s_type_94656b *datum, byte a, point3f *p1, point3f *p2, rea
 	datum->unknown04 = 1;
 }
 
+// Collects the physics mode, component, flags, position, facing and controls for a contact test.
 // @retail 0x1e68a0
-void function_1e68a0(s_character_physics_update_input_datum_a *datum, s_source_a *source, long a1, long a2, long a3, bool b0, bool b1, bool b2, bool b3, bool b4, point3f *p1, point3f *p2, point3f *p3)
+void character_physics_initialize_contact_input(s_character_physics_update_input_datum_a *datum, s_source_a *source, long a1, long a2, long a3, bool b0, bool b1, bool b2, bool b3, bool b4, point3f *p1, point3f *p2, point3f *p3)
 {
 	datum->unknown04 = source->unknown08;
 	datum->unknown08 = source->unknown0c;
@@ -416,8 +423,9 @@ void function_1e68a0(s_character_physics_update_input_datum_a *datum, s_source_a
 	datum->point34 = *p3;
 }
 
+// Replaces the oldest of four player request records with the current tick, request type and result.
 // @retail 0x1e6980
-void function_1e6980(s_time_entry *entries, short a, byte b)
+void player_request_history_record(s_time_entry *entries, short a, byte b)
 {
 	long index = 0;
 	long oldest = entries[0].time;
@@ -440,7 +448,7 @@ void function_1e6980(s_time_entry *entries, short a, byte b)
 	entries[index].b = b;
 }
 
-#include "unknown_1cafc0.h"
+#include "animation_state.h"
 #include "normalize3d.h"
 #include <math.h>
 #include <string.h>
@@ -455,7 +463,7 @@ bool g_51e9bc;
 // the projection goes straight into the scaled add, the squared length is one expression and the jitter's 0.2
 // factor is applied per component (not through vector3f_scale); each of these is needed for the byte match.
 // @retail 0x1e6360
-void function_1e6360(s_biped_physics_output *output, real rate, long object_index, real blend)
+void character_physics_set_flight_input(s_biped_physics_output *output, real rate, long object_index, real blend)
 {
  s_physics_movement_output *state = (s_physics_movement_output *)output;
  *(real *)((byte *)state + 0x28) = rate;
@@ -558,10 +566,10 @@ struct s_biped_physics_output
 };
 
 
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/unknown_1eb8a0.cpp */
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/biped_lunge_and_ragdoll.cpp */
 // The copies as memcpy, the named sine and cosine and the scale read in the call are match-only.
 // @retail 0x1e5bb0
-void function_1e5bb0(s_biped_physics_output *state, void *physics, void *animation_state, real speed_scale,
+void character_physics_initialize_movement_input(s_biped_physics_output *state, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
  bool c, bool landing, bool d, bool grounded, bool e, bool f, real gravity, real boost,
  vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
@@ -640,21 +648,21 @@ void function_1e5bb0(s_biped_physics_output *state, void *physics, void *animati
 struct s_shape_state;
 struct s_shape_carrier_contact;
 struct s_direction_rotation_input;
-void function_1f1460(s_shape_state const *ground, vector3f *up, vector3f *forward, s_shape_carrier_contact const *state);
-void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks);
-void function_1ecf50(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
+void character_physics_orient_walker(s_shape_state const *ground, vector3f *up, vector3f *forward, s_shape_carrier_contact const *state);
+void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks);
+void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_rotation_input *input);
 
 /* parameter order from retail's call setups, which load the register
    arguments last to first after pushing forward: 0xe3c90 and 0x118700 load
    output (EAX), up (ECX), then physics (EDX); 0xdd360 loads up before output */
 // @retail 0x1e5af0
-void function_1e5af0(void *physics, vector3f const *forward, vector3f const *up, s_biped_physics_output *output)
+void character_physics_update_orientation(void *physics, vector3f const *forward, vector3f const *up, s_biped_physics_output *output)
 {
  switch (*(byte *)physics)
  {
- case 1: function_1f1460((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (s_shape_carrier_contact *)output); break;
- case 2: function_1faa20((vector3f *)forward, (vector3f *)up, (byte *)output, (long *)((byte *)physics + 0x10)); break;
- case 3: function_1ecf50((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)output); break;
+ case 1: character_physics_orient_walker((s_shape_state *)((byte *)physics + 0x10), (vector3f *)up, (vector3f *)forward, (s_shape_carrier_contact *)output); break;
+ case 2: character_physics_orient_flyer((vector3f *)forward, (vector3f *)up, (byte *)output, (long *)((byte *)physics + 0x10)); break;
+ case 3: biped_ragdoll_align_to_ground((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)output); break;
  case 4: break;
  case 5: break;
  case 6: break;

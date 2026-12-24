@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_232D43.CPP: the postgame statistics (the "pcr", the
+/* POSTGAME_STATISTICS.CPP: the postgame statistics (the "pcr", the
    postgame carnage report).
 
    The screen (vtable 0x4596e0) is a tab bar over six tabs. Each tab is a
@@ -10,7 +10,7 @@
    0x4594a0) share every slot of their base (vtable 0x459560) but the one
    that fills a row. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -18,41 +18,41 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "screen_widgets.h"
-#include "unknown_19b510.h"
-#include "unknown_19b516.h"
-#include "unknown_234c64.h"
-#include "unknown_2312b4.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
+#include "window_channels.h"
+#include "online_y_menu.h"
 #include "postgame_statistics_storage.h"
 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-long function_75870(void);
-long function_75890(long time);
-bool function_592f0(void);
-void function_199e2e(bool close);
-void function_19a942(void);
-bool function_199994(void);
-bool function_1999b3(void);
-bool function_6c7e0();
-bool function_1900a5(long player);
-void function_18ff47(long player, dword *out);
-long function_1480ff(long screen_id);
+long network_clock_now(void);
+long network_clock_elapsed(long time);
+bool network_session_manager_is_leader(void);
+void session_lobby_leave_both(bool close);
+void session_party_return_to_lobby(void);
+bool session_lobby_is_campaign(void);
+bool session_lobby_is_offline(void);
+bool online_is_logged_on();
+bool player_slot_is_guest(long player);
+void player_slot_get_online_user(long player, dword *out);
+long ui_definition_get_screen_tag(long screen_id);
 void unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
-void *__stdcall function_1a47fd(unsigned int size);
-long function_19ad9c(XUID const *xuid);
+void *__stdcall user_interface_memory_allocate(unsigned int size);
+long session_active_find_xuid(XUID const *xuid);
 bool voice_port_flag0_only(long port);
-bool function_53750(long player_index);
-struct s_widget_view_2b0a;
-void function_2b0a14(s_widget_view_2b0a *widget, short index);
-c_class_1473c9 *__stdcall function_2312af(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_23334f(s_screen_parameters *parameters);
-/* the item's bitmap hides (unknown_250155.cpp) */
-void function_251963(c_class_1a2c81 *item);
+bool voice_player_is_speaking(long player_index);
+struct s_picture_widget_view;
+void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
+c_ui_screen *__stdcall screen_load_none(s_screen_parameters *parameters);
+c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters);
+/* the item's bitmap hides (network_session_screens.cpp) */
+void player_list_item_hide_voice_icon(c_ui_widget *item);
 word *unicode_string_append(word *destination, const word *source, long maximum_count);
 bool network_session_interface_has_user(const XUID *xuid);
-long function_19adca(XUID const *xuid);
-bool function_19ab77(long player_index);
-void function_2b01a2(long value, s_widget_item *item);
-void function_22f042(s_widget_item *items, c_class_1a2c81 *widget, long count);
+long session_party_find_xuid(XUID const *xuid);
+bool session_party_player_is_local(long player_index);
+void widget_item_set_value_range(long value, s_widget_item *item);
+void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* what the name lookups take: a player (type 1) */
 struct s_name_request
@@ -63,7 +63,7 @@ struct s_name_request
 	byte unknown20[0x78 - 0x20];
 };
 
-void __stdcall function_148893(s_name_request *request, long flag);
+void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
 struct s_player_ref
 {
@@ -85,7 +85,7 @@ long g_51ec08;
 long g_51ec0c;
 
 /* the base of the lists (vtable 0x459560) */
-class c_postgame_statistics_list : public c_class_1474e8
+class c_postgame_statistics_list : public c_ui_item_list
 {
 public:
 	c_postgame_statistics_list(bool value8a0, long count, long value8a8, word user_flags);
@@ -94,149 +94,149 @@ public:
 	virtual void *get_item_data() { return items; }
 	/* folded with c_matchmaking_list's (user_interface_list_methods.cpp) */
 	virtual long get_item_count() { return 0x10; }
-	virtual void v20(c_class_1a2c81 *item, long unused);
-	virtual bool v21(c_class_1a2c81 *item);
+	virtual void v20(c_ui_widget *item, long unused);
+	virtual bool v21(c_ui_widget *item);
 	/* fills the item with the row (pure in retail) */
-	virtual void fill_row(c_class_1a2c81 *item, long row) = 0;
+	virtual void fill_row(c_ui_widget *item, long row) = 0;
 	virtual void handle_item(s_controller_reference **controller, long *item);
 
-	void show_row(long row, c_class_1a2c81 *item);
+	void show_row(long row, c_ui_widget *item);
 
-	c_class_14750b items[0x10];
+	c_ui_list_entry items[0x10];
 	c_list_item_handler handler;
 	bool value8a0;
 	long count;
 	long value8a8;
 };
 
-class c_postgame_statistics_list_459750 : public c_postgame_statistics_list
+class c_postgame_team_standings_list : public c_postgame_statistics_list
 {
 public:
-	c_postgame_statistics_list_459750(word user_flags);
+	c_postgame_team_standings_list(word user_flags);
 
-	virtual void fill_row(c_class_1a2c81 *item, long row);
+	virtual void fill_row(c_ui_widget *item, long row);
 };
 
-class c_postgame_statistics_list_459680 : public c_postgame_statistics_list
+class c_postgame_player_scores_list : public c_postgame_statistics_list
 {
 public:
-	c_postgame_statistics_list_459680(bool value8a0, word user_flags);
+	c_postgame_player_scores_list(bool value8a0, word user_flags);
 
-	virtual void fill_row(c_class_1a2c81 *item, long row);
+	virtual void fill_row(c_ui_widget *item, long row);
 };
 
-class c_postgame_statistics_list_459620 : public c_postgame_statistics_list
+class c_postgame_combat_totals_list : public c_postgame_statistics_list
 {
 public:
-	c_postgame_statistics_list_459620(bool value8a0, word user_flags);
+	c_postgame_combat_totals_list(bool value8a0, word user_flags);
 
-	virtual void fill_row(c_class_1a2c81 *item, long row);
+	virtual void fill_row(c_ui_widget *item, long row);
 };
 
-class c_postgame_statistics_list_4595c0 : public c_postgame_statistics_list
+class c_postgame_versus_list : public c_postgame_statistics_list
 {
 public:
-	c_postgame_statistics_list_4595c0(bool value8ac, word user_flags);
+	c_postgame_versus_list(bool value8ac, word user_flags);
 
-	virtual void fill_row(c_class_1a2c81 *item, long row);
+	virtual void fill_row(c_ui_widget *item, long row);
 	virtual void handle_item(s_controller_reference **controller, long *item);
 
 	bool value8ac;
 };
 
-class c_postgame_statistics_list_459500 : public c_postgame_statistics_list
+class c_postgame_medals_list : public c_postgame_statistics_list
 {
 public:
-	c_postgame_statistics_list_459500(bool value8a0, word user_flags);
+	c_postgame_medals_list(bool value8a0, word user_flags);
 
-	virtual void fill_row(c_class_1a2c81 *item, long row);
+	virtual void fill_row(c_ui_widget *item, long row);
 };
 
-class c_postgame_statistics_list_4594a0 : public c_postgame_statistics_list
+class c_postgame_accuracy_list : public c_postgame_statistics_list
 {
 public:
-	c_postgame_statistics_list_4594a0(bool value8a0, word user_flags);
+	c_postgame_accuracy_list(bool value8a0, word user_flags);
 
-	virtual void fill_row(c_class_1a2c81 *item, long row);
+	virtual void fill_row(c_ui_widget *item, long row);
 };
 
 /* the tabs: a press is the base widget's (slot 10 is folded), and they cannot
    be created on their own (slot 26: this tab's get_load_proc is the marked one,
    and the other five declare the same body, which the link folds onto it) */
-class c_postgame_statistics_screen_4593c0 : public c_class_1473c9
+class c_postgame_team_standings_tab : public c_ui_screen
 {
 public:
-	c_postgame_statistics_screen_4593c0(long screen_id, long a, long b, word user_flags);
+	c_postgame_team_standings_tab(long screen_id, long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	c_postgame_statistics_list_459750 list;
+	c_postgame_team_standings_list list;
 };
 
-class c_postgame_statistics_screen_459890 : public c_class_1473c9
+class c_postgame_player_scores_tab : public c_ui_screen
 {
 public:
-	c_postgame_statistics_screen_459890(long screen_id, long a, long b, word user_flags);
+	c_postgame_player_scores_tab(long screen_id, long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
-	virtual screen_load_proc get_load_proc() { return function_2312af; }
+	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
-	c_postgame_statistics_list_459680 list;
+	c_postgame_player_scores_list list;
 };
 
-class c_postgame_statistics_screen_4597b0 : public c_class_1473c9
+class c_postgame_combat_totals_tab : public c_ui_screen
 {
 public:
-	c_postgame_statistics_screen_4597b0(long screen_id, long a, long b, word user_flags);
+	c_postgame_combat_totals_tab(long screen_id, long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
-	virtual screen_load_proc get_load_proc() { return function_2312af; }
+	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
-	c_postgame_statistics_list_459620 list;
+	c_postgame_combat_totals_list list;
 };
 
-class c_postgame_statistics_screen_459430 : public c_class_1473c9
+class c_postgame_versus_tab : public c_ui_screen
 {
 public:
-	c_postgame_statistics_screen_459430(long screen_id, long a, long b, word user_flags);
+	c_postgame_versus_tab(long screen_id, long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
-	virtual screen_load_proc get_load_proc() { return function_2312af; }
+	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
-	c_postgame_statistics_list_4595c0 list;
+	c_postgame_versus_list list;
 };
 
-class c_postgame_statistics_screen_459900 : public c_class_1473c9
+class c_postgame_medals_tab : public c_ui_screen
 {
 public:
-	c_postgame_statistics_screen_459900(long screen_id, long a, long b, word user_flags);
+	c_postgame_medals_tab(long screen_id, long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
-	virtual screen_load_proc get_load_proc() { return function_2312af; }
+	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
-	c_postgame_statistics_list_459500 list;
+	c_postgame_medals_list list;
 };
 
-class c_postgame_statistics_screen_459820 : public c_class_1473c9
+class c_postgame_accuracy_tab : public c_ui_screen
 {
 public:
-	c_postgame_statistics_screen_459820(long screen_id, long a, long b, word user_flags);
+	c_postgame_accuracy_tab(long screen_id, long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
-	virtual screen_load_proc get_load_proc() { return function_2312af; }
+	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
-	c_postgame_statistics_list_4594a0 list;
+	c_postgame_accuracy_list list;
 };
 
 /* the postgame statistics screen (vtable 0x4596e0) */
-class c_postgame_statistics_screen : public c_class_1473c9
+class c_postgame_statistics_screen : public c_ui_screen
 {
 public:
 	c_postgame_statistics_screen(long screen_id, long a, long b, word user_flags);
@@ -250,18 +250,18 @@ public:
 
 	bool handle_back(s_widget_event *event);
 
-	bool tab_is_current(c_class_1473c9 *tab)
+	bool tab_is_current(c_ui_screen *tab)
 	{
 		return tab && tab == tab_bar.focused;
 	}
 
 	c_y_menu_tab_bar tab_bar;
-	c_postgame_statistics_screen_4593c0 tab1;
-	c_postgame_statistics_screen_459890 tab2;
-	c_postgame_statistics_screen_4597b0 tab3;
-	c_postgame_statistics_screen_459430 tab4;
-	c_postgame_statistics_screen_459900 tab5;
-	c_postgame_statistics_screen_459820 tab6;
+	c_postgame_team_standings_tab tab1;
+	c_postgame_player_scores_tab tab2;
+	c_postgame_combat_totals_tab tab3;
+	c_postgame_versus_tab tab4;
+	c_postgame_medals_tab tab5;
+	c_postgame_accuracy_tab tab6;
 	/* opened from the saved film (screen 0xb9) */
 	bool value5ef0;
 	long start_time;
@@ -273,245 +273,245 @@ long g_50224c;
 
 /* the tabs cannot be created on their own: their create function makes no screen */
 // @retail 0x232d48
-screen_load_proc c_postgame_statistics_screen_4593c0::get_load_proc()
+screen_load_proc c_postgame_team_standings_tab::get_load_proc()
 {
-	return function_2312af;
+	return screen_load_none;
 }
 
 // @retail 0x23381b
-void c_postgame_statistics_screen_4593c0::v18(void *parameters)
+void c_postgame_team_standings_tab::v18(void *parameters)
 {
-	c_text_widget_45a5e0 *title;
-	c_text_widget_45a5e0 *heading1;
-	c_text_widget_45a5e0 *heading2;
+	c_label_widget_base *title;
+	c_label_widget_base *heading1;
+	c_label_widget_base *heading2;
 
-	c_class_1a2c81::v1();
-	title = (c_text_widget_45a5e0 *)find_child(6, 0, false);
-	heading1 = (c_text_widget_45a5e0 *)find_child(6, 1, false);
-	heading2 = (c_text_widget_45a5e0 *)find_child(6, 2, false);
+	c_ui_widget::v1();
+	title = (c_label_widget_base *)find_child(6, 0, false);
+	heading1 = (c_label_widget_base *)find_child(6, 1, false);
+	heading2 = (c_label_widget_base *)find_child(6, 2, false);
 	if (title)
 	{
-		title->function_253b1a(0x4000278);
+		title->widget_text_set_from_screen(0x4000278);
 		title->value6e = true;
 	}
 	if (heading1)
 	{
-		heading1->function_253b1a(0x5000733);
+		heading1->widget_text_set_from_screen(0x5000733);
 		heading1->value6e = true;
 	}
 	if (heading2)
 	{
-		heading2->function_253b1a(0x5000735);
+		heading2->widget_text_set_from_screen(0x5000735);
 		heading2->value6e = true;
 	}
 }
 
 // @retail 0x233b81
-void c_postgame_statistics_screen_459430::v18(void *parameters)
+void c_postgame_versus_tab::v18(void *parameters)
 {
-	c_text_widget_45a5e0 *title;
-	c_text_widget_45a5e0 *heading1;
-	c_text_widget_45a5e0 *heading2;
+	c_label_widget_base *title;
+	c_label_widget_base *heading1;
+	c_label_widget_base *heading2;
 
-	c_class_1a2c81::v1();
-	title = (c_text_widget_45a5e0 *)find_child(6, 0, false);
-	heading1 = (c_text_widget_45a5e0 *)find_child(6, 1, false);
-	heading2 = (c_text_widget_45a5e0 *)find_child(6, 2, false);
+	c_ui_widget::v1();
+	title = (c_label_widget_base *)find_child(6, 0, false);
+	heading1 = (c_label_widget_base *)find_child(6, 1, false);
+	heading2 = (c_label_widget_base *)find_child(6, 2, false);
 	if (title)
 	{
-		title->function_253b1a(0x6000734);
+		title->widget_text_set_from_screen(0x6000734);
 		title->value6e = true;
 	}
 	if (heading1)
 	{
-		heading1->function_253b1a(0xa00073a);
+		heading1->widget_text_set_from_screen(0xa00073a);
 		heading1->value6e = true;
 	}
 	if (heading2)
 	{
-		heading2->function_253b1a(0xd00073b);
+		heading2->widget_text_set_from_screen(0xd00073b);
 		heading2->value6e = true;
 	}
 }
 
 // @retail 0x233c35
-void c_postgame_statistics_screen_459900::v18(void *parameters)
+void c_postgame_medals_tab::v18(void *parameters)
 {
-	c_text_widget_45a5e0 *title;
-	c_text_widget_45a5e0 *heading1;
-	c_text_widget_45a5e0 *heading2;
+	c_label_widget_base *title;
+	c_label_widget_base *heading1;
+	c_label_widget_base *heading2;
 
-	c_class_1a2c81::v1();
-	title = (c_text_widget_45a5e0 *)find_child(6, 0, false);
-	heading1 = (c_text_widget_45a5e0 *)find_child(6, 1, false);
-	heading2 = (c_text_widget_45a5e0 *)find_child(6, 2, false);
+	c_ui_widget::v1();
+	title = (c_label_widget_base *)find_child(6, 0, false);
+	heading1 = (c_label_widget_base *)find_child(6, 1, false);
+	heading2 = (c_label_widget_base *)find_child(6, 2, false);
 	if (title)
 	{
-		title->function_253b1a(0x6000734);
+		title->widget_text_set_from_screen(0x6000734);
 		title->value6e = true;
 	}
 	if (heading1)
 	{
-		heading1->function_253b1a(0xc00073f);
+		heading1->widget_text_set_from_screen(0xc00073f);
 		heading1->value6e = true;
 	}
 	if (heading2)
 	{
-		heading2->function_253b1a(0xa000740);
+		heading2->widget_text_set_from_screen(0xa000740);
 		heading2->value6e = true;
 	}
 }
 
 // @retail 0x233a7e
-void c_postgame_statistics_screen_4597b0::v18(void *parameters)
+void c_postgame_combat_totals_tab::v18(void *parameters)
 {
-	c_text_widget_45a5e0 *title;
-	c_text_widget_45a5e0 *heading1;
-	c_text_widget_45a5e0 *heading2;
-	c_text_widget_45a5e0 *heading3;
-	c_text_widget_45a5e0 *heading4;
+	c_label_widget_base *title;
+	c_label_widget_base *heading1;
+	c_label_widget_base *heading2;
+	c_label_widget_base *heading3;
+	c_label_widget_base *heading4;
 
-	c_class_1a2c81::v1();
-	title = (c_text_widget_45a5e0 *)find_child(6, 0, false);
-	heading1 = (c_text_widget_45a5e0 *)find_child(6, 1, false);
-	heading2 = (c_text_widget_45a5e0 *)find_child(6, 2, false);
-	heading3 = (c_text_widget_45a5e0 *)find_child(6, 3, false);
-	heading4 = (c_text_widget_45a5e0 *)find_child(6, 4, false);
+	c_ui_widget::v1();
+	title = (c_label_widget_base *)find_child(6, 0, false);
+	heading1 = (c_label_widget_base *)find_child(6, 1, false);
+	heading2 = (c_label_widget_base *)find_child(6, 2, false);
+	heading3 = (c_label_widget_base *)find_child(6, 3, false);
+	heading4 = (c_label_widget_base *)find_child(6, 4, false);
 	if (title)
 	{
-		title->function_253b1a(0x6000734);
+		title->widget_text_set_from_screen(0x6000734);
 		title->value6e = true;
 	}
 	if (heading1)
 	{
-		heading1->function_253b1a(0x5000739);
+		heading1->widget_text_set_from_screen(0x5000739);
 		heading1->value6e = true;
 	}
 	if (heading2)
 	{
-		heading2->function_253b1a(0x7000737);
+		heading2->widget_text_set_from_screen(0x7000737);
 		heading2->value6e = true;
 	}
 	if (heading3)
 	{
-		heading3->function_253b1a(0x6000738);
+		heading3->widget_text_set_from_screen(0x6000738);
 		heading3->value6e = true;
 	}
 	if (heading4)
 	{
-		heading4->function_253b1a(0x800073c);
+		heading4->widget_text_set_from_screen(0x800073c);
 		heading4->value6e = true;
 	}
 }
 
 // @retail 0x233d07
-void c_postgame_statistics_screen_459820::v18(void *parameters)
+void c_postgame_accuracy_tab::v18(void *parameters)
 {
-	c_text_widget_45a5e0 *title;
-	c_text_widget_45a5e0 *heading1;
-	c_text_widget_45a5e0 *heading2;
-	c_text_widget_45a5e0 *heading3;
-	c_text_widget_45a5e0 *heading4;
+	c_label_widget_base *title;
+	c_label_widget_base *heading1;
+	c_label_widget_base *heading2;
+	c_label_widget_base *heading3;
+	c_label_widget_base *heading4;
 
-	c_class_1a2c81::v1();
-	title = (c_text_widget_45a5e0 *)find_child(6, 0, false);
-	heading1 = (c_text_widget_45a5e0 *)find_child(6, 1, false);
-	heading2 = (c_text_widget_45a5e0 *)find_child(6, 2, false);
-	heading3 = (c_text_widget_45a5e0 *)find_child(6, 3, false);
-	heading4 = (c_text_widget_45a5e0 *)find_child(6, 4, false);
+	c_ui_widget::v1();
+	title = (c_label_widget_base *)find_child(6, 0, false);
+	heading1 = (c_label_widget_base *)find_child(6, 1, false);
+	heading2 = (c_label_widget_base *)find_child(6, 2, false);
+	heading3 = (c_label_widget_base *)find_child(6, 3, false);
+	heading4 = (c_label_widget_base *)find_child(6, 4, false);
 	if (title)
 	{
-		title->function_253b1a(0x6000734);
+		title->widget_text_set_from_screen(0x6000734);
 		title->value6e = true;
 	}
 	if (heading1)
 	{
-		heading1->function_253b1a(0x900075a);
+		heading1->widget_text_set_from_screen(0x900075a);
 		heading1->value6e = true;
 	}
 	if (heading2)
 	{
-		heading2->function_253b1a(0xb00075b);
+		heading2->widget_text_set_from_screen(0xb00075b);
 		heading2->value6e = true;
 	}
 	if (heading3)
 	{
-		heading3->function_253b1a(0xe00075c);
+		heading3->widget_text_set_from_screen(0xe00075c);
 		heading3->value6e = true;
 	}
 	if (heading4)
 	{
-		heading4->function_253b1a(0xa00075d);
+		heading4->widget_text_set_from_screen(0xa00075d);
 		heading4->value6e = true;
 	}
 }
 
 // @retail 0x2338cf
-void c_postgame_statistics_screen_459890::v18(void *parameters)
+void c_postgame_player_scores_tab::v18(void *parameters)
 {
-	c_text_widget_45a5e0 *title;
-	c_text_widget_45a5e0 *heading1;
-	c_text_widget_45a5e0 *heading2;
-	c_text_widget_45a5e0 *column1;
-	c_text_widget_45a5e0 *column2;
+	c_label_widget_base *title;
+	c_label_widget_base *heading1;
+	c_label_widget_base *heading2;
+	c_label_widget_base *column1;
+	c_label_widget_base *column2;
 
-	c_class_1a2c81::v1();
-	title = (c_text_widget_45a5e0 *)find_child(6, 0, false);
-	heading1 = (c_text_widget_45a5e0 *)find_child(6, 1, false);
-	heading2 = (c_text_widget_45a5e0 *)find_child(6, 4, false);
-	column1 = (c_text_widget_45a5e0 *)find_child(6, 2, false);
-	column2 = (c_text_widget_45a5e0 *)find_child(6, 3, false);
+	c_ui_widget::v1();
+	title = (c_label_widget_base *)find_child(6, 0, false);
+	heading1 = (c_label_widget_base *)find_child(6, 1, false);
+	heading2 = (c_label_widget_base *)find_child(6, 4, false);
+	column1 = (c_label_widget_base *)find_child(6, 2, false);
+	column2 = (c_label_widget_base *)find_child(6, 3, false);
 	if (title)
 	{
-		title->function_253b1a(0x6000734);
+		title->widget_text_set_from_screen(0x6000734);
 		title->value6e = true;
 	}
 	if (heading1)
 	{
-		heading1->function_253b1a(0x5000733);
+		heading1->widget_text_set_from_screen(0x5000733);
 		heading1->value6e = true;
 	}
 	if (heading2)
 	{
-		heading2->function_253b1a(0x5000735);
+		heading2->widget_text_set_from_screen(0x5000735);
 		heading2->value6e = true;
 	}
 	if (column1 && column2)
 	{
 		if (g_50224c == 2)
 		{
-			column1->function_253b1a(0x8000723);
-			column2->function_253b1a(0xa000724);
+			column1->widget_text_set_from_screen(0x8000723);
+			column2->widget_text_set_from_screen(0xa000724);
 		}
 		else if (g_50224c == 1)
 		{
-			column1->function_253b1a(0xa000725);
-			column2->function_253b1a(0xc000726);
+			column1->widget_text_set_from_screen(0xa000725);
+			column2->widget_text_set_from_screen(0xc000726);
 		}
 		else if (g_50224c == 3)
 		{
-			column1->function_253b1a(0xd00072a);
-			column2->function_253b1a(0xf00072b);
+			column1->widget_text_set_from_screen(0xd00072a);
+			column2->widget_text_set_from_screen(0xf00072b);
 		}
 		else if (g_50224c == 4)
 		{
-			column1->function_253b1a(0xd000728);
-			column2->function_253b1a(0xf000729);
+			column1->widget_text_set_from_screen(0xd000728);
+			column2->widget_text_set_from_screen(0xf000729);
 		}
 		else if (g_50224c == 7)
 		{
-			column1->function_253b1a(0xc00072d);
-			column2->function_253b1a(0xd00072e);
+			column1->widget_text_set_from_screen(0xc00072d);
+			column2->widget_text_set_from_screen(0xd00072e);
 		}
 		else if (g_50224c == 8)
 		{
-			column1->function_253b1a(0xb00072f);
-			column2->function_253b1a(0xa000730);
+			column1->widget_text_set_from_screen(0xb00072f);
+			column2->widget_text_set_from_screen(0xa000730);
 		}
 		else if (g_50224c == 9)
 		{
-			column1->function_253b1a(0xa000731);
-			column2->function_253b1a(0xa000732);
+			column1->widget_text_set_from_screen(0xa000731);
+			column2->widget_text_set_from_screen(0xa000732);
 		}
 		column1->value6e = true;
 		column2->value6e = true;
@@ -527,45 +527,46 @@ s_postgame_team::s_postgame_team()
 }
 
 
-bool function_15dea0();
-bool function_15eaf0();
-void function_1990b0(long *devices, long *device_count, long *entry_count, long *entries);
+bool game_engine_is_active();
+bool game_engine_is_team_game();
+void game_results_list_players_and_teams(long *devices, long *device_count, long *entry_count, long *entries);
 long game_results_get_game_type();
 struct s_event_name_buffer
 {
 	word text[0x100];
-	void function_19ea60(long player_index);
-	void function_19eae0(long team);
+	void game_engine_event_player_name(long player_index);
+	void game_engine_event_team_name(long team);
 };
 void unicode_string_copy(word *destination, word const *source, long maximum_count);
 long game_results_get_team_score(long index);
-void function_159130(long value, word *text);
+void game_engine_score_to_text(long value, word *text);
 long game_results_get_team_standing(long index);
-void function_159050(long index, word *buffer);
+void game_engine_get_standing_text(long index, word *buffer);
 long game_results_get_player_versus_statistic(long a, long b, long c);
 long game_results_get_player_medal_count(long a, long b);
 void *game_results_get_player_name(long index);
 long game_results_get_player_score(long index);
-long function_1969a0(long a, long c, long b);
+long game_results_get_statistic(long a, long c, long b);
 long game_results_get_player_standing(long index);
-long function_196d20(long index);
-bool function_19a0c5();
-long function_196da0(long index);
-void function_196d50(long index, s_input_vector *out);
+long game_results_get_player_team(long index);
+bool session_hopper_has_party_limits();
+long game_results_get_player_level(long index);
+void game_results_get_player_appearance(long index, s_input_vector *out);
 void *game_results_get_player_identifier(long index);
 long game_results_get_player_category_statistic(long a, long b, long c);
 
+// Collects final standings, scores, kills, medals and shooting statistics for the postgame tabs.
 // @retail 0x232d77
-void function_232d77()
+void postgame_statistics_build_rows()
 {
-	if (function_15dea0())
+	if (game_engine_is_active())
 	{
-		bool teams = function_15eaf0();
+		bool teams = game_engine_is_team_game();
 		memset(g_55caf0, 0, sizeof(g_55caf0));
 		memset(g_55dc30, 0, sizeof(g_55dc30));
 		long player_count, team_count;
 		long players[16], team_indices[16];
-		function_1990b0(players, &player_count, &team_count, team_indices);
+		game_results_list_players_and_teams(players, &player_count, &team_count, team_indices);
 		g_51ec08 = player_count;
 		g_51ec0c = team_count;
 		g_50224c = game_results_get_game_type();
@@ -579,13 +580,13 @@ void function_232d77()
 				name.text[0] = 0;
 				score[0] = 0;
 				place[0] = 0;
-				name.function_19eae0(team);
+				name.game_engine_event_team_name(team);
 				unicode_string_copy(g_55dc30[i].name, name.text, 0x20);
-				function_159130(game_results_get_team_score(team), score);
+				game_engine_score_to_text(game_results_get_team_score(team), score);
 				unicode_string_copy(g_55dc30[i].score, score, 0x10);
 				g_55dc30[i].unknown60 = (short)game_results_get_team_standing(team);
 				g_55dc30[i].color_index = (short)team;
-				function_159050(g_55dc30[i].unknown60, place);
+				game_engine_get_standing_text(g_55dc30[i].unknown60, place);
 				unicode_string_copy(g_55dc30[i].place, place, 0x10);
 			}
 		}
@@ -626,56 +627,56 @@ void function_232d77()
 				}
 			}
 			unicode_string_copy(g_55caf0[row].name, (word *)game_results_get_player_name(player), 0x20);
-			function_159130(game_results_get_player_score(player), place);
+			game_engine_score_to_text(game_results_get_player_score(player), place);
 			unicode_string_copy(g_55caf0[row].team_name, place, 0x10);
-			g_55caf0[row].value60 = function_1969a0(player, NONE, 7);
-			g_55caf0[row].value64 = function_1969a0(player, NONE, 9);
-			g_55caf0[row].value68 = function_1969a0(player, NONE, 8);
-			g_55caf0[row].value6c = function_1969a0(player, NONE, 11);
+			g_55caf0[row].value60 = game_results_get_statistic(player, NONE, 7);
+			g_55caf0[row].value64 = game_results_get_statistic(player, NONE, 9);
+			g_55caf0[row].value68 = game_results_get_statistic(player, NONE, 8);
+			g_55caf0[row].value6c = game_results_get_statistic(player, NONE, 11);
 			g_55caf0[row].value70 = (short)game_results_get_player_standing(player);
-			g_55caf0[row].value72 = (short)(teams ? function_196d20(player) : NONE);
-			g_55caf0[row].value74 = function_196d20(player) == NONE;
-			g_55caf0[row].value78 = function_19a0c5() ? function_196da0(player) : NONE;
-			function_196d50(player, (s_input_vector *)g_55caf0[row].valued0);
-			function_159050(g_55caf0[row].value70, score);
+			g_55caf0[row].value72 = (short)(teams ? game_results_get_player_team(player) : NONE);
+			g_55caf0[row].value74 = game_results_get_player_team(player) == NONE;
+			g_55caf0[row].value78 = session_hopper_has_party_limits() ? game_results_get_player_level(player) : NONE;
+			game_results_get_player_appearance(player, (s_input_vector *)g_55caf0[row].valued0);
+			game_engine_get_standing_text(g_55caf0[row].value70, score);
 			unicode_string_copy(g_55caf0[row].texte0, score, 0x10);
 			g_55caf0[row].id = *(s_id_triplet *)game_results_get_player_identifier(player);
 			if (g_50224c == 2)
 			{
-				long deaths = function_1969a0(player, NONE, 9) + 1;
+				long deaths = game_results_get_statistic(player, NONE, 9) + 1;
 				long divisor = deaths > 1 ? deaths : 1;
-				g_55caf0[row].value10c = function_1969a0(player, NONE, 13) / divisor;
-				g_55caf0[row].value110 = function_1969a0(player, NONE, 12);
+				g_55caf0[row].value10c = game_results_get_statistic(player, NONE, 13) / divisor;
+				g_55caf0[row].value110 = game_results_get_statistic(player, NONE, 12);
 			}
 			else if (g_50224c == 1)
 			{
-				g_55caf0[row].value10c = function_1969a0(player, NONE, 16);
-				g_55caf0[row].value110 = function_1969a0(player, NONE, 15);
+				g_55caf0[row].value10c = game_results_get_statistic(player, NONE, 16);
+				g_55caf0[row].value110 = game_results_get_statistic(player, NONE, 15);
 			}
 			else if (g_50224c == 3)
 			{
-				g_55caf0[row].value10c = function_1969a0(player, NONE, 26);
-				g_55caf0[row].value110 = function_1969a0(player, NONE, 25);
+				g_55caf0[row].value10c = game_results_get_statistic(player, NONE, 26);
+				g_55caf0[row].value110 = game_results_get_statistic(player, NONE, 25);
 			}
 			else if (g_50224c == 4)
 			{
-				g_55caf0[row].value10c = function_1969a0(player, NONE, 28);
-				g_55caf0[row].value110 = function_1969a0(player, NONE, 27);
+				g_55caf0[row].value10c = game_results_get_statistic(player, NONE, 28);
+				g_55caf0[row].value110 = game_results_get_statistic(player, NONE, 27);
 			}
 			else if (g_50224c == 7)
 			{
-				g_55caf0[row].value10c = function_1969a0(player, NONE, 38);
-				g_55caf0[row].value110 = function_1969a0(player, NONE, 39);
+				g_55caf0[row].value10c = game_results_get_statistic(player, NONE, 38);
+				g_55caf0[row].value110 = game_results_get_statistic(player, NONE, 39);
 			}
 			else if (g_50224c == 8)
 			{
-				g_55caf0[row].value10c = function_1969a0(player, NONE, 43);
-				g_55caf0[row].value110 = function_1969a0(player, NONE, 44);
+				g_55caf0[row].value10c = game_results_get_statistic(player, NONE, 43);
+				g_55caf0[row].value110 = game_results_get_statistic(player, NONE, 44);
 			}
 			else if (g_50224c == 9)
 			{
-				g_55caf0[row].value10c = function_1969a0(player, NONE, 21);
-				g_55caf0[row].value110 = function_1969a0(player, NONE, 20);
+				g_55caf0[row].value10c = game_results_get_statistic(player, NONE, 21);
+				g_55caf0[row].value110 = game_results_get_statistic(player, NONE, 20);
 			}
 			g_55caf0[row].count = 0;
 			g_55caf0[row].value = 0;
@@ -693,13 +694,13 @@ void function_232d77()
 	}
 }
 
-color3f function_7f720(short team_index);
-hsv3f *function_1318d0(const color3f *rgb, hsv3f *hsv);
-color3f *function_131a00(const hsv3f *hsv, color3f *rgb);
+color3f team_get_color(short team_index);
+hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv);
+color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb);
 
 /* the row's player: name, emblem and colours, grey when the player has left */
 // @retail 0x233f0f
-void c_postgame_statistics_list::show_row(long row, c_class_1a2c81 *item)
+void c_postgame_statistics_list::show_row(long row, c_ui_widget *item)
 {
 	s_widget_item definition;
 	color3f grey;
@@ -709,14 +710,14 @@ void c_postgame_statistics_list::show_row(long row, c_class_1a2c81 *item)
 	present = network_session_interface_has_user((XUID const *)&g_55caf0[row].id);
 	if (present)
 	{
-		long player_index = function_19adca((XUID const *)&g_55caf0[row].id);
+		long player_index = session_party_find_xuid((XUID const *)&g_55caf0[row].id);
 
 		if (player_index != NONE)
 		{
-			function_19ab77(player_index);
+			session_party_player_is_local(player_index);
 		}
 	}
-	function_2b01a2(g_55caf0[row].value78, &definition);
+	widget_item_set_value_range(g_55caf0[row].value78, &definition);
 	memcpy(definition.value48, g_55caf0[row].valued0, sizeof(definition.value48));
 	definition.flags |= 2;
 	definition.value4 = (long)g_55caf0[row].name;
@@ -733,20 +734,20 @@ void c_postgame_statistics_list::show_row(long row, c_class_1a2c81 *item)
 		definition.color = grey;
 		definition.flags |= 0x200;
 	}
-	function_22f042(&definition, item, 1);
+	widget_populate_item_groups(&definition, item, 1);
 }
 
 /* the player's voice icon on the item */
 // @retail 0x233fd5
-void function_233fd5(c_postgame_statistics_list *list, long row, c_class_1a2c81 *item)
+void postgame_update_voice_icon(c_postgame_statistics_list *list, long row, c_ui_widget *item)
 {
 	/* Retail passes the unused list pointer before the item on the stack. */
 	c_postgame_statistics_list **list_reference = &list;
-	c_class_1a2c81 *bitmap = item->find_child(8, 0, false);
+	c_ui_widget *bitmap = item->find_child(8, 0, false);
 
 	if (bitmap)
 	{
-		long player = function_19ad9c((XUID const *)&g_55caf0[row].id);
+		long player = session_active_find_xuid((XUID const *)&g_55caf0[row].id);
 
 		if (player != NONE)
 		{
@@ -754,25 +755,25 @@ void function_233fd5(c_postgame_statistics_list *list, long row, c_class_1a2c81 
 
 			if (voice_port_flag0_only(player))
 			{
-				index = !function_53750(player);
+				index = !voice_player_is_speaking(player);
 			}
 			else
 			{
 				index = 2;
 			}
-			function_2b0a14((s_widget_view_2b0a *)bitmap, index);
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, index);
 			bitmap->value6e = true;
 		}
 		else
 		{
-			function_251963(item);
+			player_list_item_hide_voice_icon(item);
 		}
 	}
 }
 
 // @retail 0x233dcd abstract
 c_postgame_statistics_list::c_postgame_statistics_list(bool value8a0, long count, long value8a8, word user_flags) :
-	c_class_1474e8(user_flags),
+	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_postgame_statistics_list::handle_item),
 	value8a0(value8a0),
 	count(count),
@@ -783,7 +784,7 @@ c_postgame_statistics_list::c_postgame_statistics_list(bool value8a0, long count
 		data = user_interface_data_new("pcr list", count, 4);
 		if (data)
 		{
-			function_16b790(data);
+			record_pool_activate(data);
 			for (long i = 0; i < this->count; i++)
 			{
 				long index = record_pool_allocate(data);
@@ -804,55 +805,61 @@ c_postgame_statistics_list::c_postgame_statistics_list(bool value8a0, long count
 // @retail 0x234509 deleting c_postgame_statistics_list
 
 // @retail 0x233e97
-bool c_postgame_statistics_list::v21(c_class_1a2c81 *item)
+bool c_postgame_statistics_list::v21(c_ui_widget *item)
 {
 	bool result = false;
 
 	if (value8a0 == result)
 	{
-		result = c_class_1474e8::v21(item);
+		result = c_ui_item_list::v21(item);
 	}
 	return result;
 }
 
+// Displays each team name, place and score in the team color.
 // @retail 0x234169
-c_postgame_statistics_list_459750::c_postgame_statistics_list_459750(word user_flags) :
+c_postgame_team_standings_list::c_postgame_team_standings_list(word user_flags) :
 	c_postgame_statistics_list(true, g_51ec0c, 1, user_flags)
 {
 }
 
+// Shows each player with their place, score and two statistics selected by the game type.
 // @retail 0x2342ac
-c_postgame_statistics_list_459680::c_postgame_statistics_list_459680(bool value8a0, word user_flags) :
-	c_postgame_statistics_list(value8a0 || function_199994() || function_1999b3(), g_51ec08, 0, user_flags)
+c_postgame_player_scores_list::c_postgame_player_scores_list(bool value8a0, word user_flags) :
+	c_postgame_statistics_list(value8a0 || session_lobby_is_campaign() || session_lobby_is_offline(), g_51ec08, 0, user_flags)
 {
 }
 
+// Lists kills, assists, deaths and suicides for each player.
 // @retail 0x2344cc
-c_postgame_statistics_list_459620::c_postgame_statistics_list_459620(bool value8a0, word user_flags) :
-	c_postgame_statistics_list(value8a0 || function_199994() || function_1999b3(), g_51ec08, 0, user_flags)
+c_postgame_combat_totals_list::c_postgame_combat_totals_list(bool value8a0, word user_flags) :
+	c_postgame_statistics_list(value8a0 || session_lobby_is_campaign() || session_lobby_is_offline(), g_51ec08, 0, user_flags)
 {
 }
 
+// Shows how many times the selected player killed each opponent and how often each killed them.
 // @retail 0x23469d
-c_postgame_statistics_list_4595c0::c_postgame_statistics_list_4595c0(bool value8ac, word user_flags) :
+c_postgame_versus_list::c_postgame_versus_list(bool value8ac, word user_flags) :
 	c_postgame_statistics_list(false, g_51ec08, 0, user_flags),
 	value8ac(value8ac)
 {
 }
 
+// Shows each player with their medal count and up to eight medal names.
 // @retail 0x2347ef
-c_postgame_statistics_list_459500::c_postgame_statistics_list_459500(bool value8a0, word user_flags) :
-	c_postgame_statistics_list(value8a0 || function_199994() || function_1999b3(), g_51ec08, 0, user_flags)
+c_postgame_medals_list::c_postgame_medals_list(bool value8a0, word user_flags) :
+	c_postgame_statistics_list(value8a0 || session_lobby_is_campaign() || session_lobby_is_offline(), g_51ec08, 0, user_flags)
 {
 }
 
+// Shows hits, shots fired, hit percentage and headshots for each player.
 // @retail 0x234a5a
-c_postgame_statistics_list_4594a0::c_postgame_statistics_list_4594a0(bool value8a0, word user_flags) :
-	c_postgame_statistics_list(value8a0 || function_199994() || function_1999b3(), g_51ec08, 0, user_flags)
+c_postgame_accuracy_list::c_postgame_accuracy_list(bool value8a0, word user_flags) :
+	c_postgame_statistics_list(value8a0 || session_lobby_is_campaign() || session_lobby_is_offline(), g_51ec08, 0, user_flags)
 {
 }
 
-c_class_1473c9 *__stdcall function_2b7223(s_screen_parameters *parameters);
+c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parameters);
 
 /* a player's choice asks for the player's gamertag card */
 // @retail 0x23403c
@@ -864,8 +871,8 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 	{
 		dword local[0x1c];
 
-		function_18ff47((*controller)->controller_index, local);
-		if (value8a0 || handle == NONE || !function_6c7e0() || function_199994() || function_1999b3() || function_1900a5((*controller)->controller_index))
+		player_slot_get_online_user((*controller)->controller_index, local);
+		if (value8a0 || handle == NONE || !online_is_logged_on() || session_lobby_is_campaign() || session_lobby_is_offline() || player_slot_is_guest((*controller)->controller_index))
 		{
 			return;
 		}
@@ -885,17 +892,17 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 		request.id = g_55caf0[index].id;
 		unicode_string_to_ascii(g_55caf0[index].name, request.name, 16);
 		request.name[15] = 0;
-		function_148893(&request, 1);
+		window_manager_set_target_player(&request, 1);
 		if (request.id.b | request.id.a)
 		{
-			function_149f49(&message, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)function_2b7223);
+			screen_parameters_initialize(&message, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_postgame_player);
 			message.callback(&message);
 		}
 	}
 }
 
 // @retail 0x2346c8
-void c_postgame_statistics_list_4595c0::handle_item(s_controller_reference **controller, long *item)
+void c_postgame_versus_list::handle_item(s_controller_reference **controller, long *item)
 {
 	if (!value8ac)
 	{
@@ -905,34 +912,34 @@ void c_postgame_statistics_list_4595c0::handle_item(s_controller_reference **con
 
 /* the first tab's row: the team's name, score and place in its colour */
 // @retail 0x23418a
-void c_postgame_statistics_list_459750::fill_row(c_class_1a2c81 *item, long row)
+void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 {
-	c_class_1a2c81 *name = item->find_child(6, 0, false);
-	c_class_1a2c81 *place = item->find_child(6, 1, false);
-	c_class_1a2c81 *score = item->find_child(6, 2, false);
-	c_class_1a2c81 *bitmap = item->find_child(8, 0, false);
-	color3f bitmap_color = function_7f720(g_55dc30[row].color_index);
+	c_ui_widget *name = item->find_child(6, 0, false);
+	c_ui_widget *place = item->find_child(6, 1, false);
+	c_ui_widget *score = item->find_child(6, 2, false);
+	c_ui_widget *bitmap = item->find_child(8, 0, false);
+	color3f bitmap_color = team_get_color(g_55dc30[row].color_index);
 	hsv3f hsv;
 
-	function_1318d0(&bitmap_color, &hsv);
+	red_green_blue_to_hue(&bitmap_color, &hsv);
 	hsv.saturation = 0.20833333f;
 	hsv.value = 0.79166669f;
 	color3f color;
 
-	function_131a00(&hsv, &color);
+	hue_to_red_green_blue(&hsv, &color);
 	if (name)
 	{
-		name->function_22f52e()->set_text(g_55dc30[row].name);
+		name->widget_get_text_buffer()->set_text(g_55dc30[row].name);
 		name->color = color;
 	}
 	if (place)
 	{
-		place->function_22f52e()->set_text(g_55dc30[row].place);
+		place->widget_get_text_buffer()->set_text(g_55dc30[row].place);
 		place->color = color;
 	}
 	if (score)
 	{
-		score->function_22f52e()->set_text(g_55dc30[row].score);
+		score->widget_get_text_buffer()->set_text(g_55dc30[row].score);
 		score->color = color;
 	}
 	if (bitmap)
@@ -946,7 +953,7 @@ void c_postgame_statistics_list_459750::fill_row(c_class_1a2c81 *item, long row)
 struct s_string_buffer
 {
 	word text[0x100];
-	void load(c_widget *screen, long handle) { screen->function_230134(handle, text); }
+	void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 };
 
 /* the player's name, team and the game engine's two scores */
@@ -954,27 +961,27 @@ struct s_string_buffer
 // formatted under a second game-type test: retail's game-type 9 test sits after the return (LTCG threads
 // the second test along the earlier arms).
 // @retail 0x2342e9
-void c_postgame_statistics_list_459680::fill_row(c_class_1a2c81 *item, long row)
+void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {
-	c_class_1a2c81 *header = item->find_child(10, 0, false);
-	c_class_1a2c81 *name = header->find_child(6, 0, false);
-	c_class_1a2c81 *title = header->find_child(6, 1, false);
-	c_class_1a2c81 *team = header->find_child(6, 4, false);
-	c_class_1a2c81 *score1_text = header->find_child(6, 2, false);
-	c_class_1a2c81 *score2_text = header->find_child(6, 3, false);
+	c_ui_widget *header = item->find_child(10, 0, false);
+	c_ui_widget *name = header->find_child(6, 0, false);
+	c_ui_widget *title = header->find_child(6, 1, false);
+	c_ui_widget *team = header->find_child(6, 4, false);
+	c_ui_widget *score1_text = header->find_child(6, 2, false);
+	c_ui_widget *score2_text = header->find_child(6, 3, false);
 
 	show_row(row, item);
 	if (name)
 	{
-		name->function_22f52e()->set_text(g_55caf0[row].name);
+		name->widget_get_text_buffer()->set_text(g_55caf0[row].name);
 	}
 	if (title)
 	{
-		title->function_22f52e()->set_text(g_55caf0[row].texte0);
+		title->widget_get_text_buffer()->set_text(g_55caf0[row].texte0);
 	}
 	if (team)
 	{
-		team->function_22f52e()->set_text(g_55caf0[row].team_name);
+		team->widget_get_text_buffer()->set_text(g_55caf0[row].team_name);
 	}
 	if (score1_text && score2_text)
 	{
@@ -1025,29 +1032,29 @@ void c_postgame_statistics_list_459680::fill_row(c_class_1a2c81 *item, long row)
 		if (g_50224c == 2)
 		{
 			format.load((c_widget *)get_screen(), 0xb000736);
-			function_1630e0(score1, format.text, value1 / 60, value1 % 60);
+			unicode_string_format(score1, format.text, value1 / 60, value1 % 60);
 		}
 		else
 		{
-			function_1630e0(score1, (const word *)L"%d", value1);
+			unicode_string_format(score1, (const word *)L"%d", value1);
 		}
-		function_1630e0(score2, (const word *)L"%d", value2);
-		score1_text->function_22f52e()->set_text(score1);
-		score2_text->function_22f52e()->set_text(score2);
+		unicode_string_format(score2, (const word *)L"%d", value2);
+		score1_text->widget_get_text_buffer()->set_text(score1);
+		score2_text->widget_get_text_buffer()->set_text(score2);
 	}
 }
 
 /* the player's name and four counts */
 // @retail 0x234527
-void c_postgame_statistics_list_459620::fill_row(c_class_1a2c81 *item, long row)
+void c_postgame_combat_totals_list::fill_row(c_ui_widget *item, long row)
 {
 	word text[0x100];
-	c_class_1a2c81 *header;
-	c_class_1a2c81 *name;
-	c_class_1a2c81 *text1;
-	c_class_1a2c81 *text2;
-	c_class_1a2c81 *text3;
-	c_class_1a2c81 *text4;
+	c_ui_widget *header;
+	c_ui_widget *name;
+	c_ui_widget *text1;
+	c_ui_widget *text2;
+	c_ui_widget *text3;
+	c_ui_widget *text4;
 
 	text[0] = 0;
 	header = item->find_child(10, 0, false);
@@ -1059,39 +1066,39 @@ void c_postgame_statistics_list_459620::fill_row(c_class_1a2c81 *item, long row)
 	show_row(row, item);
 	if (name)
 	{
-		name->function_22f52e()->set_text(g_55caf0[row].name);
+		name->widget_get_text_buffer()->set_text(g_55caf0[row].name);
 	}
 	if (text1)
 	{
-		function_1630e0(text, (const word *)L"%d", g_55caf0[row].value60);
-		text1->function_22f52e()->set_text(text);
+		unicode_string_format(text, (const word *)L"%d", g_55caf0[row].value60);
+		text1->widget_get_text_buffer()->set_text(text);
 	}
 	if (text2)
 	{
-		function_1630e0(text, (const word *)L"%d", g_55caf0[row].value68);
-		text2->function_22f52e()->set_text(text);
+		unicode_string_format(text, (const word *)L"%d", g_55caf0[row].value68);
+		text2->widget_get_text_buffer()->set_text(text);
 	}
 	if (text3)
 	{
-		function_1630e0(text, (const word *)L"%d", g_55caf0[row].value64);
-		text3->function_22f52e()->set_text(text);
+		unicode_string_format(text, (const word *)L"%d", g_55caf0[row].value64);
+		text3->widget_get_text_buffer()->set_text(text);
 	}
 	if (text4)
 	{
-		function_1630e0(text, (const word *)L"%d", g_55caf0[row].value6c);
-		text4->function_22f52e()->set_text(text);
+		unicode_string_format(text, (const word *)L"%d", g_55caf0[row].value6c);
+		text4->widget_get_text_buffer()->set_text(text);
 	}
 }
 
 /* the kills between the player of the row and the focused player */
 // @retail 0x2346d9
-void c_postgame_statistics_list_4595c0::fill_row(c_class_1a2c81 *item, long row)
+void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 {
 	word text[0x100];
-	c_class_1a2c81 *header;
-	c_class_1a2c81 *name;
-	c_class_1a2c81 *killed;
-	c_class_1a2c81 *killed_by;
+	c_ui_widget *header;
+	c_ui_widget *name;
+	c_ui_widget *killed;
+	c_ui_widget *killed_by;
 	long column;
 
 	text[0] = 0;
@@ -1110,40 +1117,40 @@ void c_postgame_statistics_list_4595c0::fill_row(c_class_1a2c81 *item, long row)
 	show_row(row, item);
 	if (name)
 	{
-		name->function_22f52e()->set_text(g_55caf0[row].name);
+		name->widget_get_text_buffer()->set_text(g_55caf0[row].name);
 	}
 	if (killed)
 	{
-		function_1630e0(text, (const word *)L"%d", g_55caf0[column].values[row]);
-		killed->function_22f52e()->set_text(text);
+		unicode_string_format(text, (const word *)L"%d", g_55caf0[column].values[row]);
+		killed->widget_get_text_buffer()->set_text(text);
 	}
 	if (killed_by)
 	{
-		function_1630e0(text, (const word *)L"%d", g_55caf0[row].values[column]);
-		killed_by->function_22f52e()->set_text(text);
+		unicode_string_format(text, (const word *)L"%d", g_55caf0[row].values[column]);
+		killed_by->widget_get_text_buffer()->set_text(text);
 	}
 }
 
 /* the player's name, medal count and up to eight of the medals' names */
 // @retail 0x23482c
-void c_postgame_statistics_list_459500::fill_row(c_class_1a2c81 *item, long row)
+void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 {
-	c_class_1a2c81 *header = item->find_child(10, 0, false);
-	c_class_1a2c81 *name = header->find_child(6, 0, false);
-	c_class_1a2c81 *count_text = header->find_child(6, 1, false);
-	c_class_1a2c81 *medals_text = header->find_child(6, 2, false);
+	c_ui_widget *header = item->find_child(10, 0, false);
+	c_ui_widget *name = header->find_child(6, 0, false);
+	c_ui_widget *count_text = header->find_child(6, 1, false);
+	c_ui_widget *medals_text = header->find_child(6, 2, false);
 	word text[0x100];
 
 	show_row(row, item);
 	if (name)
 	{
-		name->function_22f52e()->set_text(g_55caf0[row].name);
+		name->widget_get_text_buffer()->set_text(g_55caf0[row].name);
 	}
 	if (count_text)
 	{
 		text[0] = 0;
-		function_1630e0(text, (const word *)L"%d", g_55caf0[row].medal_count);
-		count_text->function_22f52e()->set_text(text);
+		unicode_string_format(text, (const word *)L"%d", g_55caf0[row].medal_count);
+		count_text->widget_get_text_buffer()->set_text(text);
 	}
 	if (medals_text)
 	{
@@ -1180,7 +1187,7 @@ void c_postgame_statistics_list_459500::fill_row(c_class_1a2c81 *item, long row)
 			}
 			if (shown > 0)
 			{
-				medals_text->function_22f52e()->set_text(text);
+				medals_text->widget_get_text_buffer()->set_text(text);
 				medals_text->value6e = true;
 				return;
 			}
@@ -1191,32 +1198,32 @@ void c_postgame_statistics_list_459500::fill_row(c_class_1a2c81 *item, long row)
 
 /* the row's name, kills, deaths, accuracy and assists */
 // @retail 0x234a97
-void c_postgame_statistics_list_4594a0::fill_row(c_class_1a2c81 *item, long row)
+void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 {
 	s_string_buffer text;
 	word percent_text[256];
 
 	text.text[0] = 0;
-	c_class_1a2c81 *header = item->find_child(10, 0, false);
-	c_class_1a2c81 *name = header->find_child(6, 0, false);
-	c_class_1a2c81 *score = header->find_child(6, 1, false);
-	c_class_1a2c81 *total = header->find_child(6, 2, false);
-	c_class_1a2c81 *percent = header->find_child(6, 3, false);
-	c_class_1a2c81 *extra = header->find_child(6, 4, false);
+	c_ui_widget *header = item->find_child(10, 0, false);
+	c_ui_widget *name = header->find_child(6, 0, false);
+	c_ui_widget *score = header->find_child(6, 1, false);
+	c_ui_widget *total = header->find_child(6, 2, false);
+	c_ui_widget *percent = header->find_child(6, 3, false);
+	c_ui_widget *extra = header->find_child(6, 4, false);
 	show_row(row, item);
 	if (name)
 	{
-		name->function_22f52e()->set_text(g_55caf0[row].name);
+		name->widget_get_text_buffer()->set_text(g_55caf0[row].name);
 	}
 	if (score)
 	{
-		function_1630e0(text.text, (const word *)L"%d", g_55caf0[row].value);
-		score->function_22f52e()->set_text(text.text);
+		unicode_string_format(text.text, (const word *)L"%d", g_55caf0[row].value);
+		score->widget_get_text_buffer()->set_text(text.text);
 	}
 	if (total)
 	{
-		function_1630e0(text.text, (const word *)L"%d", g_55caf0[row].count);
-		total->function_22f52e()->set_text(text.text);
+		unicode_string_format(text.text, (const word *)L"%d", g_55caf0[row].count);
+		total->widget_get_text_buffer()->set_text(text.text);
 	}
 	if (percent)
 	{
@@ -1229,100 +1236,106 @@ void c_postgame_statistics_list_4594a0::fill_row(c_class_1a2c81 *item, long row)
 			percentage = (long)((real)g_55caf0[row].value * 100.0f / (real)g_55caf0[row].count);
 		}
 		text.load((c_widget *)get_screen(), 0x11000759);
-		function_1630e0(percent_text, text.text, percentage);
-		percent->function_22f52e()->set_text(percent_text);
+		unicode_string_format(percent_text, text.text, percentage);
+		percent->widget_get_text_buffer()->set_text(percent_text);
 	}
 	if (extra)
 	{
-		function_1630e0(text.text, (const word *)L"%d", g_55caf0[row].value2);
-		extra->function_22f52e()->set_text(text.text);
+		unicode_string_format(text.text, (const word *)L"%d", g_55caf0[row].value2);
+		extra->widget_get_text_buffer()->set_text(text.text);
 	}
 }
 
 /* ---- the tabs ---- */
 
+// Sets the title and the place and score headings above the team standings.
 // @retail 0x2337e9
-c_postgame_statistics_screen_4593c0::c_postgame_statistics_screen_4593c0(long screen_id, long a, long b, word user_flags) :
-	c_class_1473c9(screen_id, a, b, user_flags),
+c_postgame_team_standings_tab::c_postgame_team_standings_tab(long screen_id, long a, long b, word user_flags) :
+	c_ui_screen(screen_id, a, b, user_flags),
 	list(user_flags)
 {
 }
 
+// Sets the player score headings and chooses two additional columns for the game type.
 // @retail 0x233892
-c_postgame_statistics_screen_459890::c_postgame_statistics_screen_459890(long screen_id, long a, long b, word user_flags) :
-	c_class_1473c9(screen_id, a, b, user_flags),
+c_postgame_player_scores_tab::c_postgame_player_scores_tab(long screen_id, long a, long b, word user_flags) :
+	c_ui_screen(screen_id, a, b, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
+// Sets the title and headings for kills, assists, deaths and suicides.
 // @retail 0x233a41
-c_postgame_statistics_screen_4597b0::c_postgame_statistics_screen_4597b0(long screen_id, long a, long b, word user_flags) :
-	c_class_1473c9(screen_id, a, b, user_flags),
+c_postgame_combat_totals_tab::c_postgame_combat_totals_tab(long screen_id, long a, long b, word user_flags) :
+	c_ui_screen(screen_id, a, b, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
+// Labels the columns for kills by and against the selected player.
 // @retail 0x233b44
-c_postgame_statistics_screen_459430::c_postgame_statistics_screen_459430(long screen_id, long a, long b, word user_flags) :
-	c_class_1473c9(screen_id, a, b, user_flags),
+c_postgame_versus_tab::c_postgame_versus_tab(long screen_id, long a, long b, word user_flags) :
+	c_ui_screen(screen_id, a, b, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
+// Sets the title and headings for the medal totals and names.
 // @retail 0x233bf8
-c_postgame_statistics_screen_459900::c_postgame_statistics_screen_459900(long screen_id, long a, long b, word user_flags) :
-	c_class_1473c9(screen_id, a, b, user_flags),
+c_postgame_medals_tab::c_postgame_medals_tab(long screen_id, long a, long b, word user_flags) :
+	c_ui_screen(screen_id, a, b, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
+// Labels the columns for hits, shots fired, accuracy and headshots.
 // @retail 0x233cac
-c_postgame_statistics_screen_459820::c_postgame_statistics_screen_459820(long screen_id, long a, long b, word user_flags) :
-	c_class_1473c9(screen_id, a, b, user_flags),
+c_postgame_accuracy_tab::c_postgame_accuracy_tab(long screen_id, long a, long b, word user_flags) :
+	c_ui_screen(screen_id, a, b, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
-// @retail 0x2332a7 destructor c_postgame_statistics_screen_4593c0
-// @retail 0x233ce9 deleting c_postgame_statistics_screen_4593c0
+// @retail 0x2332a7 destructor c_postgame_team_standings_tab
+// @retail 0x233ce9 deleting c_postgame_team_standings_tab
 
 // @retail 0x232d43
-bool c_postgame_statistics_screen_4593c0::v10(s_widget_event *event)
+bool c_postgame_team_standings_tab::v10(s_widget_event *event)
 {
-	return c_class_1a2c81::v10(event);
+	return c_ui_widget::v10(event);
 }
 
-bool c_postgame_statistics_screen_459890::v10(s_widget_event *event)
+bool c_postgame_player_scores_tab::v10(s_widget_event *event)
 {
-	return c_class_1a2c81::v10(event);
+	return c_ui_widget::v10(event);
 }
 
-bool c_postgame_statistics_screen_4597b0::v10(s_widget_event *event)
+bool c_postgame_combat_totals_tab::v10(s_widget_event *event)
 {
-	return c_class_1a2c81::v10(event);
+	return c_ui_widget::v10(event);
 }
 
-bool c_postgame_statistics_screen_459430::v10(s_widget_event *event)
+bool c_postgame_versus_tab::v10(s_widget_event *event)
 {
-	return c_class_1a2c81::v10(event);
+	return c_ui_widget::v10(event);
 }
 
-bool c_postgame_statistics_screen_459900::v10(s_widget_event *event)
+bool c_postgame_medals_tab::v10(s_widget_event *event)
 {
-	return c_class_1a2c81::v10(event);
+	return c_ui_widget::v10(event);
 }
 
-bool c_postgame_statistics_screen_459820::v10(s_widget_event *event)
+bool c_postgame_accuracy_tab::v10(s_widget_event *event)
 {
-	return c_class_1a2c81::v10(event);
+	return c_ui_widget::v10(event);
 }
 
 /* the item of the row the list shows (the list's slot 20): filled, and its
    player's voice icon shown */
 // @retail 0x233ea9
-void c_postgame_statistics_list::v20(c_class_1a2c81 *item, long unused)
+void c_postgame_statistics_list::v20(c_ui_widget *item, long unused)
 {
-	c_class_1473c9 *tab = (c_class_1473c9 *)parent;
+	c_ui_screen *tab = (c_ui_screen *)parent;
 	c_postgame_statistics_screen *screen = (c_postgame_statistics_screen *)parent->parent->parent;
 
 	{
@@ -1337,11 +1350,11 @@ void c_postgame_statistics_list::v20(c_class_1a2c81 *item, long unused)
 				{
 					if (screen->value5ef0)
 					{
-						function_251963(item);
+						player_list_item_hide_voice_icon(item);
 					}
 					else
 					{
-						function_233fd5(this, row, item);
+						postgame_update_voice_icon(this, row, item);
 					}
 				}
 			}
@@ -1361,7 +1374,7 @@ __forceinline short postgame_random_range(short lower, short upper)
 
 // @retail 0x2331a2
 c_postgame_statistics_screen::c_postgame_statistics_screen(long screen_id, long a, long b, word user_flags) :
-	c_class_1473c9(screen_id, a, b, user_flags),
+	c_ui_screen(screen_id, a, b, user_flags),
 	tab_bar(user_flags),
 	tab1(screen_id, a, b, user_flags),
 	tab2(screen_id, a, b, user_flags),
@@ -1376,31 +1389,34 @@ c_postgame_statistics_screen::c_postgame_statistics_screen(long screen_id, long 
 	value5ef0 = screen_id == 0xb9;
 }
 
+// Creates the postgame statistics screen for the finished match and attaches it to the requested window.
 // @retail 0x2332bc destructor c_postgame_statistics_screen
 // @retail 0x233289 deleting c_postgame_statistics_screen
 
+// Creates the postgame statistics screen for the finished match and attaches it to the requested window.
 // @retail 0x23334f
-c_class_1473c9 *__stdcall function_23334f(s_screen_parameters *parameters)
+c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters)
 {
 	c_postgame_statistics_screen *screen = new c_postgame_statistics_screen(0x10, parameters->a, parameters->b, parameters->user_flags);
 
 	if (screen)
 	{
 		screen->m6c = true;
-		screen->function_147f6d(parameters);
+		screen->screen_queue_in_window(parameters);
 	}
 	return screen;
 }
 
+// Creates the saved film version of the statistics screen with player cards and voice icons disabled.
 // @retail 0x233395
-c_class_1473c9 *__stdcall function_233395(s_screen_parameters *parameters)
+c_ui_screen *__stdcall postgame_film_statistics_screen_load(s_screen_parameters *parameters)
 {
 	c_postgame_statistics_screen *screen = new c_postgame_statistics_screen(0xb9, parameters->a, parameters->b, parameters->user_flags);
 
 	if (screen)
 	{
 		screen->m6c = true;
-		screen->function_147f6d(parameters);
+		screen->screen_queue_in_window(parameters);
 	}
 	return screen;
 }
@@ -1409,13 +1425,13 @@ c_class_1473c9 *__stdcall function_233395(s_screen_parameters *parameters)
 // @retail 0x232d4e
 screen_load_proc c_postgame_statistics_screen::get_load_proc()
 {
-	return function_23334f;
+	return postgame_create_match_report;
 }
 
 // @retail 0x2333dd
 void c_postgame_statistics_screen::v17()
 {
-	c_class_1473c9 *tab;
+	c_ui_screen *tab;
 
 	tab = &tab1;
 	tab->v17();
@@ -1435,7 +1451,7 @@ void c_postgame_statistics_screen::v17()
 // @retail 0x233423
 void c_postgame_statistics_screen::v18(void *parameters)
 {
-	volatile long definition_index = function_1480ff(screen_id);
+	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
 		&tab_bar,
@@ -1449,7 +1465,7 @@ void c_postgame_statistics_screen::v18(void *parameters)
 			{ 0, 0, &tab6.list, 0 }
 		}
 	};
-	c_class_1473c9 *tab;
+	c_ui_screen *tab;
 
 	tab_bar.add_child(&tab1);
 	tab_bar.add_child(&tab2);
@@ -1458,7 +1474,7 @@ void c_postgame_statistics_screen::v18(void *parameters)
 	tab_bar.add_child(&tab5);
 	tab_bar.add_child(&tab6);
 	build(&layout);
-	c_class_1a2c81::v1();
+	c_ui_widget::v1();
 	tab = &tab1;
 	tab->v18(0);
 	tab = &tab2;
@@ -1471,7 +1487,7 @@ void c_postgame_statistics_screen::v18(void *parameters)
 	tab->v18(0);
 	tab = &tab6;
 	tab->v18(0);
-	start_time = function_75870();
+	start_time = network_clock_now();
 	if (tab1.parent)
 	{
 		if (g_51ec0c > 0)
@@ -1500,9 +1516,9 @@ void c_postgame_statistics_screen::v3()
 {
 	if (tab_bar.focused)
 	{
-		bool can_leave = !function_592f0() && !value5ef0;
+		bool can_leave = !network_session_manager_is_leader() && !value5ef0;
 		long index = 0;
-		c_class_1a2c81 *text = 0;
+		c_ui_widget *text = 0;
 		long string_ids[4] = { 0x1d000764, 0x16000763, 0xd000766, 0x6000765 };
 
 		if (tab_is_current(&tab1))
@@ -1535,27 +1551,27 @@ void c_postgame_statistics_screen::v3()
 			index = !can_leave;
 			text = tab6.find_child(6, 6, false);
 		}
-		if (!function_6c7e0() || function_199994() || function_1999b3())
+		if (!online_is_logged_on() || session_lobby_is_campaign() || session_lobby_is_offline())
 		{
 			if (index < 2)
 			{
 				index += 2;
 			}
 		}
-		subtitle.function_253b1a(string_ids[index]);
+		subtitle.widget_text_set_from_screen(string_ids[index]);
 		if (text)
 		{
 			text->value6e = g_51ec08 <= 0;
 		}
 	}
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 }
 
 /* the dialog's choice leaves the game */
 // @retail 0x233786
-bool __stdcall function_233786(long controller_index)
+bool __stdcall postgame_on_leave_confirmed(long controller_index)
 {
-	function_199e2e(false);
+	session_lobby_leave_both(false);
 	return true;
 }
 
@@ -1565,7 +1581,7 @@ bool __stdcall function_233786(long controller_index)
 bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 {
 	bool result = false;
-	bool leaving = function_592f0();
+	bool leaving = network_session_manager_is_leader();
 
 	switch (event->param)
 	{
@@ -1577,11 +1593,11 @@ bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 		}
 		else if (leaving)
 		{
-			function_19a942();
+			session_party_return_to_lobby();
 		}
 		else
 		{
-			dialog_choice_show(3, 0x98, 4, 1 << event->controller_index, function_233786, 0, 0);
+			dialog_choice_show(3, 0x98, 4, 1 << event->controller_index, postgame_on_leave_confirmed, 0, 0);
 		}
 		result = true;
 		break;
@@ -1596,7 +1612,7 @@ bool c_postgame_statistics_screen::v10(s_widget_event *event)
 	{
 		handle_back(event);
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 /* the screen fades in over the game's last view two seconds after it opens */
@@ -1605,7 +1621,7 @@ void c_postgame_statistics_screen::v23(void *window)
 {
 	if (!value5ef0)
 	{
-		long elapsed = function_75890(start_time);
+		long elapsed = network_clock_elapsed(start_time);
 		dword color;
 
 		if (elapsed <= 2000)
@@ -1626,6 +1642,6 @@ void c_postgame_statistics_screen::v23(void *window)
 			}
 			color = real_to_long((1.0f - (real)fade * 0.0005f) * 255.0f) << 24;
 		}
-		((c_render_window *)window)->function_147cdb(color);
+		((c_render_window *)window)->window_fill_background(color);
 	}
 }

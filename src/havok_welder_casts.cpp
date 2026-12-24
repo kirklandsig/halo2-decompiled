@@ -4,28 +4,28 @@
 #include "pair_agents_2eab70.h"
 #include "child_query_2f9950.h"
 
-void __cdecl function_2ea640(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // the query with the second side replaced by the child of the shape that wraps it
 // @retail 0x2f9740
-void class_2ea530::function_2f9740(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void c_havok_tree_linear_cast::havok_welder_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	body_2ea940 const *side = (body_2ea940 const *)b;
-	wrapper_2f9950 const *wrapper = (wrapper_2f9950 const *)side->shape;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
-	body_2ea940 child;
+	s_havok_child_query_body child;
 	child.placement = placement;
 	child.parent = side;
 	child.shape = wrapper->child;
 	child.key = side->key;
-	function_2ea530(a, &child, input, collector, second_collector);
+	havok_tree_agent_linear_cast(a, &child, input, collector, second_collector);
 }
 
 // the query with the second side replaced by the child of the shape that wraps it
 // @retail 0x2f9790
-void __cdecl function_2f9790(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void __cdecl havok_welder_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	body_2ea940 const *side = (body_2ea940 const *)b;
-	body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
-	function_2ea640(a, &child, input, collector, second_collector);
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
+	havok_tree_query_linear_cast(a, &child, input, collector, second_collector);
 }

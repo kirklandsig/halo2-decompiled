@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 // @flags /O2 /Gr
@@ -24,8 +24,9 @@ struct s_output_clear_view
 	byte unknown04[0xc];
 };
 
+// Clears every path node binding that refers to the deleted machine.
 // @retail 0x2103d0
-void function_2103d0(long object_index)
+void path_on_machine_deleted(long object_index)
 {
 	s_output_object_view *object = ((s_output_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	if (object->type == 7)

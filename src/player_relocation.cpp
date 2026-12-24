@@ -1,38 +1,40 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 // @flags /O2 /arch:SSE /Gr
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-long function_baf80(long object_index);
-bool function_e68c0(long unit_index, long type);
-bool function_f12e0(long unit_index);
-bool __stdcall function_14e200(long player_index, long target_index, point3f const *position, bool detach);
-bool function_11c5b0(long object_index, long trigger_volume_index);
+s_object *object_try_get(long object_index, dword type_mask);
+long object_get_root(long object_index);
+bool unit_request_by_type(long unit_index, long type);
+bool vehicle_can_relocate_with_player(long unit_index);
+bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach);
+bool trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
+// Requests an immediate vehicle exit if needed and tries to move the biped just above the destination.
 // @retail 0x14e970
-bool function_14e970(long player_index, long target_index, point3f const *position)
+bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
 	long unit_index = *(long *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x2c);
-	s_object *unit = function_badc0(unit_index, 1);
+	s_object *unit = object_try_get(unit_index, 1);
 	bool result = false;
 	if (unit)
 	{
 		if (*(long *)((byte *)unit + 0x14) != NONE)
-			function_e68c0(unit_index, 0x1e);
+			unit_request_by_type(unit_index, 0x1e);
 		point3f adjusted;
 		real offset = 0.03280000016093254f;
 		adjusted.x = offset * g_4687b0->i + position->x;
 		adjusted.y = offset * g_4687b0->j + position->y;
 		adjusted.z = offset * g_4687b0->k + position->z;
-		result = function_14e200(player_index, target_index, &adjusted, false);
+		result = player_teleport_near_target(player_index, target_index, &adjusted, false);
 	}
 	return result;
 }
 
+// Tries to move the player by vehicle or on foot after a BSP switch and queues a respawn if needed.
 // @retail 0x14e0f0
-void __stdcall function_14e0f0(long player_index, long target_index, point3f const *position,
+void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
 	point3f const *alternate)
 {
 	byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
@@ -42,20 +44,20 @@ void __stdcall function_14e0f0(long player_index, long target_index, point3f con
 		byte *headers = g_4e0300->data;
 		byte *unit = *(byte **)(headers + (unit_index & 0xffff) * 12 + 8);
 		long parent = *(long *)(unit + 0x14);
-		if (parent != NONE && function_baf80(parent) != function_baf80(target_index))
+		if (parent != NONE && object_get_root(parent) != object_get_root(target_index))
 		{
-			long root = function_baf80(unit_index);
+			long root = object_get_root(unit_index);
 			bool moved = false;
 			if (alternate && (1 << headers[(root & 0xffff) * 12 + 3]) & 2)
-				if (function_f12e0(root))
-					moved = function_14e200(player_index, NONE, alternate, true);
+				if (vehicle_can_relocate_with_player(root))
+					moved = player_teleport_near_target(player_index, NONE, alternate, true);
 			if (moved)
 				return;
-			function_e68c0(*(long *)(player + 0x2c), 0x1e);
+			unit_request_by_type(*(long *)(player + 0x2c), 0x1e);
 		}
 		if (*(long *)(unit + 0x14) == NONE)
 		{
-			if (!function_14e200(player_index, target_index, position, true))
+			if (!player_teleport_near_target(player_index, target_index, position, true))
 			{
 				byte *state = (byte *)g_4e8c20;
 				state[0x9e] = true;
@@ -83,33 +85,34 @@ extern vector3f const g_453918[9] = {
     {0.5773502588272095f,-0.5773502588272095f,-0.5773502588272095f}
 };
 
-void function_14cad0(long player_index, long unit_index);
-void function_152340(void);
-void function_b7300(long unit_index);
-bool function_b9d20(long object_index);
-void __stdcall function_bef30(long object_index, long remove, long add, long siblings, bool flags);
-void function_b8b70(long object_index);
-void __stdcall function_b9a50(long object_index);
-bool __stdcall function_c5460(long object_index, long ignore_index, point3f const *position,
+void player_set_unit(long player_index, long unit_index);
+void players_update_dead_flags(void);
+void object_make_inactive(long unit_index);
+bool object_root_is_in_clusters(long object_index);
+void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool flags);
+void object_refresh_cluster_record(long object_index);
+void __stdcall object_detach_by_type(long object_index);
+bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, point3f const *position,
     point3f *result, real unknown, real radius, bool mode);
-real function_30bf0(vector3f *vector);
-__declspec(noinline) void function_1420f0(transform4x3f *out, point3f const *position,
+real vector3f_normalize_get_length(vector3f *vector);
+__declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
     vector3f const *forward, vector3f const *up);
-bool function_109e00(long object_index, vector3f *velocity, bool definition_flag_required);
-void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
-void function_1c4b00(long object_index, void *linear, void *angular, bool force);
-void __stdcall function_b9b90(long object_index, bool disable);
-void function_b7360(long object_index);
-void function_bba20(long object_index);
-void function_b9c60(long object_index, bool flag);
+bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
+void object_store_velocities(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
+void havok_object_set_velocity(long object_index, void *linear, void *angular, bool force);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void object_wake_with_parents(long object_index);
+void object_request_late_update(long object_index);
+void object_hide_or_show(long object_index, bool flag);
 
 static inline byte *attachment_object(long index)
 {
     return *(byte **)(g_4e0300->data + (index & 0xffff) * 12 + 8);
 }
 
+// Detaches and hides the unit after a failed placement and saves it for the next spawn.
 // @retail 0x14ee20
-void function_14ee20(long player_index, long target_index)
+void player_reserve_unit_for_respawn(long player_index, long target_index)
 {
     byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
     long unit_index = *(long *)(player + 0x2c);
@@ -119,17 +122,17 @@ void function_14ee20(long player_index, long target_index)
         /* the unit becomes the player's previous one (+0x30) before it is detached */
         byte *record = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
         *(long *)(record + 0x30) = *(long *)(record + 0x2c);
-        function_14cad0(player_index, NONE);
-        function_152340();
-        function_b7300(unit_index);
-        function_b9c60(unit_index, true);
+        player_set_unit(player_index, NONE);
+        players_update_dead_flags();
+        object_make_inactive(unit_index);
+        object_hide_or_show(unit_index, true);
         if (target_index != NONE)
             *(long *)(player + 0x30) = target_index;
         byte *state = (byte *)g_4e8c20;
         state[4] = false;
         state[5] = false;
         if (*(long *)(unit + 0x14) != NONE)
-            function_b9a50(unit_index);
+            object_detach_by_type(unit_index);
         *(long *)((byte *)g_4e8c20 + 0xac) = unit_index;
     }
 }
@@ -156,7 +159,7 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
    table's offsets, then random spots near each), or at the position when
    the target is its own root or there is none; whether that worked */
 // @retail 0x14e200
-bool __stdcall function_14e200(long player_index, long target_index, point3f const *position, bool detach)
+bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool detach)
 {
     s_record_pool volatile const *objects = g_4e0300;
     byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
@@ -164,10 +167,10 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
     byte *unit = *(byte **)(objects->data + (unit_index & 0xffff) * 12 + 8);
     real horizontal;
     bool result = false;
-    if (target_index != NONE && function_baf80(target_index) != target_index)
+    if (target_index != NONE && object_get_root(target_index) != target_index)
     {
-        long root = function_baf80(unit_index);
-        long target_root = function_baf80(target_index);
+        long root = object_get_root(unit_index);
+        long target_root = object_get_root(target_index);
         byte *headers = objects->data;
         byte *target = *(byte **)(headers + (target_root & 0xffff) * 12 + 8);
         real placement_radius = (bool)(((dword)(1 << headers[(root & 0xffff) * 12 + 3]) >> 1) & 1) ? 2.0f : 0.35f;
@@ -188,9 +191,9 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
         direction.i = 0.0f - direction.i;
         direction.j = 0.0f - direction.j;
         direction.k = 0.0f;
-        function_30bf0(&direction);
+        vector3f_normalize_get_length(&direction);
         transform4x3f frame;
-        function_1420f0(&frame, (point3f *)(target + 0x30), &direction, g_4687b0);
+        matrix4x3_from_position_and_axes(&frame, (point3f *)(target + 0x30), &direction, g_4687b0);
         long pass = target_root == NONE ? 1 : 0;
         while (!result && pass < 2)
         {
@@ -200,7 +203,7 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
                 point3f placed;
 
                 transform_offset_point(&frame, offset_scale, &g_453918[(short)offset_index], &placed);
-                result = function_c5460(root, ignore, &placed, NULL, placement_radius, 1.0f, 0);
+                result = object_move_to_clear_spot(root, ignore, &placed, NULL, placement_radius, 1.0f, 0);
                 if (!result)
                 {
                     for (short attempt = 0; attempt < 8 && !result; ++attempt)
@@ -211,7 +214,7 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
                         candidate.x = random_offset.i * search_radius + placed.x;
                         candidate.y = random_offset.j * search_radius + placed.y;
                         candidate.z = random_offset.k * search_radius + placed.z;
-                        result = function_c5460(root, ignore, &candidate, NULL, placement_radius, 1.0f, 0);
+                        result = object_move_to_clear_spot(root, ignore, &candidate, NULL, placement_radius, 1.0f, 0);
                     }
                 }
             }
@@ -220,8 +223,8 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
     }
     else
     {
-        long root = function_baf80(unit_index);
-        result = function_c5460(root, target_index, position, NULL, 0, 1.0f, 0);
+        long root = object_get_root(unit_index);
+        result = object_move_to_clear_spot(root, target_index, position, NULL, 0, 1.0f, 0);
     }
     *(short *)(player + 0x2a) = NONE;
     if (result)
@@ -230,7 +233,7 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
         for (short i = 0; i < *(long const *)(scenario + 0x130); ++i)
         {
             byte const *trigger = *(byte const **)(scenario + 0x134) + i * 0xe;
-            if (*(short const *)(trigger + 2) == g_4686c4 && function_11c5b0(*(long *)(player + 0x2c), *(short const *)trigger))
+            if (*(short const *)(trigger + 2) == g_4686c4 && trigger_volume_contains_object(*(long *)(player + 0x2c), *(short const *)trigger))
             {
                 result = false;
                 break;
@@ -264,7 +267,7 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
             *(vector3f *)(unit + 0x180) = direction;
             if (*(short *)(player + 0x28) != NONE)
             {
-                s_unknown_185ab0_entry *view = &g_4ed284->entries[*(short *)(player + 0x28)];
+                s_player_control_view *view = &g_4ed284->entries[*(short *)(player + 0x28)];
                 s_view_angles *angles = &view->angles;
                 angles->yaw = (real)atan2(direction.j, direction.i);
                 horizontal = direction.i * direction.i;
@@ -277,7 +280,7 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
                 ((1 << g_4e0300->data[(*(long *)(player + 0x2c) & 0xffff) * 12 + 3]) & 1))
             {
                 vector3f velocity;
-                if (function_109e00(target_index, &velocity, false))
+                if (object_get_platform_velocity(target_index, &velocity, false))
                 {
                     byte *current = attachment_object(*(long *)(player + 0x2c));
                     target = attachment_object(target_index);
@@ -293,13 +296,13 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
                     *(long *)(current + 0x3e4) = *(long *)(target + 0x3e4);
                     *(long *)(current + 0x3e8) = *(long *)(target + 0x3e8);
                     long current_index = *(long *)(player + 0x2c);
-                    function_b7740(current_index, &velocity, NULL, false);
-                    function_1c4b00(current_index, &velocity, NULL, 1);
+                    object_store_velocities(current_index, &velocity, NULL, false);
+                    havok_object_set_velocity(current_index, &velocity, NULL, 1);
                     if (velocity.j * velocity.j + velocity.k * velocity.k + velocity.i * velocity.i > 0.0001f)
                     {
-                        function_b9b90(current_index, false);
-                        function_b7360(current_index);
-                        function_bba20(current_index);
+                        object_set_physics_at_rest(current_index, false);
+                        object_wake_with_parents(current_index);
+                        object_request_late_update(current_index);
                     }
                 }
             }
@@ -309,7 +312,7 @@ bool __stdcall function_14e200(long player_index, long target_index, point3f con
     }
     else
     {
-        function_14ee20(player_index, target_index);
+        player_reserve_unit_for_respawn(player_index, target_index);
     }
     return result;
 }

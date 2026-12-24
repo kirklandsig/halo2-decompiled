@@ -1,14 +1,14 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_058CB0.CPP: the Live mute lists (one per controller) and the
+/* ONLINE_MUTELIST.CPP: the Live mute lists (one per controller) and the
    session state queries */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include "globals.h"
 #include "online_tasks.h"
-#include "unknown_058dd0.h"
-#include "unknown_058ee0.h"
+#include "session_states.h"
+#include "party_and_match_sessions.h"
 #include <string.h>
 
 /* the mute list startup task, and each controller's mute list task, users
@@ -40,7 +40,7 @@ void online_mutelist_startup(long controller_index)
 		long task_index = online_task_new_if_logged_on();
 		if (task_index != NONE)
 		{
-			s_type_9df9da *task = function_6b910(task_index);
+			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
 			{
 				if (SUCCEEDED(XOnlineMutelistStartup(NULL, (PXONLINETASK_HANDLE)&task->handle)))
@@ -52,7 +52,7 @@ void online_mutelist_startup(long controller_index)
 				}
 				else
 				{
-					function_6b640(g_4c99c0.startup_task);
+					online_task_close(g_4c99c0.startup_task);
 					g_4c99c0.startup_task = NONE;
 				}
 			}
@@ -67,14 +67,14 @@ void online_mutelist_dispose(long controller_index)
 
 	if (g_4c99c0.tasks[controller_index] != NONE)
 	{
-		function_6b640(g_4c99c0.tasks[controller_index]);
+		online_task_close(g_4c99c0.tasks[controller_index]);
 		g_4c99c0.tasks[controller_index] = NONE;
 		g_4c99c0.user_counts[controller_index] = NONE;
 		memset(g_4c99c0.users[controller_index], 0, sizeof(g_4c99c0.users[controller_index]));
 	}
 	if (startup_task != NONE && !online_task_exists(12, 0xff))
 	{
-		function_6b640(startup_task);
+		online_task_close(startup_task);
 		g_4c99c0.startup_task = NONE;
 	}
 }
@@ -82,12 +82,12 @@ void online_mutelist_dispose(long controller_index)
 // @retail 0x58b70
 void online_mutelist_get(long controller_index)
 {
-	if (g_4c99c0.tasks[controller_index] == NONE || !function_6b910(g_4c99c0.tasks[controller_index]))
+	if (g_4c99c0.tasks[controller_index] == NONE || !online_task_from_index(g_4c99c0.tasks[controller_index]))
 	{
 		long task_index = online_task_new_if_logged_on();
 		if (task_index != NONE)
 		{
-			s_type_9df9da *task = function_6b910(task_index);
+			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
 			{
 				g_4c99c0.user_counts[controller_index] = NONE;
@@ -101,7 +101,7 @@ void online_mutelist_get(long controller_index)
 				}
 				else
 				{
-					function_6b640(g_4c99c0.tasks[controller_index]);
+					online_task_close(g_4c99c0.tasks[controller_index]);
 					g_4c99c0.tasks[controller_index] = NONE;
 				}
 			}
@@ -146,8 +146,9 @@ bool online_mutelist_contains(long controller_index, const XUID *xuid)
 	return result;
 }
 
+// Tells whether this machine hosts the session, also while it hands the hosting over or leaves.
 // @retail 0x58d20
-inline bool c_class_58d20::function_058d20()
+inline bool c_network_game_session::is_session_host()
 {
 	bool result = false;
 	long current = state;
@@ -164,8 +165,9 @@ inline bool c_class_58d20::function_058d20()
 	return result;
 }
 
+// Tells whether this machine is the leader of the established session.
 // @retail 0x58d50
-inline bool function_058d50(c_class_58d20 *s)
+inline bool network_session_local_is_leader(c_network_game_session *s)
 {
 	bool result = false;
 	if (s->state > 2 && s->state <= 8)
@@ -175,8 +177,9 @@ inline bool function_058d50(c_class_58d20 *s)
 	return result;
 }
 
+// Tells whether the session is running with this machine in it, as host or as member.
 // @retail 0x58d70
-inline bool function_058d70(c_class_58d20 *s)
+inline bool network_session_is_established(c_network_game_session *s)
 {
 	if (s->state > 2 && s->state <= 8)
 	{

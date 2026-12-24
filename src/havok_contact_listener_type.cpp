@@ -5,16 +5,16 @@
 #include "shape_contact_listener.h"
 #include "eight_values_2d96c0.h"
 
-struct object_4802f8;
-extern object_4802f8 g_4802f8;
+struct s_havok_shape_base_type;
+extern s_havok_shape_base_type g_4802f8;
 
-struct object_4804dc
+struct s_havok_contact_listener_type
 {
-    eight_values_2d96c0 fields;
+    c_havok_type_descriptor fields;
 };
 
-object_4804dc g_4804dc = {
-    eight_values_2d96c0(0, (long)&g_4802f8, 0, 4, 0, 0, 0, 0) // verified at 0x378f40
+s_havok_contact_listener_type g_4804dc = {
+    c_havok_type_descriptor(0, (long)&g_4802f8, 0, 4, 0, 0, 0, 0) // verified at 0x378f40
 };
 
 // @retail 0x2fdfa0

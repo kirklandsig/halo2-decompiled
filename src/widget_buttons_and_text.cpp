@@ -1,66 +1,70 @@
 // @flags /O1 /arch:SSE /Gr
-/* UNKNOWN_253C8B.CPP: the button widget (type 3, vtable 0x45a628), and the
+/* WIDGET_BUTTONS_AND_TEXT.CPP: the button widget (type 3, vtable 0x45a628), and the
    texts and buttons a screen's definition describes */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "screen_widgets.h"
-#include "unknown_19b516.h"
-#include "unknown_234c64.h"
+#include "ui_widget_base.h"
+#include "window_channels.h"
 #include "globals.h"
-#include "unknown_030290.h"
+#include "render_view_records.h"
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-bool function_13ee20(word const *text, long font);
+bool text_string_is_ready(word const *text, long font);
 extern color3f *g_468724;
 color4f const *g_4686e0 = &g_440a30;
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
-void function_22cd48(c_class_22cc8e *text, short_rectangle2d const *bounds,
+void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
-void function_235d69(short_rectangle2d const *rectangle, real depth,
+void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
     short_rectangle2d const *screen, color4f const *color);
 
 /* a bitmap tag: its bitmaps */
-struct s_bitmap_group_view_2541
+struct s_button_bitmap_group
 {
 	byte unknown00[0x44];
 	long bitmap_count;
 };
 void ui_definition_get_subtitle_text(long type, word *buffer);
 
+// Draws a button label and sprite, updates focus and calls the registered actions when pressed.
 // @retail 0x253c8b
-c_class_19b8b1::c_class_19b8b1(short valuef8, word user_flags) :
-	c_class_1a2c81(3, user_flags),
+c_menu_push_button::c_menu_push_button(short valuef8, word user_flags) :
+	c_ui_widget(3, user_flags),
 	valuef4(0),
 	valuef8(valuef8)
 {
 }
 
-// @retail 0x237623 deleting c_class_19b8b1
-// @retail 0x19b8b1 destructor c_class_19b8b1
+// Returns the text object owned by a widget or the character array owned by a text buffer.
+// @retail 0x237623 deleting c_menu_push_button
+// @retail 0x19b8b1 destructor c_menu_push_button
 
+// Returns the text object owned by a widget or the character array owned by a text buffer.
 // @retail 0x237607
-c_class_22cc8e *c_class_19b8b1::function_22f52e()
+c_ui_text_base *c_menu_push_button::widget_get_text_buffer()
 {
 	return &text;
 }
 
+// Looks up the requested string on the containing screen and assigns it to the text widget.
 // @retail 0x2541b2
-void c_class_19b8b1::function_253b1a(long string_handle)
+void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 {
-	c_class_1473c9 *screen = get_screen();
+	c_ui_screen *screen = get_screen();
 
 	if (screen)
 	{
 		struct s_string_buffer
 		{
 			word text[0x100];
-			void load(c_widget *screen, long handle) { screen->function_230134(handle, text); }
+			void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 		} buffer;
 
 		buffer.text[0] = 0;
 		buffer.load((c_widget *)screen, string_handle);
-		function_22f52e()->set_text(buffer.text);
+		widget_get_text_buffer()->set_text(buffer.text);
 	}
 }
 
@@ -68,13 +72,13 @@ void c_class_19b8b1::function_253b1a(long string_handle)
 
 /* shows a text of the definition in the widget */
 // @retail 0x253765
-void function_253765(c_text_widget_45a5e0 *widget, short index, s_text_block const *definition)
+void widget_text_apply_definition(c_label_widget_base *widget, short index, s_text_block const *definition)
 {
-	c_class_1473c9 *screen = widget->get_screen();
+	c_ui_screen *screen = widget->get_screen();
 	struct s_string_buffer
 	{
 		word text[0x100];
-		void load(c_widget *screen, long handle) { screen->function_230134(handle, text); }
+		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 	} buffer;
 	long justification;
 	long font;
@@ -103,28 +107,28 @@ void function_253765(c_text_widget_45a5e0 *widget, short index, s_text_block con
 	color3f color = definition->color;
 	buffer.load((c_widget *)screen, definition->string_handle);
 	widget->bounds = definition->bounds;
-	widget->function_22f52e()->setup(buffer.text, font, &color, (short)value14, NONE, justification, NONE);
+	widget->widget_get_text_buffer()->setup(buffer.text, font, &color, (short)value14, NONE, justification, NONE);
 	if (definition->flags & 8)
 	{
-		s_type_954545 *globals = ui_definition_get();
-		short text_flags = widget->function_22f52e()->value14;
+		s_ui_globals_definition *globals = ui_definition_get();
+		short text_flags = widget->widget_get_text_buffer()->value14;
 
 		text_flags |= 4;
-		widget->function_22f52e()->value14 = text_flags;
+		widget->widget_get_text_buffer()->value14 = text_flags;
 		if (globals)
 		{
 			real value = globals->value4c;
 
-			widget->function_22f52e()->value20 = value;
+			widget->widget_get_text_buffer()->value20 = value;
 		}
-		widget->function_22f52e()->cursor = 0;
+		widget->widget_get_text_buffer()->cursor = 0;
 	}
-	function_13ee20(widget->function_22f52e()->function_22f52e(), font);
+	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
 /* shows a text with these bounds, colour and font in the widget */
 // @retail 0x2538a6
-void function_2538a6(c_text_widget_45a5e0 *widget, short value04, short font, short flags, color4f const *color, s_widget_bounds const *bounds)
+void widget_text_set_style(c_label_widget_base *widget, short value04, short font, short flags, color4f const *color, s_widget_bounds const *bounds)
 {
 	s_text_block definition;
 
@@ -135,12 +139,12 @@ void function_2538a6(c_text_widget_45a5e0 *widget, short value04, short font, sh
 	definition.string_handle = NONE;
 	definition.font = font;
 	definition.bounds = *bounds;
-	function_253765(widget, NONE, &definition);
+	widget_text_apply_definition(widget, NONE, &definition);
 }
 
 /* the subtitle shows the user's gamertag */
 // @retail 0x253bc9
-void function_253bc9(c_text_widget_458940 *widget, long subtitle_type)
+void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type)
 {
 	if (ui_definition_get())
 	{
@@ -148,16 +152,16 @@ void function_253bc9(c_text_widget_458940 *widget, long subtitle_type)
 
 		buffer[0] = 0;
 		ui_definition_get_subtitle_text(subtitle_type, buffer);
-		widget->function_22f52e()->set_text(buffer);
+		widget->widget_get_text_buffer()->set_text(buffer);
 	}
 }
 
 /* the button's definition in its screen's first pane */
 // @retail 0x253cc8
-s_button_block *function_253cc8(c_class_19b8b1 *button)
+s_button_block *widget_button_get_definition(c_menu_push_button *button)
 {
 	s_button_block *result = 0;
-	c_class_1473c9 *screen = button->get_screen();
+	c_ui_screen *screen = button->get_screen();
 
 	if (screen)
 	{
@@ -174,15 +178,15 @@ s_button_block *function_253cc8(c_class_19b8b1 *button)
 /* draws the button: its definition's sprite, offset from its bounds, then its text (or, when
    the global outline flag is set, its index inside an outline) */
 // @retail 0x253ea8
-void c_class_19b8b1::v4(long screen_rect_address)
+void c_menu_push_button::v4(long screen_rect_address)
 {
     short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
-    s_button_block *definition = function_253cc8(this);
+    s_button_block *definition = widget_button_get_definition(this);
     real alpha = animation.scale;
     real depth = get_depth();
     byte debug = g_54d598.unknown05[2];
     short x, y;
-    function_2363d4(screen, &x, &y);
+    ui_get_split_screen_offset(screen, &x, &y);
     short_rectangle2d rectangle;
     get_bounds((s_widget_bounds *)&rectangle);
     rectangle.left += x;
@@ -211,28 +215,28 @@ void c_class_19b8b1::v4(long screen_rect_address)
         to.y0 += offset_y;
         to.x1 += offset_x;
         to.y1 += offset_y;
-        function_23618e(&to, depth, screen);
-        function_235e5e(element, &from, &to, ((dword)opacity << 24) | 0xffffff, 1, 0);
+        ui_project_rectangle(&to, depth, screen);
+        ui_draw_sprite(element, &from, &to, ((dword)opacity << 24) | 0xffffff, 1, 0);
     }
     if (debug)
     {
         c_user_interface_text_buffer_32 label;
         word buffer[16];
         unicode_string_snprintf(buffer, 16, (word const *)L"%d", value0a);
-        c_class_22cc8e *label_text = &label;
+        c_ui_text_base *label_text = &label;
         label_text->setup(buffer, 0, g_468724, 0, NONE, 0, NONE);
-        function_22cd48(label_text, &rectangle, &rectangle, depth, alpha, screen);
-        function_235d69(&rectangle, depth, screen, g_4686e0);
+        widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
+        ui_draw_rectangle_outline(&rectangle, depth, screen, g_4686e0);
     }
     else
-        function_22cd48(function_22f52e(), &rectangle, &rectangle, depth, alpha, screen);
+        widget_text_draw(widget_get_text_buffer(), &rectangle, &rectangle, depth, alpha, screen);
 }
 
 /* shows the button as its definition describes it */
 // @retail 0x253cff
-void function_253cff(c_class_19b8b1 *button)
+void widget_button_apply_definition(c_menu_push_button *button)
 {
-	s_button_block *definition = function_253cc8(button);
+	s_button_block *definition = widget_button_get_definition(button);
 	color3f color;
 	long value14 = 0;
 	word buffer[0x100];
@@ -245,7 +249,7 @@ void function_253cff(c_class_19b8b1 *button)
 	color.blue = 1.0f;
 	if (definition)
 	{
-		c_class_1473c9 *screen = button->get_screen();
+		c_ui_screen *screen = button->get_screen();
 		s_screen_pane *pane;
 
 		dword flags = definition->flags;
@@ -281,7 +285,7 @@ void function_253cff(c_class_19b8b1 *button)
 		button->bounds = definition->bounds;
 		button->value68 = definition->value04 - 1;
 		button->value6a = definition->value34;
-		((c_widget *)screen)->function_230134(definition->string_handle, buffer);
+		((c_widget *)screen)->screen_get_string(definition->string_handle, buffer);
 		color = definition->color;
 		font = definition->font;
 		pane = screen->get_first_pane();
@@ -295,24 +299,24 @@ void function_253cff(c_class_19b8b1 *button)
 
 /* the value of the button's definition */
 // @retail 0x2540d3
-long c_class_19b8b1::v6()
+long c_menu_push_button::v6()
 {
-	s_button_block *definition = function_253cc8(this);
+	s_button_block *definition = widget_button_get_definition(this);
 
 	return definition ? definition->value06 : 0;
 }
 
-void function_24c7e4(void *list, s_event **event, long *key);
-void function_236299(long sound);
+void delegate_broadcast_widget_activation(void *list, s_event **event, long *key);
+void ui_play_sound(long sound);
 
 // @retail 0x253e24
-void c_class_19b8b1::v3()
+void c_menu_push_button::v3()
 {
 	color3f color;
 
 	if (is_in_window())
 	{
-		s_type_954545 *globals = ui_definition_get();
+		s_ui_globals_definition *globals = ui_definition_get();
 
 		if (globals)
 		{
@@ -327,7 +331,7 @@ void c_class_19b8b1::v3()
 	}
 	else
 	{
-		s_button_block *definition = function_253cc8(this);
+		s_button_block *definition = widget_button_get_definition(this);
 
 		if (definition)
 		{
@@ -340,18 +344,18 @@ void c_class_19b8b1::v3()
 			color.green = 1.0f;
 		}
 	}
-	function_22f52e()->color = color;
-	c_class_1a2c81::v3();
+	widget_get_text_buffer()->color = color;
+	c_ui_widget::v3();
 }
 
 // @retail 0x2540e8
-bool c_class_19b8b1::v10(s_widget_event *event)
+bool c_menu_push_button::v10(s_widget_event *event)
 {
 	long sound;
 
 	if (event->type == 5 && (event->param == 0 || event->param == 12))
 	{
-		function_24c7e4(&handlers, (s_event **)&event, (long *)&valuef8);
+		delegate_broadcast_widget_activation(&handlers, (s_event **)&event, (long *)&valuef8);
 		sound = 1;
 	}
 	else if (event->type == 3)
@@ -388,26 +392,26 @@ bool c_class_19b8b1::v10(s_widget_event *event)
 			goto not_handled;
 		}
 		v9();
-		function_236299(0);
+		ui_play_sound(0);
 		return true;
 	}
 	else
 	{
 	not_handled:
-		return c_class_1a2c81::v10(event);
+		return c_ui_widget::v10(event);
 	}
-	function_236299(sound);
+	ui_play_sound(sound);
 	return true;
 }
 
 // @retail 0x254173
-long c_class_19b8b1::v17()
+long c_menu_push_button::v17()
 {
-	s_button_block *definition = function_253cc8(this);
+	s_button_block *definition = widget_button_get_definition(this);
 
 	if (definition && definition->bitmap_tag_index != NONE)
 	{
-		s_bitmap_group_view_2541 *bitmaps = (s_bitmap_group_view_2541 *)g_4e3b44[definition->bitmap_tag_index & 0xffff].bytes;
+		s_button_bitmap_group *bitmaps = (s_button_bitmap_group *)g_4e3b44[definition->bitmap_tag_index & 0xffff].bytes;
 		long count = bitmaps->bitmap_count;
 
 		if (is_in_window() && count > 1)
@@ -420,19 +424,19 @@ long c_class_19b8b1::v17()
 
 /* sets the text when its characters are in the font's cache */
 // @retail 0x253af2
-void function_253af2(c_class_1a2c81 *widget, word *string)
+void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 {
-	if (function_13ee20(string, widget->function_22f52e()->value04))
+	if (text_string_is_ready(string, widget->widget_get_text_buffer()->value04))
 	{
-		widget->function_22f52e()->set_text(string);
+		widget->widget_get_text_buffer()->set_text(string);
 	}
 }
 
 /* the text's definition in its screen's current pane */
 // @retail 0x253c06
-s_text_block *function_253c06(c_class_1a2c81 *text)
+s_text_block *widget_text_get_definition(c_ui_widget *text)
 {
-	c_class_1473c9 *screen = text->get_screen();
+	c_ui_screen *screen = text->get_screen();
 	s_text_block *result = 0;
 
 	if (screen)
@@ -447,17 +451,17 @@ s_text_block *function_253c06(c_class_1a2c81 *text)
 	return result;
 }
 
-s_screen_definition *function_22f871(c_class_1473c9 *screen);
+s_screen_definition *screen_get_definition(c_ui_screen *screen);
 
 /* shows a string id of a value block of the screen's definition */
 // @retail 0x253c3a
-void function_253c3a(long block_index, long index, c_text_widget_45a5e0 *widget)
+void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget)
 {
-	c_class_1473c9 *screen = widget->get_screen();
+	c_ui_screen *screen = widget->get_screen();
 
 	if (screen)
 	{
-		s_screen_definition *definition = function_22f871(screen);
+		s_screen_definition *definition = screen_get_definition(screen);
 
 		if (definition && block_index >= 0 && block_index < definition->value_block_count)
 		{
@@ -469,7 +473,7 @@ void function_253c3a(long block_index, long index, c_text_widget_45a5e0 *widget)
 
 				if (value)
 				{
-					widget->function_253b1a(*value);
+					widget->widget_text_set_from_screen(*value);
 				}
 			}
 		}

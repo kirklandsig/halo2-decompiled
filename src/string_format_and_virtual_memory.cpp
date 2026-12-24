@@ -1,14 +1,15 @@
 // @flags /O2 /Gr
-/* UNKNOWN_11C9C0.CPP: bounded text formatting, virtual memory wrappers */
+/* STRING_FORMAT_AND_VIRTUAL_MEMORY.CPP: bounded text formatting, virtual memory wrappers */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <xtl.h>
 
+// Formats text into a buffer of the given size and always ends it with a zero.
 // @retail 0x11c9c0
-char *function_11c9c0(char *buffer, long maximum_count, const char *format, ...)
+char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...)
 {
 	va_list arguments;
 	va_start(arguments, format);
@@ -17,8 +18,9 @@ char *function_11c9c0(char *buffer, long maximum_count, const char *format, ...)
 	return buffer;
 }
 
+// Appends formatted text to the string in a buffer of the given size.
 // @retail 0x11c9e0
-char *function_11c9e0(char *buffer, long maximum_count, const char *format, ...)
+char *string_append_formatted(char *buffer, long maximum_count, const char *format, ...)
 {
 	va_list arguments;
 	va_start(arguments, format);
@@ -30,8 +32,9 @@ char *function_11c9e0(char *buffer, long maximum_count, const char *format, ...)
 	return buffer;
 }
 
+// Allocates zeroed pages of read and write memory of the given size.
 // @retail 0x11ca20
-void * __stdcall function_11ca20(void *address)
+void * __stdcall virtual_memory_allocate(void *address)
 {
 	void *memory = VirtualAlloc(NULL, (SIZE_T)address, 0x101000, PAGE_READWRITE);
 	if (!memory)
@@ -41,8 +44,9 @@ void * __stdcall function_11ca20(void *address)
 	return memory;
 }
 
+// Releases memory that was allocated as pages.
 // @retail 0x11ca50
-void __stdcall function_11ca50(void *address)
+void __stdcall virtual_memory_free(void *address)
 {
 	if (!VirtualFree(address, 0, MEM_RELEASE))
 	{
@@ -50,13 +54,14 @@ void __stdcall function_11ca50(void *address)
 	}
 }
 
+// Ignores its argument and returns 0; stands in callback tables where nothing is to be done.
 // @retail 0x11ca70
-long __stdcall function_11ca70(long unused)
+long __stdcall callback_return_zero(long unused)
 {
 	return 0;
 }
 
-void __stdcall function_72c70(dword value);
+void __stdcall callback_ignore_argument(dword value);
 
 struct s_memory_callbacks
 {
@@ -69,17 +74,18 @@ struct s_memory_callbacks
 // retail .rdata 0x453300
 extern const s_memory_callbacks g_453300 =
 {
-	function_11ca70,
-	function_72c70,
-	function_11ca20,
-	function_11ca50,
+	callback_return_zero,
+	callback_ignore_argument,
+	virtual_memory_allocate,
+	virtual_memory_free,
 };
 
 const void *g_479860 = (const void *)&g_453300.allocate;
 const void *g_479864 = (const void *)&g_453300;
 
+// Turns the console's language setting into the game's own language number, English by default.
 // @retail 0x11ca80
-long function_11ca80(long value)
+long language_from_console_setting(long value)
 {
 	switch (value)
 	{

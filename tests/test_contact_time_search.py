@@ -218,11 +218,11 @@ class Run:
 @pytest.mark.parametrize('difficult', [False, True])
 def test_contact_time_search(solver_images, precision, overflow, mutate, difficult):
     retail, compiled, mapping = solver_images
-    entries = [0x317950, symbol(mapping, 'narrow_phase_317c00::function_317950')]
+    entries = [0x317950, symbol(mapping, 'c_havok_island_narrow_phase::havok_narrow_phase_search_pairs')]
     globals_ = [(0x480118, 0x480154, 0x480158),
                 tuple(symbol(mapping, name) for name in ('g_480118', 'g_480154', 'g_480158'))]
-    names = {'minimum': 'function_3163c0', 'bisect': 'time_search_316460::function_316460',
-             'construct': 'stack_array_317060::stack_array_317060', 'destroy': 'stack_array_317060::~stack_array_317060'}
+    names = {'minimum': 'havok_contacts_minimum_distance', 'bisect': 'c_havok_contact_time_search::havok_pair_search_contact_time',
+             'construct': 's_havok_stack_contact_array::s_havok_stack_contact_array', 'destroy': 's_havok_stack_contact_array::~s_havok_stack_contact_array'}
     helpers = [dict(zip((0x3163c0, 0x316460, 0x317060, 0x317100), names)),
                {symbol(mapping, name): kind for kind, name in names.items()}]
     coverage = set()

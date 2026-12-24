@@ -4,5 +4,5 @@
 // (top bit of the capacity).
 #include "array_owner_2dc150.h"
 
-// @retail 0x2dc190 deleting array_owner_2dc150
-// @retail 0x2dc1c0 destructor array_owner_2dc150
+// @retail 0x2dc190 deleting c_havok_array_service
+// @retail 0x2dc1c0 destructor c_havok_array_service

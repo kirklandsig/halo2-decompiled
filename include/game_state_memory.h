@@ -1,7 +1,7 @@
-/* UNKNOWN_123B30.H: the game state allocator */
+/* GAME_STATE_MEMORY.H: the game state allocator */
 
-#ifndef UNKNOWN_123B30_H
-#define UNKNOWN_123B30_H
+#ifndef GAME_STATE_MEMORY_H
+#define GAME_STATE_MEMORY_H
 
 /* the header at the start of the game state (0x1288 bytes) */
 struct s_arena_header
@@ -48,7 +48,7 @@ static inline void const *buffer_after_header(void const *buffer, long header_si
 	return buffer ? (char const *)buffer + header_size : 0;
 }
 
-void *function_123d40(char const *name, char const *type, long size);
+void *game_state_reserve_block(char const *name, char const *type, long size);
 void *game_state_malloc_aligned(char const *name, char const *type, long size, long alignment_bits);
 
 #include "data_array.h"

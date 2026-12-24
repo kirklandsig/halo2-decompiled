@@ -1,14 +1,14 @@
 // @flags /O2 /Gr
-/* UNKNOWN_1F9240.CPP: the path settings of an actor */
+/* ACTOR_PATH_SETTINGS.CPP: the path settings of an actor */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "command_scripts.h"
-#include "unknown_2729b0.h"
-#include "unknown_1f9240.h"
+#include "actor_character_variants.h"
+#include "actor_path_settings.h"
 
-long function_1e4a50(long index);
+long character_movement_settings_get(long index);
 
 /* a tag whose block at +0x4c starts with the mask of what may be pathed
    through (the style tags) */
@@ -26,7 +26,7 @@ struct s_path_character_tag
 	long style_tag_index;
 };
 
-/* the movement properties of a character (function_1e4a50) */
+/* the movement properties of a character (character_movement_settings_get) */
 struct s_path_movement_properties
 {
 	byte unknown00[0x10];
@@ -78,8 +78,9 @@ inline s_path_squad_definition *path_squad_definition_get(short index)
 	return result;
 }
 
+// Combines character, script or squad restrictions with movement limits for the actor or its vehicle.
 // @retail 0x1f9240
-bool function_1f9240(long actor_index, s_path_settings *settings)
+bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_path_character_tag *character = (s_path_character_tag *)g_4e3b44[actor->unknown054 & 0xffff].bytes;
@@ -128,7 +129,7 @@ bool function_1f9240(long actor_index, s_path_settings *settings)
 			}
 			else
 			{
-				s_path_mask_tag *variant = (s_path_mask_tag *)function_2729b0((s_2729b0_starting_location *)definition);
+				s_path_mask_tag *variant = (s_path_mask_tag *)scenario_starting_location_get_variant((s_scenario_starting_location_variant *)definition);
 
 				if (!variant || variant->mask_count <= 0)
 				{
@@ -145,7 +146,7 @@ bool function_1f9240(long actor_index, s_path_settings *settings)
 done:
 	settings->flags |= 1;
 
-	properties = (s_path_movement_properties *)function_1e4a50(actor->unknown054);
+	properties = (s_path_movement_properties *)character_movement_settings_get(actor->unknown054);
 	settings->unknown0c = false;
 	settings->unknown08 = 0;
 	settings->unknown04 = 0;
@@ -155,7 +156,7 @@ done:
 	settings->unknown14 = 0;
 	if (actor->unknown266)
 	{
-		s_tag_element *element = function_1e5450(actor_index, object_get(actor->unknown26c)->tag_index);
+		s_tag_element *element = actor_get_character_vehicle_entry(actor_index, object_get(actor->unknown26c)->tag_index);
 
 		if (element)
 		{

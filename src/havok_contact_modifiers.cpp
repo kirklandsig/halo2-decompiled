@@ -13,7 +13,7 @@ static __forceinline unsigned long modifier_scale_bits(float const &value)
 	return bits;
 }
 
-static __forceinline void install_mass_scales(contact_modifier_view_315340 *contact,
+static __forceinline void install_mass_scales(s_havok_contact_modifier_view *contact,
 	unsigned long const &a, unsigned long const &b)
 {
 	// Retail copies integer words through the scalar parameters' home slots.
@@ -30,10 +30,11 @@ static __forceinline void install_mass_scales(contact_modifier_view_315340 *cont
 	contact->table = g_480770;
 }
 
+// Installs inverse mass scales on an unmodified contact in the order of its two bodies.
 // @retail 0x315340
-void __cdecl function_315340(void *manager, hkEntity *first, hkEntity *second, float scale_first, float scale_second)
+void __cdecl havok_contact_set_mass_scales(void *manager, hkEntity *first, hkEntity *second, float scale_first, float scale_second)
 {
-	contact_modifier_view_315340 *contact = (contact_modifier_view_315340 *)((unsigned char *)manager + 0x10);
+	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)((unsigned char *)manager + 0x10);
 	if (contact->table == g_480990)
 	{
 		unsigned long a, b;
@@ -57,10 +58,11 @@ static __forceinline void store_modifier_sign(float *out, float value)
 	*(unsigned long *)out = *(unsigned long const volatile *)&value;
 }
 
+// Adds a velocity modifier to an unmodified contact with the sign chosen for the specified body.
 // @retail 0x3153c0
-void __cdecl function_3153c0(void *manager, void *body, void const *velocity)
+void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity)
 {
-	contact_modifier_view_315340 *contact = (contact_modifier_view_315340 *)((unsigned char *)manager + 0x10);
+	s_havok_contact_modifier_view *contact = (s_havok_contact_modifier_view *)((unsigned char *)manager + 0x10);
 	float sign = 1.0f;
 	if (contact->body_a == body) sign = -1.0f;
 	if (contact->table == g_480990)
@@ -80,9 +82,9 @@ void __cdecl function_3153c0(void *manager, void *body, void const *velocity)
 // Apply a velocity projection to the fourth component of two consecutive
 // linear solver rows. The input words need not have vector alignment.
 // @retail 0x315440
-void __cdecl add_velocity_bias_315440(void *, velocity_record_315440 *record)
+void __cdecl havok_contact_apply_velocity_bias(void *, s_havok_contact_velocity_bias *record)
 {
-	contact_term_315440 *terms = record->terms;
+	s_havok_contact_solver_row *terms = record->terms;
 	__m128 velocity, first, second;
 	for (int i = 0; i < 4; ++i) velocity.m128_f32[i] = record->velocity[i];
 	for (int i = 0; i < 4; ++i) first.m128_f32[i] = terms[0].linear[i];

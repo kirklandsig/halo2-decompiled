@@ -1,17 +1,17 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_06B590.CPP: Xbox Live logon users, services and passcodes
+/* ONLINE_LOGON.CPP: Xbox Live logon users, services and passcodes
    (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "online_tasks.h"
 #include "online_presence.h"
 #include "globals.h"
-#include "unknown_075870.h"
-#include "unknown_0662e0.h"
+#include "session_channel_observer.h"
+#include "network_configuration_records.h"
 #include "pending_messages.h"
 
 /* the services the logon asks for; the last one is not a Live service */
@@ -61,9 +61,9 @@ void online_get_logon_users(XONLINE_USER *users)
 		memcpy(users, logon_users, sizeof(XONLINE_USER) * XONLINE_MAX_LOGON_USERS);
 }
 
-#include "unknown_06c1d0.h"
+#include "online_presence_clear.h"
 
-/* the mute lists (unknown_058cb0.cpp) */
+/* the mute lists (online_mutelist.cpp) */
 void online_mutelist_startup(long controller_index);
 void online_mutelist_dispose(long controller_index);
 void online_mutelist_get(long controller_index);
@@ -113,7 +113,7 @@ long online_get_logon_users_status(void)
 }
 
 // @retail 0x6c750
-long online_task_get_change_logon_status(s_type_9df9da *task)
+long online_task_get_change_logon_status(s_online_operation_record *task)
 {
 	HRESULT results[XONLINE_MAX_LOGON_USERS];
 	long status = 0;
@@ -162,8 +162,9 @@ bool online_user_requires_passcode(const XONLINE_USER *user)
 	return result;
 }
 
+// Gets the Xbox Live passcode key of a controller button, or 0 if it has none.
 // @retail 0x6c850
-byte function_6c850(byte button)
+byte online_passcode_from_button(byte button)
 {
 	switch (button)
 	{
@@ -270,8 +271,9 @@ void online_connect_to_service_20(void)
 
 extern bool g_50944f;
 
+// Signs a user in: starts the logon, or changes the logon users if there is one; the task or -1.
 // @retail 0x6c8b0
-long function_6c8b0(long controller, XONLINE_USER *user)
+long online_logon_add_user(long controller, XONLINE_USER *user)
 {
  long result = NONE;
  if (g_transport_globals.initialized && g_transport_globals.started)
@@ -282,7 +284,7 @@ long function_6c8b0(long controller, XONLINE_USER *user)
    memset(users, 0, sizeof(users));
    users[controller] = *user;
    g_467214 = online_task_new();
-   s_type_9df9da *task = function_6b910(g_467214);
+   s_online_operation_record *task = online_task_from_index(g_467214);
    if (task)
    {
     DWORD services[k_online_service_count];
@@ -298,7 +300,7 @@ long function_6c8b0(long controller, XONLINE_USER *user)
     }
     else
     {
-     function_6b640(g_467214);
+     online_task_close(g_467214);
      g_467214 = NONE;
     }
    }
@@ -314,7 +316,7 @@ long function_6c8b0(long controller, XONLINE_USER *user)
      users[i] = *(const XONLINE_USER *)((const byte *)&g_54e8e0[i] + 0x470);
    }
    long index = online_task_new_if_logged_on();
-   s_type_9df9da *task = online_task_try_get(index);
+   s_online_operation_record *task = online_task_try_get(index);
    if (task)
    {
     g_50944f = false;
@@ -327,7 +329,7 @@ long function_6c8b0(long controller, XONLINE_USER *user)
      result = index;
     }
     else
-     function_6b640(index);
+     online_task_close(index);
    }
   }
  }
@@ -354,26 +356,27 @@ struct s_game_variant_globals
 };
 extern s_pending_message_header g_479780;
 extern s_game_variant_globals g_47d8f4;
-void __stdcall function_8e0f0(long index, long result);
+void __stdcall pending_message_finish(long index, long result);
 void online_tasks_dispose_all(void);
-void function_190da5(long index);
-void function_7f410(void);
+void player_slot_clear_online_user(long index);
+void bandwidth_estimate_recalculate(void);
 
+// Ends the logon: drops file requests and tasks, clears all users and resets the online files.
 // @retail 0x6cb60
-void function_6cb60(void)
+void online_logon_end(void)
 {
  if (g_467214 != NONE)
  {
   for (long i = 0; i < 32; i++)
-   function_8e0f0(i, 13);
+   pending_message_finish(i, 13);
   online_tasks_dispose_all();
   g_467214 = NONE;
  }
  for (long controller = 0; controller != NONE; controller = controller_index_next(controller))
-  function_190da5(controller);
+  player_slot_clear_online_user(controller);
  g_4cf8e4->flag4e00 = false;
  g_4cf95c = false;
- function_7f410();
+ bandwidth_estimate_recalculate();
  for (long i = 0; i < g_transport_globals.transition_function_count; i++)
   if (g_transport_globals.reset_functions[i])
    g_transport_globals.reset_functions[i](g_transport_globals.contexts[i]);
@@ -382,54 +385,56 @@ void function_6cb60(void)
  g_477058.field_4 &= (word)~2;
 }
 
-void function_8e5e0(long status, long task_index);
+void pending_message_transfer_finished(long status, long task_index);
 
+// Turns the result of an online file task into a status and reports it to the request it was for.
 // @retail 0x6c4a0
-void function_6c4a0(long result, long task_index)
+void online_file_task_finished(long result, long task_index)
 {
  switch (result)
  {
  case 0:
  case 0x1500f0:
-  function_8e5e0(0, task_index); break;
+  pending_message_transfer_finished(0, task_index); break;
  case (long)0x8007000e:
  case (long)0x80150002:
  case (long)0x80150003:
  case (long)0x80150005:
  case (long)0x80150006:
  case (long)0x80150008:
-  function_8e5e0(2, task_index); break;
+  pending_message_transfer_finished(2, task_index); break;
  case (long)0x80150004:
  case (long)0x8015c002:
-  function_8e5e0(3, task_index); break;
+  pending_message_transfer_finished(3, task_index); break;
  case (long)0x8015c004:
  case (long)0x8015c007:
-  function_8e5e0(5, task_index); break;
+  pending_message_transfer_finished(5, task_index); break;
  case (long)0x8015c006:
  case (long)0x8015c008:
  case (long)0x8015c009:
-  function_8e5e0(4, task_index); break;
+  pending_message_transfer_finished(4, task_index); break;
  default:
-  function_8e5e0(1, task_index); break;
+  pending_message_transfer_finished(1, task_index); break;
  }
 }
 
-void function_190d0a(long index);
+void player_slot_dispose_online_tasks(long index);
 
 #pragma inline_depth(0)
-static __forceinline void function_6cc12(long controller)
+static __forceinline void online_controller_dispose_tasks(long controller)
 {
- function_190d0a(controller);
+ player_slot_dispose_online_tasks(controller);
 }
 #pragma inline_depth(255)
 
-static __forceinline s_type_9df9da *function_6cc14(long index)
+static __forceinline s_online_operation_record *online_task_lookup(long index)
 {
  return online_task_try_get(index);
 }
 
+// Signs a user out: changes the logon users, or ends the logon if nobody else is left; the task or -1.
 // @retail 0x6cc10
-long __stdcall function_6cc10(long controller)
+long __stdcall online_logon_remove_user(long controller)
 {
  long const *controller_reference = &controller;
  controller = *controller_reference;
@@ -438,8 +443,8 @@ long __stdcall function_6cc10(long controller)
  {
   long previous = online_task_find(3, controller);
   if (previous != result)
-   function_6b640(previous);
-  function_6cc12(controller);
+   online_task_close(previous);
+  online_controller_dispose_tasks(controller);
   XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
   memset(users, 0, sizeof(users));
   long count = 0;
@@ -457,7 +462,7 @@ long __stdcall function_6cc10(long controller)
   if (count > 0)
   {
    long index = online_task_new_if_logged_on();
-   s_type_9df9da *task = function_6cc14(index);
+   s_online_operation_record *task = online_task_lookup(index);
    if (task)
    {
     online_connect_to_service_20();
@@ -469,11 +474,11 @@ long __stdcall function_6cc10(long controller)
      result = index;
      goto done;
     }
-    function_6b640(index);
+    online_task_close(index);
    }
   }
   else
-   function_6cb60();
+   online_logon_end();
  }
 done:
  return result;

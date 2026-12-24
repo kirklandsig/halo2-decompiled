@@ -1,11 +1,11 @@
 /* INTERFACE_RECTANGLE.H: what interface_rectangle_fill (0x13c050) hands to the
-   screen-space quad drawer (function_52040), and the tag data it reaches for
+   screen-space quad drawer (interface_quad_draw), and the tag data it reaches for
    the bitmap it fills with */
 #ifndef INTERFACE_RECTANGLE_H
 #define INTERFACE_RECTANGLE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* one corner of a quad: screen position, texture coordinates, packed colour */
 struct s_interface_quad_vertex
@@ -53,7 +53,7 @@ struct s_interface_rectangle_globals
 typedef char assert_interface_rectangle_globals_count[(offsetof(s_interface_rectangle_globals, entry_count) == 0x108) ? 1 : -1];
 typedef char assert_interface_rectangle_globals_entries[(offsetof(s_interface_rectangle_globals, entries) == 0x10c) ? 1 : -1];
 
-/* a quad drawing request (0x98 bytes), as function_52040 reads it: up to
+/* a quad drawing request (0x98 bytes), as interface_quad_draw reads it: up to
    three bitmaps (one per texture stage), scales and shader constants, the
    blend mode and whether the bitmaps are point sampled rather than
    filtered. The members this code does not set stay as unknownNN. */

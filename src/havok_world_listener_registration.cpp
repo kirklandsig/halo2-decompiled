@@ -14,11 +14,11 @@ public:
 	char m_bool;
 };
 
-void __cdecl function_3182b0(listener_world_315d20 *world, void *event);
+void __cdecl havok_world_notify_constraint_removed(s_havok_event_listener_groups *world, void *event);
 
-ELEMENTS_2D91D0(pointers_30ca30, void *);
+ELEMENTS_2D91D0(s_havok_world_pointer_list, void *);
 
-class handler_30ca30
+class c_havok_constraint_owner_island
 {
 public:
 	virtual void slot_0() {}
@@ -28,37 +28,38 @@ public:
 	long field_24;
 };
 
-struct owner_30ca30
+struct s_havok_constrained_body
 {
 	char unknown0[0x44];
-	handler_30ca30 *handler;
+	c_havok_constraint_owner_island *handler;
 };
 
-struct entry_30ca30
+struct s_havok_removable_constraint
 {
 	unsigned short unknown0[3];
 	unsigned short reference_count;
 	char unknown8[0xc - 8];
-	owner_30ca30 *field_c;
-	owner_30ca30 *field_10;
+	s_havok_constrained_body *field_c;
+	s_havok_constrained_body *field_10;
 };
 
-class c_1d1261
+class c_havok_component_removal_view
 {
 public:
 	char unknown0[0xfc];
-	pointers_30ca30 collected;
+	s_havok_world_pointer_list collected;
 	char unknown108[0x12c - 0x108];
 	bool holding_entries;
 
-	hkBool function_30ca30(void *arg_0);
+	hkBool havok_world_remove_constraint(void *arg_0);
 };
 
+// Removes a constraint and notifies listeners, or queues it and returns false while the world is locked.
 // @retail 0x30ca30
-hkBool c_1d1261::function_30ca30(void *arg_0)
+hkBool c_havok_component_removal_view::havok_world_remove_constraint(void *arg_0)
 {
 	hkBool result;
-	entry_30ca30 *entry = (entry_30ca30 *)arg_0;
+	s_havok_removable_constraint *entry = (s_havok_removable_constraint *)arg_0;
 	if (holding_entries == true)
 	{
 		collected.append(entry);
@@ -66,77 +67,80 @@ hkBool c_1d1261::function_30ca30(void *arg_0)
 		result.m_bool = false;
 		return result;
 	}
-	handler_30ca30 *handler = entry->field_c->handler;
+	c_havok_constraint_owner_island *handler = entry->field_c->handler;
 	if (handler->field_24 == -1)
 	{
 		handler = entry->field_10->handler;
 	}
-	function_3182b0((listener_world_315d20 *)this, entry);
+	havok_world_notify_constraint_removed((s_havok_event_listener_groups *)this, entry);
 	handler->slot_1(entry);
 	result.m_bool = true;
 	return result;
 }
 
-class c_interface_278b40;
+class c_havok_island_listener;
 
-ELEMENTS_2D91D0(interfaces_30cab0, c_interface_278b40 *);
+ELEMENTS_2D91D0(s_havok_world_callback_array, c_havok_island_listener *);
 
 // a one-byte switch passed by value
-struct s_30cb70
+struct s_havok_world_option
 {
 	byte field_0;
 };
 
-class c_3101c0
+class c_havok_world
 {
 public:
 	char unknown0[0x78];
-	interfaces_30cab0 interfaces;
+	s_havok_world_callback_array interfaces;
 	char unknown84[0xb4 - 0x84];
-	pointers_30ca30 listeners;
+	s_havok_world_pointer_list listeners;
 	char unknownc0[0x23e - 0xc0];
 	bool started;
 	byte listening;
 	bool listener_added;
 	char unknown241[0x254 - 0x241];
-	both_30c4b0 *listener;
+	c_havok_contact_threshold_listener *listener;
 
-	void function_30cab0(c_interface_278b40 *arg_0);
-	void function_30cb70(s_30cb70 arg_0);
+	void havok_world_add_island_listener(c_havok_island_listener *arg_0);
+	void havok_world_enable_contact_threshold(s_havok_world_option arg_0);
 };
 
+// Adds a world listener for island activation and deactivation.
 // @retail 0x30cab0
-void c_3101c0::function_30cab0(c_interface_278b40 *arg_0)
+void c_havok_world::havok_world_add_island_listener(c_havok_island_listener *arg_0)
 {
 	interfaces.append(arg_0);
 }
 
-class class_30caf0
+class c_havok_world_contact_subscription
 {
 public:
 	char unknown0[0xb4];
-	pointers_30ca30 pointers;
+	s_havok_world_pointer_list pointers;
 
-	void function_30caf0(void *pointer);
+	void havok_world_add_contact_listener(void *pointer);
 };
 
+// Adds a listener for contact creation, removal and updates across the world.
 // @retail 0x30caf0
-void class_30caf0::function_30caf0(void *pointer)
+void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *pointer)
 {
 	pointers.append(pointer);
 }
 
-class c_2784c4
+class c_havok_boundary_world_view
 {
 public:
 	char unknown0[0x6c];
-	pointers_30ca30 pointers;
+	s_havok_world_pointer_list pointers;
 
-	void function_30cb30(void *arg_0);
+	void havok_world_add_destruction_listener(void *arg_0);
 };
 
+// Adds a listener to be notified when the world is destroyed.
 // @retail 0x30cb30
-void c_2784c4::function_30cb30(void *arg_0)
+void c_havok_boundary_world_view::havok_world_add_destruction_listener(void *arg_0)
 {
 	pointers.append(arg_0);
 }
@@ -144,16 +148,16 @@ void c_2784c4::function_30cb30(void *arg_0)
 // the first call makes the listener, and adds it to the listeners when
 // the switch says so
 // @retail 0x30cb70
-void c_3101c0::function_30cb70(s_30cb70 arg_0)
+void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option arg_0)
 {
 	if (!started)
 	{
 		started = true;
 		listening = arg_0.field_0;
-		listener = new both_30c4b0;
+		listener = new c_havok_contact_threshold_listener;
 		if (listening)
 		{
-			listeners.append(static_cast<second_30c4b0 *>(listener));
+			listeners.append(static_cast<c_havok_contact_event_interface *>(listener));
 			listener_added = true;
 		}
 		else

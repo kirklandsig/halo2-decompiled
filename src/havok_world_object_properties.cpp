@@ -2,13 +2,14 @@
 // Havok (third-party physics library): copying an object's settings into a
 // description and back.
 #include "description_312430.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
-ELEMENTS_2D91D0(array_312530, s_havok_entity_property);
-typedef char assert_array_312530_size[(sizeof(array_312530) == sizeof(s_havok_array)) ? 1 : -1];
+ELEMENTS_2D91D0(s_havok_entity_property_array, s_havok_entity_property);
+typedef char assert_array_312530_size[(sizeof(s_havok_entity_property_array) == sizeof(s_havok_array)) ? 1 : -1];
 
+// Copies the shape, broad phase type, collision filter and properties into the object description.
 // @retail 0x312430
-void class_312430::function_312430(description_312430 *description) const
+void c_havok_object_property_view::havok_world_object_get_description(s_havok_world_object_description *description) const
 {
 	description->field_4 = field_c;
 	description->field_8 = field_24;
@@ -23,7 +24,7 @@ void class_312430::function_312430(description_312430 *description) const
 // Capture the pair and destination before either store: the first write can
 // alias the array header. Retail uses the same destination for both words.
 // @retail 0x3124c0
-void class_312430::function_3124c0(description_312430 const *description)
+void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_world_object_description const *description)
 {
 	if (field_28 != description->field_0)
 	{
@@ -32,7 +33,7 @@ void class_312430::function_3124c0(description_312430 const *description)
 	pairs.resize(description->pairs.size);
 	for (int i = 0; i < description->pairs.size; i++)
 	{
-		pair_312430 saved;
+		s_havok_description_property saved;
 		saved.field_0 = description->pairs[i].field_0;
 		saved.field_4 = description->pairs[i].field_4;
 		pairs[i] = saved;
@@ -52,5 +53,5 @@ void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 	s_havok_entity_property property;
 	property.m_key = key;
 	property.m_value = value;
-	((array_312530 *)&m_properties)->append_copy(property);
+	((s_havok_entity_property_array *)&m_properties)->append_copy(property);
 }

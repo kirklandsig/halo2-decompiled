@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_120D80.CPP: the console's preferences, kept in
+/* SAVED_PREFERENCES.CPP: the console's preferences, kept in
    z:\preferences.dat: a signed block of 0x1e8 bytes loaded at startup and
    written back asynchronously when it changes. The setters at 0x120df0,
-   0x120e40, 0x121040 and 0x121060 moved here from unknown_11fc80.cpp. */
+   0x120e40, 0x121040 and 0x121060 moved here from polygon_clip_and_projection.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "async.h"
-#include "unknown_120d80.h"
+#include "saved_preferences.h"
 #include "globals.h"
-#include "unknown_19d220.h"
+#include "game_variant_validation.h"
 #include <xtl.h>
 #include <string.h>
 
@@ -25,12 +25,12 @@ char const *g_4687ec = "z:\\preferences.dat";
 
 s_global_preferences_globals global_preferences_globals;
 
-long function_xf5684f(void const *a, void const *b, long size);
+long memory_compare_blocks(void const *a, void const *b, long size);
 
-void function_121120(void);
+void global_preferences_write_if_changed(void);
 
-bool __stdcall function_212c20(word const *name, s_game_variant *variant, long *file_index);
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 struct s_preferences_name_entry
 {
@@ -43,11 +43,12 @@ struct s_preferences_name_table
 	s_preferences_name_entry *entries;
 };
 
+// Reads the game variant chosen last, or fills in a default one; returns its file index or -1.
 // @retail 0x120e70
-long __stdcall function_120e70(byte *buffer)
+long __stdcall global_preferences_get_game_variant(byte *buffer)
 {
 	long file_index = NONE;
-	if (!function_212c20((word const *)global_preferences_globals.current.names[4], (s_game_variant *)buffer, &file_index))
+	if (!game_variant_find_by_name((word const *)global_preferences_globals.current.names[4], (s_game_variant *)buffer, &file_index))
 	{
 		union
 		{
@@ -61,7 +62,7 @@ long __stdcall function_120e70(byte *buffer)
 		{
 			s_preferences_name_table *table = (s_preferences_name_table *)g_4e3b44[g_4e034c->index & 0xffff].bytes;
 			if (table->entries->string_index != NONE)
-				function_1a0180(table->entries->string_index, 0xe000780, name);
+				localized_text_copy(table->entries->string_index, 0xe000780, name);
 		}
 		s_game_variant &result = defaults.value;
 		wcsncpy(result.name, name, 0x1f);
@@ -108,16 +109,17 @@ void global_preferences_flush(void)
 {
 	if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE)
 	{
-		function_120d50(&global_preferences_globals.done, false);
+		async_wait_until_done(&global_preferences_globals.done, false);
 		if (global_preferences_globals.dirty)
-			function_121120();
-		function_120d50(&global_preferences_globals.done, false);
+			global_preferences_write_if_changed();
+		async_wait_until_done(&global_preferences_globals.done, false);
 		async_flush_file_blocking(global_preferences_globals.file, 8);
 	}
 }
 
+// Remembers the name of the profile a controller uses, to be saved with the preferences.
 // @retail 0x120df0
-void function_120df0(long index, wchar_t const *name)
+void global_preferences_set_profile_name(long index, wchar_t const *name)
 {
 	wchar_t *profile_name = global_preferences_globals.current.names[index];
 
@@ -129,22 +131,25 @@ void function_120df0(long index, wchar_t const *name)
 struct s_player_profile_settings;
 bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings *settings, long *file_index);
 
+// Finds the saved profile whose name the preferences keep for a controller.
 // @retail 0x120e20
-void function_120e20(long *profile_index, long controller_index)
+void global_preferences_get_profile_index(long *profile_index, long controller_index)
 {
 	player_profile_find_by_name(global_preferences_globals.current.names[controller_index], NULL, profile_index);
 }
 
+// Remembers the name of the game variant chosen last.
 // @retail 0x120e40
-void function_120e40(wchar_t const *name)
+void global_preferences_set_game_variant_name(wchar_t const *name)
 {
 	wcsncpy(global_preferences_globals.current.names[4], name, 31);
 	global_preferences_globals.current.names[4][31] = 0;
 	global_preferences_globals.dirty = true;
 }
 
+// Remembers the index of the playlist chosen last, unless it is -1.
 // @retail 0x121040
-void function_121040(long value)
+void global_preferences_set_playlist(long value)
 {
 	if (value != NONE)
 	{
@@ -153,8 +158,9 @@ void function_121040(long value)
 	}
 }
 
+// Remembers the difficulty chosen for the solo campaign, kept between 0 and 3.
 // @retail 0x121060
-void function_121060(long value)
+void global_preferences_set_solo_difficulty(long value)
 {
 	if (value < 0)
 		global_preferences_globals.current.unknown174 = 0;
@@ -167,15 +173,17 @@ void function_121060(long value)
 	global_preferences_globals.dirty = true;
 }
 
+// Gets the difficulty last chosen for the solo campaign, kept between 0 and 3.
 // @retail 0x1210a0
-void function_1210a0(long *value)
+void global_preferences_get_solo_difficulty(long *value)
 {
 	*value = global_preferences_globals.current.unknown174 < 0 ? 0 :
 		(global_preferences_globals.current.unknown174 > 3 ? 3 : global_preferences_globals.current.unknown174);
 }
 
+// Remembers the campaign difficulty chosen in the lobby, kept between 0 and 3.
 // @retail 0x1210c0
-void function_1210c0(long value)
+void global_preferences_set_lobby_difficulty(long value)
 {
 	if (value < 0)
 		global_preferences_globals.current.unknown178 = 0;
@@ -188,19 +196,21 @@ void function_1210c0(long value)
 	global_preferences_globals.dirty = true;
 }
 
+// Gets the campaign difficulty last chosen in the lobby, kept between 0 and 3.
 // @retail 0x121100
-void function_121100(long *value)
+void global_preferences_get_lobby_difficulty(long *value)
 {
 	*value = global_preferences_globals.current.unknown178 < 0 ? 0 :
 		(global_preferences_globals.current.unknown178 > 3 ? 3 : global_preferences_globals.current.unknown178);
 }
 
+// Signs the preferences and starts writing them to their file when they have changed.
 // @retail 0x121120
-void function_121120(void)
+void global_preferences_write_if_changed(void)
 {
 	if (global_preferences_globals.dirty && global_preferences_globals.done)
 	{
-		long difference = function_xf5684f(PREFERENCES_DATA(&global_preferences_globals.current), PREFERENCES_DATA(&global_preferences_globals.saved), k_preferences_data_size);
+		long difference = memory_compare_blocks(PREFERENCES_DATA(&global_preferences_globals.current), PREFERENCES_DATA(&global_preferences_globals.saved), k_preferences_data_size);
 		if (difference != 0)
 		{
 			XCALCSIG_SIGNATURE signature;
@@ -219,7 +229,7 @@ void function_121120(void)
 				s_file_write_flags flags(1);
 
 				global_preferences_globals.saved.signature = signature;
-				global_preferences_globals.write_task = function_1a1050(global_preferences_globals.file, &global_preferences_globals.saved, sizeof(global_preferences_globals.saved), 0, flags, 8, 2, NULL, &global_preferences_globals.done);
+				global_preferences_globals.write_task = async_write_queue_task(global_preferences_globals.file, &global_preferences_globals.saved, sizeof(global_preferences_globals.saved), 0, flags, 8, 2, NULL, &global_preferences_globals.done);
 			}
 		}
 		global_preferences_globals.dirty = false;
@@ -267,8 +277,8 @@ void global_preferences_initialize(void)
 	if (!global_preferences_globals.initialized)
 	{
 		global_preferences_globals.initialized = true;
-		function_1a0b40(g_4687ec, 3, 3, 4, 8, 6, &global_preferences_globals.file, &global_preferences_globals.done);
-		function_120d50(&global_preferences_globals.done, false);
+		async_open_queue_task(g_4687ec, 3, 3, 4, 8, 6, &global_preferences_globals.file, &global_preferences_globals.done);
+		async_wait_until_done(&global_preferences_globals.done, false);
 		if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE)
 		{
 			s_global_preferences preferences;
@@ -276,8 +286,8 @@ void global_preferences_initialize(void)
 			dword bytes_read;
 			bool valid;
 
-			function_1a0f10(global_preferences_globals.file, &preferences, sizeof(preferences), 0, 8, 6, &bytes_read, &global_preferences_globals.done);
-			function_120d50(&global_preferences_globals.done, false);
+			async_read_queue_task(global_preferences_globals.file, &preferences, sizeof(preferences), 0, 8, 6, &bytes_read, &global_preferences_globals.done);
+			async_wait_until_done(&global_preferences_globals.done, false);
 
 			bool signed_data = false;
 			g_470024 = XCalculateSignatureBegin(XCALCSIG_FLAG_NON_ROAMABLE);
@@ -304,7 +314,7 @@ void global_preferences_initialize(void)
 		if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE)
 		{
 			global_preferences_flush();
-			global_preferences_globals.write_task = function_1a1310(global_preferences_globals.file, sizeof(s_global_preferences), 8, 2, NULL, &global_preferences_globals.done);
+			global_preferences_globals.write_task = async_resize_queue_task(global_preferences_globals.file, sizeof(s_global_preferences), 8, 2, NULL, &global_preferences_globals.done);
 		}
 	}
 }

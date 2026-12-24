@@ -1,11 +1,11 @@
 // @flags /O2 /Gr
-/* UNKNOWN_147090.CPP */
+/* HAVOK_OVERFLOW_USAGE.CPP */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_146a20.h"
+#include "havok_memory_pools.h"
 
-/* Havok's fixed buffer in physical memory (unknown_146a20.cpp makes it) */
+/* Havok's fixed buffer in physical memory (havok_memory_pools.cpp makes it) */
 c_havok_fixed_memory *g_4798a0;
 
 /* the bytes in use: the allocation table (8 bytes an entry) grows down from
@@ -29,8 +29,9 @@ static long list_total(c_havok_fixed_memory *list)
 	return total;
 }
 
+// Returns the combined size of live allocations in the scratch and physical memory pools.
 // @retail 0x147090
-long function_147090(void)
+long havok_overflow_bytes_used(void)
 {
 	long a = 0;
 

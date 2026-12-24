@@ -766,7 +766,7 @@ class Later:
                 s["later_moves"] = True
             return
         # (a control answers from 0.95 away, not from 1.05, but for some that are larger, and most from their front only
-        # (function_1078f0): from another side after three presses for nothing, or once the way to this one is shut)
+        # (control_is_usable_from_direction): from another side after three presses for nothing, or once the way to this one is shut)
         reach, side = 1.35, None
         if what == "use":
             u = s.get("later_use")
@@ -811,7 +811,7 @@ class Later:
             if tick - s.get("stepped_back", -1000) < 20:
                 return
             if self.look_to(place, pos, fw, tick, 5.0):
-                return                          # (the view's own line has to go through the control: function_1516c0)
+                return                          # (the view's own line has to go through the control: player_interaction_consider_control)
             if not 0 <= tick - s.get("used_at", -1000) < 60:
                 s["used_at"] = tick
                 u["presses"] += 1

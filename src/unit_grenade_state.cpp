@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* UNKNOWN_E70E0.CPP: a unit's current zoom level */
+/* UNIT_GRENADE_STATE.CPP: a unit's current zoom level */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 struct s_zoom_unit
@@ -17,8 +17,9 @@ struct s_zoom_object_header
 	s_zoom_unit *object;
 };
 
+// Returns the grenade throw phase, from idle through preparation, holding and release.
 // @retail 0xe70e0
-long function_e70e0(long unit_index)
+long unit_action_get_grenade_state(long unit_index)
 {
 	s_zoom_unit *unit = ((s_zoom_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
 	return unit->zoom_levels[unit->zoom_index];

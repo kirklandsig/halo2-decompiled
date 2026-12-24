@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_11B980.CPP: placement, touch handling, and control switching.
-   See docs/unknown_11b980.md for the original-object mapping. */
+/* DEVICE_CONTROL.CPP: placement, touch handling, and control switching.
+   See docs/device_control.md for the original-object mapping. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
@@ -64,12 +64,13 @@ struct s_control_group_view
 #define CONTROL_DEFINITION_GET(index) ((s_control_definition_view *)g_4e3b44[(index) & 0xffff].bytes)
 #define CONTROL_GROUP_GET(index) (&((s_control_group_view *)g_4e0328.groups->data)[(index) & 0xffff])
 
-bool __stdcall function_1071e0(long group_index, real value);
-void function_107980(long object_index, long tag_index);
-PRIVATE void function_11ba50(long control_index);
+bool __stdcall device_group_request_value(long group_index, real value);
+void device_play_effect(long object_index, long tag_index);
+PRIVATE void control_activate(long control_index);
 
+// Copies the flags and the text override of a control from its scenario placement.
 // @retail 0x11b980
-void __stdcall function_11b980(long control_index, s_scenario_control_view *placement)
+void __stdcall control_place_from_scenario(long control_index, s_scenario_control_view *placement)
 {
 	s_control_object_view *control = CONTROL_GET(control_index);
 
@@ -80,26 +81,29 @@ void __stdcall function_11b980(long control_index, s_scenario_control_view *plac
 	control->hud_override_index = placement->hud_override_string_list_index - 1;
 }
 
+// Switches a control when a unit uses it, if its definition is triggered that way.
 // @retail 0x11b9d0
-void function_11b9d0(long control_index, long unit_index)
+void control_touched_by_unit(long control_index, long unit_index)
 {
 	s_control_object_view *control = CONTROL_GET(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
 
 	if (definition->trigger == 0)
-		function_11ba50(control_index);
+		control_activate(control_index);
 }
 
+// Returns the text shown to a player who may use the control.
 // @retail 0x11ba10
-long function_11ba10(long control_index)
+long control_get_prompt_text(long control_index)
 {
 	s_control_object_view *control = CONTROL_GET(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
 	return definition->value_124;
 }
 
+// Sets the device group to what the control's type asks and plays the on, off or denied effect.
 // @retail 0x11ba50
-PRIVATE void function_11ba50(long control_index)
+PRIVATE void control_activate(long control_index)
 {
 	s_control_object_view *control = CONTROL_GET(control_index);
 	s_control_definition_view *definition = CONTROL_DEFINITION_GET(control->definition_index);
@@ -127,10 +131,10 @@ PRIVATE void function_11ba50(long control_index)
 			__assume(0);
 		}
 
-		if (function_1071e0(control->group_index_13c, desired_value))
-			function_107980(control_index, desired_value > 0.5f ? definition->on_effect_index : definition->off_effect_index);
+		if (device_group_request_value(control->group_index_13c, desired_value))
+			device_play_effect(control_index, desired_value > 0.5f ? definition->on_effect_index : definition->off_effect_index);
 		else
-			function_107980(control_index, definition->deny_effect_index);
+			device_play_effect(control_index, definition->deny_effect_index);
 	}
 }
 
@@ -151,8 +155,8 @@ struct s_control_type_definition_view
 	byte unknown90[0xc8 - 0x90];
 };
 
-struct s_object_type_definition_0bb760;
-extern s_object_type_definition_0bb760 g_4678e8;
+struct s_object_base_type_definition;
+extern s_object_base_type_definition g_4678e8;
 struct s_device_type_definition;
 extern s_device_type_definition g_468248;
 extern s_control_type_definition_view g_4683d8;
@@ -161,7 +165,7 @@ s_control_type_definition_view g_4683d8 =
 {
 	"control", 'ctrl', 0x1d4, 0xb8, 0xc0, 0x44,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
-	function_11b980,
+	control_place_from_scenario,
 	{ NULL },
 	{ &g_4678e8, &g_468248, &g_4683d8 }
 };

@@ -1,29 +1,30 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): copying an object's description out,
 // which is only the base's.
-struct s_2fc4e0
+struct s_havok_rounded_shape_values
 {
 	long field_0;
 	long field_4;
 };
 
-class class_2fc4e0
+class c_havok_rounded_shape_view
 {
 public:
 	char field_0[0xc];
 	long field_c;
 
-	void function_2fc4e0(s_2fc4e0 *out) const;
+	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
 
-class class_2decc0 : public class_2fc4e0
+class c_havok_sphere_source_view : public c_havok_rounded_shape_view
 {
 public:
-	void function_2decc0(s_2fc4e0 *out) const;
+	void havok_sphere_get_description(s_havok_rounded_shape_values *out) const;
 };
 
+// Copies the user value and radius of a sphere into a description.
 // @retail 0x2decc0
-void class_2decc0::function_2decc0(s_2fc4e0 *out) const
+void c_havok_sphere_source_view::havok_sphere_get_description(s_havok_rounded_shape_values *out) const
 {
-	function_2fc4e0(out);
+	havok_shape_export_common_fields(out);
 }

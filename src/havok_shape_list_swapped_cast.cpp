@@ -8,9 +8,9 @@
 
 extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
-struct description_2eda30;
+struct s_havok_shape_list_side;
 
-struct head_2ee0a0
+struct s_havok_shape_list_cast_header
 {
 	long field_0;
 	long field_4;
@@ -18,39 +18,40 @@ struct head_2ee0a0
 	long field_c;
 };
 
-struct query_2ee0a0
+struct s_havok_shape_list_cast_query
 {
-	head_2ee0a0 head;
+	s_havok_shape_list_cast_header head;
 	__m128 direction;
 	long field_20;
 	long field_24;
 };
 
-typedef lane_b_flip_cast_collector flipped_2ee0a0;
+typedef lane_b_flip_cast_collector c_havok_shape_list_cast_flipper;
 
-class list_2eda30
+class c_havok_shape_list_agent
 {
 public:
-	void function_2edaf0(description_2eda30 const *description, long arg_1, long arg_2, long arg_3, long arg_4);
-	void function_2ee0a0(long arg_1, description_2eda30 const *description, query_2ee0a0 const *query, long arg_3, long arg_4);
+	void havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3, long arg_4);
+	void havok_shape_list_agent_linear_cast_swapped(long arg_1, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query, long arg_3, long arg_4);
 };
 
+// Casts through the agent of a shape list given second, reversing the path and turning hits back.
 // @retail 0x2ee0a0
-void list_2eda30::function_2ee0a0(long arg_1, description_2eda30 const *description, query_2ee0a0 const *query, long arg_3, long arg_4)
+void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(long arg_1, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query, long arg_3, long arg_4)
 {
-	query_2ee0a0 flipped;
+	s_havok_shape_list_cast_query flipped;
 	flipped.head = query->head;
 	flipped.field_20 = query->field_20;
 	flipped.field_24 = query->field_24;
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_4124a0);
-	flipped_2ee0a0 first(query->direction, arg_3);
+	c_havok_shape_list_cast_flipper first(query->direction, arg_3);
 	if (arg_4)
 	{
-		flipped_2ee0a0 second(query->direction, arg_4);
-		function_2edaf0(description, arg_1, (long)&flipped, (long)&first, (long)&second);
+		c_havok_shape_list_cast_flipper second(query->direction, arg_4);
+		havok_shape_list_agent_linear_cast(description, arg_1, (long)&flipped, (long)&first, (long)&second);
 	}
 	else
 	{
-		function_2edaf0(description, arg_1, (long)&flipped, (long)&first, 0);
+		havok_shape_list_agent_linear_cast(description, arg_1, (long)&flipped, (long)&first, 0);
 	}
 }

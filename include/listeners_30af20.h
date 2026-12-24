@@ -1,23 +1,23 @@
 #ifndef LISTENERS_30AF20_H
 #define LISTENERS_30AF20_H
 // Havok (third-party physics library): an object that asks its listeners about
-// an event (src/unknown_30af20.cpp).
+// an event (src/havok_overlap_admission.cpp).
 
-class listener_30af20;
+class c_havok_overlap_admission_listener;
 
-struct flag_30af20
+struct s_havok_prior_overlap_flag
 {
 	char value;
 };
 
-class class_30af20
+class c_havok_overlap_admission_query
 {
 public:
 	char unknown0[0x3c];
-	listener_30af20 **listeners;
+	c_havok_overlap_admission_listener **listeners;
 	int listener_count;
 
-	int function_30af20(long value, flag_30af20 flag);
+	int havok_volume_is_overlap_rejected(long value, s_havok_prior_overlap_flag flag);
 };
 
 #endif

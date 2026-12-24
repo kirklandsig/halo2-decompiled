@@ -2,7 +2,7 @@
 #define CLUSTER_MARKS_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the marks of the cluster flood (0x14a5b0): a flag set while a flood runs,
    the current stamp, and each cluster's last stamp. Retail keeps them in one

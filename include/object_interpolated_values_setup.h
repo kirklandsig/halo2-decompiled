@@ -1,18 +1,18 @@
-/* UNKNOWN_10A980.H: the globals of entry 29 (g_5107f4, defined in
-   unknown_10a980.cpp) */
+/* OBJECT_INTERPOLATED_VALUES_SETUP.H: the globals of entry 29 (g_5107f4, defined in
+   object_interpolated_values_setup.cpp) */
 
-#ifndef UNKNOWN_10A980_H
-#define UNKNOWN_10A980_H
+#ifndef OBJECT_INTERPOLATED_VALUES_SETUP_H
+#define OBJECT_INTERPOLATED_VALUES_SETUP_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-struct s_unknown_10a980
+struct s_object_interpolated_value_globals
 {
 	byte unknown000[0x280];
 	long values[32];
 	bool flag;
 };
 
-extern s_unknown_10a980 *g_5107f4;
+extern s_object_interpolated_value_globals *g_5107f4;
 
 #endif

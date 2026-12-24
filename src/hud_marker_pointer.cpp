@@ -1,18 +1,18 @@
 // @flags /O1 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "view_context_storage.h"
 #include "bitmap_sequences.h"
 #include "point2f_normalize.h"
 
 struct s_float_rect;
-struct s_widget_quad_2b11;
-void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
+struct s_widget_quad;
+void interface_render_textured_widget(s_widget_quad const *arg_0, s_float_rect const *arg_1,
 	long arg_2, long arg_3, long arg_4);
 #include "interface_draw_inputs.h"
 
 /* the hud globals' marker kinds (+0x408) */
-struct s_24e9c7_kind
+struct s_hud_marker_pointer_definition
 {
 	long unknown00;
 	long bitmap_index;
@@ -22,14 +22,14 @@ struct s_24e9c7_kind
 	byte unknown12[0x24 - 0x12];
 };
 
-struct s_24e9c7_kinds_view
+struct s_hud_marker_pointer_table
 {
 	byte unknown00[0x408];
 	long count;
-	s_24e9c7_kind *entries;
+	s_hud_marker_pointer_definition *entries;
 };
 
-struct s_24e9c7_marker
+struct s_hud_marker_pointer_view
 {
 	bool use_full_alpha;
 	byte unknown01[3];
@@ -41,7 +41,7 @@ struct s_24e9c7_marker
 	real value40;
 };
 
-struct s_24e9c7_placement
+struct s_hud_marker_pointer_placement
 {
 	real forward_i;
 	real forward_j;
@@ -57,16 +57,16 @@ struct s_24e9c7_placement
 
 /* Draws one marker's sprite at its placement; returns the sprite's height. */
 // @retail 0x24e9c7
-real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
+real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement)
 {
 	real result = 0.0f;
-	if (g_510c94 && marker->kind >= 0 && marker->kind < ((s_24e9c7_kinds_view *)g_510c94)->count)
+	if (g_510c94 && marker->kind >= 0 && marker->kind < ((s_hud_marker_pointer_table *)g_510c94)->count)
 	{
-		s_24e9c7_kind *kind = &((s_24e9c7_kinds_view *)g_510c94)->entries[marker->kind];
+		s_hud_marker_pointer_definition *kind = &((s_hud_marker_pointer_table *)g_510c94)->entries[marker->kind];
 		long bitmap_index = kind->bitmap_index;
 		if (bitmap_index != NONE && kind->shader_index != NONE)
 		{
-			s_bitmap_tag_22ae21 *group = (s_bitmap_tag_22ae21 *)g_4e3b44[bitmap_index & 0xffff].bytes;
+			s_bitmap_sequence_tag_view *group = (s_bitmap_sequence_tag_view *)g_4e3b44[bitmap_index & 0xffff].bytes;
 			short sequence_index = kind->sequence_index;
 			box2f bounds;
 			long first_bitmap = NONE;
@@ -76,11 +76,11 @@ real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *pl
 			bounds.y1 = 1.0f;
 			if (sequence_index >= 0 && sequence_index < group->sequence_count)
 			{
-				s_bitmap_sequence_22ae21 *sequence = &group->sequences[sequence_index];
+				s_bitmap_sequence *sequence = &group->sequences[sequence_index];
 				first_bitmap = sequence->first_bitmap;
 				if (sequence->sprite_count)
 				{
-					s_bitmap_sprite_22ae21 *sprite = sequence->sprites;
+					s_bitmap_sprite *sprite = sequence->sprites;
 					bounds = sprite->bounds;
 				}
 			}
@@ -90,7 +90,7 @@ real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *pl
 			}
 			if (first_bitmap != NONE)
 			{
-				s_bitmap_dimensions_22ae21 *bitmap = &group->bitmaps[first_bitmap];
+				s_bitmap_dimensions *bitmap = &group->bitmaps[first_bitmap];
 				real scale = placement->scale;
 				point2f across;
 				across.x = -placement->forward_j;
@@ -138,7 +138,7 @@ real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *pl
 				else
 					alpha = 0.0f;
 				g_4e6950.value1c = alpha;
-				function_22a664((s_widget_quad_2b11 const *)points, (s_float_rect const *)&bounds,
+				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					bitmap_index, first_bitmap, kind->shader_index);
 			}
 		}

@@ -4,13 +4,13 @@
 // for a description first and holds a reference to, and members it owns.
 #include "growable_array_2d91d0.h"
 
-struct pair_316c50
+struct s_havok_pending_island_pair
 {
 	long first;
 	long second;
 };
 
-class shape_316c90
+class c_havok_member_size_source
 {
 public:
 	virtual void slot_0() {}
@@ -21,24 +21,24 @@ public:
 	virtual long slot_5() { return 0; }
 };
 
-class class_316c50;
+class c_havok_island_membership;
 
-struct member_316c90
+struct s_havok_indexed_island_body
 {
 	char unknown0[0x3c];
-	shape_316c90 *shape;
+	c_havok_member_size_source *shape;
 	char unknown40[0x44 - 0x40];
-	class_316c50 *owner;
+	c_havok_island_membership *owner;
 	char unknown48[0x58 - 0x48];
 	long index;
 };
 
-struct description_316cf0
+struct s_havok_constraint_usage
 {
 	long words[4];
 };
 
-class member_316cf0
+class c_havok_owned_island_constraint
 {
 public:
 	virtual void slot_0() {}
@@ -51,56 +51,58 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void slot_10(description_316cf0 *description) {}
+	virtual void slot_10(s_havok_constraint_usage *description) {}
 
 	unsigned short unknown4;
 	unsigned short reference_count;
 	char unknown8[0x14 - 8];
-	class_316c50 *owner;
+	c_havok_island_membership *owner;
 };
 
-struct member_316d60
+struct s_havok_owned_island_action
 {
 	char unknown0[0x10];
-	class_316c50 *owner;
+	c_havok_island_membership *owner;
 };
 
-ELEMENTS_2D91D0(members_316c90, member_316c90 *);
-ELEMENTS_2D91D0(members_316d60, member_316d60 *);
-ELEMENTS_2D91D0(members_316cf0, member_316cf0 *);
-ELEMENTS_2D91D0(pairs_316c50, pair_316c50);
+ELEMENTS_2D91D0(s_havok_island_entity_array, s_havok_indexed_island_body *);
+ELEMENTS_2D91D0(s_havok_island_action_array, s_havok_owned_island_action *);
+ELEMENTS_2D91D0(s_havok_island_constraint_array, c_havok_owned_island_constraint *);
+ELEMENTS_2D91D0(s_havok_island_pair_array, s_havok_pending_island_pair);
 
-class class_316c50
+class c_havok_island_membership
 {
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void slot_2(member_316cf0 *member, description_316cf0 *description) {}
+	virtual void slot_2(c_havok_owned_island_constraint *member, s_havok_constraint_usage *description) {}
 	virtual void slot_3() {}
 	virtual void slot_4(long shape_value) {}
 
 	char unknown4[0x3c - 4];
-	members_316c90 shaped_members;
+	s_havok_island_entity_array shaped_members;
 	char unknown48[0x4c - 0x48];
-	members_316d60 owned_members;
-	members_316cf0 described_members;
+	s_havok_island_action_array owned_members;
+	s_havok_island_constraint_array described_members;
 	char unknown64[0x74 - 0x64];
-	pairs_316c50 pairs;
+	s_havok_island_pair_array pairs;
 
-	void function_316c50(pair_316c50 const *pair);
-	void function_316c90(member_316c90 *member);
-	void function_316cf0(member_316cf0 *member);
-	void function_316d60(member_316d60 *member);
+	void havok_island_queue_pair(s_havok_pending_island_pair const *pair);
+	void havok_island_add_entity(s_havok_indexed_island_body *member);
+	void havok_island_add_constraint(c_havok_owned_island_constraint *member);
+	void havok_island_add_action(s_havok_owned_island_action *member);
 };
 
+// Adds a collidable pair to the list that waits for the next broad phase of the island.
 // @retail 0x316c50
-void class_316c50::function_316c50(pair_316c50 const *pair)
+void c_havok_island_membership::havok_island_queue_pair(s_havok_pending_island_pair const *pair)
 {
 	pairs.append_copy(*pair);
 }
 
+// Adds an entity to the island, records its owner and index and raises the island usage.
 // @retail 0x316c90
-void class_316c50::function_316c90(member_316c90 *member)
+void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_body *member)
 {
 	member->owner = this;
 	shaped_members.append(member);
@@ -108,10 +110,11 @@ void class_316c50::function_316c90(member_316c90 *member)
 	slot_4(member->shape->slot_5());
 }
 
+// Adds a constraint to the island with a reference and counts the solver space it needs.
 // @retail 0x316cf0
-void class_316c50::function_316cf0(member_316cf0 *member)
+void c_havok_island_membership::havok_island_add_constraint(c_havok_owned_island_constraint *member)
 {
-	description_316cf0 description;
+	s_havok_constraint_usage description;
 	described_members.append_copy(member);
 	member->slot_10(&description);
 	slot_2(member, &description);
@@ -119,8 +122,9 @@ void class_316c50::function_316cf0(member_316cf0 *member)
 	member->owner = this;
 }
 
+// Adds an action to the list of the island and records the island as its owner.
 // @retail 0x316d60
-void class_316c50::function_316d60(member_316d60 *member)
+void c_havok_island_membership::havok_island_add_action(s_havok_owned_island_action *member)
 {
 	owned_members.append(member);
 	member->owner = this;

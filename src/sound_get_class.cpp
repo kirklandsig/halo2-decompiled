@@ -1,10 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* SOUND_GET_CLASS.CPP: the sound class of a sound tag (part of retail's
-   sound tag lookups, src/unknown_18d090.cpp, which inlines its own copy).
+   sound tag lookups, src/sound_playback_lookup.cpp, which inlines its own copy).
    Retail calls it out of line everywhere else, which this file's /Ob1
    reproduces. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 #define SOUND_TAG 0x736e6421

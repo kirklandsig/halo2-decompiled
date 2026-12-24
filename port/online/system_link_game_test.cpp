@@ -5,66 +5,66 @@
    copy; system_link_game_test.py passes it through and never writes it).
    port/online/README.md lists where the copies stop, in order, and why.
 
-   The start-up is the game's own, whole: function_12190 0x12190 as far as
-   its main loop (function_12420 0x12420, the graphics device and the video
-   settings; function_12b400 0x12b400, the physical memory;
-   function_12000 0x12000, the utility drive, the async worker, the
+   The start-up is the game's own, whole: program_run 0x12190 as far as
+   its main loop (render_device_show_blank_frame 0x12420, the graphics device and the video
+   settings; physical_memory_reserve_game_range 0x12b400, the physical memory;
+   program_initialize 0x12000, the utility drive, the async worker, the
    preferences, the fonts, the game state, the rasterizer, sound), then
-   function_12b690 0x12b690 as far as its loop (function_12b070 0x12b070,
-   the frame clock; function_137c20 0x137c20, all 68 subsystems).
+   main_loop_run_until_exit 0x12b690 as far as its loop (main_frame_timing_reset 0x12b070,
+   the frame clock; game_start_subsystems 0x137c20, all 68 subsystems).
 
-   A frame is one pass of the main loop, function_12b450 0x12b450, in its
-   order, without its last but one call, function_223240 0x223240, which
+   A frame is one pass of the main loop, main_loop_run_frame 0x12b450, in its
+   order, without its last but one call, render_draw_and_present_frame 0x223240, which
    draws the frame and waits for the vertical blank. The test waits for
    that blank itself, by the game's own wait (main_time_wait_for_vblank
    0x12b2e0, on the count the port's graphics device advances 60 times a
    second), after sleeping until it is nearly due: the game asks for a
-   frame every second blank, and function_12b0e0 0x12b0e0 gives each frame
+   frame every second blank, and main_time_advance_frame 0x12b0e0 gives each frame
    that long, so the game runs at its own speed (30 ticks a second; a
    test that slept 16 ms a frame would run the game twice as fast).
 
    "menu" is the game's own way in: the first pass asks for the main menu
-   (function_18f1c0 0x18f1c0) and function_18e810 0x18e810 loads it, with
+   (main_menu_request 0x18f1c0) and main_perform_pending_map_change 0x18e810 loads it, with
    its loading screen.
 
    "host" and "client" load the main menu the same way first, with the user
-   interface's update (function_1479c3 0x1479c3); "direct" leaves out the
+   interface's update (window_manager_update 0x1479c3); "direct" leaves out the
    main menu's request and that update, and the test then makes the memory stage and the
    interface heap itself. Then both take the steps the game's own screens
    would take, by the game's own functions:
    1. with "direct", the join's stand-ins, as system_link_test.cpp has
       them (its head comment says why): the network's memory stage
-      (function_81780 0x81780; with a map, the stage table runs it) and
-      the user interface heap (function_1a474c 0x1a474c). Each stream
+      (network_memory_initialize 0x81780; with a map, the stage table runs it) and
+      the user interface heap (user_interface_memory_pool_create 0x1a474c). Each stream
       the game hands out names the message types g_528000.collection by
       its address (network_stream_allocate 0x82150): every frame looks at them once the stage has run,
       and each game's frames in the map end with one check. The connections
-      keep the game's own clients (c_base_450d40, with the eight slots of
+      keep the game's own clients (c_link_connection_own_client, with the eight slots of
       retail's table at 0x450d40);
    2. controller 0 signs in with a new profile, as the profile screens do
       (player_profile_initialize 0x1a07b0, player_slot_set_profile
-      0x18fb34), so the session interface has a local user (function_64610
+      0x18fb34), so the session interface has a local user (network_session_interface_allocate_user
       0x64610);
    3. the host hosts a system link session (network_session_manager_host_online
       0x591f0); the client finds it on the system link list and joins it as
-      the network squad browser does (function_199b33 0x199b33,
-      function_199b6a 0x199b6a, function_199c47 0x199c47);
+      the network squad browser does (session_search_menu_open 0x199b33,
+      session_search_menu_next 0x199b6a, session_search_menu_join 0x199c47);
    4. the host sets the session's map (network_session_interface_set_value4d08
-      0x63f60; the lobby takes the path from the level tables, function_19c970
+      0x63f60; the lobby takes the path from the level tables, level_get_scenario_path
       0x19c970, which only the main menu's map fills; the test is given
       the map's name unless asked to look it up, since the game makes a
       map's file d:\maps\NAME.map from a path's last part, s_map_name
       0x214db0, and checks that the tables are filled) and a
       default game variant of type 0
-      (function_19d220 0x19d220, function_64060 0x64060), as the lobby's
+      (game_variant_initialize_defaults 0x19d220, network_session_interface_set_variant 0x64060), as the lobby's
       choices do;
    5. the host starts the countdown (network_session_interface_start_countdown
       0x64900); the session states then need every member to have the map
-      (function_065340 0x65340 reports it, the pre-game state 0x6e410 waits
+      (network_session_interface_update_map_status 0x65340 reports it, the pre-game state 0x6e410 waits
       for it) before they take both copies through the start of the game
       (start-game 0x6e500, in-game 0x6eb90, which launches the game,
-      function_06ec80 0x6ec80) and the main loop loads the map
-      (function_18e810); then frames in the map (PORT_TEST_MAP_SECONDS,
+      network_session_start_game 0x6ec80) and the main loop loads the map
+      (main_perform_pending_map_change); then frames in the map (PORT_TEST_MAP_SECONDS,
       10 s by default), in which the game time must advance. Each copy
       samples every player's unit position each frame. Every copy walks
       its own player (the first of its local players, g_4e8c20) with
@@ -84,16 +84,16 @@
       while they act; with 2 every player walks one way without end (off
       an edge, on most maps: death and respawn);
    6. the host ends the game for everyone as the pause menu's choice does
-      (function_19a1bd 0x19a1bd; PORT_TEST_END_GAME, 1 by default): the
+      (session_party_request_game_end 0x19a1bd; PORT_TEST_END_GAME, 1 by default): the
       game's own finish countdown (game_finish 0x1388e0, 210 ticks), then
       the session's post-game state on every copy (owner state 4, session
       type 5), the main menu's map loaded again, and the members kept;
    7. the host takes the session back to the lobby as the post-game
-      screens do (function_19a942 0x19a942; PORT_TEST_SECOND_GAME, 1 by
+      screens do (session_party_return_to_lobby 0x19a942; PORT_TEST_SECOND_GAME, 1 by
       default): owner state 1 and session type 1 on every copy; then
       steps 4 to 6 once more, a second game with the same members.
    Each copy prints the session's state, its members' map status, its own
-   map status and the map copy's state (function_2141f0 0x2141f0) as it
+   map status and the map copy's state (cache_copy_advance 0x2141f0) as it
    goes, and a "stop:" line where it stops.
 
    With PORT_TEST_VOICE 1 every copy has the scripted headset
@@ -148,7 +148,7 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include "globals.h"
@@ -156,12 +156,12 @@
 #include "cache_copy_globals.h"
 #include "saved_game_storage.h"
 #include "async.h"
-#include "unknown_059ad0.h"
-#include "unknown_058ee0.h"
-#include "unknown_058dd0.h"
-#include "unknown_0820f0.h"
-#include "unknown_0662e0.h"
-#include "unknown_19d220.h"
+#include "network_session_records.h"
+#include "party_and_match_sessions.h"
+#include "session_states.h"
+#include "link_connection.h"
+#include "network_configuration_records.h"
+#include "game_variant_validation.h"
 #include "player_profile_storage.h"
 #include "network_lifecycle.h"
 #include "physical_memory.h"
@@ -177,62 +177,62 @@
 #include <string.h>
 #include <stdlib.h>
 
-/* the start-up (function_12190's and function_12b690's own calls) */
-bool function_12420();
-void function_12b400();
-bool function_12000();
-void function_12b070(void);
-void function_137c20(void);
+/* the start-up (program_run's and main_loop_run_until_exit's own calls) */
+bool render_device_show_blank_frame();
+void physical_memory_reserve_game_range();
+bool program_initialize();
+void main_frame_timing_reset(void);
+void game_start_subsystems(void);
 
-/* one pass of the main loop: function_12b450's calls, as its file
+/* one pass of the main loop: main_loop_run_frame's calls, as its file
    declares them */
-void function_2237d4(void);
-void __stdcall function_18f1c0(long reason);
-void function_18e810(void);
-bool function_12bad0(void);
-void function_12ba30(void);
-void function_12ba90(void);
-void function_12bd40(void);
-void function_12bb20(void);
-void function_12bbd0(void);
-void function_124380(char const *name);
-void function_12bdf0(void);
-void function_124950(void);
-void function_217c40(void);
-struct s_save_list_2164c0;
-void function_2164c0(long memory_unit, s_save_list_2164c0 *list);
-void function_121120(void);
+void xbox_start_disc_demo_menu(void);
+void __stdcall main_menu_request(long reason);
+void main_perform_pending_map_change(void);
+bool main_start_player_revert(void);
+void main_perform_revert(void);
+void main_perform_level_restart(void);
+void main_perform_change_bsp(void);
+void main_perform_checkpoint_save(void);
+void main_perform_quit(void);
+void game_state_restore_from_core_file(char const *name);
+void main_perform_profile_save(void);
+void input_update_all(void);
+void input_apply_layouts(void);
+struct s_saved_game_directory_list;
+void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list);
+void global_preferences_write_if_changed(void);
 void font_cache_update(void);
-long function_120bf0(void);
-bool function_2141f0(void);
+long async_count_pending_tasks(void);
+bool cache_copy_advance(void);
 void map_load_request_update(void);
-real function_12b0e0(void);
-void __stdcall function_1479c3(real elapsed);
-void function_155f80(bool synchronous);
-class c_class_93590;
-void network_link_receive(c_class_93590 *link);
-void function_8df50(void);
-void function_680f0(void);
-void function_59940(void);
-bool function_68250(void);
-void function_146660(real seconds, real *elapsed, long *ticks_due);
-void __stdcall function_1870a0(real arg_0, real arg_1);
+real main_time_advance_frame(void);
+void __stdcall window_manager_update(real elapsed);
+void bink_playback_poll_frame_and_skip(bool synchronous);
+class c_packet_link;
+void network_link_receive(c_packet_link *link);
+void network_update_services(void);
+void simulation_update(void);
+void network_session_manager_update(void);
+bool simulation_is_running(void);
+void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due);
+void __stdcall player_control_submit_local_actions(real arg_0, real arg_1);
 void game_loop_run_ticks(long arg_1, real *arg_2);
-void function_8dfc0(void);
+void network_send_frame_updates(void);
 void game_loop_frame_update(real arg_1);
-void function_1554b0(real elapsed);
-void __stdcall function_16f280(real dt);
-void function_222a70(real seconds);
-void function_125b40(void);
-void function_681e0(void);
+void camera_modes_update(real elapsed);
+void __stdcall camera_observer_update_all(real dt);
+void rumble_advance_gamepad_effects(real seconds);
+void sound_system_update(void);
+void simulation_flush_watcher_changes(void);
 void rumble_clear_all(void);
 extern long g_4ed294;
 extern bool g_4ed39d;
 extern void *g_51ea14;
-#include "unknown_120d80.h"   /* g_510819 */
+#include "saved_preferences.h"   /* g_510819 */
 extern bool g_509340;
 extern bool g_4d8ba0;
-extern c_class_93590 *g_510560;
+extern c_packet_link *g_510560;
 #define g_4e28f0 (async_globals.tasks_added)
 
 extern "C" {
@@ -275,15 +275,15 @@ static void step(const char *what)
 
 static void start_up(void)
 {
-	step("start-up: function_12420 0x12420");
-	check(function_12420(), "function_12420 0x12420 (the graphics device) succeeds");
-	function_12b400();
-	step("start-up: function_12000 0x12000");
-	check(function_12000(), "function_12000 0x12000 (the game's start-up) succeeds");
+	step("start-up: render_device_show_blank_frame 0x12420");
+	check(render_device_show_blank_frame(), "render_device_show_blank_frame 0x12420 (the graphics device) succeeds");
+	physical_memory_reserve_game_range();
+	step("start-up: program_initialize 0x12000");
+	check(program_initialize(), "program_initialize 0x12000 (the game's start-up) succeeds");
 	main_globals.unknown28 = 1;
-	function_12b070();
-	step("start-up: function_137c20 0x137c20 (the 68 subsystems)");
-	function_137c20();
+	main_frame_timing_reset();
+	step("start-up: game_start_subsystems 0x137c20 (the 68 subsystems)");
+	game_start_subsystems();
 	step("start-up done");
 }
 
@@ -298,8 +298,8 @@ static bool direct_way_in;
 static bool streams_made;
 static void streams_after_load(void);
 
-/* the end of a frame, as function_223240 0x223240 ends it: the vertical
-   blank the frame asked for (function_12b0e0 0x12b0e0 keeps it, one more
+/* the end of a frame, as render_draw_and_present_frame 0x223240 ends it: the vertical
+   blank the frame asked for (main_time_advance_frame 0x12b0e0 keeps it, one more
    than the wait's target, in g_4e6398); sleeps until the blank count
    (g_485ab0, which the port's graphics device advances) is that close,
    then waits as the game does (main_time_wait_for_vblank 0x12b2e0, which
@@ -321,63 +321,63 @@ static void pace(void)
 	}
 }
 
-/* function_12b450 0x12b450, in its order, without function_223240 */
+/* main_loop_run_frame 0x12b450, in its order, without render_draw_and_present_frame */
 static void frame(void)
 {
 	if (main_globals.unknown2a[0])
 	{
 		main_globals.unknown2a[0] = false;
-		function_2237d4();
+		xbox_start_disc_demo_menu();
 	}
 	if (g_4ed294 != 2 && g_4ed294 != 5 && !g_4ed39d && !leave_out_main_menu)
-		function_18f1c0(0);
-	function_18e810();
+		main_menu_request(0);
+	main_perform_pending_map_change();
 	streams_after_load();
 	if (main_globals.unknown72)
-		function_12bad0();
+		main_start_player_revert();
 	if (main_globals.unknown6f)
-		function_12ba30();
+		main_perform_revert();
 	if (main_globals.reset_map)
-		function_12ba90();
+		main_perform_level_restart();
 	if (main_globals.switch_structure_bsp)
-		function_12bd40();
+		main_perform_change_bsp();
 	if (main_globals.save_map)
-		function_12bb20();
+		main_perform_checkpoint_save();
 	if (main_globals.quit_game)
-		function_12bbd0();
+		main_perform_quit();
 	if (main_globals.field_5 && g_4e6948 && g_4e6948->flag1120)
 	{
-		function_124380(main_globals.field_6_2);
+		game_state_restore_from_core_file(main_globals.field_6_2);
 		main_globals.field_5 = false;
 	}
 	if (main_globals.unknown76)
-		function_12bdf0();
-	function_124950();
-	function_217c40();
+		main_perform_profile_save();
+	input_update_all();
+	input_apply_layouts();
 	if (g_55c14d && g_51ea14 && (g_55c150 & 1))
 	{
-		function_2164c0(0, (s_save_list_2164c0 *)((byte *)g_51ea14 + 0xbef8));
+		saved_game_storage_list_files(0, (s_saved_game_directory_list *)((byte *)g_51ea14 + 0xbef8));
 		g_55c150 &= ~1;
 	}
 	if (g_510819)
-		function_121120();
+		global_preferences_write_if_changed();
 	font_cache_update();
-	g_4e28f0 = function_120bf0();
+	g_4e28f0 = async_count_pending_tasks();
 	if (g_55b4f0.done)
-		function_2141f0();
+		cache_copy_advance();
 	map_load_request_update();
 	if (!g_509340)
 	{
 		real elapsed = 0.0f;
 		long ticks = 0;
-		real dt = function_12b0e0();
+		real dt = main_time_advance_frame();
 		real seconds = g_509340 ? 0.0f : dt;
 
 		/* the interface's update needs the main menu's interface data
 		   (its screens open on the session's changes) */
 		if (!leave_out_main_menu)
-			function_1479c3(dt);
-		function_155f80(false);
+			window_manager_update(dt);
+		bink_playback_poll_frame_and_skip(false);
 		if (g_4d8ba0)
 		{
 			g_510548 = true;
@@ -386,28 +386,28 @@ static void frame(void)
 			g_510548 = false;
 			g_51054c = GetTickCount();
 		}
-		function_8df50();
-		function_680f0();
-		function_59940();
-		if (function_68250())
+		network_update_services();
+		simulation_update();
+		network_session_manager_update();
+		if (simulation_is_running())
 		{
-			function_146660(seconds, &elapsed, &ticks);
-			function_1870a0(seconds, elapsed);
+			game_time_compute_frame_ticks(seconds, &elapsed, &ticks);
+			player_control_submit_local_actions(seconds, elapsed);
 			game_loop_run_ticks(ticks, &elapsed);
-			function_8dfc0();
+			network_send_frame_updates();
 			game_loop_frame_update(elapsed);
-			function_1554b0(seconds);
-			function_16f280(seconds);
-			function_222a70(seconds);
+			camera_modes_update(seconds);
+			camera_observer_update_all(seconds);
+			rumble_advance_gamepad_effects(seconds);
 		}
 		else
 		{
-			function_681e0();
-			function_8dfc0();
+			simulation_flush_watcher_changes();
+			network_send_frame_updates();
 			rumble_clear_all();
 		}
-		/* function_223240 (drawing, the vertical blank) left out */
-		function_125b40();
+		/* render_draw_and_present_frame (drawing, the vertical blank) left out */
+		sound_system_update();
 	}
 }
 
@@ -459,7 +459,7 @@ static int menu(const char *directory)
 	step("main menu: frames until it is loaded (30 s at most)");
 	bool loaded = frames(30000, menu_is_loaded);
 	status("main menu");
-	check(loaded, "the main menu is loaded within 30 s (function_18f1c0 0x18f1c0, function_18e810 0x18e810)");
+	check(loaded, "the main menu is loaded within 30 s (main_menu_request 0x18f1c0, main_perform_pending_map_change 0x18e810)");
 	if (loaded)
 		frames(3000, NULL);
 	return 0;
@@ -469,8 +469,8 @@ static int menu(const char *directory)
    comment says why; the memory stage runs with a map's stage, which the
    test leaves out with the main menu) ---- */
 
-void __stdcall function_81780(long stage);
-void __stdcall function_1a474c(long stage);
+void __stdcall network_memory_initialize(long stage);
+void __stdcall user_interface_memory_pool_create(long stage);
 
 static void stand_in_memory_stage(void)
 {
@@ -478,14 +478,14 @@ static void stand_in_memory_stage(void)
 	   stage and the interface heap): nothing is stood in */
 	if (leave_out_main_menu)
 	{
-		function_81780(1);
+		network_memory_initialize(1);
 		/* and the user interface heap, the stage's too (the join test makes
 		   it before the system link list; here the sign-in's dialog needs it) */
-		function_1a474c(1);
+		user_interface_memory_pool_create(1);
 	}
 	streams_made = true;
 	if (leave_out_main_menu)
-		printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with the game's own clients\n",
+		printf("%sjoin stand-in: the memory stage network_memory_initialize(1) and the interface heap user_interface_memory_pool_create(1), %ld connections with the game's own clients\n",
 			who, g_4d87d0);
 	else
 		printf("%sjoin: the main menu's stage made %ld connections, with the game's own clients\n",
@@ -501,16 +501,16 @@ static bool main_menu_first(void)
 	step("main menu: frames until it is loaded (30 s at most)");
 	bool loaded = frames(30000, menu_is_loaded);
 	status("main menu");
-	check(loaded, "the main menu is loaded within 30 s (function_18f1c0 0x18f1c0, function_18e810 0x18e810)");
+	check(loaded, "the main menu is loaded within 30 s (main_menu_request 0x18f1c0, main_perform_pending_map_change 0x18e810)");
 	return loaded;
 }
 
 /* the streams' message types: network_stream_allocate 0x82150 stores the
    address of g_528000.collection in each stream it hands out (active). A
-   map's load may run the stage table again (function_18ef00 0x18ef00);
-   function_81780 0x81780 then builds the connections and their streams
+   map's load may run the stage table again (game_memory_switch_stage 0x18ef00);
+   network_memory_initialize 0x81780 then builds the connections and their streams
    anew. Once the memory stage has run, each frame looks at the active
-   streams right after the load (function_18e810 0x18e810), before the
+   streams right after the load (main_perform_pending_map_change 0x18e810), before the
    network's update uses them; the most active at once and the frames
    that found one naming anything else (the first is printed) go to one
    check at the end of each game's frames in the map */
@@ -548,14 +548,14 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 void player_profile_initialize(s_player_profile *profile, long type);
 bool network_session_interface_get_user_xuid(long index, XUID *xuid);
 bool network_session_manager_host_online(void);
-bool network_session_manager_get_hosted_session(c_class_58d20 **session);
-void function_199b33(bool flag);
-long function_199b6a(long start);
-void function_199c47(long index);
-const char *function_19c970(long campaign_id, long map_id);
-long function_19c580();
+bool network_session_manager_get_hosted_session(c_network_game_session **session);
+void session_search_menu_open(bool flag);
+long session_search_menu_next(long start);
+void session_search_menu_join(long index);
+const char *level_get_scenario_path(long campaign_id, long map_id);
+long level_first_multiplayer_map();
 bool network_session_interface_set_value4d08(long value4d08, long value4d0c, const char *string);
-bool __stdcall function_64060(s_game_variant *variant);
+bool __stdcall network_session_interface_set_variant(s_game_variant *variant);
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long mode);
 long network_session_interface_get_members_status(long *progress);
 long map_location_get(char const *map_name);
@@ -621,16 +621,16 @@ static void tell(const char *directory, const char *name)
 }
 
 /* the session the session manager keeps first (g_527330.session_a) */
-static c_class_58d20 *session(void)
+static c_network_game_session *session(void)
 {
-	return g_527330.initialized ? (c_class_58d20 *)g_527330.session_a : NULL;
+	return g_527330.initialized ? (c_network_game_session *)g_527330.session_a : NULL;
 }
 
 /* one line on the session: its state and type (the mode), members and
    their map status, players, the countdown, the map and the kind */
 static void session_status(const char *label)
 {
-	c_class_58d20 *s = session();
+	c_network_game_session *s = session();
 	if (!s)
 		return;
 	long first = NONE, second = NONE;
@@ -646,7 +646,7 @@ static void session_status(const char *label)
 	printf("), all %ld at %ld%%, players %ld, countdown %d %ld, map %ld %ld '%.48s', kind %ld; owner state %ld\n",
 		members_status, progress, s->player_count, (int)s->flag49a8, s->value49ac, first, second,
 		name ? (const char *)name : "", s->value4dac, g_527330.state);
-	/* this machine's own map status (function_065340 0x65340 sets it each
+	/* this machine's own map status (network_session_interface_update_map_status 0x65340 sets it each
 	   pass), the map's place in the cache (0x213f10), and the copy's state
 	   and queue (g_55b4f0) */
 	long own_progress = 0;
@@ -673,7 +673,7 @@ static void sign_in(void)
 	step("sign-in: controller 0 with a new profile (player_profile_initialize, player_slot_set_profile)");
 	player_profile_initialize(&profile, 0);
 	player_slot_set_profile(0, (s_player_profile_settings *)&profile, NONE);
-	check(signed_in(), "the session interface has a local user (function_64610 0x64610)");
+	check(signed_in(), "the session interface has a local user (network_session_interface_allocate_user 0x64610)");
 }
 
 /* ---- in the map: the game time, the host's player walking, and what the
@@ -726,12 +726,12 @@ static s_host_samples host_samples;
    also when it rides in another (0xb9dd0); taking it off what it stands
    on (0xb9a50) and putting it somewhere (0xb75a0, with the world's up
    vector g_4687b0); and a local player's facing (0x1874b0) */
-point3f *function_b9dd0(long object_index, point3f *result);
-void __stdcall function_b9a50(long unit_index);
+point3f *object_get_world_position(long object_index, point3f *result);
+void __stdcall object_detach_by_type(long unit_index);
 struct s_location;
-void function_b75a0(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
+void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool unknown);
-void function_1874b0(long player_index, vector3f const *forward);
+void player_control_point_view(long player_index, vector3f const *forward);
 
 /* an object's own data (the header's pointer at 8), or NULL */
 static byte *object_data(long object_index)
@@ -762,7 +762,7 @@ static long player_unit(long player_index, long *parent)
 }
 
 /* the position of a player's unit (the object's position at 0x64, as the
-   object code reads it: unknown_0b7740.cpp; for a unit that rides in a
+   object code reads it: object_transforms.cpp; for a unit that rides in a
    vehicle that field is its place in the vehicle's frame, and the game's
    own call gives its place in the world); false when the player slot is
    free or has no unit */
@@ -775,7 +775,7 @@ static bool player_unit_position(long player_index, real *position)
 	if (parent != NONE && object_data(parent))
 	{
 		point3f world;
-		function_b9dd0(unit_index, &world);
+		object_get_world_position(unit_index, &world);
 		position[0] = world.x;
 		position[1] = world.y;
 		position[2] = world.z;
@@ -788,9 +788,9 @@ static bool player_unit_position(long player_index, real *position)
 /* the game's collision ray (0x1697c0, as bipeds.cpp declares it); its
    result starts with the kind of surface hit and the fraction of the ray,
    then the point (s_biped_collision, bipeds.cpp) */
-struct s_collision_result_1697c0;
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result);
+struct s_collision_test_result;
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
 /* each player's unit when last sampled, to see a new one */
 static long sampled_units[SAMPLED_PLAYERS] = {NONE, NONE, NONE, NONE};
@@ -820,7 +820,7 @@ static void ground_under(long player_index, long unit_index, const real *positio
 			struct { long type; real t; real point[3]; } hit;
 		} result;
 		memset(&result, 0, sizeof(result));
-		bool hit = function_1697c0(flags[k], &start, &down, unit_index, NONE, (s_collision_result_1697c0 *)&result);
+		bool hit = collision_trace_line(flags[k], &start, &down, unit_index, NONE, (s_collision_test_result *)&result);
 		if (hit)
 			printf(" ray 0x%lx hits (kind %ld) at z %.3f, %.3f below", (unsigned long)flags[k], result.hit.type,
 				result.hit.point[2], position[2] - result.hit.point[2]);
@@ -894,7 +894,7 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
 		struct { long type; real t; real point[3]; } hit;
 	} result;
 	memset(&result, 0, sizeof(result));
-	if (!function_1697c0(0x84000d, &start, &down, unit_index, NONE, (s_collision_result_1697c0 *)&result))
+	if (!collision_trace_line(0x84000d, &start, &down, unit_index, NONE, (s_collision_test_result *)&result))
 		return false;
 	*height = position[2] - result.hit.point[2];
 	return true;
@@ -1096,18 +1096,18 @@ static void compare_with_host(long player_index, long *common, long *near, real 
 }
 
 /* the game time and the length of a tick (g_510c54), and the simulation
-   world (g_4cf77c, unknown_067e10.h): the game's mode
+   world (g_4cf77c, simulation_view_records.h): the game's mode
    (g_4e6948, 2/3 a synchronous client/host, 4/5 a distributed
-   client/host), the world's state (function_68c00 0x68c00 maps the
-   modes to 3, 2, 5, 4) and step (4 when it runs, function_68250 0x68250),
-   the next block's number (unknown28, function_684e0 0x684e0), the blocks
-   a client has queued from the host (function_6ab90 0x6ab90), the number
+   client/host), the world's state (simulation_world_initialize 0x68c00 maps the
+   modes to 3, 2, 5, 4) and step (4 when it runs, simulation_is_running 0x68250),
+   the next block's number (unknown28, simulation_distribute_tick_update 0x684e0), the blocks
+   a client has queued from the host (simulation_world_update_queue_push 0x6ab90), the number
    of the last one it queued (unknown1210) and how many it has taken
-   (unknown120c, function_6ac30 0x6ac30), and each view's type, state and
+   (unknown120c, simulation_world_update_queue_pop 0x6ac30), and each view's type, state and
    whether it is established */
 static void world_status(const char *label)
 {
-	c_class_6a600 *world = (c_class_6a600 *)g_4cf77c;
+	c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
 	if (!world)
 		return;
 	printf("%s%s: game time %ld (ticks of %.4f s), objects %ld, mode %d, world state %ld step %ld, next block %ld, queued %ld, last queued %ld, taken %ld, views %ld",
@@ -1265,7 +1265,7 @@ static unsigned int varied_phase(void)
 /* a vehicle's seats, the seats whose flags make their rider a gunner,
    its first weapon and its gunner (units.cpp: the unit's tag has its seat
    count at 0x1c8 and its seats, 0xb0 bytes each, at 0x1cc; the unit
-   object holds its weapons' objects at 0x218. function_cc810, 0xcc810,
+   object holds its weapons' objects at 0x218. vehicle_update_driver_and_gunner, 0xcc810,
    unit_object_type.cpp: a seat's flags have the driver at bit 2 and the
    gunner at bit 3, and the vehicle keeps its driver's unit at 0x248 and
    its gunner's at 0x24c, the one that fires its weapon) */
@@ -1470,16 +1470,16 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 	}
 }
 
-bool function_11c470(long trigger_volume_index, point3f const *point);
+bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
 
 /* the kill volume a unit put on the ground at a place would stand in, or
    NONE (on map B a place the rays took as level ground killed
    the player put there on the next tick, so its turn's talker had no
    unit). The game tests a unit's centre against the scenario's list of
-   kill volumes (function_1ec500 0x1ec500: the list's count at 0x230 of
+   kill volumes (kill_volume_is_object_inside 0x1ec500: the list's count at 0x230 of
    the scenario and its trigger volume indices at 0x234; a volume whose
    bit is set in g_51e9c8 is off), one volume a tick; the test asks the
-   game's own test of a point in a trigger volume (function_11c470
+   game's own test of a point in a trigger volume (trigger_volume_contains_point
    0x11c470) for every volume that is on, at heights up to 1 above the
    ground */
 static long kill_volume_at(const real *ground)
@@ -1501,7 +1501,7 @@ static long kill_volume_at(const real *ground)
 			point.x = ground[0];
 			point.y = ground[1];
 			point.z = ground[2] + 0.1f + 0.3f * (real)step;
-			if (function_11c470(volume, &point))
+			if (trigger_volume_contains_point(volume, &point))
 				return volume;
 		}
 	}
@@ -1651,7 +1651,7 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 	if (placed_count[i] && placed_try[i] == this_try - 1 && player_unit_position(i, now))
 		off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
 			(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
-	function_b9dd0(vehicle, &centre);
+	object_get_world_position(vehicle, &centre);
 	const real *vehicle_forward = (const real *)(object + 0x70);
 	long side = 0, refused[PLACE_REASONS] = {0, 0, 0, 0, 0};
 	real distance = 0.0f, ground[3] = {0.0f, 0.0f, 0.0f}, first_killing[3] = {0.0f, 0.0f, 0.0f};
@@ -1716,8 +1716,8 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 	forward.i = -(real)cos(angle);
 	forward.j = -(real)sin(angle);
 	forward.k = 0.0f;
-	function_b9a50(unit_index);
-	function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
+	object_detach_by_type(unit_index);
+	object_set_position_and_axes(unit_index, &place, &forward, g_4687b0, NULL, false);
 	if (placed_count[i] < 6 || placed_count[i] % 8 == 0)
 		printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; it stood %.2f from its last place)\n",
 			who, i, (unsigned long)vehicle, slot, count, centre.x, centre.y, centre.z, side,
@@ -1815,7 +1815,7 @@ static void note_vehicle_places(void)
 		if (known || first_count >= SEAT_FIRST_PLACES)
 			continue;
 		point3f centre;
-		function_b9dd0(vehicles[v], &centre);
+		object_get_world_position(vehicles[v], &centre);
 		first_vehicles[first_count] = vehicles[v];
 		first_places[first_count][0] = centre.x;
 		first_places[first_count][1] = centre.y;
@@ -1851,7 +1851,7 @@ static long seat_vehicles(long *out)
 			ridden = player_unit(i, &parent) != NONE && parent == vehicles[v];
 		}
 		point3f centre;
-		function_b9dd0(vehicles[v], &centre);
+		object_get_world_position(vehicles[v], &centre);
 		real dx = centre.x - first_places[k][0], dy = centre.y - first_places[k][1], dz = centre.z - first_places[k][2];
 		byte *object = object_data(vehicles[v]);
 		if (ridden || dx * dx + dy * dy + dz * dz > SEAT_HOME * SEAT_HOME || !object ||
@@ -2054,7 +2054,7 @@ static long face_seat_vehicle(long own, long local_index)
 	for (long k = 0; k < count; k++)
 	{
 		point3f centre;
-		function_b9dd0(vehicles[k], &centre);
+		object_get_world_position(vehicles[k], &centre);
 		real dx = centre.x - position[0], dy = centre.y - position[1];
 		real d = (real)sqrt((double)(dx * dx + dy * dy));
 		if (d < best && d > 0.01f)
@@ -2067,7 +2067,7 @@ static long face_seat_vehicle(long own, long local_index)
 		}
 	}
 	if (chosen != NONE)
-		function_1874b0(local_index, &forward);
+		player_control_point_view(local_index, &forward);
 	return chosen;
 }
 
@@ -2089,7 +2089,7 @@ static void face_nearest_vehicle(long own, long local_index, bool armed = false)
 	for (long k = 0; k < count; k++)
 	{
 		point3f centre;
-		function_b9dd0(vehicles[k], &centre);
+		object_get_world_position(vehicles[k], &centre);
 		real dx = centre.x - position[0], dy = centre.y - position[1];
 		real d = (real)sqrt((double)(dx * dx + dy * dy));
 		if (d < best && d > 0.01f)
@@ -2102,7 +2102,7 @@ static void face_nearest_vehicle(long own, long local_index, bool armed = false)
 		}
 	}
 	if (found)
-		function_1874b0(local_index, &forward);
+		player_control_point_view(local_index, &forward);
 }
 
 /* this copy's own player: the first local player slot that holds one
@@ -2233,7 +2233,7 @@ static bool fire_hurt(const s_fire_cycle *cycle, long i)
 /* the game's collision ray from a point along a vector, with the flags
    given: whether it hits, and where. FOOTSTEP_RAY is ground_under's flags
    for the biped's footstep probe; SHOT_RAY is the projectile's path test's
-   (`function_fc030`, 0xfc030), which also stops at things the footstep
+   (`projectile_path_has_collision`, 0xfc030), which also stops at things the footstep
    flags pass through (a turret's platform edge, hit type 3) */
 static const long FOOTSTEP_RAY = 0x84000d;
 static const long SHOT_RAY = 0x2480000f;
@@ -2256,7 +2256,7 @@ static bool collision_ray(long flags, const point3f *from, const vector3f *along
 		struct { long type; real t; real point[3]; byte unknown14[0x40 - 0x14]; long object_index; } hit;
 	} result;
 	memset(&result, 0, sizeof(result));
-	bool hit = function_1697c0(flags, from, along, ignore_object, ignore_unit, (s_collision_result_1697c0 *)&result);
+	bool hit = collision_trace_line(flags, from, along, ignore_object, ignore_unit, (s_collision_test_result *)&result);
 	if (hit && hit_z)
 		*hit_z = result.hit.point[2];
 	if (hit && what)
@@ -2289,31 +2289,31 @@ static bool ground_at(real x, real y, real z, real *ground_z)
    between two of map E's three side-by-side vehicles holds X, turns to
    the nearer one and gets no seat), so the seat tries judge a place by
    the game's own test. A player's X
-   takes the target the game's own search offers it (function_151110
+   takes the target the game's own search offers it (player_find_interaction_target
    0x151110, which the player's control calls each tick; the press goes
-   to function_151c90 0x151c90). For a vehicle that is the best seat
-   function_c8bb0 0xc8bb0 finds (through function_c8ef0 0xc8ef0), and a
+   to player_interaction_use_target 0x151c90). For a vehicle that is the best seat
+   unit_find_best_seat 0xc8bb0 finds (through unit_get_enterable_seat 0xc8ef0), and a
    seat is one only when
-   - the unit may have it at all (function_c8bb0): a unit whose +0x13c is
+   - the unit may have it at all (unit_find_best_seat): a unit whose +0x13c is
      set (a player's) none of a vehicle whose +0x134 has bit 12, and a
      seat whose flags lack bit 16 (bit 17 for a unit whose +0x13c is
      NONE); a seat with bit 9 only once the vehicle has a driver (+0x248);
-   - function_c6fb0 0xc6fb0 holds: for one of the seat's entry markers (at
-     most four, the marker named at the seat's +0xc, function_b8d30
-     0xb8d30, in the world), function_c9040 0xc9040: the marker nearer the
-     unit's eye point (function_cafc0 0xcafc0) than the seat's +0x98, the
+   - vehicle_seat_is_in_reach 0xc6fb0 holds: for one of the seat's entry markers (at
+     most four, the marker named at the seat's +0xc, object_find_markers
+     0xb8d30, in the world), vehicle_seat_accepts_approach 0xc9040: the marker nearer the
+     unit's eye point (unit_get_eye_position 0xcafc0) than the seat's +0x98, the
      angle between the unit's facing (its +0x168) and the way to the
      marker no more than the seat's +0xa0, the marker facing the unit (pi
      less the angle between its forward and that way no more than the
      seat's +0x9c), and the unit's and the vehicle's speeds no further
      apart than the seat's +0xa4;
-   - the unit has an entry animation for it, and function_c92c0 0xc92c0
+   - the unit has an entry animation for it, and vehicle_seat_can_take_unit 0xc92c0
      lets it in: the seat free, the unit's weapons fit it, the riders
      right for it (a grouped seat, flags bit 11, with a partner seat at
      its +0x3e only beside a rider of another team in that seat: the
      seats a player boards; one with no partner and bit 14 only with
      such a rider aboard; any other seat only with no such rider aboard),
-     and for a player a clear line from its point (function_b9ef0
+     and for a player a clear line from its point (object_get_center_of_mass
      0xb9ef0) to the vehicle's, by the game's ray with the flags 0x80080d,
      the unit and the vehicle left out.
    The host judges each place of the table by all but the animation, with
@@ -2325,20 +2325,20 @@ static bool ground_at(real x, real y, real z, real *ground_z)
    the low vehicles of maps E and B only one seat (the driver's, seat 0)
    is open while nobody rides them, its marker is near the middle with a
    reach of 1.25, and the boarding seats' markers (reach 1.5 to 3) passed
-   in every frame of every try that got no seat, where function_c92c0
+   in every frame of every try that got no seat, where vehicle_seat_can_take_unit
    refused them */
-bool __stdcall function_c6fb0(long unit_index, long a, short seat_index);
-bool __stdcall function_c92c0(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *grouped);
-void function_cafc0(long unit_index, point3f *position);
-void __stdcall function_151110(long player_index, void *output);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-point3f *function_b9ef0(long object_index, point3f *result);
-bool function_101380(long weapon_index);
-bool function_1013e0(long weapon_index);
+bool __stdcall vehicle_seat_is_in_reach(long unit_index, long a, short seat_index);
+bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *grouped);
+void unit_get_eye_position(long unit_index, point3f *position);
+void __stdcall player_find_interaction_target(long player_index, void *output);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+point3f *object_get_center_of_mass(long object_index, point3f *result);
+bool weapon_prevents_driver_seat(long weapon_index);
+bool weapon_prevents_gunner_seat(long weapon_index);
 
-static const long SEAT_LINE_RAY = 0x80080d;	/* function_c92c0's flags for a player's line to the vehicle */
+static const long SEAT_LINE_RAY = 0x80080d;	/* vehicle_seat_can_take_unit's flags for a player's line to the vehicle */
 
-enum { SEAT_ENTRY_MARKERS = 4 };	/* as many as function_c6fb0 asks function_b8d30 for */
+enum { SEAT_ENTRY_MARKERS = 4 };	/* as many as vehicle_seat_is_in_reach asks object_find_markers for */
 
 /* a seat's 0xb0 bytes in the vehicle's tag (vehicle_seats), or NULL */
 static const byte *seat_definition(const byte *object, long seat)
@@ -2351,7 +2351,7 @@ static const byte *seat_definition(const byte *object, long seat)
 	return seats ? seats + seat * 0xb0 : NULL;
 }
 
-/* whether function_c8bb0 looks at a seat's markers for this unit at all */
+/* whether unit_find_best_seat looks at a seat's markers for this unit at all */
 static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const byte *unit_object)
 {
 	dword flags = *(const dword *)seat;
@@ -2365,13 +2365,13 @@ static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const 
 	return true;
 }
 
-/* function_c92c0's leave but for the line, for a vehicle with no rider
+/* vehicle_seat_can_take_unit's leave but for the line, for a vehicle with no rider
    (the seats taken, the partners and the riders aboard all none): a
    grouped seat with a partner refused, one without a partner refused
    when its flags have bit 14; a seat with bit 2 refused while a weapon in
    one of the unit's two hands (the slots at its +0x212 and +0x213 of the
-   four at +0x218) is one function_101380 0x101380 holds for, a seat with
-   bit 3 while one is one function_1013e0 0x1013e0 holds for */
+   four at +0x218) is one weapon_prevents_driver_seat 0x101380 holds for, a seat with
+   bit 3 while one is one weapon_prevents_gunner_seat 0x1013e0 holds for */
 static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
 {
 	dword flags = *(const dword *)seat;
@@ -2384,13 +2384,13 @@ static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
 	{
 		long slot = *(const signed char *)(unit_object + 0x212 + hand);
 		long weapon = slot >= 0 && slot < 4 ? *(const long *)(unit_object + 0x218 + slot * 4) : NONE;
-		if (weapon != NONE && ((((flags >> 2) & 1) && function_101380(weapon)) || (((flags >> 3) & 1) && function_1013e0(weapon))))
+		if (weapon != NONE && ((((flags >> 2) & 1) && weapon_prevents_driver_seat(weapon)) || (((flags >> 3) & 1) && weapon_prevents_gunner_seat(weapon))))
 			return false;
 	}
 	return true;
 }
 
-/* one entry marker against function_c9040's three tests of place */
+/* one entry marker against vehicle_seat_accepts_approach's three tests of place */
 struct s_seat_marker_test
 {
 	long seat;		/* NONE: no marker looked at */
@@ -2401,7 +2401,7 @@ struct s_seat_marker_test
 	real excess;		/* by how much, added up */
 };
 
-/* the angle between two unit vectors, as function_11cf50 0x11cf50 */
+/* the angle between two unit vectors, as unit_vector3f_angle_between 0x11cf50 */
 static real vector_angle(const real *a, const real *b)
 {
 	if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2])
@@ -2473,7 +2473,7 @@ static bool seat_markers_test(long vehicle, const byte *unit_object, const real 
 		if (!seat || !seat_offered_to(object, seat, unit_object) || (open_only && !seat_open_when_empty(seat, unit_object)))
 			continue;
 		s_object_marker markers[SEAT_ENTRY_MARKERS];
-		short found = function_b8d30(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false);
+		short found = object_find_markers(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false);
 		for (short m = 0; m < found && !passes; m++)
 		{
 			s_seat_marker_test test;
@@ -2494,8 +2494,8 @@ static int seat_marker_text(char *text, const s_seat_marker_test *test)
 		test->seat, test->distance, test->reach, test->facing, test->facing_limit, test->cone, test->cone_limit);
 }
 
-/* how high a standing player's eye point (function_cafc0) and its line's
-   point (function_b9ef0) are above the ground under it, as the host
+/* how high a standing player's eye point (unit_get_eye_position) and its line's
+   point (object_get_center_of_mass) are above the ground under it, as the host
    measures them on the players themselves (on foot, not crouching, not
    falling; the last measure kept); 0 until there is one */
 static real seat_eye_height;
@@ -2513,7 +2513,7 @@ static void measure_eye_height(void)
 		if (unit_index == NONE || parent != NONE || !unit || !player_unit_position(i, position))
 			continue;
 		vector3f velocity;
-		function_ba1d0(unit_index, &velocity, NULL);
+		object_root_read_velocities(unit_index, &velocity, NULL);
 		if (*(const real *)(unit + 0x2c4) != 0.0f || fabs(velocity.k) > 0.05f)
 			continue;
 		point3f from;
@@ -2527,8 +2527,8 @@ static void measure_eye_height(void)
 		if (!collision_ray(FOOTSTEP_RAY, &from, &down, unit_index, NONE, &ground_z))
 			continue;
 		point3f eye, line;
-		function_cafc0(unit_index, &eye);
-		function_b9ef0(unit_index, &line);
+		unit_get_eye_position(unit_index, &eye);
+		object_get_center_of_mass(unit_index, &line);
 		real height = eye.z - ground_z, line_height = line.z - ground_z;
 		if (height > 0.2f && height < 2.0f && line_height > 0.0f && line_height < 2.0f)
 		{
@@ -2558,7 +2558,7 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 	for (long k = 0; k < count; k++)
 	{
 		point3f centre;
-		function_b9dd0(vehicles[k], &centre);
+		object_get_world_position(vehicles[k], &centre);
 		real dx = centre.x - ground[0], dy = centre.y - ground[1];
 		real d = (real)sqrt((double)(dx * dx + dy * dy));
 		if (d < nearest && d > 0.01f)
@@ -2584,14 +2584,14 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 			seat_marker_text(why + n, &best);
 		return false;
 	}
-	/* function_c92c0's line, from the unit's point at the place to the
+	/* vehicle_seat_can_take_unit's line, from the unit's point at the place to the
 	   vehicle's (its collision result's +0x24 set to NONE, as there) */
 	point3f from, to;
 	vector3f along;
 	from.x = ground[0];
 	from.y = ground[1];
 	from.z = ground[2] + seat_line_height;
-	function_b9ef0(vehicle, &to);
+	object_get_center_of_mass(vehicle, &to);
 	along.i = to.x - from.x;
 	along.j = to.y - from.y;
 	along.k = to.z - from.z;
@@ -2602,7 +2602,7 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 	} result;
 	memset(&result, 0, sizeof(result));
 	*(short *)(result.bytes + 0x24) = NONE;
-	if (function_1697c0(SEAT_LINE_RAY, &from, &along, unit_index, vehicle, (s_collision_result_1697c0 *)&result))
+	if (collision_trace_line(SEAT_LINE_RAY, &from, &along, unit_index, vehicle, (s_collision_test_result *)&result))
 	{
 		sprintf(why, "seat %ld's marker passes, but the line from there to the vehicle hits something (kind %ld) %.2f of the way",
 			best.seat, result.hit.type, result.hit.t);
@@ -2613,9 +2613,9 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 
 /* each copy, in each frame of a seat try while its own player holds X at
    a vehicle (pad_frame): the game's own verdict on that player where it
-   stands. The game's own search (function_151110: a seat when its
-   priority is 4 to 6), the game's own marker test (function_c6fb0) and
-   leave (function_c92c0) for each seat of the vehicle the player may
+   stands. The game's own search (player_find_interaction_target: a seat when its
+   priority is 4 to 6), the game's own marker test (vehicle_seat_is_in_reach) and
+   leave (vehicle_seat_can_take_unit) for each seat of the vehicle the player may
    have, and this file's copy of the marker test's place part
    (seat_markers_test) beside them; one line as a try's presses end with
    no seat (a few lines for tries that got one, to compare). A try with
@@ -2625,11 +2625,11 @@ static long check_try = NONE;
 static long check_vehicle = NONE;
 static long check_frames;	/* frames of the try with X held at a vehicle */
 static long check_offered;	/* of them, frames the game's own search offered a seat */
-static long check_markers;	/* frames function_c6fb0 held for a seat of the vehicle */
-static long check_refused;	/* frames function_c92c0 refused every seat whose markers held */
+static long check_markers;	/* frames vehicle_seat_is_in_reach held for a seat of the vehicle */
+static long check_refused;	/* frames vehicle_seat_can_take_unit refused every seat whose markers held */
 static long check_enterable;	/* frames both let it into some seat */
 static long check_open;		/* frames this file's place test passed for a seat open while nobody rides the vehicle */
-static long check_differs;	/* frames this file's place test and function_c6fb0 disagreed */
+static long check_differs;	/* frames this file's place test and vehicle_seat_is_in_reach disagreed */
 static bool check_sat;
 static short check_priority;
 static short check_seat;
@@ -2690,14 +2690,14 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	check_vehicle = vehicle;
 	byte offer[16];
 	memset(offer, 0, sizeof(offer));
-	function_151110(own, offer);
+	player_find_interaction_target(own, offer);
 	check_priority = *(const short *)offer;
 	check_seat = *(const short *)(offer + 2);
 	check_object = *(const long *)(offer + 4);
 	if (check_priority >= 4 && check_priority <= 6)
 		check_offered++;
 	point3f eye;
-	function_cafc0(unit_index, &eye);
+	unit_get_eye_position(unit_index, &eye);
 	check_eye[0] = eye.x;
 	check_eye[1] = eye.y;
 	check_eye[2] = eye.z;
@@ -2710,12 +2710,12 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	for (long s = 0; s < count; s++)
 	{
 		const byte *seat = seat_definition(object, s);
-		if (!seat || !seat_offered_to(object, seat, unit) || !function_c6fb0(vehicle, unit_index, (short)s))
+		if (!seat || !seat_offered_to(object, seat, unit) || !vehicle_seat_is_in_reach(vehicle, unit_index, (short)s))
 			continue;
 		markers = true;
 		long blocker = NONE;
 		bool grouped = false;
-		if (function_c92c0(unit_index, vehicle, (short)s, &blocker, &grouped))
+		if (vehicle_seat_can_take_unit(unit_index, vehicle, (short)s, &blocker, &grouped))
 			leave = true;
 	}
 	if (markers)
@@ -2725,14 +2725,14 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 	if (leave)
 		check_enterable++;
 	vector3f unit_velocity, vehicle_velocity;
-	function_ba1d0(unit_index, &unit_velocity, NULL);
-	function_ba1d0(vehicle, &vehicle_velocity, NULL);
+	object_root_read_velocities(unit_index, &unit_velocity, NULL);
+	object_root_read_velocities(vehicle, &vehicle_velocity, NULL);
 	real dx = unit_velocity.i - vehicle_velocity.i, dy = unit_velocity.j - vehicle_velocity.j,
 		dz = unit_velocity.k - vehicle_velocity.k;
 	real speeds = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
 	if (speeds > check_speeds)
 		check_speeds = speeds;
-	/* this file's test is the place part alone (function_c6fb0 also asks
+	/* this file's test is the place part alone (vehicle_seat_is_in_reach also asks
 	   for the speeds): a place it passes counts against the game's only
 	   with the player at rest */
 	if ((markers && !place) || (place && !markers && speeds < 0.05f))
@@ -2741,7 +2741,7 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 
 /* the host, once a game: each low seat vehicle's seats as the seat-entry
    test reads them, and where their entry markers are now, in the
-   vehicle's own frame (forward, left, up from function_b9dd0's point) and
+   vehicle's own frame (forward, left, up from object_get_world_position's point) and
    which way they face */
 static void seat_entries_report(void)
 {
@@ -2759,7 +2759,7 @@ static void seat_entries_report(void)
 		const real left[3] = {up[1] * forward[2] - up[2] * forward[1], up[2] * forward[0] - up[0] * forward[2],
 			up[0] * forward[1] - up[1] * forward[0]};
 		point3f centre;
-		function_b9dd0(vehicle, &centre);
+		object_get_world_position(vehicle, &centre);
 		long count = vehicle_seats(object);
 		for (long s = 0; s < count; s++)
 		{
@@ -2767,7 +2767,7 @@ static void seat_entries_report(void)
 			if (!seat)
 				continue;
 			s_object_marker markers[SEAT_ENTRY_MARKERS];
-			short found = function_b8d30(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false);
+			short found = object_find_markers(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false);
 			printf("%sthe seat-entry test: vehicle 0x%lx seat %ld: flags 0x%lx, reach %.2f, facing limit %.2f, cone %.2f, speeds %.2f; %d entry markers",
 				who, (unsigned long)vehicle, s, (unsigned long)*(const dword *)seat, *(const real *)(seat + 0x98),
 				*(const real *)(seat + 0xa0), *(const real *)(seat + 0x9c), *(const real *)(seat + 0xa4), found);
@@ -2869,7 +2869,7 @@ static long place_before_vehicle(long shooter, long vehicle)
 	if (!object)
 		return 0;
 	point3f centre;
-	function_b9dd0(vehicle, &centre);
+	object_get_world_position(vehicle, &centre);
 	const real *vehicle_forward = (const real *)(object + 0x70);
 	double heading = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]);
 	static const real shifts[3] = {0.0f, FIRE_APART, -FIRE_APART};
@@ -3034,8 +3034,8 @@ static long place_before_vehicle(long shooter, long vehicle)
 		forward.i = -fx;
 		forward.j = -fy;
 		forward.k = 0.0f;
-		function_b9a50(unit_index);
-		function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
+		object_detach_by_type(unit_index);
+		object_set_position_and_axes(unit_index, &place, &forward, g_4687b0, NULL, false);
 		printf("%splayer %ld is put %.1f from vehicle 0x%lx (at %.3f %.3f %.3f), %.1f to the side, at %.3f %.3f %.3f, at game time %ld\n",
 			who, others[t], distance, (unsigned long)vehicle, centre.x, centre.y, centre.z, across, place.x, place.y,
 			place.z, g_510c54 ? g_510c54->game_time : -1L);
@@ -3058,17 +3058,17 @@ static bool places_surveyed;
 static long survey_beside;	/* places beside a vehicle in a kill volume, in the game's survey */
 static long survey_front;	/* ways in front of a vehicle with a place in one */
 
-bool function_11c380(long trigger_volume_index, transform4x3f *matrix);
+bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix);
 
 /* how far a point is from a trigger volume's box (0 inside it), measured
-   in the box's own space as function_11c470 brings a point into it (the
+   in the box's own space as trigger_volume_contains_point brings a point into it (the
    box runs from its matrix's position along its forward, left and up for
    the volume's extents, at 0x30 of its 0x44 bytes); and the box's centre.
    -1 when the volume has no place now (the object it names is gone) */
 static real volume_distance(long volume, const real *point, real *centre)
 {
 	transform4x3f matrix;
-	if (!g_4e0350 || !function_11c380(volume, &matrix) || matrix.scale == 0.0f)
+	if (!g_4e0350 || !trigger_volume_get_matrix(volume, &matrix) || matrix.scale == 0.0f)
 		return -1.0f;
 	const real *extents = (const real *)(*(byte **)((byte *)g_4e0350 + 0x10c) + volume * 0x44 + 0x30);
 	real x = point[0] - matrix.position.x, y = point[1] - matrix.position.y, z = point[2] - matrix.position.z;
@@ -3114,7 +3114,7 @@ static void survey_kill_volumes(const long *vehicles, long vehicle_count)
 		for (long v = 0; v < vehicle_count; v++)
 		{
 			point3f origin;
-			function_b9dd0(vehicles[v], &origin);
+			object_get_world_position(vehicles[v], &origin);
 			real at[3] = {origin.x, origin.y, origin.z};
 			real d = volume_distance(volume, at, centre);
 			if (d >= 0.0f && (nearest < 0.0f || d < nearest))
@@ -3151,7 +3151,7 @@ static void survey_places(bool armed, long others)
 		if (!object)
 			continue;
 		point3f centre;
-		function_b9dd0(vehicles[v], &centre);
+		object_get_world_position(vehicles[v], &centre);
 		const real *vehicle_forward = (const real *)(object + 0x70);
 		char list[BESIDE_PLACE_COUNT * 4 + 1];
 		long beside = 0, beside_volume = NONE;
@@ -3271,7 +3271,7 @@ static void kill_edge_move(void)
 	}
 	long vehicle = vehicles[0];
 	point3f origin;
-	function_b9dd0(vehicle, &origin);
+	object_get_world_position(vehicle, &origin);
 	real below = 0.0f, height = 0.0f;
 	if (ground_at(origin.x, origin.y, origin.z, &below))
 		height = origin.z - below;
@@ -3287,7 +3287,7 @@ static void kill_edge_move(void)
 		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
 			continue;
 		transform4x3f matrix;
-		if (!function_11c380(volume, &matrix) || matrix.scale != 1.0f || matrix.up.k < 0.9f)
+		if (!trigger_volume_get_matrix(volume, &matrix) || matrix.scale != 1.0f || matrix.up.k < 0.9f)
 			continue;	/* placed on an object, scaled or not upright */
 		const real *extents = (const real *)(*(byte **)(scenario + 0x10c) + volume * 0x44 + 0x30);
 		const vector3f *axes[2] = {&matrix.forward, &matrix.left};
@@ -3386,8 +3386,8 @@ static void kill_edge_move(void)
 	forward.i = -best_out[1];
 	forward.j = best_out[0];
 	forward.k = 0.0f;
-	function_b9a50(vehicle);
-	function_b75a0(vehicle, &place, &forward, g_4687b0, NULL, false);
+	object_detach_by_type(vehicle);
+	object_set_position_and_axes(vehicle, &place, &forward, g_4687b0, NULL, false);
 	kill_edge_vehicle = vehicle;
 	printf("%sthe kill volume edge: vehicle 0x%lx moved from (%.3f %.3f %.3f) to (%.3f %.3f %.3f), %.1f outside a side of kill volume %ld (trigger volume %ld), its left towards it, at game time %ld (%ld sides looked at, %ld spots nearer than the one before)\n",
 		who, (unsigned long)vehicle, origin.x, origin.y, origin.z, place.x, place.y, place.z, best_offset, best_index,
@@ -3426,7 +3426,7 @@ static void aim_at_target(long own, long local_index, long *target)
 		}
 	}
 	if (best > 0.0f)
-		function_1874b0(local_index, &forward);
+		player_control_point_view(local_index, &forward);
 }
 
 /* the gamepad in the fire cycle, and this copy's record of the cycle */
@@ -3620,8 +3620,8 @@ static void fire_report(long k, const s_fire_cycle *cycle)
    headset on its first port (PORT_ONLINE_HEADSET 0, online_host.h), and
    the copies talk through the game's own voice code: the engine hands
    the game a talker's frames (LocalChatDataReady 0x555f0), the game
-   routes and queues them (function_53a20 0x53a20), its network carries
-   them with its packets (function_765c0 0x765c0, function_054810
+   routes and queues them (voice_send_local_chat_data 0x53a20), its network carries
+   them with its packets (network_observer_channel_write_voice 0x765c0, voice_receive_packet
    0x54810), and the far end's game hands them to its engine for the
    talker it registered (voice_update_remote_talker 0x54410,
    voice_xhv_submit_packet 0x553b0). The frames carry numbers, so a copy
@@ -3639,11 +3639,11 @@ static void fire_report(long k, const s_fire_cycle *cycle)
    rest. For each turn a copy keeps what its headset gave or what it
    heard, how far the talker's unit was from its own player's, and in how
    many of its frames the game itself took the talker as talking
-   (function_53750 0x53750, the test behind the game's talker marks).
+   (voice_player_is_speaking 0x53750, the test behind the game's talker marks).
 
    In a game the voice goes by distance: the talker's own copy sends its
    frames to the players within the motion sensor's range and 1.5 more
-   (function_57080 0x57080; the range is the hud globals', g_510c94). So
+   (voice_player_settings_update_proximity 0x57080; the range is the hud globals', g_510c94). So
    the gamepads rest after the walk, and the host puts the other players
    at a distance from each turn's talker when the turn begins: in the
    first round (a turn each) they stay where they are, in the second they
@@ -3655,18 +3655,18 @@ static void fire_report(long k, const s_fire_cycle *cycle)
    With PORT_TEST_RADIO 1, in a game of teams, the talker of a round
    outside holds the white button while it talks, and a moment before and
    after. The game then sends its voice to its whole team, however far away
-   (function_57620 0x57620 reads the button, function_57360 0x57360 names
+   (voice_observer_update_talk_button 0x57620 reads the button, voice_observer_update_local_talkers 0x57360 names
    the players), and to nobody else: a copy whose player is on the talker's
    team must hear it, and one whose player is not must hear nothing. Whether
-   two players are of one team is the game's own answer (function_57270
+   two players are of one team is the game's own answer (voice_players_on_same_side
    0x57270). Everybody starts on the first team, so with three machines or
    more the last client takes the second once the session has teams
    (radio_other_team). The lobby's screen stops the countdown when there are
    more teams than the map's entry in the level tables takes, so the map
    comes from the tables. */
 
-bool function_53750(long player);
-bool function_57270(long player, long other);
+bool voice_player_is_speaking(long player);
+bool voice_players_on_same_side(long player, long other);
 dword voice_get_local_player_mask(void);
 dword voice_get_player_mask(void);
 long voice_get_current_member_value(void);
@@ -3699,7 +3699,7 @@ static bool radio_alone(void)
 		port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
 }
 
-/* how far a talker's voice goes in a game, as function_57080 0x57080 has
+/* how far a talker's voice goes in a game, as voice_player_settings_update_proximity 0x57080 has
    it: the motion sensor's range (8 without the hud globals) and 1.5 */
 static real voice_reach(void)
 {
@@ -3766,7 +3766,7 @@ static void voice_wait_in_the_lobby(const char *directory)
 	bool hosting = who[1] == 'h';
 	/* every copy first waits until its own game has every member's player
 	   among the voice players, its own among them, and counts every member
-	   as connected (the mask the routing sends by, function_565c0 0x565c0;
+	   as connected (the mask the routing sends by, voice_routing_build_route 0x565c0;
 	   on a slow or lossy link a client's game gets the session's
 	   updates later, and talks to nobody until then), and says so; the
 	   host waits for them all */
@@ -3821,10 +3821,10 @@ static void voice_wait_in_the_lobby(const char *directory)
    is compared with the file by system_link_game_test.py.
 
    A client with PORT_TEST_SPEAKERS has no headset. In the
-   lobby its game routes a remote talker by function_57960 (0x57960):
+   lobby its game routes a remote talker by voice_player_settings_update_passive (0x57960):
    the local player's route is 1, a headset, only when the player has one
-   (voice_get_unknownEE, function_57d60 0x57d60), so with none it is 2,
-   the radio, and function_57eb0 (0x57eb0) gives the talker bins 0 to 2
+   (voice_get_unknownEE, voice_route_apply_port_state 0x57d60), so with none it is 2,
+   the radio, and voice_talker_apply_routes (0x57eb0) gives the talker bins 0 to 2
    on port 4, the speakers, and priority 0 there; the profile's "voice
    through TV" (port state 1, the default 0 here) gives the same, and only
    port state 3 gives none. So the copy must see the talker on at the
@@ -3878,7 +3878,7 @@ static void speak_in_the_lobby(const char *directory)
 		count++;
 		for (long i = 0; !hosting && i < SAMPLED_PLAYERS; i++)
 		{
-			if ((all & (1 << i)) && !(local & (1 << i)) && function_53750(i))
+			if ((all & (1 << i)) && !(local & (1 << i)) && voice_player_is_speaking(i))
 			{
 				marked++;
 				talker = i;
@@ -3916,7 +3916,7 @@ static void speak_in_the_lobby(const char *directory)
 		port_voice_speakers_on((unsigned int)talker), fed, held_most[talker], held);
 	if (!speakers)
 		return;
-	check(on_frames[talker] > 0, "speakers: with no headset the game plays the talker on the speakers (port 4's priority 0, function_57eb0 0x57eb0)");
+	check(on_frames[talker] > 0, "speakers: with no headset the game plays the talker on the speakers (port 4's priority 0, voice_talker_apply_routes 0x57eb0)");
 	check(fed > 0 && fed >= got,
 		"speakers: every frame of the talk is fed to the sound device's voice source, decoded (sound_voice_feed)");
 	check(held_most[talker] > 0 && held == 0,
@@ -3950,13 +3950,13 @@ static void voice_in_the_lobby(const char *directory)
 		{
 			count++;
 			for (long i = 0; i < SAMPLED_PLAYERS; i++)
-				marked[i] += function_53750(i);
+				marked[i] += voice_player_is_speaking(i);
 		}
 		else if (now - start >= VOICE_LOBBY_TALK + 1000)
 		{
 			late_count++;
 			for (long i = 0; i < SAMPLED_PLAYERS; i++)
-				late[i] += function_53750(i);
+				late[i] += voice_player_is_speaking(i);
 		}
 	}
 	port_voice_talk(0, 0);
@@ -3976,7 +3976,7 @@ static void voice_in_the_lobby(const char *directory)
 		{
 			printf("%s  player %ld (this copy's): the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
 				who, i, marked[i], count, late[i], late_count);
-			check(marked[i] * 2 > count, "voice: the game takes this copy's own player as talking while its headset talks (function_53750 0x53750)");
+			check(marked[i] * 2 > count, "voice: the game takes this copy's own player as talking while its headset talks (voice_player_is_speaking 0x53750)");
 			continue;
 		}
 		s_voice_heard heard;
@@ -4015,7 +4015,7 @@ static void voice_in_the_lobby(const char *directory)
 
 /* voice mail on the host after the lobby's talk, through the game's own
    calls in the order the voice message screen makes them
-   (c_voice_message_record_screen, unknown_2c8f36.cpp: v18 0x2c9285 gives
+   (c_voice_message_record_screen, voice_message_record_screen.cpp: v18 0x2c9285 gives
    the port the voice mail mode, record 0x2c9532, stop_recording 0x2c95ac,
    play 0x2c961d, stop_playing 0x2c9677, v2 0x2c93a7 gives the mode back)
    and the send list's test of the message (voice_data_is_wave 0x53db0,
@@ -4256,8 +4256,8 @@ static void voice_place(long talker, bool inside)
 			forward.j = -(real)sin(angle);
 			forward.k = 0.0f;
 			place.z = ground + 0.3f;
-			function_b9a50(unit_index);
-			function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
+			object_detach_by_type(unit_index);
+			object_set_position_and_axes(unit_index, &place, &forward, g_4687b0, NULL, false);
 			printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at (%.3f %.3f %.3f) at game time %ld\n",
 				who, i, wanted, talker, now, place.x, place.y, ground, g_510c54 ? g_510c54->game_time : -1L);
 			placed = true;
@@ -4286,7 +4286,7 @@ static bool voice_position(long player_index, real *position)
 	if (!object_data(object))
 		return false;
 	point3f world;
-	function_b9dd0(object, &world);
+	object_get_world_position(object, &world);
 	position[0] = world.x;
 	position[1] = world.y;
 	position[2] = world.z;
@@ -4336,10 +4336,10 @@ static void voice_frame(long own, bool placing)
 	{
 		real a[3], b[3];
 		turn->frames++;
-		turn->marked += function_53750(talker);
+		turn->marked += voice_player_is_speaking(talker);
 		turn->mode = g_4c9878.mode;
 		if (talker != own)
-			turn->one_team = function_57270(own, talker);
+			turn->one_team = voice_players_on_same_side(own, talker);
 		if (talker != own && voice_position(own, a) && voice_position(talker, b))
 		{
 			real d = separation(a, b);
@@ -4352,7 +4352,7 @@ static void voice_frame(long own, bool placing)
 	else if (c >= VOICE_TALK_TO + 1000)
 	{
 		turn->quiet++;
-		turn->marked_quiet += function_53750(talker);
+		turn->marked_quiet += voice_player_is_speaking(talker);
 	}
 	if (talker == own)
 		turn->given = port_voice_captured(0) - turn->mark.given;
@@ -4371,7 +4371,7 @@ static void voice_report(long own, bool placed)
 	long mates = 0, mates_heard = 0, mates_shown = 0, others = 0, others_silent = 0;
 	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
 	real reach = voice_reach();
-	printf("%svoice in the map: a talker's voice goes %.2f (the motion sensor's range %.2f and 1.5, function_57080 0x57080)\n", who,
+	printf("%svoice in the map: a talker's voice goes %.2f (the motion sensor's range %.2f and 1.5, voice_player_settings_update_proximity 0x57080)\n", who,
 		reach, reach - 1.5f);
 	for (long k = 0; k < voice_turn_count; k++)
 	{
@@ -4447,7 +4447,7 @@ static void voice_report(long own, bool placed)
 		who, missing);
 	check(own_turns > 0 && other_turns > 0, "voice: the map's frames hold a whole turn of this copy's player and one of another");
 	check(own_given == own_turns, "voice: in each of its turns the engine hands the game this copy's frames (more than nine in ten)");
-	check(own_marked == own_turns, "voice: and the game takes this copy's own player as talking (function_53750 0x53750)");
+	check(own_marked == own_turns, "voice: and the game takes this copy's own player as talking (voice_player_is_speaking 0x53750)");
 	if (swapped)
 		printf("%svoice in the map: %u frames came after a later one\n", who, swapped);
 	check(changed == 0, "voice: no frame comes changed");
@@ -4458,7 +4458,7 @@ static void voice_report(long own, bool placed)
 	check(inside_heard == inside,
 		"voice: this copy hears a talker that stays inside its reach (more than nine in ten of its frames)");
 	check(inside_shown == inside, "voice: and the game takes that talker as talking (the engine's IsTalking, 0x551c0)");
-	check(outside_silent == outside, "voice: this copy hears nothing of a talker that stays outside its reach (function_57080 0x57080)");
+	check(outside_silent == outside, "voice: this copy hears nothing of a talker that stays outside its reach (voice_player_settings_update_proximity 0x57080)");
 	if (voice_radio)
 	{
 		printf("%svoice by radio, out of reach: %ld whole turns of this copy's team (heard in %ld, taken as talking in %ld), %ld of others (silent in %ld)\n",
@@ -4466,7 +4466,7 @@ static void voice_report(long own, bool placed)
 		check((mates > 0 || radio_alone()) && (others > 0 || members_expected < 3) && (mates == 0 || !radio_alone()),
 			"radio: the turns hold talkers by radio out of reach, of this copy's team and, with three machines or more, of the other");
 		check(mates_heard == mates && mates_shown == mates,
-			"radio: this copy hears its own team's talker at any distance, and the game takes it as talking (function_57360 0x57360)");
+			"radio: this copy hears its own team's talker at any distance, and the game takes it as talking (voice_observer_update_local_talkers 0x57360)");
 		check(others_silent == others, "radio: this copy hears nothing of another team's talker by radio");
 	}
 	else if (placed && other_turns >= 3 * (members_expected - 1))
@@ -4479,11 +4479,11 @@ static void voice_report(long own, bool placed)
    inside its own voice's reach (voice_place), and from SPEAK_MAP_FROM ms
    it speaks the sound file again; every client follows the talk as in
    the lobby, for the file's length and VOICE_LOBBY_LISTEN after. In a
-   game the game routes a remote talker by function_56df0 (0x56df0): one
-   in reach is heard by its place (route 3: function_58590 0x58590 gives
-   port 4 the bins from the talker's place, function_586f0 0x586f0), a
+   game the game routes a remote talker by voice_talker_update_active_routes (0x56df0): one
+   in reach is heard by its place (route 3: voice_talker_set_speaker_mix 0x58590 gives
+   port 4 the bins from the talker's place, voice_observer_compute_mix_bins 0x586f0), a
    teammate by the team's radio (route 1, a headset; with no headset it
-   is 2, bins 0 to 2 on port 4: function_57d60 0x57d60). So the copy with
+   is 2, bins 0 to 2 on port 4: voice_route_apply_port_state 0x57d60). So the copy with
    no headset (PORT_TEST_SPEAKERS) must have the talker on at the
    speakers with the bins the game gave, the talk fed to the voice source,
    and all of it played by the end; the others print what they had. The
@@ -4584,7 +4584,7 @@ static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 	{
 		if (i == own)
 			continue;
-		speak_map.marked[i] += function_53750(i);
+		speak_map.marked[i] += voice_player_is_speaking(i);
 		speak_map.on_frames[i] += port_voice_speakers_on((unsigned int)i) != 0;
 		unsigned int held = port_voice_speakers_held((unsigned int)i);
 		if (held > speak_map.held_most[i])
@@ -4649,12 +4649,12 @@ static void speak_map_report(long own, bool hosting)
 	if (where[0] == 'o')
 	{
 		check(speak_map.fed[talker] == 0 && speak_map.held_end[talker] == 0,
-			"speakers: a talker that stays outside the copy's reach in the map is not fed to the speakers, nor held there (function_57080 0x57080)");
+			"speakers: a talker that stays outside the copy's reach in the map is not fed to the speakers, nor held there (voice_player_settings_update_proximity 0x57080)");
 		return;
 	}
 	check(got > 0, "speakers: this copy hears the host speak in the map, and its game takes it as talking");
 	check(speak_map.on_frames[talker] > 0 && count > 0,
-		"speakers: in the map the game plays the talker on the speakers, with bins it gives (function_57eb0 0x57eb0, function_58590 0x58590)");
+		"speakers: in the map the game plays the talker on the speakers, with bins it gives (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590)");
 	check(speak_map.fed[talker] > 0 && speak_map.fed[talker] >= got,
 		"speakers: every frame of the talk in the map is fed to the voice source, decoded (sound_voice_feed)");
 	check(speak_map.held_most[talker] > 0 && speak_map.held_end[talker] == 0,
@@ -4662,9 +4662,9 @@ static void speak_map_report(long own, bool hosting)
 }
 
 /* ---- the betrayal boot's requests: when a dead player's action has X (action flag 2) inside the
-   boot window (function_162c50 0x162c50), function_14d3a0 0x14d3a0 sets
+   boot window (game_engine_has_betrayal_prompt 0x162c50), players_update_spawns_and_actions 0x14d3a0 sets
    flag 0x200 in that player's flags word (+2) and asks to boot the
-   betrayer (game_engine_boot_player 0x162d00, or function_2259a0's
+   betrayer (game_engine_boot_player 0x162d00, or player_betrayal_record_boot's
    request to the host). The gamepads press X only while their own player
    is alive, so no copy should see the flag go on: each frame in the map
    looks at the first four players' flags on every copy (the host also
@@ -4689,7 +4689,7 @@ static void look_for_boot_requests(void)
 		if (on && !boot_flag_on[i])
 		{
 			boot_requests++;
-			printf("%sa betrayal boot's request: player %ld's flag 0x200 went on (function_14d3a0 0x14d3a0), game time %ld\n",
+			printf("%sa betrayal boot's request: player %ld's flag 0x200 went on (players_update_spawns_and_actions 0x14d3a0), game time %ld\n",
 				who, i, g_510c54 ? g_510c54->game_time : -1L);
 		}
 		if (window && !boot_window_on[i])
@@ -4769,7 +4769,7 @@ static void safe_walk(long own, long local_index, unsigned int milliseconds, s_p
 	forward.i = 1.0f;
 	forward.j = 0.0f;
 	forward.k = 0.0f;
-	function_1874b0(local_index, &forward);
+	player_control_point_view(local_index, &forward);
 	real dx = pad->left_y > 0 ? 1.0f : pad->left_y < 0 ? -1.0f : 0.0f;
 	real dy = pad->left_x > 0 ? -1.0f : pad->left_x < 0 ? 1.0f : 0.0f;
 	real ax = at[0] + dx * WALK_AHEAD, ay = at[1] + dy * WALK_AHEAD, high = 0.0f;
@@ -4804,7 +4804,7 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 	long local_index = NONE, parent = NONE;
 	long own = own_player(&local_index);
 	/* alive: the player has a unit (a dead one has none until it comes
-	   back: function_14d3a0 takes X from such a player as its betrayal
+	   back: players_update_spawns_and_actions takes X from such a player as its betrayal
 	   boot's request) */
 	bool alive = own != NONE && player_unit(own, &parent) != NONE;
 	if (acting == 3)
@@ -5050,7 +5050,7 @@ static void in_the_map(const char *directory)
 	printf("%sthe betrayal boot's requests seen on this copy: %ld (its windows seen opening: %ld)\n", who, boot_requests,
 		boot_windows);
 	check(boot_requests == 0,
-		"no player asks for the game's betrayal boot (function_14d3a0 0x14d3a0, flag 0x200): the gamepads press X only while their own player is alive");
+		"no player asks for the game's betrayal boot (players_update_spawns_and_actions 0x14d3a0, flag 0x200): the gamepads press X only while their own player is alive");
 	none_hangs();
 	printf("%sthis copy's own player is %ld (g_4e8c20)\n", who, own);
 	if (voice_asked && seconds > 10 + 2 * VOICE_TURN / 1000)
@@ -5098,7 +5098,7 @@ static void in_the_map(const char *directory)
 		   verdict on the tries with no seat (seat_check_frame) */
 		seat_check_end();
 		if (game_refused_tries || game_offered_tries)
-			printf("%sthe seat-entry test on this copy's tries with no seat: in %ld the game's own test (function_c6fb0 and function_c92c0) let its player into no seat in any frame with X down, in %ld it did in some frame\n",
+			printf("%sthe seat-entry test on this copy's tries with no seat: in %ld the game's own test (vehicle_seat_is_in_reach and vehicle_seat_can_take_unit) let its player into no seat in any frame with X down, in %ld it did in some frame\n",
 				who, game_refused_tries, game_offered_tries);
 		/* the tries at a vehicle no player got into in its window, while
 		   another was ridden in it: set apart (close_seat_window) */
@@ -5417,11 +5417,11 @@ static void in_the_map(const char *directory)
    end, the host's in-game state then finishes the game (0x6ea20,
    game_finish 0x1388e0), and when the finish countdown is done the
    session goes to its post-game mode */
-bool function_19a1bd(void);
+bool session_party_request_game_end(void);
 /* the post-game screens' way back to the lobby, for the session's leader
-   (unknown_232d43.cpp, unknown_250155.cpp): the session's mode goes back
+   (postgame_statistics.cpp, network_session_screens.cpp): the session's mode goes back
    to 1, and the post-game state (0x6f050) hands over to the pre-game one */
-void function_19a942(void);
+void session_party_return_to_lobby(void);
 static bool back_in_the_menu;
 
 /* both copies, after a game's end (PORT_TEST_SECOND_GAME, 1 by
@@ -5432,8 +5432,8 @@ static bool to_the_lobby(void)
 	bool hosting = who[1] == 'h';
 	if (hosting)
 	{
-		step("host: back to the lobby (function_19a942 0x19a942)");
-		function_19a942();
+		step("host: back to the lobby (session_party_return_to_lobby 0x19a942)");
+		session_party_return_to_lobby();
 	}
 	unsigned int start = port_link_test_milliseconds();
 	while (g_527330.state != 1 && port_link_test_milliseconds() - start < 30000)
@@ -5456,15 +5456,15 @@ static bool to_the_lobby(void)
 static void end_of_game(const char *directory)
 {
 	/* after the host has gone, the member the session made its host */
-	c_class_58d20 *own_session = session();
+	c_network_game_session *own_session = session();
 	bool hosting = vanish_asked == VANISH_HOST ? own_session && own_session->state == 5 : who[1] == 'h';
 	if (g_527330.state != 3)
 		step("the game has ended by itself");
 	else if (hosting)
 	{
 		step("the host ends the game");
-		bool asked = function_19a1bd();
-		check(asked, "the host ends the game as its pause menu does (function_19a1bd 0x19a1bd)");
+		bool asked = session_party_request_game_end();
+		check(asked, "the host ends the game as its pause menu does (session_party_request_game_end 0x19a1bd)");
 		tell(directory, numbered("ending"));
 	}
 	else
@@ -5477,7 +5477,7 @@ static void end_of_game(const char *directory)
 	{
 		frame();
 		pace();
-		c_class_58d20 *s = session();
+		c_network_game_session *s = session();
 		long ticks_left = g_4e6948 && g_4e6948->flag1128 ? g_4e6948->finish_ticks_left : -1;
 		bool counting = (ticks_left > 0) != (last_left > 0);
 		if ((s && (s->state != last_state || s->type != last_type)) || g_527330.state != last_owner || counting ||
@@ -5516,7 +5516,7 @@ static void end_of_game(const char *directory)
 		printf("%sstop: the game is over but the main menu's map is not loaded again within 90 s\n", who);
 	check(menu_again, "the main menu's map is loaded again after the game");
 	back_in_the_menu = left && menu_again;
-	c_class_58d20 *s = session();
+	c_network_game_session *s = session();
 	check(s != NULL && s->member_count == members_expected, "the session still has its members after the game");
 	fflush(NULL);
 }
@@ -5526,7 +5526,7 @@ static void end_of_game(const char *directory)
    The others run frames until their game has noticed, then a while more.
    Their session has timeouts of its own for that, and when the host is
    the one that went, the session chooses a new host among the members
-   left (function_61e00 0x61e00 and the states around it: session state 5
+   left (network_session_update_host_transition 0x61e00 and the states around it: session state 5
    is the host's, 3 a client's). */
 enum
 {
@@ -5580,7 +5580,7 @@ static bool after_a_vanish(const char *directory)
 		unsigned int now = port_link_test_milliseconds();
 		if (!gone && file_there(directory, "vanished"))
 			gone = now;
-		c_class_58d20 *s = session();
+		c_network_game_session *s = session();
 		if (s && (s->state != last_state || g_527330.state != last_owner || s->member_count != last_count || now - shown >= 5000))
 		{
 			last_state = s->state;
@@ -5610,7 +5610,7 @@ static bool after_a_vanish(const char *directory)
 		if ((noticed && now - noticed >= VANISH_AFTER) || (g_527330.state != 3 && now - start > 1000))
 			break;
 	}
-	c_class_58d20 *s = session();
+	c_network_game_session *s = session();
 	long time_after = g_510c54 ? g_510c54->game_time : -1;
 	session_status("after the machine went, at the end");
 	status("after the machine went, at the end");
@@ -5718,7 +5718,7 @@ static void late_comer_arrives(const char *directory)
 			least = players_with_units();
 		if (!in_map && own_samples.count > MAXIMUM_SAMPLES / 2)
 			own_samples.count = 0;
-		c_class_58d20 *s = session();
+		c_network_game_session *s = session();
 		if (s && (s->member_count != last_count || now - shown >= 5000))
 		{
 			last_count = s->member_count;
@@ -5730,7 +5730,7 @@ static void late_comer_arrives(const char *directory)
 	}
 	if (hosting)
 		pad_release();
-	c_class_58d20 *s = session();
+	c_network_game_session *s = session();
 	session_status("with the late client");
 	world_status("with the late client");
 	printf("%sthe late client: members %ld before and %ld now; players with a unit %ld\n", who, before, s ? s->member_count : -1L,
@@ -5765,7 +5765,7 @@ static bool arrive_late(const char *directory)
 		frame();
 		pace();
 		unsigned int now = port_link_test_milliseconds();
-		c_class_58d20 *s = session();
+		c_network_game_session *s = session();
 		if (s && (s->state != last_state || g_527330.state != last_owner || now - shown >= 5000))
 		{
 			last_state = s->state;
@@ -5855,10 +5855,10 @@ static bool arrive_late(const char *directory)
 /* both copies: from the start of the countdown to the map, as far as the
    game goes */
 /* the player goes to the second team as a left or right on the lobby's
-   screen has it (function_250cda 0x250cda): the slot's team at +0x1fc, and
-   function_18fe9e 0x18fe9e tells the session. That screen does it only once
+   screen has it (set_team_choice_open 0x250cda): the slot's team at +0x1fc, and
+   player_slot_send_session_record 0x18fe9e tells the session. That screen does it only once
    the session has teams (bit 0 of its data's +0x48) */
-void function_18fe9e(long index);
+void player_slot_send_session_record(long index);
 byte *network_session_interface_get_data_4db0(void);
 
 static void radio_other_team(void)
@@ -5869,8 +5869,8 @@ static void radio_other_team(void)
 		return;
 	done = true;
 	*(long *)((byte *)g_54e8e0 + 0x1fc) = 1;
-	function_18fe9e(0);
-	step("radio: this copy's player takes the second team (function_18fe9e 0x18fe9e)");
+	player_slot_send_session_record(0);
+	step("radio: this copy's player takes the second team (player_slot_send_session_record 0x18fe9e)");
 }
 
 static void to_the_map(const char *directory, unsigned int limit)
@@ -5882,7 +5882,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 		frame();
 		pace();
 		radio_other_team();
-		c_class_58d20 *s = session();
+		c_network_game_session *s = session();
 		if (s && (s->state != last_state || g_527330.state != last_owner ||
 			port_link_test_milliseconds() - shown >= 5000))
 		{
@@ -5906,16 +5906,16 @@ static void to_the_map(const char *directory, unsigned int limit)
 	status("at the end");
 	bool ending = port_link_test_setting_number("PORT_TEST_END_GAME", 1) != 0 &&
 		g_527330.state == 3 && g_4e6948 && g_4e6948->flag1120 && !strstr(g_4e6948->name, "mainmenu");
-	c_class_58d20 *s = session();
+	c_network_game_session *s = session();
 	bool ready = s != NULL && s->member_count > 0;
 	for (long i = 0; s && i < s->member_count && i < 16; i++)
 		ready = ready && s->members[i].unknown88 > 2;
 	long own_progress = 0;
 	long own = network_session_interface_get_value_90(&own_progress);
-	check(own > 2, "this machine has the map (function_065340 0x65340: 3 copied or open, 4 loaded)");
+	check(own > 2, "this machine has the map (network_session_interface_update_map_status 0x65340: 3 copied or open, 4 loaded)");
 	check(ready, "every member reports the map (status 3 or 4), as the host's pre-game state needs (0x6e410)");
 	if (!ready)
-		printf("%sstop: the members do not have the map (own status %ld); the copy (function_2141f0 0x2141f0) is in state %ld with %s buffer, and the texture cache it borrows from has %ld pages (they come with a map's load, 0x12c1e0), so the countdown restarts at 1 (0x6e410)\n",
+		printf("%sstop: the members do not have the map (own status %ld); the copy (cache_copy_advance 0x2141f0) is in state %ld with %s buffer, and the texture cache it borrows from has %ld pages (they come with a map's load, 0x12c1e0), so the countdown restarts at 1 (0x6e410)\n",
 			who, own, g_55b4f0.state, g_55b4f0.buffer ? "a" : "no", g_4e6464 ? g_4e6464->page_count : -1L);
 	check(g_527330.state == 3, "the session states reach the game (the in-game state, 3)");
 	check(g_4e6948 && g_4e6948->flag1120 && !strstr(g_4e6948->name, "mainmenu"), "the map is loaded");
@@ -5942,7 +5942,7 @@ static int host(const char *directory, long map_id)
 	frames(300, NULL);
 	step("host: network_session_manager_host_online 0x591f0");
 	check(network_session_manager_host_online(), "network_session_manager_host_online 0x591f0 hosts a session");
-	c_class_58d20 *hosted = NULL;
+	c_network_game_session *hosted = NULL;
 	for (int i = 0; i < 120 && !network_session_manager_get_hosted_session(&hosted); i++)
 	{
 		frame();
@@ -5972,7 +5972,7 @@ static int host(const char *directory, long map_id)
 		   player's properties. Then the host's game sends voice to the
 		   members its own member's record counts as connected (the mask
 		   voice_get_current_member_value reads, the routing's eligible
-		   members in function_565c0 0x565c0), which the session fills in
+		   members in voice_routing_build_route 0x565c0), which the session fills in
 		   about 1.8 s after the last join; what is said before goes to
 		   nobody, so the talk waits for it */
 		frames(1000, NULL);
@@ -5991,41 +5991,41 @@ static int host(const char *directory, long map_id)
 		voice_mail_on_the_host();
 		speak_in_the_lobby(directory);
 	}
-	/* the map, as the lobby's map choice does (function_19a6f2 0x19a6f2):
-	   its path from the level tables (function_19c970 0x19c970) */
-	step("host: the map (function_19c970 0x19c970, network_session_interface_set_value4d08 0x63f60)");
+	/* the map, as the lobby's map choice does (session_lobby_set_map 0x19a6f2):
+	   its path from the level tables (level_get_scenario_path 0x19c970) */
+	step("host: the map (level_get_scenario_path 0x19c970, network_session_interface_set_value4d08 0x63f60)");
 	/* the level tables are filled from the main menu's map: without it
-	   function_19c5f0 0x19c5f0 reads a null table, so the test is given
+	   level_find_multiplayer_map 0x19c5f0 reads a null table, so the test is given
 	   the map's name unless asked to look it up */
 	if (map_from_tables && map_id == 0)
-		map_id = function_19c580();	/* the first */
-	const char *map_path = map_from_tables ? function_19c970(NONE, map_id) : given_map_path;
+		map_id = level_first_multiplayer_map();	/* the first */
+	const char *map_path = map_from_tables ? level_get_scenario_path(NONE, map_id) : given_map_path;
 	printf("%sthe map: id %ld, path '%s' (%s)\n", who, map_id, map_path ? map_path : "(none)",
 		map_from_tables ? "from the level tables" : "given by the test");
 	/* with the main menu loaded, the level tables are filled: their
-	   first multiplayer map id (function_19c580 0x19c580) and whether the
+	   first multiplayer map id (level_first_multiplayer_map 0x19c580) and whether the
 	   lobby's lookup names a path for it */
 	if (!map_from_tables && !leave_out_main_menu)
 	{
-		long first = function_19c580();
-		const char *listed = first != NONE ? function_19c970(NONE, first) : NULL;
+		long first = level_first_multiplayer_map();
+		const char *listed = first != NONE ? level_get_scenario_path(NONE, first) : NULL;
 		printf("%sthe level tables: first multiplayer map id %ld, %s path\n", who, first, listed ? "with a" : "no");
-		check(listed != NULL, "the level tables are filled (function_19c580 0x19c580, function_19c970 0x19c970)");
+		check(listed != NULL, "the level tables are filled (level_first_multiplayer_map 0x19c580, level_get_scenario_path 0x19c970)");
 	}
 	if (!map_path)
 		return 1;
 	check(network_session_interface_set_value4d08(NONE, map_id, map_path), "the session takes the map");
 	/* the variant, as the lobby's variant choice does (0x19987f: a default
-	   variant of type 0, function_19d220 0x19d220, then function_64060) */
-	step("host: the game variant (function_19d220 0x19d220, function_64060 0x64060)");
+	   variant of type 0, game_variant_initialize_defaults 0x19d220, then network_session_interface_set_variant) */
+	step("host: the game variant (game_variant_initialize_defaults 0x19d220, network_session_interface_set_variant 0x64060)");
 	static s_game_variant variant;
 	long variant_type = port_link_test_setting_number("PORT_TEST_VARIANT", 0);
 	printf("%sthe variant: a default one of type %ld\n", who, variant_type);
-	function_19d220(&variant, variant_type);
+	game_variant_initialize_defaults(&variant, variant_type);
 	/* a run longer than the default game's 8 minutes: its time limit in
 	   seconds, 0 for none (PORT_TEST_TIME_LIMIT) */
 	variant.unknown54 = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", variant.unknown54);
-	check(function_64060(&variant), "the session takes the variant");
+	check(network_session_interface_set_variant(&variant), "the session takes the variant");
 	frames(1000, NULL);
 	session_status("map and variant set");
 	step("host: the countdown (network_session_interface_start_countdown 0x64900, 5 s)");
@@ -6084,21 +6084,21 @@ static int client(const char *directory)
 			frames(100, NULL);
 		check(file_there(directory, "late-now"), "the others are in the game within 180 s");
 	}
-	function_199b33(false);
+	session_search_menu_open(false);
 	long index = NONE;
 	start = port_link_test_milliseconds();
 	while (index == NONE && port_link_test_milliseconds() - start < 10000)
 	{
 		frame();
 		pace();
-		index = function_199b6a(NONE);
+		index = session_search_menu_next(NONE);
 	}
 	check(index != NONE, "the host's session is on the system link list within 10 s");
 	if (index == NONE)
 		return 1;
-	step("client: joins (function_199c47 0x199c47)");
+	step("client: joins (session_search_menu_join 0x199c47)");
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_527330.state_joining;
-	function_199c47(index);
+	session_search_menu_join(index);
 	start = port_link_test_milliseconds();
 	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < 10000)
 	{

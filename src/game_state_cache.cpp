@@ -1,25 +1,25 @@
 // @flags /O2 /Gr
-/* UNKNOWN_214F10.CPP: the game state's memory and its two copies on the
-   utility drive: unknown_123b30.cpp allocates the memory here, and saves it to
+/* GAME_STATE_CACHE.CPP: the game state's memory and its two copies on the
+   utility drive: game_state_memory.cpp allocates the memory here, and saves it to
    (and reads it back from) the cache file of one of two slots, through a
    block of the texture cache when one is free. Decompiled by lane L for
-   unknown_123b30.cpp (0x123b30..0x123e20). */
+   game_state_memory.cpp (0x123b30..0x123e20). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "async.h"
 #include "async_write.h"
-#include "unknown_12b400.h"
-#include "unknown_123b30.h"
-#include "unknown_5020dc_storage.h"
+#include "physical_memory_stages.h"
+#include "game_state_memory.h"
+#include "game_state_cache.h"
 #include <xtl.h>
 #include <string.h>
 
 extern char const g_456968[];
 
-char *function_11c9c0(char *buffer, long size, const char *format, ...);
-long function_12d400(long type, long size, long user_data, long update, long release);
-void function_12d520(long address);
-void function_125d60(void);
+char *string_format_bounded(char *buffer, long size, const char *format, ...);
+long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
+void texture_cache_take_back_block(long address);
+void sound_system_update_while_waiting(void);
 
 /* the name of a slot's cache file */
 char const *g_470050 = g_456968;
@@ -51,14 +51,14 @@ void game_state_cache_files_open(void)
 		   back before branching on it */
 		bool volatile success;
 
-		function_11c9c0(path, sizeof(path), g_470050, i);
-		function_1a0b40(path, 3, 3, 0, 8, 6, &g_5020f8[i], &done);
-		function_120d50(&done, false);
+		string_format_bounded(path, sizeof(path), g_470050, i);
+		async_open_queue_task(path, 3, 3, 0, 8, 6, &g_5020f8[i], &done);
+		async_wait_until_done(&done, false);
 		success = (long)(g_5020f8[i].handle != INVALID_HANDLE_VALUE);
 		if (success)
 		{
-			function_1a1310(g_5020f8[i], 0x40b000, 8, 6, (bool *)&success, &done);
-			function_120d50(&done, false);
+			async_resize_queue_task(g_5020f8[i], 0x40b000, 8, 6, (bool *)&success, &done);
+			async_wait_until_done(&done, false);
 		}
 	}
 	g_5020f4 = true;
@@ -71,7 +71,7 @@ void game_state_cache_files_close(void)
 	{
 		bool volatile done;
 
-		function_1a1550(g_5020f8[i], 8, 6, &done);
+		async_close_queue_task(g_5020f8[i], 8, 6, &done);
 		if (!done)
 		{
 			while (!done)
@@ -87,7 +87,7 @@ void game_state_cache_files_close(void)
 static __forceinline void game_state_cache_write_finish(void)
 {
 	g_5020f2[g_5020f0] = g_5020ec == g_5020e0;
-	function_12d520(g_5020e4);
+	texture_cache_take_back_block(g_5020e4);
 	g_5020e4 = 0;
 }
 
@@ -128,7 +128,7 @@ void game_state_cache_write(short slot)
 		game_state_cache_lock_release((void *)g_5020e4, 0);
 	}
 	g_5020f2[slot] = false;
-	g_5020e4 = function_12d400(0, g_5020e0, 0, (long)game_state_cache_lock_update, (long)game_state_cache_lock_release);
+	g_5020e4 = texture_cache_borrow_memory_with_timeout(0, g_5020e0, 0, (long)game_state_cache_lock_update, (long)game_state_cache_lock_release);
 	g_5020f0 = slot;
 	source = (void const *)g_5020dc;
 	priority = 3;
@@ -146,7 +146,7 @@ void game_state_cache_write(short slot)
 			while (!g_5020e8)
 			{
 				SwitchToThread();
-				function_125d60();
+				sound_system_update_while_waiting();
 			}
 		}
 		g_5020f2[slot] = g_5020ec == g_5020e0;
@@ -167,7 +167,7 @@ bool game_state_cache_read(short slot)
 		dword bytes_read;
 		bool volatile done;
 
-		function_1a0f10(g_5020f8[slot], (void *)g_5020dc, g_5020e0, 0, 8, 6, &bytes_read, &done);
+		async_read_queue_task(g_5020f8[slot], (void *)g_5020dc, g_5020e0, 0, 8, 6, &bytes_read, &done);
 		if (!done)
 		{
 			while (!done)

@@ -1,8 +1,8 @@
 #ifndef PARTICLE_DIRECTION_CELLS_H
 #define PARTICLE_DIRECTION_CELLS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <stddef.h>
 
 struct s_cell
@@ -29,7 +29,7 @@ struct s_cell_field_globals
 typedef char check_cell_field_globals_size[sizeof(s_cell_field_globals) == 0xd08 ? 1 : -1];
 
 /* The clear at 0x11be2d covers the flag and the entire field at 0x4f93bc. */
-struct s_state_11be20
+struct s_particle_direction_cell_state
 {
 	bool initialized;
 	s_cell_field_globals cell_field;
@@ -38,9 +38,9 @@ struct s_state_11be20
 typedef char assert_cell_count_offset[(offsetof(s_cell_field_globals, cell_count) == 0x900) ? 1 : -1];
 typedef char assert_cells_offset[(offsetof(s_cell_field_globals, cells) == 0x904) ? 1 : -1];
 typedef char assert_cell_tick_offset[(offsetof(s_cell_field_globals, tick) == 0xd04) ? 1 : -1];
-typedef char assert_cell_field_offset[(offsetof(s_state_11be20, cell_field) == 4) ? 1 : -1];
-typedef char assert_cell_state_size[(sizeof(s_state_11be20) == 0xd0c) ? 1 : -1];
+typedef char assert_cell_field_offset[(offsetof(s_particle_direction_cell_state, cell_field) == 4) ? 1 : -1];
+typedef char assert_cell_state_size[(sizeof(s_particle_direction_cell_state) == 0xd0c) ? 1 : -1];
 
-extern s_state_11be20 g_4f93b8;
+extern s_particle_direction_cell_state g_4f93b8;
 
 #endif

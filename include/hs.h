@@ -4,7 +4,7 @@
 #ifndef HS_H
 #define HS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 union script_value
 {
@@ -91,7 +91,7 @@ typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_ind
 /* a script function's definition (.rdata 0x44b098 onwards; retail sizes
    each one to its parameters); the function table g_4744e0 points at one
    per script function */
-struct s_type_f4462a
+struct s_hs_builtin_signature
 {
 	short return_type;
 	word flags;
@@ -102,9 +102,9 @@ struct s_type_f4462a
 };
 
 /* the function table, defined beside hs_thread_return_value in hs_evaluation.cpp */
-extern s_type_f4462a *g_4744e0[];
+extern s_hs_builtin_signature *g_4744e0[];
 
-inline s_type_f4462a *function_xca4acb(short function_index)
+inline s_hs_builtin_signature *hs_lookup_script_function(short function_index)
 {
 	return g_4744e0[function_index];
 }

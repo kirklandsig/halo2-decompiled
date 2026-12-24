@@ -880,7 +880,7 @@ int main()
 	   thread */
 	long sends_before = g_fake[1].motor_calls;
 	rumble(first, 0x1234, 0xabcd, &feedback);
-	TEST_CHECK("XInputSetState", "the request is done at once (ERROR_SUCCESS, function_124ee0)",
+	TEST_CHECK("XInputSetState", "the request is done at once (ERROR_SUCCESS, input_send_rumble)",
 		feedback.Header.dwStatus == ERROR_SUCCESS);
 	TEST_CHECK("XInputSetState", "the motor speeds reach the gamepad", motors_reach(1, 0x1234, 0xabcd));
 	Sleep(150);

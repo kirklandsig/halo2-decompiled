@@ -17,6 +17,6 @@ c_motion_dispatch::c_motion_dispatch(void const *a, void const *b)
 	field_70 = *(__m128 const *)a;
 	transform_translation = *(__m128 const *)a;
 	rotation = *(__m128 const *)b;
-	transform_rotation.function_372500((__m128 const *)b);
+	transform_rotation.havok_rotation_from_quaternion((__m128 const *)b);
 	field_70.m128_f32[3] = 0.0f;
 }

@@ -1,18 +1,18 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_10ACA0.CPP: object values the script functions change
+/* OBJECT_VALUE_FADES.CPP: object values the script functions change
    (object_script_values.h): an object's interpolated values (g_5107f4, set in
-   unknown_10aac0.cpp) cleared by name or all at once, and an object's fade
+   object_interpolated_values.cpp) cleared by name or all at once, and an object's fade
    toward a value over a time.
 
-   Named object_scripting.cpp, this source links before unknown_058dd0.cpp
+   Named object_scripting.cpp, this source links before session_states.cpp
    together with unit_animation_access.cpp, and the full build then allocates
    0x73360's registers differently; it keeps its address name until that
    function is made robust to link order. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
-#include "unknown_10a980.h"
+#include "object_interpolated_values_setup.h"
 #include "object_script_values.h"
 
 inline s_scripted_object *scripted_object_get(long object_index)

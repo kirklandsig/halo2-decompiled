@@ -5,31 +5,31 @@
 #include <new>
 #include <xmmintrin.h>
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
-struct class_2df1a0 : class_2df1d0
+struct s_havok_radius_description : s_havok_convex_description
 {
 	float field_4;
 
-	class_2df1a0();
+	s_havok_radius_description();
 };
 
-struct description_2df380 : class_2df1a0
+struct s_havok_capsule_description : s_havok_radius_description
 {
 	__m128 field_10;
 	__m128 field_20;
 
-	description_2df380()
+	s_havok_capsule_description()
 	{
 		field_10.m128_f32[0] = 0.0f;
 		field_10.m128_f32[1] = 0.0f;
@@ -42,22 +42,24 @@ struct description_2df380 : class_2df1a0
 	}
 };
 
+// Constructs the default description of a capsule in the given memory.
 // @retail 0x2df380
-void __cdecl function_2df380(void *memory)
+void __cdecl havok_capsule_type_init_description(void *memory)
 {
-	new (memory) description_2df380;
+	new (memory) s_havok_capsule_description;
 }
 
-struct s_2fc4e0;
+struct s_havok_rounded_shape_values;
 
-class class_2decc0
+class c_havok_sphere_source_view
 {
 public:
-	void function_2decc0(s_2fc4e0 *out) const;
+	void havok_sphere_get_description(s_havok_rounded_shape_values *out) const;
 };
 
+// Copies the description of a sphere out, as an operation of its type descriptor.
 // @retail 0x2df3e0
-void __cdecl function_2df3e0(class_2decc0 const *object, s_2fc4e0 *out)
+void __cdecl havok_sphere_type_get_description(c_havok_sphere_source_view const *object, s_havok_rounded_shape_values *out)
 {
-	object->function_2decc0(out);
+	object->havok_sphere_get_description(out);
 }

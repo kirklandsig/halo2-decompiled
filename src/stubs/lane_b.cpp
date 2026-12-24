@@ -1,5 +1,5 @@
 // stubs for the callees of lane B (0x1b0000..0x1bffff) not decompiled yet
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 
 /* outside the region: functions the region's functions call */
@@ -7,10 +7,10 @@
 struct s_object_seat;
 struct s_object_child_iterator;
 
-struct s_262b40_result;
+struct s_firing_position_definition_view;
 
-struct s_261d20_entry;
-struct s_2605d0_request;
+struct s_firing_position_candidate_view;
+struct s_firing_position_request;
 
 
 

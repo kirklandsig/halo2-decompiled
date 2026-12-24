@@ -1,30 +1,31 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_2551c0.h"
+#include "ai_object_iterators.h"
 #include "globals.h"
 #include "swarm.h"
 
-struct s_28dab1
+struct s_swarm_character_definition
 {
 	byte field_0[0x18];
 	long field_18;
 };
 
-struct s_28dab2
+struct s_swarm_placement
 {
 	byte field_0[0x2e];
 	short field_2e;
 };
 
-long function_1e4990(long arg_0);
-long function_28dbd0(long arg_0, long arg_1, long arg_2, s_28dab2 const *arg_3, bool arg_4);
+long character_general_settings_get(long arg_0);
+long swarm_spawn_creature(long arg_0, long arg_1, long arg_2, s_swarm_placement const *arg_3, bool arg_4);
 void __stdcall swarm_delete(long arg_0);
 
+// Spawns the requested number of creatures or ten by default and discards the swarm if none were created.
 // @retail 0x28dab0
-long __stdcall function_28dab0(long arg_0, s_28dab2 const *arg_1)
+long __stdcall swarm_create_from_placement(long arg_0, s_swarm_placement const *arg_1)
 {
 	long local_0 = NONE;
-	s_28dab1 *local_1 = (s_28dab1 *)g_4e3b44[arg_0 & 0xffff].bytes;
-	if ((*(byte *)function_1e4990(arg_0) & 1) && local_1->field_18 != NONE)
+	s_swarm_character_definition *local_1 = (s_swarm_character_definition *)g_4e3b44[arg_0 & 0xffff].bytes;
+	if ((*(byte *)character_general_settings_get(arg_0) & 1) && local_1->field_18 != NONE)
 	{
 		local_0 = record_pool_allocate(g_5044c8);
 		if (local_0 != NONE)
@@ -44,7 +45,7 @@ long __stdcall function_28dab0(long arg_0, s_28dab2 const *arg_1)
 			if (arg_1->field_2e > 0)
 				local_4 = arg_1->field_2e;
 			for (short local_5 = 0; local_5 < local_4; local_5++)
-				function_28dbd0(local_0, arg_0, local_2, arg_1, local_5 == 0);
+				swarm_spawn_creature(local_0, arg_0, local_2, arg_1, local_5 == 0);
 			if (local_3->creature_count <= 0)
 			{
 				swarm_delete(local_0);

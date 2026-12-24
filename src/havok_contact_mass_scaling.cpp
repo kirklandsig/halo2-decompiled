@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_181E90.CPP: whether the ratio of two lengths lies outside the
+/* HAVOK_CONTACT_MASS_SCALING.CPP: whether the ratio of two lengths lies outside the
    allowed range */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include <xmmintrin.h>
 
@@ -13,8 +13,9 @@ extern real const g_45df78;
 // retail sets this at start-up (0x377750) from the constant at 0x45df78
 real g_54e870 = g_45df78;
 
+// Checks whether two masses of at least 0.001 have a ratio outside the allowed range.
 // @retail 0x181e90
-bool function_181e90(real numerator, real denominator)
+bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 {
 	if (!(numerator < 0.001f) && !(denominator < 0.001f))
 	{
@@ -36,15 +37,15 @@ struct s_scale_owner
 	real get_inverse_scale() const;
 };
 
-struct s_181ee0
+struct s_havok_motion_mass_view
 {
 	byte field_0[0x2c];
 	real field_2c;
 };
 
-PRIVATE __forceinline real function_181ee1(s_scale_owner const *arg_0)
+PRIVATE __forceinline real havok_body_get_mass(s_scale_owner const *arg_0)
 {
-	real local_0 = ((s_181ee0 const *)arg_0->definition)->field_2c;
+	real local_0 = ((s_havok_motion_mass_view const *)arg_0->definition)->field_2c;
 	real local_1;
 	if (local_0 == 0.0f)
 		local_1 = 0.0f;
@@ -53,11 +54,12 @@ PRIVATE __forceinline real function_181ee1(s_scale_owner const *arg_0)
 	return local_1;
 }
 
+// Computes contact scales for two bodies, reducing only the first when their mass ratio exceeds limits.
 // @retail 0x181ee0
-void __cdecl function_181ee0(s_scale_owner const *a, s_scale_owner const *b, real *scale_a, real *scale_b)
+void __cdecl havok_contact_compute_mass_scales(s_scale_owner const *a, s_scale_owner const *b, real *scale_a, real *scale_b)
 {
-	real inverse_a = function_181ee1(a);
-	real inverse_b = function_181ee1(b);
+	real inverse_a = havok_body_get_mass(a);
+	real inverse_b = havok_body_get_mass(b);
 
 	*scale_a = 1.0f;
 	*scale_b = 1.0f;
@@ -94,8 +96,9 @@ static __forceinline void havok_vector4_set(__m128 *vector, real x, real y, real
 	*(real volatile *)&vector->m128_f32[3] = w;
 }
 
+// Copies the basis and position of a game matrix to a Havok transform without applying scale.
 // @retail 0x181f80
-void function_181f80(s_havok_transform *transform, transform4x3f const *matrix)
+void havok_transform_from_matrix(s_havok_transform *transform, transform4x3f const *matrix)
 {
 	havok_vector4_set(&transform->rotation[0], matrix->forward.i, matrix->forward.j, matrix->forward.k, 0.0f);
 	havok_vector4_set(&transform->rotation[1], matrix->left.i, matrix->left.j, matrix->left.k, 0.0f);
@@ -125,10 +128,11 @@ struct s_motion_globals_view
 	s_motion_basis *bases;
 };
 
-bool function_355e0(long tag, long index, real *first, real *second);
+bool shader_get_scroll_speeds(long tag, long index, real *first, real *second);
 
+// Converts shader scroll speeds into a surface velocity using the material basis vectors.
 // @retail 0x181db0
-bool function_181db0(long index, vector3f *result)
+bool structure_get_surface_velocity(long index, vector3f *result)
 {
 	s_motion_entry *entry = &((s_motion_globals_view *)g_4e0348)->entries[index];
 	s_motion_globals_view *globals = (s_motion_globals_view *)g_4e0348;
@@ -137,9 +141,9 @@ bool function_181db0(long index, vector3f *result)
 	{
 		s_motion_basis *basis = &globals->bases[entry->basis_index];
 		real first, second;
-		valid = function_355e0(entry->tag_index, 0, &first, &second);
+		valid = shader_get_scroll_speeds(entry->tag_index, 0, &first, &second);
 		if (!valid)
-			valid = function_355e0(entry->tag_index, 1, &first, &second);
+			valid = shader_get_scroll_speeds(entry->tag_index, 1, &first, &second);
 		if (valid)
 		{
 			first = 0.0f - first;

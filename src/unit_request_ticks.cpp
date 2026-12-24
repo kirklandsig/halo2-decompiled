@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // Update the active unit requests, retaining changes made by callbacks.
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 struct s_unit_request;
@@ -8,7 +8,7 @@ typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *r
 typedef bool (__stdcall *t_unit_request_update_proc)(long unit_index, long type);
 typedef void (__stdcall *t_unit_request_end_proc)(long unit_index, long type);
 
-// Same definition as the existing table in unknown_0e6900.cpp.
+// Same definition as the existing table in unit_request_dispatch.cpp.
 struct s_unit_request_definition
 {
     t_unit_request_proc perform;
@@ -18,23 +18,24 @@ struct s_unit_request_definition
 };
 extern s_unit_request_definition *g_4677c8[60];
 
-struct s_e6830_object_header
+struct s_request_owner_object_slot
 {
     byte unknown00[8];
     byte *object;
 };
 
-struct s_e6830_request_block
+struct s_unit_action_flags
 {
     dword unknown00;
     dword active[2];
 };
 
+// Updates each active action, clears those that stop and reports whether any callback asked to continue.
 // @retail 0xe6830
-bool __stdcall function_e6830(long unit_index)
+bool __stdcall unit_action_advance_active_requests(long unit_index)
 {
-    byte *object = ((s_e6830_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
-    s_e6830_request_block *block = (s_e6830_request_block *)(object + *(short *)(object + 0x346));
+    byte *object = ((s_request_owner_object_slot *)g_4e0300->data)[unit_index & 0xffff].object;
+    s_unit_action_flags *block = (s_unit_action_flags *)(object + *(short *)(object + 0x346));
     bool result = false;
     for (long type = 0; type < 60; type++)
     {

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_0259a0.h"
+#include "actor_shared_records.h"
 #include "normalize3d.h"
 #include <math.h>
 
@@ -26,7 +26,7 @@ struct s_slot_82
 };
 
 /* the same slot's data block after the header (s_slot's unknownc), as
-   function_1c1160 reads it */
+   actor_behavior_deploy_weapon_evaluate reads it */
 struct s_slot_82_data
 {
 	bool unknown00;
@@ -49,7 +49,7 @@ struct s_prop_state_point
 	point3f position;
 };
 
-/* the object's tag as function_1c1160 reads it: the seats of the vehicle
+/* the object's tag as actor_behavior_deploy_weapon_evaluate reads it: the seats of the vehicle
    (0xb0 bytes each) */
 struct s_vehicle_seat_view
 {
@@ -72,18 +72,19 @@ struct s_vehicle_tag_view
 /* the farthest a firing position may be from the actor */
 real g_46fbdc = 25.0f;
 
-/* a point target's position: its point, or where function_2104b0 puts the
+/* a point target's position: its point, or where path_node_point_to_world puts the
    target of its type */
 PRIVATE inline void actor_point_target_position(s_actor_point_target const *target, point3f *position)
 {
-	if (target->output_index == NONE || !function_2104b0(target->output_index, &target->point, position))
+	if (target->output_index == NONE || !path_node_point_to_world(target->output_index, &target->point, position))
 	{
 		*position = target->point;
 	}
 }
 
+// Chooses a reachable firing position by path length, distance to the target and facing toward it.
 // @retail 0x1c0b80
-bool function_1c0b80(long actor_index, long const *excluded, short excluded_count,
+bool actor_choose_deployment_position(long actor_index, long const *excluded, short excluded_count,
 	s_actor_point_target *target, long *unknown, long *reference)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -103,13 +104,13 @@ bool function_1c0b80(long actor_index, long const *excluded, short excluded_coun
 			byte *buffer;
 			short zone_index;
 
-			function_1f90f0(actor_index, &source);
+			actor_initialize_path_source(actor_index, &source);
 			source.unknown45 = true;
 			source.unknown48 = g_46fbdc;
-			function_1f9240(actor_index, &settings);
+			actor_build_path_settings(actor_index, &settings);
 			buffer = ai_scratch_buffer_get();
-			function_271300((s_type_f17a25 *)buffer, NULL, &settings, &source, 0);
-			function_2715a0(buffer);
+			path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
+			path_search_run(buffer);
 			for (zone_index = 0; zone_index < zone_set->zone_count; zone_index++)
 			{
 				s_firing_zone *zone = &zone_set->zones[zone_index];
@@ -153,7 +154,7 @@ bool function_1c0b80(long actor_index, long const *excluded, short excluded_coun
 						{
 							continue;
 						}
-						function_270750(buffer, position->unknown30, position_target, &path_distance, 0, 0);
+						path_estimate_distance(buffer, position->unknown30, position_target, &path_distance, 0, 0);
 						if (3.4028235e38f > path_distance)
 						{
 							real distance;
@@ -222,18 +223,20 @@ bool function_1c0b80(long actor_index, long const *excluded, short excluded_coun
 	return result;
 }
 
+// Saves a valid point from the command script as the requested deployment position.
 // @retail 0x1c1080
-void function_1c1080(s_slot_82 *state, long reference)
+void actor_deployment_set_script_point(s_slot_82 *state, long reference)
 {
-	if (function_25ab50(reference))
+	if (command_script_point_is_valid(reference))
 	{
 		state->unknown21 = true;
 		state->unknown24 = reference;
 	}
 }
 
+// Returns priority three when the actor has a deployable weapon and a target and can start placement.
 // @retail 0x1c10a0
-short __stdcall function_1c10a0(long actor_index)
+short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
@@ -245,8 +248,9 @@ short __stdcall function_1c10a0(long actor_index)
 	return result;
 }
 
+// Resets movement and clears the deployed object, facing and list of rejected positions.
 // @retail 0x1c10f0
-bool __stdcall function_1c10f0(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot)
 {
 	s_slot_82 *state = (s_slot_82 *)slot_state_get(slot);
 	s_actor_view *local_2 = actor_get(actor_index);
@@ -265,8 +269,9 @@ bool __stdcall function_1c10f0(long actor_index, s_slot *slot)
 	return true;
 }
 
+// Requests weapon deployment once aligned, then asks the unit to take the vacant seat on the weapon.
 // @retail 0x1c1160
-short __stdcall function_1c1160(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_46fbe8;
 	s_slot_82_data *state = (s_slot_82_data *)slot->unknownc;
@@ -279,7 +284,7 @@ short __stdcall function_1c1160(long actor_index, s_slot *slot, bool active)
 		if (bool vector_request = actor->unknown22a)
 		{
 			unit_index = actor->unknown018;
-			if (!function_110ab0(unit_index))
+			if (!unit_animation_blocks_new_action(unit_index))
 			{
 				real alignment = 1.0f;
 
@@ -297,14 +302,14 @@ short __stdcall function_1c1160(long actor_index, s_slot *slot, bool active)
 					{
 						request.type35.vector = *(vector3f *)&state->unknown08;
 					}
-					state->unknown00 = function_e6900(actor->unknown018, &request);
+					state->unknown00 = unit_request_dispatch(actor->unknown018, &request);
 				}
 			}
 		}
 		else
 		{
 			unit_index = actor->unknown018;
-			if (!function_110ab0(unit_index))
+			if (!unit_animation_blocks_new_action(unit_index))
 			{
 				long vehicle_index = state->unknown04;
 
@@ -320,7 +325,7 @@ short __stdcall function_1c1160(long actor_index, s_slot *slot, bool active)
 
 						if (TEST_FIELD_BIT(seat->flags.bit3))
 						{
-							if (seat_index != NONE && function_c8f60(vehicle_index, seat_index) == NONE)
+							if (seat_index != NONE && unit_seat_find_seated_child(vehicle_index, seat_index) == NONE)
 							{
 								long request_unit = actor->unknown018;
 								s_unit_request action;
@@ -330,7 +335,7 @@ short __stdcall function_1c1160(long actor_index, s_slot *slot, bool active)
 								action.type1c.seat_index = seat_index;
 								action.type1c.unknowna = false;
 								action.type1c.unknownb = false;
-								function_e6900(request_unit, &action);
+								unit_request_dispatch(request_unit, &action);
 							}
 							break;
 						}
@@ -342,8 +347,9 @@ short __stdcall function_1c1160(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Tries to reach the specified or best firing position and remembers up to four failed choices.
 // @retail 0x1c1320
-bool __stdcall function_1c1320(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 {
 	bool result = true;
 
@@ -367,14 +373,14 @@ bool __stdcall function_1c1320(long actor_index, s_slot *slot)
 		}
 		else
 		{
-			function_1c0b80(actor_index, state->unknown1c, state->unknown2c, &target, &target_index, &position_reference);
+			actor_choose_deployment_position(actor_index, state->unknown1c, state->unknown2c, &target, &target_index, &position_reference);
 		}
 		if (position_reference == NONE)
 		{
 			result = false;
 			goto done;
 		}
-		if (function_1f4460(actor_index, &target, target_index, NONE, false))
+		if (actor_set_point_goal(actor_index, &target, target_index, NONE, false))
 		{
 			s_firing_position *position = firing_position_get(position_reference);
 
@@ -398,8 +404,9 @@ done:
 	return result;
 }
 
+// Turns the actor to face the chosen direction once it reaches the firing position.
 // @retail 0x1c14b0
-void __stdcall function_1c14b0(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *slot)
 {
 	s_slot_82 *state = (s_slot_82 *)slot;
 	s_actor_view *actor = actor_get(actor_index);
@@ -413,8 +420,9 @@ void __stdcall function_1c14b0(long actor_index, s_slot *slot)
 	}
 }
 
+// Clears the object index saved in the behavior when that object goes away.
 // @retail 0x1c1520
-void __stdcall function_1c1520(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index)
 {
 	s_slot_82 *state = (s_slot_82 *)slot;
 
@@ -428,8 +436,8 @@ s_slot_handler_2 g_47ef58 =
 {
 	{
 		0x82, 2, 0x1ff8, -2, 0,
-		function_1c10a0, function_1c1160, function_1c10f0, 0, NONE, {0},
-		0, 0, function_1c1520, 0, 0, 0, 0
+		actor_behavior_deploy_weapon_priority, actor_behavior_deploy_weapon_evaluate, actor_behavior_deploy_weapon_start, 0, NONE, {0},
+		0, 0, actor_behavior_release_object, 0, 0, 0, 0
 	},
-	(t_slot_proc)function_1c1320, slot_proc_nothing, function_1c14b0
+	(t_slot_proc)actor_behavior_deploy_weapon_move, slot_proc_nothing, actor_behavior_deploy_weapon_control
 };

@@ -125,7 +125,7 @@ MAP = """ test
   Address         Publics by Value              Rva+Base     Lib:Object
 
  0000:00000000       ___safe_se_handler_table   00000000     <absolute>
- 0001:00000000       ?function_163ba0@@YIXPAKPBXJ@Z 00401000 f   crc.obj
+ 0001:00000000       ?crc32_add_bytes@@YIXPAKPBXJ@Z 00401000 f   crc.obj
  0001:000000a0       @entry@0                   004010a0 f   crc_test.obj
  0002:00000008       ?g_buffer@@3PAEA           00402008     crc_test.obj
 
@@ -133,7 +133,7 @@ MAP = """ test
 
  Static symbols
 
- 0001:00000060       ?function_163c00@@YIXPAK@Z 00401060 f   crc.obj
+ 0001:00000060       ?crc32_build_table@@YIXPAK@Z 00401060 f   crc.obj
 
 FIXUPS: 1017 a4 2a
 FIXUPS: 2000 fffffff0
@@ -144,8 +144,8 @@ def test_symbols_and_static():
     m = LinkMap(MAP)
     assert m.base == 0x400000
     names = {s.name: (s.va, s.section, s.static) for s in m.symbols}
-    assert names['?function_163ba0@@YIXPAKPBXJ@Z'] == (0x401000, 1, False)
-    assert names['?function_163c00@@YIXPAK@Z'] == (0x401060, 1, True)
+    assert names['?crc32_add_bytes@@YIXPAKPBXJ@Z'] == (0x401000, 1, False)
+    assert names['?crc32_build_table@@YIXPAK@Z'] == (0x401060, 1, True)
     assert '___safe_se_handler_table' not in names  # section 0 is absolute, not code
 
 
@@ -156,8 +156,8 @@ def test_fixups_each_line_starts_absolute_then_deltas():
 
 def test_extent_runs_to_next_symbol_or_section_end():
     m = LinkMap(MAP)
-    crc = m.find('function_163ba0')[0]
-    table = m.find('function_163c00')[0]
+    crc = m.find('crc32_add_bytes')[0]
+    table = m.find('crc32_build_table')[0]
     entry = m.find('entry')[0]
     assert m.extent(crc) == (0x401000, 0x401060)
     assert m.extent(table) == (0x401060, 0x4010a0)
@@ -165,7 +165,7 @@ def test_extent_runs_to_next_symbol_or_section_end():
 
 
 def test_plain_name():
-    assert plain_name('?function_163ba0@@YIXPAKPBXJ@Z') == 'function_163ba0'
+    assert plain_name('?crc32_add_bytes@@YIXPAKPBXJ@Z') == 'crc32_add_bytes'
     assert plain_name('?remove_all@c_world@@QAAXXZ') == 'c_world::remove_all'
     assert plain_name('@entry@0') == 'entry'
     assert plain_name('_strncmp') == 'strncmp'
@@ -309,7 +309,7 @@ Run: `python -m pytest tests/test_pe.py -v` → FAIL (`No module named 'pe'`).
 Then create `tools/pe.py` with the `Pe` class exactly as it is in `tools/match.py` today (header parse, `Section('', base + va, vs, ra, rs, 0)`, base relocation parse into `self.fixups`, `read = Xbe.read`). Its docstring: `"""Reads a linked test image (PE): sections and base relocations."""`. In `tools/match.py`, delete the class and add `from pe import Pe`.
 
 Run: `python -m pytest tests -v` → all pass (the sdk test runs on this machine).
-Run: `python tools/match.py "/O2 /Gr" spike/crc.cpp spike/crc_test.cpp -- "?function_163c00@@YIXPAK@Z=163c00" "?function_163ba0@@YIXPAKPBXJ@Z=163ba0"` → `2/2 match`.
+Run: `python tools/match.py "/O2 /Gr" spike/crc.cpp spike/crc_test.cpp -- "?crc32_build_table@@YIXPAK@Z=163c00" "?crc32_add_bytes@@YIXPAKPBXJ@Z=163ba0"` → `2/2 match`.
 
 - [ ] **Step 8: Hand back.** Report the files changed and the test output. Do not commit.
 
@@ -413,8 +413,8 @@ def test_gap_after_packed_functions_becomes_a_function():
 @pytest.mark.retail
 def test_retail_known_functions(retail_xbe):
     found = discover(Xbe(retail_xbe))
-    assert found[0x163ba0].end == 0x163bf4      # function_163ba0, ends with ret 4
-    assert found[0x163c00].end == 0x163c35      # function_163c00
+    assert found[0x163ba0].end == 0x163bf4      # crc32_add_bytes, ends with ret 4
+    assert found[0x163c00].end == 0x163c35      # crc32_build_table
     assert found[0x163ba0].calls == {0x163c00}
     assert found[0x1782a0].tail_jumps == {0x17add0}
     assert len(found) > 9954                    # more than the direct call targets alone
@@ -972,10 +972,10 @@ def test_rows_keep_source_and_status(tmp_path):
     old = {0x163ba0: dict(va='00163ba0', size='84', owner='game', style='speed', evidence='a16 pad',
                           name='x', calls='', source='src/crc.cpp', status='matched')}
     new = [dict(va='00163ba0', size='84', owner='game', style='speed', evidence='a16 pad',
-                name='?function_163ba0@@YIXPAKPBXJ@Z', calls='00163c00', source='', status='todo')]
+                name='?crc32_add_bytes@@YIXPAKPBXJ@Z', calls='00163c00', source='', status='todo')]
     rows = merge(new, old)
     assert rows[0]['source'] == 'src/crc.cpp' and rows[0]['status'] == 'matched'
-    assert rows[0]['name'] == '?function_163ba0@@YIXPAKPBXJ@Z'
+    assert rows[0]['name'] == '?crc32_add_bytes@@YIXPAKPBXJ@Z'
     path = tmp_path / 'f.csv'
     write_rows(str(path), rows)
     assert read_rows(str(path))[0x163ba0]['status'] == 'matched'
@@ -1172,7 +1172,7 @@ In `docs/specs/2026-10-01-project-setup-design.md`, in section 1, replace the co
 ### Task 5: The whole-game build (`tools/build.py`)
 
 **Files:**
-- Create: `tools/build.py`, `tests/test_build.py`, `include/unknown_11c920.h`, `config/files.json`, `src/.gitkeep`, `src/stubs/.gitkeep`
+- Create: `tools/build.py`, `tests/test_build.py`, `include/base_definitions.h`, `config/files.json`, `src/.gitkeep`, `src/stubs/.gitkeep`
 
 **Interfaces:**
 - Produces:
@@ -1181,7 +1181,7 @@ In `docs/specs/2026-10-01-project-setup-design.md`, in section 1, replace the co
   - `build.standin_source(source_path: str, includes: list[str], marked: list[Marked], prefix: str) -> str`
   - `build.build(root=ROOT, xdk=None) -> str`, which returns the map path. It raises `SystemExit` with a clear message when the SDK is missing.
   - The output files `build/halo2.exe` and `build/halo2.map`.
-  - The `// @retail 0x<va>` marker convention, and the `PRIVATE` macro in `include/unknown_11c920.h`.
+  - The `// @retail 0x<va>` marker convention, and the `PRIVATE` macro in `include/base_definitions.h`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1194,11 +1194,11 @@ import pytest
 import build
 from build import scan, standin_source
 
-SOURCE = '''#include "unknown_11c920.h"
+SOURCE = '''#include "base_definitions.h"
 #include "crc.h"
 
 // @retail 0x163ba0
-void function_163ba0(
+void crc32_add_bytes(
 	unsigned long *crc_reference,
 	void const *buffer,
 	long buffer_size)
@@ -1206,12 +1206,12 @@ void function_163ba0(
 }
 
 // @retail 0x163c00
-PRIVATE void function_163c00(unsigned long *crc_table)
+PRIVATE void crc32_build_table(unsigned long *crc_table)
 {
 }
 
 // @retail 0x259d0
-real function_259d0(unsigned long *seed, char const *file, long line, real lower_bound, real upper_bound)
+real random_real_between(unsigned long *seed, char const *file, long line, real lower_bound, real upper_bound)
 {
 	return lower_bound;
 }
@@ -1221,20 +1221,20 @@ real function_259d0(unsigned long *seed, char const *file, long line, real lower
 def test_scan_reads_markers_and_signatures():
     marked = scan(SOURCE, 'src/crc.cpp')
     assert [(m.retail, m.name, m.returns, m.params) for m in marked] == [
-        (0x163ba0, 'function_163ba0', 'void', ['unsigned long *', 'void const *', 'long']),
-        (0x163c00, 'function_163c00', 'void', ['unsigned long *']),
-        (0x259d0, 'function_259d0', 'real', ['unsigned long *', 'char const *', 'long', 'real', 'real']),
+        (0x163ba0, 'crc32_add_bytes', 'void', ['unsigned long *', 'void const *', 'long']),
+        (0x163c00, 'crc32_build_table', 'void', ['unsigned long *']),
+        (0x259d0, 'random_real_between', 'real', ['unsigned long *', 'char const *', 'long', 'real', 'real']),
     ]
 
 
 def test_standins_call_directly_with_volatile_arguments():
-    text = standin_source('src/crc.cpp', ['#include "unknown_11c920.h"', '#include "crc.h"'],
+    text = standin_source('src/crc.cpp', ['#include "base_definitions.h"', '#include "crc.h"'],
                           scan(SOURCE, 'src/crc.cpp'), 'crc')
-    assert 'void function_163ba0(unsigned long *, void const *, long);' in text
-    assert 'function_163ba0(*(unsigned long * volatile *)(standin_crc_arguments + 0), ' in text
+    assert 'void crc32_add_bytes(unsigned long *, void const *, long);' in text
+    assert 'crc32_add_bytes(*(unsigned long * volatile *)(standin_crc_arguments + 0), ' in text
     assert 'static real volatile standin_crc_result_2;' in text
-    assert 'standin_crc_result_2 = function_259d0(' in text
-    assert '&function_163ba0' not in text  # never through a pointer
+    assert 'standin_crc_result_2 = random_real_between(' in text
+    assert '&crc32_add_bytes' not in text  # never through a pointer
 
 
 def test_build_reports_missing_sdk(tmp_path):
@@ -1248,9 +1248,9 @@ def test_build_reports_missing_sdk(tmp_path):
 
 Run: `python -m pytest tests/test_build.py -v` → FAIL (`No module named 'build'`).
 
-- [ ] **Step 3: Write `include/unknown_11c920.h` and `config/files.json`**
+- [ ] **Step 3: Write `include/base_definitions.h` and `config/files.json`**
 
-`include/unknown_11c920.h`:
+`include/base_definitions.h`:
 ```c
 /* UNKNOWN_11C920.H: basic types and conventions shared by every source file */
 
@@ -1484,12 +1484,12 @@ Expected: 3 passed. If the standin text assertions fail on spacing, fix `standin
 - [ ] **Step 6: Check that the build runs with the spike's crc in `src/`, then remove it again**
 
 Copy `spike/crc.cpp` to `src/crc.cpp`.
-- Add `#include "unknown_11c920.h"` and the markers `// @retail 0x163ba0` and `// @retail 0x163c00` above the two functions.
-- Add `PRIVATE` before `static void function_163c00` in both places, removing `static`.
+- Add `#include "base_definitions.h"` and the markers `// @retail 0x163ba0` and `// @retail 0x163c00` above the two functions.
+- Add `PRIVATE` before `static void crc32_build_table` in both places, removing `static`.
 - Remove the local `typedef unsigned char byte;`.
 
 Then run `python tools/build.py`.
-Expected: it prints `...build/halo2.map`, and the map contains `?function_163ba0@@YIXPAKPBXJ@Z` and `?function_163c00@@YIXPAK@Z` plus `FIXUPS:` lines.
+Expected: it prints `...build/halo2.map`, and the map contains `?crc32_add_bytes@@YIXPAKPBXJ@Z` and `?crc32_build_table@@YIXPAK@Z` plus `FIXUPS:` lines.
 
 Delete `src/crc.cpp` afterwards: Task 7 adds it properly.
 
@@ -1754,9 +1754,9 @@ In `tools/match.py`'s docstring, add after the first paragraph:
 
 **Files:**
 - Create:
-  - `src/crc.cpp`, `src/unknown_123b30.cpp`, `src/unknown_0259d0.cpp`
-  - `src/unknown_1edbc0.cpp`, `src/unknown_24c819.cpp`, `src/unknown_165cc3.cpp`
-  - `include/unknown_123b30.h`, `include/unknown_0259d0.h`, `include/crc.h`
+  - `src/crc.cpp`, `src/game_state_memory.cpp`, `src/random_real_between.cpp`
+  - `src/havok_scenery_map_setup.cpp`, `src/hud_state_allocation.cpp`, `src/first_person_memory.cpp`
+  - `include/game_state_memory.h`, `include/real_math_types.h`, `include/crc.h`
 - Modify: `config/files.json`
 
 **Interfaces:**
@@ -1765,11 +1765,11 @@ In `tools/match.py`'s docstring, add after the first paragraph:
 
 - [ ] **Step 1: Write the sources from the spike**
 
-Use the spike's function bodies unchanged: `spike/crc.cpp`, `spike/unknown_123b30.cpp`, `spike/unknown_123b30_o2.cpp`, `spike/unknown_123b30_os.cpp` and `spike/unknown_0259d0.cpp`.
+Use the spike's function bodies unchanged: `spike/crc.cpp`, `spike/game_state_memory.cpp`, `spike/unknown_123b30_o2.cpp`, `spike/unknown_123b30_os.cpp` and `spike/random_real_between.cpp`.
 - **Markers:** every function gets its `// @retail 0x...` line.
 - **`static` functions** become `PRIVATE`.
-- **Shared types** move into the headers: `byte` and `real` to `unknown_11c920.h`; `s_game_state_globals` and the prototypes to `unknown_123b30.h`; the `point3f` and `vector3f` unions to `unknown_0259d0.h`; the crc prototypes to `crc.h`. Every source includes `"unknown_11c920.h"` first.
-- **In `src/unknown_0259d0.cpp`,** `distance3d` and `function_259d0` are ordinary functions: drop `__declspec(noinline)`, since the stand-ins are compiled `/Ob0`.
+- **Shared types** move into the headers: `byte` and `real` to `base_definitions.h`; `s_game_state_globals` and the prototypes to `game_state_memory.h`; the `point3f` and `vector3f` unions to `real_math_types.h`; the crc prototypes to `crc.h`. Every source includes `"base_definitions.h"` first.
+- **In `src/random_real_between.cpp`,** `distance3d` and `random_real_between` are ordinary functions: drop `__declspec(noinline)`, since the stand-ins are compiled `/Ob0`.
 - **The three initializer functions:** take each from its spike file into its `src/unknown_<va>.cpp`, named `game_state_initialize_<va>`. Remove the pointer table and `entry`, which the build generates now.
 - **Remove the harness code** (`crc_test.cpp` callers, `g_*` test globals). It is not needed.
 
@@ -1779,8 +1779,8 @@ Use the spike's function bodies unchanged: `spike/crc.cpp`, `spike/unknown_123b3
   "default": ["/O2", "/Gr"],
   "files": {
     "crc.cpp": ["/O2", "/Ob1", "/Gr"],
-    "unknown_24c819.cpp": ["/O1", "/Gr"],
-    "unknown_165cc3.cpp": ["/O1", "/Gr"]
+    "hud_state_allocation.cpp": ["/O1", "/Gr"],
+    "first_person_memory.cpp": ["/O1", "/Gr"]
   }
 }
 ```
@@ -1792,7 +1792,7 @@ Expected: `MATCH` for `00163ba0`, `00163c00`, `00123d40`, `001edbc0`, `0024c819`
 
 If a function that matched in the spike now differs, the build differs from the spike. The likely causes are:
 - **a stand-in changed a calling convention:** compare against the spike's `tools/match.py` command;
-- **`PRIVATE`** (external linkage) changed `function_163c00`. If so, record it in `docs/PROGRESS.md`, and change `build.py` to compile each source's stand-ins inside that source's translation unit (`#include` the generated stand-in file at the end of the source) instead of relying on `PRIVATE`.
+- **`PRIVATE`** (external linkage) changed `crc32_build_table`. If so, record it in `docs/PROGRESS.md`, and change `build.py` to compile each source's stand-ins inside that source's translation unit (`#include` the generated stand-in file at the end of the source) instead of relying on `PRIVATE`.
 
 Fix the build, not the expectation.
 
@@ -1982,7 +1982,7 @@ if __name__ == '__main__':
     main()
 ```
 
-Run: `python tools/dis.py 163ba0`. It prints `function_163ba0`'s 30 instructions, and the `call 0x163c00` line notes `?function_163c00@@YAXPAK@Z [matched]`.
+Run: `python tools/dis.py 163ba0`. It prints `crc32_add_bytes`'s 30 instructions, and the `call 0x163c00` line notes `?crc32_build_table@@YAXPAK@Z [matched]`.
 
 - [ ] **Step 6: Write `docs/DECOMPILING.md`**
 

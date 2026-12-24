@@ -1,14 +1,15 @@
 // @flags /O2 /Gr
-/* UNKNOWN_2172A0.CPP: removes an entry from the table of unknown_2157e0.cpp
+/* SAVED_GAME_PROFILE_REFERENCES.CPP: removes an entry from the table of saved_game_locations.cpp
    (g_55c164, g_55c160 entries of 0x44 bytes, keyed by the handle at +0) by
    moving the last entry into its place (lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "saved_game_storage.h"
 #include <string.h>
 
+// Removes a file index from the list of signed-in profiles and fills its place with the last entry.
 // @retail 0x2172a0
-void function_2172a0(long handle)
+void saved_game_forget_profile_index(long handle)
 {
 	long count = g_55c160_table.count;
 	long i;

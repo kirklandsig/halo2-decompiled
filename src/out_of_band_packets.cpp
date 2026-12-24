@@ -1,20 +1,20 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_07B330.CPP: the message gateway's outgoing packet: the messages
+/* OUT_OF_BAND_PACKETS.CPP: the message gateway's outgoing packet: the messages
    written for one address collect in a bit stream until the gateway sends
    them through the link as one out-of-band packet (lane J, for lane D's
    observer, 0x784a0) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
-#include "unknown_07aec0.h"
-#include "unknown_092870.h"
+#include "network_address_checks.h"
+#include "link_endpoints_and_routes.h"
 #include <string.h>
 #include "network_message_types.h"
 
-class c_class_938e0
+class c_session_message_dispatcher
 {
 public:
-	void function_938e0(const s_type_99af70 *address, long message_type, const void *message);
+	void dispatch_message_from_address(const s_network_address_and_port *address, long message_type, const void *message);
 };
 
 #ifndef MIN
@@ -23,14 +23,14 @@ public:
 
 struct s_network_message_gateway
 {
-	virtual bool read_packet(const s_type_99af70 *address, s_bitstream *stream);
+	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
 	byte unknown04[4];
-	c_class_93590 *link;
-	c_type_659ceb *field_c_7;
-	c_class_938e0 *handler;
+	c_packet_link *link;
+	c_network_message_type_table *field_c_7;
+	c_session_message_dispatcher *handler;
 	bool outgoing_packet_pending;
 	byte outgoing_packet_storage[0x603];
-	s_type_99af70 outgoing_packet_address;
+	s_network_address_and_port outgoing_packet_address;
 	s_bitstream outgoing_packet;
 };
 
@@ -59,18 +59,18 @@ void network_message_gateway_send_pending_messages(s_network_message_gateway *ga
 }
 
 // @retail 0x7b390
-void network_message_gateway_send_pending_messages_to_address(s_network_message_gateway *gateway, s_type_99af70 const *address)
+void network_message_gateway_send_pending_messages_to_address(s_network_message_gateway *gateway, s_network_address_and_port const *address)
 {
 	if (gateway->outgoing_packet_pending)
 	{
-		s_type_99af70 const *a = &gateway->outgoing_packet_address;
+		s_network_address_and_port const *a = &gateway->outgoing_packet_address;
 		short length = MIN(a->address_length, address->address_length);
 		if (a->address_length > 0 && a->address_length == address->address_length && memcmp(a, address, length) == 0)
 			network_message_gateway_send_pending_messages(gateway);
 	}
 }
 
-bool network_message_read_header(s_bitstream *stream, long *type, c_type_659ceb const *collection, long *size);
+bool network_message_read_header(s_bitstream *stream, long *type, c_network_message_type_table const *collection, long *size);
 void network_message_write_header(s_bitstream *stream, long type, long size);
 
 static __forceinline void gateway_stream_begin(s_bitstream *stream)
@@ -88,7 +88,7 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	}
 	else if (stream->mode == 3 || stream->mode == 4)
 	{
-		if (function_1959c0(stream, 32) == 'debg')
+		if (bitstream_read_number(stream, 32) == 'debg')
 			stream->error = true;
 		else
 		{
@@ -98,15 +98,16 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	}
 }
 
+// Adds a message to the packet for an address, first sending the packet if it is full or for another.
 // @retail 0x7b140
-bool __stdcall function_07b140(void *object, long destination, long type, long size, void *message)
+bool __stdcall network_message_of_band_queue(void *object, long destination, long type, long size, void *message)
 {
 	s_network_message_gateway *gateway = (s_network_message_gateway *)object;
-	const s_type_99af70 *address = (const s_type_99af70 *)destination;
+	const s_network_address_and_port *address = (const s_network_address_and_port *)destination;
 	bool result = false;
 	if (gateway->outgoing_packet_pending)
 	{
-		const s_type_99af70 *old = &gateway->outgoing_packet_address;
+		const s_network_address_and_port *old = &gateway->outgoing_packet_address;
 		short length = MIN(old->address_length, address->address_length);
 		if (!(old->address_length > 0 && old->address_length == address->address_length &&
 			memcmp(old, address, length) == 0))
@@ -125,7 +126,7 @@ bool __stdcall function_07b140(void *object, long destination, long type, long s
 		}
 		stream_save_position(&gateway->outgoing_packet);
 		stream_write_bit(&gateway->outgoing_packet, true);
-		c_type_659ceb *collection = gateway->field_c_7;
+		c_network_message_type_table *collection = gateway->field_c_7;
 		network_message_write_header(&gateway->outgoing_packet, type, size);
 		collection->m_types[type].encode(&gateway->outgoing_packet, size, message);
 		s_bitstream *stream = &gateway->outgoing_packet;
@@ -137,17 +138,17 @@ bool __stdcall function_07b140(void *object, long destination, long type, long s
 		}
 		if (started)
 		{
-			stream->function_194710(true);
+			stream->bitstream_pop_saved_position(true);
 			break;
 		}
-		stream->function_194710(true);
+		stream->bitstream_pop_saved_position(true);
 		network_message_gateway_send_pending_messages(gateway);
 	}
 	return result;
 }
 
 // @retail 0x7afd0
-bool s_network_message_gateway::read_packet(const s_type_99af70 *address, s_bitstream *stream)
+bool s_network_message_gateway::read_packet(const s_network_address_and_port *address, s_bitstream *stream)
 {
 	bool result = true;
 	unsigned __int64 storage[8192];
@@ -155,7 +156,7 @@ bool s_network_message_gateway::read_packet(const s_type_99af70 *address, s_bits
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (function_1959c0(stream, 32) == 'debg')
+	if (bitstream_read_number(stream, 32) == 'debg')
 		stream->error = true;
 	else
 	{
@@ -168,7 +169,7 @@ bool s_network_message_gateway::read_packet(const s_type_99af70 *address, s_bits
 		{
 			long type = NONE;
 			long size = 0;
-			c_type_659ceb *collection = field_c_7;
+			c_network_message_type_table *collection = field_c_7;
 			bool decoded = false;
 			if (network_message_read_header(stream, &type, collection, &size))
 			{
@@ -179,7 +180,7 @@ bool s_network_message_gateway::read_packet(const s_type_99af70 *address, s_bits
 			if (!result)
 				break;
 			if (handler)
-				handler->function_938e0(address, type, storage);
+				handler->dispatch_message_from_address(address, type, storage);
 		}
 		if (result)
 			stream->mode = 5;

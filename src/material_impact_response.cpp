@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_187EC0.CPP: queries on the first local player, and the
+/* MATERIAL_IMPACT_RESPONSE.CPP: queries on the first local player, and the
    lookups of the globals' block at +0x150 of g_4e034c (0xb4 byte elements) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "sound_sources.h"
 #include "impacts.h"
@@ -44,8 +44,9 @@ static inline s_player_datum *player_get(long player_index)
 	return (s_player_datum *)g_4e8c24->data + (player_index & 0xffff);
 }
 
+// Checks whether the first local player has enabled inverted look on the controller.
 // @retail 0x187ec0
-bool function_187ec0(void)
+bool player_control_is_look_inverted(void)
 {
 	bool result = false;
 	long index = local_player_first_index();
@@ -65,8 +66,9 @@ bool function_187ec0(void)
 	return result;
 }
 
+// Returns the look pitch of the first local unit in radians, or zero without a unit.
 // @retail 0x187f30
-real function_187f30(void)
+real player_control_get_look_pitch(void)
 {
 	real result = 0.0f;
 	long index = local_player_first_index();
@@ -125,8 +127,9 @@ public:
 	short m_index;
 };
 
+// Finds the first material with the requested key in a supplied globals table and returns its index or -1.
 // @retail 0x1885f0
-c_block_index function_1885f0(s_globals_element_block_view const *globals, long key)
+c_block_index global_material_find_index(s_globals_element_block_view const *globals, long key)
 {
 	long count = globals->count;
 	short result = NONE;
@@ -152,19 +155,21 @@ static inline s_globals_element *globals_element_get(s_globals_element_block_vie
 	return result;
 }
 
-inline s_globals_element *function_188640(long key);
+inline s_globals_element *global_material_get_by_key(long key);
+// Returns the global material with the given key, or null if the key is absent.
 // @retail 0x188640
-s_globals_element *function_188640(long key)
+s_globals_element *global_material_get_by_key(long key)
 {
 	s_globals_element_block_view *globals = (s_globals_element_block_view *)g_4e034c;
 
 	long const *local_0 = &key;
-	c_block_index local_1 = function_1885f0(globals, *local_0);
+	c_block_index local_1 = global_material_find_index(globals, *local_0);
 	return globals_element_get(globals, local_1.m_index);
 }
 
+// Returns a global material record or null if its index is outside the material table.
 // @retail 0x188690
-s_globals_element *function_188690(c_type_47f957 index)
+s_globals_element *global_material_get_by_index(c_surface_material_index index)
 {
 	short const *local_0 = &index.m_index;
 	long local_1 = *(long const volatile *)local_0;
@@ -201,12 +206,12 @@ struct s_seat_animations
 /* the first of the animation's entries (by type) for the element or its nearest
    parent that has one */
 // @retail 0x187fe0
-s_seat_animation_entry *function_187fe0(long type, s_seat_animation const *animation, c_type_47f957 element_index)
+s_seat_animation_entry *material_effects_find_inherited_entry(long type, s_seat_animation const *animation, c_surface_material_index element_index)
 {
 	bool first = type == 0;
 	s_seat_animation_entry *result = NULL;
 	long count = first ? animation->first_count : animation->second_count;
-	c_type_47f957 index = element_index;
+	c_surface_material_index index = element_index;
 
 	while (globals_element_get((s_globals_element_block_view *)g_4e034c, index.m_index) != NULL)
 	{
@@ -221,15 +226,16 @@ s_seat_animation_entry *function_187fe0(long type, s_seat_animation const *anima
 				break;
 			}
 		}
-		index = c_type_47f957(element->parent_index);
+		index = c_surface_material_index(element->parent_index);
 		if (result)
 			break;
 	}
 	return result;
 }
 
+// Follows event fallbacks until a sound or effect list is populated, returning its index or -1.
 // @retail 0x188090
-long function_188090(long tag_index, long index, long type)
+long material_effects_resolve_event(long tag_index, long index, long type)
 {
 	long result = NONE;
 
@@ -289,19 +295,20 @@ local_1:;
 
 static inline s_seat_animation_entry *seat_animation_entry_find(long tag_index, long index, long type, short element_index)
 {
-	long animation_index = function_188090(tag_index, index, type);
+	long animation_index = material_effects_resolve_event(tag_index, index, type);
 	s_seat_animation_entry *result = NULL;
 
 	if (animation_index != NONE)
 	{
 		s_seat_animations *animations = (s_seat_animations *)g_4e3b44[tag_index & 0xffff].bytes;
-		result = function_187fe0(type, &animations->animations[animation_index], c_type_47f957(element_index));
+		result = material_effects_find_inherited_entry(type, &animations->animations[animation_index], c_surface_material_index(element_index));
 	}
 	return result;
 }
 
+// Finds a sound or effect in a tag using event fallbacks and the hit material hierarchy.
 // @retail 0x188130
-s_seat_animation_entry *function_188130(long tag_index, long index, long type, short element_index)
+s_seat_animation_entry *material_effects_find_tag_entry(long tag_index, long index, long type, short element_index)
 {
 	return seat_animation_entry_find(tag_index, index, type, element_index);
 }
@@ -309,9 +316,9 @@ s_seat_animation_entry *function_188130(long tag_index, long index, long type, s
 /* the requested entry from the first tag found on the element or its parents
    that has one */
 // @retail 0x1882d0
-s_seat_animation_entry *function_1882d0(long type, c_type_47f957 element_index, long index, c_type_47f957 entry_element_index)
+s_seat_animation_entry *material_effects_find_source_response(long type, c_surface_material_index element_index, long index, c_surface_material_index entry_element_index)
 {
-	c_type_47f957 local_0 = element_index;
+	c_surface_material_index local_0 = element_index;
 	s_seat_animation_entry *result = NULL;
 
 	while (globals_element_get((s_globals_element_block_view *)g_4e034c, local_0.m_index) != NULL)
@@ -322,7 +329,7 @@ s_seat_animation_entry *function_1882d0(long type, c_type_47f957 element_index, 
 		{
 			result = seat_animation_entry_find(tag_index, index, type, entry_element_index.m_index);
 		}
-		local_0 = c_type_47f957(element->parent_index);
+		local_0 = c_surface_material_index(element->parent_index);
 		if (result)
 		{
 			break;
@@ -331,8 +338,9 @@ s_seat_animation_entry *function_1882d0(long type, c_type_47f957 element_index, 
 	return result;
 }
 
+// Returns the camera distance limit for playing a given kind of material effect.
 // @retail 0x188370
-real function_188370(long type)
+real material_effects_get_distance_limit(long type)
 {
 	real result = 10.0f;
 
@@ -385,13 +393,13 @@ real function_188370(long type)
 	return result;
 }
 
-bool function_172750(long mode, point3f const *point, real radius);
+bool camera_observer_is_near_point(long mode, point3f const *point, real radius);
 
 /* element_index starts the parent walk of 0x1882d0's fallback lookup, and
    entry_element_index (the fifth argument, which retail reads into esi) is
    the element whose values and seat entries are looked up */
 // @retail 0x1883e0
-void function_1883e0(long tag_index, bool ignore_distance, point3f const *point, c_type_47f957 element_index, c_type_47f957 entry_element_index, long index, long variant,
+void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index, c_surface_material_index entry_element_index, long index, long variant,
 	long *first_value04, long *second_value04, long *first_value, long *second_value, long *first_value0c, long *second_value0c)
 {
 	s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_4e034c, entry_element_index.m_index);
@@ -403,23 +411,23 @@ void function_1883e0(long tag_index, bool ignore_distance, point3f const *point,
 	long first0c = NONE;
 	long second0c = NONE;
 
-	if (ignore_distance || function_172750(0, point, function_188370(index)))
+	if (ignore_distance || camera_observer_is_near_point(0, point, material_effects_get_distance_limit(index)))
 	{
 		s_seat_animation_entry *first_entry = NULL;
 		s_seat_animation_entry *second_entry = NULL;
 
 		if (tag_index != NONE)
 		{
-			first_entry = function_188130(tag_index, first_index, 0, entry_element_index.m_index);
-			second_entry = function_188130(tag_index, index, 1, entry_element_index.m_index);
+			first_entry = material_effects_find_tag_entry(tag_index, first_index, 0, entry_element_index.m_index);
+			second_entry = material_effects_find_tag_entry(tag_index, index, 1, entry_element_index.m_index);
 		}
 		if (!first_entry)
 		{
-			first_entry = function_1882d0(0, element_index, first_index, entry_element_index);
+			first_entry = material_effects_find_source_response(0, element_index, first_index, entry_element_index);
 		}
 		if (!second_entry)
 		{
-			second_entry = function_1882d0(1, element_index, index, entry_element_index);
+			second_entry = material_effects_find_source_response(1, element_index, index, entry_element_index);
 		}
 
 		if (first_entry)
@@ -494,11 +502,12 @@ void function_1883e0(long tag_index, bool ignore_distance, point3f const *point,
 short g_47d8e0 = NONE;
 
 dword vector3d_compress(vector3f const *vector);
-#include "unknown_1765e0.h"
-long function_189400(s_sound_position const *position, long object_index, long tag_index, real scale);
+#include "effect_new_from_impact.h"
+long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale);
 
+// Spawns the selected effects just off the surface and plays the selected sounds at the contact point.
 // @retail 0x188180
-void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 entry_element_index,
+void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index entry_element_index,
 	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale)
 {
 	long first_values[3];
@@ -515,14 +524,14 @@ void function_188180(long tag_index, long object_index, long index, long variant
 	effect_point.x = forward->i * 0.01f + point->x;
 	effect_point.y = forward->j * 0.01f + point->y;
 	effect_point.z = forward->k * 0.01f + point->z;
-	function_1883e0(tag_index, false, point, c_type_47f957(g_47d8e0), entry_element_index, index, variant,
+	material_effects_select_tags(tag_index, false, point, c_surface_material_index(g_47d8e0), entry_element_index, index, variant,
 		&first_values[0], &second_values[0], &first_values[1], &second_values[1], &first_values[2], &second_values[2]);
 
 	for (dword i = 0; i < sizeof(second_values) / sizeof(second_values[0]); i++)
 	{
 		if (second_values[i] != NONE)
 		{
-			function_1765e0(&effect_point, (vector3f const *)effect_value, forward, second_values[i], 0, 0);
+			effect_new_from_impact(&effect_point, (vector3f const *)effect_value, forward, second_values[i], 0, 0);
 		}
 	}
 
@@ -534,7 +543,7 @@ void function_188180(long tag_index, long object_index, long index, long variant
 	{
 		if (first_values[j] != NONE)
 		{
-			function_189400(&position, object_index, first_values[j], scale);
+			sound_play_relative_to_camera(&position, object_index, first_values[j], scale);
 		}
 	}
 }
@@ -575,16 +584,17 @@ struct s_unit_material_model
 	} *entries;
 };
 
+// Selects the living or dead biped material, falling back to the first model material or -1.
 // @retail 0x1886d0
-short *function_1886d0(long object_index, short *material_type)
+short *object_resolve_damage_material(long object_index, short *material_type)
 {
-	struct s_1886d4 { signed short field_0 : 16; };
-	s_1886d4 local_1;
+	struct s_object_material_index { signed short field_0 : 16; };
+	s_object_material_index local_1;
 	local_1.field_0 = g_47d8e0;
 	s_unit_material_object *object = ((s_unit_material_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	s_unit_material_definition *definition = (s_unit_material_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
 
-	if (function_badc0(object_index, 1))
+	if (object_try_get(object_index, 1))
 	{
 		if (TEST_FIELD_BIT(object->flag2))
 		{

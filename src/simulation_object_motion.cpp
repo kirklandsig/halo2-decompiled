@@ -1,22 +1,22 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-bool function_aa970(long index);
-transform4x3f *function_ba160(long index, transform4x3f *matrix);
-void function_ba1d0(long index, vector3f *linear, vector3f *angular);
-void function_aaca0(long index, point3f const *position, vector3f const *forward, vector3f const *up,
+bool biped_is_moving_freely(long index);
+transform4x3f *object_compute_world_transform(long index, transform4x3f *matrix);
+void object_root_read_velocities(long index, vector3f *linear, vector3f *angular);
+void object_steer_towards_placement(long index, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *linear, vector3f const *angular, vector3f *linear_result, vector3f *angular_result);
-void function_aa9e0(long index, point3f const *previous_position, vector3f const *velocity);
-void __stdcall function_b77d0(long index, vector3f const *linear, vector3f const *angular);
-void function_aab40(long index, point3f const *position, vector3f const *forward,
+void vehicle_discount_correction(long index, point3f const *previous_position, vector3f const *velocity);
+void __stdcall object_change_velocities_and_wake(long index, vector3f const *linear, vector3f const *angular);
+void simulation_object_move_at_once(long index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
 
 // Keep this draft disabled: its matrix-query caller changes 0xba160's
 // nested 0x1420f0 convention and loses the existing 0xba160 match.
-point3f *function_b9dd0(long index, point3f *result);
-bool function_1c5210(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
+point3f *object_get_world_position(long index, point3f *result);
+bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
 class c_part;
 struct s_pair_element;
@@ -45,7 +45,7 @@ public:
 	virtual long v5() = 0;
 };
 
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 
 extern real g_47f05c;
 
@@ -53,27 +53,27 @@ extern real g_47f05c;
 
 // The selection result must be supplied by the caller in addition to mode.
 // @retail 0xaa260
-void function_aa260(long selection, long object_index, vector3f const *linear, long mode,
+void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular)
 {
 	switch (selection)
 	{
 	case 1:
-		function_aab40(object_index, position, forward, up, linear, angular);
+		simulation_object_move_at_once(object_index, position, forward, up, linear, angular);
 		break;
 	case 2:
 		{
 			bool change_linear = linear != NULL;
 			bool change_angular = angular != NULL;
-			if (!function_aa970(object_index) && (change_linear || change_angular))
+			if (!biped_is_moving_freely(object_index) && (change_linear || change_angular))
 			{
 				transform4x3f current;
-				function_ba160(object_index, &current);
+				object_compute_world_transform(object_index, &current);
 				point3f local_010335 = position ? *position : current.position;
 				vector3f local_de61cc = forward ? *forward : current.forward;
 				vector3f local_523673 = up ? *up : current.up;
 				vector3f desired_linear, desired_angular;
-				function_ba1d0(object_index, &desired_linear, &desired_angular);
+				object_root_read_velocities(object_index, &desired_linear, &desired_angular);
 				if (change_linear)
 				{
 					vector3f difference;
@@ -97,13 +97,13 @@ void function_aa260(long selection, long object_index, vector3f const *linear, l
 					else desired_angular = *angular;
 				}
 				vector3f adjusted_linear, adjusted_angular;
-				function_aaca0(object_index, &local_010335, &local_de61cc, &local_523673,
+				object_steer_towards_placement(object_index, &local_010335, &local_de61cc, &local_523673,
 					&desired_linear, &desired_angular, &adjusted_linear, &adjusted_angular);
 				if (!change_linear && !change_angular)
 					return;
 				if (change_linear)
-					function_aa9e0(object_index, NULL, &adjusted_linear);
-				function_b77d0(object_index, change_linear ? &adjusted_linear : NULL,
+					vehicle_discount_correction(object_index, NULL, &adjusted_linear);
+				object_change_velocities_and_wake(object_index, change_linear ? &adjusted_linear : NULL,
 					change_angular ? &adjusted_angular : NULL);
 			}
 		}
@@ -113,16 +113,17 @@ void function_aa260(long selection, long object_index, vector3f const *linear, l
 
 
 
-bool function_a76b0(long object_index, long flag);
+bool simulation_unit_is_local_on_client(long object_index, long flag);
 struct s_location;
-void function_a96d0(long object_index, vector3f const *position);
-void function_a9770(long object_index, vector3f const *up, vector3f const *forward);
-void function_a9640(long object_index);
-void function_b75a0(long object_index, point3f const *position, vector3f const *forward,
+void simulation_object_smooth_from_position(long object_index, vector3f const *position);
+void simulation_object_smooth_from_orientation(long object_index, vector3f const *up, vector3f const *forward);
+void simulation_object_clear_smoothing(long object_index);
+void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
     vector3f const *up, s_location const *location, bool unknown);
 
+// Moves an object at once to a received motion, and smooths how it is shown when the move is small.
 // @retail 0xaab40
-void function_aab40(long object_index, point3f const *position, vector3f const *forward,
+void simulation_object_move_at_once(long object_index, point3f const *position, vector3f const *forward,
     vector3f const *up, vector3f const *linear, vector3f const *angular)
 {
     bool update = true;
@@ -135,24 +136,24 @@ void function_aab40(long object_index, point3f const *position, vector3f const *
         bool moved = (real)(delta.j * delta.j) + (real)(delta.k * delta.k) +
             (real)(delta.i * delta.i) > 1.0f;
         bool parent = *(long *)(object + 0x14) != NONE;
-        bool flag = function_a76b0(object_index, false);
+        bool flag = simulation_unit_is_local_on_client(object_index, false);
         update = !moved && !parent && !flag && type_zero;
     }
-    function_aa9e0(object_index, position, linear);
+    vehicle_discount_correction(object_index, position, linear);
     if (update)
     {
         if (position)
         {
             byte *current = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
-            function_a96d0(object_index, (vector3f *)(current + 0x64));
+            simulation_object_smooth_from_position(object_index, (vector3f *)(current + 0x64));
         }
         if (forward && up)
         {
             byte *current = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
-            function_a9770(object_index, (vector3f *)(current + 0x70), (vector3f *)(current + 0x7c));
+            simulation_object_smooth_from_orientation(object_index, (vector3f *)(current + 0x70), (vector3f *)(current + 0x7c));
         }
     }
-    else function_a9640(object_index);
-    function_b75a0(object_index, position, forward, up, NULL, false);
-    function_b77d0(object_index, linear, angular);
+    else simulation_object_clear_smoothing(object_index);
+    object_set_position_and_axes(object_index, position, forward, up, NULL, false);
+    object_change_velocities_and_wake(object_index, linear, angular);
 }

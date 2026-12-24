@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_146240.CPP: the global random seed, random unit vectors and the game
+/* GAME_TIME_AND_RANDOM.CPP: the global random seed, random unit vectors and the game
 time globals */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include <xtl.h>
 #include <time.h>
 #include <stdlib.h>
@@ -1046,7 +1046,7 @@ vector3f g_4417f0[1026] =
 // @retail 0x146240
 void random_initialize(void)
 {
-	s_random_globals *globals = (s_random_globals *)function_123d40("random", "random", sizeof(s_random_globals));
+	s_random_globals *globals = (s_random_globals *)game_state_reserve_block("random", "random", sizeof(s_random_globals));
 
 	g_4e7408 = globals;
 	globals->unknown0 = 0x78a8;
@@ -1056,8 +1056,9 @@ void random_initialize(void)
 	g_4e7408->seed = seed ^ time_seed;
 }
 
+// Combines the current time, system tick count and a random number into a seed.
 // @retail 0x1462b0
-dword function_1462b0(void)
+dword random_seed_generate(void)
 {
 	dword seed = (dword)time(0);
 	seed = (dword)rand() ^ GetTickCount() ^ seed;
@@ -1099,7 +1100,7 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 	cross3f(forward, &random_vector, unit);
 	if (normalize3d(unit) > 0.0f)
 	{
-		real angle = function_259d0(seed, __FILE__, __LINE__, min_angle, max_angle);
+		real angle = random_real_between(seed, __FILE__, __LINE__, min_angle, max_angle);
 		real s = (real)sin(angle);
 		real c = (real)cos(angle);
 
@@ -1110,7 +1111,7 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 // @retail 0x146550
 void game_time_globals_allocate(void)
 {
-	s_game_time_globals *globals = (s_game_time_globals *)function_123d40("game time", "game time", sizeof(s_game_time_globals));
+	s_game_time_globals *globals = (s_game_time_globals *)game_state_reserve_block("game time", "game time", sizeof(s_game_time_globals));
 
 	g_510c54 = globals;
 	memset(globals, 0, sizeof(s_game_time_globals));
@@ -1152,8 +1153,9 @@ real game_time_get_seconds(void)
 	return 0.0f;
 }
 
+// Returns the current game time in ticks.
 // @retail 0x146650
-long function_146650(void)
+long game_time_clock_tick_count(void)
 {
 	return g_510c54->game_time;
 }
@@ -1193,20 +1195,20 @@ struct s_game_time_options_view
 	bool field_1120;
 };
 
-struct s_510c50_time_view
+struct s_game_tick_limit_view
 {
 	byte unknown00[5];
 	bool unlimited;
 };
 
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
 /* the number of ticks the network simulation allows (sets synchronous) */
-long function_680c0(bool *synchronous);
+long simulation_get_available_ticks(bool *synchronous);
 PRIVATE void game_time_set_speed_internal(real speed);
 
 /* advances the game time by a frame: the speed ramp, then the whole ticks
@@ -1214,7 +1216,7 @@ PRIVATE void game_time_set_speed_internal(real speed);
 // Each case that lets the candidate through takes the count itself: retail's asynchronous compare jumps into the
 // synchronous chain's last branch, two copies of that assignment merged with the branch ahead of them.
 // @retail 0x146660
-void function_146660(real seconds, real *elapsed, long *ticks_due)
+void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
 	s_game_time_globals *globals = g_510c54;
 	s_game_time_options_view *options = (s_game_time_options_view *)g_4e6948;
@@ -1246,12 +1248,12 @@ void function_146660(real seconds, real *elapsed, long *ticks_due)
 			long maximum_ticks;
 			real ticks_elapsed;
 
-			if (g_510c50 && ((s_510c50_time_view *)g_510c50)->unlimited)
+			if (g_510c50 && ((s_game_tick_limit_view *)g_510c50)->unlimited)
 			{
 				unlimited = true;
 			}
 			long mode = options->mode;
-			/* modes 2 to 5 run on the network's ticks (the test function_138840 makes) */
+			/* modes 2 to 5 run on the network's ticks (the test game_mode_uses_network makes) */
 			bool networked = false;
 			if (mode >= 2 && mode <= 5)
 			{
@@ -1263,7 +1265,7 @@ void function_146660(real seconds, real *elapsed, long *ticks_due)
 			}
 			else
 			{
-				maximum_ticks = function_680c0(&synchronous);
+				maximum_ticks = simulation_get_available_ticks(&synchronous);
 				globals = g_510c54;
 			}
 			if (!synchronous && !unlimited)
@@ -1317,8 +1319,9 @@ void function_146660(real seconds, real *elapsed, long *ticks_due)
 	}
 }
 
+// Returns true when the game clock is active and paused.
 // @retail 0x146840
-long function_146840(void)
+long game_time_is_paused(void)
 {
 	s_game_time_globals *globals = g_510c54;
 
@@ -1331,8 +1334,9 @@ long function_146840(void)
 
 PRIVATE void game_time_set_speed_internal(real speed);
 
+// Clamps both speeds and applies the target immediately or starts a timed change from the initial speed.
 // @retail 0x146860
-void function_146860(real initial_speed, real speed, real duration)
+void game_time_clock_blend_rates(real initial_speed, real speed, real duration)
 {
 	if (initial_speed < 0.2f)
 	{

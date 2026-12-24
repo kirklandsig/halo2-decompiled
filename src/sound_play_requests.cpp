@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_189010.CPP: sound sources: whether a sound plays from an object
+/* SOUND_PLAY_REQUESTS.CPP: sound sources: whether a sound plays from an object
    of the vehicle type, and the source description a sound starts from */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "sound_sources.h"
@@ -11,7 +11,7 @@
 #include "local_cameras.h"
 #include <math.h>
 
-long function_189ee0(long tag_index);
+long sound_impulse_slot_acquire(long tag_index);
 real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference);
 void object_dispatch_sound_started(long object_index, long tag_index, long sound_index);
 extern s_sound_source_callbacks const g_444b3c;
@@ -54,8 +54,9 @@ static inline s_source_object_header *source_object_header(long object_index)
 	return (s_source_object_header *)g_4e0300->data + (object_index & 0xffff);
 }
 
+// Checks whether a weapon is the source and the sound tag enables tracking its holder.
 // @retail 0x189010
-bool function_189010(long tag_index, long object_index)
+bool sound_source_is_weapon_linked(long tag_index, long object_index)
 {
 	bool result = false;
 
@@ -71,18 +72,19 @@ bool function_189010(long tag_index, long object_index)
 
 dword vector3d_compress(vector3f const *vector);
 struct s_sound_label_play;
-long function_1890c0(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction);
-long function_189400(s_sound_position const *position, long object_index, long tag_index, real scale);
+long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction);
+long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale);
 
+// Stores the node, local position and direction and records the weapon holder when applicable.
 // @retail 0x1892a0
-void function_1892a0(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description)
+void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description)
 {
 	description->position = *position;
 	description->direction = *direction;
 	description->value24 = NONE;
 	description->value0 = value == NONE ? (char)0 : (char)value;
 
-	if (object_index != NONE && function_189010(tag_index, object_index))
+	if (object_index != NONE && sound_source_is_weapon_linked(tag_index, object_index))
 	{
 		s_source_object_header *header = source_object_header(object_index);
 		if ((1 << header->type) & 4)
@@ -133,12 +135,13 @@ struct s_sound_play_tag
 };
 
 struct s_unknown_5c;
-s_unknown_5c *function_221810(short index);
-long function_18d5b0(long label);
-void function_18d4f0(long object_index, char *audible, long *local_player_index);
+s_unknown_5c *sound_class_by_index(short index);
+long sound_platform_playback_from_label(long label);
+void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index);
 
+// Starts a sound from a request and extends the ambience timers for qualifying sound classes.
 // @retail 0x189fe0
-long function_189fe0(s_sound_request const *request, long tag_index)
+long sound_play_request(s_sound_request const *request, long tag_index)
 {
 	long result = NONE;
 
@@ -159,7 +162,7 @@ long function_189fe0(s_sound_request const *request, long tag_index)
 		state.source = source;
 		state.platform_playback = request->platform_playback;
 
-		if (TEST_FIELD_BIT(((s_sound_class_play_flags *)function_221810(sound->class_index))->flag23) && !(sound->flags & 0x100))
+		if (TEST_FIELD_BIT(((s_sound_class_play_flags *)sound_class_by_index(sound->class_index))->flag23) && !(sound->flags & 0x100))
 		{
 			state.location.flags |= 0x800;
 		}
@@ -182,10 +185,10 @@ long function_189fe0(s_sound_request const *request, long tag_index)
 			state.variant1 = request->variant[1];
 		}
 
-		result = function_21d110(&state, tag_index);
+		result = sound_play_with_effect(&state, tag_index);
 		if (result != NONE)
 		{
-			s_sound_class_play_flags *sound_class = (s_sound_class_play_flags *)function_221810(sound->class_index);
+			s_sound_class_play_flags *sound_class = (s_sound_class_play_flags *)sound_class_by_index(sound->class_index);
 			if (TEST_FIELD_BIT(sound_class->flag1) && TEST_FIELD_BIT(sound_class->flag2))
 			{
 				long end_time = g_510c54->game_time + real_to_long((real)g_510c54->field_2_3 * ((real)sound->duration * 0.001f)) + 10;
@@ -201,8 +204,9 @@ long function_189fe0(s_sound_request const *request, long tag_index)
 	return result;
 }
 
+// Plays a sound at a fixed world position with the supplied scale.
 // @retail 0x1895f0
-long function_1895f0(s_sound_position const *position, real scale, long tag_index)
+long sound_play_at_position(s_sound_position const *position, real scale, long tag_index)
 {
 	s_sound_request request;
 
@@ -218,7 +222,7 @@ long function_1895f0(s_sound_position const *position, real scale, long tag_inde
 	request.marker = NULL;
 	request.source = NULL;
 	request.variant = NULL;
-	return function_189fe0(&request, tag_index);
+	return sound_play_request(&request, tag_index);
 }
 
 struct s_sound_label_play
@@ -229,8 +233,9 @@ struct s_sound_label_play
 	char const *variant;
 };
 
+// Plays a sound at a world position with the platform playback selected by its label.
 // @retail 0x189650
-long function_189650(s_sound_position const *position, s_sound_label_play const *play)
+long sound_play_position_with_label(s_sound_position const *position, s_sound_label_play const *play)
 {
 	s_sound_request request;
 
@@ -242,15 +247,16 @@ long function_189650(s_sound_position const *position, s_sound_label_play const 
 	request.location.requested_audible = 1;
 	request.location.unknown08 = 0;
 	request.object_index = NONE;
-	request.platform_playback = function_18d5b0(play->label);
+	request.platform_playback = sound_platform_playback_from_label(play->label);
 	request.marker = NULL;
 	request.source = NULL;
 	request.variant = NULL;
-	return function_189fe0(&request, play->tag_index);
+	return sound_play_request(&request, play->tag_index);
 }
 
+// Plays a sound at the given scale without a position or object source.
 // @retail 0x1896c0
-long function_1896c0(real scale, long tag_index)
+long sound_play_nonspatial(real scale, long tag_index)
 {
 	s_sound_request request;
 
@@ -266,14 +272,15 @@ long function_1896c0(real scale, long tag_index)
 	request.location.scale = scale;
 	request.object_index = NONE;
 	request.platform_playback = NONE;
-	return function_189fe0(&request, local_0);
+	return sound_play_request(&request, local_0);
 }
 
-void __stdcall function_23f120(long a, long b, long c);
-extern s_sound_source_callbacks const g_444b7c = { NULL, NULL, NULL, NULL, function_23f120, NULL, NULL, NULL };
+void __stdcall game_event_sound_on_stop(long a, long b, long c);
+extern s_sound_source_callbacks const g_444b7c = { NULL, NULL, NULL, NULL, game_event_sound_on_stop, NULL, NULL, NULL };
 
+// Starts a queued event sound with a callback that clears the playing flag when it stops.
 // @retail 0x189710
-long function_189710(real scale, long tag_index)
+long sound_play_queued_event(real scale, long tag_index)
 {
 	s_sound_request request;
 
@@ -289,11 +296,12 @@ long function_189710(real scale, long tag_index)
 	request.object_index = NONE;
 	request.platform_playback = NONE;
 	request.source = &g_444b7c;
-	return function_189fe0(&request, local_0);
+	return sound_play_request(&request, local_0);
 }
 
+// Plays a nonspatial sound with the platform playback selected by its label.
 // @retail 0x189760
-long function_189760(s_sound_label_play const *play)
+long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 {
 	s_sound_request request;
 
@@ -304,21 +312,22 @@ long function_189760(s_sound_label_play const *play)
 	request.location.scale = play->scale;
 	request.location.unknown08 = 0;
 	request.object_index = NONE;
-	request.platform_playback = function_18d5b0(play->label);
+	request.platform_playback = sound_platform_playback_from_label(play->label);
 	request.marker = NULL;
 	request.source = NULL;
 	request.variant = NULL;
-	return function_189fe0(&request, play->tag_index);
+	return sound_play_request(&request, play->tag_index);
 }
 
+// Asks the source callback for the initial location and starts the sound on the object if it succeeds.
 // @retail 0x189340
-long function_189340(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant)
+long sound_play_from_object(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant)
 {
 	s_sound_request request;
 
 	request.location.flags = 0;
 	char local_audible = (char)audible;
-	function_18d4f0(object_index, &local_audible, NULL);
+	sound_adjust_local_player_spatialization(object_index, &local_audible, NULL);
 	request.location.audible = local_audible;
 	request.location.requested_audible = local_audible;
 	request.location.unknown02 = 0;
@@ -336,12 +345,12 @@ long function_189340(long object_index, long tag_index, long audible, s_sound_ma
 		request.object_index = object_index;
 		request.marker = marker;
 		request.source = source;
-		return function_189fe0(&request, tag_index);
+		return sound_play_request(&request, tag_index);
 	}
 	return NONE;
 }
 
-void function_1892a0(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description);
+void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description);
 extern point3f *g_468788;
 extern s_sound_source_callbacks const g_444b5c;
 
@@ -373,8 +382,9 @@ struct s_local_camera_view
 	point3f position;
 };
 
+// Plays at the given point or selects front, side or rear settings relative to the local camera.
 // @retail 0x189400
-long function_189400(s_sound_position const *position, long object_index, long tag_index, real scale)
+long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
 {
 	long local_player_index = NONE;
 	bool play_at_position = true;
@@ -384,7 +394,7 @@ long function_189400(s_sound_position const *position, long object_index, long t
 		char audible = 1;
 		if (!(((s_sound_play_tag *)g_4e3b44[tag_index & 0xffff].bytes)->flags & 4))
 		{
-			function_18d4f0(object_index, &audible, &local_player_index);
+			sound_adjust_local_player_spatialization(object_index, &audible, &local_player_index);
 		}
 
 		play_at_position = audible == 1;
@@ -393,12 +403,12 @@ long function_189400(s_sound_position const *position, long object_index, long t
 	}
 
 	if (play_at_position)
-		return function_1895f0(position, scale, tag_index);
+		return sound_play_at_position(position, scale, tag_index);
 
 	s_sound_source_description description;
 
 	description.flags = 0;
-	function_1892a0(NONE, g_468788, (vector3f *)g_4687a8, tag_index, object_index, &description);
+	sound_marker_initialize(NONE, g_468788, (vector3f *)g_4687a8, tag_index, object_index, &description);
 
 	s_tag_header_globals_sound_view *globals = (s_tag_header_globals_sound_view *)g_4e034c;
 	s_tag_header_alt_sound_view *header = globals->header ? globals->header_alt : NULL;
@@ -430,25 +440,27 @@ long function_189400(s_sound_position const *position, long object_index, long t
 		}
 		description.flags |= 2;
 	}
-	return function_189340(object_index, tag_index, 0, (s_sound_marker *)&description, &g_444b5c, scale, NONE, NULL);
+	return sound_play_from_object(object_index, tag_index, 0, (s_sound_marker *)&description, &g_444b5c, scale, NONE, NULL);
 }
 
 extern s_sound_source_callbacks const g_444afc;
 extern s_sound_source_callbacks const g_444b1c;
 
+// Starts a sound at a node offset using the appropriate object or weapon callbacks.
 // @retail 0x189060
-long function_189060(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index)
+long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index)
 {
 	short const *local_0 = &value;
 	s_sound_source_description description;
 
 	description.flags = 0;
-	function_1892a0(*local_0, position, direction, tag_index, object_index, &description);
-	return function_189340(object_index, tag_index, 1, (s_sound_marker *)&description, function_189010(tag_index, object_index) ? &g_444b1c : &g_444afc, scale, NONE, NULL);
+	sound_marker_initialize(*local_0, position, direction, tag_index, object_index, &description);
+	return sound_play_from_object(object_index, tag_index, 1, (s_sound_marker *)&description, sound_source_is_weapon_linked(tag_index, object_index) ? &g_444b1c : &g_444afc, scale, NONE, NULL);
 }
 
+// Attaches a sound to an object node with its requested variant and label-based playback settings.
 // @retail 0x1890c0
-long function_1890c0(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction)
+long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction)
 {
 	long result = NONE;
 	s_sound_source_description description;
@@ -457,8 +469,8 @@ long function_1890c0(s_sound_label_play const *play, long object_index, short va
 
 	description.flags = 0;
 	audible = 1;
-	function_18d4f0(object_index, &audible, NULL);
-	function_1892a0(value, position, direction, play->tag_index, object_index, &description);
+	sound_adjust_local_player_spatialization(object_index, &audible, NULL);
+	sound_marker_initialize(value, position, direction, play->tag_index, object_index, &description);
 	request.location.audible = audible;
 	request.location.requested_audible = audible;
 	request.location.spatial.location.leaf_index = NONE;
@@ -470,51 +482,53 @@ long function_1890c0(s_sound_label_play const *play, long object_index, short va
 	request.location.unknown08 = 0;
 	request.location.scale = play->scale;
 
-	if (function_18c3b0(object_index, play->tag_index, (s_sound_marker *)&description, &request.location))
+	if (sound_source_update_object(object_index, play->tag_index, (s_sound_marker *)&description, &request.location))
 	{
 		request.object_index = object_index;
 		request.marker = (s_sound_marker *)&description;
-		request.platform_playback = function_18d5b0(play->label);
-		request.source = function_189010(play->tag_index, object_index) ? &g_444b1c : &g_444afc;
-		result = function_189fe0(&request, play->tag_index);
+		request.platform_playback = sound_platform_playback_from_label(play->label);
+		request.source = sound_source_is_weapon_linked(play->tag_index, object_index) ? &g_444b1c : &g_444afc;
+		result = sound_play_request(&request, play->tag_index);
 	}
 	return result;
 }
 
+// Finds the named marker and attaches the labeled sound to its node.
 // @retail 0x1891d0
-long function_1891d0(long object_index, long marker_name, s_sound_label_play const *play)
+long sound_play_on_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
 	s_object_marker marker;
 
-	function_b8d30(object_index, marker_name, &marker, 1, false);
-	return function_1890c0(play, object_index, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward);
+	object_find_markers(object_index, marker_name, &marker, 1, false);
+	return sound_play_node_with_label(play, object_index, marker.node_index, &marker.node_matrix.position, &marker.node_matrix.forward);
 }
 
+// Uses the world position and facing of a named marker to play a camera-relative sound.
 // @retail 0x189210
-long function_189210(long object_index, s_sound_label_play const *play, long marker_name)
+long sound_play_at_marker_position(long object_index, s_sound_label_play const *play, long marker_name)
 {
 	s_object_marker marker;
 	s_sound_position position;
 
-	function_b8d30(object_index, marker_name, &marker, 1, false);
+	object_find_markers(object_index, marker_name, &marker, 1, false);
 	position.position = marker.matrix.position;
 	position.compressed_forward = vector3d_compress(&marker.matrix.forward);
 	position.velocity = *g_4687a4;
 	object_get_root_location(object_index, &position.location);
-	return function_189400(&position, object_index, play->tag_index, play->scale);
+	return sound_play_relative_to_camera(&position, object_index, play->tag_index, play->scale);
 }
 
-long function_155760(long local_player_index);
-real function_218d30(long definition_index);
-real function_30bf0(vector3f *vector);
-long function_1895f0(s_sound_position const *position, real scale, long tag_index);
+long camera_get_view_type(long local_player_index);
+real sound_definition_get_audible_radius(long definition_index);
+real vector3f_normalize_get_length(vector3f *vector);
+long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
 
 #pragma inline_depth(0)
 /* the distance is a long double: as a plain double local the full image (not a reduced one) puts the
    success exit's `mov al, 1` ahead of both pops, where retail has it after the first; other functions'
    double locals elsewhere in the program decide that, as they did for 0xaaca0's frame */
 // @retail 0x1897c0
-bool function_1897c0(long local_player_index, long unit_index, long tag_index, s_location const *location, point3f const *origin, vector3f const *direction)
+bool sound_play_projectile_flyby(long local_player_index, long unit_index, long tag_index, s_location const *location, point3f const *origin, vector3f const *direction)
 {
 	bool local_1 = false;
 	{
@@ -525,7 +539,7 @@ bool function_1897c0(long local_player_index, long unit_index, long tag_index, s
 			goto local_2;
 		}
 
-		if ((1 << function_155760(local_player_index)) & 3)
+		if ((1 << camera_get_view_type(local_player_index)) & 3)
 		{
 			long player_unit_index = NONE;
 			if (local_player_index != NONE)
@@ -536,7 +550,7 @@ bool function_1897c0(long local_player_index, long unit_index, long tag_index, s
 			}
 		}
 
-		real maximum_distance = function_218d30(tag_index);
+		real maximum_distance = sound_definition_get_audible_radius(tag_index);
 		vector3f to_camera;
 		vector3f perpendicular;
 		vector3f projection;
@@ -582,11 +596,11 @@ bool function_1897c0(long local_player_index, long unit_index, long tag_index, s
 				position.position.x = (real)(perpendicular.i * distance + camera->position.x);
 				position.position.y = (real)(perpendicular.j * distance + camera->position.y);
 				position.position.z = (real)(perpendicular.k * distance + camera->position.z);
-				function_30bf0(&forward);
+				vector3f_normalize_get_length(&forward);
 				position.compressed_forward = vector3d_compress(&forward);
 				position.velocity = *g_4687a4;
 				position.location = *location;
-				function_1895f0(&position, 1.0f, tag_index);
+				sound_play_at_position(&position, 1.0f, tag_index);
 				local_1 = true;
 			}
 		}

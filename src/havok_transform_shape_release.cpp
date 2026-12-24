@@ -3,7 +3,7 @@
 // another destroys it when it holds the last reference.
 #include "child_transform.h"
 
-class deletable_2de7b0
+class c_havok_deletable_child
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
@@ -18,6 +18,6 @@ c_child_transform::~c_child_transform()
 	{
 		// the deleting destructor, first in the vtable, without the null test
 		// `delete` adds
-		((deletable_2de7b0 *)object)->destroy(1);
+		((c_havok_deletable_child *)object)->destroy(1);
 	}
 }

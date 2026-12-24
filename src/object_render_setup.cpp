@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "render_view_storage.h"
 
@@ -9,14 +9,14 @@ struct s_render_object_header
     long *object;
 };
 
-struct s_object_flags_view_4bcc0
+struct s_object_detail_flags
 {
     dword : 19;
     dword flag19 : 1;
     dword : 12;
 };
 
-struct s_object_word_flags_view_4bcc0
+struct s_object_distance_flags
 {
     word : 2;
     word flag2 : 1;
@@ -28,16 +28,17 @@ struct s_geometry_block_info;
 extern long g_4ba01c;
 extern byte *g_485a80;
 bool object_or_parent_hidden(long object_index);
-short function_3d3e0(long object_index, bool cached);
-bool function_12de70(s_geometry_block_info *info, dword flags);
-long function_4c450(long object_index, real distance, real const *definition, real *fraction);
-bool __stdcall function_bab40(long object_index, long name, real *value);
-void function_4c0d0(long object_index, byte *output, long mode);
+short object_get_render_model_count(long object_index, bool cached);
+bool geometry_cache_block_acquire(s_geometry_block_info *info, dword flags);
+long object_choose_detail_level(long object_index, real distance, real const *definition, real *fraction);
+bool __stdcall object_find_named_value(long object_index, long name, real *value);
+void object_get_variant_region_values(long object_index, byte *output, long mode);
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
+// Chooses an object's detail level and overlay effects, and returns how many models to draw, 0 when hidden.
 // @retail 0x4bcc0
-short function_4bcc0(byte *output, long object_index, real distance, long override,
+short object_render_batch_setup(byte *output, long object_index, real distance, long override,
     bool *cached, bool force, signed char *level)
 {
     short result = 0;
@@ -59,7 +60,7 @@ short function_4bcc0(byte *output, long object_index, real distance, long overri
         if (model_index != NONE)
         {
             byte *model = g_4e3b44[model_index & 0xffff].bytes;
-            result = function_3d3e0(object_index, *cached);
+            result = object_get_render_model_count(object_index, *cached);
             if (result > 0)
             {
                 if (!override)
@@ -71,7 +72,7 @@ short function_4bcc0(byte *output, long object_index, real distance, long overri
                         if (*(long *)(geometry_definition + 0x74) > 0)
                         {
                             byte *blocks = *(byte **)(geometry_definition + 0x78);
-                            if (function_12de70((s_geometry_block_info *)(blocks + 0x34), 3))
+                            if (geometry_cache_block_acquire((s_geometry_block_info *)(blocks + 0x34), 3))
                                 *(dword *)(output + 0x16c) |= 0x40;
                         }
                     }
@@ -79,15 +80,15 @@ short function_4bcc0(byte *output, long object_index, real distance, long overri
                 *level = *cached ? 4 : -1;
                 if (!*cached)
                 {
-                    bool fixed_level = TEST_FIELD_BIT(((s_object_flags_view_4bcc0 const *)(object + 4))->flag19);
+                    bool fixed_level = TEST_FIELD_BIT(((s_object_detail_flags const *)(object + 4))->flag19);
                     byte *object_definition = g_4e3b44[*(long *)object & 0xffff].bytes;
                     byte *level_definition = g_4e3b44[*(long *)(object_definition + 0x38) & 0xffff].bytes;
                     if (g_4ba019) distance *= 0.3f;
                     if (!fixed_level)
                     {
-                        if (TEST_FIELD_BIT(((s_object_word_flags_view_4bcc0 const *)(object + 0x10a))->flag2)) distance *= 1.7f;
+                        if (TEST_FIELD_BIT(((s_object_distance_flags const *)(object + 0x10a))->flag2)) distance *= 1.7f;
                         real fraction;
-                        *level = (signed char)function_4c450(object_index, distance, (real const *)(level_definition + 0x28), &fraction);
+                        *level = (signed char)object_choose_detail_level(object_index, distance, (real const *)(level_definition + 0x28), &fraction);
                         long maximum = (*(dword *)(output + 0x16c) & 0x40) ? 4 : g_4ba01c;
                         *level = (signed char)PIN(*level, 0, maximum);
                     }
@@ -152,7 +153,7 @@ short function_4bcc0(byte *output, long object_index, real distance, long overri
                         if (*(long *)(model + 0xf4) != NONE)
                         {
                             real value = 0.0f;
-                            if (function_bab40(object_index, *(long *)(model + 0xf8), &value) && value > 0.0f)
+                            if (object_find_named_value(object_index, *(long *)(model + 0xf8), &value) && value > 0.0f)
                             {
                                 *(dword *)(output + 0x16c) |= 0x80;
                                 *(long *)(output + 0x17c) = *(long *)(model + 0xf4);
@@ -164,7 +165,7 @@ short function_4bcc0(byte *output, long object_index, real distance, long overri
                 else
                     result = 0;
             }
-            function_4c0d0(object_index, output, result);
+            object_get_variant_region_values(object_index, output, result);
         }
     }
     return result;

@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
-struct s_081550_fields
+struct s_simulation_view_initial_fields
 {
 	byte unknown00[0x44];
 	bool flag44;
@@ -18,8 +18,9 @@ struct s_081550_fields
 	long valuea0;
 };
 
+// Clears the fields of a newly allocated simulation view.
 // @retail 0x81550
-void function_081550(s_081550_fields *fields)
+void simulation_view_construct(s_simulation_view_initial_fields *fields)
 {
 	fields->flag44 = false;
 	fields->value48 = 0;

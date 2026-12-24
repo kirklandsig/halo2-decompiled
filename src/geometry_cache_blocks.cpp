@@ -1,17 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
 #include "allocator_storage.h"
-/* UNKNOWN_12DE70.CPP: geometry blocks streamed from the cache file: a request
+/* GEOMETRY_CACHE_BLOCKS.CPP: geometry blocks streamed from the cache file: a request
    queues a read job for the block, and the block is linked (its fixups
    applied) once the read is done. Decompiled by lane F for the sound
    promotions (0x18c630, 0x18c720). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
 #include "data_array.h"
 #include "data_slot_walk.h"
 #include "geometry_cache.h"
-#include "unknown_223b60.h"
+#include "timing_counters_and_fixups.h"
 #include "physical_memory.h"
 #include "async.h"
 #include "main_messages.h"
@@ -49,11 +49,11 @@ long g_4e64a8;
 bool g_4e64b0;
 bool g_468c4c = true;
 
-long function_213760(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
-bool function_120ce0(long job, long priority);
-void function_120d50(bool volatile *done, bool idle);
-long function_120bf0(void);
-void function_12e0c0(void);
+long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
+bool async_task_set_priority(long job, long priority);
+void async_wait_until_done(bool volatile *done, bool idle);
+long async_count_pending_tasks(void);
+void geometry_cache_free_all_blocks(void);
 
 static inline s_physical_object *physical_object_get(void)
 {
@@ -65,13 +65,14 @@ static inline s_physical_block *physical_block_get(long index)
 	return &((s_physical_block *)physical_object_get()->blocks->data)[index & 0xffff];
 }
 
+// Makes room for a geometry block and starts reading it; false when there is no room.
 // @retail 0x12e3a0
-bool function_12e3a0(bool wait, s_geometry_block_info *block, bool urgent, long priority)
+bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bool urgent, long priority)
 {
 	bool immediate = wait || urgent;
 	long local_6 = block->block_size;
 	long local_7 = immediate ? 1 : 5;
-	long physical_index = function_13d370(g_4e649c, local_6, local_7);
+	long physical_index = physical_memory_allocator_reserve(g_4e649c, local_6, local_7);
 
 	if (physical_index != NONE)
 	{
@@ -90,15 +91,16 @@ bool function_12e3a0(bool wait, s_geometry_block_info *block, bool urgent, long 
 		}
 		long local_2 = block->block_offset;
 		volatile long local_0 = *(long *)((byte *)block + 0x18);
-		cache_block->job = function_213760(local_2, size, (void *)address, NULL, &cache_block->done, 4, priority);
+		cache_block->job = cache_file_queue_location_read(local_2, size, (void *)address, NULL, &cache_block->done, 4, priority);
 		cache_block->priority = (byte)priority;
 		return true;
 	}
 	return false;
 }
 
+// Tells whether a geometry block is ready to use, loading, awaiting and linking it as the flags ask.
 // @retail 0x12de70
-bool function_12de70(s_geometry_block_info *block, dword flags)
+bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 {
 	bool result = false;
 
@@ -158,7 +160,7 @@ bool function_12de70(s_geometry_block_info *block, dword flags)
 
 		if (block->cache_block_index == NONE && load)
 		{
-			function_12e3a0(wait, block, urgent, priority);
+			geometry_cache_block_start_read(wait, block, urgent, priority);
 		}
 
 		long physical_index = block->cache_block_index;
@@ -172,11 +174,11 @@ bool function_12de70(s_geometry_block_info *block, dword flags)
 			{
 				if (priority > cache_block->priority)
 				{
-					function_120ce0(cache_block->job, 7);
+					async_task_set_priority(cache_block->job, 7);
 					cache_block->priority = (byte)priority;
 				}
 				if (wait)
-					function_120d50(&cache_block->done, true);
+					async_wait_until_done(&cache_block->done, true);
 			}
 			if (cache_block->done)
 			{
@@ -211,8 +213,9 @@ struct s_pending_block
 s_record_pool *g_4e6490;
 dword g_55e728;
 
+// Marks a geometry block as used if it is loaded, else puts it in line for loading; true when loaded.
 // @retail 0x12dcb0
-bool function_12dcb0(s_geometry_block_info *block)
+bool geometry_block_touch_or_request(s_geometry_block_info *block)
 {
 	bool result = false;
 
@@ -232,7 +235,7 @@ bool function_12dcb0(s_geometry_block_info *block)
 		}
 		else if (g_4e64a0 > 0 && g_4e6098)
 		{
-			function_12de70(block, 3);
+			geometry_cache_block_acquire(block, 3);
 		}
 		else if (!(block->flags & 4))
 		{
@@ -253,7 +256,7 @@ bool function_12dcb0(s_geometry_block_info *block)
 }
 long g_4e64ac;
 
-void __stdcall function_12e290(long block_index);
+void __stdcall geometry_cache_block_on_freed(long block_index);
 bool __stdcall geometry_cache_block_busy(long block_index);
 
 /* blocks of the geometry cache have no state of their own (identical to,
@@ -268,7 +271,7 @@ void geometry_cache_initialize(void)
 {
 	g_4e648c = data_new_inlined("xbox geometry", 0x200, sizeof(s_cache_block), 0, g_468758);
 	g_4e6490 = data_new_inlined("xbox predicted geometry", 0x15e, sizeof(s_pending_block), 0, g_468758);
-	g_4e649c = physical_memory_new("xbox geometry cache", 0, 0xc, 0x200, function_12e290, geometry_cache_block_busy, geometry_cache_block_state, g_468758);
+	g_4e649c = physical_memory_new("xbox geometry cache", 0, 0xc, 0x200, geometry_cache_block_on_freed, geometry_cache_block_busy, geometry_cache_block_state, g_468758);
 }
 
 // @retail 0x12d970
@@ -313,7 +316,7 @@ void geometry_cache_initialize_for_new_map(void)
 void geometry_cache_dispose_from_old_map(void)
 {
 	physical_memory_new_frame(g_4e649c);
-	function_12e0c0();
+	geometry_cache_free_all_blocks();
 	if (g_4e648c)
 	{
 		g_4e648c->valid = false;
@@ -326,7 +329,7 @@ void geometry_cache_dispose_from_old_map(void)
 
 /* the reads still in flight */
 // @retail 0x12dba0
-long function_12dba0(void)
+long geometry_cache_count_loading_blocks(void)
 {
 	long count = 0;
 
@@ -351,13 +354,13 @@ long function_12dba0(void)
 
 /* requests the predicted blocks, a few at a time */
 // @retail 0x12dc10
-void function_12dc10(void)
+void geometry_cache_load_predicted_blocks(void)
 {
 	s_record_pool *pending_blocks = g_4e6490;
 
 	if (pending_blocks->valid && async_globals.tasks_added <= 25)
 	{
-		long requests = function_12dba0();
+		long requests = geometry_cache_count_loading_blocks();
 		struct
 		{
 			s_pending_block *field_0;
@@ -369,7 +372,7 @@ void function_12dc10(void)
 		local_0.field_4.datum_index = NONE;
 		while ((local_0.field_0 = (s_pending_block *)data_iterator_next_calling(&local_0.field_4)) != NULL && requests < 5)
 		{
-			function_12de70(local_0.field_0->block, 6);
+			geometry_cache_block_acquire(local_0.field_0->block, 6);
 			byte *local_1 = &local_0.field_0->block->flags;
 			*local_1 &= ~4;
 			record_pool_release(g_4e6490, local_0.field_4.datum_index);
@@ -379,13 +382,14 @@ void function_12dc10(void)
 }
 
 /* forgets a block: its prediction and its memory */
-static __forceinline void function_12ddd2(byte *arg_0)
+static __forceinline void geometry_block_clear_predicted_flag(byte *arg_0)
 {
 	*arg_0 &= ~4;
 }
 
+// Drops the prediction of a geometry block and frees its memory.
 // @retail 0x12ddd0
-void function_12ddd0(s_geometry_block_info *block)
+void geometry_cache_block_unload(s_geometry_block_info *block)
 {
 	if (block->flags & 4)
 	{
@@ -404,7 +408,7 @@ void function_12ddd0(s_geometry_block_info *block)
 			}
 		}
 	}
-	function_12ddd2(&block->flags);
+	geometry_block_clear_predicted_flag(&block->flags);
 	if (block->cache_block_index != NONE)
 	{
 		g_4e649c->block_delete(block->cache_block_index);
@@ -413,8 +417,9 @@ void function_12ddd0(s_geometry_block_info *block)
 	}
 }
 
+// Frees every geometry block and drops all predictions.
 // @retail 0x12e0c0
-void function_12e0c0(void)
+void geometry_cache_free_all_blocks(void)
 {
 	if (g_4e649c)
 	{
@@ -441,7 +446,7 @@ void function_12e0c0(void)
 
 /* forgets the blocks of one tag */
 // @retail 0x12e150
-void function_12e150(long tag_index)
+void geometry_cache_unload_tag_blocks(long tag_index)
 {
 	D3DDevice_KickPushBuffer();
 	D3DDevice_IsBusy();
@@ -458,7 +463,7 @@ void function_12e150(long tag_index)
 		{
 			if (*(long *)&cache_block->block->owner_tag_index == tag_index)
 			{
-				function_12ddd0(cache_block->block);
+				geometry_cache_block_unload(cache_block->block);
 			}
 		}
 
@@ -511,8 +516,9 @@ static inline u_fixup_address geometry_cache_fixups(s_cache_block const *entry)
 	return entry->fixups;
 }
 
+// Waits until a geometry block that is freed is no longer in use, then unlinks and forgets it.
 // @retail 0x12e290
-void __stdcall function_12e290(long block_index)
+void __stdcall geometry_cache_block_on_freed(long block_index)
 {
 	s_cache_block *cache_block = geometry_cache_block_get(block_index);
 
@@ -527,7 +533,7 @@ void __stdcall function_12e290(long block_index)
 		}
 		while (geometry_cache_block_busy(block_index))
 		{
-			async_globals.tasks_added = function_120bf0();
+			async_globals.tasks_added = async_count_pending_tasks();
 			if (cache_block->block->runtime_linked)
 			{
 				fixup_group_release_resources(geometry_cache_fixups(cache_block).group, (byte *)(physical_block_get(block_index)->offset << physical_object_get()->page_shift) + g_4e6494);
@@ -547,26 +553,26 @@ void __stdcall function_12e290(long block_index)
 }
 
 bool game_loop_running();
-bool function_138840();
-struct s_unknown_13bf00_flags_view
+bool game_mode_uses_network();
+struct s_scripted_scene_flags_view
 {
 	byte unknown00[5];
 	bool flag5;
 };
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 
 bool g_47ff3c = true;
 
 /* once the geometry cache has run low while playing a campaign, at most once
    a minute: tells the players and frees the cache */
 // @retail 0x12e480
-void function_12e480(void)
+void geometry_cache_recover_from_failed_loads(void)
 {
 	if (g_47ff3c && g_4e64b0)
 	{
-		if (g_4e64a0 <= 0 && (!g_510c50 || !((s_unknown_13bf00_flags_view *)g_510c50)->flag5) && game_loop_running() &&
-			g_4e6948->state == 1 && !function_138840())
+		if (g_4e64a0 <= 0 && (!g_510c50 || !((s_scripted_scene_flags_view *)g_510c50)->flag5) && game_loop_running() &&
+			g_4e6948->state == 1 && !game_mode_uses_network())
 		{
 			dword time = GetTickCount();
 
@@ -578,10 +584,10 @@ void function_12e480(void)
 				{
 					if (g_4e6948->state == 1)
 					{
-						function_24cdaf();
+						hud_messages_clear_all();
 						main_print_message(local_player_first_index(), 0xf0006a3);
 					}
-					function_12e0c0();
+					geometry_cache_free_all_blocks();
 					g_4e64a4 = 0;
 					g_4e64a0 = 3;
 					g_4e64ac = time;
@@ -613,7 +619,7 @@ void geometry_cache_update(void)
 		{
 			physical->limits[i] = 0x7fffffff;
 		}
-		function_12dc10();
-		function_12e480();
+		geometry_cache_load_predicted_blocks();
+		geometry_cache_recover_from_failed_loads();
 	}
 }

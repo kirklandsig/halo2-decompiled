@@ -1,26 +1,27 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
 #include "language.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "files.h"
 #include "pending_messages.h"
 #include "matchmaking_hopper.h"
-#include "unknown_19d220.h"
+#include "game_variant_validation.h"
 #include "physical_memory.h"
 
 extern wchar_t const g_453e04[];
 extern char const g_453e34[];
 extern char const g_453e60[];
 
-extern struct s_46dd64 g_46dd64;
-/* retail's data at 0x47d8f4 (docs/unknown_06bff0.md, Data) */
+extern struct s_hopper_file_request_definition g_46dd64;
+/* retail's data at 0x47d8f4 (docs/online_logon_finish.md, Data) */
 s_game_variant_globals g_47d8f4 = { (dword)&g_46dd64, 0, 4, 0, 0, NONE, { NONE, NONE, 0 }, NONE, 0, 0, 0x20000 };
 s_surface_description g_551ae8[16];
+// Gets the fewest players a game of the hopper needs.
 // @retail 0x001932c0
-long function_1932c0(s_surface_description* p)
+long matchmaking_hopper_get_minimum_players(s_surface_description* p)
 {
 	switch (p->type)
 	{
@@ -39,8 +40,9 @@ long function_1932c0(s_surface_description* p)
 	}
 }
 
+// Gets the most players a game of the hopper can hold.
 // @retail 0x00193300
-long function_193300(s_surface_description* p)
+long matchmaking_hopper_get_player_capacity(s_surface_description* p)
 {
 	switch (p->type)
 	{
@@ -60,8 +62,9 @@ long function_193300(s_surface_description* p)
 	return p->teams.maximum_size * p->teams.count;
 }
 
+// Gets the fewest players in a team of the hopper, or 1 if it has no teams.
 // @retail 0x00193340
-long function_193340(s_surface_description* p)
+long matchmaking_hopper_minimum_team_size(s_surface_description* p)
 {
 	switch (p->type)
 	{
@@ -80,8 +83,9 @@ long function_193340(s_surface_description* p)
 	}
 }
 
+// Gets the most players in a team of the hopper, or 1 if it has no teams.
 // @retail 0x00193370
-long function_193370(s_surface_description* p)
+long matchmaking_hopper_maximum_team_size(s_surface_description* p)
 {
 	switch (p->type)
 	{
@@ -100,8 +104,9 @@ long function_193370(s_surface_description* p)
 	}
 }
 
+// Gets the size of the largest party that makes up a team of its own, or 0 if the hopper has no such teams.
 // @retail 0x001933a0
-long function_1933a0(s_surface_description* p)
+long matchmaking_hopper_maximum_party_team(s_surface_description* p)
 {
 	long result = 0;
 	if (p->type == 5)
@@ -115,8 +120,9 @@ long function_1933a0(s_surface_description* p)
 	return result;
 }
 
+// Gets the size of the smallest party that makes up a team of its own, or 0 if the hopper has no such teams.
 // @retail 0x001933d0
-long function_1933d0(s_surface_description* p)
+long matchmaking_hopper_minimum_party_team(s_surface_description* p)
 {
 	long result = 0;
 	if (p->type == 5)
@@ -130,8 +136,9 @@ long function_1933d0(s_surface_description* p)
 	return result;
 }
 
+// Gets by how many players the teams of the hopper may differ.
 // @retail 0x00193400
-long function_193400(s_surface_description* p)
+long matchmaking_hopper_get_maximum_imbalance(s_surface_description* p)
 {
 	long result = 0;
 	switch (p->type)
@@ -158,8 +165,9 @@ long function_193400(s_surface_description* p)
 	return result;
 }
 
+// Gets how many teams a game of the hopper has, or NONE if it has no teams.
 // @retail 0x00193440
-long function_193440(s_surface_description* p)
+long matchmaking_hopper_get_team_count(s_surface_description* p)
 {
 	long result = NONE;
 	switch (p->type)
@@ -182,32 +190,37 @@ long function_193440(s_surface_description* p)
 	}
 	return result;
 }
+// Tells whether the hopper limits how big a party may enter it.
 // @retail 0x00193470
-bool function_193470(s_surface_description* p)
+bool matchmaking_hopper_is_party_limited(s_surface_description* p)
 {
 	return p->type == 5 || p->type == 2 || p->type == 4;
 }
 
+// Tells whether a party of any size, up to the whole game, may enter the hopper.
 // @retail 0x00193490
-bool function_193490(s_surface_description* p)
+bool matchmaking_hopper_allows_any_party(s_surface_description* p)
 {
 	return p->type == 1 || p->type == 3;
 }
 
+// Tells whether the hopper matches teams, not single players.
 // @retail 0x001934b0
-bool function_1934b0(s_surface_description* p)
+bool matchmaking_hopper_has_teams(s_surface_description* p)
 {
 	return p->type == 5 || p->type == 3 || p->type == 4;
 }
 
+// Tells whether a party in the hopper can make up a team of its own.
 // @retail 0x001934d0
-bool function_1934d0(s_surface_description* p)
+bool matchmaking_hopper_has_party_teams(s_surface_description* p)
 {
 	return (p->type == 4 && p->teams.party_team_limits) || p->type == 5;
 }
 
+// Finds the lowest rating that the hopper still matches with the given one.
 // @retail 0x1931a0
-long function_1931a0(long count, s_surface_description *p)
+long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description *p)
 {
 	long index = count;
 
@@ -222,11 +235,12 @@ long function_1931a0(long count, s_surface_description *p)
 	return index;
 }
 
+// Gets how long to wait before starting a game with this many players; none when it is full.
 // @retail 0x1931d0
-long function_1931d0(s_surface_description *p, long place)
+long matchmaking_hopper_get_start_delay(s_surface_description *p, long place)
 {
-	long last = function_193300(p);
-	long first = function_1932c0(p);
+	long last = matchmaking_hopper_get_player_capacity(p);
+	long first = matchmaking_hopper_get_minimum_players(p);
 
 	if (place < first || place > last)
 		return 0x7fffffff;
@@ -235,8 +249,9 @@ long function_1931d0(s_surface_description *p, long place)
 	return p->start_delays[place - 1];
 }
 
+// Gets the most players a party may have to enter the hopper.
 // @retail 0x193250
-long function_193250(s_surface_description *p)
+long matchmaking_hopper_maximum_party_size(s_surface_description *p)
 {
 	switch (p->type)
 	{
@@ -254,7 +269,7 @@ long function_193250(s_surface_description *p)
 		__assume(0);
 	}
 upper_place:
-	return function_193300(p);
+	return matchmaking_hopper_get_player_capacity(p);
 }
 
 bool matchmaking_hopper_verify_common(s_surface_description *p);
@@ -262,10 +277,11 @@ byte matchmaking_hopper_verify_players(s_surface_description *p);
 byte matchmaking_hopper_verify_teams_party_limits(s_surface_description *p);
 byte matchmaking_hopper_verify_teams(s_surface_description *p);
 byte matchmaking_hopper_verify_teams_party_of_team(s_surface_description *p);
-__declspec(noinline) bool function_1934f0(s_surface_description *p);
+__declspec(noinline) bool matchmaking_hopper_is_valid(s_surface_description *p);
 
+// Checks the hopper's common values and the limits of its type.
 // @retail 0x1934f0
-bool function_1934f0(s_surface_description *p)
+bool matchmaking_hopper_is_valid(s_surface_description *p)
 {
 	if (!matchmaking_hopper_verify_common(p))
 	{
@@ -288,23 +304,25 @@ bool function_1934f0(s_surface_description *p)
 	}
 }
 
+// Tells whether the hoppers are loaded and the one at an index is usable.
 // @retail 0x192db0
-bool function_192db0(long index)
+bool matchmaking_hopper_index_is_valid(long index)
 {
 	return matchmaking_hopper_valid(index);
 }
 
+// Tells whether the matchmaking hoppers are there to choose from.
 // @retail 0x193f50
-bool function_193f50(void)
+bool matchmaking_is_available(void)
 {
 	return matchmaking_hoppers_available();
 }
 
 bool pending_message_request_get_progress(s_pending_message_header *header, real *progress);
 
-/* g_47d8f4 starts with a pending message request (unknown_080f30.cpp) */
+/* g_47d8f4 starts with a pending message request (pending_message_requests.cpp) */
 // @retail 0x193f70
-bool function_193f70(real *progress)
+bool matchmaking_hopper_file_is_downloading(real *progress)
 {
 	bool result = false;
 
@@ -319,8 +337,9 @@ bool function_193f70(real *progress)
 	return result;
 }
 
+// Gets the value a player slot must have reached for the hopper to be listed, or 0.
 // @retail 0x1945c0
-long function_1945c0(long index)
+long matchmaking_hopper_get_required_level(long index)
 {
 	long result = 0;
 
@@ -331,8 +350,9 @@ long function_1945c0(long index)
 	return result;
 }
 
+// Tells whether the hopper is listed for every player, whatever value it asks for.
 // @retail 0x194610
-bool function_194610(long index)
+bool matchmaking_hopper_is_always_listed(long index)
 {
 	bool result = false;
 
@@ -346,18 +366,19 @@ bool function_194610(long index)
 char const *g_46dd5c = g_453e60;
 char const *g_46dd60 = g_453e34;
 
+// Builds the reference to the hopper file on the cache drive.
 // @retail 0x193fa0
-void function_193fa0(s_type_acf665 *file)
+void matchmaking_hopper_file_get_reference(s_file_path_record *file)
 {
 	memset(file, 0, sizeof(*file));
 	file->signature = FILE_REFERENCE_SIGNATURE;
 	file->location = NONE;
-	function_137320(file->path, "n:\\");
+	file_path_append_name(file->path, "n:\\");
 	if (file->flags & 1)
 	{
-		function_1373c0(file->path);
+		file_path_string_cut_last_part(file->path);
 	}
-	function_137320(file->path, g_46dd5c);
+	file_path_append_name(file->path, g_46dd5c);
 	file->flags |= 1;
 }
 
@@ -387,27 +408,27 @@ struct s_game_variants_file
 };
 
 /* size before buffer: the order the arguments are set up in */
-PRIVATE inline bool file_write_sized(s_type_acf665 *file, dword size, void const *buffer)
+PRIVATE inline bool file_write_sized(s_file_path_record *file, dword size, void const *buffer)
 {
-	return function_136d00(file, size, buffer);
+	return file_ref_write(file, size, buffer);
 }
 
 // @retail 0x193ff0
 bool game_variants_file_write(s_game_variants_file *variants_file)
 {
 	bool result = false;
-	s_type_acf665 file;
+	s_file_path_record file;
 
-	function_193fa0(&file);
-	if (function_1367d0(&file))
+	matchmaking_hopper_file_get_reference(&file);
+	if (file_ref_create_on_disk(&file))
 	{
 		dword error;
 
-		if (function_136970(&file, 2, &error))
+		if (file_ref_open(&file, 2, &error))
 		{
 			if (file_write_sized(&file, sizeof(*variants_file), variants_file))
 				result = true;
-			function_136bb0(&file);
+			file_ref_close(&file);
 		}
 
 		if (!result)
@@ -424,20 +445,20 @@ bool game_variant_block_read(long index, s_game_variant_block *block)
 {
 	bool result = false;
 
-	if (matchmaking_hoppers_available() && function_1934f0(&g_551ae8[index]))
+	if (matchmaking_hoppers_available() && matchmaking_hopper_is_valid(&g_551ae8[index]))
 	{
-		s_type_acf665 file;
+		s_file_path_record file;
 		dword error;
 
-		function_193fa0(&file);
-		if (function_136970(&file, 1, &error))
+		matchmaking_hopper_file_get_reference(&file);
+		if (file_ref_open(&file, 1, &error))
 		{
 			if (file_ref_seek(&file, sizeof(g_551ae8) + index * sizeof(s_game_variant_block), true) &&
 				file_ref_read(&file, sizeof(*block), block, true))
 			{
 				result = true;
 			}
-			function_136bb0(&file);
+			file_ref_close(&file);
 		}
 	}
 
@@ -473,7 +494,7 @@ bool game_variant_get_description(long index, word *description)
 }
 
 struct s_entry_c;
-s_entry_c *function_19c5f0(long map_id);
+s_entry_c *level_find_multiplayer_map(long map_id);
 
 // @retail 0x194660
 long game_variant_check_maps(long index)
@@ -488,7 +509,7 @@ long game_variant_check_maps(long index)
 			status = 1;
 			for (long i = 0; i < block.map_count; i++)
 			{
-				if (!function_19c5f0(block.maps[i].map_id))
+				if (!level_find_multiplayer_map(block.maps[i].map_id))
 					status = 2;
 			}
 		}
@@ -513,9 +534,9 @@ long game_variant_get_map_status(long index)
 		{
 			s_surface_description *variant = &g_551ae8[index];
 
-			if (function_1934f0(variant) && variant->map_status == 0)
+			if (matchmaking_hopper_is_valid(variant) && variant->map_status == 0)
 				game_variant_check_maps(index);
-			if (function_1934f0(variant))
+			if (matchmaking_hopper_is_valid(variant))
 			{
 				status = variant->map_status;
 				goto done;
@@ -550,7 +571,7 @@ bool game_variant_choose_map(long index, long *map_id, byte *settings)
 		{
 			long weight = 0;
 
-			if (function_19c5f0(block.maps[i].map_id))
+			if (level_find_multiplayer_map(block.maps[i].map_id))
 			{
 				weight = block.maps[i].weight;
 				if (weight < 1)
@@ -587,13 +608,13 @@ bool game_variant_choose_map(long index, long *map_id, byte *settings)
 }
 
 
-struct s_map_name_193010
+struct s_hopper_map_name
 {
     long map_id;
     char name[64];
 };
 
-extern s_map_name_193010 const g_444cd0[11] = {
+extern s_hopper_map_name const g_444cd0[11] = {
     { 50, { 76, 0, 111, 0, 99, 0, 107, 0, 111, 0, 117, 0, 116, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     { 20, { 77, 0, 105, 0, 100, 0, 115, 0, 104, 0, 105, 0, 112, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
     { 10, { 67, 0, 121, 0, 99, 0, 108, 0, 111, 0, 116, 0, 114, 0, 111, 0, 110, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
@@ -607,16 +628,16 @@ extern s_map_name_193010 const g_444cd0[11] = {
     { 800, { 72, 0, 101, 0, 97, 0, 100, 0, 108, 0, 111, 0, 110, 0, 103, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
 };
 
-struct s_map_preset_193010 { long preset; long map_id; long weight; };
+struct s_hopper_default_map { long preset; long map_id; long weight; };
 /* The two short preset lists serve types 11 and 12, then type 2. */
-extern s_map_preset_193010 const g_445218[5] = {
+extern s_hopper_default_map const g_445218[5] = {
     { 2, 10, 8 },
     { 2, 40, 4 },
     { 2, 50, 6 },
     { 2, 30, 1 },
     { 4, 10, 1 },
 };
-extern s_map_preset_193010 const g_445258[6] = {
+extern s_hopper_default_map const g_445258[6] = {
     { 0, 50, 16 },
     { 0, 80, 12 },
     { 0, 20, 6 },
@@ -624,7 +645,7 @@ extern s_map_preset_193010 const g_445258[6] = {
     { 9, 50, 1 },
     { 9, 20, 1 },
 };
-extern s_map_preset_193010 const g_444fc0[14] = {
+extern s_hopper_default_map const g_444fc0[14] = {
     { 1, 10, 16 },
     { 1, 50, 14 },
     { 1, 70, 12 },
@@ -640,7 +661,7 @@ extern s_map_preset_193010 const g_444fc0[14] = {
     { 24, 80, 1 },
     { 22, 80, 1 },
 };
-extern s_map_preset_193010 const g_445068[24] = {
+extern s_hopper_default_map const g_445068[24] = {
     { 15, 30, 10 },
     { 13, 70, 6 },
     { 19, 60, 5 },
@@ -666,7 +687,7 @@ extern s_map_preset_193010 const g_445068[24] = {
     { 26, 80, 1 },
     { 16, 80, 1 },
 };
-extern s_map_preset_193010 const g_445188[12] = {
+extern s_hopper_default_map const g_445188[12] = {
     { 15, 800, 8 },
     { 18, 800, 4 },
     { 15, 30, 4 },
@@ -681,7 +702,7 @@ extern s_map_preset_193010 const g_445188[12] = {
     { 27, 70, 1 },
 };
 
-void function_212f40(long preset, s_game_variant *variant);
+void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant);
 
 /* sets or clears one bit of a flags word */
 static inline void flags_set_bit(dword *flags, long bit, bool value)
@@ -698,10 +719,11 @@ static __forceinline void *copy_bytes(void *destination, void const *source, lon
 	return memcpy(destination, source, size);
 }
 
+// Fills the map list of a built-in hopper from the tables of presets, maps and weights.
 // @retail 0x193010
-void function_193010(s_game_variant_block *block, long type)
+void matchmaking_hopper_build_default_maps(s_game_variant_block *block, long type)
 {
-    s_map_preset_193010 const *presets = NULL;
+    s_hopper_default_map const *presets = NULL;
     long count = 0;
     memset(block, 0, sizeof(*block));
     if (type == 2)
@@ -751,7 +773,7 @@ void function_193010(s_game_variant_block *block, long type)
         memcpy(names, name, sizeof(name));
         copy_bytes(names + sizeof(name), names, 8 * sizeof(name));
         map->weight = presets[i].weight;
-        function_212f40(presets[i].preset, (s_game_variant *)map->settings);
+        game_variant_build_matchmaking_preset(presets[i].preset, (s_game_variant *)map->settings);
         flags_set_bit((dword *)(map->settings + 0x48), 4, false);
         flags_set_bit((dword *)(map->settings + 0x48), 5, false);
         *(long *)(map->settings + 0x58) = 0;
@@ -761,14 +783,14 @@ void function_193010(s_game_variant_block *block, long type)
     {
     block->maps[0].map_id = 30000;
     block->map_count = 1;
-    function_19d220((s_game_variant *)block->maps[0].settings, 4);
+    game_variant_initialize_defaults((s_game_variant *)block->maps[0].settings, 4);
     *(long *)(block->maps[0].settings + 0x50) = 5;
     flags_set_bit((dword *)(block->maps[0].settings + 0x48), 4, false);
     }
 }
 
 struct s_built_variant;
-void function_193c70(s_built_variant *variant, long index);
+void matchmaking_hopper_build_default(s_built_variant *variant, long index);
 
 // @retail 0x1940d0
 void game_variants_file_initialize(s_game_variants_file *variants_file)
@@ -778,44 +800,44 @@ void game_variants_file_initialize(s_game_variants_file *variants_file)
 	memset(variants_file, 0, sizeof(*variants_file));
 	for (long i = 0; i < 16; i++)
 	{
-		function_193c70((s_built_variant *)&variant, i);
-		if (function_1934f0(&variant))
+		matchmaking_hopper_build_default((s_built_variant *)&variant, i);
+		if (matchmaking_hopper_is_valid(&variant))
 		{
 			variants_file->variants[i] = variant;
-			function_193010(&variants_file->blocks[i], i);
+			matchmaking_hopper_build_default_maps(&variants_file->blocks[i], i);
 		}
 	}
 }
 
 extern s_physical_object *g_4e6464;
-long __stdcall function_12d2f0(long size, long user_data, long update, long release);
-void function_12c600(void);
-void function_12d520(long address);
+long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
+void texture_cache_update_frame(void);
+void texture_cache_take_back_block(long address);
 double timing_ticks_to_seconds(__int64 ticks);
-dword function_199560(void *data, dword size);
-bool __stdcall function_199740(byte *buffer, long size, byte *destination, long *decompressed_size);
+dword zlib_block_get_unpacked_size(void *data, dword size);
+bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
-#include "unknown_080e10.h"
+#include "texture_cache_allocation_retry.h"
 
 static __forceinline s_game_variants_file *variants_buffer_allocate(void)
 {
 	s_game_variants_file *result = NULL;
-	__int64 start = function_80e13();
+	__int64 start = timing_read_timestamp_counter();
 	if (g_4e6464->page_count > 0)
 	{
 		long retries = 0;
 		do
 		{
-			result = (s_game_variants_file *)function_12d2f0(sizeof(*result), 0, 0, 0);
+			result = (s_game_variants_file *)texture_cache_borrow_memory(sizeof(*result), 0, 0, 0);
 			if (result)
 				break;
 			if (retries < 90)
 			{
 				retries++;
-				function_12c600();
+				texture_cache_update_frame();
 				continue;
 			}
-			__int64 elapsed = function_80e13() - start;
+			__int64 elapsed = timing_read_timestamp_counter() - start;
 			if (elapsed < 0)
 				elapsed = 0;
 			if (!((real)timing_ticks_to_seconds(elapsed) < 1.0f))
@@ -846,15 +868,15 @@ bool __stdcall game_variants_received(s_pending_message_header *header)
 		if (header->data && (dword)header->size > 16)
 			data = (byte *)header->data + 16;
 		dword size = header->size - 16;
-		if (data && size > 0 && function_199560(data, size) == sizeof(s_game_variants_file))
+		if (data && size > 0 && zlib_block_get_unpacked_size(data, size) == sizeof(s_game_variants_file))
 		{
 			s_game_variants_file *file = variants_buffer_allocate();
 			if (file)
 			{
 				long decompressed_size = 0;
-				if (function_199740(data, size, (byte *)file, &decompressed_size) && game_variants_file_write(file))
+				if (zlib_block_decompress(data, size, (byte *)file, &decompressed_size) && game_variants_file_write(file))
 					result = true;
-				function_12d520((long)file);
+				texture_cache_take_back_block((long)file);
 			}
 		}
 	}
@@ -871,12 +893,12 @@ bool __stdcall game_variants_retry(s_pending_message_header *header)
 		game_variants_file_initialize(file);
 		if (game_variants_file_write(file))
 			result = true;
-		function_12d520((long)file);
+		texture_cache_take_back_block((long)file);
 	}
 	return result;
 }
 
-struct s_46dd64
+struct s_hopper_file_request_definition
 {
 	long unknown00;
 	const wchar_t *filename;
@@ -888,7 +910,7 @@ struct s_46dd64
 	} handlers[2];
 };
 
-s_46dd64 g_46dd64 =
+s_hopper_file_request_definition g_46dd64 =
 {
 	0, g_453e04, 4,
 	{ { 0, game_variants_retry }, { 0, game_variants_received } }

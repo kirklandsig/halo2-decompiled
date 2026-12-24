@@ -1,14 +1,14 @@
 // @flags /O2 /Gr
-/* UNKNOWN_222930.CPP: the impulse parameters of a sound effect */
+/* SOUND_EFFECT_IMPULSES.CPP: the impulse parameters of a sound effect */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_222930.h"
+#include "sound_effect_impulses.h"
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
-void *function_18d090(long tag_index, long handle);
-long function_1914f0(long string_handle);
+void *sound_get_platform_playback(long tag_index, long handle);
+long sound_effect_get_mixbin(long string_handle);
 
 struct s_tag_block_view
 {
@@ -64,14 +64,15 @@ struct s_sound_effect_view
 	s_sound_effect_template *effect_template;
 };
 
+// Finds the impulse mix bin and curve, preferring the template override to the definition default.
 // @retail 0x222930
-void function_222930(long tag_index, long handle, s_looping_impulse_parameters *parameters)
+void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters)
 {
 	parameters->mixbin = NONE;
 	parameters->data = NULL;
 	parameters->identifier = NONE;
 
-	s_sound_effect_view *effect = (s_sound_effect_view *)function_18d090(tag_index, handle);
+	s_sound_effect_view *effect = (s_sound_effect_view *)sound_get_platform_playback(tag_index, handle);
 	if (effect && PIN(0, 0, effect->count - 1) == 0)
 	{
 		s_sound_effect_template *effect_template = effect->effect_template;
@@ -84,7 +85,7 @@ void function_222930(long tag_index, long handle, s_looping_impulse_parameters *
 			{
 				s_sound_impulse_entry *entry = definition->entries;
 
-				parameters->mixbin = (short)function_1914f0(entry->name);
+				parameters->mixbin = (short)sound_effect_get_mixbin(entry->name);
 				if (effect_template->override_count > 0 && effect_template->overrides->count > 0)
 				{
 					s_sound_impulse_function *function = effect_template->overrides->functions;

@@ -3,20 +3,20 @@
 // together with the constraints that hold it, which are passed back.
 #include "growable_array_2d91d0.h"
 
-class entity_316000;
+class c_havok_indexed_island_entity;
 
 // whether the entity was removed now, given back by value
-struct bool_30f8d0
+struct s_havok_entity_removal_result
 {
 	bool value;
 
-	bool_30f8d0(bool value_)
+	s_havok_entity_removal_result(bool value_)
 	{
 		value = value_;
 	}
 };
 
-struct info_30fb40
+struct s_havok_removed_constraint_info
 {
 	long field_0;
 	long field_4;
@@ -25,7 +25,7 @@ struct info_30fb40
 };
 
 // a constraint between two entities
-class constraint_30fb40
+class c_havok_removable_constraint
 {
 public:
 	virtual void slot_0() {}
@@ -38,53 +38,54 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void get_info(info_30fb40 *info) {}
+	virtual void get_info(s_havok_removed_constraint_info *info) {}
 
 	char unknown4[8];
-	entity_316000 *first;
-	entity_316000 *second;
+	c_havok_indexed_island_entity *first;
+	c_havok_indexed_island_entity *second;
 };
 
-ELEMENTS_2D91D0(constraints_30fb40, constraint_30fb40 *);
+ELEMENTS_2D91D0(s_havok_removable_constraint_list, c_havok_removable_constraint *);
 
 // what keeps the world's constraints
-class constraint_owner_30fb40
+class c_havok_world_constraint_list
 {
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
-	virtual void remove_constraint(constraint_30fb40 *constraint, info_30fb40 const *info) {}
+	virtual void remove_constraint(c_havok_removable_constraint *constraint, s_havok_removed_constraint_info const *info) {}
 
 	char unknown4[0x58 - 4];
-	constraints_30fb40 constraints;
+	s_havok_removable_constraint_list constraints;
 };
 
-class class_30e140
+class c_havok_entity_remover
 {
 public:
 	char unknown0[0x2c];
-	constraint_owner_30fb40 *constraint_owner;
+	c_havok_world_constraint_list *constraint_owner;
 
-	bool_30f8d0 function_30f8d0(entity_316000 *entity);
-	void function_30fb40(entity_316000 *entity, constraints_30fb40 *removed);
+	s_havok_entity_removal_result havok_world_detach_entity(c_havok_indexed_island_entity *entity);
+	void havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed);
 };
 
+// Removes and returns all world constraints involving the entity before detaching it.
 // @retail 0x30fb40
-void class_30e140::function_30fb40(entity_316000 *entity, constraints_30fb40 *removed)
+void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed)
 {
-	constraints_30fb40 *constraints = &constraint_owner->constraints;
+	s_havok_removable_constraint_list *constraints = &constraint_owner->constraints;
 	removed->size = 0;
 	for (int i = 0; i < constraints->size; i++)
 	{
-		constraint_30fb40 *constraint = constraints->data[i];
+		c_havok_removable_constraint *constraint = constraints->data[i];
 		if (constraint->first == entity || constraint->second == entity)
 		{
 			removed->append_copy(constraints->data[i]);
-			info_30fb40 info;
+			s_havok_removed_constraint_info info;
 			constraints->data[i]->get_info(&info);
 			constraint_owner->remove_constraint(constraints->data[i], &info);
-			constraints_30fb40 *owned = &constraint_owner->constraints;
+			s_havok_removable_constraint_list *owned = &constraint_owner->constraints;
 			owned->size--;
 			for (int j = i; j < owned->size; j++)
 			{
@@ -93,5 +94,5 @@ void class_30e140::function_30fb40(entity_316000 *entity, constraints_30fb40 *re
 			i--;
 		}
 	}
-	function_30f8d0(entity);
+	havok_world_detach_entity(entity);
 }

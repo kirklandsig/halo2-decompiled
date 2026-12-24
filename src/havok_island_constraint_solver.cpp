@@ -6,38 +6,38 @@
 #include <string.h>
 #include "stack_array_30d740.h"
 
-struct solver_step_31c940;
-struct solver_velocity_31c940;
-long __cdecl solve_operations_31c940(solver_step_31c940 *, unsigned char *, solver_velocity_31c940 *, float *);
+struct s_havok_solver_step;
+struct s_havok_solver_velocity_accumulator;
+long __cdecl havok_solver_execute_constraints(s_havok_solver_step *, unsigned char *, s_havok_solver_velocity_accumulator *, float *);
 
-struct scratch_31c100
+struct s_havok_solver_scratch_buffer
 {
 	unsigned char unknown00[8];
 	char *data;
 	long size;
 	unsigned char active;
 };
-scratch_31c100 *g_484b38;
+s_havok_solver_scratch_buffer *g_484b38;
 char g_4153f4[16] = "MiNumJacobians"; // verified at 0x4153f4
 extern char *g_480154;
 extern char *g_480158;
 
-struct workspace_sizes_31c100
+struct s_havok_solver_space_requirements
 {
 	unsigned char unknown00[8];
 	long maximum_term_bytes, term_bytes, op_bytes, body_bytes, result_count;
 };
 
-static __forceinline class_3193c0 *motion_31c100(void const *entity)
+static __forceinline c_havok_keyframed_motion *havok_solver_get_entity_motion(void const *entity)
 {
-	return *(class_3193c0 *const *)((char const *)entity + 0x3c);
+	return *(c_havok_keyframed_motion *const *)((char const *)entity + 0x3c);
 }
 
 // a block of size bytes (rounded up to 16) from the top of the allocator's
 // stack area, or from its overflow allocator when the area is too small
-static __forceinline char *stack_allocate_31c100(long size)
+static __forceinline char *havok_solver_stack_allocate(long size)
 {
-	memory_2d88a0 *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_memory_2d88a0;
 	long rounded = (size + 15) & ~15;
 	long free = memory->stack_free;
 	if (rounded > free)
@@ -52,7 +52,7 @@ static __forceinline char *stack_allocate_31c100(long size)
 
 // Lay the workspace out from the scratch buffer, moving to blocks from the
 // allocator's stack until the terms, results and operations all fit.
-static __forceinline void reserve_workspace_31c100(workspace_sizes_31c100 const *sizes, long result_bytes,
+static __forceinline void havok_solver_reserve_workspace(s_havok_solver_space_requirements const *sizes, long result_bytes,
 	char *initial, char *&base, char *&end, char *&allocated, char *&overflow, char *&term_limit,
 	char *&terms, char *&results, char *&operations)
 {
@@ -76,7 +76,7 @@ static __forceinline void reserve_workspace_31c100(workspace_sizes_31c100 const 
 			{
 				long spill = 2 * sizes->maximum_term_bytes + terms + sizes->term_bytes - end;
 				long allocation_size = spill + result_bytes + sizes->op_bytes + 4;
-				allocated = stack_allocate_31c100(allocation_size);
+				allocated = havok_solver_stack_allocate(allocation_size);
 				term_limit = end - sizes->maximum_term_bytes;
 				end = allocated + allocation_size;
 				overflow = allocated;
@@ -86,13 +86,13 @@ static __forceinline void reserve_workspace_31c100(workspace_sizes_31c100 const 
 			else
 			{
 				long allocation_size = result_bytes + sizes->op_bytes + 4;
-				allocated = stack_allocate_31c100(allocation_size);
+				allocated = havok_solver_stack_allocate(allocation_size);
 				end = allocated + allocation_size;
 				cursor = allocated;
 			}
 		}
 		long allocation_size = cursor - initial;
-		allocated = stack_allocate_31c100(allocation_size);
+		allocated = havok_solver_stack_allocate(allocation_size);
 		end = allocated + allocation_size;
 		cursor = allocated;
 	}
@@ -107,14 +107,14 @@ static __forceinline void reserve_workspace_31c100(workspace_sizes_31c100 const 
 // that store may overlap the rows written before it, which is why retail emits the
 // first body's lea after the fifth row store rather than right after the entry test.
 // @retail 0x31c100
-void __cdecl function_31c100(void *step_10, void *step_20, void *step_50, void *world_info,
+void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *step_50, void *world_info,
 	void *simulation, void *islands, long island_count, long field_58, long field_5c)
 {
-	workspace_sizes_31c100 *sizes = (workspace_sizes_31c100 *)simulation;
+	s_havok_solver_space_requirements *sizes = (s_havok_solver_space_requirements *)simulation;
 	long result_bytes = sizes->result_count;
 	char *allocated = 0;
 	char *overflow = 0;
-	scratch_31c100 *scratch = g_484b38;
+	s_havok_solver_scratch_buffer *scratch = g_484b38;
 	result_bytes = result_bytes * 4 + 8;
 	scratch->active = 1;
 	char *initial = scratch->data;
@@ -124,7 +124,7 @@ void __cdecl function_31c100(void *step_10, void *step_20, void *step_50, void *
 	char *terms;
 	char *results;
 	char *operations;
-	reserve_workspace_31c100(sizes, result_bytes, initial, base, end, allocated, overflow, term_limit,
+	havok_solver_reserve_workspace(sizes, result_bytes, initial, base, end, allocated, overflow, term_limit,
 		terms, results, operations);
 	lane_a_motion_output *zero = (lane_a_motion_output *)base;
 	zero->kind = 2;
@@ -140,7 +140,7 @@ void __cdecl function_31c100(void *step_10, void *step_20, void *step_50, void *
 	char *body = base + 0x80;
 	for (; entity < entity_end; ++entity)
 	{
-		class_3193c0 *motion = motion_31c100(*entity);
+		c_havok_keyframed_motion *motion = havok_solver_get_entity_motion(*entity);
 		long offset = body - base;
 		if (motion->field_8 != offset) motion->field_8 = offset;
 		body = motion->export_state((long)step_10, (long)world_info, (lane_a_motion_output *)body);
@@ -150,14 +150,14 @@ void __cdecl function_31c100(void *step_10, void *step_20, void *step_50, void *
 	lane_a_constraint **constraint = (lane_a_constraint **)field_58;
 	lane_a_constraint **constraint_end = constraint + field_5c;
 	{
-	solver_output_31e7b0 output;
+	s_havok_solver_output_cursors output;
 	output.terms = (__m128 *)terms;
 	output.operations = (unsigned long *)operations;
 	for (; constraint < constraint_end; ++constraint)
 	{
 		void **pair = (void **)step_50;
-		class_3193c0 *second = motion_31c100((*constraint)->body_b);
-		pair[0] = base + motion_31c100((*constraint)->body_a)->field_8;
+		c_havok_keyframed_motion *second = havok_solver_get_entity_motion((*constraint)->body_b);
+		pair[0] = base + havok_solver_get_entity_motion((*constraint)->body_a)->field_8;
 		pair[1] = base + second->field_8;
 		if ((char *)output.terms >= limit)
 		{
@@ -169,8 +169,8 @@ void __cdecl function_31c100(void *step_10, void *step_20, void *step_50, void *
 	*output.operations = 0x400;
 	}
 	for (long i = 0; i < sizes->result_count; ++i) ((float *)results)[i] = 0;
-	long success = solve_operations_31c940((solver_step_31c940 *)step_20,
-		(unsigned char *)operations, (solver_velocity_31c940 *)base, (float *)results);
+	long success = havok_solver_execute_constraints((s_havok_solver_step *)step_20,
+		(unsigned char *)operations, (s_havok_solver_velocity_accumulator *)base, (float *)results);
 	if (g_480154 < g_480158)
 	{
 		char *record = g_480154;
@@ -183,7 +183,7 @@ void __cdecl function_31c100(void *step_10, void *step_20, void *step_50, void *
 		float mode = *(float *)((char *)step_20 + 0x20);
 		body = base + 0x80;
 		for (entity = (void **)islands; entity < entity_end; ++entity)
-			body = motion_31c100(*entity)->integrate_output((lane_a_motion_step *)step_10,
+			body = havok_solver_get_entity_motion(*entity)->integrate_output((lane_a_motion_step *)step_10,
 				mode, (lane_a_motion_output *)body);
 	}
 	g_484b38->active = 0;

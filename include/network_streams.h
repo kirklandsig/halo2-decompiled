@@ -5,7 +5,7 @@
 #ifndef NETWORK_STREAMS_H
 #define NETWORK_STREAMS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 struct s_bitstream;
@@ -96,12 +96,12 @@ public:
 	virtual void v7(long identifier, bool delivered) { __asm { int 3 } __assume(0); }
 	void advance_acknowledgements();
 	bool get_next_send(long *type, long *sequence, long *size, long *time);
-	long function_965e0(long *sequence, long *size, long *time);
+	long get_next_event(long *sequence, long *size, long *time);
 	long allocate_sequence(long time);
 	long read_acknowledgement(long *message_sequence, long sequence, bool valid, long distance);
 	void mark_received(long sequence);
 	void update_round_trip(long type, long round_trip_time, long sequence, long time);
-	long function_96910(long sequence, long bit_count, dword const *bits, bool complete);
+	long apply_acknowledgements(long sequence, long bit_count, dword const *bits, bool complete);
 
 	bool m_active;
 	bool m_unknown05;

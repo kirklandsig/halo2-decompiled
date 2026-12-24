@@ -1,8 +1,8 @@
-#ifndef UNKNOWN_3DFE0_H
-#define UNKNOWN_3DFE0_H
-#include "unknown_11c920.h"
+#ifndef OBJECT_LIGHTING_UPDATE_H
+#define OBJECT_LIGHTING_UPDATE_H
+#include "base_definitions.h"
 
-struct s_3dd10_object_header
+struct s_object_render_header_view
 {
 	byte unknown00[8];
 	byte *object;
@@ -24,7 +24,7 @@ struct s_lighting_record
     vector3f direction2;
     dword unknown50;
 };
-struct s_3dfe0_cache
+struct s_object_lighting_cache
 {
     short identifier;
     bool valid, initialized;

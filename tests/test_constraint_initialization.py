@@ -22,8 +22,8 @@ from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
 OBJECT, SOURCE, SHAPE, TABLE = (HEAP + 256, HEAP + 1024, HEAP + 1536, HEAP + 2048)
 CALLBACK = STOP + 128
 CASES = {
-    'entity': (0x314710, '??0c_314710@@QAE@PAVhkEntity@@@Z'),
-    'serialized': (0x3147c0, '??0c_314710@@QAE@PBUs_314320@@@Z'),
+    'entity': (0x314710, '??0c_havok_motion_deactivator@@QAE@PAVhkEntity@@@Z'),
+    'serialized': (0x3147c0, '??0c_havok_motion_deactivator@@QAE@PBUs_havok_deactivation_settings@@@Z'),
     'snapshot': (0x314bb0, '??0c_component_joint_snapshot_5@@QAE@XZ'),
     'import': (0x314cd0, '?import_fields@lane_a_prismatic@@'),
 }
@@ -124,7 +124,7 @@ def test_constraint_initialization_agrees_with_retail(solver_images, kind):
         table = struct.unpack('<I', compiled.mem_read(OBJECT, 4))[0]
         assert table == symbol_address(symbols, '??_7c_314710@@6B@')
         assert struct.unpack('<I', retail.mem_read(OBJECT, 4))[0] == 0x414abc
-        for slot, name in [(3, 'c_314710::v3'), (5, 'c_314710::function_3144b0'),
-                           (6, 'c_314710::function_314580'), (7, 'c_314710::kind')]:
+        for slot, name in [(3, 'c_havok_motion_deactivator::v3'), (5, 'c_havok_motion_deactivator::havok_body_can_sleep_strict'),
+                           (6, 'c_havok_motion_deactivator::havok_body_can_sleep_relaxed'), (7, 'c_havok_motion_deactivator::kind')]:
             target = struct.unpack('<I', compiled.mem_read(table + 4 * slot, 4))[0]
             assert target in {s.va for s in symbols.find(name)}, (slot, name)

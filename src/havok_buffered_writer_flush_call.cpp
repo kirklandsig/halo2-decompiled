@@ -3,7 +3,7 @@
 #include "buffered_writer_2d9e40.h"
 
 // @retail 0x2d9df0
-void buffered_writer_2d9e40::flush_stream()
+void c_havok_buffered_writer::flush_stream()
 {
 	flush();
 }

@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_218420.CPP: the end of retail's unknown_218420.cpp (its
+/* INPUT_GAMEPAD_PREFERENCES.CPP: the end of retail's input_gamepad_preferences.cpp (its
    start, 0x217bc0 and 0x217c40, is not decompiled yet): the default gamepad
    preferences, the reaction to gamepad changes during a movie, and whether a
    local player sits in a seat that takes over its controls */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
@@ -59,7 +59,7 @@ void bink_playback_end(void);
 /* told about gamepad insertions and removals: ends a movie that plays
    while the gamepads change, after two seconds without input */
 // @retail 0x2184a0
-void function_2184a0(dword device_changes)
+void input_on_gamepad_change(dword device_changes)
 {
 	if (g_51ebd0)
 	{
@@ -119,7 +119,7 @@ static inline byte *input_object_get(long object_index)
 
 /* whether a local player's unit sits in a seat with its third flag set */
 // @retail 0x218510
-bool function_218510(long local_player_index)
+bool input_is_using_flight_controls(long local_player_index)
 {
 	long player_index;
 	long unit_index;

@@ -1,9 +1,9 @@
 #include "object_tag_definitions.h"
-#include "unknown_11c920.h"
-#include "unknown_1cec30.h"
-#include "unknown_1eb550.h"
+#include "base_definitions.h"
+#include "havok_components.h"
+#include "physics_globals.h"
 #include "object_markers.h"
-#include "unknown_1428b0.h"
+#include "matrix_products.h"
 #include <math.h>
 #include "vector_products.h"
 #include "normalize3d.h"
@@ -13,23 +13,23 @@
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 struct s_object;
-s_object *function_badc0(long arg_0, dword arg_1);
-word *function_def30(long arg_0);
-void function_119250(long arg_0);
-transform4x3f *function_ba160(long arg_0, transform4x3f *arg_1);
-real function_30bf0(vector3f *arg_0);
+s_object *object_try_get(long arg_0, dword arg_1);
+word *biped_mark_external_force(long arg_0);
+void creature_mark_pushed(long arg_0);
+transform4x3f *object_compute_world_transform(long arg_0, transform4x3f *arg_1);
+real vector3f_normalize_get_length(vector3f *arg_0);
 real magnitude3d(vector3f const *arg_0);
-bool __stdcall function_a75d0(vector3f *arg_0, real arg_1);
-quaternionf *function_141f60(matrix3x3 const *arg_0, quaternionf *arg_1);
-matrix3x3 *function_142eb0(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-void function_11d790(quaternionf const *arg_0, real *arg_2, vector3f *arg_1);
+bool __stdcall vector3f_limit_length(vector3f *arg_0, real arg_1);
+quaternionf *quaternion_from_matrix3x3(matrix3x3 const *arg_0, quaternionf *arg_1);
+matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
+void quaternion_get_angle_and_axis(quaternionf const *arg_0, real *arg_2, vector3f *arg_1);
 void havok_component_rigid_body_angular_velocity_get(s_havok_component *arg_1, long arg_0, vector3f *arg_2);
 void havok_component_rigid_body_linear_velocity_get(s_havok_component *arg_1, long arg_0, vector3f *arg_2);
 real havok_component_rigid_body_mass_get(long arg_0, s_havok_component *arg_1);
 void havok_component_rigid_body_angular_velocity_set(long arg_0, s_havok_component *arg_1, vector3f const *arg_2);
-real function_1d2280(bool arg_0, bool arg_1, real arg_2, real arg_3, real arg_4, real arg_5, real arg_6, real arg_7, real arg_8, bool arg_9, real *arg_10);
+real havok_phantom_compute_velocity_change(bool arg_0, bool arg_1, real arg_2, real arg_3, real arg_4, real arg_5, real arg_6, real arg_7, real arg_8, bool arg_9, real *arg_10);
 
-struct s_1d24a0
+struct s_havok_phantom_body_pair
 {
  signed char field_0;
  signed char field_1;
@@ -37,7 +37,7 @@ struct s_1d24a0
  signed char field_3;
  long field_4;
 };
-struct s_1d24a1
+struct s_havok_phantom_force_definition
 {
  dword field_0;
  long field_4;
@@ -59,11 +59,11 @@ struct s_1d24a1
  real field_5c;
  byte field_60[8];
 };
-PRIVATE __forceinline double function_1d24a1(vector3f const *arg_0, vector3f const *arg_1)
+PRIVATE __forceinline double vector3f_dot_product_double(vector3f const *arg_0, vector3f const *arg_1)
 {
  return (double)arg_0->i * arg_1->i + (double)arg_0->j * arg_1->j + (double)arg_0->k * arg_1->k;
 }
-PRIVATE __forceinline long function_1d24a5(real arg_0)
+PRIVATE __forceinline long real_round_to_integer(real arg_0)
 {
  long local_0;
  __asm
@@ -74,7 +74,7 @@ PRIVATE __forceinline long function_1d24a5(real arg_0)
  return local_0;
 }
 
-PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *arg_1,
+PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *arg_0, point3f const *arg_1,
  vector3f const *arg_2, vector3f *arg_3)
 {
  vector3f local_0;
@@ -84,10 +84,11 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  vector3f projection;
  vector3f_scale(arg_2, dot3f(&local_0, arg_2), &projection);
  vector3d_from_points3d((point3f const *)&projection, (point3f const *)&local_0, arg_3);
- return function_30bf0(arg_3);
+ return vector3f_normalize_get_length(arg_3);
 }
+// Adjusts the linear and angular velocities of overlapping bodies and updates the phantom activity levels.
 // @retail 0x1d24a0
-void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
+void __stdcall havok_component_apply_phantom_forces(s_havok_component *arg_0, float arg_1)
 {
  if (!(arg_0->unknown04 & 0x104000)) return;
  bool local_0 = !(fabsf(arg_1) < 0.0001f);
@@ -102,10 +103,10 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
   byte *local_7 = g_4e3b44[*(long *)(local_6 + 0x24) & 0xffff].bytes;
   for (long local_8 = 0; local_8 < arg_0->unknown94->size; ++local_8)
   {
-   s_1d24a0 *local_10 = &((s_1d24a0 *)arg_0->unknown94->data)[local_8];
+   s_havok_phantom_body_pair *local_10 = &((s_havok_phantom_body_pair *)arg_0->unknown94->data)[local_8];
    byte *local_11 = *(byte **)(local_7 + 0x44) + local_10->field_0 * 12;
-   s_1d24a1 *local_12 = &(*(s_1d24a1 **)(local_7 + 0x2c))[*(short *)(local_11 + 8)];
-   byte *local_13 = local_10->field_4 != NONE ? (byte *)function_badc0(local_10->field_4, (dword)-1) : NULL;
+   s_havok_phantom_force_definition *local_12 = &(*(s_havok_phantom_force_definition **)(local_7 + 0x2c))[*(short *)(local_11 + 8)];
+   byte *local_13 = local_10->field_4 != NONE ? (byte *)object_try_get(local_10->field_4, (dword)-1) : NULL;
    if (local_10->field_4 != NONE && local_13 && *(long *)(local_13 + 0xb4) != NONE)
    {
     s_havok_component *local_14 = havok_component_get(*(long *)(local_13 + 0xb4));
@@ -122,12 +123,12 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      s_object_marker local_24;
      long object_index = arg_0->object_index;
      if (!object_marker_get(object_index, local_12->field_8, &local_24))
-      function_ba160(arg_0->object_index, &local_24.matrix);
+      object_compute_world_transform(arg_0->object_index, &local_24.matrix);
      if (!local_21) continue;
      vector3f local_25 = *g_4687a4;
      long local_27 = (g_4e0300->data + (local_14->object_index & 0xffff) * 12)[3];
-     if ((1 << local_27) & 1) function_def30(local_14->object_index);
-     else if ((1 << local_27) & 0x1000) function_119250(local_14->object_index);
+     if ((1 << local_27) & 1) biped_mark_external_force(local_14->object_index);
+     else if ((1 << local_27) & 0x1000) creature_mark_pushed(local_14->object_index);
      point3f const *local_76 = (point3f const *)((byte *)havok_component_rigid_body_get(local_10->field_1, local_14)->m_motion + 0x70);
      long local_15 = local_10->field_1;
      point3f local_28;
@@ -143,11 +144,11 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       vector3f local_75;
       vector3d_from_points3d(&local_28, &local_24.matrix.position, &local_75);
       vector3f local_31 = local_75;
-      real local_32 = function_30bf0(&local_31);
+      real local_32 = vector3f_normalize_get_length(&local_31);
       if (local_32 == 0.0f) local_31 = *g_4687b0;
-      real local_33 = function_1d24a1(&local_31, &local_30);
+      real local_33 = vector3f_dot_product_double(&local_31, &local_30);
       real local_34;
-      real local_35 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
+      real local_35 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
        local_32, arg_1 * local_12->field_20, local_33, local_12->field_24, local_12->field_1c,
        local_12->field_18, local_22, &local_34);
       real local_36 = component_time_step() * local_12->field_20;
@@ -183,11 +184,11 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      {
       vector3f local_43;
       real response_fraction;
-      real local_46 = function_1d24a7(&local_24.matrix.position, &local_28, &local_24.matrix.forward, &local_43);
+      real local_46 = havok_phantom_get_axis_distance(&local_24.matrix.position, &local_28, &local_24.matrix.forward, &local_43);
       if (local_46 != 0.0f)
       {
-       real local_47 = function_1d24a1(&local_43, &local_30);
-       real local_49 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
+       real local_47 = vector3f_dot_product_double(&local_43, &local_30);
+       real local_49 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
         local_46, local_12->field_28 * arg_1, local_47, local_12->field_2c, local_12->field_1c,
         local_12->field_18, local_22, &response_fraction);
        vector3f local_50;
@@ -223,7 +224,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       real forward_i = local_24.matrix.forward.i;
       real forward_j = local_24.matrix.forward.j;
       real local_56;
-      real local_57 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
+      real local_57 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
        10000.0f, local_12->field_30 * arg_1, dot3f(&local_30, forward),
        local_12->field_34, local_12->field_1c, local_12->field_18, local_22, &local_56);
       vector3f local_58;
@@ -244,22 +245,22 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        real angular_fraction;
        transform4x3f local_60;
        local_14->rigid_body_matrix_get(local_10->field_1, &local_60);
-       function_142b80(&local_60.rotation, &local_60.rotation);
+       matrix3x3_swap_rows_and_columns(&local_60.rotation, &local_60.rotation);
        matrix3x3 local_61;
        quaternionf local_62;
-       function_141f60(function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61), &local_62);
+       quaternion_from_matrix3x3(matrix3x3_concatenate(&local_24.matrix.rotation, &local_60.rotation, &local_61), &local_62);
        vector3f local_63;
        real local_64;
-       function_11d790(&local_62, &local_64, &local_63);
-       real local_65 = function_1d24a1(&local_63, &local_29);
-       real local_67 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_10->field_1, local_14),
+       quaternion_get_angle_and_axis(&local_62, &local_64, &local_63);
+       real local_65 = vector3f_dot_product_double(&local_63, &local_29);
+       real local_67 = havok_phantom_compute_velocity_change(true, local_18, havok_component_rigid_body_mass_get(local_10->field_1, local_14),
         local_64, local_12->field_58 * arg_1, local_65, local_12->field_5c, 0.0f,
         local_12->field_54, local_23, &angular_fraction);
        vector3f_scale(&local_63, local_67, &local_59);
        vector3f local_68;
        vector3f_scale(&local_63, local_65, &local_68);
        vector3d_from_points3d((point3f const *)&local_68, (point3f const *)&local_29, &local_68);
-       function_a75d0(&local_68, component_time_step() * local_12->field_58);
+       vector3f_limit_length(&local_68, component_time_step() * local_12->field_58);
        vector3f_scale(&local_68, -1.0f, &local_68);
        vector3f_add(&local_59, &local_68, &local_59);
        if (!(local_3 > angular_fraction)) local_3 = angular_fraction;
@@ -282,8 +283,8 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
   delete arg_0->unknown94;
   arg_0->unknown94 = NULL;
  }
- long local_69 = function_1d24a5((real)g_510c54->field_2_3 * 0.5f);
- long local_70 = function_1d24a5((real)g_510c54->field_2_3 * 0.5f);
+ long local_69 = real_round_to_integer((real)g_510c54->field_2_3 * 0.5f);
+ long local_70 = real_round_to_integer((real)g_510c54->field_2_3 * 0.5f);
  long local_71 = ((byte *)arg_0)[0x1a];
  long local_72 = ((byte *)arg_0)[0x1b];
  if (local_2)

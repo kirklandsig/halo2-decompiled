@@ -1,13 +1,13 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_216A50.CPP: saved game file types and sizes in blocks on the
+/* SAVED_GAME_STORAGE_BLOCKS.CPP: saved game file types and sizes in blocks on the
    saved game drive (the user interface's block counts call these) */
 
-#include "unknown_11c920.h"
-#include "unknown_1248b0.h"
+#include "base_definitions.h"
+#include "input_gamepads.h"
 #include <xtl.h>
 #include "screen_widgets.h"
 
-char *function_11c9c0(char *buffer, long maximum_count, const char *format, ...);
+char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
 
 /* the saved game file type of a game variant's game engine */
 // @retail 0x216a50
@@ -54,7 +54,7 @@ static inline void saved_game_drive_root(char *root, long maximum_count)
 
 	if (saved_game_drive_get_letter(&letter))
 	{
-		function_11c9c0(root, maximum_count, "%c:\\", letter);
+		string_format_bounded(root, maximum_count, "%c:\\", letter);
 	}
 	else
 	{

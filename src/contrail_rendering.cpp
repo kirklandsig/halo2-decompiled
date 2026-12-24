@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
-/* UNKNOWN_0497A0.CPP: view parameter computation */
+/* CONTRAIL_RENDERING.CPP: view parameter computation */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
 #include <math.h>
-#include "unknown_11cc90.h"
-#include "unknown_0494b0.h"
+#include "vector_magnitudes.h"
+#include "render_pass_states.h"
 #include "globals.h"
 #include "object_tag_definitions.h"
 
@@ -17,8 +17,9 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 
+// Computes a light's origin, texture projection, depth falloff and range-scaled colors for the shaders.
 // @retail 0x497a0
-void function_0497a0(
+void light_build_projection_constants(
 	s_view_source *source,
 	s_view_result *result,
 	s_view_camera *camera,
@@ -213,13 +214,13 @@ void function_0497a0(
 }
 
 
-real function_17ca10(real value, short curve);
+real curve_evaluate_transition(real value, short curve);
 
 // Fade factor of a ribbon point from the angle between its normal and the direction to the camera. The parameters
 // are in the order retail's one call (in 0x42cf0) sets them up, last to first: the mode word is read, the flags
 // pointer is pushed, then the normal's address is formed.
 // @retail 0x42c50
-real function_42c50(point3f const *position, vector3f const *normal, byte const *flags, short mode)
+real contrail_point_get_angle_fade(point3f const *position, vector3f const *normal, byte const *flags, short mode)
 {
 	(void)&flags;
 	real result = 1.0f;
@@ -230,7 +231,7 @@ real function_42c50(point3f const *position, vector3f const *normal, byte const 
 		real z = g_4b9da0.z - position->z;
 		result = (real)fabs((z * normal->k + y * normal->j + x * normal->i) / sqrt(z * z + y * y + x * x));
 		if (*flags & 0x40)
-			result = function_17ca10(result, 2);
+			result = curve_evaluate_transition(result, 2);
 		if (mode == 2)
 			result = 1.0f - result;
 	}
@@ -239,7 +240,7 @@ real function_42c50(point3f const *position, vector3f const *normal, byte const 
 
 
 extern s_record_pool *g_4ea940;
-bool function_bad50(long object_index, long index, point3f *out);
+bool object_get_tint_color(long object_index, long index, point3f *out);
 
 struct s_ribbon_source
 {
@@ -342,7 +343,7 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // the half width is formed in two steps, the outer vertex's edge point is assigned ahead of the first vertex's in
 // every case, and case 4 looks its neighbour up ahead of the view rows.
 // @retail 0x42cf0
-bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
+bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
     s_ribbon_vertex *vertex = vertices;
     s_ribbon_source *source = input->source;
@@ -419,7 +420,7 @@ bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_
             byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
             s_object_definition *object_tag = (s_object_definition *)g_4e3b44[(*(long *)object) & 0xffff].bytes;
             byte *markers = (byte *)object_tag->attachments.address;
-            function_bad50(object_index, *(short *)(markers + source->marker_index * 24 + 12), &tint);
+            object_get_tint_color(object_index, *(short *)(markers + source->marker_index * 24 + 12), &tint);
             for (long c = 0; c < 3; ++c)
                 (&color.red)[c] *= (&tint.x)[c];
         }
@@ -519,7 +520,7 @@ bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_
         outer->position.x = second.x;
         outer->position.y = second.y;
         outer->position.z = second.z;
-        color.alpha *= function_42c50(&point->position, &normal, (byte *)definition, *(short *)(input->shader + 0x2c));
+        color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte *)definition, *(short *)(input->shader + 0x2c));
         color.alpha = PIN(color.alpha, 0.0f, 1.0f);
         outer->color = vertex[0].color = ribbon_pixel(&color);
         vertex += 2;
@@ -543,41 +544,42 @@ bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_
     return true;
 }
 
-long function_137590(long group_index, short frame_index, short sequence_index);
+long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, short sequence_index);
 struct D3DTexture;
 struct s_bitmap_view;
-D3DTexture *function_12360(s_bitmap_view *bitmap, real priority);
-void function_52d40(long bitmap_index, byte *shader, long tag, dword flags);
-bool function_1e5e0(long size, long a, long b, long c,
+D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
+void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags);
+bool transparent_queue_add_geometry(long size, long a, long b, long c,
     long d, long e, long f, long g, void const *data, point3f const *position);
 
-struct s_43740_input
+struct s_contrail_draw_input
 {
     s_ribbon_input vertices;
     long tag;
     long bitmap;
 };
 
+// Sets the texture and render states a queued contrail ribbon is drawn with.
 // @retail 0x43720
-void __stdcall function_43720(s_43740_input *input)
+void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 {
-    function_52d40(input->bitmap, input->vertices.shader, input->tag, false);
+    contrail_set_shader(input->bitmap, input->vertices.shader, input->tag, false);
 }
 
 /* queues one slot of a ribbon for sorted drawing, once its bitmap's texture is available */
 // @retail 0x43740
-void function_43740(s_ribbon_source *source, s_ribbon_definition *definition, short slot)
+void contrail_queue_ribbon(s_ribbon_source *source, s_ribbon_definition *definition, short slot)
 {
     byte *bytes = (byte *)definition;
     if (*(long *)(bytes + 0x34) != NONE)
     {
         long tag = *(long *)(bytes + 0x34);
-        long bitmap = function_137590(*(long *)(bytes + 0x34), *(short *)((byte *)source + 0x1a), *(short *)((byte *)source + 0x18));
+        long bitmap = bitmap_tag_get_sequence_bitmap_index(*(long *)(bytes + 0x34), *(short *)((byte *)source + 0x1a), *(short *)((byte *)source + 0x18));
         byte *group = g_4e3b44[tag & 0xffff].bytes;
         s_bitmap_view *image = (s_bitmap_view *)(*(byte **)(group + 0x48) + bitmap * 0x74);
-        if (function_12360(image, 0.0f))
+        if (bitmap_request_texture(image, 0.0f))
         {
-            s_43740_input input;
+            s_contrail_draw_input input;
             short count = source->point_count[slot] * 2;
             input.vertices.source = source;
             input.vertices.definition = definition;
@@ -587,7 +589,7 @@ void function_43740(s_ribbon_source *source, s_ribbon_definition *definition, sh
             input.tag = *(long *)(bytes + 0x34);
             input.vertices.vertex_count = count;
             input.bitmap = bitmap;
-            function_1e5e0(0x20, (long)function_43720, (long)function_42cf0, 0, 4, 0x28, 0x18, count, &input,
+            transparent_queue_add_geometry(0x20, (long)contrail_set_draw_state, (long)contrail_fill_vertices, 0, 4, 0x28, 0x18, count, &input,
                 (point3f *)(g_4ea940->data + (source->point_index[slot] & 0xffff) * 0x38 + 0x1c));
         }
     }
@@ -595,10 +597,11 @@ void function_43740(s_ribbon_source *source, s_ribbon_definition *definition, sh
 
 extern s_record_pool *g_4ea944;
 
+// Queues the ribbons of every contrail whose orientation mode is in the mask and that has two or more points.
 // @retail 0x42b20
-void __stdcall function_42b20(dword mask)
+void __stdcall contrails_queue_all_ribbons(dword mask)
 {
-    long index = data_datum_index(g_4ea944, function_16bc00(g_4ea944, 0));
+    long index = data_datum_index(g_4ea944, record_pool_get_next_used_index(g_4ea944, 0));
     while (index != NONE)
     {
         s_ribbon_source *source = (s_ribbon_source *)(g_4ea944->data + (index & 0xffff) * 0x48);
@@ -607,7 +610,7 @@ void __stdcall function_42b20(dword mask)
         for (short slot = 0; slot < 4; slot++)
         {
             if ((mask & (1 << (byte)definition->mode)) && source->point_count[slot] >= 2)
-                function_43740(source, definition, slot);
+                contrail_queue_ribbon(source, definition, slot);
         }
         index = data_datum_index(g_4ea944,
             data_find_index(g_4ea944, index == NONE ? 0 : (index & 0xffff) + 1));

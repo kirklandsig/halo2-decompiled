@@ -1,12 +1,12 @@
-/* UNKNOWN_124F90.H: the playing sounds of the sound manager (src/unknown_124f90.cpp)
+/* SOUND_PLAYBACK.H: the playing sounds of the sound manager (src/sound_playback.cpp)
    and the request a sound is started from (0x21d110 builds it) */
-#ifndef UNKNOWN_124F90_H
-#define UNKNOWN_124F90_H
+#ifndef SOUND_PLAYBACK_H
+#define SOUND_PLAYBACK_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "sound_sources.h"
 
-/* what a sound playing through a sound effect (unknown_21d110.cpp) adds to its
+/* what a sound playing through a sound effect (sound_effect_playback.cpp) adds to its
    marker: the effect and the source the sound had before */
 struct s_sound_effect_link
 {
@@ -41,7 +41,7 @@ struct s_sound_play_state
 	short priority;
 	byte unknown06[2];
 	long playback_flags;
-	s_type_99c531 location;
+	s_sound_source_location location;
 	long object_index;
 	long effect_index;
 	s_sound_source_callbacks const *source;
@@ -100,7 +100,7 @@ struct s_sound_playback
 	long definition_index;
 	long object_index;
 	s_sound_source_callbacks const *source;
-	s_type_99c531 location;
+	s_sound_source_location location;
 	union
 	{
 		s_sound_marker marker;

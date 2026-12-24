@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_1946f0.h"
+#include "base_definitions.h"
+#include "bitstream_vectors.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -21,7 +21,7 @@ PRIVATE __forceinline void direction_face_point(s_direction_face const *face, ve
 
 /* Expands a face index and two six-bit coordinates to a unit direction. */
 // @retail 0x24f6b0
-real __fastcall function_24f6b0(dword index, vector3f *direction)
+real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 {
 	int value = (int)index;
 	long x_coordinate = value & 0x3f;
@@ -30,5 +30,5 @@ real __fastcall function_24f6b0(dword index, vector3f *direction)
 	direction->j = (2.f / 63.f) * (real)y_coordinate;
 	direction->k = 0.f;
 	direction_face_point(&g_475480[value >> 12], direction, direction);
-	return function_30bf0(direction);
+	return vector3f_normalize_get_length(direction);
 }

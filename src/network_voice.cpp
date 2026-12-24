@@ -3,7 +3,7 @@
    callbacks (0x476fc8), the voice globals (0x4c9878), the ports' processing
    modes and voice masks, the remote talkers and the voice mail */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <xhv.h>
@@ -14,14 +14,14 @@
 #include <stdarg.h>
 #include <math.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
+#include "network_session_records.h"
 #include "network_voice.h"
-#include "unknown_067e10.h"
-#include "unknown_058ee0.h"
+#include "simulation_view_records.h"
+#include "party_and_match_sessions.h"
 #include "crc.h"
 #include "bit_vector.h"
 
-void function_caf90(long unit_index, point3f *position);
+void unit_get_body_marker_position(long unit_index, point3f *position);
 bool juggernaut_is(short player_index);
 
 c_voice_xhv g_476fc8;
@@ -32,16 +32,16 @@ XHV_PROCESSING_MODE g_52731c[4];
 /* the voice masks a port can use */
 const XHV_VOICE_MASK g_43fe48[2] = { XHV_VOICE_MASK_NONE, XHV_VOICE_MASK_ANONYMOUS };
 
-/* src/unknown_059670.cpp */
-bool function_59670(c_class_58d20 **session);
-bool function_596a0(c_class_58d20 **session);
+/* src/network_session_leader_query.cpp */
+bool network_session_manager_get_party(c_network_game_session **session);
+bool network_session_manager_get_match(c_network_game_session **session);
 
 static inline bool voice_available(void)
 {
 	return *(volatile bool *)&g_4c9878.initialized && *(volatile bool *)&g_476fc8.initialized;
 }
 
-/* the players of a session's membership: player_count, player_mask and players of c_class_58d20
+/* the players of a session's membership: player_count, player_mask and players of c_network_game_session
    (the membership is its value4c) */
 struct s_voice_session_players
 {
@@ -387,7 +387,7 @@ void voice_xhv_record_voice_mail(DWORD port, c_voice_xhv *xhv, DWORD maximum_tim
 
 /* ---- the callbacks ---- */
 
-void __stdcall function_53a20(DWORD port, VOID *data, DWORD size);
+void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size);
 
 // @retail 0x555f0
 HRESULT c_voice_xhv::LocalChatDataReady(DWORD port, DWORD size, VOID *data)
@@ -395,7 +395,7 @@ HRESULT c_voice_xhv::LocalChatDataReady(DWORD port, DWORD size, VOID *data)
 	if (size > 0)
 	{
 		chat_data_ready[port] = true;
-		function_53a20(port, data, size);
+		voice_send_local_chat_data(port, data, size);
 	}
 	return S_OK;
 }
@@ -470,8 +470,9 @@ long voice_get_unknownEE(void)
 	return result;
 }
 
+// Sets a controller's voice output: headset, television or off.
 // @retail 0x54fc0
-void function_54fc0(long controller_index, long voice_through_tv)
+void voice_set_port_state(long controller_index, long voice_through_tv)
 {
 	if (voice_available())
 		g_4c9878.port_states[controller_index] = voice_through_tv;
@@ -560,8 +561,9 @@ void voice_set_port_mode(long port, long mode)
 	}
 }
 
+// Applies one of the voice masks, none or anonymous, to a controller's port.
 // @retail 0x53810
-void function_53810(long voice_mask, long controller_index)
+void voice_apply_player_voice_mask(long voice_mask, long controller_index)
 {
 	if (voice_available())
 		voice_xhv_set_voice_mask(&g_476fc8, controller_index, &g_43fe48[voice_mask]);
@@ -586,7 +588,7 @@ bool voice_has_remote_talker(long id)
 }
 
 // @retail 0x53c30
-bool voice_get_session(c_class_58d20 **session)
+bool voice_get_session(c_network_game_session **session)
 {
 	bool result = false;
 	if (voice_is_enabled())
@@ -594,17 +596,17 @@ bool voice_get_session(c_class_58d20 **session)
 		switch (g_4c9878.session_kind)
 		{
 		case 1:
-			result = function_59670(session);
+			result = network_session_manager_get_party(session);
 			break;
 		case 2:
-			result = function_596a0(session);
+			result = network_session_manager_get_match(session);
 			break;
 		}
 	}
 	return result;
 }
 
-static inline void *voice_session_get_membership(c_class_58d20 *session)
+static inline void *voice_session_get_membership(c_network_game_session *session)
 {
 	void *result = NULL;
 	if (session->state && session->value4c != NONE)
@@ -612,7 +614,7 @@ static inline void *voice_session_get_membership(c_class_58d20 *session)
 	return result;
 }
 
-static inline long voice_session_get_current_member(c_class_58d20 *session)
+static inline long voice_session_get_current_member(c_network_game_session *session)
 {
 	long result = NONE;
 	if (session->state && session->value4c != NONE)
@@ -620,7 +622,7 @@ static inline long voice_session_get_current_member(c_class_58d20 *session)
 	return result;
 }
 
-static inline long voice_session_get_member_index(c_class_58d20 *session)
+static inline long voice_session_get_member_index(c_network_game_session *session)
 {
 	long result = NONE;
 	if (session->state && session->value4c != NONE)
@@ -634,7 +636,7 @@ void *voice_get_membership(void)
 	void *result = NULL;
 	if (voice_available())
 	{
-		c_class_58d20 *session = NULL;
+		c_network_game_session *session = NULL;
 		if (voice_get_session(&session))
 			result = voice_session_get_membership(session);
 	}
@@ -693,13 +695,13 @@ bool voice_port_flag0_only(long port)
 	return result;
 }
 
-/* src/unknown_058ee0.cpp */
-bool network_session_manager_get_session(c_class_58d20 **session);
+/* src/party_and_match_sessions.cpp */
+bool network_session_manager_get_session(c_network_game_session **session);
 
 // @retail 0x547e0
 void voice_update_session_kind(void)
 {
-	c_class_58d20 *session;
+	c_network_game_session *session;
 	g_4c9878.session_kind = 0;
 	if (network_session_manager_get_session(&session))
 		g_4c9878.session_kind = (session->value14 == 2) + 1;
@@ -711,7 +713,7 @@ long voice_get_current_member(void)
 	long result = NONE;
 	if (voice_available())
 	{
-		c_class_58d20 *session = NULL;
+		c_network_game_session *session = NULL;
 		if (voice_get_session(&session))
 			result = voice_session_get_current_member(session);
 	}
@@ -724,7 +726,7 @@ long voice_get_member_index(void)
 	long result = NONE;
 	if (voice_available())
 	{
-		c_class_58d20 *session = NULL;
+		c_network_game_session *session = NULL;
 		if (voice_get_session(&session))
 			result = voice_session_get_member_index(session);
 	}
@@ -797,7 +799,7 @@ void *voice_get_players(void)
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 void loop_free(s_loop_allocator *loop, void **pointer);
 
-#include "unknown_18f260.h"
+#include "texture_cache_memory_source.h"
 
 /* the memory source of the second pool */
 c_memory_source *g_46dd54 = (c_memory_source *)&g_47d8e4;
@@ -853,13 +855,13 @@ inline void voice_stop_engine(void)
 	}
 }
 
-PRIVATE __forceinline s_loop_allocator *function_53421(c_memory_source *arg_0, long arg_1, const char *arg_2)
+PRIVATE __forceinline s_loop_allocator *voice_pool_allocate(c_memory_source *arg_0, long arg_1, const char *arg_2)
 {
 	if (!arg_0)
 		arg_0 = (c_memory_source *)g_468758;
 	s_loop_allocator *local_0 = (s_loop_allocator *)arg_0->allocate(arg_1 + 0x50);
 	if (local_0)
-		function_18e250(local_0, arg_1, arg_2, arg_0);
+		loop_allocator_initialize(local_0, arg_1, arg_2, arg_0);
 	return local_0;
 }
 
@@ -869,7 +871,7 @@ void voice_initialize_menu_pool(void)
 	if (g_4c9878.type == 1)
 	{
 		g_4c9878.use_pool2 = true;
-		g_4c9878.pool2 = function_53421(g_46dd54, 0x61800, "voice y menu pool");
+		g_4c9878.pool2 = voice_pool_allocate(g_46dd54, 0x61800, "voice y menu pool");
 		if (g_4c9878.pool2)
 		{
 			g_4c9878.pool2->field3c = true;
@@ -880,7 +882,7 @@ void voice_initialize_menu_pool(void)
 	}
 }
 
-PRIVATE __forceinline void function_534a1(s_loop_allocator *arg_0)
+PRIVATE __forceinline void voice_menu_pool_release(s_loop_allocator *arg_0)
 {
  c_memory_source *local_0 = arg_0->source;
  memset(arg_0, 0, sizeof(*arg_0));
@@ -895,7 +897,7 @@ void voice_dispose_menu_pool(void)
 		if (g_4c9878.pool2)
 		{
 			voice_stop_engine();
-			function_534a1(g_4c9878.pool2);
+			voice_menu_pool_release(g_4c9878.pool2);
 			g_4c9878.pool2 = NULL;
 		}
 		g_4c9878.use_pool2 = false;
@@ -930,8 +932,8 @@ void voice_reset_talkers(void)
 	memset(g_4c9878.unknown110, 0, 0x20);
 }
 
-/* src/unknown_190001.cpp */
-bool function_1906da(long index);
+/* src/player_slot_state.cpp */
+bool player_slot_can_use_voice(long index);
 
 // @retail 0x536b0
 bool voice_port_can_talk(long port)
@@ -944,7 +946,7 @@ bool voice_port_can_talk(long port)
 		present = g_476fc8.communicator_present[port];
 		not_muted = g_4c9878.port_states[port] != 3;
 		if (TEST_FIELD_BIT(g_54e8e0[port].flag5))
-			allowed = function_1906da(port);
+			allowed = player_slot_can_use_voice(port);
 	}
 	return present && not_muted && allowed;
 }
@@ -1141,7 +1143,7 @@ void voice_xhv_submit_packet(c_voice_xhv *xhv, long id, void *data, long size)
 			char description[128];
 			description[0] = 0;
 			crc = 0xffffffff;
-			function_163ba0(&crc, data, size);
+			crc32_add_bytes(&crc, data, size);
 			strncpy(description, "voice_modes:", sizeof(description));
 			description[127] = 0;
 			long port = 0;
@@ -1348,7 +1350,7 @@ void voice_queue_compact(s_voice_queue *queue, word mask)
 // formed in the size's register and the player loses its register); and the first cursor byte stored in each
 // include_mask arm (retail loads and tests the flag, stores the byte, then branches).
 // @retail 0x55c40
-long function_55c40(s_voice_queue *queue, byte *cursor, long player, byte *output, long capacity, bool include_mask)
+long voice_channel_write_entries(s_voice_queue *queue, byte *cursor, long player, byte *output, long capacity, bool include_mask)
 {
 	long result = 0;
 	if (*(bool *)&queue->unknown00)
@@ -1419,8 +1421,9 @@ long function_55c40(s_voice_queue *queue, byte *cursor, long player, byte *outpu
 	return result;
 }
 
+// Writes a voice packet for one member from all channels that hold data for it, and returns its size.
 // @retail 0x56380
-long function_56380(byte *output, s_voice_channels *channels, long player, long capacity)
+long voice_channels_write_packet(byte *output, s_voice_channels *channels, long player, long capacity)
 {
 	long result = 0;
 	long original_capacity = capacity;
@@ -1442,7 +1445,7 @@ long function_56380(byte *output, s_voice_channels *channels, long player, long 
 			if (voice_channel_has_player(channel, player) && capacity > 0)
 			{
 				output += 2;
-				long written = function_55c40((s_voice_queue *)channel, output, player, header, capacity, include_mask);
+				long written = voice_channel_write_entries((s_voice_queue *)channel, output, player, header, capacity, include_mask);
 				if (written <= 0)
 					break;
 				count++;
@@ -1471,9 +1474,9 @@ s_voice_channels g_525a00;
 s_voice_routing g_527104;
 
 long voice_player_settings_get_active_value(s_voice_player_settings *settings, long player);
-dword function_56c60(s_voice_player_settings *settings, long player);
+dword voice_player_settings_get_passive_value(s_voice_player_settings *settings, long player);
 
-static __forceinline bool function_57d63(long arg_0, long arg_1);
+static __forceinline bool voice_player_has_muted(long arg_0, long arg_1);
 
 /* whether the voice mode is 1 (active) or 2 or 3 (passive) */
 static inline bool voice_mode_is_active(void)
@@ -1494,8 +1497,9 @@ static inline bool voice_mode_is_passive(void)
 
 static inline dword voice_get_player_mask_inlined(void);
 
+// Finds the remote players each talking local player is sent to, leaving out muted and voiceless ones.
 // @retail 0x55990
-void function_55990(s_voice_player_values *values)
+void voice_player_values_update(s_voice_player_values *values)
 {
 	if (values->enabled)
 	{
@@ -1518,14 +1522,14 @@ void function_55990(s_voice_player_values *values)
 				if (voice_mode_is_active())
 					mask &= voice_player_settings_get_active_value(&g_527104.settings, i);
 				else if (voice_mode_is_passive())
-					mask &= function_56c60(&g_527104.settings, i);
+					mask &= voice_player_settings_get_passive_value(&g_527104.settings, i);
 				/* retail tests the muted bit, then the first port flag, then expands the second port flag's
 				   query here (its only expanded site), with the query's own result byte */
 				for (long j = 0; j < 16; j++)
 				{
 					if (mask & (1 << j))
 					{
-						bool blocked = function_57d63(j, i) || voice_port_flag1(j);
+						bool blocked = voice_player_has_muted(j, i) || voice_port_flag1(j);
 						if (!blocked)
 						{
 							bool result = false;
@@ -1569,8 +1573,9 @@ long voice_player_settings_get_unknown84(s_voice_player_settings *settings, long
 	return result;
 }
 
+// Clears the voice globals and initializes the channels, routing and player settings.
 // @retail 0x53210
-void function_53210(void)
+void voice_reset_globals(void)
 {
 	memset(&g_4c9878, 0, sizeof(g_4c9878));
 	memset(g_5259b8.values, 0, sizeof(g_5259b8.values));
@@ -1706,7 +1711,7 @@ struct s_voice_route
 	word unknown02;
 };
 
-void __stdcall function_565c0(s_voice_routing *routing, dword members, s_voice_route *route);
+void __stdcall voice_routing_build_route(s_voice_routing *routing, dword members, s_voice_route *route);
 
 // @retail 0x56590
 void voice_routing_get_route(s_voice_routing *routing, dword players, s_voice_route *route)
@@ -1717,7 +1722,7 @@ void voice_routing_get_route(s_voice_routing *routing, dword players, s_voice_ro
 	{
 		dword members = voice_get_members_of_players(players);
 		if (members)
-			function_565c0(routing, members, route);
+			voice_routing_build_route(routing, members, route);
 	}
 }
 // @retail 0x54850
@@ -1815,7 +1820,7 @@ static inline bool voice_xhv_chat_data_ready(c_voice_xhv *xhv, long port)
 /* whether a player is talking: a local player's port has chat data this
    frame, a remote one is talking in the engine */
 // @retail 0x53750
-bool function_53750(long player)
+bool voice_player_is_speaking(long player)
 {
 	bool result = false;
 	if (voice_available())
@@ -1837,7 +1842,7 @@ bool function_53750(long player)
 /* the engine's chat data for a local port: routed to the members its
    player talks to, then queued on the player's channel */
 // @retail 0x53a20
-void __stdcall function_53a20(DWORD port, VOID *data, DWORD size)
+void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 {
 	if (voice_available())
 	{
@@ -1877,20 +1882,21 @@ struct s_voice_membership
 	s_session_member members[16];
 };
 
-/* src/unknown_059ad0.cpp */
-long network_session_find_member(c_class_58d20 *session, const s_session_member_identity *identity);
+/* src/network_session_host_and_peers.cpp */
+long network_session_find_member(c_network_game_session *session, const s_session_member_identity *identity);
 
+// Returns a mask of the voice session's members that are also in the other session.
 // @retail 0x53c70
-dword function_53c70(void)
+dword voice_get_shared_session_members(void)
 {
 	dword mask = 0;
 	if (voice_available() && g_4c9878.session_kind == 2)
 	{
-		c_class_58d20 *session;
-		c_class_58d20 *other;
+		c_network_game_session *session;
+		c_network_game_session *other;
 		other = NULL;
 		session = NULL;
-		if (function_596a0(&session) && function_59670(&other))
+		if (network_session_manager_get_match(&session) && network_session_manager_get_party(&other))
 		{
 			s_voice_membership *membership = NULL;
 			if (session->state && session->value4c != NONE)
@@ -1905,11 +1911,12 @@ dword function_53c70(void)
 	return mask;
 }
 
-/* src/unknown_054fe0.cpp */
+/* src/session_local_users.cpp */
 byte *network_session_interface_get_data_4db0(void);
 
+// Tells if the session's game variant is juggernaut.
 // @retail 0x53d90
-inline bool function_53d90(void)
+inline bool voice_game_is_juggernaut(void)
 {
 	byte *data = network_session_interface_get_data_4db0();
 	if (data && *(long *)(data + 0x44) == 7)
@@ -1917,31 +1924,32 @@ inline bool function_53d90(void)
 	return false;
 }
 
+// Tells if the game splits its players into sides: a team game or juggernaut.
 // @retail 0x53d40
-bool function_53d40(void)
+bool voice_game_has_sides(void)
 {
 	bool flag = false;
 	if (g_55e4d0[g_4e9ae8->engine_index])
 		flag = TEST_FIELD_BIT(g_4e6948->flags184.bit0);
-	bool other = function_53d90();
+	bool other = voice_game_is_juggernaut();
 	if (flag || other)
 		return true;
 	return false;
 }
 
-/* src/unknown_067e10.cpp */
-bool function_696d0(c_class_6a600 *world, long player_index);
+/* src/simulation_world_and_updates.cpp */
+bool simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index);
 
 /* whether the simulation world has a player marked (its flag25) */
 // @retail 0x54df0
-bool function_54df0(long player_index)
+bool voice_player_is_in_world(long player_index)
 {
 	bool result = false;
 	if (voice_available() && g_4e6948 && g_4e6948->flag1120)
 	{
-		c_class_6a600 *world = (c_class_6a600 *)g_4cf77c;
+		c_simulation_world_state *world = (c_simulation_world_state *)g_4cf77c;
 		if (world)
-			result = world_player_get(world, player_index) && function_696d0(world, player_index);
+			result = world_player_get(world, player_index) && simulation_world_player_is_confirmed(world, player_index);
 	}
 	return result;
 }
@@ -1950,7 +1958,7 @@ bool function_54df0(long player_index)
 byte *voice_get_world_player(long player_index)
 {
 	byte *result = NULL;
-	if (voice_available() && function_54df0(player_index))
+	if (voice_available() && voice_player_is_in_world(player_index))
 	{
 		long datum_index = NONE;
 		if (player_index != NONE)
@@ -1963,11 +1971,12 @@ byte *voice_get_world_player(long player_index)
 	return result;
 }
 
+// Tells if a player has a unit, has not spawned yet, or died no more than a second ago.
 // @retail 0x589e0
-bool function_589e0(long player_index)
+bool voice_player_is_alive(long player_index)
 {
 	bool result = false;
-	if (function_54df0(player_index))
+	if (voice_player_is_in_world(player_index))
 	{
 		byte *player = voice_get_world_player(player_index);
 		if (player)
@@ -1997,9 +2006,9 @@ long voice_player_settings_get_active_value(s_voice_player_settings *settings, l
 		bool active = false;
 		if (voice_available())
 			active = g_4c9878.mode == 1;
-		if (active && function_54df0(player) && voice_get_world_player(player))
+		if (active && voice_player_is_in_world(player) && voice_get_world_player(player))
 		{
-			if (!function_589e0(player))
+			if (!voice_player_is_alive(player))
 				result = voice_player_settings_get_unknown84(&g_527104.settings, player);
 			else
 			{
@@ -2016,9 +2025,9 @@ long voice_player_settings_get_active_value(s_voice_player_settings *settings, l
 	return result;
 }
 
-/* src/game_loop_status.cpp, src/unknown_067e10.cpp */
+/* src/game_loop_status.cpp, src/simulation_world_and_updates.cpp */
 bool game_loop_running();
-bool function_68250(void);
+bool simulation_is_running(void);
 
 /* chooses the voice mode from the session manager's state */
 // @retail 0x544e0
@@ -2030,7 +2039,7 @@ void voice_update_mode(void)
 	switch (state)
 	{
 	case 3:
-		if (!game_loop_running() || !function_68250())
+		if (!game_loop_running() || !simulation_is_running())
 		{
 			g_4c9878.mode = 2;
 			break;
@@ -2047,7 +2056,7 @@ local_0:
 		g_4c9878.mode = 2;
 		break;
 	case 8:
-		if (game_loop_running() && function_68250())
+		if (game_loop_running() && simulation_is_running())
 		{
 			goto local_0;
 		}
@@ -2094,8 +2103,9 @@ long voice_players_share_team(long other, long player)
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Returns the players someone talks to outside a running game: all of them, or the own team in team voice.
 // @retail 0x56c60
-dword function_56c60(s_voice_player_settings *settings, long player)
+dword voice_player_settings_get_passive_value(s_voice_player_settings *settings, long player)
 {
 	dword result = 0;
 	if (settings->initialized && g_4c9878.initialized && g_476fc8.initialized)
@@ -2134,8 +2144,9 @@ dword function_56c60(s_voice_player_settings *settings, long player)
 }
 #pragma function(_ReadWriteBarrier)
 
+// Tells if a local and a remote player are on the same side, or the game has no sides.
 // @retail 0x57270
-bool function_57270(long player, long other)
+bool voice_players_on_same_side(long player, long other)
 {
 	bool result = false;
 	s_network_session_player *players = voice_get_players_inlined();
@@ -2144,9 +2155,9 @@ bool function_57270(long player, long other)
 	if ((mask & (1 << player)) && (mask & (1 << other)) &&
 		(local_mask & (1 << player)) && !(local_mask & (1 << other)))
 	{
-		if (!function_53d40())
+		if (!voice_game_has_sides())
 			result = true;
-		else if (function_53d90())
+		else if (voice_game_is_juggernaut())
 		{
 			if (!juggernaut_is((short)player) && !juggernaut_is((short)other))
 				result = true;
@@ -2162,13 +2173,14 @@ bool function_57270(long player, long other)
 	return result;
 }
 
+// Returns the distance between the units of two players, or -1 when either has none.
 // @retail 0x57a80
-real function_57a80(long player, long other)
+real voice_get_player_distance(long player, long other)
 {
 	point3f first = { 0 };
 	point3f second = { 0 };
 	real result = -1.0f;
-	if (function_54df0(player))
+	if (voice_player_is_in_world(player))
 	{
 		byte *datum = voice_get_world_player(player);
 		if (datum)
@@ -2180,13 +2192,13 @@ real function_57a80(long player, long other)
 				unit = *(long *)(datum + 0x30);
 			if (unit != NONE)
 			{
-				function_caf90(unit, &first);
-				if (function_54df0(other))
+				unit_get_body_marker_position(unit, &first);
+				if (voice_player_is_in_world(other))
 				{
 					datum = voice_get_world_player(other);
 					if (datum && *(long *)(datum + 0x2c) != NONE)
 					{
-						function_caf90(*(long *)(datum + 0x2c), &second);
+						unit_get_body_marker_position(*(long *)(datum + 0x2c), &second);
 						double x = (double)second.x - first.x;
 						double y = (double)second.y - first.y;
 						double z = (double)second.z - first.z;
@@ -2202,22 +2214,23 @@ real function_57a80(long player, long other)
 	return result;
 }
 
-#include "unknown_0662e0.h"
+#include "network_configuration_records.h"
 
 #pragma inline_depth(0)
-static __forceinline long function_53e31(c_class_58d20 *session)
+static __forceinline long voice_session_get_relay_member(c_network_game_session *session)
 {
  return session->get_value_5e20();
 }
 #pragma inline_depth(255)
 
+// Has the host choose the best connected member to relay voice, and others take over the choice.
 // @retail 0x53e30
-void function_53e30(void)
+void voice_choose_relay_member(void)
 {
 	g_4c9878.unknown00 = NONE;
 	if (voice_available())
 	{
-		c_class_58d20 *session = 0;
+		c_network_game_session *session = 0;
 		if (voice_get_session(&session))
 		{
 			byte *membership = (byte *)voice_get_membership();
@@ -2244,19 +2257,20 @@ void function_53e30(void)
 					}
 					if (selected == NONE && !voice_mode_is_1())
 						selected = current;
-					if (function_53e31(session) != selected)
+					if (voice_session_get_relay_member(session) != selected)
 						session->set_value_5e20(selected);
 					g_4c9878.unknown00 = selected;
 				}
 				else
-					g_4c9878.unknown00 = function_53e31(session);
+					g_4c9878.unknown00 = voice_session_get_relay_member(session);
 			}
 		}
 	}
 }
 
+// Chooses how a player hears another in a game: by radio, from nearby, as fellow dead, or not at all.
 // @retail 0x57c20
-long function_57c20(s_voice_player_settings *settings, long player, long other, long mode)
+long voice_player_settings_choose_route(s_voice_player_settings *settings, long player, long other, long mode)
 {
 	long result = 0;
 	s_network_session_player *players = voice_get_players_inlined();
@@ -2265,15 +2279,15 @@ long function_57c20(s_voice_player_settings *settings, long player, long other, 
 		dword mask = 0;
 		if (settings->initialized)
 			mask = settings->unknown04[player];
-		if (!function_589e0(player) && !function_589e0(other))
+		if (!voice_player_is_alive(player) && !voice_player_is_alive(other))
 			result = 2;
-		else if (function_589e0(other))
+		else if (voice_player_is_alive(other))
 		{
 			if (mode == 1)
 			{
-				if (!function_53d40())
+				if (!voice_game_has_sides())
 					{ result = 1; goto done; }
-				if (function_53d90())
+				if (voice_game_is_juggernaut())
 				{
 					if (!juggernaut_is((short)player) && !juggernaut_is((short)other))
 						{ result = 1; goto done; }
@@ -2302,7 +2316,7 @@ static __forceinline bool voice_test_unknownF0_inlined(long player, long other)
 	return result;
 }
 
-static __forceinline bool function_57d63(long arg_0, long arg_1)
+static __forceinline bool voice_player_has_muted(long arg_0, long arg_1)
 {
     bool local_0 = false;
     if (g_4c9878.initialized && g_476fc8.initialized)
@@ -2310,7 +2324,7 @@ static __forceinline bool function_57d63(long arg_0, long arg_1)
     return local_0;
 }
 
-static __forceinline long function_57d64(long other, long result)
+static __forceinline long voice_route_drop_if_muted(long other, long result)
 {
     if (result == 2 || result == 3)
     {
@@ -2325,11 +2339,12 @@ static __forceinline long function_57d64(long other, long result)
     return result;
 }
 
+// Adjusts how a player hears a talker to mutes, the headset and the controller's voice output setting.
 // @retail 0x57d60
-long function_57d60(long mode, long player, long other)
+long voice_route_apply_port_state(long mode, long player, long other)
 {
 	long result = 0;
-	if (function_57d63(player, other) || function_57d63(other, player)) goto failed;
+	if (voice_player_has_muted(player, other) || voice_player_has_muted(other, player)) goto failed;
 	{
 		switch (mode)
 		{
@@ -2348,7 +2363,7 @@ long function_57d60(long mode, long player, long other)
 		case 2: { result = 1; goto done; }
 		case 3: { result = 0; goto done; }
 		}
-		result = function_57d64(other, result);
+		result = voice_route_drop_if_muted(other, result);
 	}
 	goto done;
 failed:
@@ -2357,8 +2372,9 @@ done:
 	return result;
 }
 
+// Finds the dead remote players on the same side that each dead local player may talk to.
 // @retail 0x577d0
-void __stdcall function_577d0(s_voice_player_settings *settings)
+void __stdcall voice_player_settings_update_dead(s_voice_player_settings *settings)
 {
 	dword local_mask = voice_get_local_player_mask();
 	s_network_session_player *players = voice_get_players_inlined();
@@ -2368,16 +2384,16 @@ void __stdcall function_577d0(s_voice_player_settings *settings)
 	{
 		for (long local = 0; local < 16; local++)
 		{
-			if ((local_mask & (1 << local)) && function_54df0(local) && !function_589e0(local))
+			if ((local_mask & (1 << local)) && voice_player_is_in_world(local) && !voice_player_is_alive(local))
 			{
 				for (long other = 0; other < 16; other++)
 				{
 					if ((mask & (1 << other)) && !(local_mask & (1 << other)) &&
-						function_54df0(other) && !function_589e0(other))
+						voice_player_is_in_world(other) && !voice_player_is_alive(other))
 					{
-						if (!function_53d40())
+						if (!voice_game_has_sides())
 							settings->unknown84[local] |= 1 << other;
-						else if (function_53d90())
+						else if (voice_game_is_juggernaut())
 						{
 							if (!juggernaut_is((short)local) && !juggernaut_is((short)other))
 								settings->unknown84[local] |= 1 << other;
@@ -2396,8 +2412,9 @@ void __stdcall function_577d0(s_voice_player_settings *settings)
 	}
 }
 
+// Sets the headsets a talker plays on from the players listening by headset, and mutes the others.
 // @retail 0x583c0
-void function_583c0(s_voice_player_settings *settings, dword players, long talker)
+void voice_talker_set_headset_listeners(s_voice_player_settings *settings, dword players, long talker)
 {
 	dword ports = 0;
 	for (long player = 0; player < 16; player++)
@@ -2441,7 +2458,7 @@ void function_583c0(s_voice_player_settings *settings, dword players, long talke
 static __forceinline long voice_proximity_object(long player_index)
 {
 	long object_index = NONE;
-	if (function_54df0(player_index))
+	if (voice_player_is_in_world(player_index))
 	{
 		byte *player = voice_get_world_player(player_index);
 		if (player)
@@ -2456,9 +2473,9 @@ static __forceinline long voice_proximity_object(long player_index)
 }
 
 /* the players each local player hears by distance; retail calls
-   function_caf90 at both positions, so those calls are kept out of line */
+   unit_get_body_marker_position at both positions, so those calls are kept out of line */
 // @retail 0x57080
-void __stdcall function_57080(s_voice_player_values *values)
+void __stdcall voice_player_settings_update_proximity(s_voice_player_values *values)
 {
 	dword players = 0;
 	if (voice_available())
@@ -2471,26 +2488,26 @@ void __stdcall function_57080(s_voice_player_values *values)
 	memset(values->values, 0, sizeof(values->values));
 	for (long i = 0; i < 16; i++)
 	{
-		if ((local & (1 << i)) && function_54df0(i))
+		if ((local & (1 << i)) && voice_player_is_in_world(i))
 		{
 			long object = voice_proximity_object(i);
 			if (object != NONE)
 			{
 				point3f position;
 #pragma inline_depth(0)
-				function_caf90(object, &position);
+				unit_get_body_marker_position(object, &position);
 #pragma inline_depth()
 				for (long j = 0; j < 16; j++)
 				{
 					dword bit = 1 << j;
-					if ((players & bit) && !(local & bit) && function_54df0(j))
+					if ((players & bit) && !(local & bit) && voice_player_is_in_world(j))
 					{
 						long other = voice_proximity_object(j);
 						if (other != NONE)
 						{
 							point3f other_position;
 #pragma inline_depth(0)
-							function_caf90(other, &other_position);
+							unit_get_body_marker_position(other, &other_position);
 #pragma inline_depth()
 							real x = other_position.x - position.x;
 							real y = other_position.y - position.y;
@@ -2511,21 +2528,22 @@ void __stdcall function_57080(s_voice_player_values *values)
 	}
 }
 
-static __forceinline bool function_56790(dword arg_0, long arg_1)
+static __forceinline bool voice_route_take_members(dword arg_0, long arg_1)
 {
 	dword local_0 = arg_0;
 	dword local_1 = 1 << arg_1;
 	return (bool)(local_0 & local_1);
 }
 
+// Moves allowed members into a route while there is room, keeping the last place for the relay member.
 // @retail 0x56790
-void function_56790(dword *remaining, long *capacity, dword allowed, word *selected,
+void voice_route_take_members(dword *remaining, long *capacity, dword allowed, word *selected,
 	bool preserve_one, long excluded, bool *blocked)
 {
 	for (long i = 0; i < 16; i++)
 	{
 		dword bit = 1 << i;
-		if (function_56790(*remaining, i) && (allowed & bit) && *capacity > 0 &&
+		if (voice_route_take_members(*remaining, i) && (allowed & bit) && *capacity > 0 &&
 			(!preserve_one || excluded != i))
 		{
 			if (*capacity == 1 && preserve_one)
@@ -2541,18 +2559,19 @@ void function_56790(dword *remaining, long *capacity, dword allowed, word *selec
 	}
 }
 
+// Writes the waiting voice data for a member into a buffer while voice is enabled, and returns its size.
 // @retail 0x53b00
-long __stdcall function_53b00(long player, byte *output, long capacity)
+long __stdcall voice_write_packet(long player, byte *output, long capacity)
 {
  long result = 0;
  if (voice_is_enabled())
-  result = function_56380(output, &g_525a00, player, capacity);
+  result = voice_channels_write_packet(output, &g_525a00, player, capacity);
  return result;
 }
 
 /* fills a route with the members the routing reaches now and the ones it defers */
 // @retail 0x565c0
-void __stdcall function_565c0(s_voice_routing *routing, dword remaining, s_voice_route *output)
+void __stdcall voice_routing_build_route(s_voice_routing *routing, dword remaining, s_voice_route *output)
 {
  output->members = output->unknown02 = 0;
  if (routing->enabled == 0 || !remaining)
@@ -2569,7 +2588,7 @@ void __stdcall function_565c0(s_voice_routing *routing, dword remaining, s_voice
  word selected = output->members;
  bool blocked = false;
  word deferred = output->unknown02;
- if (!function_56790(eligible, preferred))
+ if (!voice_route_take_members(eligible, preferred))
   preserve = false;
  else if (preserve && (mode == 1 || mode == 2))
  {
@@ -2584,11 +2603,11 @@ void __stdcall function_565c0(s_voice_routing *routing, dword remaining, s_voice
   remaining &= eligible;
   if (deferred)
    blocked = true;
-  dword allowed = kind == 2 ? function_53c70() : 0;
+  dword allowed = kind == 2 ? voice_get_shared_session_members() : 0;
   if (kind == 2)
-   function_56790(&remaining, &capacity, allowed, &selected, preserve, preferred, &blocked);
+   voice_route_take_members(&remaining, &capacity, allowed, &selected, preserve, preferred, &blocked);
   if (capacity != 1 || !preserve || !blocked)
-   function_56790(&remaining, &capacity, (dword)-1, &selected, preserve, preferred, &blocked);
+   voice_route_take_members(&remaining, &capacity, (dword)-1, &selected, preserve, preferred, &blocked);
  }
 finish:
  if (preserve)
@@ -2598,7 +2617,7 @@ finish:
    word_flags_set(&selected, preferred, true);
    deferred |= (word)remaining;
   }
-  else if (function_56790(remaining, preferred))
+  else if (voice_route_take_members(remaining, preferred))
   {
    word_flags_set(&selected, preferred, true);
    word_flags_set(&deferred, preferred, true);
@@ -2613,7 +2632,7 @@ finish:
 /* records the session's player mask and identities, and resets the voice
    channels when either has changed since the last call */
 // @retail 0x54590
-void function_54590(void)
+void voice_channels_reset_on_player_change(void)
 {
  void *session_players = voice_get_players_inlined();
  /* the mask is looked up in place, as in 0x56f60 and 0x57360, and the records are taken behind it: for the match */
@@ -2675,8 +2694,9 @@ struct s_online_mutelist_globals
 extern s_online_mutelist_globals g_4c99c0;
 void voice_update_local_properties(long controller_index);
 
+// Updates a local player's port mode, talking flags and mute list, and publishes them to the session.
 // @retail 0x541a0
-void __stdcall function_541a0(long player)
+void __stdcall voice_update_local_talker(long player)
 {
  long port = voice_get_player_unknown14(player);
  bool talking = false;
@@ -2687,7 +2707,7 @@ void __stdcall function_541a0(long player)
   bool allowed = true;
   long mode = g_476fc8.initialized ? g_476fc8.port_modes[port] : 0;
   if (TEST_FIELD_BIT(g_54e8e0[port].flag5))
-   allowed = function_1906da(port);
+   allowed = player_slot_can_use_voice(port);
   talking = voice_port_can_talk(port) && !disabled && allowed;
   if (!disabled && allowed)
   {
@@ -2747,8 +2767,9 @@ publish_properties:
   g_4c9878.unknownEE &= (word)~(1 << player);
 }
 
+// Updates each session player as a local or remote talker, and unregisters the talkers that have left.
 // @retail 0x54030
-void function_54030(void)
+void voice_update_talkers(void)
 {
  if (voice_get_players_inlined())
  {
@@ -2763,7 +2784,7 @@ void function_54030(void)
      if (voice_has_remote_talker_inlined(i) &&
       g_476fc8.initialized && (g_476fc8.unknown0c & 4))
       g_476fc8.engine->UnregisterRemoteTalker(voice_xuid(i));
-     function_541a0(i);
+     voice_update_local_talker(i);
     }
     else
      voice_update_remote_talker(i);
@@ -2780,11 +2801,12 @@ void function_54030(void)
 }
 
 class c_voice_observer;
-void function_586f0(long player, c_voice_observer *observer, long *count,
+void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, long *count,
 	DSMIXBINVOLUMEPAIR *bins, const point3f *position);
 
+// Plays a talker on the speakers evenly or from its unit's position, or mutes it there.
 // @retail 0x58590
-void function_58590(long talker, long mode, c_voice_observer *observer, long player)
+void voice_talker_set_speaker_mix(long talker, long mode, c_voice_observer *observer, long player)
 {
 	if (mode == 0)
 	{
@@ -2809,16 +2831,16 @@ void function_58590(long talker, long mode, c_voice_observer *observer, long pla
 	else if (mode == 3)
 	{
 		point3f position = {0};
-		if (function_54df0(talker))
+		if (voice_player_is_in_world(talker))
 		{
 			byte *world_player = voice_get_world_player(talker);
 			if (world_player && *(long *)(world_player + 0x2c) != NONE)
 			{
-				function_caf90(*(long *)(world_player + 0x2c), &position);
+				unit_get_body_marker_position(*(long *)(world_player + 0x2c), &position);
 				DSMIXBINS bins = {0};
 				DSMIXBINVOLUMEPAIR pairs[4] = {0};
 				bins.lpMixBinVolumePairs = pairs;
-				function_586f0(player, observer, (long *)&bins.dwMixBinCount, pairs, &position);
+				voice_observer_compute_mix_bins(player, observer, (long *)&bins.dwMixBinCount, pairs, &position);
 				voice_xhv_set_mix_bins(&g_476fc8, talker, 4, &bins);
 			}
 		}
@@ -2834,8 +2856,9 @@ struct s_voice_route_choice
 	real distance;
 };
 
+// Plays a talker on the headsets and speakers that the routes chosen for the local players ask for.
 // @retail 0x57eb0
-void function_57eb0(s_voice_player_settings *settings, long talker,
+void voice_talker_apply_routes(s_voice_player_settings *settings, long talker,
 	const s_voice_route_choice *choices, long count)
 {
 	bool radio = false;
@@ -2860,7 +2883,7 @@ void function_57eb0(s_voice_player_settings *settings, long talker,
 		else
 			settings->unknownc8[choice->player] &= ~(1 << talker);
 	}
-	function_583c0(settings, headset, talker);
+	voice_talker_set_headset_listeners(settings, headset, talker);
 	if (radio)
 	{
 		DSMIXBINVOLUMEPAIR pairs[4] = {0};
@@ -2879,15 +2902,16 @@ void function_57eb0(s_voice_player_settings *settings, long talker,
 			g_476fc8.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)0);
 	}
 	else if (nearest != NONE)
-		function_58590(talker, 3, (c_voice_observer *)settings, choices[nearest].player);
+		voice_talker_set_speaker_mix(talker, 3, (c_voice_observer *)settings, choices[nearest].player);
 	else if (g_476fc8.initialized)
 		g_476fc8.engine->SetPlaybackPriority(voice_xuid(talker), 4, (XHV_PLAYBACK_PRIORITY)-1);
 }
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Routes every remote talker to the local players while no game is running, by team in team voice.
 // @retail 0x57960
-void __stdcall function_57960(s_voice_player_settings *settings)
+void __stdcall voice_player_settings_update_passive(s_voice_player_settings *settings)
 {
 	dword local = voice_get_local_player_mask();
 	dword enabled = 0;
@@ -2909,7 +2933,7 @@ void __stdcall function_57960(s_voice_player_settings *settings)
 				{
 					mode = voice_players_share_team(player, talker);
 					_ReadWriteBarrier();
-					mode = function_57d60(mode, player, talker);
+					mode = voice_route_apply_port_state(mode, player, talker);
 					if (mode) settings->unknownc4 |= bit;
 				}
 				local_0[-1] = player;
@@ -2917,14 +2941,15 @@ void __stdcall function_57960(s_voice_player_settings *settings)
 				local_0 += 3;
 				player++;
 			}
-			function_57eb0(settings, talker, choices, 16);
+			voice_talker_apply_routes(settings, talker, choices, 16);
 		}
 	}
 }
 #pragma function(_ReadWriteBarrier)
 
+// Chooses how each local player hears a talker whose voice has just arrived in a running game.
 // @retail 0x56df0
-void __stdcall function_56df0(s_voice_player_settings *settings, long talker, long mode)
+void __stdcall voice_talker_update_active_routes(s_voice_player_settings *settings, long talker, long mode)
 {
 	bool active = false;
 	if (settings->initialized && g_4c9878.initialized && g_476fc8.initialized)
@@ -2932,18 +2957,18 @@ void __stdcall function_56df0(s_voice_player_settings *settings, long talker, lo
 	if (active && voice_xhv_has_remote_talker(&g_476fc8, talker))
 	{
 		dword local = voice_get_local_player_mask();
-		bool valid = function_54df0(talker);
+		bool valid = voice_player_is_in_world(talker);
 		s_voice_route_choice choices[16] = {0};
 		s_voice_route_choice *choice = choices;
 		for (long player = 0; player < 16; player++)
 		{
 			long route = 0;
-			if ((local & (1 << player)) && function_54df0(player) && valid)
+			if ((local & (1 << player)) && voice_player_is_in_world(player) && valid)
 			{
-				long requested = function_57c20(settings, player, talker, mode);
-				long result = function_57d60(requested, player, talker);
+				long requested = voice_player_settings_choose_route(settings, player, talker, mode);
+				long result = voice_route_apply_port_state(requested, player, talker);
 				if (requested == 1) settings->unknown148[talker] = g_510c54->game_time;
-				if (result == 3) choice->distance = function_57a80(player, talker);
+				if (result == 3) choice->distance = voice_get_player_distance(player, talker);
 				route = result;
 				if (route) settings->unknownc4 |= 1 << talker;
 			}
@@ -2951,32 +2976,34 @@ void __stdcall function_56df0(s_voice_player_settings *settings, long talker, lo
 			choice->mode = route;
 			choice++;
 		}
-		function_57eb0(settings, talker, choices, 16);
+		voice_talker_apply_routes(settings, talker, choices, 16);
 	}
 }
 
-void __stdcall function_56f60(c_voice_observer *observer);
-void __stdcall function_57360(c_voice_observer *observer);
+void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer);
+void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer);
 
+// Updates which players hear each other, by the rules of a running game or of the lobby.
 // @retail 0x56b70
-void function_56b70(s_voice_player_settings *settings)
+void voice_player_settings_update(s_voice_player_settings *settings)
 {
 	if (settings->initialized)
 	{
 		if (voice_mode_is_active())
 		{
-			function_56f60((c_voice_observer *)settings);
-			function_57080((s_voice_player_values *)settings);
-			function_57360((c_voice_observer *)settings);
-			function_577d0(settings);
+			voice_observer_play_death_cutoff((c_voice_observer *)settings);
+			voice_player_settings_update_proximity((s_voice_player_values *)settings);
+			voice_observer_update_local_talkers((c_voice_observer *)settings);
+			voice_player_settings_update_dead(settings);
 		}
 		else if (voice_mode_is_passive())
-			function_57960(settings);
+			voice_player_settings_update_passive(settings);
 	}
 }
 
+// Runs voice chat for a frame: engine work, mode, talkers, relay member and talk targets.
 // @retail 0x53610
-void function_53610(void)
+void voice_run_frame(void)
 {
 	if (voice_available())
 	{
@@ -2988,7 +3015,7 @@ void function_53610(void)
 			long kind = 0;
 			if (voice_available()) kind = g_4c9878.session_kind;
 			if (!kind) g_4c9878.mode = 0;
-			function_54590();
+			voice_channels_reset_on_player_change();
 			bool (*query_enabled)(void) = voice_is_enabled;
 			if (!query_enabled())
 			{
@@ -2997,10 +3024,10 @@ void function_53610(void)
 			}
 			else
 			{
-				function_54030();
-				function_53e30();
-				function_56b70(&g_527104.settings);
-				if (g_5259b8.enabled) function_55990(&g_5259b8);
+				voice_update_talkers();
+				voice_choose_relay_member();
+				voice_player_settings_update(&g_527104.settings);
+				if (g_5259b8.enabled) voice_player_values_update(&g_5259b8);
 			}
 		}
 	}
@@ -3014,8 +3041,9 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
  return count;
 }
 
+// Reads a channel's entries from a voice packet, playing them here and queueing those to relay to others.
 // @retail 0x55e10
-long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
+long __stdcall voice_channel_read_entries(s_voice_channel *channel, byte *data, long size, bool relay)
 {
 	long consumed;
 	if (voice_packet_clamp_count(data[1], 1, 16) != data[1])
@@ -3041,7 +3069,7 @@ long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, b
 				{
 					if (voice_has_remote_talker(channel->index))
 					{
-						function_56df0(&g_527104.settings, channel->index, packet[0]);
+						voice_talker_update_active_routes(&g_527104.settings, channel->index, packet[0]);
 						voice_submit_incoming_packet(channel->index, packet + 3, 10);
 					}
 					members &= ~(1 << member);
@@ -3051,7 +3079,7 @@ long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, b
 					s_voice_route route;
 					route.members = 0;
 					route.unknown02 = 0;
-					function_565c0(&g_527104, members, &route);
+					voice_routing_build_route(&g_527104, members, &route);
 					voice_channel_add_packet(channel, (const s_voice_packet_header *)&route,
 						packet + 3, 10, (const bool *)packet);
 				}
@@ -3061,7 +3089,7 @@ long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, b
 				if (packet[0] >= 2) { consumed = NONE; break; }
 				if (voice_has_remote_talker_inlined(channel->index))
 				{
-					function_56df0(&g_527104.settings, channel->index, packet[0]);
+					voice_talker_update_active_routes(&g_527104.settings, channel->index, packet[0]);
 					voice_submit_incoming_packet(channel->index, packet + 1, 10);
 				}
 			}
@@ -3073,8 +3101,9 @@ long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, b
 	return consumed;
 }
 
+// Checks a received voice packet and hands each channel its entries.
 // @retail 0x564c0
-void function_564c0(s_voice_channels *channels, byte *data, long size)
+void voice_channels_read_packet(s_voice_channels *channels, byte *data, long size)
 {
  if (channels->initialized)
  {
@@ -3088,7 +3117,7 @@ void function_564c0(s_voice_channels *channels, byte *data, long size)
    if (voice_packet_clamp_count(packet[0], 0, 15) != packet[0]) return;
    if (voice_packet_clamp_count(packet[1], 1, 15) == packet[1])
    {
-    long consumed = function_55e10(&channels->channels[packet[0]], packet, size, relay);
+    long consumed = voice_channel_read_entries(&channels->channels[packet[0]], packet, size, relay);
     if (consumed <= 0) return;
     size -= consumed;
     packet += consumed;
@@ -3097,9 +3126,10 @@ void function_564c0(s_voice_channels *channels, byte *data, long size)
  }
 }
 
+// Passes voice data from the network to the voice channels while voice is enabled.
 // @retail 0x54810
-void __stdcall function_054810(void const *data, long size)
+void __stdcall voice_receive_packet(void const *data, long size)
 {
  if (voice_is_enabled())
-  function_564c0(&g_525a00, (byte *)data, size);
+  voice_channels_read_packet(&g_525a00, (byte *)data, size);
 }

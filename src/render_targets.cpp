@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /Gr
 #include "launch_stack_storage.h"
 #include "timed_effect.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 
 /* 0x98-byte entries starting at 0x4b4b58 */
-struct s_unknown_01dcc0
+struct s_render_target
 {
 	byte unknown00[4];
 	long sub_header[5];                         /* +0x04 */
@@ -21,14 +21,15 @@ struct s_unknown_01dcc0
 	byte unknown96[2];
 };
 
-s_unknown_01dcc0 g_4b4b58[39];
+s_render_target g_4b4b58[39];
 
-void function_12d520(long address);
+void texture_cache_take_back_block(long address);
 
-bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data);
+bool render_target_create(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data);
 
+// Takes memory from the top of the physical allocator and makes a linear render target in it.
 // @retail 0x1db10
-bool function_1db10(long index, long width, long height, long unused, bool alternate)
+bool render_target_create_permanent(long index, long width, long height, long unused, bool alternate)
 {
 	(void)&index;
 	(void)&width;
@@ -52,15 +53,16 @@ bool function_1db10(long index, long width, long height, long unused, bool alter
 				XPhysicalProtect(data, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 		}
 	}
-	return function_1df20(index, 1, width, height, alternate, true, 1, data);
+	return render_target_create(index, 1, width, height, alternate, true, 1, data);
 }
 
+// Waits, within a limit, until the graphics chip is done with a render target, then gives its memory back.
 // @retail 0x1db90
-void __stdcall function_1db90(void *unused, long index)
+void __stdcall render_target_release(void *unused, long index)
 {
     (void)&unused;
     (void)&index;
-    s_unknown_01dcc0 *entry = &g_4b4b58[index];
+    s_render_target *entry = &g_4b4b58[index];
     if (entry->data)
     {
         index = 0;
@@ -81,7 +83,7 @@ void __stdcall function_1db90(void *unused, long index)
             }
             ++index;
         } while (index <= 100000 && busy);
-        function_12d520((long)entry->data);
+        texture_cache_take_back_block((long)entry->data);
         entry->width = 0;
         entry->height = 0;
         entry->data = 0;
@@ -90,8 +92,9 @@ void __stdcall function_1db90(void *unused, long index)
     }
 }
 
+// Returns which of the two targets that hold a copy of the screen is in use, or -1.
 // @retail 0x25960
-long function_25960(void)
+long render_target_get_screen_copy(void)
 {
 	long result = NONE;
 	if (g_4b4b58[20].data && !g_4b4b58[20].flag95)
@@ -101,10 +104,11 @@ long function_25960(void)
 	return result;
 }
 
+// Returns the texture header of a render target, or null when it has no memory.
 // @retail 0x1dcc0
-void *function_01dcc0(long index)
+void *render_target_get_texture(long index)
 {
-	s_unknown_01dcc0 *e = &g_4b4b58[index];
+	s_render_target *e = &g_4b4b58[index];
 	void *result = 0;
 	if (e->data != 0 && !e->flag95)
 	{
@@ -113,10 +117,11 @@ void *function_01dcc0(long index)
 	return result;
 }
 
+// Returns the surface of the first level of a render target, or null when it has none.
 // @retail 0x1dcf0
-void *function_01dcf0(long index)
+void *render_target_get_surface(long index)
 {
-	s_unknown_01dcc0 *e = &g_4b4b58[index];
+	s_render_target *e = &g_4b4b58[index];
 	void *result = 0;
 	if (e->data != 0 && !e->flag95 && e->element_count > 0)
 	{
@@ -125,10 +130,11 @@ void *function_01dcf0(long index)
 	return result;
 }
 
+// Returns the surface of the given level of a render target, or null when it has none.
 // @retail 0x1dd20
-void *function_01dd20(long index, long element)
+void *render_target_get_level_surface(long index, long element)
 {
-	s_unknown_01dcc0 *e = &g_4b4b58[index];
+	s_render_target *e = &g_4b4b58[index];
 	void *result = 0;
 	if (e->data != 0 && !e->flag95 && element >= 0 && element < e->element_count)
 	{
@@ -137,10 +143,11 @@ void *function_01dd20(long index, long element)
 	return result;
 }
 
+// Gives the width and height of a render target; the screen targets count as 640 by 480.
 // @retail 0x1dd60
-bool function_01dd60(long index, long *width, long *height)
+bool render_target_get_size(long index, long *width, long *height)
 {
-	s_unknown_01dcc0 *e = &g_4b4b58[index];
+	s_render_target *e = &g_4b4b58[index];
 	bool result;
 	if (e->data != 0 && !e->flag95)
 	{
@@ -163,10 +170,11 @@ bool function_01dd60(long index, long *width, long *height)
 	return result;
 }
 
+// Changes the width and height of a render target and packs them into its headers.
 // @retail 0x1ddd0
-void function_01ddd0(long index, dword width, dword height)
+void render_target_set_size(long index, dword width, dword height)
 {
-	s_unknown_01dcc0 *e = &g_4b4b58[index];
+	s_render_target *e = &g_4b4b58[index];
 	long pitch = width * sizeof(dword) / 64;
 	long value = ((pitch - 1) << 24) | ((height - 1) << 12) | (width - 1);
 	value = e->flag94 ? value : 0;
@@ -176,10 +184,11 @@ void function_01ddd0(long index, dword width, dword height)
 	e->elements[0][4] = value;
 }
 
+// Tells whether a render target has memory and is not about to be released.
 // @retail 0x1de20
-bool function_01de20(long index)
+bool render_target_is_available(long index)
 {
-	s_unknown_01dcc0 *e = &g_4b4b58[index];
+	s_render_target *e = &g_4b4b58[index];
 	bool result = false;
 	if (e->data != 0 && !e->flag95)
 	{
@@ -189,16 +198,17 @@ bool function_01de20(long index)
 }
 
 
-dword function_1d6f0(bool linear, bool alternate, dword format, long width, long height);
+dword texture_pack_format(bool linear, bool alternate, dword format, long width, long height);
 long g_55e6c0;
 
+// Fills an empty render target: its size, texture header and up to four levels in the given memory.
 // @retail 0x1df20
-bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
+bool render_target_create(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
     bool result = true;
     if (data)
     {
-        s_unknown_01dcc0 *entry = &g_4b4b58[index];
+        s_render_target *entry = &g_4b4b58[index];
         if (entry->data || entry->flag95)
             result = false;
         else
@@ -218,7 +228,7 @@ bool function_1df20(long index, long kind, long width, long height, bool alterna
             long pitch = width * sizeof(dword) / 64;
             long packed = ((pitch - 1) << 24) | ((height - 1) << 12) | (width - 1);
             entry->sub_header[4] = linear ? packed : 0;
-            entry->sub_header[3] = function_1d6f0(linear, alternate, count, width, height);
+            entry->sub_header[3] = texture_pack_format(linear, alternate, count, width, height);
             D3DResource_Register((D3DResource *)entry->sub_header, data);
             for (long i = 0; i < entry->element_count; ++i)
             {
@@ -227,7 +237,7 @@ bool function_1df20(long index, long kind, long width, long height, bool alterna
                 entry->elements[i][1] = entry->sub_header[1] + offset;
                 entry->elements[i][2] = entry->sub_header[2];
                 entry->elements[i][4] = entry->sub_header[4];
-                entry->elements[i][3] = function_1d6f0(linear, alternate, 1, width >> i, height >> i);
+                entry->elements[i][3] = texture_pack_format(linear, alternate, 1, width >> i, height >> i);
                 entry->elements[i][5] = (long)entry->sub_header;
                 ++entry->sub_header[0];
                 offset += bytes;
@@ -240,31 +250,33 @@ bool function_1df20(long index, long kind, long width, long height, bool alterna
     return result;
 }
 
-long function_12d400(long type, long size, long user_data, long update, long release);
+long texture_cache_borrow_memory_with_timeout(long type, long size, long user_data, long update, long release);
 
+// Makes a render target in memory borrowed from the texture cache, which can take it back.
 // @retail 0x1dc40
-bool function_1dc40(long index, long width, long height)
+bool render_target_create_temporary(long index, long width, long height)
 {
     (void)&width;
     (void)&height;
     long size = ((width + 63) & ~63) * height * 4;
     long active = g_485898 >= 4 && g_485898 <= 7;
-    void *data = (void *)function_12d400((long)((byte)active != 0) + 1, size, index, 0, (long)function_1db90);
+    void *data = (void *)texture_cache_borrow_memory_with_timeout((long)((byte)active != 0) + 1, size, index, 0, (long)render_target_release);
     if (data)
         XPhysicalProtect(data, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
-    return function_1df20(index, 3, width, height, false, true, 1, data);
+    return render_target_create(index, 3, width, height, false, true, 1, data);
 }
 
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 extern long g_4b9970[12];
 
+// Frees targets that are leaving and idle, and makes or drops the screen copy as the object camera needs.
 // @retail 0x1de50
-void function_1de50(void)
+void render_targets_update(void)
 {
 	for (long index = 0; index < 39; ++index)
 	{
-		s_unknown_01dcc0 *entry = &g_4b4b58[index];
+		s_render_target *entry = &g_4b4b58[index];
 		if (entry->flag95)
 		{
 			if (!entry->data || D3DResource_IsBusy((D3DResource *)entry->sub_header))
@@ -275,7 +287,7 @@ void function_1de50(void)
 				if (D3DResource_IsBusy((D3DResource *)entry->elements[i]))
 					goto entry_in_use;
 			}
-			function_12d520((long)entry->data);
+			texture_cache_take_back_block((long)entry->data);
 		}
 		else if (entry->data)
 			continue;
@@ -297,7 +309,7 @@ void function_1de50(void)
 			g_4b4b58[18].flag95 = 1;
 	}
 	else if (!g_4b4b58[18].data)
-		function_1dc40(18, 640, 480);
+		render_target_create_temporary(18, 640, 480);
 }
 
 PRIVATE __forceinline void *allocate_entry_bytes(long index, long size)
@@ -310,33 +322,33 @@ PRIVATE __forceinline void *allocate_entry_bytes(long index, long size)
 /* Entry 9's allocations start again twice below: each restart hands out
    the entry's data itself and sets the offset past that first block. */
 // @retail 0x1d770
-bool function_1d770()
+bool render_targets_initialize()
 {
     bool success;
     void *data;
-    success = (function_1db10(1, 640, 480, 1, false)) &&
-        (function_1df20(5, 2, 320, 240, false, true, 1, allocate_entry_bytes(1, 307200))) &&
-        (function_1df20(6, 2, 320, 240, false, true, 1, allocate_entry_bytes(1, 307200))) &&
-        (function_1db10(9, 512, 512, 1, true)) &&
-        (function_1df20(10, 2, 128, 128, false, true, 1, allocate_entry_bytes(9, 65536))) &&
-        (function_1df20(11, 2, 128, 128, false, true, 1, allocate_entry_bytes(9, 65536))) &&
-        (function_1df20(12, 2, 128, 128, false, true, 1, allocate_entry_bytes(9, 65536))) &&
-        (*(long *)g_4b4b58[9].unknown8c = 92160, function_1df20(7, 2, 160, 120, false, true, 1, g_4b4b58[9].data)) &&
-        (function_1df20(8, 2, 160, 120, false, true, 1, allocate_entry_bytes(9, 92160))) &&
-        (function_1df20(19, 2, 320, 240, false, true, 1, allocate_entry_bytes(9, 307200))) &&
-        (function_1df20(13, 2, 256, 256, false, false, 3, g_4b4b58[9].data)) &&
-        (*(long *)g_4b4b58[9].unknown8c = 524288, function_1df20(21, 2, 512, 256, false, false, 1, g_4b4b58[9].data)) &&
-        (function_1df20(22, 2, 512, 256, false, false, 1, allocate_entry_bytes(9, 524288)));
+    success = (render_target_create_permanent(1, 640, 480, 1, false)) &&
+        (render_target_create(5, 2, 320, 240, false, true, 1, allocate_entry_bytes(1, 307200))) &&
+        (render_target_create(6, 2, 320, 240, false, true, 1, allocate_entry_bytes(1, 307200))) &&
+        (render_target_create_permanent(9, 512, 512, 1, true)) &&
+        (render_target_create(10, 2, 128, 128, false, true, 1, allocate_entry_bytes(9, 65536))) &&
+        (render_target_create(11, 2, 128, 128, false, true, 1, allocate_entry_bytes(9, 65536))) &&
+        (render_target_create(12, 2, 128, 128, false, true, 1, allocate_entry_bytes(9, 65536))) &&
+        (*(long *)g_4b4b58[9].unknown8c = 92160, render_target_create(7, 2, 160, 120, false, true, 1, g_4b4b58[9].data)) &&
+        (render_target_create(8, 2, 160, 120, false, true, 1, allocate_entry_bytes(9, 92160))) &&
+        (render_target_create(19, 2, 320, 240, false, true, 1, allocate_entry_bytes(9, 307200))) &&
+        (render_target_create(13, 2, 256, 256, false, false, 3, g_4b4b58[9].data)) &&
+        (*(long *)g_4b4b58[9].unknown8c = 524288, render_target_create(21, 2, 512, 256, false, false, 1, g_4b4b58[9].data)) &&
+        (render_target_create(22, 2, 512, 256, false, false, 1, allocate_entry_bytes(9, 524288)));
     *(long *)g_4b4b58[9].unknown8c = 0;
     if (!success) goto failure;
     data = allocate_entry_bytes(9, 307200);
-    if (!function_1df20(25, 2, 320, 240, false, true, 1, data)) goto failure;
+    if (!render_target_create(25, 2, 320, 240, false, true, 1, data)) goto failure;
     data = allocate_entry_bytes(9, 307200);
-    if (!function_1df20(26, 2, 320, 240, false, true, 1, data)) goto failure;
+    if (!render_target_create(26, 2, 320, 240, false, true, 1, data)) goto failure;
     data = allocate_entry_bytes(9, 307200);
-    if (!function_1df20(27, 2, 320, 240, false, true, 1, data)) goto failure;
-    if (!function_1df20(23, 2, 320, 240, false, true, 1, g_4b4b58[1].data)) goto failure;
-    if (function_1db10(15, 64, 64, 0, false))
+    if (!render_target_create(27, 2, 320, 240, false, true, 1, data)) goto failure;
+    if (!render_target_create(23, 2, 320, 240, false, true, 1, g_4b4b58[1].data)) goto failure;
+    if (render_target_create_permanent(15, 64, 64, 0, false))
         return true;
 failure:
     return false;

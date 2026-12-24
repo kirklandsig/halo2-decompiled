@@ -3,7 +3,7 @@
 // its storage back unless the top bit of its capacity is set.
 #include "physics_allocator.h"
 
-class class_309900
+class c_havok_hull_face_buffer
 {
 public:
 	void *data;
@@ -13,8 +13,8 @@ public:
 	void release();
 };
 
-// The linked 80-byte array cleanup is the entries50_309990 destructor.
-void class_309900::release()
+// The linked 80-byte array cleanup is the s_havok_hull_face_allocation destructor.
+void c_havok_hull_face_buffer::release()
 {
 	if ((capacity & 0x80000000) == 0)
 	{

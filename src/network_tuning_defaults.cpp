@@ -1,20 +1,21 @@
-// unknown_0662e0.cpp: the defaults of the network configuration
-#include "unknown_11c920.h"
-#include "unknown_0662e0.h"
+// network_tuning_defaults.cpp: the defaults of the network configuration
+#include "base_definitions.h"
+#include "network_configuration_records.h"
 #include <string.h>
 
 // @flags /O2 /arch:SSE /Gr
 
 s_network_configuration g_4ce040;
 
-void function_66db0();
-void function_67090();
-void function_67200();
-void function_67a40();
+void network_configuration_set_event_defaults();
+void network_configuration_set_entity_creation_defaults();
+void network_configuration_set_entity_update_defaults();
+void network_configuration_set_observer_defaults();
 void network_configuration_set_simulation_defaults();
 
+// Sets the default priorities and timeouts of the 26 kinds of simulation events.
 // @retail 0x66db0
-void function_66db0()
+void network_configuration_set_event_defaults()
 {
 	g_network_configuration.entries_d20[25].real0 = 0.75f;
 	g_network_configuration.entries_d20[25].value4 = 10000;
@@ -102,8 +103,9 @@ void function_66db0()
 	g_network_configuration.entries_d20[6].value4 = 5000;
 }
 
+// Sets the default weights and distances that rank the creation of each kind of entity.
 // @retail 0x67090
-void function_67090()
+void network_configuration_set_entity_creation_defaults()
 {
 	g_network_configuration.entries_f28[0].real0 = 0.7f;
 	g_network_configuration.entries_f28[1].real0 = 0.7f;
@@ -144,8 +146,9 @@ void function_67090()
 	g_network_configuration.entries_f28[8].real4 = 100.0f;
 }
 
+// Sets the default distances, periods and weights that rank the updates of each kind of entity.
 // @retail 0x67200
-void function_67200()
+void network_configuration_set_entity_update_defaults()
 {
 	g_network_configuration.entries_f28[0].real1c = 1.0f;
 	g_network_configuration.entries_f28[0].real18 = 0.6f;
@@ -372,13 +375,14 @@ void network_configuration_set_simulation_defaults()
 	g_network_configuration.valued14 = 2000;
 	g_network_configuration.valued18 = 5;
 	g_network_configuration.valued1c = 180000;
-	function_66db0();
-	function_67090();
-	function_67200();
+	network_configuration_set_event_defaults();
+	network_configuration_set_entity_creation_defaults();
+	network_configuration_set_entity_update_defaults();
 }
 
+// Sets the defaults of the network observer: channel timeouts, bandwidth probes and rate limits.
 // @retail 0x67a40
-void function_67a40()
+void network_configuration_set_observer_defaults()
 {
 	g_network_configuration.value14a0 = 1;
 	g_network_configuration.value14a4 = 0;
@@ -800,7 +804,7 @@ void network_configuration_set_defaults()
 	configuration->real144c = 0.32f;
 	configuration->real1450 = 0.3f;
 
-	function_67a40();
+	network_configuration_set_observer_defaults();
 
 	configuration->value1454 = 1000;
 	configuration->value1458 = 8000;

@@ -16,10 +16,10 @@ ALLOCATE, RELEASE, ADD, REMOVE = STOP + 0x100, STOP + 0x110, STOP + 0x120, STOP 
 
 def test_contact_storage_growth_and_reuse(solver_images):
     retail, compiled, symbols = solver_images
-    names = {0x31c000: 'contact_default_31c000::contact_default_31c000',
+    names = {0x31c000: 'c_havok_default_contact_constraint::c_havok_default_contact_constraint',
              0x31be80: 'lane_b_contact_constraint_prefix::add',
              0x31bc90: 'lane_b_contact_constraint_prefix::remove',
-             0x315510: 'contact_constraint_315510::~contact_constraint_315510'}
+             0x315510: 'c_havok_contact_constraint::~c_havok_contact_constraint'}
     for seed in range(64):
         data = bytearray(random.Random(seed + 4000).randbytes(65536))
         put(data, OBJECT + 4, 'H', 0x110)
@@ -68,7 +68,7 @@ def test_contact_storage_growth_and_reuse(solver_images):
                 if va == 0x315510:
                     tables = [(0, 'c_sized_reference', 0x452c30), (8, 'lane_a_constraint_interface', 0x415340)]
                 else:
-                    tables = [(0, 'contact_default_31c000', 0x4153c8), (8, 'contact_default_31c000', 0x4153b8)]
+                    tables = [(0, 'c_havok_default_contact_constraint', 0x4153c8), (8, 'c_havok_default_contact_constraint', 0x4153b8)]
                 for offset, name, table in tables:
                     normalize_table(normalized, OBJECT - HEAP + offset, original, symbols, name, table)
                 snapshots.append(normalized)

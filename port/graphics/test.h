@@ -41,8 +41,8 @@ static inline bool test_writable(void *block, unsigned long size, unsigned char 
 	return true;
 }
 
-/* the namespace the game declares itself (unknown_015d00.cpp,
-   unknown_020560.cpp, unknown_01cf50.cpp, unknown_023540.cpp) */
+/* the namespace the game declares itself (push_buffer_reserve.cpp,
+   render_filters_and_visibility.cpp, render_device.cpp, fullscreen_passes.cpp) */
 namespace D3D
 {
 	struct CDevice
@@ -61,7 +61,7 @@ namespace D3D
 	}
 }
 
-/* unknown_0158f0.cpp */
+/* texture_creation.cpp */
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
 /* the device's video memory in use (a host C call of the device's own) */

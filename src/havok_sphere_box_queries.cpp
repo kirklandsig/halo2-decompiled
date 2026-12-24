@@ -8,7 +8,7 @@
 #include "sphere_box_2f1ea0.h"
 
 // a point placed by a transform
-struct placed_point_2f23c0
+struct s_havok_sphere_box_world_point
 {
 	__m128 value;
 
@@ -22,76 +22,78 @@ struct placed_point_2f23c0
 	}
 };
 
-class collector_2f23c0
+class c_havok_sphere_box_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_pair(body_2f23c0 const *a, body_2f23c0 const *b) {}
+	virtual void add_pair(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b) {}
 };
 
 // a contact: where the two sides touch, and the two sides
-struct contact_2f2130
+struct s_havok_sphere_box_hit
 {
-	contact_point_2f1ea0 where;
-	body_2f23c0 const *a;
-	body_2f23c0 const *b;
+	s_havok_sphere_box_contact where;
+	s_havok_sphere_box_body const *a;
+	s_havok_sphere_box_body const *b;
 };
 
-class contact_collector_2f2130
+class c_havok_sphere_box_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_contact(contact_2f2130 const *contact) {}
+	virtual void add_contact(s_havok_sphere_box_hit const *contact) {}
 };
 
 // the contact of a sphere with a box, passed on when they are within the
 // tolerance or the centre is inside the box
-__forceinline void pass_sphere_box_contact_2f1ea0(void const *a, void const *b, void const *input, void *collector)
+__forceinline void havok_sphere_box_report_contact(void const *a, void const *b, void const *input, void *collector)
 {
 	timer_add_2ebc80("TtSphereBox");
-	contact_2f2130 contact;
-	contact.a = (body_2f23c0 const *)a;
-	contact.b = (body_2f23c0 const *)b;
+	s_havok_sphere_box_hit contact;
+	contact.a = (s_havok_sphere_box_body const *)a;
+	contact.b = (s_havok_sphere_box_body const *)b;
 	if (sphere_box_contact_2f1ea0(a, b, input, contact.where))
 	{
-		((contact_collector_2f2130 *)collector)->add_contact(&contact);
+		((c_havok_sphere_box_collector *)collector)->add_contact(&contact);
 	}
 	timer_add_2ebc80("Et");
 }
 
-class class_2f1ea0
+class c_havok_sphere_box_closest_view
 {
 public:
-	void function_2f1ea0(void const *a, void const *b, void const *input, void *collector);
+	void havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector);
 };
 
+// Passes the contact of the sphere and the box to the collector when they are within the tolerance.
 // @retail 0x2f1ea0
-void class_2f1ea0::function_2f1ea0(void const *a, void const *b, void const *input, void *collector)
+void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector)
 {
-	pass_sphere_box_contact_2f1ea0(a, b, input, collector);
+	havok_sphere_box_report_contact(a, b, input, collector);
 }
 
 // the same as a function
 // @retail 0x2f2130
-void __cdecl function_2f2130(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_sphere_box_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	pass_sphere_box_contact_2f1ea0(a, b, input, collector);
+	havok_sphere_box_report_contact(a, b, input, collector);
 }
 
+// Reports a sphere whose center is closer to a box than the sum of their radii.
 // @retail 0x2f23c0
-void __cdecl function_2f23c0(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, collector_2f23c0 *collector)
+void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector)
 {
 	timer_add_2ebc80("TtSphereBox");
-	sphere_2f23c0 const *sphere = (sphere_2f23c0 const *)a->shape;
-	box_2f23c0 const *box = (box_2f23c0 const *)b->shape;
+	s_havok_sphere_radius_view const *sphere = (s_havok_sphere_radius_view const *)a->shape;
+	s_havok_rounded_box_geometry const *box = (s_havok_rounded_box_geometry const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
 	c_query_point local;
 	local.inverse_transform(&b->motion->transform, centre);
 	__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_sign_mask_4124a0);
 	__m128 const magnitude = _mm_and_ps(local.value, *(__m128 const *)g_magnitude_mask_455940);
-	placed_point_2f23c0 nearest;
+	s_havok_sphere_box_world_point nearest;
 	nearest.value = _mm_xor_ps(_mm_min_ps(magnitude, box->half_extents), sign);
-	placed_point_2f23c0 world;
+	s_havok_sphere_box_world_point world;
 	world.set_transformed(&b->motion->transform, &nearest.value);
 	__m128 const offset = _mm_sub_ps(world.value, *centre);
 	__m128 const squares = _mm_mul_ps(offset, offset);

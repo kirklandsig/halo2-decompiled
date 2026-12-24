@@ -1,28 +1,28 @@
 #include <string.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1523c0.h"
+#include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
 #include "engine_peer.h"
-#include "unknown_2bd960.h"
-#include "unknown_13927e.h"
+#include "hill_and_territories.h"
+#include "map_marker_lists.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-/* UNKNOWN_2BD0B0.CPP: the game engine whose vtable is at 0x45c878 (the third
-   engine object at 0x47fc88): its slots 0..28, which unknown_1523c0.h numbers
+/* HILL_GAME_ENGINE.CPP: the game engine whose vtable is at 0x45c878 (the third
+   engine object at 0x47fc88): its slots 0..28, which multiplayer_mode_classes.h numbers
    v22..v50 (its slots from 30 on are c_game_engine_a's in
-   unknown_2bd960.cpp), and the helpers they use. The engine keeps a list of
+   hill_and_territories.cpp), and the helpers they use. The engine keeps a list of
    the distinct marker groups (marker types 11..18) to pick from at random,
-   and its state (g_51ecc8, defined by unknown_2bd960.cpp) in the multiplayer
+   and its state (g_51ecc8, defined by hill_and_territories.cpp) in the multiplayer
    globals at +0xfc. */
 
-struct s_state_2bd;
-struct s_polygon_2be;
-extern s_state_2bd *g_51ecc8;
+struct s_hill_state;
+struct s_hill_polygon;
+extern s_hill_state *g_51ecc8;
 
 /* the players (0x21c bytes) */
-struct s_player_2bd0
+struct s_hill_player_view
 {
 	short identifier;
 	byte unknown02[0x2c - 2];
@@ -34,7 +34,7 @@ struct s_player_2bd0
 	byte unknown1ba[0x21c - 0x1ba];
 };
 
-struct s_game_options_2bd0
+struct s_hill_game_options_view
 {
 	byte unknown00[0x1128];
 	bool flag1128;
@@ -43,21 +43,22 @@ struct s_game_options_2bd0
 short g_5092e8;
 short g_5092f0[8];
 
-void function_2bd960();
-bool function_2be880(long player_index, s_polygon_2be *polygon);
+void hill_reset_colors();
+bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon);
 
 /* the engine object (0x47fc88; the engine pointer array at 0x475af0 points at it) */
-c_game_engine_45c878 g_47fc88;
+c_hill_game_engine g_47fc88;
 /* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
 c_game_engine *g_475af8 = &g_47fc88;
 
-static inline s_player_2bd0 *player_get_2bd0(long player_index)
+static inline s_hill_player_view *player_get_2bd0(long player_index)
 {
-	return (s_player_2bd0 *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_player_2bd0));
+	return (s_hill_player_view *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_hill_player_view));
 }
 
+// Picks a hill from a random starting point, skipping the excluded hill, or returns -1 if none qualifies.
 // @retail 0x2bd0b0
-long function_2bd0b0(long excluded)
+long hill_choose_next(long excluded)
 {
 	dword *seed = &g_4e7408->unknown0;
 	long result = NONE;
@@ -79,12 +80,12 @@ long function_2bd0b0(long excluded)
 }
 
 // @retail 0x2bd140
-bool c_game_engine_45c878::v23()
+bool c_hill_game_engine::v23()
 {
 	s_palette_source_globals *globals = g_4e0350;
 	byte *state = (byte *)g_4e9ae8 + 0xfc;
 
-	g_51ecc8 = (s_state_2bd *)state;
+	g_51ecc8 = (s_hill_state *)state;
 	memset(state, 0, 0x1dc);
 	g_5092e8 = 0;
 	for (short i = 0; i < globals->marker_count; i++)
@@ -109,12 +110,12 @@ bool c_game_engine_45c878::v23()
 				g_5092f0[g_5092e8++] = type - 11;
 		}
 	}
-	function_2bd960();
+	hill_reset_colors();
 	return true;
 }
 
 /* the state as v25 sets it */
-struct s_state_2bd0
+struct s_hill_move_state
 {
 	byte unknown000[0x1a0];
 	long hill_index;
@@ -122,18 +123,18 @@ struct s_state_2bd0
 };
 
 // @retail 0x2bd200
-bool c_game_engine_45c878::v25()
+bool c_hill_game_engine::v25()
 {
-	s_state_2bd0 *state = (s_state_2bd0 *)g_51ecc8;
+	s_hill_move_state *state = (s_hill_move_state *)g_51ecc8;
 
 	state->hill_index = 0;
 	state->time_to_move = g_4e6948->s230 * g_510c54->field_2_3;
-	((s_polygon_2be *)state)->hill_set(0);
+	((s_hill_polygon *)state)->hill_set(0);
 	return true;
 }
 
 // @retail 0x2bd260
-void c_game_engine_45c878::v28(long a)
+void c_hill_game_engine::v28(long a)
 {
 	s_event event;
 
@@ -142,13 +143,13 @@ void c_game_engine_45c878::v28(long a)
 	game_engine_event_send_inline(&event);
 }
 
-void hill_marker(long local_player, s_polygon_2be *hill);
+void hill_marker(long local_player, s_hill_polygon *hill);
 bool player_iterator_next(long *iterator);
 
 /* a player iterator: the current player before the iterator (0x19f240) */
-struct s_player_iterator_2bd0
+struct s_hill_player_iterator
 {
-	s_player_2bd0 *player;
+	s_hill_player_view *player;
 	s_record_pool *data;
 	long index;
 	long absolute_index;
@@ -170,7 +171,7 @@ static inline bool game_engine_teams_friendly_2bd0(short team, short other_team)
 /* the hill's marker, and in team games the markers of the other teams'
    players */
 // @retail 0x2bd820
-void c_game_engine_45c878::v36(long local_player)
+void c_hill_game_engine::v36(long local_player)
 {
 	long player_index = NONE;
 
@@ -178,14 +179,14 @@ void c_game_engine_45c878::v36(long local_player)
 	{
 		player_index = g_4e8c20->entries[local_player];
 	}
-	hill_marker(local_player, (s_polygon_2be *)g_51ecc8);
+	hill_marker(local_player, (s_hill_polygon *)g_51ecc8);
 	if (player_index != NONE)
 	{
-		s_player_2bd0 *player = player_get_2bd0(player_index);
+		s_hill_player_view *player = player_get_2bd0(player_index);
 
 		if (player->object_index != NONE)
 		{
-			s_player_iterator_2bd0 iterator;
+			s_hill_player_iterator iterator;
 
 			iterator.data = g_4e8c24;
 			iterator.absolute_index = NONE;
@@ -198,9 +199,9 @@ void c_game_engine_45c878::v36(long local_player)
 				{
 					s_marker_list list;
 
-					if (function_162550(other, &list))
+					if (player_marker_build(other, &list))
 					{
-						function_24e59f(&list);
+						hud_marker_draw_list(&list);
 					}
 				}
 			}
@@ -209,14 +210,14 @@ void c_game_engine_45c878::v36(long local_player)
 }
 
 // @retail 0x2bd2c0
-void c_game_engine_45c878::v37(long player_index)
+void c_hill_game_engine::v37(long player_index)
 {
-	s_player_2bd0 *player = player_get_2bd0(player_index);
+	s_hill_player_view *player = player_get_2bd0(player_index);
 
 	if (player->object_index != NONE &&
-		!((s_game_options_2bd0 *)g_4e6948)->flag1128 &&
+		!((s_hill_game_options_view *)g_4e6948)->flag1128 &&
 		g_4e6948->mode != 4 &&
-		function_2be880(player_index, (s_polygon_2be *)g_51ecc8))
+		hill_has_player_in_bounds(player_index, (s_hill_polygon *)g_51ecc8))
 	{
 		player->time_inside++;
 	}
@@ -226,8 +227,9 @@ void c_game_engine_45c878::v37(long player_index)
 	}
 }
 
+// Returns a mask of teams represented by active players in the supplied player mask.
 // @retail 0x2bd330
-long function_2bd330(word player_mask)
+long hill_get_team_mask(word player_mask)
 {
 	s_record_pool *players = g_4e8c24;
 	long team_mask = 0;
@@ -238,7 +240,7 @@ long function_2bd330(word player_mask)
 		{
 			if (i != NONE && i >= 0 && i < players->high_water_index)
 			{
-				s_player_2bd0 *player = (s_player_2bd0 *)(players->data + players->size * i);
+				s_hill_player_view *player = (s_hill_player_view *)(players->data + players->size * i);
 
 				if (player->identifier != 0 && player->team != NONE)
 					team_mask |= 1 << player->team;
@@ -249,21 +251,21 @@ long function_2bd330(word player_mask)
 }
 
 bool player_iterator_next_with_unit(long *iterator);
-bool function_15eaf0();
+bool game_engine_is_team_game();
 
 /* announces a change of the teams on the hill: one team alone on it, or a
    team that was alone there joined by others */
 // @retail 0x2bd460
-void function_2bd460(long before_players, long after_players)
+void hill_announce_control_change(long before_players, long after_players)
 {
-	word before = (word)function_2bd330((word)before_players);
-	word after = (word)function_2bd330((word)after_players);
+	word before = (word)hill_get_team_mask((word)before_players);
+	word after = (word)hill_get_team_mask((word)after_players);
 
 	if (before != after && after)
 	{
 		if (!((after - 1) & after))
 		{
-			s_player_iterator_2bd0 iterator;
+			s_hill_player_iterator iterator;
 			long player_index = NONE;
 			s_event event;
 
@@ -279,7 +281,7 @@ void function_2bd460(long before_players, long after_players)
 					break;
 				}
 			}
-			game_engine_event_initialize_inline(&event, 6, function_15eaf0() ? 5 : 1);
+			game_engine_event_initialize_inline(&event, 6, game_engine_is_team_game() ? 5 : 1);
 			if (player_index != NONE)
 			{
 				event.cause_player_index = player_index;
@@ -293,7 +295,7 @@ void function_2bd460(long before_players, long after_players)
 
 			if (added)
 			{
-				s_player_iterator_2bd0 iterator;
+				s_hill_player_iterator iterator;
 				long player_index = NONE;
 				s_event event;
 
@@ -309,36 +311,36 @@ void function_2bd460(long before_players, long after_players)
 						break;
 					}
 				}
-				game_engine_event_initialize_inline(&event, 6, function_15eaf0() ? 6 : 2);
+				game_engine_event_initialize_inline(&event, 6, game_engine_is_team_game() ? 6 : 2);
 				if (player_index != NONE)
 				{
 					game_engine_event_set_cause_player(player_index, &event);
 				}
-				function_19eb90(&event);
+				game_engine_event_send(&event);
 			}
 		}
 	}
 }
 
-void function_2be670(s_polygon_2be *hill);
+void hill_queue_ring(s_hill_polygon *hill);
 
 // @retail 0x2bd240
-void c_game_engine_45c878::v35(long unused)
+void c_hill_game_engine::v35(long unused)
 {
     long count = *(long *)((byte *)g_51ecc8 + 0x60);
     if (count >= 4 && !(count & 1))
-        function_2be670((s_polygon_2be *)g_51ecc8);
+        hill_queue_ring((s_hill_polygon *)g_51ecc8);
 }
 
-void __stdcall function_a7810(dword mask);
-void function_2beee0();
+void __stdcall game_engine_globals_mark_changed(dword mask);
+void hill_update_scores();
 
 // @retail 0x2bd680
-void c_game_engine_45c878::v40()
+void c_hill_game_engine::v40()
 {
-    if (!((s_game_options_2bd0 *)g_4e6948)->flag1128 && g_4e6948->mode != 4)
+    if (!((s_hill_game_options_view *)g_4e6948)->flag1128 && g_4e6948->mode != 4)
     {
-        s_player_iterator_2bd0 iterator;
+        s_hill_player_iterator iterator;
         word occupants = 0;
         iterator.data = g_4e8c24;
         iterator.absolute_index = NONE;
@@ -351,28 +353,28 @@ void c_game_engine_45c878::v40()
         word previous = *(word *)((byte *)g_51ecc8 + 0x1a8);
         if (occupants != previous)
         {
-            function_2bd460(previous, occupants);
+            hill_announce_control_change(previous, occupants);
             *(word *)((byte *)g_51ecc8 + 0x1a8) = occupants;
-            function_a7810(0x40);
+            game_engine_globals_mark_changed(0x40);
         }
-        function_2beee0();
+        hill_update_scores();
         if (g_4e6948->s230)
         {
-            s_state_2bd0 *state = (s_state_2bd0 *)g_51ecc8;
+            s_hill_move_state *state = (s_hill_move_state *)g_51ecc8;
             if (--state->time_to_move <= 0)
             {
                 /* Keep the timer store before the following state read. */
                 *(volatile long *)&state->time_to_move = g_4e6948->s230 * g_510c54->field_2_3;
-                long next = function_2bd0b0(*(volatile long *)&state->hill_index);
+                long next = hill_choose_next(*(volatile long *)&state->hill_index);
                 if (next == NONE)
                     goto changed;
                 for (;;)
                 {
-                    ((s_polygon_2be *)state)->hill_set(next);
-                    long count = ((s_polygon_2be *)state)->count;
+                    ((s_hill_polygon *)state)->hill_set(next);
+                    long count = ((s_hill_polygon *)state)->count;
                     if (count >= 4 && !(count & 1))
                         break;
-                    next = function_2bd0b0(state->hill_index);
+                    next = hill_choose_next(state->hill_index);
                     if (next == NONE)
                         goto changed;
                 }
@@ -380,11 +382,11 @@ void c_game_engine_45c878::v40()
                 {
                     s_event event;
                     game_engine_event_initialize_inline(&event, 6, 4);
-                    function_19eb90(&event);
-                    ((s_state_2bd0 *)g_51ecc8)->hill_index = next;
+                    game_engine_event_send(&event);
+                    ((s_hill_move_state *)g_51ecc8)->hill_index = next;
                 }
             changed:
-                function_a7810(0x20);
+                game_engine_globals_mark_changed(0x20);
             }
         }
     }

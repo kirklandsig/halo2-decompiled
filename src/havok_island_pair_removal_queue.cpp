@@ -3,25 +3,26 @@
 // list.
 #include "growable_array_2d91d0.h"
 
-struct pair_30dc30
+struct s_havok_removed_collision_pair
 {
 	long first;
 	long second;
 };
 
-ELEMENTS_2D91D0(pairs_30dc30, pair_30dc30);
+ELEMENTS_2D91D0(s_havok_removed_pair_array, s_havok_removed_collision_pair);
 
-class class_30dc30
+class c_havok_island_pair_removals
 {
 public:
 	char unknown0[0x8c];
-	pairs_30dc30 pairs;
+	s_havok_removed_pair_array pairs;
 
-	void function_30dc30(pair_30dc30 const *pair);
+	void havok_island_queue_pair_removal(s_havok_removed_collision_pair const *pair);
 };
 
+// Appends an ended collision pair to the list of pairs the island must remove.
 // @retail 0x30dc30
-void class_30dc30::function_30dc30(pair_30dc30 const *pair)
+void c_havok_island_pair_removals::havok_island_queue_pair_removal(s_havok_removed_collision_pair const *pair)
 {
 	pairs.append_copy(*pair);
 }

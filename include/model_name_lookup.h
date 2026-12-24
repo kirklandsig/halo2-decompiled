@@ -1,18 +1,18 @@
-/* UNKNOWN_16D180.H: the lookups of a model's variants, regions and
-   permutations by name (src/unknown_16d180.cpp) */
+/* MODEL_NAME_LOOKUP.H: the lookups of a model's variants, regions and
+   permutations by name (src/model_name_lookup.cpp) */
 
-#ifndef UNKNOWN_16D180_H
-#define UNKNOWN_16D180_H
+#ifndef MODEL_NAME_LOOKUP_H
+#define MODEL_NAME_LOOKUP_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 enum string_handle
 {
 	_string_id_none = 0
 };
 
-long function_16d180(long model_index, string_handle name);
-long function_16d1d0(long model_index, string_handle name);
-long function_16d220(long region_index, long model_index, string_handle name);
+long model_find_variant(long model_index, string_handle name);
+long model_find_region(long model_index, string_handle name);
+long model_region_find_permutation(long region_index, long model_index, string_handle name);
 
 #endif

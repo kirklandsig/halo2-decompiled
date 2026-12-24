@@ -1,26 +1,27 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* UNKNOWN_29ED40.CPP: recorded input direction controllers.
-   Existing field readers and function_29ed00 remain in
-   unknown_29ec30.cpp with their upstream definitions. */
+/* RECORDED_ANIMATION_EVENT_DECODER.CPP: recorded input direction controllers.
+   Existing field readers and recorded_animation_add_byte_angles remain in
+   recorded_animation_control_fields.cpp with their upstream definitions. */
 
-#include "unknown_11c920.h"
-#include "unknown_1fb360.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "unit_recording_playback.h"
+#include "real_math_types.h"
 
-struct s_type_f72fa2
+struct s_recorded_animation_angle_delta
 {
 	short yaw;
 	short pitch;
 };
 
-struct s_type_7e8dd0
+struct s_recorded_animation_angles
 {
 	short yaw;
 	short pitch;
 };
 
+// Adds signed 16-bit changes to yaw and pitch and wraps yaw when it passes either limit.
 // @retail 0x29ed40
-PRIVATE void function_29ed40(s_type_f72fa2 const *data, s_type_7e8dd0 *controller)
+PRIVATE void recorded_animation_add_short_angles(s_recorded_animation_angle_delta const *data, s_recorded_animation_angles *controller)
 {
 	controller->yaw += data->yaw;
 	if (controller->yaw > 1000)
@@ -30,8 +31,9 @@ PRIVATE void function_29ed40(s_type_f72fa2 const *data, s_type_7e8dd0 *controlle
 	controller->pitch += data->pitch;
 }
 
+// Converts recorded yaw and pitch into a unit direction vector.
 // @retail 0x29ed80
-PRIVATE void function_29ed80(vector3f *vector, s_type_7e8dd0 const *controller)
+PRIVATE void recorded_animation_decode_direction(vector3f *vector, s_recorded_animation_angles const *controller)
 {
 	real yaw = (real)controller->yaw * 0.00314159272f;
 	real pitch = (real)controller->pitch * 0.00314159272f;
@@ -41,11 +43,11 @@ PRIVATE void function_29ed80(vector3f *vector, s_type_7e8dd0 const *controller)
 }
 
 // The callback table stores four stack arguments for each event handler.
-struct s_type_339e8b
+struct s_recorded_animation_directions
 {
-    s_type_7e8dd0 facing;
-    s_type_7e8dd0 aiming;
-    s_type_7e8dd0 looking;
+    s_recorded_animation_angles facing;
+    s_recorded_animation_angles aiming;
+    s_recorded_animation_angles looking;
 };
 
 struct playback_unit_control_view
@@ -57,23 +59,24 @@ struct playback_unit_control_view
     byte fields4c[0x30];
 };
 
-struct s_type_02a46c
+struct s_recorded_animation_event_header
 {
     byte type_and_time;
 };
 
-void function_29ed00(const char *data, short *controller);
+void recorded_animation_add_byte_angles(const char *data, short *controller);
 
+// Applies byte deltas to the first selected direction and copies its angles and vector to the others.
 // @retail 0x29edc0
-PRIVATE void __stdcall function_29edc0(s_type_339e8b *controller,
-    playback_unit_control_view *control, s_type_02a46c const *header, byte const **cursor)
+PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_directions *controller,
+    playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
 {
     char const *data = (char const *)*cursor;
     short mask = (header->type_and_time >> 2) - 7;
     short facing = mask & 1;
     if (mask & 1)
     {
-        function_29ed00(data, (short *)&controller->facing);
+        recorded_animation_add_byte_angles(data, (short *)&controller->facing);
         real yaw = (real)controller->facing.yaw * 0.00314159272f;
         real pitch = (real)controller->facing.pitch * 0.00314159272f;
         control->facing.i = (real)(cos(yaw) * cos(pitch));
@@ -90,8 +93,8 @@ PRIVATE void __stdcall function_29edc0(s_type_339e8b *controller,
         }
         else
         {
-            function_29ed00(data, (short *)&controller->aiming);
-            function_29ed80(&control->aiming, &controller->aiming);
+            recorded_animation_add_byte_angles(data, (short *)&controller->aiming);
+            recorded_animation_decode_direction(&control->aiming, &controller->aiming);
         }
     }
     if (mask & 4)
@@ -108,23 +111,24 @@ PRIVATE void __stdcall function_29edc0(s_type_339e8b *controller,
         }
         else
         {
-            function_29ed00(data, (short *)&controller->looking);
-            function_29ed80(&control->looking, &controller->looking);
+            recorded_animation_add_byte_angles(data, (short *)&controller->looking);
+            recorded_animation_decode_direction(&control->looking, &controller->looking);
         }
     }
     *cursor += 2;
 }
 
+// Applies 16-bit deltas to the first selected direction and copies its angles and vector to the others.
 // @retail 0x29ef20
-PRIVATE void __stdcall function_29ef20(s_type_339e8b *controller,
-    playback_unit_control_view *control, s_type_02a46c const *header, byte const **cursor)
+PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_directions *controller,
+    playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
 {
-    s_type_f72fa2 const *data = (s_type_f72fa2 const *)*cursor;
+    s_recorded_animation_angle_delta const *data = (s_recorded_animation_angle_delta const *)*cursor;
     short mask = (header->type_and_time >> 2) - 15;
     short facing = mask & 1;
     if (mask & 1)
     {
-        function_29ed40(data, &controller->facing);
+        recorded_animation_add_short_angles(data, &controller->facing);
         real yaw = (real)controller->facing.yaw * 0.00314159272f;
         real pitch = (real)controller->facing.pitch * 0.00314159272f;
         control->facing.i = (real)(cos(yaw) * cos(pitch));
@@ -141,8 +145,8 @@ PRIVATE void __stdcall function_29ef20(s_type_339e8b *controller,
         }
         else
         {
-            function_29ed40(data, &controller->aiming);
-            function_29ed80(&control->aiming, &controller->aiming);
+            recorded_animation_add_short_angles(data, &controller->aiming);
+            recorded_animation_decode_direction(&control->aiming, &controller->aiming);
         }
     }
     if (mask & 4)
@@ -159,74 +163,76 @@ PRIVATE void __stdcall function_29ef20(s_type_339e8b *controller,
         }
         else
         {
-            function_29ed40(data, &controller->looking);
-            function_29ed80(&control->looking, &controller->looking);
+            recorded_animation_add_short_angles(data, &controller->looking);
+            recorded_animation_decode_direction(&control->looking, &controller->looking);
         }
     }
     *cursor += 4;
 }
 
 // Existing field readers retain their upstream declarations.
-void __stdcall function_29ec30(long a, byte *dest, long c, char **cursor);
-void __stdcall function_29ec50(long a, byte *dest, long c, char **cursor);
-void __stdcall function_29ec70(long a, byte *dest, long c, long **cursor);
-void __stdcall function_29ec90(long a, byte *dest, long c, byte **cursor);
-void __stdcall function_29ecb0(long a, byte *dest, long c, byte **cursor);
-void __stdcall function_29ecd0(long a, byte *dest, long c, real **cursor);
+void __stdcall recorded_animation_on_stance(long a, byte *dest, long c, char **cursor);
+void __stdcall recorded_animation_on_aiming_mode(long a, byte *dest, long c, char **cursor);
+void __stdcall recorded_animation_on_control_flags(long a, byte *dest, long c, long **cursor);
+void __stdcall recorded_animation_on_primary_weapon(long a, byte *dest, long c, byte **cursor);
+void __stdcall recorded_animation_on_secondary_weapon(long a, byte *dest, long c, byte **cursor);
+void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real **cursor);
 
-typedef void (__stdcall *animation_event_handler)(s_type_339e8b *,
-    playback_unit_control_view *, s_type_02a46c const *, byte const **);
+typedef void (__stdcall *animation_event_handler)(s_recorded_animation_directions *,
+    playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
 // Retail event dispatch table: type is the header's upper six bits.
 animation_event_handler const g_4710f0[24] =
 {
     NULL,
     NULL,
-    (animation_event_handler)function_29ec30,
-    (animation_event_handler)function_29ec50,
-    (animation_event_handler)function_29ec70,
-    (animation_event_handler)function_29ec90,
-    (animation_event_handler)function_29ecd0,
-    function_29edc0,
-    function_29edc0,
-    function_29edc0,
-    function_29edc0,
-    function_29edc0,
-    function_29edc0,
-    function_29edc0,
-    function_29edc0,
-    function_29ef20,
-    function_29ef20,
-    function_29ef20,
-    function_29ef20,
-    function_29ef20,
-    function_29ef20,
-    function_29ef20,
-    function_29ef20,
-    (animation_event_handler)function_29ecb0
+    (animation_event_handler)recorded_animation_on_stance,
+    (animation_event_handler)recorded_animation_on_aiming_mode,
+    (animation_event_handler)recorded_animation_on_control_flags,
+    (animation_event_handler)recorded_animation_on_primary_weapon,
+    (animation_event_handler)recorded_animation_on_movement,
+    recorded_animation_on_byte_turn,
+    recorded_animation_on_byte_turn,
+    recorded_animation_on_byte_turn,
+    recorded_animation_on_byte_turn,
+    recorded_animation_on_byte_turn,
+    recorded_animation_on_byte_turn,
+    recorded_animation_on_byte_turn,
+    recorded_animation_on_byte_turn,
+    recorded_animation_on_short_turn,
+    recorded_animation_on_short_turn,
+    recorded_animation_on_short_turn,
+    recorded_animation_on_short_turn,
+    recorded_animation_on_short_turn,
+    recorded_animation_on_short_turn,
+    recorded_animation_on_short_turn,
+    recorded_animation_on_short_turn,
+    (animation_event_handler)recorded_animation_on_secondary_weapon
 };
 
-void function_2c4e10(playback_unit_control_view *control,
+void recorded_animation_read_unit_control(playback_unit_control_view *control,
     byte const **cursor, byte version);
 
+// Reads the initial unit controls and the three pairs of direction angles from the current recording format.
 // @retail 0x29f080
-void __stdcall function_29f080(s_type_339e8b *controller,
+void __stdcall recorded_animation_read_initial_state(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, byte const **cursor, byte version)
 {
-    function_2c4e10(control, cursor, version);
-    *controller = *(s_type_339e8b const *)*cursor;
-    *cursor += sizeof(s_type_339e8b);
+    recorded_animation_read_unit_control(control, cursor, version);
+    *controller = *(s_recorded_animation_directions const *)*cursor;
+    *cursor += sizeof(s_recorded_animation_directions);
 }
 
+// Applies due events, subtracts their delays and returns false at the exact tick of the end marker.
 // @retail 0x29f0c0
-bool __stdcall function_29f0c0(s_type_339e8b *controller,
+bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, long *remaining_ticks, byte const **cursor)
 {
-    s_type_02a46c const *header;
+    s_recorded_animation_event_header const *header;
     unsigned short ticks;
     for (;;)
     {
-        header = (s_type_02a46c const *)*cursor;
+        header = (s_recorded_animation_event_header const *)*cursor;
         unsigned short header_size;
         switch (header->type_and_time & 3)
         {
@@ -265,6 +271,6 @@ bool __stdcall function_29f0c0(s_type_339e8b *controller,
 // Retail's current-format codec pair; the legacy pair starts at 0x46fd54.
 extern s_recorded_animation_version const g_46fd4c =
 {
-    function_29f080,
-    function_29f0c0
+    recorded_animation_read_initial_state,
+    recorded_animation_apply_due_events
 };

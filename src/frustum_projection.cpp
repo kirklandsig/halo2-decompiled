@@ -1,31 +1,32 @@
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "normalize3d.h"
 #include "globals.h"
-#include "unknown_13fd90.h"
-#include "unknown_19c1d0.h"
+#include "unicode_characters.h"
+#include "level_catalog.h"
 #include "matrix_transform.h"
 #include <stdarg.h>
 #include <string.h>
 #include <wchar.h>
 #include <math.h>
 
-#include "unknown_163110.h"
+#include "text_drawing_buffer.h"
 #include "vector_products.h"
 
-struct s_22bbca { short top, left, bottom, right; };
-void function_22bbca(s_22bbca const *bounds, long tag_index, long first, long second,
+struct s_bitmap_quad_bounds { short top, left, bottom, right; };
+void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long tag_index, long first, long second,
 	long text_index, real alpha);
 
+// Draws one of two bitmaps from the globals in an icon widget of a score row, at the widget's opacity.
 // @retail 0x163400
-void function_163400(s_text_widget_a const *widget)
+void score_row_draw_icon(s_text_widget_a const *widget)
 {
 	if (g_4e034c && g_4e034c->index != NONE && widget->valid)
 	{
-		s_22bbca bounds = *(s_22bbca const *)&widget->bounds;
+		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&widget->bounds;
 		byte *definition = g_4e3b44[g_4e034c->index & 0xffff].bytes;
 		byte *data = *(byte **)(definition + 0xc);
 		bounds.left += g_4b9dd2;
@@ -33,10 +34,10 @@ void function_163400(s_text_widget_a const *widget)
 		bounds.top += g_4b9dd0;
 		bounds.bottom += g_4b9dd0;
 		if (widget->text[0] == 0)
-			function_22bbca((s_22bbca const *)&bounds, *(long *)(data + 0x54c),
+			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(data + 0x54c),
 				*(long *)(data + 0x554), 0, *(long *)widget->unknown34, widget->color_b.alpha);
 		else if (widget->text[0] == 1)
-			function_22bbca((s_22bbca const *)&bounds, *(long *)(data + 0x55c),
+			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(data + 0x55c),
 				*(long *)(data + 0x564), 0, *(long *)widget->unknown34, widget->color_b.alpha);
 	}
 }
@@ -132,8 +133,9 @@ struct s_loading_map_view
 	char name[256];
 };
 
+// Returns the path of the map that follows the current one in the campaign, or NULL.
 // @retail 0x163610
-char *function_163610()
+char *campaign_get_next_map_path()
 {
 	char *result = 0;
 	s_loading_map_view *map = (s_loading_map_view *)&g_4e6948->state;
@@ -143,21 +145,21 @@ char *function_163610()
 		long key1 = map->position_b;
 		if (key0 == NONE)
 		{
-			s_entry_a *entry = function_19c320(map->name);
+			s_entry_a *entry = level_find_campaign_by_filename(map->name);
 			key0 = NONE;
 			if (entry)
 				key0 = entry->key0;
-			entry = function_19c320(map->name);
+			entry = level_find_campaign_by_filename(map->name);
 			key1 = NONE;
 			if (entry)
 				key1 = entry->key1;
 		}
 		if (key0 != NONE)
 		{
-			long next = function_19c440(key0, key1);
+			long next = level_next_campaign_map(key0, key1);
 			if (next != NONE)
 			{
-				s_entry_a *entry = function_19c270(key0, next);
+				s_entry_a *entry = level_find_campaign_scenario(key0, next);
 				if (entry)
 					result = entry->name;
 			}
@@ -259,7 +261,7 @@ struct s_bounds3d
 	real x0, x1, y0, y1, z0, z1;
 };
 
-/* retail's points at the empty bounds at 0x5476cc (src/unknown_170d70.cpp) */
+/* retail's points at the empty bounds at 0x5476cc (src/camera_observer_motion.cpp) */
 extern s_bounds3d g_5476cc;
 s_bounds3d *g_4687e0 = &g_5476cc;
 
@@ -279,8 +281,9 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
+// Finds the rectangle and depth range a sphere covers in a view; false if it lies wholly behind the eye.
 // @retail 0x1650a0
-bool function_1650a0(const s_view *view, const point3f *point, s_bounds3d *bounds, real radius)
+bool view_project_sphere(const s_view *view, const point3f *point, s_bounds3d *bounds, real radius)
 {
 	bool result = true;
 	point3f p;
@@ -331,7 +334,7 @@ struct s_plane
 	real d;
 };
 
-struct s_frustum_1648d0
+struct s_view_frustum
 {
 	long identifier;
 	byte unknown04[4];
@@ -345,7 +348,7 @@ struct s_frustum_1648d0
 	vector3f directions[4];
 };
 
-struct s_camera_163db0
+struct s_frustum_camera_view
 {
 	byte unknown00[0x38];
 	transform4x3f matrix;
@@ -357,13 +360,13 @@ struct s_camera_163db0
 };
 
 struct box3f;
-box3f *function_11f770(box3f *rectangle, long count, point3f const points[]);
-int __stdcall function_1429d0(transform4x3f const *matrix, long count, point3f const *source, point3f *destination);
-real function_30bf0(vector3f *vector);
+box3f *box3f_include_points(box3f *rectangle, long count, point3f const points[]);
+int __stdcall matrix4x3_apply_to_point_array(transform4x3f const *matrix, long count, point3f const *source, point3f *destination);
+real vector3f_normalize_get_length(vector3f *vector);
 
 bool g_47ff86 = true;
 
-PRIVATE inline void transform_plane_163db0(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
+PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
 	real scale = matrix->scale;
@@ -381,7 +384,7 @@ PRIVATE inline void transform_plane_163db0(transform4x3f const *matrix, s_plane 
 }
 
 /* the same transform, reading the matrix position and the normal through pointers */
-PRIVATE inline void transform_plane_through_pointers_163db0(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
+PRIVATE inline void plane_transform_by_reference(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
 	point3f const *position = &matrix->position;
@@ -395,7 +398,7 @@ PRIVATE inline void transform_plane_through_pointers_163db0(transform4x3f const 
 }
 
 /* the same again, for the top and bottom planes, summing the normal's k term first */
-PRIVATE inline void transform_vertical_plane_163db0(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
+PRIVATE inline void plane_transform_vertical(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
 	point3f const *position = &matrix->position;
@@ -408,13 +411,14 @@ PRIVATE inline void transform_vertical_plane_163db0(transform4x3f const *matrix,
 	plane->d = distance;
 }
 
-PRIVATE inline real plane_error_163db0(s_plane const *plane, point3f const *point)
+PRIVATE inline real plane_get_absolute_distance(s_plane const *plane, point3f const *point)
 {
 	return (real)fabs(plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->d);
 }
 
+// Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera.
 // @retail 0x163db0
-bool function_163db0(s_camera_163db0 const *camera, long identifier, box2f const *rectangle, s_frustum_1648d0 *result)
+bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result)
 {
 	bool valid = false;
 	if (rectangle->x1 > rectangle->x0 && rectangle->y1 > rectangle->y0)
@@ -432,26 +436,26 @@ bool function_163db0(s_camera_163db0 const *camera, long identifier, box2f const
 		real_point3d_set(&result->points[3], x1, y0, 0.0f - camera->depth);
 		real_point3d_set(points, x0, y1, 0.0f - camera->depth);
 		real_point3d_set(&result->points[2], x1, y1, 0.0f - camera->depth);
-		function_1429d0(&camera->matrix, 4, points, points);
+		matrix4x3_apply_to_point_array(&camera->matrix, 4, points, points);
 		result->points[4] = camera->matrix.position;
 		result->bounds = *g_4687e0;
-		function_11f770((box3f *)&result->bounds, 5, result->points);
+		box3f_include_points((box3f *)&result->bounds, 5, result->points);
 		vector3f_assign(&result->planes[0].normal, -1.0f, 0.0f, 0.0f - result->rectangle.x0);
-		function_30bf0(&result->planes[0].normal);
+		vector3f_normalize_get_length(&result->planes[0].normal);
 		result->planes[0].d = 0.0f;
-		transform_plane_163db0(&camera->matrix, &result->planes[0], &result->planes[0]);
+		plane_transform_by_matrix(&camera->matrix, &result->planes[0], &result->planes[0]);
 		vector3f_assign(&result->planes[1].normal, 1.0f, 0.0f, result->rectangle.x1);
-		function_30bf0(&result->planes[1].normal);
+		vector3f_normalize_get_length(&result->planes[1].normal);
 		result->planes[1].d = 0.0f;
-		transform_plane_through_pointers_163db0(&camera->matrix, &result->planes[1], &result->planes[1]);
+		plane_transform_by_reference(&camera->matrix, &result->planes[1], &result->planes[1]);
 		vector3f_assign(&result->planes[2].normal, 0.0f, -1.0f, 0.0f - result->rectangle.y0);
-		function_30bf0(&result->planes[2].normal);
+		vector3f_normalize_get_length(&result->planes[2].normal);
 		result->planes[2].d = 0.0f;
-		transform_vertical_plane_163db0(&camera->matrix, &result->planes[2], &result->planes[2]);
+		plane_transform_vertical(&camera->matrix, &result->planes[2], &result->planes[2]);
 		vector3f_assign(&result->planes[3].normal, 0.0f, 1.0f, result->rectangle.y1);
-		function_30bf0(&result->planes[3].normal);
+		vector3f_normalize_get_length(&result->planes[3].normal);
 		result->planes[3].d = 0.0f;
-		transform_vertical_plane_163db0(&camera->matrix, &result->planes[3], &result->planes[3]);
+		plane_transform_vertical(&camera->matrix, &result->planes[3], &result->planes[3]);
 		if (camera->has_plane)
 		{
 			result->planes[4].normal.i = 0.0f - camera->plane.normal.i;
@@ -463,36 +467,36 @@ bool function_163db0(s_camera_163db0 const *camera, long identifier, box2f const
 		{
 			vector3f_assign(&result->planes[4].normal, 0.0f, 0.0f, 1.0f);
 			result->planes[4].d = 0.0f;
-			transform_plane_163db0(&camera->matrix, &result->planes[4], &result->planes[4]);
+			plane_transform_by_matrix(&camera->matrix, &result->planes[4], &result->planes[4]);
 		}
 		vector3f_assign(&result->planes[5].normal, 0.0f, 0.0f, -1.0f);
 		result->planes[5].d = camera->depth;
-		transform_plane_163db0(&camera->matrix, &result->planes[5], &result->planes[5]);
+		plane_transform_by_matrix(&camera->matrix, &result->planes[5], &result->planes[5]);
 		vector3d_from_points3d(&result->points[4], &result->points[0], &result->directions[0]);
 		vector3d_from_points3d(&result->points[4], &result->points[1], &result->directions[1]);
 		vector3d_from_points3d(&result->points[4], &result->points[2], &result->directions[2]);
 		vector3d_from_points3d(&result->points[4], &result->points[3], &result->directions[3]);
 		char const *error = 0;
-		if (!(plane_error_163db0(&result->planes[0], &result->points[1]) < 0.01f &&
-			plane_error_163db0(&result->planes[2], &result->points[1]) < 0.01f &&
-			plane_error_163db0(&result->planes[5], &result->points[1]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[0], &result->points[1]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[2], &result->points[1]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[5], &result->points[1]) < 0.01f))
 			error = "_pyramid_bottom_left world-vertex off planes";
-		if (!(plane_error_163db0(&result->planes[1], &result->points[3]) < 0.01f &&
-			plane_error_163db0(&result->planes[2], &result->points[3]) < 0.01f &&
-			plane_error_163db0(&result->planes[5], &result->points[3]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[1], &result->points[3]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[2], &result->points[3]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[5], &result->points[3]) < 0.01f))
 			error = "_pyramid_bottom_right world-vertex off planes";
-		if (!(plane_error_163db0(&result->planes[0], &result->points[0]) < 0.01f &&
-			plane_error_163db0(&result->planes[3], &result->points[0]) < 0.01f &&
-			plane_error_163db0(&result->planes[5], &result->points[0]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[0], &result->points[0]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[3], &result->points[0]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[5], &result->points[0]) < 0.01f))
 			error = "_pyramid_top_left world-vertex off planes";
-		if (!(plane_error_163db0(&result->planes[1], &result->points[2]) < 0.01f &&
-			plane_error_163db0(&result->planes[3], &result->points[2]) < 0.01f &&
-			plane_error_163db0(&result->planes[5], &result->points[2]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[1], &result->points[2]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[3], &result->points[2]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[5], &result->points[2]) < 0.01f))
 			error = "_pyramid_top_right world-vertex off planes";
-		if (!(plane_error_163db0(&result->planes[0], &result->points[4]) < 0.01f &&
-			plane_error_163db0(&result->planes[1], &result->points[4]) < 0.01f &&
-			plane_error_163db0(&result->planes[2], &result->points[4]) < 0.01f &&
-			plane_error_163db0(&result->planes[3], &result->points[4]) < 0.01f))
+		if (!(plane_get_absolute_distance(&result->planes[0], &result->points[4]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[1], &result->points[4]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[2], &result->points[4]) < 0.01f &&
+			plane_get_absolute_distance(&result->planes[3], &result->points[4]) < 0.01f))
 			error = "_pyramid_tip world-vertex off planes";
 		if (g_47ff86 && error)
 			g_47ff86 = false;
@@ -501,14 +505,14 @@ bool function_163db0(s_camera_163db0 const *camera, long identifier, box2f const
 	return valid;
 }
 
-struct s_clip_1648d0
+struct s_projection_clip_bounds
 {
 	byte unknown00[0x10];
 	real x0, x1, y0, y1;
 	real margin;
 };
 
-struct s_projection_1648d0
+struct s_projected_frustum
 {
 	s_bounds3d bounds;
 	s_bounds3d unknown18;
@@ -516,20 +520,20 @@ struct s_projection_1648d0
 	short hull_count;
 };
 
-struct s_plane_block_1648d0
+struct s_structure_plane_block_view
 {
 	byte unknown00[0xc];
 	s_plane *planes;
 };
 
-struct s_bsp_1648d0
+struct s_structure_planes_view
 {
 	byte unknown00[0x18];
-	s_plane_block_1648d0 *block;
+	s_structure_plane_block_view *block;
 };
 
 /* how far along the ray the plane lies, in units of the direction (0 when they are parallel) */
-PRIVATE inline real ray_plane_distance_1648d0(point3f const *origin, vector3f const *direction,
+PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const *direction,
 	s_plane const *plane)
 {
 	real dot = direction->i * plane->normal.i + direction->j * plane->normal.j + direction->k * plane->normal.k;
@@ -545,17 +549,18 @@ PRIVATE inline real ray_plane_distance_1648d0(point3f const *origin, vector3f co
 	return distance;
 }
 
-bool function_1652e0(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1);
-void plane_negate_168b40(plane3f const *plane, plane3f *out); /* forced inline in src/unknown_1689b0.cpp */
-void vector3f_negate(vector3f const *vector, vector3f *result); /* forced inline in src/unknown_0b7740.cpp */
-long function_239cb0(long count, point3f const *points, point2f *hull);
+bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1);
+void plane_flip(plane3f const *plane, plane3f *out); /* forced inline in src/collision_queries.cpp */
+void vector3f_negate(vector3f const *vector, vector3f *result); /* forced inline in src/object_transforms.cpp */
+long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull);
 
+// Projects the edges of a frustum to another view, clips the bounds and can make the outline's hull.
 // @retail 0x1648d0
-bool function_1648d0(s_frustum_1648d0 const *source, s_view *view,
-	s_clip_1648d0 const *clip, s_projection_1648d0 *result, bool make_hull)
+bool frustum_project_onto_view(s_view_frustum const *source, s_view *view,
+	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
 {
 	bool success = false;
-	s_clip_1648d0 const * *clip_reference = &clip;
+	s_projection_clip_bounds const * *clip_reference = &clip;
 	s_view * *view_reference = &view;
 	long pyramid_edges[8][2] = { {0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 0}, {4, 1}, {4, 2}, {4, 3} };
 	long box_edges[12][2] = { {0, 1}, {1, 3}, {3, 2}, {2, 0}, {4, 5}, {5, 7}, {7, 6}, {6, 4}, {4, 0}, {5, 1}, {6, 2}, {7, 3} };
@@ -564,10 +569,10 @@ bool function_1648d0(s_frustum_1648d0 const *source, s_view *view,
 	long edge_count;
 	if (source->plane_index != NONE)
 	{
-		s_plane const *plane = &((s_bsp_1648d0 *)g_4e0348)->block->planes[source->plane_index];
+		s_plane const *plane = &((s_structure_planes_view *)g_4e0348)->block->planes[source->plane_index];
 		for (long i = 0; i < 4; i++)
 		{
-			real distance = ray_plane_distance_1648d0(&source->points[4], &source->directions[i], plane);
+			real distance = ray_get_plane_distance(&source->points[4], &source->directions[i], plane);
 			points[i] = source->points[i];
 			vector3f_add_scaled((vector3f const *)&source->points[4], &source->directions[i], distance, (vector3f *)&points[i + 4]);
 		}
@@ -591,7 +596,7 @@ bool function_1648d0(s_frustum_1648d0 const *source, s_view *view,
 		segments[point_count++] = points[edges[i][0]];
 		segments[point_count++] = points[edges[i][1]];
 	}
-	function_1652e0((*view_reference), margin, segments, point_count, projected, &projected_count, &bounds, true, true);
+	view_clip_and_project_segments((*view_reference), margin, segments, point_count, projected, &projected_count, &bounds, true, true);
 	result->bounds = *g_4687e0;
 	result->unknown18 = *g_4687e0;
 	result->hull_count = 0;
@@ -606,7 +611,7 @@ bool function_1648d0(s_frustum_1648d0 const *source, s_view *view,
 		{
 			*(box2f *)&result->bounds = clipped;
 			if (make_hull)
-				result->hull_count = (short)function_239cb0(projected_count, projected, result->hull);
+				result->hull_count = (short)polygon2d_build_xy_hull(projected_count, projected, result->hull);
 			result->bounds.z0 = bounds.z0;
 			result->bounds.z1 = bounds.z1;
 			success = true;
@@ -617,7 +622,7 @@ bool function_1648d0(s_frustum_1648d0 const *source, s_view *view,
 
 /* clips line segments against the view's near and far planes, projects them and updates bounds */
 // @retail 0x1652e0
-bool function_1652e0(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1)
+bool view_clip_and_project_segments(s_view *view, real margin, const point3f *points, long point_count, point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1)
 {
 	point3f local_points[32];
 	byte outside[32];
@@ -636,7 +641,7 @@ bool function_1652e0(s_view *view, real margin, const point3f *points, long poin
 	vector3f const *near_origin = &view->vector_e4;
 	planes[0].n = *(vector3f const *)&view->point54;
 	planes[0].d = near_origin->i * planes[0].n.i + near_origin->k * planes[0].n.k + near_origin->j * planes[0].n.j;
-	plane_negate_168b40(&planes[0], &planes[0]);
+	plane_flip(&planes[0], &planes[0]);
 	planes[0].d += near_distance;
 
 	vector3f negated;
@@ -644,7 +649,7 @@ bool function_1652e0(s_view *view, real margin, const point3f *points, long poin
 	vector3f const *far_origin = &view->vector_b4;
 	planes[1].n = negated;
 	planes[1].d = far_origin->i * planes[1].n.i + far_origin->k * planes[1].n.k + far_origin->j * planes[1].n.j;
-	plane_negate_168b40(&planes[1], &planes[1]);
+	plane_flip(&planes[1], &planes[1]);
 
 	memcpy(local_points, points, point_count * sizeof(point3f));
 
@@ -683,7 +688,7 @@ bool function_1652e0(s_view *view, real margin, const point3f *points, long poin
 				point3f *p1 = &local_points[segment * 2 + 1];
 				vector3f delta;
 				vector3d_from_points3d(p0, p1, &delta);
-				real t = ray_plane_distance_1648d0(p0, &delta, (s_plane const *)plane);
+				real t = ray_get_plane_distance(p0, &delta, (s_plane const *)plane);
 				point3f intersection;
 				vector3f_add_scaled((vector3f const *)p0, &delta, t, (vector3f *)&intersection);
 				if (!outside[segment * 2])
@@ -745,13 +750,13 @@ bool function_1652e0(s_view *view, real margin, const point3f *points, long poin
 }
 
 /* the colors of the connection bars: the frame, then good, fair and poor */
-struct s_33a0b_default;
-extern s_33a0b_default *g_4686d4;
+struct s_default_color_view;
+extern s_default_color_view *g_4686d4;
 color4f *g_4686d8 = (color4f *)&g_440a10;
 color4f *g_4686dc = (color4f *)&g_440a20;
 color4f *g_4686e8 = (color4f *)&g_440a50;
 
-void function_36880(s_short_rectangle const *rectangle, color4f const *color);
+void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
 
 /* draws a connection quality widget: a frame and one bar per quality step */
 // @retail 0x1634d0
@@ -783,7 +788,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		color.alpha = widget->color_b.alpha;
 		bounds.top = widget->bounds.bottom - 0x12;
 		bounds.bottom = widget->bounds.bottom - 1;
-		function_36880(&bounds, &color);
+		solid_rectangle_draw(&bounds, &color);
 
 		bounds.left = widget->bounds.left + 1;
 		bounds.right = widget->bounds.right - 1;
@@ -804,7 +809,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		color.alpha = widget->color_b.alpha;
 		for (i = bar_count; i > 0; i--)
 		{
-			function_36880(&bounds, &color);
+			solid_rectangle_draw(&bounds, &color);
 			bounds.top -= 3;
 			bounds.bottom -= 3;
 		}

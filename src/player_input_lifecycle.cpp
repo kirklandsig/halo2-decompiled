@@ -1,15 +1,16 @@
 // @flags /O2 /Gr
-/* UNKNOWN_217C20.CPP: a lifecycle callback (entry 10, dispose) */
+/* PLAYER_INPUT_LIFECYCLE.CPP: a lifecycle callback (entry 10, dispose) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include <xtl.h>
 #include "globals.h"
 
 byte g_51ea18[0x6f * 4];
 
+// Clears the gamepad preferences, button states, connection flags and input timer on shutdown.
 // @retail 0x217c20
-void function_217c20(void)
+void player_input_clear_all(void)
 {
 	memset(g_51ea18, 0, sizeof(g_51ea18));
 }
@@ -31,8 +32,9 @@ extern dword g_51ebc8;
 /* retail calls the defaults routine, which sits in a translation unit built
    without automatic inlining */
 #pragma inline_depth(0)
+// Applies default settings to four gamepads, records connections and starts the input timer.
 // @retail 0x217bc0
-void function_217bc0(void)
+void input_gamepad_state_initialize(void)
 {
 	memset(g_51ea18, 0, sizeof(g_51ea18));
 	for (long index = 0; index != NONE; )

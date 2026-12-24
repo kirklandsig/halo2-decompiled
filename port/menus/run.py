@@ -106,14 +106,14 @@ PLAY_OUT = os.path.join(ROOT, "build", "play")
 MENUS_OUT = os.path.join(ROOT, "build", "menus")
 SRC = os.path.join(ROOT, "src")
 
-# The window manager (g_54d598, include/unknown_234c64.h; its size and two
+# The window manager (g_54d598, include/window_channels.h; its size and two
 # field offsets are checked there): the 'current' screen pointer of each
-# window, by channel and index as function_148262 maps them, and the
-# screen's id (c_class_1473c9::screen_id, +0x70). Channels from the top
-# down, as c_widget::function_22ef1b lists the windows over a screen.
+# window, by channel and index as window_manager_get_channel_window maps them, and the
+# screen's id (c_ui_screen::screen_id, +0x70). Channels from the top
+# down, as c_widget::widget_has_overlying_window lists the windows over a screen.
 # In a game each player's pause screen opens in channel 5, in that
 # player's own window (window_manager_handle_multiplayer_event: index 0 to
-# 3, function_1910b8), and its dialogs and pages in the same window
+# 3, controller_get_window_index), and its dialogs and pages in the same window
 # (dialog_choice_show_default(screen->v20(), screen->v21(), ...)), so the
 # runner reads channel 5's windows 1 to 3 as well.
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc),
@@ -122,7 +122,7 @@ WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0
 SCREEN_ID = 0x70
 # a dialog's id (c_dialog_screen::dialog_id, +0x610, checked in
 # src/window_manager_events.cpp); dialogs open in channels 1 and 3, and a
-# controller's reconnect dialog in channel 0 (function_18f9be:
+# controller's reconnect dialog in channel 0 (controller_reconnect_dialog_update:
 # dialog_ok_show(0, 0x1c + the controller, ...))
 DIALOG_ID = 0x610
 DIALOG_WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("3.4", 0x2bc), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc),
@@ -135,18 +135,18 @@ FRAMES_KEPT, PARTS_KEPT = ".frames.tsv", ".parts.tsv"
 PARTS_ENV = "HALO2_PORT_GRAPHICS_TIMES"
 # The variant settings screens all share an id per kind, so the runner also
 # reads which one is open, from the field the game's own load procedures
-# write into the screen they made (src/unknown_2c4e9c.cpp: function_2c83e6
-# sets the category screen's type at +0xc9c, function_2c8474 the value
+# write into the screen they made (src/profile_and_variant_screens.cpp: variant_category_screen_open
+# sets the category screen's type at +0xc9c, variant_setting_screen_open the value
 # screen's setting at +0x9b4): the category a variant editing entry or the
 # lobby's game options opened, and the setting whose values are listed.
 SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
 
-# The input globals (g_4e61b8, include/unknown_1248b0.h, which checks the
+# The input globals (g_4e61b8, include/input_gamepads.h, which checks the
 # layout; test.py checks these offsets under the console's layout): four
 # gamepads' states from +0x24, 0x48 bytes each; in each, the frames each
 # analog button has been down from +0x10 (A, B, X, Y first) and each
 # digital button's from +0x18 (d-pad up, down, left, right, start, back).
-# function_124c00 adds one a read while the button is down and clears it
+# input_read_gamepads adds one a read while the button is down and clears it
 # when it is up; an analog button's count follows its state one read late.
 INPUT = "g_4e61b8"
 INPUT_STATES = 0x24
@@ -259,10 +259,10 @@ NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<r
 # The row that has the focus, read with the screens: each window
 # keeps the widget its input goes to (c_window_channel::focus, 0x2c past its
 # current screen), and a widget is in the focus when that widget or one of its
-# parents is it (c_class_1a2c81::is_in_window). A menu's rows are the used
-# entries of its list's data (c_class_1474e8::data, a record pool: the bits
+# parents is it (c_ui_widget::is_in_window). A menu's rows are the used
+# entries of its list's data (c_ui_item_list::data, a record pool: the bits
 # of its bitmap below its high water index), and a list item (widget type 2)
-# holds the datum it shows (c_class_14750b::value70), so the focused item's
+# holds the datum it shows (c_ui_list_entry::value70), so the focused item's
 # datum says which row it is, also on a list longer than its screen, whose
 # items stay where they are while their data move. Buttons (type 3) have no
 # data: their row is their place among their sibling buttons. Offsets of the
@@ -298,22 +298,22 @@ CLOSER_LOOKS = 1.0
 # The campaign's screens (port/play plays the campaign): the guard stops a run as soon as
 # one of them opens, so a d-pad move that lands on the main menu's campaign
 # entry can never go on to the level select. Ids as the game source gives
-# them (main_menu_list_choose_campaign loads function_230616's screen, 0xda).
+# them (main_menu_list_choose_campaign loads campaign_options_dialog_load's screen, 0xda).
 GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level select", 0xc: "difficulty"}
 
 # A lobby's start: the guard also stops a run the moment
 # a game start is asked for, so a press that lands on a lobby's start entry
 # never reaches a level. A on the lobby's first entry
-# (c_session_lobby_screen::handle_lobby_choice, src/unknown_250155.cpp)
-# goes through function_25106c and network_session_start_countdown, which
+# (c_session_lobby_screen::handle_lobby_choice, src/network_session_screens.cpp)
+# goes through session_lobby_start_countdown and network_session_start_countdown, which
 # on the host sets the session's countdown flag at once
-# (network_session_set_countdown, src/unknown_059ad0.cpp); the countdown
+# (network_session_set_countdown, src/network_session_host_and_peers.cpp); the countdown
 # runs 10 s or more, and the map copies after it, before the game starts.
 # The session manager (g_527330, s_session_states,
-# include/unknown_058ee0.h) holds its state (function_0592d0: 0 none, 1 pre
+# include/party_and_match_sessions.h) holds its state (network_session_manager_current_state: 0 none, 1 pre
 # game, 2 start game, 3 in game, 4 post game, 5 joining, 6 matchmaking, 7
 # start match, 8 in match, 9 post match) and its current session
-# (c_class_58d20, include/unknown_059ad0.h: its state, live from 3 to 8, and
+# (c_network_game_session, include/network_session_records.h: its state, live from 3 to 8, and
 # the countdown flag at +0x49a8). Offsets of the console's layout (test.py
 # checks them with clang).
 SESSION_MANAGER = "g_527330"
@@ -322,7 +322,7 @@ MANAGER_STATE = 0x4
 MANAGER_SESSION = 0x34
 SESSION_STATE = 0x741c
 SESSION_COUNTDOWN = 0x49a8
-# the session's membership (c_class_58d20::member_count, ::player_count;
+# the session's membership (c_network_game_session::member_count, ::player_count;
 # network_session_get_membership): the machines and the players in it
 SESSION_MEMBERS = 0x54
 SESSION_PLAYERS = 0x1118
@@ -332,14 +332,14 @@ START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 # The four local player slots (g_54e8e0, s_player_slot_view in
 # include/player_slots.h, one per controller, 0xc70 bytes apart): the
 # signed-in bit (bit 4 of the flags at +0) and the profile's saved game
-# file handle (+0x1f8; function_215900 builds a saved profile's from the
+# file handle (+0x1f8; saved_game_list_by_type builds a saved profile's from the
 # cache's generation, the file's number, its memory unit and its type,
 # with bit 21 set for a built-in one). A profile choice lists the saved
 # profiles whose handle no signed-in slot holds
-# (player_slot_profile_in_use, function_24a190), so the
+# (player_slot_profile_in_use, profile_list_rebuild), so the
 # runner reads the slots with the session manager and a table says which
 # profile handle each pad holds. With it, the slot's network session user
-# (+0x4, NONE for none: function_190d4b clears that user when the slot
+# (+0x4, NONE for none: player_slot_sign_out clears that user when the slot
 # signs out) and the controller its sign-in profile object names (+0x208,
 # s_player_slot_profile::player, set by initialize; sign_out signs that
 # controller's slot out). Offsets of the console's layout (test.py checks
@@ -364,28 +364,28 @@ SAVES_EVERY = 1.0
 
 # What the game holds about a game's teams, read with the
 # screens and kept at each change (read_facts):
-# - the session's game variant (c_class_58d20::data4db0, an s_game_variant
-#   of include/unknown_19d220.h, which network_session_interface_get_data_4db0
+# - the session's game variant (c_network_game_session::data4db0, an s_game_variant
+#   of include/game_variant_validation.h, which network_session_interface_get_data_4db0
 #   hands the menus): its game engine (+0x44, 1 to 9) and three bits of its
 #   flags at +0x48: bit 0 teams on, bit 5 the "no team" entry of the change
 #   teams list, bit 6 team changes allowed. The pause list offers change
 #   teams (0xc6) only when (bit 0 or bit 5) and bit 6 are set while the
 #   session manager's state is 1, 3 or 5 (mp_pause_game_can_change_teams,
-#   src/mp_pause_game.cpp; function_199967), and every engine's default
+#   src/mp_pause_game.cpp; session_lobby_is_custom_game), and every engine's default
 #   variant clears bits 5 and 6 (variant_defaults_initialize). The variant
 #   settings write bit 6 as setting 0x16 and bit 5 as 0xd (g_470828's
-#   descriptors, src/unknown_236ae6.cpp: function_236d0c, function_236b9d).
+#   descriptors, src/game_variant_fields.cpp: game_variant_team_switching_field, game_variant_optional_team_field).
 # - each signed-in player slot's team (+0x1fc) and handicap (+0x200, 0 to 3:
-#   c_handicap_settings_edit_list::handle_item), which function_18fe9e sends
+#   c_handicap_settings_edit_list::handle_item), which player_slot_send_session_record sends
 #   to the session with the player's other properties;
 # - the finish countdown (g_4e6948, s_game_options_view in include/globals.h:
 #   the flag at +0x1128 and the ticks left at +0x112c), which
 #   game_finish_countdown_start sets to 7 s of ticks when a round ends
-#   (function_15b3a0), for one from function_15ba20 when fewer than two
-#   players are left in a game more than one began (function_158d20);
+#   (game_engine_win_round), for one from game_engine_check_round_survivors when fewer than two
+#   players are left in a game more than one began (game_engine_find_last_side_in_play);
 # - the game options' rows: a lobby's game options (0xde) and a variant's
 #   option categories (0xdd) list one row per setting of their category's
-#   option list (c_list_45d078::v17: the list at +0x614 of the screen, so its
+#   option list (c_variant_category_options_list::v17: the list at +0x614 of the screen, so its
 #   category at +0xc9c and the option list's pointer at +0xca0; the list's
 #   count at +8 and its references at +0xc, 8 bytes each, the tag index at
 #   +4; the setting's descriptor is that tag's data (g_4e3b44, 16 bytes a tag,
@@ -423,25 +423,25 @@ BUILTIN_SIZE = 0x1e4
 BUILTIN_DATA = 0x4
 BUILTIN_MAX = 101
 BUILTINS_EVERY = 5.0
-# The session's player records: c_class_58d20::player_mask
+# The session's player records: c_network_game_session::player_mask
 # (+0x111c, a bit per record in use) and ::players (+0x1120, 16 records of
-# 0x13c bytes, s_network_session_player in include/unknown_059ad0.h): the
+# 0x13c bytes, s_network_session_player in include/network_session_records.h): the
 # member (machine) the player is on (+0xc), its slot on that machine
 # (+0x10), and two property blocks of 0x90 bytes (s_player_properties: the
 # team a char at +0x7c, NONE for no team, and the handicap the byte at
 # +0x7d). The block at +0x18 is what the player's own copy asked for
-# (network_session_player_set_properties, from function_18fe9e's record of
+# (network_session_player_set_properties, from player_slot_send_session_record's record of
 # the slot); the block at +0xa8 is what the host set
 # (network_session_host_set_player_properties from
-# network_session_interface_update_player_properties, src/unknown_054fe0.cpp:
+# network_session_interface_update_player_properties, src/session_local_users.cpp:
 # in a custom game the team asked for, held to 0 to 7 when the variant has
 # teams, NONE kept, the record's index when it has none; the handicap as
 # asked), which every copy gets with the membership and the game's voice
 # reads the teams from. With them, the member this copy is
-# (c_class_58d20::current_member, +0x72d8: a copy adds its own players on
+# (c_network_game_session::current_member, +0x72d8: a copy adds its own players on
 # that member, network_session_add_local_player's caller in
-# src/unknown_059ad0.cpp) and the host's (::member_index, +0x40: a leaving
-# copy sends its leave there, and function_061570 keeps it as the previous
+# src/network_session_host_and_peers.cpp) and the host's (::member_index, +0x40: a leaving
+# copy sends its leave there, and network_session_become_host keeps it as the previous
 # host before a copy that takes the session over sets it to its own
 # member), so a table can say which records are its own players' and which
 # the host's. The two field names read the other way round: taken so, a
@@ -450,11 +450,11 @@ BUILTINS_EVERY = 5.0
 SESSION_OWN_MEMBER = 0x72d8
 SESSION_HOST_MEMBER = 0x40
 # The session's leader: the member whose copy may end the game
-# (the pause list's end game, function_592f0 in src/unknown_059670.cpp:
+# (the pause list's end game, network_session_manager_is_leader in src/network_session_leader_query.cpp:
 # current_member == value50), takes the post-game statistics' B back to its
 # lobby and may boot a player (network_session_interface_kick_player in
-# src/unknown_054fe0.cpp) (c_class_58d20::value50, +0x50; removing the
-# leader's member makes member 0 the leader, src/unknown_059ad0.cpp). It is
+# src/session_local_users.cpp) (c_network_game_session::value50, +0x50; removing the
+# leader's member makes member 0 the leader, src/network_session_host_and_peers.cpp). It is
 # not always the host's member: when a host quits with two guests in, the
 # first guest may take the session over and hand the host's part on to the
 # other at once, keeping the lead, so a table marks the leader's records
@@ -473,10 +473,10 @@ PROPERTIES_HANDICAP = 0x7d
 # The variant the settings edit: the settings' variant list
 # copies the variant picked, or a new one's defaults, into the window
 # manager's own variant (c_window_manager::edited_variant in
-# include/unknown_234c64.h, at +0xf08 of g_54d598;
-# c_class_2c9e69::handle_item in src/unknown_2c9ddb.cpp), and the editing
+# include/window_channels.h, at +0xf08 of g_54d598;
+# c_saved_variant_menu::handle_item in src/variant_selection_screens.cpp), and the editing
 # screens' settings read and write it there (variant_settings_get_variant in
-# src/unknown_2c4e9c.cpp: a lobby's game options take the session's variant
+# src/profile_and_variant_screens.cpp: a lobby's game options take the session's variant
 # instead). The runner reads its engine and the three bits while a variant
 # editing screen (0xb2), one of its categories (0xdd) or a setting's values
 # (0xdf) is on top of a window and no session is live, so a table shows a
@@ -1745,8 +1745,8 @@ def script_paths(names):
 
 # the screen bases: each takes the screen id first; a class whose own
 # constructor takes `long screen_id` first and passes it on first to a
-# screen base is one too (the profile settings screens' c_screen_45d2b8)
-SCREEN_BASES = ("c_class_1473c9", "c_screen_with_menu", "c_dialog_screen")
+# screen base is one too (the profile settings screens' c_profile_setting_screen)
+SCREEN_BASES = ("c_ui_screen", "c_screen_with_menu", "c_dialog_screen")
 SCREEN_CTOR_RE = re.compile(r"\b(\w+)::\1\s*\(([^)]*)\)\s*:\s*(\w+)\s*\(\s*([^,()]+(?:\([^()]*\))?)\s*,", re.S)
 # a load procedure that passes a number to the constructor after the
 # parameters: the id only when that constructor's fourth parameter is the
@@ -1759,7 +1759,7 @@ SCREEN_NEW_RE = re.compile(r"new\s+(\w+)\s*\(\s*parameters->a\s*,\s*parameters->
 SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*parameters->a\s*,"
                                  r"\s*parameters->b\s*,")
 # a load procedure that sets the id after the constructor (the variant
-# category options screen's: new c_screen_45d140(...), then
+# category options screen's: new c_variant_category_options_screen(...), then
 # screen->screen_id = 0xde), in the same procedure
 SCREEN_SET_RE = re.compile(r"\b(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
                            r"screen->screen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;", re.S)
@@ -3056,7 +3056,7 @@ def read_level(mem, base):
 
 def read_film(mem, base):
     """None, or whether a film that plays in front of the screens "may end" by
-    a button or "goes on": function_155f80 takes one only when the film was
+    a button or "goes on": bink_playback_poll_frame_and_skip takes one only when the film was
     opened for it (bit 1), and for one that hides a loading (bit 8) only when
     that was over as it began (+3)."""
     if base is None or not read_word(mem, base, 1) or not read_word(mem, base + FILM_PLAYS):
@@ -3296,9 +3296,9 @@ def builtins_words(builtins):
 
 # The kept cache (port/play's --cache NAME: the game's drives z: and n:
 # under build/play/cache/NAME) holds, beside the map copies, the console's
-# preferences on z: (z:\preferences.dat, src/unknown_120d80.cpp), where
-# function_19a728 keeps the name of the session's last game variant
-# (function_120e40) when a game starts. A run that finds it has its lobby
+# preferences on z: (z:\preferences.dat, src/saved_preferences.cpp), where
+# session_lobby_set_variant keeps the name of the session's last game variant
+# (global_preferences_set_game_variant_name) when a game starts. A run that finds it has its lobby
 # opened on the last run's game type, and its game types list focused there,
 # so a script's moves would pick another type. So before each
 # run that keeps a cache the runner deletes that one file (never a map
@@ -3445,7 +3445,7 @@ def facts_words(row):
 def dpad_moves(most):
     """The focus moves a d-pad press made, from the most frames the game
     counted it down: one on the first read, none on the second, one on
-    each read from the third (function_1907bf, function_190a3d at a frame
+    each read from the third (controller_button_is_repeating, controller_send_direction_event at a frame
     of 250 ms or more)."""
     if not most:
         return 0

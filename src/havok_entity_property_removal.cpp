@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok was built without LTCG; use its flags from docs/DECOMPILING.md.
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include <stddef.h>
 
 typedef char assert_property_word_size[(sizeof(s_havok_property_word) == 4) ? 1 : -1];

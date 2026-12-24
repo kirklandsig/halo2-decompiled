@@ -6,23 +6,23 @@
 #ifndef TEXTURE_CACHE_UPDATE_H
 #define TEXTURE_CACHE_UPDATE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 
 extern dword g_4e6480;
 extern long g_4e6484;
 
 void texture_cache_update_locks(void);
-void function_12c450(void);
-void function_12c5b0(void);
+void texture_cache_load_predicted_bitmaps(void);
+void texture_cache_advance_frame(void);
 void texture_cache_update_scale(void);
 
 /* updates the locks and the loads, and every 200 milliseconds the scale */
 static inline void texture_cache_update_inlined(void)
 {
 	texture_cache_update_locks();
-	function_12c450();
-	function_12c5b0();
+	texture_cache_load_predicted_bitmaps();
+	texture_cache_advance_frame();
 	if (GetTickCount() > g_4e6480)
 	{
 		g_4e6480 = GetTickCount() + 200;

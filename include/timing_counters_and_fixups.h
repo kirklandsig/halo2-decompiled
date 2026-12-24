@@ -1,8 +1,8 @@
-/* UNKNOWN_223B60.H: types for the timing counter, the S3TC helpers and the
+/* TIMING_COUNTERS_AND_FIXUPS.H: types for the timing counter, the S3TC helpers and the
 resource fixup group */
 
-#ifndef UNKNOWN_223B60_H
-#define UNKNOWN_223B60_H
+#ifndef TIMING_COUNTERS_AND_FIXUPS_H
+#define TIMING_COUNTERS_AND_FIXUPS_H
 
 struct timing_counter
 {

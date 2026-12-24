@@ -6,34 +6,36 @@
 
 // sets the object from the description: the base part, then the motion
 // @retail 0x312260
-void class_3115a0::function_312260(description_3115a0 const *description)
+void c_havok_body_motion_view::havok_body_set_description(s_havok_body_motion_description const *description)
 {
-	function_30be80(description);
-	function_312150(description);
+	havok_entity_apply_description(description);
+	havok_body_apply_motion_settings(description);
 }
 
-struct description_30afc0;
+struct s_havok_bounds_volume_description;
 
-class class_30afc0
+class c_havok_bounds_volume_snapshot
 {
 public:
-	void function_30afc0(description_30afc0 *description) const;
+	void havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const;
 };
 
+// Fills a description with the properties and corners of a box query volume.
 // @retail 0x312280
-void __cdecl function_312280(class_30afc0 const *object, description_30afc0 *description)
+void __cdecl havok_box_volume_export(c_havok_bounds_volume_snapshot const *object, s_havok_bounds_volume_description *description)
 {
-	object->function_30afc0(description);
+	object->havok_bounds_volume_get_description(description);
 }
 
-class class_30aff0
+class c_havok_box_volume_writer
 {
 public:
-	void function_30aff0(void const *description);
+	void havok_bounds_volume_apply_description(void const *description);
 };
 
+// Applies a box description and refreshes the volume overlaps when its bounds change.
 // @retail 0x312290
-void __cdecl function_312290(class_30aff0 *object, void const *description)
+void __cdecl havok_box_volume_import(c_havok_box_volume_writer *object, void const *description)
 {
-	object->function_30aff0(description);
+	object->havok_bounds_volume_apply_description(description);
 }

@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include "data_array.h"
@@ -7,17 +7,18 @@
 
 // @flags /O2 /Gr
 
-/* UNKNOWN_0ABC70.CPP: the online task that enumerates the teams (clans) of a
+/* ONLINE_TEAMS_ENUMERATE.CPP: the online task that enumerates the teams (clans) of a
    signed-in user */
 
+// Starts the online task that lists the teams of a user; returns its index, or -1.
 // @retail 0xabc70
-long function_abc70(long controller_index, XUID const *xuid)
+long online_teams_enumerate(long controller_index, XUID const *xuid)
 {
 	long task_index = online_task_new_if_logged_on();
 
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = online_task_try_get(task_index);
+		s_online_operation_record *task = online_task_try_get(task_index);
 
 		if (task)
 		{
@@ -29,7 +30,7 @@ long function_abc70(long controller_index, XUID const *xuid)
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}

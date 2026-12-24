@@ -4,13 +4,13 @@
 // owns.
 #include "reference_counted_2d88a0.h"
 
-struct values_2fdf00
+struct s_havok_list_description_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	~values_2fdf00()
+	~s_havok_list_description_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -20,24 +20,25 @@ struct values_2fdf00
 	}
 };
 
-class two_arrays_2fdf00
+class c_havok_list_description_storage
 {
 public:
 	long field_0;
-	values_2fdf00 first;
-	values_2fdf00 second;
+	s_havok_list_description_array first;
+	s_havok_list_description_array second;
 
-	~two_arrays_2fdf00();
+	~c_havok_list_description_storage();
 };
 
+// Groups the list user value with the arrays of child pointers and filters released on destruction.
 // @retail 0x2fdf00
-two_arrays_2fdf00::~two_arrays_2fdf00()
+c_havok_list_description_storage::~c_havok_list_description_storage()
 {
 }
 
 // destroys one object in place, as a callback
 // @retail 0x2fdf90
-void __cdecl function_2fdf90(two_arrays_2fdf00 *object)
+void __cdecl havok_shape_list_release_description(c_havok_list_description_storage *object)
 {
-	object->~two_arrays_2fdf00();
+	object->~c_havok_list_description_storage();
 }

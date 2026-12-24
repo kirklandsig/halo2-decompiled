@@ -1,7 +1,7 @@
-#ifndef UNKNOWN_182D90_H
-#define UNKNOWN_182D90_H
+#ifndef HAVOK_SHAPE_EXTENTS_H
+#define HAVOK_SHAPE_EXTENTS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xmmintrin.h>
 
 struct s_extent_transform

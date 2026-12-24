@@ -7,39 +7,39 @@
 #include "stream_holder_2d8e70.h"
 
 // what reports a stream's errors: its second slot gives the stream to write
-// the message to, which also ends the report (src/unknown_2fefd0.cpp)
-class reporter_2ff210
+// the message to, which also ends the report (src/havok_convex_search_initialization.cpp)
+class c_havok_output_stream_source
 {
 public:
 	virtual void slot_0() {}
-	virtual stream_holder_2d8e70 *slot_1() { return 0; }
+	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-extern reporter_2ff210 *g_48017c;
+extern c_havok_output_stream_source *g_48017c;
 
-struct class_2d9060
+struct c_havok_text_stream_flush_view
 {
-	long function_2d9060();
+	long havok_text_stream_flush_target();
 };
 
 static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // a grid: its origin, with its cell size in the fourth lane
-struct grid_301a60
+struct s_havok_sweep_grid_basis
 {
 	__m128 origin;
 };
 
 // whether a test passed, given back by value
-struct answer_301a60
+struct s_havok_sweep_filter_result
 {
-	answer_301a60() {}
+	s_havok_sweep_filter_result() {}
 
 	bool value;
 };
 
 // a leaf's shape as the sweep sees it: its slot 5 gives its type
-class leaf_301a60
+class c_havok_sweep_leaf
 {
 public:
 	virtual void slot_0() {}
@@ -51,7 +51,7 @@ public:
 };
 
 // the shape the tree's leaves belong to: its slot 13 gives a leaf's shape
-class shape_301a60
+class c_havok_sweep_collection
 {
 public:
 	virtual void slot_0() {}
@@ -67,65 +67,65 @@ public:
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void slot_12() {}
-	virtual leaf_301a60 *leaf_at_key(long key, void *buffer) = 0;
+	virtual c_havok_sweep_leaf *leaf_at_key(long key, void *buffer) = 0;
 };
 
-struct shape_holder_301a60
+struct s_havok_sweep_tree_shape
 {
 	char unknown0[0xc];
-	shape_301a60 *shape;
+	c_havok_sweep_collection *shape;
 };
 
 // the tree's side of the pair: its shape's holder, and a value passed on
-struct body_301a60
+struct s_havok_sweep_target_body
 {
-	shape_holder_301a60 *holder;
+	s_havok_sweep_tree_shape *holder;
 	long field_4;
 	long field_8;
 };
 
-struct dispatcher_301a60;
+struct s_havok_sweep_dispatch;
 
 // what decides whether a leaf is swept against
-class filter_301a60
+class c_havok_sweep_leaf_filter
 {
 public:
-	virtual answer_301a60 slot_0(dispatcher_301a60 *dispatcher, void const *swept, body_301a60 const *body,
-		shape_301a60 *shape, long key) = 0;
+	virtual s_havok_sweep_filter_result slot_0(s_havok_sweep_dispatch *dispatcher, void const *swept, s_havok_sweep_target_body const *body,
+		c_havok_sweep_collection *shape, long key) = 0;
 };
 
 // the leaf and its body as the collision function sees them
-struct hit_info_301a60
+struct s_havok_sweep_leaf_body
 {
-	leaf_301a60 *leaf;
+	c_havok_sweep_leaf *leaf;
 	long key;
 	long field_8;
-	body_301a60 const *body;
+	s_havok_sweep_target_body const *body;
 };
 
-typedef void (__cdecl *collide_301a60)(void const *swept, hit_info_301a60 const *leaf, dispatcher_301a60 *dispatcher,
+typedef void (__cdecl *collide_301a60)(void const *swept, s_havok_sweep_leaf_body const *leaf, s_havok_sweep_dispatch *dispatcher,
 	void *collector, long arg);
 
 // the table of collision functions, by the two shapes' types (32 to a row)
-struct dispatcher_301a60
+struct s_havok_sweep_dispatch
 {
 	char *table;
-	filter_301a60 *filter;
+	c_havok_sweep_leaf_filter *filter;
 };
 
 // a segment and the direction it sweeps, and the two sides of the pair
-struct input_301a60
+struct s_havok_tree_cast_input
 {
 	__m128 start;
 	__m128 end;
 	__m128 direction;
-	dispatcher_301a60 *dispatcher;
+	s_havok_sweep_dispatch *dispatcher;
 	void const *swept;
-	body_301a60 const *body;
+	s_havok_sweep_target_body const *body;
 };
 
 // where the closest hit so far is kept
-struct collector_301a60
+struct s_havok_sweep_hit_limit
 {
 	long field_0;
 	float fraction;
@@ -135,20 +135,20 @@ struct collector_301a60
 // shape reaches along each axis and along the diagonals, the depth, the size
 // of one unit, the base of the leaves' keys, and a value the commands set
 // a vector of four floats, copied as a whole
-struct vector_301a60
+struct s_havok_sweep_vector
 {
 	__m128 value;
 
-	void operator=(vector_301a60 const &other)
+	void operator=(s_havok_sweep_vector const &other)
 	{
 		value = other.value;
 	}
 };
 
-struct walk_3028c0
+struct s_havok_grid_sweep_state
 {
-	vector_301a60 offset;
-	vector_301a60 reach;
+	s_havok_sweep_vector offset;
+	s_havok_sweep_vector reach;
 	float diagonal_reach;
 	long depth;
 	float scale;
@@ -156,27 +156,27 @@ struct walk_3028c0
 	long values[1];
 };
 
-struct segment_3028c0
+struct s_havok_grid_sweep_segment
 {
 	__m128 start;
 	__m128 end;
 };
 
-class class_301a60
+class c_havok_grid_sweep_traversal
 {
 public:
 	char unknown0[0x10];
-	grid_301a60 const *grid;
+	s_havok_sweep_grid_basis const *grid;
 	float inverse_cell_size;
 	long swept_type;
 	float fraction;
 	float last_fraction;
-	collector_301a60 *collector;
+	s_havok_sweep_hit_limit *collector;
 	long field_28;
-	input_301a60 const *input;
+	s_havok_tree_cast_input const *input;
 
 	float cell_scale() const { return inverse_cell_size; }
-	void function_301a60(walk_3028c0 *walk, char const *cells, segment_3028c0 const *segment);
+	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment);
 };
 
 // a big-endian number of two, three or four bytes
@@ -194,7 +194,7 @@ __forceinline long read_3_301a60(unsigned char const *p)
 }
 
 // the position as a copy that may be changed: the caller's at first
-__forceinline walk_3028c0 *writable_301a60(walk_3028c0 *&position, walk_3028c0 &copy)
+__forceinline s_havok_grid_sweep_state *writable_301a60(s_havok_grid_sweep_state *&position, s_havok_grid_sweep_state &copy)
 {
 	if (position != &copy)
 	{
@@ -231,12 +231,13 @@ __forceinline void scale_301a60(__m128 &value, float factor)
 	value = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), value);
 }
 
+// Clips the sweep to cells expanded by the moving shape and tests eligible leaves until the hit cutoff.
 // @retail 0x301a60
-void class_301a60::function_301a60(walk_3028c0 *walk, char const *cells, segment_3028c0 const *segment)
+void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment)
 {
 	unsigned char const *commands = (unsigned char const *)cells;
-	walk_3028c0 copy;
-	segment_3028c0 other;
+	s_havok_grid_sweep_state copy;
+	s_havok_grid_sweep_segment other;
 	long first_offset;
 	long second_offset;
 	long key;
@@ -402,17 +403,17 @@ void class_301a60::function_301a60(walk_3028c0 *walk, char const *cells, segment
 					{
 						other.end = lerp_301a60(start, end, high_a / (high_a - high_b));
 					}
-					function_301a60(walk, (char const *)(commands - second_offset + first_offset), &other);
+					havok_grid_walk_sweep_cells(walk, (char const *)(commands - second_offset + first_offset), &other);
 					if (low_b * low_a < 0.0f)
 					{
-						((segment_3028c0 *)segment)->start = lerp_301a60(segment->start, segment->end, low_a / (low_a - low_b));
+						((s_havok_grid_sweep_segment *)segment)->start = lerp_301a60(segment->start, segment->end, low_a / (low_a - low_b));
 					}
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
-						((segment_3028c0 *)segment)->end = _mm_sub_ps(lerp_301a60(input->start, input->end, fraction), grid->origin);
-						scale_301a60(((segment_3028c0 *)segment)->end, walk->scale);
-						subtract_301a60(((segment_3028c0 *)segment)->end, walk->offset.value);
+						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(lerp_301a60(input->start, input->end, fraction), grid->origin);
+						scale_301a60(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
+						subtract_301a60(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
 						if (axis < 3 && segment->end.m128_f32[axis] < second_start)
 						{
 							return;
@@ -426,17 +427,17 @@ void class_301a60::function_301a60(walk_3028c0 *walk, char const *cells, segment
 					{
 						other.end = lerp_301a60(start, end, low_a / (low_a - low_b));
 					}
-					function_301a60(walk, (char const *)commands, &other);
+					havok_grid_walk_sweep_cells(walk, (char const *)commands, &other);
 					if (high_b * high_a < 0.0f)
 					{
-						((segment_3028c0 *)segment)->start = lerp_301a60(segment->start, segment->end, high_a / (high_a - high_b));
+						((s_havok_grid_sweep_segment *)segment)->start = lerp_301a60(segment->start, segment->end, high_a / (high_a - high_b));
 					}
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
-						((segment_3028c0 *)segment)->end = _mm_sub_ps(lerp_301a60(input->start, input->end, fraction), grid->origin);
-						scale_301a60(((segment_3028c0 *)segment)->end, walk->scale);
-						subtract_301a60(((segment_3028c0 *)segment)->end, walk->offset.value);
+						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(lerp_301a60(input->start, input->end, fraction), grid->origin);
+						scale_301a60(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
+						subtract_301a60(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
 						if (axis < 3 && segment->end.m128_f32[axis] > first_end)
 						{
 							return;
@@ -502,13 +503,13 @@ void class_301a60::function_301a60(walk_3028c0 *walk, char const *cells, segment
 				float const high_b = b - high;
 				if (high_a * high_b < 0.0f)
 				{
-					(&((segment_3028c0 *)segment)->start)[1 - flip] = lerp_301a60(start, end, high_a / (high_a - high_b));
+					(&((s_havok_grid_sweep_segment *)segment)->start)[1 - flip] = lerp_301a60(start, end, high_a / (high_a - high_b));
 				}
 				float const low_a = a - low;
 				float const low_b = b - low;
 				if (low_a * low_b < 0.0f)
 				{
-					(&((segment_3028c0 *)segment)->start)[flip] = lerp_301a60(start, end, low_a / (low_a - low_b));
+					(&((s_havok_grid_sweep_segment *)segment)->start)[flip] = lerp_301a60(start, end, low_a / (low_a - low_b));
 				}
 			}
 			continue;
@@ -533,10 +534,10 @@ void class_301a60::function_301a60(walk_3028c0 *walk, char const *cells, segment
 			corner.m128_f32[3] = 0.0f;
 			float const factor = (float)(1 << code);
 			__m128 const factor4 = splat_301a60(factor);
-			subtract_301a60(((segment_3028c0 *)segment)->start, corner);
-			subtract_301a60(((segment_3028c0 *)segment)->end, corner);
-			((segment_3028c0 *)segment)->start = _mm_mul_ps(segment->start, factor4);
-			((segment_3028c0 *)segment)->end = _mm_mul_ps(segment->end, factor4);
+			subtract_301a60(((s_havok_grid_sweep_segment *)segment)->start, corner);
+			subtract_301a60(((s_havok_grid_sweep_segment *)segment)->end, corner);
+			((s_havok_grid_sweep_segment *)segment)->start = _mm_mul_ps(segment->start, factor4);
+			((s_havok_grid_sweep_segment *)segment)->end = _mm_mul_ps(segment->end, factor4);
 			copy.offset.value = _mm_mul_ps(_mm_add_ps(walk->offset.value, corner), factor4);
 			copy.depth = walk->depth + op;
 			copy.scale = factor * walk->scale;
@@ -621,8 +622,8 @@ void class_301a60::function_301a60(walk_3028c0 *walk, char const *cells, segment
 			key = op - 0x30;
 			goto reached;
 		default:
-			g_48017c->slot_1()->function_2d9000("unknown command %i\n", op);
-			((class_2d9060 *)g_48017c->slot_1())->function_2d9060();
+			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:
@@ -633,21 +634,21 @@ void class_301a60::function_301a60(walk_3028c0 *walk, char const *cells, segment
 reached:
 	{
 		key += walk->key_base;
-		shape_301a60 *shape = input->body->holder->shape;
+		c_havok_sweep_collection *shape = input->body->holder->shape;
 		if (!input->dispatcher->filter->slot_0(input->dispatcher, input->swept, input->body, shape, key).value)
 		{
 			return;
 		}
 		char buffer[0x100];
-		leaf_301a60 *leaf = shape->leaf_at_key(key, buffer);
-		hit_info_301a60 info;
-		body_301a60 const *body = input->body;
+		c_havok_sweep_leaf *leaf = shape->leaf_at_key(key, buffer);
+		s_havok_sweep_leaf_body info;
+		s_havok_sweep_target_body const *body = input->body;
 		info.body = body;
 		info.field_8 = body->field_8;
 		info.leaf = leaf;
 		info.key = key;
 		long const type = leaf->leaf_kind();
-		dispatcher_301a60 *dispatcher = input->dispatcher;
+		s_havok_sweep_dispatch *dispatcher = input->dispatcher;
 		((collide_301a60 *)(dispatcher->table + 0x318c))[swept_type * 32 + type](input->swept, &info, dispatcher,
 			collector, field_28);
 		fraction = collector->fraction;

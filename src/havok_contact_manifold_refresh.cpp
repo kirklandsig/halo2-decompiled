@@ -9,7 +9,7 @@
 
 extern __declspec(align(16)) const float g_412420[4];
 
-struct transform_302eb0
+struct s_havok_contact_transform
 {
 	__m128 axes[3];
 	__m128 position;
@@ -25,37 +25,37 @@ struct transform_302eb0
 };
 
 // where a body sits: two vectors, then its transform
-struct placement_302eb0
+struct s_havok_contact_placement
 {
 	__m128 field_0;
 	__m128 field_10;
-	transform_302eb0 transform;
+	s_havok_contact_transform transform;
 };
 
-struct body_302eb0
+struct s_havok_manifold_body
 {
 	void const *shape;
 	long key;
-	placement_302eb0 const *placement;
+	s_havok_contact_placement const *placement;
 };
 
-struct tolerance_302eb0
+struct s_havok_contact_slide_limit
 {
 	long field_0;
 	long field_4;
 	float slide;
 };
 
-struct input_302eb0
+struct s_havok_manifold_refresh_input
 {
 	long field_0;
 	long field_4;
 	float distance;
-	tolerance_302eb0 const *tolerance;
+	s_havok_contact_slide_limit const *tolerance;
 };
 
 // a point whose fourth lane holds a weight, or an id in its low half
-union point_302eb0
+union s_havok_contact_point
 {
 	__m128 point;
 	struct
@@ -70,24 +70,24 @@ union point_302eb0
 };
 
 // a contact as kept: a point on each body in its own frame, and the normal
-struct contact_302eb0
+struct s_havok_manifold_contact
 {
-	point_302eb0 first;
-	point_302eb0 second;
+	s_havok_contact_point first;
+	s_havok_contact_point second;
 	__m128 normal;
 };
 
 // a contact in world space, its distance in the point's fourth lane
-struct world_contact_302eb0
+struct s_havok_world_contact
 {
-	point_302eb0 point;
+	s_havok_contact_point point;
 	__m128 normal;
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(world_contacts_302eb0, world_contact_302eb0);
+ELEMENTS_2D91D0_ALIGNED(s_havok_world_contact_list, s_havok_world_contact);
 
-class id_owner_302eb0
+class c_havok_contact_id_owner
 {
 public:
 	virtual void slot_0() {}
@@ -110,22 +110,23 @@ inline __m128 splat_302eb0(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
+// Appends valid contacts in world space and releases IDs for points outside the separation or slide limits.
 // @retail 0x302eb0
-void __cdecl function_302eb0(body_302eb0 const *a, body_302eb0 const *b, input_302eb0 const *input, float minimum,
-	contact_302eb0 *contacts, int *count, world_contacts_302eb0 **out_list, id_owner_302eb0 *ids)
+void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_havok_manifold_body const *b, s_havok_manifold_refresh_input const *input, float minimum,
+	s_havok_manifold_contact *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids)
 {
 	float const slide = input->tolerance->slide;
 	float const slide_squared = slide * slide;
 	int i = 0;
-	world_contacts_302eb0 *out = *out_list;
+	s_havok_world_contact_list *out = *out_list;
 	long const first = out->size;
 	out->resize(*count + first);
-	world_contact_302eb0 *written = out->data + first;
-	contact_302eb0 *contact = contacts;
+	s_havok_world_contact *written = out->data + first;
+	s_havok_manifold_contact *contact = contacts;
 	for (; i < *count;)
 	{
-		transform_302eb0 const &a_transform = a->placement->transform;
-		transform_302eb0 const &b_transform = b->placement->transform;
+		s_havok_contact_transform const &a_transform = a->placement->transform;
+		s_havok_contact_transform const &b_transform = b->placement->transform;
 		__m128 const on_first = a_transform.apply(contact->first.point);
 		__m128 const on_second = b_transform.apply(contact->second.point);
 		__m128 const normal = contact->normal;
@@ -148,7 +149,7 @@ void __cdecl function_302eb0(body_302eb0 const *a, body_302eb0 const *b, input_3
 		{
 			ids->release_id(contact->second.lanes.id);
 			(*count)--;
-			contact_302eb0 const &last = contacts[*count];
+			s_havok_manifold_contact const &last = contacts[*count];
 			contact->first.point = last.first.point;
 			contact->second.point = last.second.point;
 			contact->normal = last.normal;

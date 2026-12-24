@@ -23,14 +23,14 @@ struct c_transformed_point
 	void transform(const void *matrix, const __m128 *point);
 };
 
-struct vector_2da6e0
+struct s_havok_turned_direction
 {
 	__m128 value;
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
 // a point whose fourth lane holds the vertex's id in its low half
-union support_2fefd0
+union s_havok_tagged_support_vertex
 {
 	__m128 point;
 	struct
@@ -40,7 +40,7 @@ union support_2fefd0
 	} vertex;
 };
 
-class convex_2fefd0
+class c_havok_pair_support_shape
 {
 public:
 	virtual void slot_0() {}
@@ -55,7 +55,7 @@ public:
 	virtual void slot_9() {}
 	virtual void slot_10() {}
 	virtual void slot_11() {}
-	virtual void support(__m128 const *direction, support_2fefd0 *out) const {}
+	virtual void support(__m128 const *direction, s_havok_tagged_support_vertex *out) const {}
 	virtual void slot_13() {}
 	virtual void centre(__m128 *out) const {}
 	/* slot 15 answers the closest-point search's corner limit (-1 for no limit, 1 for a
@@ -64,14 +64,14 @@ public:
 };
 
 // a triangle: three corners after a 16-byte header
-struct triangle_2ff0c0
+struct s_havok_pair_search_triangle
 {
 	char unknown0[0x10];
 	__m128 corners[3];
 };
 
 // a point placed by a transform
-struct placed_point_2ff0c0
+struct s_havok_transformed_triangle_corner
 {
 	__m128 value;
 
@@ -93,7 +93,7 @@ inline __m128 cross_2ff0c0(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-struct pair_state_2fefd0
+struct s_havok_convex_search_state
 {
 	unsigned short first_id;
 	unsigned short second_id;
@@ -104,12 +104,12 @@ struct pair_state_2fefd0
 	signed char first_flag;   /* corner limits, read as signed counts by the search */
 	signed char second_flag;
 
-	void start(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform);
-	void function_2ff0c0(convex_2fefd0 const *first, triangle_2ff0c0 const *triangle, c_query_transform const *transform);
+	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform);
+	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
 };
 
 // @retail 0x2fefd0
-void pair_state_2fefd0::start(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform)
+void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform)
 {
 	__m128 first_centre;
 	first->centre(&first_centre);
@@ -118,14 +118,14 @@ void pair_state_2fefd0::start(convex_2fefd0 const *first, convex_2fefd0 const *s
 	c_transformed_point second_world;
 	second_world.transform(transform, &second_centre);
 	__m128 direction = _mm_sub_ps(second_world.value, first_centre);
-	support_2fefd0 first_vertex;
+	s_havok_tagged_support_vertex first_vertex;
 	first->support(&direction, &first_vertex);
 	first_id = first_vertex.vertex.id;
 	direction = _mm_sub_ps(second_world.value, first_vertex.point);
-	vector_2da6e0 local;
+	s_havok_turned_direction local;
 	local.inverse_rotate(transform, &direction);
 	local.value = _mm_xor_ps(local.value, *(__m128 const *)sign_mask_4124a0);
-	support_2fefd0 second_vertex;
+	s_havok_tagged_support_vertex second_vertex;
 	second->support(&local.value, &second_vertex);
 	second_id = second_vertex.vertex.id;
 	field_4 = 0xffff;
@@ -140,14 +140,14 @@ void pair_state_2fefd0::start(convex_2fefd0 const *first, convex_2fefd0 const *s
 // corners placed by the transform, its normal turned to face away from the
 // object's centre, and the object's support vertex against that normal
 // @retail 0x2ff0c0
-void pair_state_2fefd0::function_2ff0c0(convex_2fefd0 const *first, triangle_2ff0c0 const *triangle, c_query_transform const *transform)
+void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform)
 {
 	second_id = 0;
 	field_4 = 0x10;
 	field_6 = 0x20;
-	placed_point_2ff0c0 corners[3];
+	s_havok_transformed_triangle_corner corners[3];
 	__m128 const *corner = triangle->corners;
-	placed_point_2ff0c0 *placed = corners;
+	s_havok_transformed_triangle_corner *placed = corners;
 	for (int count = 3; count != 0; count--)
 	{
 		placed->set_transformed(transform, corner);
@@ -165,7 +165,7 @@ void pair_state_2fefd0::function_2ff0c0(convex_2fefd0 const *first, triangle_2ff
 	{
 		normal = _mm_xor_ps(normal, *(__m128 const *)sign_mask_4124a0);
 	}
-	support_2fefd0 vertex;
+	s_havok_tagged_support_vertex vertex;
 	first->support(&normal, &vertex);
 	first_id = vertex.vertex.id;
 	field_8 = true;
@@ -176,31 +176,31 @@ void pair_state_2fefd0::function_2ff0c0(convex_2fefd0 const *first, triangle_2ff
 
 // what reports a stream's errors: its second slot gives the stream to write
 // the message to, which also ends the report
-class reporter_2ff210
+class c_havok_output_stream_source
 {
 public:
 	virtual void slot_0() {}
-	virtual stream_holder_2d8e70 *slot_1() { return 0; }
+	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
-reporter_2ff210 *g_48017c;
+c_havok_output_stream_source *g_48017c;
 
-struct class_2d9060
+struct c_havok_text_stream_flush_view
 {
-	long function_2d9060();
+	long havok_text_stream_flush_target();
 };
 
 // where a command stream stands: an offset, and a value the commands set
-struct position_2ff210
+struct s_havok_tree_position
 {
 	long offset;
 	long values[1];
 };
 
-ELEMENTS_2D91D0(offsets_2ff210, long);
+ELEMENTS_2D91D0(s_havok_tree_leaf_offsets, long);
 
 // the position as a copy that may be changed: the caller's at first
-__forceinline position_2ff210 *writable_2ff210(position_2ff210 const *&position, position_2ff210 &copy)
+__forceinline s_havok_tree_position *writable_2ff210(s_havok_tree_position const *&position, s_havok_tree_position &copy)
 {
 	if (position != &copy)
 	{
@@ -215,22 +215,22 @@ __forceinline position_2ff210 *writable_2ff210(position_2ff210 const *&position,
 #define READ_3_2FF210(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define READ_4_2FF210(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
-class offset_list_2ff210
+class c_havok_tree_node_collector
 {
 public:
-	offsets_2ff210 *offsets;
+	s_havok_tree_leaf_offsets *offsets;
 
-	void function_2ff210(position_2ff210 const *position, unsigned char const *commands);
-	void function_2ff570(position_2ff210 const *position, unsigned char const *commands);
+	void havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands);
+	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 };
 
 // runs a command stream until a command gives an offset, and adds the
 // position's offset plus that one to the list; commands before it skip their
 // operands or move the position
 // @retail 0x2ff210
-void offset_list_2ff210::function_2ff210(position_2ff210 const *position, unsigned char const *commands)
+void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {
-	position_2ff210 copy;
+	s_havok_tree_position copy;
 	long offset;
 	long value;
 	for (;;)
@@ -323,8 +323,8 @@ void offset_list_2ff210::function_2ff210(position_2ff210 const *position, unsign
 			commands = p + 5;
 			break;
 		default:
-			g_48017c->slot_1()->function_2d9000("unknown command %i\n", op);
-			((class_2d9060 *)g_48017c->slot_1())->function_2d9060();
+			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:
@@ -361,9 +361,9 @@ found:
 
 // the same for a stream whose commands 0x10 to 0x2b have other operands
 // @retail 0x2ff570
-void offset_list_2ff210::function_2ff570(position_2ff210 const *position, unsigned char const *commands)
+void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {
-	position_2ff210 copy;
+	s_havok_tree_position copy;
 	long offset;
 	long value;
 	for (;;)
@@ -456,8 +456,8 @@ void offset_list_2ff210::function_2ff570(position_2ff210 const *position, unsign
 			commands = p + 5;
 			break;
 		default:
-			g_48017c->slot_1()->function_2d9000("unknown command %i\n", op);
-			((class_2d9060 *)g_48017c->slot_1())->function_2d9060();
+			g_48017c->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_48017c->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case 0x00:

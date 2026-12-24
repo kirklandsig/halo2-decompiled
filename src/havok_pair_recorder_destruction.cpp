@@ -3,4 +3,4 @@
 // handler of 0x30dc80.
 #include "holder_30dc80.h"
 
-// @retail 0x30f2a0 deleting holder_30dc80
+// @retail 0x30f2a0 deleting c_havok_pair_island_recorder

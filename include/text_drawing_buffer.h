@@ -1,11 +1,11 @@
-/* UNKNOWN_163110.H: the text widgets of the game engine's score rows
-   (src/unknown_163110.cpp) and the formatted text buffer */
+/* TEXT_DRAWING_BUFFER.H: the text widgets of the game engine's score rows
+   (src/frustum_projection.cpp) and the formatted text buffer */
 
-#ifndef UNKNOWN_163110_H
-#define UNKNOWN_163110_H
+#ifndef TEXT_DRAWING_BUFFER_H
+#define TEXT_DRAWING_BUFFER_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_short_rectangle
 {

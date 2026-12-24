@@ -1,9 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_245BD0.CPP: collision tests of points and rays against capsules, spheres
+/* COLLISION_SHAPE_TESTS.CPP: collision tests of points and rays against capsules, spheres
    and flat prisms, plus a few small object accessors */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "matrix_transform.h"
 #include "data_array.h"
 #include "vector_products.h"
@@ -13,11 +13,11 @@
 
 #define k_real_epsilon 0.0001f
 
-real function_30bf0(vector3f *v);
+real vector3f_normalize_get_length(vector3f *v);
 void record_pool_release(s_record_pool *data, long datum_index);
-matrix3x3 *function_142da0(real yaw, real pitch, real roll, matrix3x3 *out);
-matrix3x3 *function_142eb0(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-vector3f *function_143070(matrix3x3 const *m, vector3f const *v, vector3f *out);
+matrix3x3 *matrix3x3_from_euler_angles(real yaw, real pitch, real roll, matrix3x3 *out);
+matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
+vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vector3f *out);
 
 /* what a shape belongs to (copied into a test's result) */
 struct s_shape_header
@@ -67,8 +67,9 @@ PRIVATE void prism_project(real const *q, short axis, byte side, point2f *out)
 	out->y = q[g_440b94[side + axis * 2][1]];
 }
 
+// Checks for a point inside the cylindrical part of a capsule and returns its depth and tangent plane.
 // @retail 0x245bd0
-bool function_245bd0(
+bool collision_point_is_in_cylinder(
 	point3f const *point,
 	s_capsule const *capsule,
 	plane3f *plane,
@@ -100,7 +101,7 @@ bool function_245bd0(
 				{
 					plane->n = d;
 				}
-				real magnitude = function_30bf0(&plane->n);
+				real magnitude = vector3f_normalize_get_length(&plane->n);
 				if (magnitude == 0.f)
 				{
 					plane->i = 0.f;
@@ -127,8 +128,9 @@ PRIVATE inline real shape_cross2d(point2f const *a, point2f const *b)
 	return a->x * b->y - a->y * b->x;
 }
 
+// Checks whether a point lies within the prism and returns its depth and the plane of the outer face.
 // @retail 0x245d80
-bool function_245d80(
+bool collision_point_is_in_prism(
 	s_prism const *prism,
 	point3f const *point,
 	real *distance,
@@ -244,8 +246,9 @@ PRIVATE inline void shape_copy_header(s_shape_header const *source, s_shape_head
 	out->unknown0e = source->unknown0e;
 }
 
+// Finds the deepest penetration of a point into any shape and records its depth, plane and surface details.
 // @retail 0x245ef0
-bool function_245ef0(s_shapes const *shapes, point3f const *point, s_shape_result *result)
+bool collision_find_deepest_penetration(s_shapes const *shapes, point3f const *point, s_shape_result *result)
 {
 	short best_type = NONE;
 	short best_index = NONE;
@@ -258,8 +261,8 @@ bool function_245ef0(s_shapes const *shapes, point3f const *point, s_shape_resul
 			real depth;
 			plane3f plane;
 			if ((type == 0 && shape_sphere_point(&shapes->spheres[index], point, &plane, &depth)) ||
-				(type == 1 && function_245bd0(point, &shapes->capsules[index], &plane, &depth)) ||
-				(type == 2 && function_245d80(&shapes->prisms[index], point, &depth, &plane)))
+				(type == 1 && collision_point_is_in_cylinder(point, &shapes->capsules[index], &plane, &depth)) ||
+				(type == 2 && collision_point_is_in_prism(&shapes->prisms[index], point, &depth, &plane)))
 			{
 				if (depth > best_depth)
 				{
@@ -294,7 +297,7 @@ PRIVATE inline real shape_dot_reverse(vector3f const *a, vector3f const *b)
 /* the fraction of direction at which point, moving along it, first touches the sphere (0 when it
    starts inside), with the sphere's tangent plane there */
 // @retail 0x2461a0
-bool function_2461a0(
+bool collision_trace_sphere(
 	s_sphere const *sphere,
 	point3f const *point,
 	plane3f *plane,
@@ -340,7 +343,7 @@ bool function_2461a0(
 		plane->i = scaled.i - d.i;
 		plane->j = scaled.j - d.j;
 		plane->k = scaled.k - d.k;
-		if (function_30bf0(&plane->n) == 0.f)
+		if (vector3f_normalize_get_length(&plane->n) == 0.f)
 		{
 			plane->i = 0.f;
 			plane->j = 0.f;
@@ -351,8 +354,9 @@ bool function_2461a0(
 	return result;
 }
 
+// Finds where a segment first enters the cylindrical part of a capsule and computes the tangent plane.
 // @retail 0x246360
-bool function_246360(
+bool collision_trace_cylinder(
 	vector3f const *direction,
 	s_capsule const *capsule,
 	point3f const *start,
@@ -443,7 +447,7 @@ bool function_246360(
 	real along = ((capsule->vector.k * q.k + capsule->vector.j * q.j) + q.i * capsule->vector.i) / a;
 	real back = 0.f - along;
 	vector3f_add_scaled(&q, &capsule->vector, back, &plane->n);
-	if (function_30bf0(&plane->n) == 0.f)
+	if (vector3f_normalize_get_length(&plane->n) == 0.f)
 	{
 		plane->i = 1.f;
 		plane->j = 0.f;
@@ -456,7 +460,7 @@ bool function_246360(
 /* where along start + t * direction (t in [0, 1]) the segment first enters a prism, and the
    prism's top plane */
 // @retail 0x2466b0
-bool function_2466b0(
+bool collision_trace_prism(
 	point3f const *start,
 	vector3f const *direction,
 	s_prism const *prism,
@@ -572,8 +576,9 @@ struct s_ray_shape_result
 	plane3f plane;
 };
 
+// Finds the first hit opposing the segment direction or sets the result position to the end on a miss.
 // @retail 0x2469b0
-bool function_2469b0(s_shapes const *shapes, point3f const *start,
+bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 	vector3f const *direction, s_ray_shape_result *result)
 {
 	short best_type = NONE;
@@ -586,9 +591,9 @@ bool function_2469b0(s_shapes const *shapes, point3f const *start,
 		{
 			real time;
 			plane3f plane;
-			if (((type == 0 && function_2461a0(&shapes->spheres[index], start, &plane, direction, &time)) ||
-				(type == 1 && function_246360(direction, &shapes->capsules[index], start, &time, &plane)) ||
-				(type == 2 && function_2466b0(start, direction, &shapes->prisms[index], &time, &plane))) &&
+			if (((type == 0 && collision_trace_sphere(&shapes->spheres[index], start, &plane, direction, &time)) ||
+				(type == 1 && collision_trace_cylinder(direction, &shapes->capsules[index], start, &time, &plane)) ||
+				(type == 2 && collision_trace_prism(start, direction, &shapes->prisms[index], &time, &plane))) &&
 				best_time > time && dot3f(direction, &plane.n) < -0.0001f)
 			{
 				best_time = time;
@@ -622,7 +627,7 @@ bool function_2469b0(s_shapes const *shapes, point3f const *start,
 }
 
 /* the object at 0x246eb0: clamp(|vector| - 0.5, 0, 1) of the vector at +0x28 */
-struct s_object_2470e0
+struct s_particle_emitter_offsets
 {
 	byte unknown00[0x9c];
 	vector3f vector9c;
@@ -630,19 +635,21 @@ struct s_object_2470e0
 	real unknownac;
 };
 
+// Returns the position offset of the emitter in the source frame.
 // @retail 0x2470e0
-inline vector3f *function_2470e0(s_object_2470e0 *object)
+inline vector3f *particle_emitter_local_translation(s_particle_emitter_offsets *object)
 {
 	return &object->vector9c;
 }
 
+// Returns the yaw and pitch offsets used to rotate the emitter.
 // @retail 0x2470f0
-real *function_2470f0(s_object_2470e0 *object)
+real *particle_emitter_get_angles(s_particle_emitter_offsets *object)
 {
 	return &object->unknowna8;
 }
 
-struct s_object_247120
+struct s_particle_emission_flags
 {
 	byte unknown00[0xc];
 	word flag0 : 1;
@@ -680,45 +687,48 @@ struct s_object_247120
 	word bit15 : 1;
 };
 
+// Checks whether the definition allows new particles to be spaced along the path of the emitter.
 // @retail 0x247120
-long function_247120(s_object_247120 const *object)
+long particle_definition_can_interpolate(s_particle_emission_flags const *object)
 {
 	return object->bit7;
 }
 
+// Checks whether the system was emitting on the preceding update so its last position can be used.
 // @retail 0x247130
-long function_247130(s_object_247120 const *object)
+long particle_system_has_previous_emission(s_particle_emission_flags const *object)
 {
 	return TEST_FIELD_BIT(object->flag9);
 }
 
-struct s_frame_2477b0
+struct s_particle_emitter_frame
 {
 	byte unknown00[0x10];
 	matrix3x3 rotation;
 	point3f position;
 };
 
+// Sets the emitter position and rotation from the source transform and the local translation, yaw and pitch.
 // @retail 0x2477b0
-void function_2477b0(
-	s_object_2470e0 *object,
-	s_frame_2477b0 *frame,
+void particle_emitter_set_transform(
+	s_particle_emitter_offsets *object,
+	s_particle_emitter_frame *frame,
 	transform4x3f const *source)
 {
 	if (source)
 	{
-		real const *angles = function_2470f0(object);
+		real const *angles = particle_emitter_get_angles(object);
 		frame->rotation.forward = source->forward;
 		frame->rotation.left = source->left;
 		frame->rotation.up = source->up;
 		frame->position = source->position;
 		vector3f offset;
-		function_2477b1(&frame->rotation, function_2470e0(object), &offset);
+		matrix3x3_rotate_vector(&frame->rotation, particle_emitter_local_translation(object), &offset);
 		if (!(fabs(angles[1]) < k_real_epsilon) || !(fabs(angles[0]) < k_real_epsilon))
 		{
 			matrix3x3 rotation;
-			function_142da0(angles[0], angles[1], 0.f, &rotation);
-			function_142eb0(&frame->rotation, &rotation, &frame->rotation);
+			matrix3x3_from_euler_angles(angles[0], angles[1], 0.f, &rotation);
+			matrix3x3_concatenate(&frame->rotation, &rotation, &frame->rotation);
 		}
 		frame->position.x += offset.i;
 		frame->position.y += offset.j;

@@ -174,7 +174,7 @@ def test_writeback_invalid_opcode_does_not_advance(solver_images, opcode, iterat
     put(data, STEP + 28, 'i', iterations)
     put(data, OPS + 24, '2I', opcode | 4 << 8 | 2 << 16, 0x400)
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'solve_operations_31c940')
+    target = address(symbols, 'havok_solver_execute_constraints')
     compiled_gate = address(symbols, 'g_480c60')
     for machine, entry, gate in ((retail, 0x31c940, 0x480c60),
                                  (compiled, target, compiled_gate)):
@@ -208,7 +208,7 @@ def test_friction_writeback_reloads_stride_after_outputs(
         put(data, TERMS + 124, 'f', 0)
     put(data, IMPULSES, '3I', first_bits, second_bits, 0x3f800000)
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'solve_operations_31c940')
+    target = address(symbols, 'havok_solver_execute_constraints')
     compiled_gate = address(symbols, 'g_480c60')
     snapshots = []
     for machine, entry, gate in ((retail, 0x31c940, 0x480c60),
@@ -257,7 +257,7 @@ def float_outputs(data):
 
 def compare_case(solver_images, data, precision, context, retail_coverage=None):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'solve_operations_31c940')
+    target = address(symbols, 'havok_solver_execute_constraints')
     compiled_gate = address(symbols, 'g_480c60')
     snapshots, callbacks = [], []
     for uc, entry, gate in [(retail, 0x31c940, 0x480c60), (compiled, target, compiled_gate)]:
@@ -1019,12 +1019,12 @@ def test_retail_builder_streams(solver_images, precision):
 @pytest.mark.parametrize('accepted', [False, True])
 def test_validation_gate_preserves_retail_behavior(solver_images, accepted):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'solve_operations_31c940')
+    target = address(symbols, 'havok_solver_execute_constraints')
     data = solver_case(12, 0)
     outputs = []
     for uc, entry, gate, validator in [
         (retail, 0x31c940, 0x480c60, 0x31c7d0),
-        (compiled, target, address(symbols, 'g_480c60'), address(symbols, 'function_31c7d0')),
+        (compiled, target, address(symbols, 'g_480c60'), address(symbols, 'havok_solver_startup')),
     ]:
         uc.mem_write(gate, b'\x00')
         calls = []

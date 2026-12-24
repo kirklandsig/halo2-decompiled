@@ -5,13 +5,13 @@
 // listeners may remove themselves while it does (leaving a null entry), and
 // the null entries are squeezed out afterwards.
 
-struct event_315d20
+struct s_havok_contact_event_header
 {
 	char unknown0[0x10];
 	void *world;
 };
 
-class listener_315d20
+class c_havok_world_event_listener
 {
 public:
 	virtual void slot0(void *event) = 0;
@@ -20,20 +20,20 @@ public:
 	virtual void slot3(void *event) = 0;
 };
 
-struct listener_array_315d20
+struct s_havok_event_listener_array
 {
-	listener_315d20 **data;
+	c_havok_world_event_listener **data;
 	int size;
 	int capacity;
 };
 
-struct listener_world_315d20
+struct s_havok_event_listener_groups
 {
 	char unknown0[0x3c];
-	listener_array_315d20 listeners_3c;
-	listener_array_315d20 listeners_48;
-	listener_array_315d20 listeners_54;
-	listener_array_315d20 listeners_60;
+	s_havok_event_listener_array listeners_3c;
+	s_havok_event_listener_array listeners_48;
+	s_havok_event_listener_array listeners_54;
+	s_havok_event_listener_array listeners_60;
 };
 
 // sends the event to one slot of every listener in the array, last first,
@@ -42,7 +42,7 @@ struct listener_world_315d20
 	{ \
 		for (int i = (array).size - 1; i >= 0; i--) \
 		{ \
-			listener_315d20 *listener = (array).data[i]; \
+			c_havok_world_event_listener *listener = (array).data[i]; \
 			if (listener) \
 			{ \
 				listener->slot(event); \

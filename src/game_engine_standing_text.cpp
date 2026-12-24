@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 struct s_engine_label_list
@@ -14,10 +14,11 @@ struct s_engine_label_globals
 	s_engine_label_list *data;
 };
 
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
+// Looks up the localized text for a player or team standing from first through sixteenth place.
 // @retail 0x159050
-void function_159050(long index, word *buffer)
+void game_engine_get_standing_text(long index, word *buffer)
 {
 	long string_handle = 0;
 	word *const *buffer_reference = &buffer;
@@ -40,7 +41,7 @@ void function_159050(long index, word *buffer)
 
 		if (string_list_index != NONE)
 		{
-			function_1a0180(string_list_index, string_handle, *buffer_reference);
+			localized_text_copy(string_list_index, string_handle, *buffer_reference);
 		}
 	}
 }

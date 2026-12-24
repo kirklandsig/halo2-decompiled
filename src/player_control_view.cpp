@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_185B00.CPP: the per player control state (g_4ed284, allocated by
+/* PLAYER_CONTROL_VIEW.CPP: the per player control state (g_4ed284, allocated by
    185ab0): flags, then four entries of 0x94 bytes, one per local player,
    holding the unit, its facing and the pitch bounds */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
 #include <string.h>
@@ -73,8 +73,8 @@ struct s_player_control_globals
 	s_player_control_entry entries[k_maximum_local_players];
 };
 
-struct s_unknown_185ab0;
-extern s_unknown_185ab0 *g_4ed284;
+struct s_player_control_globals_view;
+extern s_player_control_globals_view *g_4ed284;
 
 struct s_player_datum
 {
@@ -129,7 +129,7 @@ static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_i
 	return result;
 }
 
-static inline void function_x9a60c1(yaw_pitch2f *angles, vector3f const *vector)
+static inline void player_control_direction_to_angles(yaw_pitch2f *angles, vector3f const *vector)
 {
 	angles->yaw = (real)atan2(vector->j, vector->i);
 	angles->pitch = (real)atan2(vector->k, sqrt(vector->i * vector->i + vector->j * vector->j));
@@ -137,20 +137,21 @@ static inline void function_x9a60c1(yaw_pitch2f *angles, vector3f const *vector)
 
 static __forceinline void player_control_entry_set_facing(s_player_control_entry *entry, vector3f const *forward)
 {
-	function_x9a60c1(&entry->facing, forward);
+	player_control_direction_to_angles(&entry->facing, forward);
 	if (entry->facing.yaw < 0.0f)
 	{
 		entry->facing.yaw += 6.2831855f;
 	}
 }
 
+// Sets the local view from a forward vector and wraps negative yaw into a full turn.
 // @retail 0x1874b0
-void function_1874b0(long player_index, vector3f const *forward)
+void player_control_point_view(long player_index, vector3f const *forward)
 {
 	player_control_entry_set_facing(&player_control_globals()->entries[player_index], forward);
 }
 
-static inline s_player_control_entry *function_x523cb6(long player_index)
+static inline s_player_control_entry *player_control_local_state(long player_index)
 {
 	return &player_control_globals()->entries[player_index];
 }
@@ -183,7 +184,7 @@ void player_control_set_unit(long player_index, long unit_index)
 {
 	if (player_index != NONE)
 	{
-		s_player_control_entry *entry = function_x523cb6(player_index);
+		s_player_control_entry *entry = player_control_local_state(player_index);
 
 		if (!player_control_globals()->initialized || entry->unit_index != unit_index)
 		{
@@ -261,21 +262,21 @@ struct s_player_control_camera
 #define PLAYER_CONTROL_UNIT(index) ((s_player_control_unit *)((s_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 #define PLAYER_CONTROL_UNIT_DEFINITION(index) ((s_player_control_unit_definition *)g_4e3b44[(index) & 0xffff].data)
 
-void function_cafc0(long unit_index, point3f *position);
-point3f *function_b9ef0(long object_index, point3f *result);
+void unit_get_eye_position(long unit_index, point3f *position);
+point3f *object_get_center_of_mass(long object_index, point3f *result);
 
 // @retail 0x1871e0
 void player_control_get_camera(long player_index, s_player_control_camera *camera)
 {
 	camera->camera = NULL;
-	camera->unit_index = function_x523cb6(player_index)->unit_index;
+	camera->unit_index = player_control_local_state(player_index)->unit_index;
 	camera->seat_index = NONE;
 
 	if (camera->unit_index != NONE)
 	{
 		s_player_control_unit *unit = PLAYER_CONTROL_UNIT(camera->unit_index);
 
-		function_cafc0(camera->unit_index, &camera->position);
+		unit_get_eye_position(camera->unit_index, &camera->position);
 		if (unit->seat_index != NONE)
 		{
 			s_player_control_unit *parent = PLAYER_CONTROL_UNIT(unit->parent_index);
@@ -286,7 +287,7 @@ void player_control_get_camera(long player_index, s_player_control_camera *camer
 			camera->seat_index = unit->seat_index;
 			if (TEST_FIELD_BIT(seat->flag4) && TEST_FIELD_BIT(seat->flag2))
 			{
-				function_b9ef0(camera->unit_index, &camera->position);
+				object_get_center_of_mass(camera->unit_index, &camera->position);
 			}
 		}
 		else
@@ -304,20 +305,21 @@ struct s_player_control_fov_definition
 };
 
 extern real g_54e854;
-real function_c8880(long unit_index, short field_240); /* unknown_0c8880.cpp */
+real unit_zoom_level_scale(long unit_index, short field_240); /* unit_view_scaling.cpp */
 
 /* the field of view of a player's unit at its zoom level */
-struct s_187131
+struct s_player_control_fov
 {
 	real field_0;
 	real field_4;
 };
 
+// Returns the field of view at the current zoom, keeping the base angle if the result is out of range.
 // @retail 0x187130
-real function_187130(long player_index)
+real player_control_zoomed_view_angle(long player_index)
 {
-	s_player_control_entry *entry = function_x523cb6(player_index);
-	s_187131 local_0;
+	s_player_control_entry *entry = player_control_local_state(player_index);
+	s_player_control_fov local_0;
 	local_0.field_4 = g_54e854;
 
 	if (entry->unit_index != NONE)
@@ -328,7 +330,7 @@ real function_187130(long player_index)
 		real magnification;
 
 		local_0.field_4 = local_0.field_0;
-		magnification = function_c8880(entry->unit_index, field_240);
+		magnification = unit_zoom_level_scale(entry->unit_index, field_240);
 		if (magnification != 1.0f)
 		{
 			real zoomed = local_0.field_0 / magnification;
@@ -342,8 +344,9 @@ real function_187130(long player_index)
 	return local_0.field_4;
 }
 
+// Clears shared control flags, detaches all local units and marks the control state initialized.
 // @retail 0x185b00
-void function_185b00(void)
+void player_control_reset_users(void)
 {
 	s_player_control_globals *globals = player_control_globals();
 
@@ -358,8 +361,9 @@ void function_185b00(void)
 	globals->initialized = true;
 }
 
+// Interpolates a response table at the clamped input magnitude and restores the input sign.
 // @retail 0x185b30
-real function_185b30(short count, real const *values, real t)
+real player_control_sample_response_curve(short count, real const *values, real t)
 {
 	bool negative = t < 0.0f;
 	long last = count - 1;
@@ -387,16 +391,18 @@ real function_185b30(short count, real const *values, real t)
 	return result;
 }
 
+// Returns the higher of the primary and secondary scores for the current aim target.
 // @retail 0x187420
-real function_187420(long player_index)
+real player_control_get_aim_score(long player_index)
 {
 	s_player_control_globals *globals = player_control_globals();
 
 	return globals->entries[player_index].aim.value60 > globals->entries[player_index].aim.value64 ? globals->entries[player_index].aim.value60 : globals->entries[player_index].aim.value64;
 }
 
+// Returns the targeted player index if the player still has a unit, or -1 otherwise.
 // @retail 0x187450
-long function_187450(long player_index)
+long player_control_find_aimed_player(long player_index)
 {
 	s_player_control_entry *entry = &player_control_globals()->entries[player_index];
 	__assume(entry != NULL);
@@ -414,8 +420,9 @@ long function_187450(long player_index)
 	return result;
 }
 
+// Returns the local zoom level or -1 when no player is specified.
 // @retail 0x187a40
-short function_187a40(long player_index)
+short player_control_current_magnification_index(long player_index)
 {
 	short result = NONE;
 
@@ -426,8 +433,9 @@ short function_187a40(long player_index)
 	return result;
 }
 
+// Resets aim for each local player targeting the deleted object.
 // @retail 0x187a60
-void function_187a60(long datum_index)
+void player_control_on_object_deleted(long datum_index)
 {
 	for (long i = 0; i < k_maximum_local_players; i++)
 	{
@@ -595,7 +603,7 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 		g_4ed284->flags4 |= FLAG(24);
 	}
 
-	s_unknown_185ab0 *globals = g_4ed284;
+	s_player_control_globals_view *globals = g_4ed284;
 	if (TEST_FIELD_BIT(globals->bits8.bit0))
 	{
 		action->flags20 = (action->flags20 & ~(FLAG(1) | FLAG(2))) | FLAG(3);
@@ -626,7 +634,7 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 		action->flags1c &= ~FLAG(5);
 	}
 
-	s_185ab0_flags bits = globals->bits4;
+	s_player_control_flags bits = globals->bits4;
 	if (TEST_FIELD_BIT(bits.bit21))
 	{
 		action->yaw = (real)fabs(action->yaw);
@@ -658,7 +666,7 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 
 extern real g_547634;
 extern real g_547638;
-real function_11ce20(vector3f const *a, vector3f const *b);
+real vector3f_angle_between(vector3f const *a, vector3f const *b);
 
 struct s_control_pitch_camera
 {
@@ -713,10 +721,11 @@ PRIVATE inline void seat_pitch_approach_187510(real target, real *value)
 	*value += control_pitch_pin(target - *value, -0.012271847f, 0.012271847f);
 }
 
+// Applies look changes within seat limits, eases pitch bounds and recenters the view as the unit moves.
 // @retail 0x187510
-void __stdcall function_187510(long player_index, real yaw_delta, real pitch_delta)
+void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta)
 {
-	s_player_control_entry *entry = function_x523cb6(player_index);
+	s_player_control_entry *entry = player_control_local_state(player_index);
 	real minimum = -1.4922565f;
 	byte *settings = *(byte **)((byte *)g_4e034c + 0xf4);
 	real maximum = 1.4922565f;
@@ -730,9 +739,9 @@ void __stdcall function_187510(long player_index, real yaw_delta, real pitch_del
 		s_control_turn_seat *seat = &((s_control_turn_seat *)PLAYER_CONTROL_UNIT_DEFINITION(unit->definition_index)->seats)[camera.seat_index];
 		if (seat->minimum != 0.0f || seat->maximum != 0.0f)
 		{
-			function_b8d30(camera.unit_index, seat->field_8, &marker, 1, false);
+			object_find_markers(camera.unit_index, seat->field_8, &marker, 1, false);
 			yaw_pitch2f angles;
-			function_x9a60c1(&angles, &marker.matrix.forward);
+			player_control_direction_to_angles(&angles, &marker.matrix.forward);
 			real lower = seat->minimum + angles.yaw;
 			real upper = seat->maximum + angles.yaw;
 			real range = control_turn_difference(upper, lower);
@@ -767,7 +776,7 @@ void __stdcall function_187510(long player_index, real yaw_delta, real pitch_del
 			{
 				vector3f direction;
 				seat_direction_from_yaw_187510(&direction, entry->facing.yaw, 0.0f);
-				real angle = 1.5707964f - function_11ce20(&direction, &unit->field_7c);
+				real angle = 1.5707964f - vector3f_angle_between(&direction, &unit->field_7c);
 				minimum -= angle;
 				maximum -= angle;
 				target -= angle;

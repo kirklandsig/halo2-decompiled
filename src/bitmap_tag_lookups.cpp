@@ -1,10 +1,10 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_137550.CPP: bitmap group lookups */
+/* BITMAP_TAG_LOOKUPS.CPP: bitmap group lookups */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-struct s_type_7ba8e9
+struct s_bitmap_element
 {
 	byte unknown00[0x74];
 };
@@ -19,20 +19,21 @@ struct bitmap_sequence
 	byte *frames;
 };
 
-struct s_type_b8a6a0
+struct s_bitmap_tag
 {
 	byte unknown00[0x3c];
 	long sequence_count;
 	bitmap_sequence *sequences;
 	long bitmap_count;
-	s_type_7ba8e9 *bitmaps;
+	s_bitmap_element *bitmaps;
 };
 
+// Gets an image of a bitmap tag by its index, or null if the index is out of range.
 // @retail 0x137550
-struct s_type_7ba8e9 *function_137550(long group_index, short bitmap_index)
+struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index)
 {
-	s_type_b8a6a0 *group = g_4e3b44[group_index & 0xffff].group;
-	s_type_7ba8e9 *result = 0;
+	s_bitmap_tag *group = g_4e3b44[group_index & 0xffff].group;
+	s_bitmap_element *result = 0;
 	if (group && bitmap_index >= 0 && bitmap_index < group->bitmap_count)
 	{
 		result = &group->bitmaps[bitmap_index];
@@ -40,13 +41,14 @@ struct s_type_7ba8e9 *function_137550(long group_index, short bitmap_index)
 	return result;
 }
 
+// Gets the index of the image that shows a frame of a sequence of a bitmap tag.
 // @retail 0x137590
-long function_137590(long group_index, short frame_index, short sequence_index)
+long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, short sequence_index)
 {
 	long result = NONE;
 	if (group_index != NONE)
 	{
-		s_type_b8a6a0 *group = g_4e3b44[group_index & 0xffff].group;
+		s_bitmap_tag *group = g_4e3b44[group_index & 0xffff].group;
 		if (group)
 		{
 			if (group->sequence_count > 0)
@@ -74,14 +76,15 @@ long function_137590(long group_index, short frame_index, short sequence_index)
 	return result;
 }
 
+// Gets the image that shows a frame of a sequence of a bitmap tag, or null.
 // @retail 0x137610
-struct s_type_7ba8e9 *function_137610(long group_index, short sequence_index, short frame_index)
+struct s_bitmap_element *bitmap_tag_get_sequence_bitmap(long group_index, short sequence_index, short frame_index)
 {
-	s_type_7ba8e9 *result = 0;
-	long bitmap_index = function_137590(group_index, frame_index, sequence_index);
+	s_bitmap_element *result = 0;
+	long bitmap_index = bitmap_tag_get_sequence_bitmap_index(group_index, frame_index, sequence_index);
 	if (bitmap_index != NONE)
 	{
-		s_type_b8a6a0 *group = g_4e3b44[group_index & 0xffff].group;
+		s_bitmap_tag *group = g_4e3b44[group_index & 0xffff].group;
 		if (bitmap_index >= 0 && bitmap_index < group->bitmap_count)
 		{
 			result = &group->bitmaps[bitmap_index];

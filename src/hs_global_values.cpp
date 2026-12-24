@@ -1,13 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_209BC0.CPP: the script globals' runtime values: refreshing an
+/* HS_GLOBAL_VALUES.CPP: the script globals' runtime values: refreshing an
    external global's value and reading a global (outside functions of lane I;
    retail calls them from the thread code, never inlines them) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "hs.h"
-#include "unknown_1dee50.h"
+#include "script_object_list.h"
 
 /* a global's runtime value (g_4f9380, 8 bytes) */
 struct s_hs_global_value
@@ -28,20 +28,22 @@ extern s_record_pool *g_4f9380;
 extern s_hs_external_global *g_473468[1053];
 extern char const *g_470010;
 
-void function_20a2e0(short global_index);
+void hs_global_refresh_external(short global_index);
 
+// Returns a script global value after refreshing it from engine storage if it is external.
 // @retail 0x209bc0
-long function_209bc0(short global_index)
+long hs_global_get_value(short global_index)
 {
-	function_20a2e0(global_index);
+	hs_global_refresh_external(global_index);
 
 	long index = global_index;
 
 	return ((s_hs_global_value *)g_4f9380->data)[(index & 0x8000) ? (index & 0x7fff) : (index & 0x7fff) + 0x41d].value.d;
 }
 
+// Loads an external global into its runtime slot, using a default for its type if no storage is bound.
 // @retail 0x20a2e0
-void function_20a2e0(short global_index)
+void hs_global_refresh_external(short global_index)
 {
 	if (global_index & 0x8000)
 	{
@@ -223,7 +225,7 @@ done:
 /* writes a global's runtime value back to its external storage, then marks
    the objects an object-valued global names */
 // @retail 0x20a490
-void function_20a490(short global_index)
+void hs_global_commit_value(short global_index)
 {
 	word external = global_index & 0x8000;
 	short type = external
@@ -460,7 +462,7 @@ void function_20a490(short global_index)
 	else if (type == _hs_type_object_list)
 	{
 		long reference_index;
-		for (long object_index = object_list_get_first_inlined(value->value.d, &reference_index); object_index != NONE; object_index = function_x457076(&reference_index))
+		for (long object_index = object_list_get_first_inlined(value->value.d, &reference_index); object_index != NONE; object_index = script_list_advance_reference(&reference_index))
 		{
 			dword *flags = (dword *)(*(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8) + 4);
 			*flags |= 0x10000000;

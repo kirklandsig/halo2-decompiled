@@ -1,42 +1,42 @@
 // @flags /O1 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
-#include "unknown_0259d0.h"
-#include "unknown_030290.h"
+#include "real_math_types.h"
+#include "render_view_records.h"
 #include "globals.h"
 
 struct s_text_widget;
 struct s_text_widget_state;
 struct s_widget_transform_block;
 struct s_interface_function_context;
-struct s_33a0b_default;
+struct s_default_color_view;
 extern s_interface_function_context g_5021d0;
-extern s_33a0b_default *g_4686d4;
-struct s_4e6950;
-extern s_4e6950 g_4e6950;
-class c_1fa50
+extern s_default_color_view *g_4686d4;
+struct s_shader_player_values;
+extern s_shader_player_values g_4e6950;
+class c_text_string
 {
 public:
-	void function_1fb10(short_rectangle2d const *, real) const;
+	void text_draw_string_keep_states(short_rectangle2d const *, real) const;
 };
-void function_22a871(s_text_widget const *, s_text_widget_state const *, color4f const *, word *, long *);
-void function_13edb0(long, long, long, dword, color4f const *, color4f const *);
-bool function_13ee20(word const *, long);
-long function_13a690(long);
-void function_1be50(void);
-void function_1bd50(void *);
-void function_1bbf0(long, long, long, long, long, real);
-void function_1cf50(void);
+void new_hud_prepare_widget_text(s_text_widget const *, s_text_widget_state const *, color4f const *, word *, long *);
+void text_set_style(long, long, long, dword, color4f const *, color4f const *);
+bool text_string_is_ready(word const *, long);
+long new_hud_get_layout_size(long);
+void shader_inputs_mark_light_changed(void);
+void shader_inputs_set_context(void *);
+void shader_pass_set(long, long, long, long, long, real);
+void texture_stages_apply(void);
 color3f *unpack_color3f(dword, color3f *);
-void function_1396c7(long, point2f *);
-void function_22bcaf(s_widget_transform_block const *, point2f *, point2f *, point2f *);
-void function_13e9c0(word const *, short_rectangle2d const *, short_rectangle2d *, short_rectangle2d *, real);
-void function_13eb60(color4f const *);
-void function_13ed50(color4f const *);
+void new_hud_get_anchor_position(long, point2f *);
+void new_hud_apply_widget_transform(s_widget_transform_block const *, point2f *, point2f *, point2f *);
+void text_measure_string(word const *, short_rectangle2d const *, short_rectangle2d *, short_rectangle2d *, real);
+void text_set_color_unlimited(color4f const *);
+void text_set_shadow_color(color4f const *);
 
 // retail keeps all four arguments on the stack (ret 0x10); without the marker LTCG passes the first in a register
 // @retail 0x22aa16 standard
-void __stdcall function_22aa16(long arg_0, byte const *arg_1, byte const *arg_2, real const *arg_3)
+void __stdcall new_hud_draw_text_widget(long arg_0, byte const *arg_1, byte const *arg_2, real const *arg_3)
 {
 	(void)&arg_0; (void)&arg_1; (void)&arg_2; (void)&arg_3;
 	if (*(long const *)(arg_2 + 0x28) && *(long const *)(arg_2 + 0x24) != NONE)
@@ -45,12 +45,12 @@ void __stdcall function_22aa16(long arg_0, byte const *arg_1, byte const *arg_2,
 		word text[256];
 
 		text[0] = 0;
-		function_22a871((s_text_widget const *)arg_2, (s_text_widget_state const *)arg_1,
+		new_hud_prepare_widget_text((s_text_widget const *)arg_2, (s_text_widget_state const *)arg_1,
 			(color4f const *)arg_3, text, &string_index);
-		function_13edb0(string_index, NONE, 0, 0, g_4686cc, (color4f const *)g_4686d4);
-		if (function_13ee20(text, g_4e73a0.font))
+		text_set_style(string_index, NONE, 0, 0, g_4686cc, (color4f const *)g_4686d4);
+		if (text_string_is_ready(text, g_4e73a0.font))
 		{
-			long local_2 = function_13a690(*(word const *)(arg_2 + 0x1c));
+			long local_2 = new_hud_get_layout_size(*(word const *)(arg_2 + 0x1c));
 			point2f forward;
 			point2f up;
 			point2f origin;
@@ -58,12 +58,12 @@ void __stdcall function_22aa16(long arg_0, byte const *arg_1, byte const *arg_2,
 			short_rectangle2d text_bounds;
 			short_rectangle2d placed_bounds;
 
-			function_1be50();
-			function_1bd50(0);
-			function_1bd50(&g_5021d0);
+			shader_inputs_mark_light_changed();
+			shader_inputs_set_context(0);
+			shader_inputs_set_context(&g_5021d0);
 			unpack_color3f(*(dword const *)((byte const *)g_510c94 + 0xa4), (color3f *)&g_4e6950);
-			function_1bbf0(*(long const *)(arg_2 + 0x24), 0, 1, 0, 0, 100.0f);
-			function_1cf50();
+			shader_pass_set(*(long const *)(arg_2 + 0x24), 0, 1, 0, 0, 100.0f);
+			texture_stages_apply();
 			g_4e73a0.unknown5e = 0;
 			g_4e73a0.unknown60 = 0;
 
@@ -71,7 +71,7 @@ void __stdcall function_22aa16(long arg_0, byte const *arg_1, byte const *arg_2,
 			forward.y = 0.0f;
 			up.x = 0.0f;
 			up.y = 1.0f;
-			function_1396c7(*(word const *)(arg_2 + 0x1c), &origin);
+			new_hud_get_anchor_position(*(word const *)(arg_2 + 0x1c), &origin);
 			switch (local_2)
 			{
 			case 0:
@@ -87,7 +87,7 @@ void __stdcall function_22aa16(long arg_0, byte const *arg_1, byte const *arg_2,
 				origin.y += *(short const *)(arg_2 + 0x4a);
 				break;
 			}
-			function_22bcaf((s_widget_transform_block const *)(arg_2 + 0x4c), &origin, &forward, &up);
+			new_hud_apply_widget_transform((s_widget_transform_block const *)(arg_2 + 0x4c), &origin, &forward, &up);
 			origin.x -= g_4b9dd2;
 			origin.y -= g_4b9dd0;
 			clip.left = 0;
@@ -95,11 +95,11 @@ void __stdcall function_22aa16(long arg_0, byte const *arg_1, byte const *arg_2,
 			clip.right = 1000;
 			clip.bottom = 1000;
 
-			function_13e9c0(text, &clip, &text_bounds, &placed_bounds, 1.0f);
+			text_measure_string(text, &clip, &text_bounds, &placed_bounds, 1.0f);
 			long width = (short)(text_bounds.right - text_bounds.left);
 			long height = (short)(text_bounds.bottom - text_bounds.top);
-			function_13eb60(g_4686cc);
-			function_13ed50((color4f const *)g_4686d4);
+			text_set_color_unlimited(g_4686cc);
+			text_set_shadow_color((color4f const *)g_4686d4);
 			switch (*(word const *)(arg_2 + 0x2c))
 			{
 			case 0:
@@ -121,7 +121,7 @@ void __stdcall function_22aa16(long arg_0, byte const *arg_1, byte const *arg_2,
 				clip.bottom = (short)(origin.y + height);
 				break;
 			}
-			((c_1fa50 const *)text)->function_1fb10(&clip, 1.0f);
+			((c_text_string const *)text)->text_draw_string_keep_states(&clip, 1.0f);
 		}
 	}
 }

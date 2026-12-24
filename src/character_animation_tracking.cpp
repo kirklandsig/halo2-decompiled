@@ -1,18 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1FC2F0.CPP: a tracked point (an aim or look target) and its
+/* CHARACTER_ANIMATION_TRACKING.CPP: a tracked point (an aim or look target) and its
    updates */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "slot_handler.h"
-#include "unknown_1cec30.h"
-#include "unknown_1946f0.h"
+#include "havok_components.h"
+#include "bitstream_vectors.h"
 #include "object_default_placement.h"
 #include "vector_products.h"
 #include <math.h>
 
-void function_1d4360(s_havok_component *component, transform4x3f *result);
+void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
 void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
 
 static inline void local_vector3d_from_havok(vector3f *vector, hkVector4 const *havok)
@@ -64,8 +64,9 @@ struct s_tracked_point
 	bool unknown29;
 };
 
+// Starts tracking at the current position, clears past motion and records whether movement is vertical.
 // @retail 0x1fc2f0
-void function_1fc2f0(s_tracked_point *tracked, point3f const *point, bool unknown)
+void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool unknown)
 {
 	tracked->offset = *g_4687a4;
 	tracked->point = *point;
@@ -78,21 +79,21 @@ void function_1fc2f0(s_tracked_point *tracked, point3f const *point, bool unknow
 
 /* Updates an object's position from Havok state and adjusts its rigid-body linear velocity. */
 // @retail 0x1fc350
-void function_1fc350(long object_index, s_tracked_point *tracked)
+void character_physics_end_animation_tracking(long object_index, s_tracked_point *tracked)
 {
 	s_havok_object *havok_object = havok_object_get(object_index);
 	s_havok_component *component = havok_component_get(havok_object->havok_component_index);
 
 	transform4x3f matrix;
-	function_1d4360(component, &matrix);
+	havok_component_object_matrix_get(component, &matrix);
 
 	s_slot_object_view *object = object_get(object_index);
 	if (object->parent_index == NONE)
-		function_b75a0(object_index, &matrix.position, NULL, NULL, NULL, false);
+		object_set_position_and_axes(object_index, &matrix.position, NULL, NULL, NULL, false);
 
 	vector3f *velocity = &tracked->velocity;
 	vector3f linear_velocity;
-	real magnitude = function_30bf0(velocity);
+	real magnitude = vector3f_normalize_get_length(velocity);
 
 	if (magnitude > 1.0f)
 	{
@@ -143,8 +144,9 @@ struct s_tracking_result
 	long direction;
 };
 
+// Selects up, down or idle from the vertical control input when vertical motion is enabled.
 // @retail 0x1fc620
-void function_1fc620(s_tracking_result *result, s_tracking_source const *source, s_tracking_target const *target)
+void character_physics_choose_vertical_direction(s_tracking_result *result, s_tracking_source const *source, s_tracking_target const *target)
 {
 	if (source->unknown28)
 	{
@@ -179,8 +181,9 @@ struct s_tracking_output
 	point3f point;
 };
 
+// Flags excessive drift during the same animation and applies any pending position offset once.
 // @retail 0x1fc660
-void function_1fc660(s_tracked_point *tracked, s_tracking_state const *state, s_tracking_output *output)
+void character_physics_check_animation_alignment(s_tracked_point *tracked, s_tracking_state const *state, s_tracking_output *output)
 {
 	if (tracked->location.unknown0 == state->location.unknown0 && tracked->location.unknown2 == state->location.unknown2)
 	{
@@ -202,14 +205,14 @@ void function_1fc660(s_tracked_point *tracked, s_tracking_state const *state, s_
 
 /* the tracked velocity, its change limited to half a unit per second */
 // @retail 0x1fc4b0
-void function_1fc4b0(s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state)
+void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state)
 {
 	vector3f velocity;
 	vector3f delta;
 	real limit;
 
 	s_tracked_point *const *tracked_reference = &tracked;
-	function_1fc660(*tracked_reference, state, output);
+	character_physics_check_animation_alignment(*tracked_reference, state, output);
 	real rate = g_510c54->rate;
 	long ticks = g_510c54->field_2_3;
 	vector3f_add_scaled((vector3f const *)&state->unknown38, &state->velocity, rate, &velocity);
@@ -247,8 +250,8 @@ struct s_actor_aim_unit
 	long weapons[4];
 };
 
-bool function_101b80(long weapon_index, short barrel_index, point3f *point);
-void function_cafc0(long unit_index, point3f *position);
+bool weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point);
+void unit_get_eye_position(long unit_index, point3f *position);
 
 PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 {
@@ -260,21 +263,21 @@ PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 	{
 		long weapon_index = unit->weapons[slot];
 		if (weapon_index != NONE)
-			result = function_101b80(weapon_index, 0, position);
+			result = weapon_barrel_get_position(weapon_index, 0, position);
 	}
 	return result;
 }
 
 /* Uses a weapon marker when available, otherwise the unit or actor origin. */
 // @retail 0x1fc710
-void function_1fc710(long actor_index, point3f *position)
+void actor_get_aim_origin(long actor_index, point3f *position)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->unknown274 != NONE)
 	{
 		if (!actor_weapon_position(actor->unknown274, position))
-			function_cafc0(actor->unknown018, position);
+			unit_get_eye_position(actor->unknown018, position);
 	}
 	else if (!actor_weapon_position(actor->unknown018, position))
 	{

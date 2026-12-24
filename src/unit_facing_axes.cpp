@@ -1,21 +1,22 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0E64E0.CPP: picks which of four axes a direction is snapped to:
+/* UNIT_FACING_AXES.CPP: picks which of four axes a direction is snapped to:
    a normalized reference direction, its perpendicular (in the horizontal
    plane, or the global vector at 0x4687a4 in 3D), and their negations. The
    player facing code at 0x150400 calls it. When the reference has no length
    the fallback (the unit's vector at +0x70) is used and the direction is
    returned unchanged (flattened and renormalized in 2D). */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include <math.h>
 
-real function_30bf0(vector3f *v);
-real function_1201a0(vector3f *v, vector3f const *fallback);
+real vector3f_normalize_get_length(vector3f *v);
+real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 
+// Selects a forward, backward or sideways facing relative to movement and optionally returns its axis index.
 // @retail 0xe64e0
-void function_e64e0(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
+void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
 	bool three_dimensional, vector3f *result, short *axis_index)
 {
 	vector3f axes[4];
@@ -24,7 +25,7 @@ void function_e64e0(vector3f const *reference, vector3f const *direction, vector
 	if (three_dimensional)
 	{
 		axes[0] = *reference;
-		if (function_30bf0(&axes[0]) == 0.0f)
+		if (vector3f_normalize_get_length(&axes[0]) == 0.0f)
 		{
 			axes[0] = *fallback;
 			valid = false;
@@ -35,7 +36,7 @@ void function_e64e0(vector3f const *reference, vector3f const *direction, vector
 	{
 		axes[0] = *reference;
 		axes[0].k = 0.0f;
-		if (function_30bf0(&axes[0]) == 0.0f)
+		if (vector3f_normalize_get_length(&axes[0]) == 0.0f)
 		{
 			axes[0] = *fallback;
 			valid = false;
@@ -59,7 +60,7 @@ void function_e64e0(vector3f const *reference, vector3f const *direction, vector
 			{
 				*result = *direction;
 				result->k = 0.0f;
-				function_1201a0(result, &axes[0]);
+				vector3f_normalize_or_default(result, &axes[0]);
 			}
 		}
 	}

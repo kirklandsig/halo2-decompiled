@@ -5,9 +5,9 @@
    registration of their message types. A decoder returns whether the
    message it read is valid */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
-#include "unknown_1946f0.h"
+#include "bitstream_vectors.h"
 #include "network_message_types.h"
 
 /* every message starts with a 64 bit header */
@@ -150,14 +150,14 @@ typedef char assert_message_player_properties_size[(sizeof(s_message_player_prop
 void __stdcall message_membership_update_encode(s_bitstream *stream, long size, s_message_membership_update *message)
 {
 	long i;
-	function_1955d0(stream, message, 0x40);
-	function_195720(stream, message->value1, 0x20);
+	bitstream_write_buffer(stream, message, 0x40);
+	bitstream_write_number(stream, message->value1, 0x20);
 	if (message->value2 == NONE)
 		stream_write_bit(stream, true);
 	else
 	{
 		stream_write_bit(stream, false);
-		function_195720(stream, message->value2, 0x20);
+		bitstream_write_number(stream, message->value2, 0x20);
 	}
 	stream_write_checked(stream, message->player_count, 5);
 	stream_write_checked(stream, message->entry_count, 5);
@@ -178,7 +178,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 			stream_write_bit(stream, true);
 			stream_write_checked(stream, player->index2, 4);
 		}
-		function_1955d0(stream, player->data, 0x120);
+		bitstream_write_buffer(stream, player->data, 0x120);
 		stream_write_bit(stream, TEST_FIELD_BIT(player->flag0));
 		if (player->flag0)
 		{
@@ -191,14 +191,14 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 				for (j = 0, words = player->words1; j < 16; j++, words++)
 				{
 					word value = *words;
-					function_195720(stream, value, 16);
+					bitstream_write_number(stream, value, 16);
 					if (value == 0)
 						break;
 				}
 				for (j = 0, words = player->words2; j < 32; j++, words++)
 				{
 					word value = *words;
-					function_195720(stream, value, 16);
+					bitstream_write_number(stream, value, 16);
 					if (value == 0)
 						break;
 				}
@@ -212,8 +212,8 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 			stream_write_bit(stream, TEST_FIELD_BIT(player->flag4));
 			if (player->flag4)
 			{
-				function_1955d0(stream, &player->bits1, 0x20);
-				function_1955d0(stream, &player->bits2, 0x20);
+				bitstream_write_buffer(stream, &player->bits1, 0x20);
+				bitstream_write_buffer(stream, &player->bits2, 0x20);
 				stream_write_checked(stream, player->value3, 2);
 				stream_write_checked(stream, player->value4, 16);
 				stream_write_checked(stream, player->value5, 11);
@@ -239,7 +239,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		stream_write_checked(stream, entry->kind, 2);
 		if (entry->kind == 1)
 		{
-			function_1955d0(stream, entry->point, 0x60);
+			bitstream_write_buffer(stream, entry->point, 0x60);
 			stream_write_checked(stream, entry->index2, 4);
 			stream_write_checked(stream, entry->index3, 2);
 		}
@@ -247,9 +247,9 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		if (entry->flag)
 		{
 			stream_write_checked(stream, entry->index4, 2);
-			function_07c5a0(stream, entry->properties[0]);
-			function_07c5a0(stream, entry->properties[1]);
-			function_195720(stream, entry->value, 0x20);
+			player_properties_encode(stream, entry->properties[0]);
+			player_properties_encode(stream, entry->properties[1]);
+			bitstream_write_number(stream, entry->value, 0x20);
 		}
 	}
 	stream_write_bit(stream, TEST_FIELD_BIT(message->flag));
@@ -263,14 +263,14 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 {
 	long i;
 	bool valid = true;
-	function_195820(stream, message, 0x40);
-	message->value1 = function_1959c0(stream, 0x20);
-	if (function_1957d0(stream))
+	bitstream_read_buffer(stream, message, 0x40);
+	message->value1 = bitstream_read_number(stream, 0x20);
+	if (bitstream_read_flag(stream))
 		message->value2 = NONE;
 	else
-		message->value2 = function_1959c0(stream, 0x20);
-	message->player_count = (short)function_1959c0(stream, 5);
-	message->entry_count = (short)function_1959c0(stream, 5);
+		message->value2 = bitstream_read_number(stream, 0x20);
+	message->player_count = (short)bitstream_read_number(stream, 5);
+	message->entry_count = (short)bitstream_read_number(stream, 5);
 	if (message->player_count < 0 || message->player_count > 32 || message->entry_count < 0 || message->entry_count > 32)
 		valid = false;
 	else
@@ -278,9 +278,9 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 		for (i = 0; i < message->player_count; i++)
 		{
 			s_message_player *player = &message->players[i];
-			if (function_1957d0(stream))
+			if (bitstream_read_flag(stream))
 			{
-				player->index1 = (short)function_1959c0(stream, 4);
+				player->index1 = (short)bitstream_read_number(stream, 4);
 				if (valid && player->index1 >= 0 && player->index1 < 16)
 					valid = true;
 				else
@@ -288,9 +288,9 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			}
 			else
 				player->index1 = -1;
-			if (function_1957d0(stream))
+			if (bitstream_read_flag(stream))
 			{
-				player->index2 = (short)function_1959c0(stream, 4);
+				player->index2 = (short)bitstream_read_number(stream, 4);
 				if (valid && player->index2 >= 0 && player->index2 < 16)
 					valid = true;
 				else
@@ -302,48 +302,48 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				valid = true;
 			else
 				valid = false;
-			function_195820(stream, player->data, 0x120);
-			player->flag0 = function_1957d0(stream);
+			bitstream_read_buffer(stream, player->data, 0x120);
+			player->flag0 = bitstream_read_flag(stream);
 			if (player->flag0)
 			{
-				player->flag1 = function_1957d0(stream);
-				player->flag2 = function_1957d0(stream);
+				player->flag1 = bitstream_read_flag(stream);
+				player->flag2 = bitstream_read_flag(stream);
 				if (player->flag2)
 				{
-					function_194fa0(stream, player->words1, 16);
-					function_194fa0(stream, player->words2, 32);
+					bitstream_read_wide_string(stream, player->words1, 16);
+					bitstream_read_wide_string(stream, player->words2, 32);
 				}
-				player->flag3 = function_1957d0(stream);
+				player->flag3 = bitstream_read_flag(stream);
 				if (player->flag3)
 				{
-					player->value1 = function_1959c0(stream, 3);
-					player->value2 = function_1959c0(stream, 7);
+					player->value1 = bitstream_read_number(stream, 3);
+					player->value2 = bitstream_read_number(stream, 7);
 					if (valid && player->value1 >= 0 && player->value1 < 5 && player->value2 >= 0 && player->value2 <= 100)
 						valid = true;
 					else
 						valid = false;
 				}
-				player->flag4 = function_1957d0(stream);
+				player->flag4 = bitstream_read_flag(stream);
 				if (player->flag4)
 				{
-					function_195820(stream, &player->bits1, 0x20);
-					function_195820(stream, &player->bits2, 0x20);
-					player->value3 = function_1959c0(stream, 2);
-					player->value4 = function_1959c0(stream, 16);
-					player->value5 = function_1959c0(stream, 11);
-					player->value6 = function_1959c0(stream, 11);
-					player->value7 = function_1959c0(stream, 11);
+					bitstream_read_buffer(stream, &player->bits1, 0x20);
+					bitstream_read_buffer(stream, &player->bits2, 0x20);
+					player->value3 = bitstream_read_number(stream, 2);
+					player->value4 = bitstream_read_number(stream, 16);
+					player->value5 = bitstream_read_number(stream, 11);
+					player->value6 = bitstream_read_number(stream, 11);
+					player->value7 = bitstream_read_number(stream, 11);
 					if (valid && player->value5 >= 0 && player->value5 <= 2000 && player->value6 >= 0 && player->value6 <= 2000 && player->value7 >= 0 && player->value7 <= 2000)
 						valid = true;
 					else
 						valid = false;
 				}
-				player->flag5 = function_1957d0(stream);
+				player->flag5 = bitstream_read_flag(stream);
 				if (player->flag5)
 				{
 					long j;
 					for (j = 0; j < 16; j++)
-						player->values[0][j] = function_1959c0(stream, 2);
+						player->values[0][j] = bitstream_read_number(stream, 2);
 					for (j = 0; j < 4; j++)
 					{
 						long k;
@@ -359,7 +359,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				player->flag6 = stream_read_bit(stream);
 				if (player->flag6)
 				{
-					player->cell = function_1959c0(stream, 4);
+					player->cell = bitstream_read_number(stream, 4);
 					if (valid && player->cell >= 0 && player->cell < 9)
 						valid = true;
 					else
@@ -370,17 +370,17 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 		for (i = 0; i < message->entry_count; i++)
 		{
 			s_message_entry *entry = &message->entries[i];
-			entry->index1 = (short)function_1959c0(stream, 4);
-			entry->kind = (short)function_1959c0(stream, 2);
+			entry->index1 = (short)bitstream_read_number(stream, 4);
+			entry->kind = (short)bitstream_read_number(stream, 2);
 			if (valid && entry->index1 >= 0 && entry->index1 < 16 && entry->kind >= 0 && entry->kind < 3)
 				valid = true;
 			else
 				valid = false;
 			if (entry->kind == 1)
 			{
-				function_195820(stream, entry->point, 0x60);
-				entry->index2 = (short)function_1959c0(stream, 4);
-				entry->index3 = (short)function_1959c0(stream, 2);
+				bitstream_read_buffer(stream, entry->point, 0x60);
+				entry->index2 = (short)bitstream_read_number(stream, 4);
+				entry->index3 = (short)bitstream_read_number(stream, 2);
 				if (valid && entry->index2 >= 0 && entry->index2 < 16 && entry->index3 >= 0 && entry->index3 < 4)
 					valid = true;
 				else
@@ -389,13 +389,13 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			entry->flag = stream_read_bit(stream);
 			if (entry->flag)
 			{
-				entry->index4 = function_1959c0(stream, 2);
+				entry->index4 = bitstream_read_number(stream, 2);
 				bool ok = valid && entry->index4 >= 0 && entry->index4 < 4;
-				byte first = function_07ca70(stream, entry->properties[0]);
+				byte first = player_properties_decode(stream, entry->properties[0]);
 				ok = ok && first;
-				byte second = function_07ca70(stream, entry->properties[1]);
+				byte second = player_properties_decode(stream, entry->properties[1]);
 				valid = ok && second;
-				entry->value = function_1959c0(stream, 0x20);
+				entry->value = bitstream_read_number(stream, 0x20);
 			}
 		}
 	}
@@ -403,7 +403,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 	message = *(s_message_membership_update *volatile *)&message;
 	message->flag = tail_flag;
 	if (message->flag)
-		message->value3 = function_1959c0(stream, 4);
+		message->value3 = bitstream_read_number(stream, 4);
 	if (valid && !stream_overflowed(stream) && (message->value2 == NONE || message->value2 < message->value1))
 		return true;
 	return false;
@@ -414,26 +414,26 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_message_peer_properties *message)
 {
 	long i;
-	function_1955d0(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, 0x40);
 	word *words;
 	for (i = 0, words = message->words1; i < 16; i++, words++)
 	{
 		word wide_char_unit = *words;
-		function_195720(stream, wide_char_unit, 16);
+		bitstream_write_number(stream, wide_char_unit, 16);
 		if (wide_char_unit == 0)
 			break;
 	}
 	for (i = 0, words = message->words2; i < 32; i++, words++)
 	{
 		word wide_char_unit = *words;
-		function_195720(stream, wide_char_unit, 16);
+		bitstream_write_number(stream, wide_char_unit, 16);
 		if (wide_char_unit == 0)
 			break;
 	}
 	stream_write_checked(stream, message->value1, 3);
 	stream_write_checked(stream, message->value2, 7);
-	function_1955d0(stream, &message->bits1, 0x20);
-	function_1955d0(stream, &message->bits2, 0x20);
+	bitstream_write_buffer(stream, &message->bits1, 0x20);
+	bitstream_write_buffer(stream, &message->bits2, 0x20);
 	stream_write_checked(stream, message->value3, 2);
 	stream_write_checked(stream, message->value4, 16);
 	stream_write_checked(stream, message->value5, 11);
@@ -449,21 +449,21 @@ void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_
 bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_message_peer_properties *message)
 {
 	long i;
-	function_195820(stream, message, 0x40);
+	bitstream_read_buffer(stream, message, 0x40);
 	read_word_string(stream, message->words1, 16);
 	read_word_string(stream, message->words2, 32);
-	message->value1 = function_1959c0(stream, 3);
-	message->value2 = function_1959c0(stream, 7);
-	function_195820(stream, &message->bits1, 0x20);
-	function_195820(stream, &message->bits2, 0x20);
-	message->value3 = function_1959c0(stream, 2);
-	message->value4 = function_1959c0(stream, 16);
-	message->value5 = function_1959c0(stream, 11);
-	message->value6 = function_1959c0(stream, 11);
-	message->value7 = function_1959c0(stream, 11);
+	message->value1 = bitstream_read_number(stream, 3);
+	message->value2 = bitstream_read_number(stream, 7);
+	bitstream_read_buffer(stream, &message->bits1, 0x20);
+	bitstream_read_buffer(stream, &message->bits2, 0x20);
+	message->value3 = bitstream_read_number(stream, 2);
+	message->value4 = bitstream_read_number(stream, 16);
+	message->value5 = bitstream_read_number(stream, 11);
+	message->value6 = bitstream_read_number(stream, 11);
+	message->value7 = bitstream_read_number(stream, 11);
 	for (i = 0; i < 16; i++)
-		message->values[0][i] = function_1959c0(stream, 2);
-	message->cell = function_1959c0(stream, 4);
+		message->values[0][i] = bitstream_read_number(stream, 2);
+	message->cell = bitstream_read_number(stream, 4);
 	bool valid = !stream_overflowed(stream);
 	if (valid && message->value1 >= 0 && message->value1 < 5 && message->value2 >= 0 && message->value2 <= 100)
 		valid = true;
@@ -489,16 +489,16 @@ bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_
 // @retail 0xaf1f0
 void __stdcall message_delegate_leadership_encode(s_bitstream *stream, long size, s_message_delegate_leader *message)
 {
-	function_1955d0(stream, message, 0x40);
-	function_1955d0(stream, message->data, 0x120);
+	bitstream_write_buffer(stream, message, 0x40);
+	bitstream_write_buffer(stream, message->data, 0x120);
 }
 
 /* reads delegate-leadership (and boot-machine) */
 // @retail 0xaf220
 bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size, s_message_delegate_leader *message)
 {
-	function_195820(stream, message, 0x40);
-	function_195820(stream, message->data, 0x120);
+	bitstream_read_buffer(stream, message, 0x40);
+	bitstream_read_buffer(stream, message->data, 0x120);
 	if (!stream_overflowed(stream))
 		return true;
 	return false;
@@ -508,24 +508,24 @@ bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size
 // @retail 0xaf270
 void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_message_player_add *message)
 {
-	function_1955d0(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_checked(stream, message->index, 2);
-	function_1955d0(stream, message->point, 0x60);
+	bitstream_write_buffer(stream, message->point, 0x60);
 	stream_write_checked(stream, message->index2, 2);
-	function_07c5a0(stream, message->properties);
-	function_195720(stream, message->value, 0x20);
+	player_properties_encode(stream, message->properties);
+	bitstream_write_number(stream, message->value, 0x20);
 }
 
 /* reads player-add */
 // @retail 0xaf320
 bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_message_player_add *message)
 {
-	function_195820(stream, message, 0x40);
-	message->index = function_1959c0(stream, 2);
-	function_195820(stream, message->point, 0x60);
-	message->index2 = function_1959c0(stream, 2);
-	bool valid = function_07ca70(stream, message->properties);
-	message->value = function_1959c0(stream, 0x20);
+	bitstream_read_buffer(stream, message, 0x40);
+	message->index = bitstream_read_number(stream, 2);
+	bitstream_read_buffer(stream, message->point, 0x60);
+	message->index2 = bitstream_read_number(stream, 2);
+	bool valid = player_properties_decode(stream, message->properties);
+	message->value = bitstream_read_number(stream, 0x20);
 	if (valid && !stream_overflowed(stream) && message->index >= 0 && message->index < 4 && message->index2 >= 0 && message->index2 < 4)
 		return true;
 	return false;
@@ -535,18 +535,18 @@ bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_messa
 // @retail 0xaf3c0
 void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_message_player_refuse *message)
 {
-	function_1955d0(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_checked(stream, message->index, 2);
-	function_1955d0(stream, message->point, 0x60);
+	bitstream_write_buffer(stream, message->point, 0x60);
 }
 
 /* reads player-refuse */
 // @retail 0xaf430
 bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_message_player_refuse *message)
 {
-	function_195820(stream, message, 0x40);
-	message->index = function_1959c0(stream, 2);
-	function_195820(stream, message->point, 0x60);
+	bitstream_read_buffer(stream, message, 0x40);
+	message->index = bitstream_read_number(stream, 2);
+	bitstream_read_buffer(stream, message->point, 0x60);
 	if (!stream_overflowed(stream) && message->index >= 0 && message->index < 4)
 		return true;
 	return false;
@@ -556,7 +556,7 @@ bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_me
 // @retail 0xaf490
 void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_message_player_remove *message)
 {
-	function_1955d0(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_checked(stream, message->index, 2);
 }
 
@@ -564,8 +564,8 @@ void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_me
 // @retail 0xaf4f0
 bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_message_player_remove *message)
 {
-	function_195820(stream, message, 0x40);
-	message->index = function_1959c0(stream, 2);
+	bitstream_read_buffer(stream, message, 0x40);
+	message->index = bitstream_read_number(stream, 2);
 	if (!stream_overflowed(stream) && message->index >= 0 && message->index < 4)
 		return true;
 	return false;
@@ -575,22 +575,22 @@ bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_me
 // @retail 0xaf540
 void __stdcall message_player_properties_encode(s_bitstream *stream, long size, s_message_player_properties *message)
 {
-	function_1955d0(stream, message, 0x40);
+	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_checked(stream, message->index, 2);
 	stream_write_checked(stream, message->index2, 2);
-	function_07c5a0(stream, message->properties);
-	function_195720(stream, message->value, 0x20);
+	player_properties_encode(stream, message->properties);
+	bitstream_write_number(stream, message->value, 0x20);
 }
 
 /* reads player-properties */
 // @retail 0xaf5f0
 bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, s_message_player_properties *message)
 {
-	function_195820(stream, message, 0x40);
-	message->index = function_1959c0(stream, 2);
-	message->index2 = function_1959c0(stream, 2);
-	bool valid = function_07ca70(stream, message->properties);
-	message->value = function_1959c0(stream, 0x20);
+	bitstream_read_buffer(stream, message, 0x40);
+	message->index = bitstream_read_number(stream, 2);
+	message->index2 = bitstream_read_number(stream, 2);
+	bool valid = player_properties_decode(stream, message->properties);
+	message->value = bitstream_read_number(stream, 0x20);
 	if (valid && !stream_overflowed(stream) && message->index >= 0 && message->index < 4 && message->index2 >= 0 && message->index2 < 4)
 		return true;
 	return false;
@@ -598,7 +598,7 @@ bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, 
 
 /* registers the session membership message types */
 // @retail 0xaf680
-void network_message_types_register_session_membership(c_type_659ceb *collection)
+void network_message_types_register_session_membership(c_network_message_type_table *collection)
 {
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_membership_update, "membership-update", 0x489c, message_membership_update_encode, message_membership_update_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_peer_properties, "peer-properties", 0xd0, message_peer_properties_encode, message_peer_properties_decode);

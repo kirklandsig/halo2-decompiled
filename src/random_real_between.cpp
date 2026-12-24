@@ -1,17 +1,17 @@
-/* UNKNOWN_0259D0.CPP: two header inline functions that retail keeps out of line
-in some callers: distance3d (0x3ea30) and function_259d0 (0x259d0).
+/* RANDOM_REAL_BETWEEN.CPP: two header inline functions that retail keeps out of line
+in some callers: distance3d (0x3ea30) and random_real_between (0x259d0).
 
 The source's shape decides the match:
 - distance3d squares k, then j, then i: written i*i + j*j + k*k, the
   compiler evaluates the operands in another order.
-- function_259d0 takes the random value into a local first and returns the
+- random_real_between takes the random value into a local first and returns the
   sum through a (real) cast; without the cast, callers that keep the result
   on the x87 stack fuse the lower bound's add (faddp) where retail adds and
   pops it separately (0x21ce60). LTCG also deletes its unused file and line
   arguments, as in retail. */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <math.h>
 
 __inline real square_root(
@@ -41,14 +41,15 @@ inline real distance3d(
 	return square_root(v.k*v.k + v.j*v.j + v.i*v.i);
 }
 
+// Steps the seed and returns a random number between the two bounds.
 // @retail 0x259d0
-inline real function_259d0(
+inline real random_real_between(
 	dword *seed,
 	char const *file,
 	long line,
 	real lower_bound,
 	real upper_bound)
 {
-	real random = function_x82e52f(seed, file, line);
+	real random = random_next_real(seed, file, line);
 	return (real)(lower_bound + (upper_bound - lower_bound) * random);
 }

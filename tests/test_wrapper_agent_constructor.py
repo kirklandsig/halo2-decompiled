@@ -25,7 +25,7 @@ TARGETS = {
 def entries(symbols):
     result = {}
     for va, name in TARGETS.items():
-        found = {s.va for s in symbols.find(name) if va != 0x2e63a0 or 'PBUbody_2ea940@@' in s.name}
+        found = {s.va for s in symbols.find(name) if va != 0x2e63a0 or 'PBUs_havok_child_query_body@@' in s.name}
         assert len(found) == 1, (name, found)
         result[va] = found.pop()
     return result

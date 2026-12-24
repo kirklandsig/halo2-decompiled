@@ -1,0 +1,8 @@
+# Commits that only rename: git blame looks through them with
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub does so by itself.)
+9bd61d899ea5406872da3b9af2cad4f9296358c0
+# Commits that only rename: git blame looks through them with
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub does so by itself.)
+50677ba5e4067eb20652f077e817d90f440fc1db

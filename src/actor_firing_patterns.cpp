@@ -1,35 +1,36 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_1FDBF0.CPP: tests of an actor's combat state (+0x6fe, +0x722) */
+/* ACTOR_FIRING_PATTERNS.CPP: tests of an actor's combat state (+0x6fe, +0x722) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1e3920.h"
-#include "unknown_0259d0.h"
+#include "actor_path_movement.h"
+#include "real_math_types.h"
 #include "slot_handler.h"
 #include "props.h"
 #include "vector_products.h"
 
-/* the prop view (unknown_25d690.cpp) starts with its state */
-struct s_type_f95cd3;
-s_type_f95cd3 *function_25d700(long index);
+/* the prop view (actor_props.cpp) starts with its state */
+struct s_prop_tracking_view;
+s_prop_tracking_view *prop_view_get_by_index(long index);
 
 struct s_combat_prop_view
 {
 	short state;
 };
 
-PRIVATE __forceinline bool function_1fdbf1(s_actor_moving *arg_0)
+PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *arg_0)
 {
     bool local_0 = false;
     s_combat_prop_view *local_1;
     local_0 = arg_0->unknown722 == 0 && arg_0->prop_index != NONE &&
-        (local_1 = (s_combat_prop_view *)function_25d700(arg_0->prop_index)) != 0 && local_1->state >= 4 &&
+        (local_1 = (s_combat_prop_view *)prop_view_get_by_index(arg_0->prop_index)) != 0 && local_1->state >= 4 &&
         (real)arg_0->unknown350 * g_510c54->rate >= 2.5f;
     return local_0;
 }
 
+// Tests target tracking, elapsed time or mounted weapon use as required by the special attack type.
 // @retail 0x1fdbf0
-bool function_1fdbf0(long actor_index, short type)
+bool actor_can_attempt_special_fire(long actor_index, short type)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
@@ -39,21 +40,22 @@ bool function_1fdbf0(long actor_index, short type)
 	{
 	case 1:
 		result = actor->unknown722 == 1 && actor->prop_index != NONE &&
-			(view = (s_combat_prop_view *)function_25d700(actor->prop_index)) != 0 && view->state >= 6;
+			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_index)) != 0 && view->state >= 6;
 		break;
 	case 2:
-		result = function_1fdbf1(actor);
+		result = actor_can_use_delayed_special(actor);
 		break;
 	case 3:
 		result = actor->unknown722 == 1 && actor->prop_index != NONE &&
-			(view = (s_combat_prop_view *)function_25d700(actor->prop_index)) != 0 && view->state >= 6 &&
+			(view = (s_combat_prop_view *)prop_view_get_by_index(actor->prop_index)) != 0 && view->state >= 6 &&
 			actor->unknown268;
 		break;
 	}
 	return result;
 }
+// Checks whether the actor has a target and is in the firing phase of a burst.
 // @retail 0x1fdd90
-bool function_1fdd90(long actor_index)
+bool actor_is_firing_at_target(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
@@ -63,16 +65,17 @@ bool function_1fdd90(long actor_index)
 	return result;
 }
 
-/* the weapon object the actor holds (unknown_1e1f20.cpp) */
-long function_1e1f20(long actor_index);
+/* the weapon object the actor holds (actor_unit_management.cpp) */
+long actor_find_active_weapon(long actor_index);
 
 struct s_type_67e06b;
 
+// Returns the definition of the current weapon or null if the actor has no weapon.
 // @retail 0x1fe0e0
-s_type_67e06b *function_1fe0e0(long actor_index)
+s_type_67e06b *actor_lookup_equipped_weapon_tag(long actor_index)
 {
 	s_type_67e06b *result = 0;
-	long weapon_index = function_1e1f20(actor_index);
+	long weapon_index = actor_find_active_weapon(actor_index);
 
 	if (weapon_index != NONE)
 	{
@@ -91,11 +94,11 @@ struct s_combat_delay
 	real delay_upper;
 };
 
-real function_1e96a0(short column, short row);
+real game_lookup_difficulty_modifier(short column, short row);
 
 /* starts the actor's combat delay (+0x700, in ticks); false once it is engaged */
 // @retail 0x1fee20
-bool function_1fee20(long actor_index, s_combat_delay const *delay)
+bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool engaged = actor->unknown48b;
@@ -104,9 +107,9 @@ bool function_1fee20(long actor_index, s_combat_delay const *delay)
 		engaged = true;
 	if (!engaged && delay)
 	{
-		real seconds = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
+		real seconds = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
 
-		seconds *= function_1e96a0(g_4e6948->state == 1 ? g_4e6948->difficulty : 1, 13);
+		seconds *= game_lookup_difficulty_modifier(g_4e6948->state == 1 ? g_4e6948->difficulty : 1, 13);
 		actor->unknown700 = (short)real_to_long(seconds * (real)g_510c54->field_2_3);
 	}
 	else
@@ -117,7 +120,7 @@ bool function_1fee20(long actor_index, s_combat_delay const *delay)
 	return !engaged;
 }
 
-real function_1e9720(short kind, short team);
+real game_get_allegiance_modifier(short kind, short team);
 
 struct s_combat_wait_range
 {
@@ -126,19 +129,20 @@ struct s_combat_wait_range
 	real upper;
 };
 
+// Sets the wait between bursts from the random separation range and the team difficulty multiplier.
 // @retail 0x1fed70
-void function_1fed70(long actor_index, s_combat_wait_range const *range)
+void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	double upper = range->upper;
 	double lower = range->lower;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
-	seconds *= function_1e9720(14, *(short *)((byte *)actor + 0x24));
+	seconds *= game_get_allegiance_modifier(14, *(short *)((byte *)actor + 0x24));
 	actor->unknown700 = (short)real_to_long((real)g_510c54->field_2_3 * seconds);
 }
 
-void function_118e80(long object_index, vector3f *forward);
-bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking);
+void object_get_facing_vector(long object_index, vector3f *forward);
+bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bool looking);
 
 struct s_aim_definition
 {
@@ -146,8 +150,9 @@ struct s_aim_definition
 	dword flags;
 };
 
+// Gets the facing or constrained aim of the unit or the mount controlling its weapon.
 // @retail 0x1fe120
-void function_1fe120(long actor_index, vector3f *direction)
+void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	long object_index = actor->unit_index;
@@ -163,14 +168,14 @@ void function_1fe120(long actor_index, vector3f *direction)
 				s_aim_definition *definition = (s_aim_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 				if ((bool)((definition->flags >> 8) & 1))
 				{
-					function_118e80(actor->unknown274, direction);
+					object_get_facing_vector(actor->unknown274, direction);
 					return;
 				}
 			}
 		}
 	}
 	*direction = *(vector3f *)(object_header_get(object_index)->object + 0x168);
-	function_cba50(object_index, direction, false);
+	unit_clamp_aim_direction(object_index, direction, false);
 }
 
 struct s_combat_blend_values
@@ -202,11 +207,12 @@ struct s_combat_blend_block
 
 void *actor_get_character_weapon_extra(long actor_index, long key);
 
+// Copies the only firing pattern or blends the first two patterns for the current weapon.
 // @retail 0x1fe1e0
-bool function_1fe1e0(long actor_index, real blend, s_combat_blend_values *out)
+bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *out)
 {
 	bool result = false;
-	long weapon_index = function_1e1f20(actor_index);
+	long weapon_index = actor_find_active_weapon(actor_index);
 	if (weapon_index != NONE)
 	{
 		s_combat_blend_block *block = (s_combat_blend_block *)actor_get_character_weapon_extra(actor_index, moving_object_get(weapon_index)->tag_index);
@@ -244,66 +250,69 @@ bool function_1fe1e0(long actor_index, real blend, s_combat_blend_values *out)
 	return result;
 }
 
-bool function_1ff7d0(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
-void *function_1e5380(long actor_index);
+bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
+void *actor_get_current_grenade_settings(long actor_index);
 
-PRIVATE __forceinline bool function_1fdce1(long arg_0)
+PRIVATE __forceinline bool actor_has_special_fire_target(long arg_0)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(arg_0);
 	s_prop_node_view *node = prop_node_get(*(long *)((byte *)actor + 0x724));
-	s_type_5cfb45 *state = function_25d690((s_prop_datum *)node);
+	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 	if (state->unknown3c != NONE)
 		return true;
 	byte *prop = g_50241c->data + (node->unknown08 & 0xffff) * 0xc4;
 	if (prop[0x25])
 		return false;
 	short count = 0;
-	function_1ff7d0(arg_0, &state->position, 6.0f, 0.0f, &count);
+	actor_is_blast_area_safe(arg_0, &state->position, 6.0f, 0.0f, &count);
 	result = count >= 3;
 	return result;
 }
 
+// Requires a vehicle or enemy group for one special attack type and permits the other types.
 // @retail 0x1fdce0
-bool function_1fdce0(long actor_index, short type)
+bool actor_can_commit_special_fire(long actor_index, short type)
 {
 	bool result = true;
 	if (type == 3)
 	{
-		result = function_1fdce1(actor_index);
+		result = actor_has_special_fire_target(actor_index);
 	}
 	return result;
 }
 
+// Updates the grenade target only if the grenade settings exist and allies are clear of the blast area.
 // @retail 0x1fef40
-bool function_1fef40(s_type_c3b527 const *target, long actor_index)
+bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	byte *ranges = (byte *)function_1e5380(actor_index);
+	byte *ranges = (byte *)actor_get_current_grenade_settings(actor_index);
 	point3f point;
 	if (target->output_index != NONE)
 	{
-		if (!function_2104b0(target->output_index, &target->point, &point))
+		if (!path_node_point_to_world(target->output_index, &target->point, &point))
 			point = target->point;
 	}
 	else
 	{
 		point = target->point;
 	}
-	if (ranges && function_1ff7d0(actor_index, &point, *(real *)(ranges + 0xc), *(real *)(ranges + 0x20), NULL))
+	if (ranges && actor_is_blast_area_safe(actor_index, &point, *(real *)(ranges + 0xc), *(real *)(ranges + 0x20), NULL))
 	{
-		*(s_type_c3b527 *)((byte *)actor + 0x7d0) = *target;
+		*(s_path_node_position *)((byte *)actor + 0x7d0) = *target;
 		result = true;
 	}
 	return result;
 }
 
-real function_30bf0(vector3f *v);
-vector3f *function_11d000(vector3f const *v, vector3f *out);
+real vector3f_normalize_get_length(vector3f *v);
+vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
+// Supplies burst aim within 30 degrees of forward, along with spread, target object and optional speed.
 // @retail 0x1fddd0
-bool function_1fddd0(long actor_index, point3f const *origin, vector3f *direction,
+bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
     real *out_speed, real *arg_c9241c, long *out_object)
 {
     byte *actor = (byte *)actor_moving_get(actor_index);
@@ -333,10 +342,10 @@ bool function_1fddd0(long actor_index, point3f const *origin, vector3f *directio
             direction->i = target->x - origin->x;
             direction->j = target->y - origin->y;
             direction->k = target->z - origin->z;
-            function_30bf0(direction);
+            vector3f_normalize_get_length(direction);
         }
         vector3f forward;
-        function_1fe120(actor_index, &forward);
+        actor_resolve_aim_direction(actor_index, &forward);
         real dot = direction->k * forward.k;
         dot += direction->j * forward.j;
         dot += direction->i * forward.i;
@@ -345,10 +354,10 @@ bool function_1fddd0(long actor_index, point3f const *origin, vector3f *directio
             vector3f axis;
             bool valid = true;
             cross3f(&forward, direction, &axis);
-            if (function_30bf0(&axis) == 0.0f)
+            if (vector3f_normalize_get_length(&axis) == 0.0f)
             {
-                function_11d000(&forward, &axis);
-                if (function_30bf0(&axis) == 0.0f)
+                vector3f_get_any_perpendicular(&forward, &axis);
+                if (vector3f_normalize_get_length(&axis) == 0.0f)
                     valid = false;
             }
             *direction = forward;
@@ -373,7 +382,7 @@ bool function_1fddd0(long actor_index, point3f const *origin, vector3f *directio
 
 #include "slot_handler.h"
 #include <math.h>
-struct s_collision_result_1697c0;
+struct s_collision_test_result;
 struct s_point_collision
 {
     long type;
@@ -382,18 +391,19 @@ struct s_point_collision
     short material;
     byte field_26[0x5c - 0x26];
 };
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 extern vector3f *g_4687b0;
 
+// Offsets the aim point in a random horizontal direction and shortens the offset at obstructions.
 // @retail 0x1fe410
-void function_1fe410(point3f *point, real distance)
+void actor_scatter_aim_point(point3f *point, real distance)
 {
     point3f start;
     start.x = g_4687b0->i * 1.5f + point->x;
     start.y = g_4687b0->j * 1.5f + point->y;
     start.z = g_4687b0->k * 1.5f + point->z;
-    real angle = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, -3.1415927410125732f, 3.1415927410125732f);
+    real angle = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, -3.1415927410125732f, 3.1415927410125732f);
     vector3f radial;
     radial.i = (real)cos(angle);
     radial.j = (real)sin(angle);
@@ -406,12 +416,12 @@ void function_1fe410(point3f *point, real distance)
     vector3d_from_points3d(point, &start, &direction);
     s_point_collision collision;
     collision.material = NONE;
-    if (function_1697c0(0x15808c2f, point, &direction, NONE, NONE,
-        (s_collision_result_1697c0 *)&collision))
+    if (collision_trace_line(0x15808c2f, point, &direction, NONE, NONE,
+        (s_collision_test_result *)&collision))
         start = *point;
     vector3d_from_points3d(&start, &destination, &direction);
-    if (function_1697c0(0x5808c2f, &start, &direction, NONE, NONE,
-        (s_collision_result_1697c0 *)&collision))
+    if (collision_trace_line(0x5808c2f, &start, &direction, NONE, NONE,
+        (s_collision_test_result *)&collision))
     {
         distance = collision.fraction * distance - 0.1f;
         if (distance < 0.0f) distance = 0.0f;

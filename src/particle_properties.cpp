@@ -1,5 +1,5 @@
-#include "unknown_246cd0.h"
-#include "unknown_11c920.h"
+#include "particle_properties.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
@@ -13,8 +13,8 @@ struct s_particle_property_header
 	real upper;
 };
 
-real function_13b390(void const *function, real input, real range);
-void function_13be80(s_tag_data const *function, real input, color3f *color);
+real tag_function_evaluate_fraction(void const *function, real input, real range);
+void tag_function_get_color(s_tag_data const *function, real input, color3f *color);
 
 PRIVATE inline real particle_property_input(real const *values, short index)
 {
@@ -23,7 +23,7 @@ PRIVATE inline real particle_property_input(real const *values, short index)
 
 PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function, real input, real range, real &result)
 {
-	result = function_13b390(function, input, range);
+	result = tag_function_evaluate_fraction(function, input, range);
 	s_particle_property_header const *header = (s_particle_property_header const *)function->address;
 	if (!(header->flags & 0xf0))
 	{
@@ -37,8 +37,9 @@ PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function
 	}
 }
 
+// Evaluates a property curve, applies its output range and adds or multiplies by an optional input.
 // @retail 0x246cd0
-real function_246cd0(s_particle_property const *property, real const *values)
+real particle_evaluate_scalar_property(s_particle_property const *property, real const *values)
 {
 	real result;
 	particle_property_evaluate(&property->function,
@@ -55,8 +56,9 @@ real function_246cd0(s_particle_property const *property, real const *values)
 	return result;
 }
 
+// Evaluates a property curve and uses the modified result to look up a color.
 // @retail 0x246d80
-void function_246d80(s_particle_property const *property, real const *values, color3f *color)
+void particle_evaluate_color_property(s_particle_property const *property, real const *values, color3f *color)
 {
 	s_particle_property_header const *header = (s_particle_property_header const *)property->function.address;
 	real range;
@@ -69,7 +71,7 @@ void function_246d80(s_particle_property const *property, real const *values, co
 		input = values[property->input_index];
 	else
 		input = 0.f;
-	real result = function_13b390(&property->function, input, range);
+	real result = tag_function_evaluate_fraction(&property->function, input, range);
 	short index = property->modifier_index;
 	if (index != NONE && index >= 0)
 	{
@@ -79,7 +81,7 @@ void function_246d80(s_particle_property const *property, real const *values, co
 		case 2: result = values[index] * result; break;
 		}
 	}
-	function_13be80(&property->function, result, color);
+	tag_function_get_color(&property->function, result, color);
 }
 
 struct s_particle_rate_definition
@@ -88,8 +90,9 @@ struct s_particle_rate_definition
 	s_particle_property rate;
 };
 
+// Multiplies the evaluated emission rate by 30 to give the number of particles per second.
 // @retail 0x247100
-real function_247100(s_particle_rate_definition const *definition, real const *values)
+real particle_emitter_get_rate(s_particle_rate_definition const *definition, real const *values)
 {
-	return function_246cd0(&definition->rate, values) * 30.f;
+	return particle_evaluate_scalar_property(&definition->rate, values) * 30.f;
 }

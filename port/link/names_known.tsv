@@ -7,11 +7,11 @@
 # it is defined); the name (as the objects have it); how many forms it has; why.
 # When the game's source corrects one, delete its row; add a row only for a name read through and explained.
 kind	name	forms	why
-body	??0entry_2fa0d0@@QAE@ABU0@@Z	2	not a fault: the two files write the entry's 0x80 bytes with other member types; both copies copy the same bytes
-body	??0surface_2f97e0@@QAE@ABU0@@Z	2	not a fault: two vectors copied, by two vector types of the same size
-body	??1c_2def90@@UAE@XZ	3	not a fault: the files name the sphere's base class three ways; each base's destructor ends in the same release of the object
+body	??0s_havok_weld_candidate@@QAE@ABU0@@Z	2	not a fault: the two files write the entry's 0x80 bytes with other member types; both copies copy the same bytes
+body	??0s_havok_weld_surface@@QAE@ABU0@@Z	2	not a fault: two vectors copied, by two vector types of the same size
+body	??1c_havok_sphere_shape@@UAE@XZ	3	not a fault: the files name the sphere's base class three ways; each base's destructor ends in the same release of the object
 body	??2c_contact_query_bounds_volume@@SIPAXI@Z	2	not a fault: the same allocation and size, written out in one file and through a helper in the others
 body	??4entry_2fa0d0@@QAEAAU0@ABU0@@Z	2	not a fault: as the entry's copy constructor
 body	??4surface_2f97e0@@QAEAAU0@ABU0@@Z	2	not a fault: as the surface's copy constructor
 body	?game_ticks_to_seconds@@YIMJ@Z	2	not a fault: the same product, kept in a local first in one file
-signature	?function_305a60@class_305a60@@QAE?AUbool_305a60@@PAUentry_305a60@@@Z	2	not a fault: the caller leaves four bytes for a result of one, and reads that one byte only
+signature	?havok_box_is_normal_stale@c_havok_box_normal_test@@QAE?AUs_havok_normal_refresh_result@@PAUs_havok_box_normal_cache@@@Z	2	not a fault: the caller leaves four bytes for a result of one, and reads that one byte only

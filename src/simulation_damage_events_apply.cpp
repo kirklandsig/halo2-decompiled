@@ -1,18 +1,18 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 #include "event_definitions.h"
 #include <string.h>
 
 // @flags /O2 /arch:SSE /Gr
 
-__declspec(noinline) void *function_122c10(long arg_0, long arg_1);
-void function_db760(long region_index, long object_index, long permutation_index, long mode);
-struct s_18444a;
-void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3);
+__declspec(noinline) void *cache_tag_get_in_group(long arg_0, long arg_1);
+void damage_apply_remote_permutation(long region_index, long object_index, long permutation_index, long mode);
+struct s_surface_shatter_event;
+void __stdcall breakable_surface_play_effects(long arg_0, long arg_1, s_surface_shatter_event const *arg_2, long arg_3);
 extern byte *g_4ed280;
 
-static __forceinline long function_9c912(long arg_0, long arg_1, long arg_2)
+static __forceinline long long_clamp_to_range(long arg_0, long arg_1, long arg_2)
 {
     long local_0;
     if (arg_0 < arg_1)
@@ -25,12 +25,12 @@ static __forceinline long function_9c912(long arg_0, long arg_1, long arg_2)
 }
 
 /* applies a section response event to an object: when the event names a valid region and an intact
-   permutation of it (for mode 1, one with an effect), destroys that permutation through function_db760 */
+   permutation of it (for mode 1, one with an effect), destroys that permutation through damage_apply_remote_permutation */
 // @retail 0x9c910
 bool c_damage_section_response_event_definition::v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3)
 {
     bool result = false;
-    long object_index = function_a58d0(arg_1[0]);
+    long object_index = simulation_entity_get_object(arg_1[0]);
     if (object_index != NONE)
     {
         byte *object = (byte *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
@@ -52,14 +52,14 @@ bool c_damage_section_response_event_definition::v11(long arg_0, long const *arg
                     arg_3 = (void const *)permutation_index;
                     if (permutation_index >= 0 && permutation_index < *(long *)(region + 0xc))
                     {
-                        if (function_9c912(event[2], 0, 1) == event[2])
+                        if (long_clamp_to_range(event[2], 0, 1) == event[2])
                         {
                             long permutation_bit = event[1];
                             if (!(*(word *)(region_flags + region_index * 8) & (1 << permutation_bit)))
                             {
                                 if (event[2] != 1 || *(long *)(*(byte **)(region + 0x10) + permutation_bit * 0x50 + 0x34) != NONE)
                                 {
-                                    function_db760(region_index, object_index, (long)arg_3, event[2]);
+                                    damage_apply_remote_permutation(region_index, object_index, (long)arg_3, event[2]);
                                     result = true;
                                 }
                             }
@@ -72,7 +72,7 @@ bool c_damage_section_response_event_definition::v11(long arg_0, long const *arg
     return result;
 }
 
-struct s_9cca0
+struct s_surface_break_parameters
 {
     long field_0;
     byte field_4[0x18];
@@ -90,9 +90,9 @@ struct s_9cca0
 bool c_breakable_surface_damage_event_definition::v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3)
 {
     byte const *local_0 = (byte const *)arg_3;
-    if (function_122c10(0x6a707421, *(long const *)(local_0 + 0x30)))
+    if (cache_tag_get_in_group(0x6a707421, *(long const *)(local_0 + 0x30)))
     {
-        s_9cca0 local_1;
+        s_surface_break_parameters local_1;
         memset((byte *)&local_1 + 4, 0, 0x78);
         memset(local_1.field_7e, 0, sizeof(local_1.field_7e));
         local_1.field_1c = *(long const *)(local_0 + 0xc);
@@ -102,12 +102,12 @@ bool c_breakable_surface_damage_event_definition::v11(long arg_0, long const *ar
         local_1.field_0 = *(long const *)(local_0 + 0x30);
         local_1.field_3c = *(vector3f const *)(local_0 + 0x18);
         if (*g_4ed280 && local_1.field_0 != NONE)
-            function_184440(*(long const *)local_0, *(long const *)(local_0 + 4), (s_18444a const *)&local_1, *(long const *)(local_0 + 8));
+            breakable_surface_play_effects(*(long const *)local_0, *(long const *)(local_0 + 4), (s_surface_shatter_event const *)&local_1, *(long const *)(local_0 + 8));
     }
     return false;
 }
 
-struct s_9f880
+struct s_melee_event_hit
 {
     long field_0;
     long field_4;
@@ -118,10 +118,10 @@ struct s_9f880
     real field_14;
     byte field_18;
 };
-struct s_9f881
+struct s_melee_attacker_view
 {
     byte field_0[0x10a];
-    struct s_9f882
+    struct s_melee_attacker_flags
     {
         word field_0 : 1;
         word field_1 : 1;
@@ -131,20 +131,20 @@ struct s_9f881
 };
 
 struct s_unit_melee_hit;
-void __stdcall function_cfc90(long arg_0, long arg_1, s_unit_melee_hit const *arg_2);
-bool function_183f50(long arg_0, long arg_1, long arg_2);
+void __stdcall unit_apply_melee_damage(long arg_0, long arg_1, s_unit_melee_hit const *arg_2);
+bool breakable_surface_has_slot(long arg_0, long arg_1, long arg_2);
 extern short g_47d8e0;
 
 // @retail 0x9f880
 bool c_unit_melee_damage_event_definition::v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3)
 {
-    long local_0 = function_a58d0(arg_1[0]);
-    long local_1 = function_a58d0(arg_1[1]);
+    long local_0 = simulation_entity_get_object(arg_1[0]);
+    long local_1 = simulation_entity_get_object(arg_1[1]);
     byte const *local_2 = (byte const *)arg_3;
     long local_3 = *(long const *)(local_2 + 4);
     long local_4 = *(long const *)(local_2 + 8);
     long local_5 = *(long const *)(local_2 + 0xc);
-    if (local_3 != NONE && !function_183f50(local_4, local_5, local_3))
+    if (local_3 != NONE && !breakable_surface_has_slot(local_4, local_5, local_3))
     {
         local_3 = NONE;
         local_4 = NONE;
@@ -153,8 +153,8 @@ bool c_unit_melee_damage_event_definition::v11(long arg_0, long const *arg_1, lo
     byte local_6 = local_2[0x18];
     if ((local_6 & 0x3f) >= 0x2a)
         local_6 &= 0xc0;
-    struct s_9f883 { signed short field_0 : 16; };
-    s_9f883 local_7;
+    struct s_melee_material_index { signed short field_0 : 16; };
+    s_melee_material_index local_7;
     local_7.field_0 = *(short const *)(local_2 + 0x10);
     byte *local_8 = 0;
     if (local_7.field_0 != -1 && local_7.field_0 >= 0 && local_7.field_0 < *(long *)((byte *)g_4e034c + 0x150))
@@ -164,10 +164,10 @@ bool c_unit_melee_damage_event_definition::v11(long arg_0, long const *arg_1, lo
     if (local_0 != NONE)
     {
         byte *local_9 = (byte *)((s_object_header *)g_4e0300->data)[local_0 & 0xffff].object;
-        if (local_9[0xaa] == 0 && !TEST_FIELD_BIT(((s_9f881 *)local_9)->field_10a.field_2) &&
-            (local_1 != NONE || local_3 != NONE) && function_122c10(0x6a707421, *(long const *)local_2))
+        if (local_9[0xaa] == 0 && !TEST_FIELD_BIT(((s_melee_attacker_view *)local_9)->field_10a.field_2) &&
+            (local_1 != NONE || local_3 != NONE) && cache_tag_get_in_group(0x6a707421, *(long const *)local_2))
         {
-            s_9f880 local_10;
+            s_melee_event_hit local_10;
             local_10.field_0 = local_1;
             local_10.field_4 = local_3;
             local_10.field_8 = local_4;
@@ -175,19 +175,19 @@ bool c_unit_melee_damage_event_definition::v11(long arg_0, long const *arg_1, lo
             local_10.field_10 = local_7.field_0;
             local_10.field_14 = *(real const *)(local_2 + 0x14);
             local_10.field_18 = local_6;
-            function_cfc90(local_0, *(long const *)local_2, (s_unit_melee_hit const *)&local_10);
+            unit_apply_melee_damage(local_0, *(long const *)local_2, (s_unit_melee_hit const *)&local_10);
         }
     }
     return false;
 }
 
 struct s_damage_report;
-point3f *function_b9dd0(long arg_0, point3f *arg_1);
-void function_d6a70(long arg_0);
-void function_d9640(s_damage_report const *arg_0, long arg_1);
-void __stdcall function_e4a20(long arg_1, long arg_2, point3f const *arg_0, bool arg_3);
+point3f *object_get_world_position(long arg_0, point3f *arg_1);
+void object_mark_shield_depleted(long arg_0);
+void damage_apply_aftermath(s_damage_report const *arg_0, long arg_1);
+void __stdcall biped_on_death(long arg_1, long arg_2, point3f const *arg_0, bool arg_3);
 
-struct s_9c610
+struct s_damage_aftermath_report
 {
     byte field_0;
     byte field_1[3];
@@ -211,7 +211,7 @@ struct s_9c610
     dword field_50;
 };
 
-struct s_input_9c610
+struct s_damage_aftermath_payload
 {
     long field_0;
     byte field_4[4];
@@ -234,11 +234,11 @@ struct s_input_9c610
 bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3)
 {
     bool local_0 = false;
-    long local_1 = function_a58d0(arg_1[0]);
-    long local_2 = function_a58d0(arg_1[1]);
+    long local_1 = simulation_entity_get_object(arg_1[0]);
+    long local_2 = simulation_entity_get_object(arg_1[1]);
     if (local_1 != NONE)
     {
-        s_input_9c610 const *input = (s_input_9c610 const *)arg_3;
+        s_damage_aftermath_payload const *input = (s_damage_aftermath_payload const *)arg_3;
         long local_4 = NONE;
         long local_5 = NONE;
         short local_6 = input->field_8;
@@ -256,10 +256,10 @@ bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, lon
                 }
             }
         }
-        if (function_122c10(0x6a707421, input->field_0))
+        if (cache_tag_get_in_group(0x6a707421, input->field_0))
         {
             short local_11 = (short)local_5;
-            s_9c610 local_10;
+            s_damage_aftermath_report local_10;
             memset(&local_10, 0, sizeof(local_10));
             local_10.field_10 = local_2;
             local_10.field_c = local_4;
@@ -277,13 +277,13 @@ bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, lon
             local_10.field_48 = input->field_24;
             local_10.field_0 = input->field_34;
             local_10.field_30 = 0.0f;
-            function_b9dd0(local_1, &local_10.field_24);
+            object_get_world_position(local_1, &local_10.field_24);
             local_10.field_4c = 0.0f;
             if (input->field_20 & 2)
-                function_d6a70(local_1);
-            function_d9640((s_damage_report const *)&local_10, local_1);
+                object_mark_shield_depleted(local_1);
+            damage_apply_aftermath((s_damage_report const *)&local_10, local_1);
             if (g_4e0300->data[(local_1 & 0xffff) * 12 + 3] == 0 && (input->field_20 & 0x80))
-                function_e4a20(local_1, input->field_2e, (point3f const *)&input->field_c, false);
+                biped_on_death(local_1, input->field_2e, (point3f const *)&input->field_c, false);
         }
         local_0 = true;
     }
@@ -291,27 +291,27 @@ bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, lon
 }
 
 struct s_object;
-s_object *function_badc0(long arg_0, dword arg_1);
-void __stdcall function_191fab(long arg_0, long arg_1);
-void __stdcall function_191e51(long arg_0, long arg_1);
-void __stdcall function_191ec4(long player_index, long definition_index, short count);
-void function_f8160(long arg_0);
-long function_1896c0(real arg_0, long arg_1);
-void player_speed_request_14ea20(long arg_0);
-void player_speed_request_14eb10(long arg_0);
-void player_speed_request_14ec00(long arg_0);
+s_object *object_try_get(long arg_0, dword arg_1);
+void __stdcall hud_message_show_item_pickup(long arg_0, long arg_1);
+void __stdcall hud_message_item_announce_single(long arg_0, long arg_1);
+void __stdcall hud_message_item_announce_quantity(long player_index, long definition_index, short count);
+void equipment_play_tag_pickup_sound(long arg_0);
+long sound_play_nonspatial(real arg_0, long arg_1);
+void player_request_shield_overcharge_flash(long arg_0);
+void player_request_camouflage_flash(long arg_0);
+void player_request_healing_flash(long arg_0);
 void teleporter_display_blocked_message(long arg_0);
 
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3)
 {
-    long local_0 = function_a58d0(arg_1[0]);
+    long local_0 = simulation_entity_get_object(arg_1[0]);
     if (local_0 != NONE)
     {
-        byte *local_1 = (byte *)function_badc0(local_0, 3);
+        byte *local_1 = (byte *)object_try_get(local_0, 3);
         if (local_1 && *(long *)(local_1 + 0x13c) != NONE)
         {
-            local_1 = (byte *)function_badc0(local_0, 3);
+            local_1 = (byte *)object_try_get(local_0, 3);
             long local_2 = NONE;
             if (local_1)
                 local_2 = *(long *)(local_1 + 0x13c);
@@ -319,16 +319,16 @@ bool c_unit_pickup_event_definition::v11(long arg_0, long const *arg_1, long arg
             if (local_3 != NONE)
             {
                 byte const *local_4 = (byte const *)arg_3;
-                                if (*(short const *)local_4 == 4 || (*(long const *)(local_4 + 4) != NONE && function_122c10(0x6974656d, *(long const *)(local_4 + 4))))
+                                if (*(short const *)local_4 == 4 || (*(long const *)(local_4 + 4) != NONE && cache_tag_get_in_group(0x6974656d, *(long const *)(local_4 + 4))))
                 {
                     switch (*(short const *)local_4)
                     {
                     case 0:
-                        function_191fab(*(long const *)(local_4 + 4), local_3);
+                        hud_message_show_item_pickup(*(long const *)(local_4 + 4), local_3);
                         break;
                     case 2:
-                        function_191e51(*(long const *)(local_4 + 4), local_3);
-                        function_f8160(*(long const *)(local_4 + 4));
+                        hud_message_item_announce_single(*(long const *)(local_4 + 4), local_3);
+                        equipment_play_tag_pickup_sound(*(long const *)(local_4 + 4));
                         break;
                     case 1:
                     {
@@ -337,11 +337,11 @@ bool c_unit_pickup_event_definition::v11(long arg_0, long const *arg_1, long arg
                         {
                             long local_8 = *(long *)(local_7 + 0x268);
                             if (local_8 != NONE)
-                                function_1896c0(1.0f, local_8);
+                                sound_play_nonspatial(1.0f, local_8);
                         }
                         else
-                            function_f8160(*(long const *)(local_4 + 4));
-                        function_191ec4(local_3, *(long const *)(local_4 + 4), *(short const *)(local_4 + 8));
+                            equipment_play_tag_pickup_sound(*(long const *)(local_4 + 4));
+                        hud_message_item_announce_quantity(local_3, *(long const *)(local_4 + 4), *(short const *)(local_4 + 8));
                         break;
                     }
                     case 3:
@@ -351,13 +351,13 @@ bool c_unit_pickup_event_definition::v11(long arg_0, long const *arg_1, long arg
                         byte *local_11 = (byte *)((s_object_header *)g_4e0300->data)[local_0 & 0xffff].object;
                         long local_12 = *(long *)(local_11 + 0x13c);
                         if (local_10 == 2)
-                            player_speed_request_14ea20(local_12);
+                            player_request_shield_overcharge_flash(local_12);
                         else if (local_10 == 5)
-                            player_speed_request_14ec00(local_12);
+                            player_request_healing_flash(local_12);
                         else if (local_10 == 3)
-                            player_speed_request_14eb10(local_12);
-                        function_f8160(*(long const *)(local_4 + 4));
-                        function_191fab(*(long const *)(local_4 + 4), local_3);
+                            player_request_camouflage_flash(local_12);
+                        equipment_play_tag_pickup_sound(*(long const *)(local_4 + 4));
+                        hud_message_show_item_pickup(*(long const *)(local_4 + 4), local_3);
                         break;
                     }
                     case 4:

@@ -11,7 +11,7 @@
 #include "stack_array_30d740.h"
 
 // the smallest and largest corners of a box
-struct bounds_312800
+struct s_havok_query_volume_bounds
 {
 	__m128 minimum;
 	__m128 maximum;
@@ -27,14 +27,14 @@ struct bounds_312800
 };
 
 // a growable array of pointers, freed when destroyed
-struct pointers_312800
+struct s_havok_volume_pointer_array
 {
 	void **data;
 	long size;
 	long capacity_and_flags;
 
-	pointers_312800() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~pointers_312800()
+	s_havok_volume_pointer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_volume_pointer_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -47,21 +47,21 @@ struct pointers_312800
 // brings an object's overlaps up to date with new bounds), the tolerance
 // the bounds are grown by, what is told of overlaps that begin or end, and
 // the room for the pairs that do
-class pair_finder_315a10
+class c_havok_broadphase_overlap_finder
 {
 public:
 	virtual void slot_0() {}
 	// adds an object, giving the pairs it begins
-	virtual void slot_1(void *handle, bounds_312800 const *bounds, pairs_30d870 *added) {}
+	virtual void slot_1(void *handle, s_havok_query_volume_bounds const *bounds, s_havok_stack_pair_array *added) {}
 	virtual void slot_2() {}
 	// removes an object, giving the pairs it ends
-	virtual void slot_3(void *handle, pairs_30d870 *removed) {}
+	virtual void slot_3(void *handle, s_havok_stack_pair_array *removed) {}
 	virtual void slot_4() {}
-	virtual void update_bounds(void **handles, bounds_312800 const *bounds, long count,
-		pairs_30d870 *added, pairs_30d870 *removed) {}
+	virtual void update_bounds(void **handles, s_havok_query_volume_bounds const *bounds, long count,
+		s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}
 };
 
-class pair_listener_315a10
+class c_havok_pair_filter_interface
 {
 public:
 	virtual void slot_0() {}
@@ -69,52 +69,52 @@ public:
 
 // a reference-counted object that is told of the pairs through its second
 // base
-class pair_listening_315a10 : public referenced_2d88a0, public pair_listener_315a10
+class c_havok_referenced_pair_filter : public c_havok_referenced_object, public c_havok_pair_filter_interface
 {
 };
 
 // what the dispatcher hands the pairs to while it runs
-struct pair_handler_3173f0
+struct s_havok_pair_callback_interface
 {
 	void const *table;
 };
 
-class dispatcher_3728c0
+class c_havok_overlap_dispatcher
 {
 public:
 	char unknown0[0x24];
-	pair_handler_3173f0 *handler;
+	s_havok_pair_callback_interface *handler;
 	char unknown28[0x100 - 0x28];
 	// the dispatcher's own handler, put back when a caller is done
-	pair_handler_3173f0 own_handler;
+	s_havok_pair_callback_interface own_handler;
 
-	void function_3728c0(pair_30d870 const *added, long added_count, pair_30d870 const *removed,
-		long removed_count, pair_listener_315a10 *listener);
+	void havok_broadphase_dispatch_pair_changes(s_havok_stack_pair_entry const *added, long added_count, s_havok_stack_pair_entry const *removed,
+		long removed_count, c_havok_pair_filter_interface *listener);
 };
 
-struct tolerance_312590
+struct s_havok_volume_bounds_tolerance
 {
 	char unknown0[8];
 	float value;
 };
 
-class overlapped_312800;
-ELEMENTS_2D91D0(objects_30e4b0, overlapped_312800 *);
+class c_havok_overlap_volume;
+ELEMENTS_2D91D0(objects_30e4b0, c_havok_overlap_volume *);
 
-struct world_312590
+struct s_havok_volume_overlap_world
 {
 	char unknown0[0xc4];
-	pair_finder_315a10 *pair_finder;
+	c_havok_broadphase_overlap_finder *pair_finder;
 	char unknownc8[0xcc - 0xc8];
-	tolerance_312590 *tolerance;
-	pair_listening_315a10 *pair_listener;
+	s_havok_volume_bounds_tolerance *tolerance;
+	c_havok_referenced_pair_filter *pair_listener;
 	char unknownd4[0x120 - 0xd4];
 	// the objects added to the world (0x30e4b0, 0x30e5e0)
 	objects_30e4b0 objects;
 	char unknown12c[0x130 - 0x12c];
 	long next_id;
 	char unknown134[0x138 - 0x134];
-	dispatcher_3728c0 *dispatcher;
+	c_havok_overlap_dispatcher *dispatcher;
 	char unknown13c[0x234 - 0x13c];
 	long pair_capacity_234;
 	long pair_capacity;
@@ -122,39 +122,39 @@ struct world_312590
 
 // the object's shape and what follows it, at 0xc; the broad phase's handle
 // for the object sits 0x10 into it
-struct collidable_head_315a10
+struct s_havok_volume_shape_header
 {
-	referenced_2d88a0 *shape;
+	c_havok_referenced_object *shape;
 	long field_4;
 	long field_8;
 	long field_c;
 };
 
-struct handle_315a10
+struct s_havok_volume_broadphase_entry
 {
 	long field_0;
 };
 
-struct collidable_315a10 : collidable_head_315a10, handle_315a10
+struct s_havok_volume_collidable : s_havok_volume_shape_header, s_havok_volume_broadphase_entry
 {
 };
 
 // orders each pair by the second words of the two objects, then the pairs
-void __cdecl function_372b50(pair_30d870 *pairs, long count);
+void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
 
-class overlapped_312800 : public class_30b340
+class c_havok_overlap_volume : public c_havok_world_object
 {
 public:
-	overlapped_312800(referenced_2d88a0 *shape, long value)
-		: class_30b340(shape, value)
+	c_havok_overlap_volume(c_havok_referenced_object *shape, long value)
+		: c_havok_world_object(shape, value)
 	{
 		list.owner = this;
 	}
 
-	pointers_312800 field_3c;
+	s_havok_volume_pointer_array field_3c;
 	listeners_315950 field_48;
 
-	virtual ~overlapped_312800();
+	virtual ~c_havok_overlap_volume();
 	virtual void *v3();
 	REFERENCED_NEW_2D88A0(0x2c)
 #if GAME_BUILD // the world calls a volume through these slots, which the checker's view of the class leaves out
@@ -164,16 +164,16 @@ public:
 	virtual void remove_body(void *body) = 0;
 	virtual void slot_9();
 	// The world asks through a bounds record containing the two vectors.
-	void get_bounds(bounds_312800 *out) { get_bounds(&out->minimum); }
+	void get_bounds(s_havok_query_volume_bounds *out) { get_bounds(&out->minimum); }
 #endif
 
 	// brings the pairs of overlapping objects up to date with new bounds
-	void function_315a10(bounds_312800 const *bounds);
+	void havok_volume_update_overlaps(s_havok_query_volume_bounds const *bounds);
 };
 
 // the shape the object holds: its slot 5 gives what the object keeps at 0x54,
 // its slot 6 its bounds under a transform, grown by a tolerance
-class shape_312800 : public referenced_2d88a0
+class c_havok_query_volume_shape : public c_havok_referenced_object
 {
 public:
 	virtual void slot_1() {}
@@ -181,59 +181,59 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void *slot_5() { return 0; }
-	virtual void get_bounds(transform_312630 const &transform, float tolerance, bounds_312800 *bounds) const {}
+	virtual void get_bounds(s_havok_query_transform const &transform, float tolerance, s_havok_query_volume_bounds *bounds) const {}
 };
 
-class placed_shape_312800 : public overlapped_312800
+class c_havok_placed_query_shape : public c_havok_overlap_volume
 {
 public:
-	placed_shape_312800(description_315ba0 const *description);
-	virtual ~placed_shape_312800();
+	c_havok_placed_query_shape(s_havok_placed_shape_description const *description);
+	virtual ~c_havok_placed_query_shape();
 	virtual void *v3();
 #if GAME_BUILD
 	// The slots of retail's table 0x4144fc, through which the world asks a
 	// placed shape; only the placed bounds operation is concrete here.
 	virtual void get_bounds(__m128 *out) const;
-	virtual void cast_bodies(__m128 const *start, cast_30b810 const *cast, void *collector, void *start_collector) = 0;
+	virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector, void *start_collector) = 0;
 	virtual void query_second(long collector) = 0;
 	virtual void query_first(long collector) = 0;
-	virtual void set_shape(shape_312800 *shape) = 0;
+	virtual void set_shape(c_havok_query_volume_shape *shape) = 0;
 #endif
 
 	void *field_54;
-	bounds_312800 bounds;
-	transform_312630 transform;
+	s_havok_query_volume_bounds bounds;
+	s_havok_query_transform transform;
 
 	// fills the description from the object
-	void function_3126b0(description_315ba0 *description) const;
-	void function_312760(bounds_312800 *bounds_out) const;
+	void havok_query_shape_get_description(s_havok_placed_shape_description *description) const;
+	void havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const;
 	// sets the object from the description
-	void function_312790(description_315ba0 const *description);
+	void havok_query_shape_apply_description(s_havok_placed_shape_description const *description);
 	// gives the object another shape, its bounds brought up to date
-	void function_30b780(shape_312800 *shape);
+	void havok_placed_shape_replace(c_havok_query_volume_shape *shape);
 };
 
-typedef char assert_placed_word_array[offsetof(placed_shape_312800, field_3c) == 0x3c ? 1 : -1];
-typedef char assert_placed_listeners[offsetof(placed_shape_312800, field_48) == 0x48 ? 1 : -1];
-typedef char assert_placed_base_size[sizeof(placed_shape_312800) == 0xc0 ? 1 : -1];
+typedef char assert_placed_word_array[offsetof(c_havok_placed_query_shape, field_3c) == 0x3c ? 1 : -1];
+typedef char assert_placed_listeners[offsetof(c_havok_placed_query_shape, field_48) == 0x48 ? 1 : -1];
+typedef char assert_placed_base_size[sizeof(c_havok_placed_query_shape) == 0xc0 ? 1 : -1];
 
 // a description with bounds, zero when built (0x312310)
-struct c_contact_query_bounds_info : description_315b80
+struct c_contact_query_bounds_info : s_havok_query_volume_description
 {
 	c_contact_query_bounds_info();
 
-	bounds_312800 bounds;
+	s_havok_query_volume_bounds bounds;
 };
 
 // a description with a transform (0x30b6a0)
-struct c_contact_query_transform_info : description_315ba0
+struct c_contact_query_transform_info : s_havok_placed_shape_description
 {
 	c_contact_query_transform_info();
 };
 
 // the object placed by a transform with an array of its own, empty when
 // built (0x30bb50)
-class c_contact_query_transform_volume : public placed_shape_312800
+class c_contact_query_transform_volume : public c_havok_placed_query_shape
 {
 public:
 	c_contact_query_transform_volume(c_contact_query_transform_info const *info);
@@ -241,9 +241,9 @@ public:
 	virtual ~c_contact_query_transform_volume();
 	CONTACT_VOLUME_SLOTS
 
-	REFERENCED_NEW_WITH_RELEASE(0x2c, s_30b620, function_30b620)
+	REFERENCED_NEW_WITH_RELEASE(0x2c, s_havok_volume_allocation_header, havok_query_volume_free_block)
 
-	pointers_312800 bodies;
+	s_havok_volume_pointer_array bodies;
 };
 
 typedef char assert_transform_volume_size[(sizeof(c_contact_query_transform_volume) == 0xd0) ? 1 : -1];
@@ -251,11 +251,11 @@ typedef char assert_transform_volume_bodies[(offsetof(c_contact_query_transform_
 
 // an object over the same base with bounds of its own, set from a
 // description (0x30aff0) or directly (0x30b080)
-class bounded_30aff0 : public overlapped_312800
+class c_havok_box_query_volume : public c_havok_overlap_volume
 {
 public:
 	void *field_54;
-	bounds_312800 bounds;
+	s_havok_query_volume_bounds bounds;
 };
 
 #endif

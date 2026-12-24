@@ -2,7 +2,7 @@
 #define LIGHT_MARKS_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the light marks of the visibility pass: a flag set while the light walk
    (0x132220) runs and the current stamp it gives each light it reaches.

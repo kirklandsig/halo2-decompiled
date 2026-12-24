@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_17B850.CPP: the contrails (entry 39 of the lifecycle table) */
+/* CONTRAIL_POINTS.CPP: the contrails (entry 39 of the lifecycle table) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "object_markers.h"
 #include "object_queries.h"
-#include "unknown_211060.h"
+#include "physics_point_motion.h"
 #include <string.h>
 
 s_record_pool *g_4ea940;
@@ -14,10 +14,10 @@ s_record_pool *g_4ea944;
 
 struct s_bsp3d;
 extern s_bsp3d *g_4e033c;
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
-bool __stdcall function_bab40(long object_index, long name, real *value);
-void function_17c0e0(long contrail_index, short count, bool force);
-void __stdcall function_17c540(long contrail_index, real dt);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
+bool __stdcall object_find_named_value(long object_index, long name, real *value);
+void contrail_emit_at_markers(long contrail_index, short count, bool force);
+void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
 /* a contrail (g_4ea944, 0x48 bytes) */
 struct s_contrail_datum
@@ -150,8 +150,8 @@ struct s_contrail_structure_bsp
 	s_contrail_structure_leaf *leaves;
 };
 
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-void function_11bed0(s_location *location, point3f const *point);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+void location_find_for_position(s_location *location, point3f const *point);
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 
 /* the leaf and cluster of the structure bsp a point is in */
@@ -166,7 +166,7 @@ static inline void contrail_location_from_point(s_location *location, point3f *p
 	}
 	else
 	{
-		long leaf_index = function_14a280(g_4e033c, 0, point);
+		long leaf_index = bsp3d_find_leaf(g_4e033c, 0, point);
 
 		location->leaf_index = leaf_index;
 		cluster_index = leaf_index != NONE ? ((s_contrail_structure_bsp *)g_4e0348)->leaves[leaf_index].cluster_index : NONE;
@@ -175,11 +175,11 @@ static inline void contrail_location_from_point(s_location *location, point3f *p
 	location->bsp_index = g_4686c4;
 }
 
-void function_17b850(void);
-real function_17bef0(dword flags, real scale, real lower, real upper, long bit);
-void function_17bf80(s_contrail_datum *contrail);
-short function_17c040(long contrail_index, real dt);
-void function_17c880(long contrail_index);
+void contrails_pools_forget(void);
+real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit);
+void contrail_advance_bitmap_frame(s_contrail_datum *contrail);
+short contrail_count_due_points(long contrail_index, real dt);
+void contrail_delete_points(long contrail_index);
 
 #define CONTRAIL(index) ((s_contrail_datum *)g_4ea944->data + ((index) & 0xffff))
 #define CONTRAIL_POINT(index) ((s_contrail_point_datum *)g_4ea940->data + ((index) & 0xffff))
@@ -191,17 +191,19 @@ static inline void contrails_make_valid(s_record_pool *data)
 	record_pool_release_all(data);
 }
 
+// Allocates the pools of contrails and contrail points.
 // @retail 0x17b7b0
-void function_17b7b0(void)
+void contrails_pools_allocate(void)
 {
 	g_4ea944 = data_new_inlined("contrail", 0x100, sizeof(s_contrail_datum), 0, g_510c2c);
 	g_4ea940 = data_new_inlined("contrail point", 0x400, sizeof(s_contrail_point_datum), 0, g_510c2c);
 	if (!g_4ea944 || !g_4ea940)
-		function_17b850();
+		contrails_pools_forget();
 }
 
+// Forgets the pools of contrails and contrail points.
 // @retail 0x17b850
-void function_17b850(void)
+void contrails_pools_forget(void)
 {
 	if (g_4ea940)
 	{
@@ -213,15 +215,17 @@ void function_17b850(void)
 	}
 }
 
+// Empties the pools of contrails and contrail points and marks them as usable for a new map.
 // @retail 0x17b870
-void function_17b870(void)
+void contrails_pools_make_valid(void)
 {
 	contrails_make_valid(g_4ea944);
 	contrails_make_valid(g_4ea940);
 }
 
+// Marks the pools of contrails and contrail points as unusable when a map ends.
 // @retail 0x17b8a0
-void function_17b8a0(void)
+void contrails_pools_make_invalid(void)
 {
 	g_4ea940->valid = false;
 	g_4ea944->valid = false;
@@ -277,11 +281,11 @@ void contrails_delete_all(void)
 
 		if (iterator.current->object_index != NONE)
 		{
-			function_17c880(iterator.cursor.datum_index);
+			contrail_delete_points(iterator.cursor.datum_index);
 		}
 		else
 		{
-			function_17c880(iterator.cursor.datum_index);
+			contrail_delete_points(iterator.cursor.datum_index);
 			record_pool_release(iterator.cursor.data, iterator.cursor.datum_index);
 		}
 	}
@@ -290,7 +294,7 @@ void contrails_delete_all(void)
 // @retail 0x17b940
 void contrails_update_locations(void)
 {
-	long contrail_index = data_datum_index(g_4ea944, function_16bc00(g_4ea944, 0));
+	long contrail_index = data_datum_index(g_4ea944, record_pool_get_next_used_index(g_4ea944, 0));
 
 	while (contrail_index != NONE)
 	{
@@ -311,7 +315,7 @@ void contrails_update_locations(void)
 					}
 					else
 					{
-						long leaf_index = function_14a280(g_4e033c, 0, &point->position);
+						long leaf_index = bsp3d_find_leaf(g_4e033c, 0, &point->position);
 
 						point->location.leaf_index = leaf_index;
 						point->location.cluster_index = leaf_index != NONE ? ((s_contrail_structure_bsp *)g_4e0348)->leaves[leaf_index].cluster_index : NONE;
@@ -325,8 +329,9 @@ void contrails_update_locations(void)
 	}
 }
 
+// Creates a contrail for an attachment of an object and adds its first points if it is switched on.
 // @retail 0x17bab0
-long function_17bab0(long object_index, short marker_index, long tag_index)
+long contrail_create_for_attachment(long object_index, short marker_index, long tag_index)
 {
 	long contrail_index = NONE;
 
@@ -345,7 +350,7 @@ long function_17bab0(long object_index, short marker_index, long tag_index)
 			contrail->marker_index = marker_index;
 			contrail->marker_name = marker->name;
 			contrail->sequence_index = NONE;
-			function_17bf80(contrail);
+			contrail_advance_bitmap_frame(contrail);
 			contrail->unknown1c = 0.0f;
 			contrail->unknown20 = 0.0f;
 			for (long i = 0; i < 4; i++)
@@ -353,10 +358,10 @@ long function_17bab0(long object_index, short marker_index, long tag_index)
 				contrail->field_x92e145[i] = 0;
 				contrail->point_indices[i] = NONE;
 			}
-			if (function_bab40(contrail->object_index, contrail->marker_name, &contrail->scale))
+			if (object_find_named_value(contrail->object_index, contrail->marker_name, &contrail->scale))
 			{
 				contrail->flag0 = true;
-				function_17c0e0(contrail_index, 1, true);
+				contrail_emit_at_markers(contrail_index, 1, true);
 			}
 		}
 	}
@@ -375,9 +380,9 @@ void contrail_update(long contrail_index, bool detach, real dt)
 	}
 	if (contrail->flag0)
 	{
-		short count = function_17c040(contrail_index, dt);
+		short count = contrail_count_due_points(contrail_index, dt);
 
-		function_17c0e0(contrail_index, count < 1 ? 1 : count, false);
+		contrail_emit_at_markers(contrail_index, count < 1 ? 1 : count, false);
 	}
 	contrail->unknown2c += dt;
 }
@@ -386,9 +391,9 @@ void contrail_update(long contrail_index, bool detach, real dt)
    (without a positive frame rate the time only accumulates), scrolls its texture and deletes it once it has
    no points and no object */
 // @retail 0x17bc40
-void function_17bc40(real dt)
+void contrails_advance_frame(real dt)
 {
-	long contrail_index = data_datum_index(g_4ea944, function_16bc00(g_4ea944, 0));
+	long contrail_index = data_datum_index(g_4ea944, record_pool_get_next_used_index(g_4ea944, 0));
 
 	while (contrail_index != NONE)
 	{
@@ -399,14 +404,14 @@ void function_17bc40(real dt)
 		contrail->unknown2c = 0.0f;
 		if (contrail->object_index != NONE)
 		{
-			bool active = function_bab40(contrail->object_index, contrail->marker_name, &contrail->scale);
+			bool active = object_find_named_value(contrail->object_index, contrail->marker_name, &contrail->scale);
 
 			if (active != contrail->flag0)
 			{
 				real scale = contrail->scale;
 
 				contrail->scale = 0.0f;
-				function_17c0e0(contrail_index, 1, true);
+				contrail_emit_at_markers(contrail_index, 1, true);
 				contrail->scale = scale;
 			}
 			if (active)
@@ -414,7 +419,7 @@ void function_17bc40(real dt)
 			else
 				contrail->flag0 = false;
 			if (active)
-				function_17c0e0(contrail_index, function_17c040(contrail_index, dt), true);
+				contrail_emit_at_markers(contrail_index, contrail_count_due_points(contrail_index, dt), true);
 		}
 		if (elapsed > 0.0f && (definition->unknown24 > 0.0f || definition->unknown28 > 0.0f))
 		{
@@ -441,7 +446,7 @@ void function_17bc40(real dt)
 					contrail->frame_time += remaining;
 					break;
 				}
-				function_17bf80(contrail);
+				contrail_advance_bitmap_frame(contrail);
 				remaining -= step;
 			}
 
@@ -455,7 +460,7 @@ void function_17bc40(real dt)
 				b = contrail->scale * b;
 			contrail->unknown20 += b * elapsed;
 		}
-		function_17c540(contrail_index, dt);
+		contrail_age_and_move_points(contrail_index, dt);
 
 		short i;
 		for (i = 0; i < 4; i++)
@@ -465,17 +470,18 @@ void function_17bc40(real dt)
 		}
 		if (i == 4 && contrail->object_index == NONE)
 		{
-			function_17c880(contrail_index);
+			contrail_delete_points(contrail_index);
 			record_pool_release(g_4ea944, contrail_index);
 		}
 		contrail_index = data_datum_index(g_4ea944, data_find_index(g_4ea944, contrail_index == NONE ? 0 : (contrail_index & 0xffff) + 1));
 	}
 }
 
-__declspec(noinline) real function_17bef0(dword flags, real scale, real lower, real upper, long bit);
+__declspec(noinline) real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit);
 
+// Draws a random value from a range whose start and width a scale may change.
 // @retail 0x17bef0
-real function_17bef0(dword flags, real scale, real lower, real upper, long bit)
+real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit)
 {
 	/* only the low byte of the bit index is read, once */
 	byte b = (byte)*(long const *)&bit;
@@ -488,8 +494,9 @@ real function_17bef0(dword flags, real scale, real lower, real upper, long bit)
 	return base + range * ((real)_random(&g_4e7408->seed, __FILE__, __LINE__) * (1.f / 65535.f));
 }
 
+// Steps a contrail to its next bitmap frame, or to a random sequence when the current one ends.
 // @retail 0x17bf80
-void function_17bf80(s_contrail_datum *contrail)
+void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 {
 	s_contrail_definition *definition = CONTRAIL_DEFINITION(contrail->tag_index);
 
@@ -519,8 +526,9 @@ void function_17bf80(s_contrail_datum *contrail)
 	}
 }
 
+// Returns how many points a contrail must emit in a time step and keeps the time left over.
 // @retail 0x17c040
-short function_17c040(long contrail_index, real dt)
+short contrail_count_due_points(long contrail_index, real dt)
 {
 	s_contrail_datum *contrail = CONTRAIL(contrail_index);
 	s_contrail_definition *definition = CONTRAIL_DEFINITION(contrail->tag_index);
@@ -556,8 +564,9 @@ static inline real contrail_scale_if_17c0e0(word flags, word mask, real scale, r
 	return value;
 }
 
+// Adds points at each marker of a contrail, spreading several between the last point and the marker.
 // @retail 0x17c0e0
-void function_17c0e0(long contrail_index, short count, bool force)
+void contrail_emit_at_markers(long contrail_index, short count, bool force)
 {
 	s_contrail_datum *contrail = CONTRAIL(contrail_index);
 	s_contrail_definition *definition = CONTRAIL_DEFINITION(contrail->tag_index);
@@ -566,11 +575,11 @@ void function_17c0e0(long contrail_index, short count, bool force)
 	{
 		s_object_marker markers[4];
 		long marker_name = ((s_contrail_object_definition *)g_4e3b44[*((s_contrail_object_header *)g_4e0300->data)[contrail->object_index & 0xffff].object & 0xffff].bytes)->markers[contrail->marker_index].marker_name;
-		short marker_count = function_b8d30(contrail->object_index, marker_name, markers, 4, false);
+		short marker_count = object_find_markers(contrail->object_index, marker_name, markers, 4, false);
 
 		if (marker_count > 0)
 		{
-			real speed = function_17bef0(definition->flags, contrail->scale, definition->velocity_lower, definition->velocity_upper, 1);
+			real speed = contrail_random_value_scaled(definition->flags, contrail->scale, definition->velocity_lower, definition->velocity_upper, 1);
 			real cone_angle = contrail_scale_if_17c0e0(definition->flags, 8, contrail->scale, definition->cone_angle);
 			real inherited_velocity = contrail_scale_if_17c0e0(definition->flags, 0x10, contrail->scale, definition->inherited_velocity);
 
@@ -611,7 +620,7 @@ void function_17c0e0(long contrail_index, short count, bool force)
 						random_vector_in_cone(&g_4e7408->seed, &marker->matrix.forward, 0.0f, cone_angle, &direction);
 						point->position = marker->matrix.position;
 						contrail_location_from_point(&point->location, &point->position);
-						function_ba1d0(contrail->object_index, &velocity, 0);
+						object_root_read_velocities(contrail->object_index, &velocity, 0);
 						point->velocity.i = inherited_velocity * velocity.i + direction.i * speed;
 						point->velocity.j = inherited_velocity * velocity.j + direction.j * speed;
 						point->velocity.k = inherited_velocity * velocity.k + direction.k * speed;
@@ -625,7 +634,7 @@ void function_17c0e0(long contrail_index, short count, bool force)
 							position.x = previous->position.x * s + point->position.x * t;
 							position.y = previous->position.y * s + point->position.y * t;
 							position.z = previous->position.z * s + point->position.z * t;
-							function_11bed0(&point->location, &position);
+							location_find_for_position(&point->location, &position);
 							point->position = position;
 							point->velocity.i = previous->velocity.i * s + point->velocity.i * t;
 							point->velocity.j = previous->velocity.j * s + point->velocity.j * t;
@@ -642,8 +651,9 @@ void function_17c0e0(long contrail_index, short count, bool force)
 	}
 }
 
+// Steps the points of a contrail through their states, moves them and frees the expired ones at the end.
 // @retail 0x17c540
-void __stdcall function_17c540(long contrail_index, real dt)
+void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 {
 	s_contrail_datum *contrail = CONTRAIL(contrail_index);
 	s_contrail_definition *definition = CONTRAIL_DEFINITION(contrail->tag_index);
@@ -669,7 +679,7 @@ void __stdcall function_17c540(long contrail_index, real dt)
 
 						point->state_index++;
 						point->state_time = 0.0f;
-						real duration = function_17bef0(state->flags, point->scale, state->duration_lower, state->duration_upper, 0);
+						real duration = contrail_random_value_scaled(state->flags, point->scale, state->duration_lower, state->duration_upper, 0);
 
 						point->state_rate = duration;
 						if (duration != 0.0f)
@@ -689,7 +699,7 @@ void __stdcall function_17c540(long contrail_index, real dt)
 						s_contrail_point_state *state = &definition->states[state_index];
 
 						point->state_time = 0.0f;
-						real duration = function_17bef0(state->flags, point->scale, state->transition_lower, state->transition_upper, 2);
+						real duration = contrail_random_value_scaled(state->flags, point->scale, state->transition_lower, state->transition_upper, 2);
 
 						point->state_rate = duration;
 						if (duration != 0.0f)
@@ -707,7 +717,7 @@ void __stdcall function_17c540(long contrail_index, real dt)
 				s_contrail_point_state *state = &definition->states[point->state_index];
 
 				if (state->physics_tag_index != NONE)
-					function_211060(0, g_4e3b44[state->physics_tag_index & 0xffff].bytes, &point->location, NONE, &point->position, &point->velocity, 0, 0, 0, state->width * 0.5f, dt);
+					physics_move_point(0, g_4e3b44[state->physics_tag_index & 0xffff].bytes, &point->location, NONE, &point->position, &point->velocity, 0, 0, 0, state->width * 0.5f, dt);
 			}
 			point_list[count++] = point_index;
 			point_index = point->next_index;
@@ -735,8 +745,9 @@ void __stdcall function_17c540(long contrail_index, real dt)
 	}
 }
 
+// Frees all points of a contrail.
 // @retail 0x17c880
-void function_17c880(long contrail_index)
+void contrail_delete_points(long contrail_index)
 {
 	s_contrail_datum *contrail = CONTRAIL(contrail_index);
 	s_record_pool *points = g_4ea940;

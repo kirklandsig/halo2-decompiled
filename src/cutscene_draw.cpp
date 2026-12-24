@@ -1,35 +1,36 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_030290.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "render_view_records.h"
 #include "globals.h"
 #include "font_loading.h"
 // @flags /O2 /arch:SSE /Gr
 struct short_rectangle2d;
-void function_1fa50(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
+void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
 
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 struct s_display_text;
 real display_text_get_alpha(s_display_text const *arg_1);
-bool function_13cbf0(void);
-void function_13ccf0(short_rectangle2d *arg_2, short_rectangle2d *arg_3, short_rectangle2d *arg_1);
-void function_13e8a0(void);
-void function_1a0180(long arg_1, long arg_2, word *arg_3);
-bool function_13ee20(word const *arg_1, long arg_2);
-void function_13e9c0(word const *arg_1, short_rectangle2d const *arg_2, short_rectangle2d *arg_3, short_rectangle2d *arg_4, real arg_5);
-void function_13ec70(color4f const *arg_1);
+bool cutscene_subtitles_are_wanted(void);
+void cutscene_letterbox_get_rectangles(short_rectangle2d *arg_2, short_rectangle2d *arg_3, short_rectangle2d *arg_1);
+void text_style_reset(void);
+void localized_text_copy(long arg_1, long arg_2, word *arg_3);
+bool text_string_is_ready(word const *arg_1, long arg_2);
+void text_measure_string(word const *arg_1, short_rectangle2d const *arg_2, short_rectangle2d *arg_3, short_rectangle2d *arg_4, real arg_5);
+void text_set_color(color4f const *arg_1);
 
-long function_122540(long font);
+long font_table_entry_line_spacing(long font);
 
+// Draws the subtitle at the bottom of the screen with a dark copy behind it, if a player wants it.
 // @retail 0x13cf00
-void function_13cf00(void)
+void cutscene_draw_subtitle(void)
 {
-	if (function_13cbf0())
+	if (cutscene_subtitles_are_wanted())
 	{
 		byte *local_1 = (byte *)g_4e0350;
 		long local_2 = 0;
-		long local_4 = function_122540(9);
-		function_13e8a0();
+		long local_4 = font_table_entry_line_spacing(9);
+		text_style_reset();
 		font_get(g_4e28f4[9]);
 		g_4e73a0.font = 9;
 		g_4e73a0.style = NONE;
@@ -39,7 +40,7 @@ void function_13cf00(void)
 		{
 			byte *local_5 = (byte *)g_510c50 + 0x18;
 			short_rectangle2d local_6, local_7, local_8;
-			function_13ccf0(&local_6, &local_7, &local_8);
+			cutscene_letterbox_get_rectangles(&local_6, &local_7, &local_8);
 			if (local_6.left <= 48)
 				local_6.left = 48;
 			if (local_6.right > 592)
@@ -54,12 +55,12 @@ void function_13cf00(void)
 			if (local_9)
 			{
 				local_11[0] = 0;
-				function_1a0180(*(long *)(local_1 + 0x35c), local_9, local_11);
-				local_10 = function_13ee20(local_11, g_4e73a0.font);
+				localized_text_copy(*(long *)(local_1 + 0x35c), local_9, local_11);
+				local_10 = text_string_is_ready(local_11, g_4e73a0.font);
 				if (local_10)
 				{
 					short_rectangle2d local_14, local_15;
-					function_13e9c0(local_11, &local_6, &local_14, &local_15, 1.0f);
+					text_measure_string(local_11, &local_6, &local_14, &local_15, 1.0f);
 					local_2 = (local_15.bottom - local_6.top) / local_4;
 				}
 			}
@@ -71,7 +72,7 @@ void function_13cf00(void)
 				local_11[0] = 0;
 				color4f local_13;
 				local_13.alpha = display_text_get_alpha((s_display_text *)local_5);
-				function_1a0180(*(long *)(local_1 + 0x35c), local_9, local_11);
+				localized_text_copy(*(long *)(local_1 + 0x35c), local_9, local_11);
 				short_rectangle2d local_16;
 				local_16.left = local_6.left + 1;
 				local_16.right = local_6.right + 1;
@@ -80,24 +81,24 @@ void function_13cf00(void)
 				local_13.red = 0.0f;
 				local_13.green = 0.0f;
 				local_13.blue = 0.0f;
-				function_13ec70(&local_13);
-				function_1fa50(&local_16, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
+				text_set_color(&local_13);
+				text_draw_string(&local_16, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
 				local_13.red = 0.76078433f;
 				local_13.green = 0.92941177f;
 				local_13.blue = 1.0f;
-				function_13ec70(&local_13);
-				function_1fa50(&local_6, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
+				text_set_color(&local_13);
+				text_draw_string(&local_6, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
 			}
 		}
 	}
 }
 
 void interface_rectangle_fill(short_rectangle2d const *arg_1, dword arg_2);
-bool function_147d13(void);
+bool window_manager_has_any_screen(void);
 color3f *unpack_color3f(dword arg_1, color3f *arg_2);
-void function_13ed50(color4f const *arg_1);
+void text_set_shadow_color(color4f const *arg_1);
 
-struct s_13c780
+struct s_cutscene_title_definition
 {
 	long field_0;
 	short_rectangle2d field_4;
@@ -113,18 +114,19 @@ struct s_13c780
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
+// Draws the letterbox bars, the titles that are showing, with their fade, and the subtitle.
 // @retail 0x13c780
-void function_13c780(void)
+void cutscene_draw_overlay(void)
 {
 	byte *local_1 = (byte *)g_510c50;
 	if (local_1)
 	{
-		if (*(real *)local_1 > 0.0f && !function_147d13())
+		if (*(real *)local_1 > 0.0f && !window_manager_has_any_screen())
 		{
 			dword local_2 = (dword)(real_to_long(*(real *)local_1 * 255.0f) < 0 ? 0 :
 				real_to_long(*(real *)local_1 * 255.0f) > 255 ? 255 : real_to_long(*(real *)local_1 * 255.0f)) << 24;
 			short_rectangle2d local_3, local_4, local_5;
-			function_13ccf0(&local_3, &local_4, &local_5);
+			cutscene_letterbox_get_rectangles(&local_3, &local_4, &local_5);
 			interface_rectangle_fill(&local_4, local_2);
 			interface_rectangle_fill(&local_5, local_2);
 		}
@@ -135,14 +137,14 @@ void function_13c780(void)
 			if (local_7[0] != NONE)
 			{
 				byte *local_8 = (byte *)g_4e0350;
-				s_13c780 *local_9 = &(*(s_13c780 **)(local_8 + 0x1f4))[local_7[0]];
+				s_cutscene_title_definition *local_9 = &(*(s_cutscene_title_definition **)(local_8 + 0x1f4))[local_7[0]];
 				long local_10 = *(long *)(local_8 + 0x204);
 				if (local_10 != NONE)
 				{
 					word local_11[256];
 					local_11[0] = 0;
-					function_1a0180(local_10, local_9->field_0, local_11);
-					if (function_13ee20(local_11, g_4e73a0.font))
+					localized_text_copy(local_10, local_9->field_0, local_11);
+					if (text_string_is_ready(local_11, g_4e73a0.font))
 					{
 						real local_13 = 1.0f;
 						short_rectangle2d const *local_12 = &local_9->field_4;
@@ -166,7 +168,7 @@ void function_13c780(void)
 						unpack_color3f(local_9->field_14, (color3f *)&local_16.red);
 						local_15.alpha = local_13;
 						local_16.alpha = local_13;
-						function_13e8a0();
+						text_style_reset();
 						long local_17 = local_9->field_e;
 						font_get(g_4e28f4[local_17]);
 						g_4e73a0.font = local_17;
@@ -174,13 +176,13 @@ void function_13c780(void)
 						g_4e73a0.style = NONE;
 						g_4e73a0.justification = local_18;
 						g_4e73a0.flags = 1;
-						function_13ec70(&local_15);
-						function_13ed50(&local_16);
-						function_1fa50(local_12, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
+						text_set_color(&local_15);
+						text_set_shadow_color(&local_16);
+						text_draw_string(local_12, (word const *)local_11, NULL, NULL, 0, 1.0f, 0, NULL);
 					}
 				}
 			}
 		}
 	}
-	function_13cf00();
+	cutscene_draw_subtitle();
 }

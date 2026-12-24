@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "scenario_skies.h"
 #include <math.h>
@@ -28,8 +28,9 @@ struct s_bsp3d
 	s_bsp3d_plane *planes;
 };
 
+// Walks down the bsp from a node to the leaf that holds the point; returns -1 when it is outside.
 // @retail 0x14a280
-long function_14a280(s_bsp3d *bsp, long index, point3f *point)
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point)
 {
 	do
 	{
@@ -98,21 +99,21 @@ struct s_structure_bsp_portals_view
 	s_structure_cluster_portals *clusters;
 };
 
-/* the structure bsp's collision bsp (unknown_11bed0.cpp) */
+/* the structure bsp's collision bsp (structure_location.cpp) */
 extern s_bsp3d *g_4e033c;
 
 /* the flood fill's pass, and the pass that last reached each cluster
-   (unknown_180b60.cpp) */
+   (decal_cluster_spread.cpp) */
 #include "cluster_marks_storage.h"
 
 s_cluster_marks_storage g_cluster_marks_storage;
 
-short function_120850(vector3f const *v);
-bool function_23a160(point2f const *point, real radius, short count, point2f const *points);
+short vector3f_get_dominant_axis(vector3f const *v);
+bool polygon2d_is_point_within_margin(point2f const *point, real radius, short count, point2f const *points);
 
 /* whether a sphere reaches through a portal */
 // @retail 0x14a370
-bool function_14a370(s_structure_bsp_portals_view const *bsp, point3f const *point, short portal_index, real radius)
+bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, point3f const *point, short portal_index, real radius)
 {
 	s_structure_portal const *portal = &bsp->portals[portal_index];
 	real distance = plane_distance_to_point((plane3f const *)&bsp->field_18->planes[portal->plane_index], point);
@@ -127,7 +128,7 @@ bool function_14a370(s_structure_bsp_portals_view const *bsp, point3f const *poi
 		if (offset.j * offset.j + offset.i * offset.i + offset.k * offset.k < portal_radius * portal_radius)
 		{
 			plane3f const *structure_plane = (plane3f const *)&g_4e033c->planes[portal->plane_index];
-			short axis = function_120850(&structure_plane->n);
+			short axis = vector3f_get_dominant_axis(&structure_plane->n);
 			bool positive = structure_plane->n.n[axis] > 0.0f;
 			point3f projected;
 			point2f point2d;
@@ -147,7 +148,7 @@ bool function_14a370(s_structure_bsp_portals_view const *bsp, point3f const *poi
 				vertex2d->x = vertex->n[g_440b94[axis * 2 + positive][0]];
 				vertex2d->y = vertex->n[g_440b94[axis * 2 + positive][1]];
 			}
-			if (function_23a160(&point2d, (real)sqrt(radius * radius - distance * distance), (short)portal->vertex_count, vertices))
+			if (polygon2d_is_point_within_margin(&point2d, (real)sqrt(radius * radius - distance * distance), (short)portal->vertex_count, vertices))
 				return true;
 		}
 	}
@@ -179,7 +180,7 @@ short structure_clusters_from_bit_vector(dword const *bits, short *count, short 
 
 /* the clusters a sphere reaches from one, through their portals */
 // @retail 0x14a5b0
-short __stdcall function_14a5b0(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters)
+short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters)
 {
 	s_structure_bsp_portals_view *bsp = (s_structure_bsp_portals_view *)g_4e0348;
 	s_structure_cluster_portals *cluster = &bsp->clusters[cluster_index];
@@ -201,9 +202,9 @@ short __stdcall function_14a5b0(short cluster_index, point3f const *point, real 
 		s_structure_portal *portal = &bsp->portals[portal_index];
 		short other_cluster = portal->front_cluster == cluster_index ? portal->back_cluster : portal->front_cluster;
 
-		if (g_4e7418[other_cluster] != g_4e7414 && function_14a370(bsp, point, portal_index, radius))
+		if (g_4e7418[other_cluster] != g_4e7414 && cluster_portal_touches_sphere(bsp, point, portal_index, radius))
 		{
-			short added = function_14a5b0(other_cluster, point, radius, maximum_count, clusters);
+			short added = structure_flood_from_sphere(other_cluster, point, radius, maximum_count, clusters);
 
 			clusters += added;
 			count += added;
@@ -218,7 +219,7 @@ short __stdcall function_14a5b0(short cluster_index, point3f const *point, real 
    counts when its sphere is within the distance along the direction and
    inside the cone (whose cosine is given) */
 // @retail 0x14a6d0
-short function_14a6d0(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
+short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
 	real maximum_distance, real scale, short maximum_count, short *clusters, short *count)
 {
 	short stack[0x200];
@@ -317,7 +318,7 @@ struct s_bsp3d_disk
 	real radius;
 };
 
-struct s_14b240_owner
+struct s_structure_bsp_planes_view
 {
 	byte unknown00[0x18];
 	s_bsp3d *bsp;
@@ -325,7 +326,7 @@ struct s_14b240_owner
 
 /* the distance from a point to a disk */
 // @retail 0x14b240
-real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, point3f const *point)
+real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point)
 {
 	s_bsp3d_plane const *plane = &owner->bsp->planes[disk->plane_index];
 	vector3f offset;

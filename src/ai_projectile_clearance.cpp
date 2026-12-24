@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 // @flags /O2 /arch:SSE /Gr
 
 struct s_ai_capsule_view
@@ -14,7 +14,7 @@ struct s_ai_capsule_view
  long object_index;
  real radius;
 };
-struct s_collision_result_1697c0
+struct s_collision_test_result
 {
  long field_0;
  real field_4;
@@ -25,12 +25,12 @@ struct s_collision_result_1697c0
  long field_40;
  byte field_44[0x5c - 0x44];
 };
-short __stdcall function_1c89b0(long actor_index, short maximum_count, s_ai_capsule_view *capsules);
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
- long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *collision);
-long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
+short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximum_count, s_ai_capsule_view *capsules);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+ long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
+long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
 
-PRIVATE __forceinline void function_1c9291(point3f const *arg_0, vector3f const *arg_1,
+PRIVATE __forceinline void ai_projectile_predict_position(point3f const *arg_0, vector3f const *arg_1,
  real arg_2, real arg_3, point3f *arg_4)
 {
  real arc = 0.0f;
@@ -46,12 +46,13 @@ PRIVATE __forceinline void function_1c9291(point3f const *arg_0, vector3f const 
  arg_4->z = arc + arg_4->z;
 }
 
+// Checks the first 90 percent of flight for collisions with the world or nearby unit capsules.
 // @retail 0x1c9290
-bool function_1c9290(long arg_0, point3f const *arg_1, vector3f const *arg_2,
+bool ai_projectile_path_is_clear(long arg_0, point3f const *arg_1, vector3f const *arg_2,
  real arg_3, real arg_4, long arg_5, bool arg_6)
 {
  s_ai_capsule_view local_0[32];
- short local_1 = function_1c89b0(arg_0, 32, local_0);
+ short local_1 = ai_collect_friendly_fire_capsules(arg_0, 32, local_0);
  long local_2 = 0x15808c2f;
  if (arg_6)
   local_2 = 0x15808c0f;
@@ -63,19 +64,19 @@ bool function_1c9290(long arg_0, point3f const *arg_1, vector3f const *arg_2,
  bool local_7;
  do
  {
-  s_collision_result_1697c0 local_11;
+  s_collision_test_result local_11;
   local_11.field_24 = NONE;
   point3f local_9;
-  function_1c9291(&local_3, &local_4, local_5 - local_6, arg_4, &local_9);
+  ai_projectile_predict_position(&local_3, &local_4, local_5 - local_6, arg_4, &local_9);
   vector3f local_10;
   vector3d_from_points3d(&local_3, &local_9, &local_10);
-  local_7 = !function_1697c0(local_2, &local_3, &local_10, arg_5, NONE, &local_11);
+  local_7 = !collision_trace_line(local_2, &local_3, &local_10, arg_5, NONE, &local_11);
   if (!local_7)
    break;
   vector3f local_13;
   vector3d_from_points3d(&local_3, &local_9, &local_13);
   for (short local_12 = 0; local_12 < local_1; ++local_12)
-   if ((char)function_11ea30(&local_3, &local_13, &local_0[local_12].center,
+   if ((char)segments_are_within_radius(&local_3, &local_13, &local_0[local_12].center,
        (vector3f *)&local_0[local_12].value10, local_0[local_12].radius))
     return false;
   local_4.k += (local_5 - local_6) * arg_4;

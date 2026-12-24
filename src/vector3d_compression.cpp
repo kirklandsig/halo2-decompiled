@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_188DD0.CPP: unit vectors packed into 32 bits (11, 11 and 10 bits)
+/* VECTOR3D_COMPRESSION.CPP: unit vectors packed into 32 bits (11, 11 and 10 bits)
    for the sound code */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-real function_30bf0(vector3f *v);
+real vector3f_normalize_get_length(vector3f *v);
 
 static __forceinline long float_to_int_nearest(real value)
 {
@@ -52,7 +52,7 @@ dword vector3d_compress(vector3f const *vector)
 	return (((qk << 11) | qj) << 11) | qi;
 }
 
-__forceinline real function_188ea1(long arg_0, real arg_1, real arg_2, long arg_3)
+__forceinline real vector3d_dequantize_component(long arg_0, real arg_1, real arg_2, long arg_3)
 {
     real local_0;
     if (arg_0 == 0) local_0 = arg_1;
@@ -64,9 +64,9 @@ __forceinline real function_188ea1(long arg_0, real arg_1, real arg_2, long arg_
 // @retail 0x188ea0
 vector3f *vector3d_decompress(dword compressed, vector3f *vector)
 {
-	vector->i = function_188ea1(compressed & 0x7ff, -1.0f, 1.0f, 0x7ff);
-	vector->j = function_188ea1((compressed >> 11) & 0x7ff, -1.0f, 1.0f, 0x7ff);
-	vector->k = function_188ea1(compressed >> 22, -1.0f, 1.0f, 0x3ff);
-	function_30bf0(vector);
+	vector->i = vector3d_dequantize_component(compressed & 0x7ff, -1.0f, 1.0f, 0x7ff);
+	vector->j = vector3d_dequantize_component((compressed >> 11) & 0x7ff, -1.0f, 1.0f, 0x7ff);
+	vector->k = vector3d_dequantize_component(compressed >> 22, -1.0f, 1.0f, 0x3ff);
+	vector3f_normalize_get_length(vector);
 	return vector;
 }

@@ -1,12 +1,12 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_1A1C3E.CPP: the motion sensor. Each local player keeps a list of up
+/* RADAR_BLIPS.CPP: the motion sensor. Each local player keeps a list of up
    to 16 objects (the nearby units first, then the other objects), and ten
    samples of up to 16 blips that fade out in turn. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "object_iterator.h"
 #include <math.h>
 
@@ -146,30 +146,30 @@ extern color3f const g_445320[9];
 
 /* ---- callees ---- */
 
-void *function_123d40(char const *name, char const *type_name, long size);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+void *game_state_reserve_block(char const *name, char const *type_name, long size);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 real magnitude3d(vector3f const *v);
-s_object *function_badc0(long object_index, dword type_mask);
-point3f *function_b9dd0(long object_index, point3f *result);
-bool function_1df560(short team_a, short team_b);
-long function_155760(long index);
-real function_30bf0(vector3f *v);
-bool function_14ddc0(long local_player_index);
-long function_14de70(long local_player_index);
-long function_e70e0(long unit_index);
-bool function_53750(long index);
-void function_cafc0(long unit_index, point3f *position);
-long function_1469f0(real seconds);
-void function_254200(void);
-void __stdcall function_254490(point2f const *point, real scale, real alpha, color3f const *color, bool pulse);
-void __stdcall function_2548f0(point2f const *center, real scale);
+s_object *object_try_get(long object_index, dword type_mask);
+point3f *object_get_world_position(long object_index, point3f *result);
+bool game_is_team_hostile(short team_a, short team_b);
+long camera_get_view_type(long index);
+real vector3f_normalize_get_length(vector3f *v);
+bool local_player_is_active(long local_player_index);
+long player_get_index(long local_player_index);
+long unit_action_get_grenade_state(long unit_index);
+bool voice_player_is_speaking(long index);
+void unit_get_eye_position(long unit_index, point3f *position);
+long game_time_seconds_to_ticks(real seconds);
+void motion_sensor_begin_blips(void);
+void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real scale, real alpha, color3f const *color, bool pulse);
+void __stdcall motion_sensor_finish_and_composite(point2f const *center, real scale);
 
 #define SENSOR_OBJECT(index) (((s_sensor_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 #define SENSOR_PLAYER(index) (&((s_sensor_player *)g_4e8c24->data)[(index) & 0xffff])
 #define SENSOR_DEFINITION(index) ((s_sensor_definition *)g_4e3b44[(index) & 0xffff].bytes)
 
 #define local_player_get_unit_index(local_player_index) \
-	(function_14ddc0(local_player_index) ? SENSOR_PLAYER(function_14de70(local_player_index))->unit_index : NONE)
+	(local_player_is_active(local_player_index) ? SENSOR_PLAYER(player_get_index(local_player_index))->unit_index : NONE)
 
 /* ---- the object lists ---- */
 
@@ -235,7 +235,7 @@ void motion_sensor_clear_nearby_objects(s_motion_sensor_player *sensor)
 // @retail 0x1a1d45
 void motion_sensor_initialize(void)
 {
-	g_51e994 = (s_motion_sensor_globals *)function_123d40("motion sensor", NULL, sizeof(s_motion_sensor_globals));
+	g_51e994 = (s_motion_sensor_globals *)game_state_reserve_block("motion sensor", NULL, sizeof(s_motion_sensor_globals));
 }
 
 // @retail 0x1a1d55
@@ -248,7 +248,7 @@ bool motion_sensor_object_moving(long object_index)
 	if (!(object->flagsc1 & 1))
 	{
 		vector3f velocity;
-		function_ba1d0(object_index, &velocity, NULL);
+		object_root_read_velocities(object_index, &velocity, NULL);
 		velocity.k *= 0.33f;
 		speed = magnitude3d(&velocity);
 	}
@@ -278,7 +278,7 @@ void motion_sensor_blip_set_position(point2f const *point, s_motion_sensor_blip 
 char motion_sensor_object_type(long local_player_index, long object_index)
 {
 	char result = 0;
-	long player_index = function_14de70(local_player_index);
+	long player_index = player_get_index(local_player_index);
 
 	if (player_index != NONE)
 	{
@@ -302,18 +302,18 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 			{
 				if (mask & 2)
 				{
-					if (object->unknown12c == NONE || !function_1df560(object->team138, team))
+					if (object->unknown12c == NONE || !game_is_team_hostile(object->team138, team))
 					{
 						if (object->unknown24c != NONE)
 						{
-							if (function_1df560(SENSOR_OBJECT(object->unknown24c)->team138, team))
+							if (game_is_team_hostile(SENSOR_OBJECT(object->unknown24c)->team138, team))
 								result = 5;
 							else
 								result = 4;
 						}
 						else if (object->unknown248 != NONE)
 						{
-							if (function_1df560(SENSOR_OBJECT(object->unknown248)->team138, team))
+							if (game_is_team_hostile(SENSOR_OBJECT(object->unknown248)->team138, team))
 								result = 5;
 							else
 								result = 4;
@@ -336,8 +336,8 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 				}
 				else
 				{
-					result = function_1df560(object->team138, team) ? 3 : 2;
-					if (g_4e6948->state == 2 && object->unknown13c != NONE && function_53750(object->unknown13c & 0xffff))
+					result = game_is_team_hostile(object->team138, team) ? 3 : 2;
+					if (g_4e6948->state == 2 && object->unknown13c != NONE && voice_player_is_speaking(object->unknown13c & 0xffff))
 					{
 						if (result == 3)
 							result += 5;
@@ -348,7 +348,7 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 			}
 			else if (mask & 0x1000)
 			{
-				if (function_1df560(object->team12e, team))
+				if (game_is_team_hostile(object->team12e, team))
 					result = 3;
 				else
 					result = 2;
@@ -360,7 +360,7 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 	return result;
 }
 
-static inline short function_1a1fb0(short height)
+static inline short motion_sensor_clamp_height(short height)
 {
 	if (height < 0)
 		height = 0;
@@ -389,7 +389,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 		if ((1 << object->type) & 3)
 		{
 			short height = SENSOR_DEFINITION(object->definition_index)->height194;
-			height = function_1a1fb0(height);
+			height = motion_sensor_clamp_height(height);
 			blip->height = (char)height;
 			if (g_4e6948->state == 2 && (type == 7 || type == 8))
 				blip->height = 2;
@@ -397,7 +397,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 		else if ((1 << object->type) & 0x1000)
 		{
 			short height = SENSOR_DEFINITION(object->definition_index)->heightc2;
-			height = function_1a1fb0(height);
+			height = motion_sensor_clamp_height(height);
 			blip->height = (char)height;
 		}
 	}
@@ -406,7 +406,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 // @retail 0x1a2084
 bool motion_sensor_object_valid(long object_index)
 {
-	s_sensor_object *object = (s_sensor_object *)function_badc0(object_index, NONE);
+	s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, NONE);
 	bool result = false;
 	long mask;
 	if (!object)
@@ -441,7 +441,7 @@ long __stdcall motion_sensor_object_visible(long object_index)
 
 	if ((1 << object->type) & 3)
 	{
-		long zoom = function_e70e0(*local_0);
+		long zoom = unit_action_get_grenade_state(*local_0);
 		if ((object->flags14a & 0x21) || (zoom != 0 && zoom != 3))
 			always = true;
 		flag30 = TEST_FIELD_BIT(object->flags134_30);
@@ -467,7 +467,7 @@ void motion_sensor_draw_blip(char type, point2f const *point, real scale, real i
 
 	if (type == 6)
 		alpha = ((real)sin(g_510c54->game_time * g_510c54->rate * 3.14159265f) + 1.0f) * 0.033333335f + 1.0f;
-	function_254490(point, scale, alpha * intensity + offset, color, type == 6);
+	motion_sensor_draw_blip_quad(point, scale, alpha * intensity + offset, color, type == 6);
 }
 
 // @retail 0x1a221d
@@ -494,7 +494,7 @@ void motion_sensor_update_pulse(void)
 		g_51e98c = 0.4f;
 }
 
-PRIVATE inline real function_1a2337(point3f const *arg_0, point3f const *arg_1)
+PRIVATE inline real point3f_planar_distance_squared(point3f const *arg_0, point3f const *arg_1)
 {
 	point2f local_0;
 	local_0.x = arg_1->x - arg_0->x;
@@ -514,7 +514,7 @@ void motion_sensor_update_nearby_objects(void)
 	for (i = 0; i < 4; i++)
 	{
 		valid[i] = false;
-		if (function_14ddc0(i))
+		if (local_player_is_active(i))
 		{
 			s_motion_sensor_player *sensor = &g_51e994->players[i];
 			long unit_index = local_player_get_unit_index(i);
@@ -522,7 +522,7 @@ void motion_sensor_update_nearby_objects(void)
 			{
 				valid[i] = true;
 				motion_sensor_clear_nearby_objects(sensor);
-				function_cafc0(unit_index, &positions[i]);
+				unit_get_eye_position(unit_index, &positions[i]);
 			}
 		}
 	}
@@ -545,7 +545,7 @@ void motion_sensor_update_nearby_objects(void)
 				if (valid[i] && sensor->nearby_count < 16)
 				{
 					room = true;
-					if (range_squared >= function_1a2337(position, &unit->position))
+					if (range_squared >= point3f_planar_distance_squared(position, &unit->position))
 						motion_sensor_add_nearby_object(sensor, player->unit_index);
 				}
 			}
@@ -562,7 +562,7 @@ void motion_sensor_clear_objects(void)
 
 	for (long i = 0; i < 4; i++, sensor++)
 	{
-		if (function_14ddc0(i) && local_player_get_unit_index(i) != NONE)
+		if (local_player_is_active(i) && local_player_get_unit_index(i) != NONE)
 		{
 			sensor->other_count = 0;
 			motion_sensor_clear_nearby_objects(sensor);
@@ -582,13 +582,13 @@ void motion_sensor_update_other_objects(void)
 	for (i = 0; i < 4; i++)
 	{
 		valid[i] = false;
-		if (function_14ddc0(i))
+		if (local_player_is_active(i))
 		{
 			long unit_index = local_player_get_unit_index(i);
 			if (unit_index != NONE)
 			{
 				valid[i] = true;
-				function_cafc0(unit_index, &positions[i]);
+				unit_get_eye_position(unit_index, &positions[i]);
 			}
 		}
 	}
@@ -596,10 +596,10 @@ void motion_sensor_update_other_objects(void)
 	struct
 	{
 		s_sensor_object *object;
-		s_type_f1af8e iterator;
+		s_object_table_cursor iterator;
 	} state;
-	function_bae80(&state.iterator, 0x1003, 1);
-	while ((state.object = (s_sensor_object *)function_baeb0(&state.iterator)) != NULL)
+	object_iterator_new(&state.iterator, 0x1003, 1);
+	while ((state.object = (s_sensor_object *)object_advance_walk(&state.iterator)) != NULL)
 	{
 		if (motion_sensor_object_valid(state.iterator.object_index))
 		{
@@ -610,7 +610,7 @@ void motion_sensor_update_other_objects(void)
 				if (valid[i] && sensor->other_count + sensor->nearby_count < 16)
 				{
 					room = true;
-					if (range_squared >= function_1a2337(&positions[i], &state.object->position))
+					if (range_squared >= point3f_planar_distance_squared(&positions[i], &state.object->position))
 						sensor->motion_sensor_add_other_object(state.iterator.object_index);
 				}
 			}
@@ -635,13 +635,13 @@ void motion_sensor_build_sample(long local_player_index)
 		real scale = 1.0f / g_510c94->motion_sensor_range;
 		real cosine = (real)cos(-facing);
 		point3f origin;
-		function_cafc0(unit_index, &origin);
+		unit_get_eye_position(unit_index, &origin);
 
 		long count = sensor->nearby_count + sensor->other_count;
 		for (long i = 0; i < count && sample->count < 16; i++)
 		{
 			long object_index = sensor->objects[i];
-			s_sensor_object *object = (s_sensor_object *)function_badc0(object_index, NONE);
+			s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, NONE);
 			if (object && (byte)motion_sensor_object_visible(object_index))
 			{
 				real dx = object->position.x - origin.x;
@@ -666,7 +666,7 @@ void motion_sensor_build_sample(long local_player_index)
 // @retail 0x1a2823
 void motion_sensor_render(long local_player_index, short const *origin)
 {
-	short mode = (short)function_155760(local_player_index);
+	short mode = (short)camera_get_view_type(local_player_index);
 	point2f center;
 
 	center.x = (real)(origin[0] + g_4b9dd2);
@@ -674,7 +674,7 @@ void motion_sensor_render(long local_player_index, short const *origin)
 	if (mode != 3 && mode != 2)
 	{
 		s_motion_sensor_player *sensor = &g_51e994->players[local_player_index];
-		function_254200();
+		motion_sensor_begin_blips();
 		for (long i = 0, age = 10; age > 0; i++, age--)
 		{
 			s_motion_sensor_sample *sample = &sensor->samples[(g_51e994->sample_index + i) % 10];
@@ -693,14 +693,14 @@ void motion_sensor_render(long local_player_index, short const *origin)
 				}
 			}
 		}
-		function_2548f0(&center, g_51e98c);
+		motion_sensor_finish_and_composite(&center, g_51e98c);
 	}
 }
 
 // @retail 0x1a2965
 bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
 {
-	long player_index = function_14de70(local_player_index);
+	long player_index = player_get_index(local_player_index);
 	bool result = false;
 
 	if (player_index != NONE)
@@ -711,31 +711,31 @@ bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
 			s_motion_sensor_player *sensor = &g_51e994->players[local_player_index];
 			s_sensor_object *unit = SENSOR_OBJECT(player->unit_index);
 			point3f unit_position;
-			function_b9dd0(player->unit_index, &unit_position);
+			object_get_world_position(player->unit_index, &unit_position);
 			for (long i = 0; i < sensor->other_count; i++)
 			{
 				long object_index = sensor->objects[sensor->nearby_count + i];
 				if (object_index != NONE)
 				{
-					s_sensor_object *object = (s_sensor_object *)function_badc0(object_index, 3);
+					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, 3);
 					if (object && ((1 << object->type) & 2) && motion_sensor_object_type(local_player_index, object_index) == 5)
 					{
 						point3f position;
-						function_b9dd0(object_index, &position);
+						object_get_world_position(object_index, &position);
 						real dx = position.x - unit_position.x;
 						real dy = position.y - unit_position.y;
 						real dz = position.z - unit_position.z;
 						if (16.0f > dz * dz + dy * dy + dx * dx)
 						{
 							vector3f velocity;
-							function_ba1d0(object_index, &velocity, NULL);
+							object_root_read_velocities(object_index, &velocity, NULL);
 							if (1.5f > magnitude3d(&velocity))
 							{
 								vector3f direction;
 								direction.i = object->position.x - unit->position.x;
 								direction.j = object->position.y - unit->position.y;
 								direction.k = object->position.z - unit->position.z;
-								function_30bf0(&direction);
+								vector3f_normalize_get_length(&direction);
 								if (direction.k * unit->forward.k + direction.j * unit->forward.j + direction.i * unit->forward.i < (real)cos(0.5235987715423107))
 								{
 									s_sensor_definition *definition = SENSOR_DEFINITION(object->definition_index);
@@ -763,7 +763,7 @@ bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
 // @retail 0x1a2b6b
 bool motion_sensor_enemy_nearby(long local_player_index)
 {
-	long player_index = function_14de70(local_player_index);
+	long player_index = player_get_index(local_player_index);
 	bool result = false;
 
 	if (player_index != NONE)
@@ -780,7 +780,7 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 				long object_index = sensor->objects[sensor->nearby_count + i];
 				if (object_index != NONE)
 				{
-					s_sensor_object *object = (s_sensor_object *)function_badc0(object_index, 3);
+					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, 3);
 					if (object)
 					{
 						long type = motion_sensor_object_type(local_player_index, object_index);
@@ -802,8 +802,9 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 	return result;
 }
 
+// Advances the pulse, refreshes the lists of near objects and takes a new sample for each local player.
 // @retail 0x1a22b4
-void function_1a22b4(void)
+void motion_sensor_sample_players(void)
 {
 	motion_sensor_update_pulse();
 	if (g_51e994->update_ticks == 0)
@@ -811,7 +812,7 @@ void function_1a22b4(void)
 		motion_sensor_clear_objects();
 		motion_sensor_update_nearby_objects();
 		motion_sensor_update_other_objects();
-		g_51e994->update_ticks = function_1469f0(0.5f);
+		g_51e994->update_ticks = game_time_seconds_to_ticks(0.5f);
 	}
 	else
 	{
@@ -824,7 +825,7 @@ void function_1a22b4(void)
 		g_51e994->sample_index--;
 	for (long i = 0; i < 4; i++)
 	{
-		if (function_14ddc0(i))
+		if (local_player_is_active(i))
 			motion_sensor_build_sample(i);
 	}
 }

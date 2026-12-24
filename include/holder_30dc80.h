@@ -7,52 +7,52 @@
 #include "pair_recorder_30dad0.h"
 
 // the handler's interface: a table only (its destructor is 0x30c0e0's)
-class pair_handler_30dc80
+class c_havok_broadphase_pair_listener
 {
 public:
-	virtual ~pair_handler_30dc80() {}
+	virtual ~c_havok_broadphase_pair_listener() {}
 
 	// gives back the size of the interface alone, whatever the object's
 	static void operator delete(void *block)
 	{
-		g_memory_2d88a0->release_block(block, sizeof(pair_handler_30dc80), 0x1c);
+		g_memory_2d88a0->release_block(block, sizeof(c_havok_broadphase_pair_listener), 0x1c);
 	}
 	virtual void slot_1(void const *pair) = 0;
 	virtual void slot_2(void const *pair) = 0;
 };
 
-struct group_30dc80;
+struct s_havok_island_pending_additions;
 
-struct values_30dc80
+struct s_havok_recorded_island_array
 {
-	group_30dc80 **data;
+	s_havok_island_pending_additions **data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	~values_30dc80()
+	~s_havok_recorded_island_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(group_30dc80 *), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_pending_additions *), 0x12);
 		}
 	}
 };
 
-class __declspec(novtable) holder_storage_30dc80 : public pair_handler_30dc80
+class __declspec(novtable) c_havok_island_recorder_storage : public c_havok_broadphase_pair_listener
 {
 public:
 	void *body;
-	values_30dc80 values;
-	group_30dc80 *storage[4];
+	s_havok_recorded_island_array values;
+	s_havok_island_pending_additions *storage[4];
 
-	virtual ~holder_storage_30dc80();
-	holder_storage_30dc80() {}
+	virtual ~c_havok_island_recorder_storage();
+	c_havok_island_recorder_storage() {}
 };
 
-class holder_30dc80 : public holder_storage_30dc80
+class c_havok_pair_island_recorder : public c_havok_island_recorder_storage
 {
 public:
-	holder_30dc80(void *body_)
+	c_havok_pair_island_recorder(void *body_)
 	{
 		values.data = storage;
 		values.size = 0;

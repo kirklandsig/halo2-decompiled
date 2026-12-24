@@ -6,8 +6,9 @@
 // common frame and shifted to the common centre.
 #include <xmmintrin.h>
 
+// Adds the inertia of a mass at a point to a 3x3 inertia tensor.
 // @retail 0x2db9e0
-void __cdecl function_2db9e0(float const *point, float mass, float *inertia)
+void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float *inertia)
 {
 	inertia[0] += (point[1] * point[1] + point[2] * point[2]) * mass;
 	inertia[5] += (point[0] * point[0] + point[2] * point[2]) * mass;
@@ -31,19 +32,19 @@ struct c_transformed_point
 };
 
 // a 3x3 matrix turned by a rotation: R * M * R^T (0x2da9a0)
-struct s_2da8c0
+struct s_havok_rotation_matrix
 {
 	__m128 columns[3];
-	void function_2da9a0(hkRotation const *rotation);
+	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
 };
 
 // one 3x4 matrix added to another (0x2da880)
-class class_2da880
+class c_havok_matrix_sum
 {
 public:
 	__m128 rows[3];
 
-	void add(const class_2da880 &other);
+	void add(const c_havok_matrix_sum &other);
 };
 
 struct s_physics_mass
@@ -69,7 +70,7 @@ struct s_physics_mass_array
 	long capacity;
 };
 
-static inline __m128 splat_2dba80(float value)
+static inline __m128 havok_vector_repeat_mass(float value)
 {
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -80,7 +81,7 @@ static inline __m128 splat_2dba80(float value)
 // file: compiled first, it lets the compiler order the stores and pushes
 // around that call as retail does; on its own this scored 5.)
 // @retail 0x2dba80
-long __cdecl function_2dba80(s_physics_mass_array const *array, s_physics_mass *result)
+long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array, s_physics_mass *result)
 {
 	__m128 center = _mm_setzero_ps();
 	float total_mass = 0.0f;
@@ -89,7 +90,7 @@ long __cdecl function_2dba80(s_physics_mass_array const *array, s_physics_mass *
 	{
 		c_transformed_point centre_in_world;
 		centre_in_world.transform(array->data[index].rotation, &array->data[index].mass.center);
-		center = _mm_add_ps(center, _mm_mul_ps(splat_2dba80(array->data[index].mass.mass), centre_in_world.value));
+		center = _mm_add_ps(center, _mm_mul_ps(havok_vector_repeat_mass(array->data[index].mass.mass), centre_in_world.value));
 		total_mass += array->data[index].mass.mass;
 		total_volume += array->data[index].mass.volume;
 	}
@@ -97,26 +98,26 @@ long __cdecl function_2dba80(s_physics_mass_array const *array, s_physics_mass *
 	{
 		return 1;
 	}
-	center = _mm_mul_ps(splat_2dba80(1.0f / total_mass), center);
+	center = _mm_mul_ps(havok_vector_repeat_mass(1.0f / total_mass), center);
 	result->center = center;
 	result->mass = total_mass;
 	result->volume = total_volume;
-	class_2da880 *sum = (class_2da880 *)result->inertia;
+	c_havok_matrix_sum *sum = (c_havok_matrix_sum *)result->inertia;
 	sum->rows[0] = _mm_setzero_ps();
 	sum->rows[1] = _mm_setzero_ps();
 	sum->rows[2] = _mm_setzero_ps();
 	for (int part = 0; part < array->size; part++)
 	{
-		s_2da8c0 inertia;
+		s_havok_rotation_matrix inertia;
 		inertia.columns[0] = array->data[part].mass.inertia[0];
 		inertia.columns[1] = array->data[part].mass.inertia[1];
 		inertia.columns[2] = array->data[part].mass.inertia[2];
-		inertia.function_2da9a0((hkRotation const *)array->data[part].rotation);
+		inertia.havok_tensor_turn_by_rotation((hkRotation const *)array->data[part].rotation);
 		c_transformed_point offset;
 		offset.transform(array->data[part].rotation, &array->data[part].mass.center);
 		offset.value = _mm_sub_ps(offset.value, center);
-		function_2db9e0((float const *)&offset, array->data[part].mass.mass, (float *)&inertia);
-		sum->add(*(class_2da880 const *)&inertia);
+		havok_inertia_add_point_mass((float const *)&offset, array->data[part].mass.mass, (float *)&inertia);
+		sum->add(*(c_havok_matrix_sum const *)&inertia);
 	}
 	return 0;
 }

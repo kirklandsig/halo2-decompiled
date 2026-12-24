@@ -1,17 +1,17 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_059ad0.h"
-#include "unknown_058dd0.h"
+#include "base_definitions.h"
+#include "network_session_records.h"
+#include "session_states.h"
 #include "globals.h"
 #include <string.h>
 #include <xtl.h>
 
 struct s_game_options;
-void function_138110(s_game_options *options);
-bool __stdcall function_138180(s_session_options const *options);
-bool __stdcall function_18e8b0(s_session_options const *arg_0);
+void game_options_set_defaults(s_game_options *options);
+bool __stdcall session_options_are_valid(s_session_options const *options);
+bool __stdcall main_change_map(s_session_options const *arg_0);
 
-union s_6ec80
+union s_session_options_storage
 {
     s_session_options field_0;
     byte field_1[0x1118];
@@ -21,7 +21,7 @@ union s_6ec80
 // The mask is declared where retail clears it (inside the guard), and the session's current and own
 // member indices are named before their compare: together they keep the players pointer in EDI.
 // @retail 0x6ec80
-bool function_06ec80(c_class_58d20 *arg_0, bool arg_1)
+bool network_session_start_game(c_network_game_session *arg_0, bool arg_1)
 {
     s_unknown_108 *local_2;
     short local_3;
@@ -117,8 +117,8 @@ bool function_06ec80(c_class_58d20 *arg_0, bool arg_1)
             case 2: mode = local_16 ? 5 : 4; break;
             default: __assume(0);
             }
-            s_6ec80 local_21;
-            function_138110((s_game_options *)&local_21);
+            s_session_options_storage local_21;
+            game_options_set_defaults((s_game_options *)&local_21);
             s_session_options *local_22 = &local_21.field_0;
             *(long *)(local_21.field_1 + 0x14) = first_id;
             *(long *)(local_21.field_1 + 0x18) = second_id;
@@ -152,7 +152,7 @@ bool function_06ec80(c_class_58d20 *arg_0, bool arg_1)
             local_22->local_machine = machine;
             g_510548 = false;
             g_51054c = GetTickCount();
-            if (function_138180(local_22) && function_18e8b0(local_22))
+            if (session_options_are_valid(local_22) && main_change_map(local_22))
                 local_0 = true;
             g_510548 = true;
             g_51054c = GetTickCount();
@@ -161,19 +161,20 @@ bool function_06ec80(c_class_58d20 *arg_0, bool arg_1)
     return local_0;
 }
 
-struct s_6ec10
+struct s_session_state_game_ids
 {
     byte field_0[0x10];
     long field_10;
     long field_14;
 };
 
+// Starts the game and keeps its id; if it fails, the host returns to the lobby and others leave.
 // @retail 0x6ec10
-void c_session_state::function_06ec10(c_class_58d20 *arg_0)
+void c_session_state::session_state_launch_game(c_network_game_session *arg_0)
 {
-    if (function_06ec80(arg_0, false))
+    if (network_session_start_game(arg_0, false))
     {
-        s_6ec10 *local_0 = (s_6ec10 *)this;
+        s_session_state_game_ids *local_0 = (s_session_state_game_ids *)this;
         local_0->field_10 = g_4e6948->id_a;
         local_0->field_14 = g_4e6948->id_b;
     }

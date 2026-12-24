@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 
 struct s_fog_state;
-byte *function_1318a0(long index);
+byte *scenario_get_planar_fog_entry(long index);
 
-struct s_type_12fea0_view
+struct s_fog_state_plane_fields
 {
 	byte field_0[0x9c];
 	long field_9c;
@@ -28,7 +28,7 @@ struct s_type_12fea0_view
 	bool field_104;
 };
 
-struct s_type_12fea0_cluster
+struct s_fog_plane_cluster_view
 {
 	byte field_0[0x70];
 	char field_70;
@@ -36,7 +36,7 @@ struct s_type_12fea0_cluster
 	byte field_72[0xb0 - 0x72];
 };
 
-struct s_type_12fea0_plane
+struct s_bsp_fog_plane
 {
 	short field_0;
 	short field_2;
@@ -44,22 +44,22 @@ struct s_type_12fea0_plane
 	long field_14;
 };
 
-struct s_type_12fea0_bsp
+struct s_fog_plane_bsp_view
 {
 	byte field_0[0x68];
-	s_type_12fea0_plane *field_68;
+	s_bsp_fog_plane *field_68;
 	byte field_6c[0xa0 - 0x6c];
-	s_type_12fea0_cluster *field_a0;
+	s_fog_plane_cluster_view *field_a0;
 };
 
-struct s_type_12fea0_scenario
+struct s_fog_plane_scenario_view
 {
 	byte field_0[0x348];
 	long field_348;
 	byte *field_34c;
 };
 
-struct s_type_12fea0_definition
+struct s_plane_fog_definition
 {
 	word field_0;
 	byte field_2[0xc - 2];
@@ -73,12 +73,13 @@ struct s_type_12fea0_definition
 };
 
 #pragma inline_depth(0)
+// Finds the plane fog of a cluster and fills in its color, depths and plane; true when all of it is fog.
 // @retail 0x12fea0
-bool function_12fea0(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal)
+bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal)
 {
 	bool result = false;
-	s_type_12fea0_view *fog = (s_type_12fea0_view *)state;
-	s_type_12fea0_cluster *cluster = &((s_type_12fea0_bsp *)g_4e0348)->field_a0[cluster_index];
+	s_fog_state_plane_fields *fog = (s_fog_state_plane_fields *)state;
+	s_fog_plane_cluster_view *cluster = &((s_fog_plane_bsp_view *)g_4e0348)->field_a0[cluster_index];
 	fog->field_f4.n = *normal;
 	plane3f *local_0 = &fog->field_f4;
 	real local_1 = local_0->k * point->z;
@@ -89,8 +90,8 @@ bool function_12fea0(s_fog_state *state, long cluster_index, point3f const *poin
 		long definition_index;
 		if (cluster->field_71 != NONE)
 		{
-			s_type_12fea0_plane *local_plane = &((s_type_12fea0_bsp *)g_4e0348)->field_68[cluster->field_71];
-			s_type_12fea0_scenario *scenario = (s_type_12fea0_scenario *)g_4e0350;
+			s_bsp_fog_plane *local_plane = &((s_fog_plane_bsp_view *)g_4e0348)->field_68[cluster->field_71];
+			s_fog_plane_scenario_view *scenario = (s_fog_plane_scenario_view *)g_4e0350;
 			long local_index = local_plane->field_0;
 			byte *local_entry = NULL;
 			if (scenario && local_index >= 0 && local_index < scenario->field_348)
@@ -105,7 +106,7 @@ bool function_12fea0(s_fog_state *state, long cluster_index, point3f const *poin
 		{
 			if (cluster->field_70 == NONE || ((byte)cluster->field_70 & 0x80))
 				goto done;
-			byte *local_entry = function_1318a0(cluster->field_70 & 0x7f);
+			byte *local_entry = scenario_get_planar_fog_entry(cluster->field_70 & 0x7f);
 			if (!local_entry)
 				goto done;
 			definition_index = *(long *)(local_entry + 8);
@@ -113,7 +114,7 @@ bool function_12fea0(s_fog_state *state, long cluster_index, point3f const *poin
 		}
 		if (definition_index != NONE)
 		{
-			s_type_12fea0_definition *definition = (s_type_12fea0_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+			s_plane_fog_definition *definition = (s_plane_fog_definition *)g_4e3b44[definition_index & 0xffff].bytes;
 			bool local_inside = result;
 			fog->field_c0 = true;
 			if (fog->field_104)

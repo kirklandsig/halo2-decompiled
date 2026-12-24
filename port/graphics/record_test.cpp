@@ -1,9 +1,9 @@
 /* port/graphics/record_test.cpp: tests of the device's push recorder
    (graphics_record.c, on when HALO2_PORT_PUSH_RECORD names a file). It
    writes into the push buffer the way the game's five writers do
-   (function_1ef70, function_1ed70, the visibility tests in
-   unknown_020560.cpp, function_4b220, and function_23ed30 through
-   function_015d00), each with its own space check, over three frames,
+   (immediate_primitive_end, immediate_draw_line_strip, the visibility tests in
+   render_filters_and_visibility.cpp, push_buffer_draw_vertices, and effect_sprite_draw_quad through
+   push_buffer_reserve), each with its own space check, over three frames,
    and reads the recorder's table back. Each check prints
    "PASS record <what>" or "FAIL record <what>". */
 
@@ -21,7 +21,7 @@ extern "C" int __cdecl remove(const char *path);
 
 static D3DPRESENT_PARAMETERS parameters(void)
 {
-	/* function_12490's block */
+	/* render_device_create_basic's block */
 	D3DPRESENT_PARAMETERS block;
 	unsigned char *bytes = (unsigned char *)&block;
 	for (unsigned i = 0; i < sizeof(block); i++)
@@ -37,7 +37,7 @@ static D3DPRESENT_PARAMETERS parameters(void)
 	return block;
 }
 
-/* function_1ef70's shape: the end of a primitive, two words */
+/* immediate_primitive_end's shape: the end of a primitive, two words */
 __declspec(noinline) static void emit_primitive_close(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -49,7 +49,7 @@ __declspec(noinline) static void emit_primitive_close(void)
 	device[0] = (DWORD)(push + 2);
 }
 
-/* function_1ed70's shape: one word at 0x1964, a packed colour */
+/* immediate_draw_line_strip's shape: one word at 0x1964, a packed colour */
 __declspec(noinline) static void write_colour(DWORD colour)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -61,7 +61,7 @@ __declspec(noinline) static void write_colour(DWORD colour)
 	device[0] = (DWORD)(push + 2);
 }
 
-/* the visibility tests' shape (unknown_020560.cpp): two words at 0x17c8 */
+/* the visibility tests' shape (render_filters_and_visibility.cpp): two words at 0x17c8 */
 __declspec(noinline) static void write_visibility(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -77,7 +77,7 @@ __declspec(noinline) static void write_visibility(void)
 	device[0] = (DWORD)(push + 3);
 }
 
-/* function_4b220's shape: a primitive with its vertices inline */
+/* push_buffer_draw_vertices's shape: a primitive with its vertices inline */
 __declspec(noinline) static void write_primitive(DWORD primitive, DWORD words)
 {
 	DWORD *push = D3DDevice_BeginPush(words + 5);
@@ -91,7 +91,7 @@ __declspec(noinline) static void write_primitive(DWORD primitive, DWORD words)
 	D3DDevice_EndPush(push);
 }
 
-/* function_015d00's check, then function_23ed30's first word group: a
+/* push_buffer_reserve's check, then effect_sprite_draw_quad's first word group: a
    vertex input's four floats */
 __declspec(noinline) static void write_vertex_data(long slot)
 {
@@ -188,7 +188,7 @@ int main()
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, 0, D3DCREATE_HARDWARE_VERTEXPROCESSING, &block, (D3DDevice **)&device);
 	TEST_CHECK("record", "on: the push pointer is at or past the limit, so every space check asks",
 		device && ((DWORD *)device)[0] >= ((DWORD *)device)[1]);
-	TEST_CHECK("record", "on: function_015d00's check fails as well (pointer + 6 >= limit + 0x80 words)",
+	TEST_CHECK("record", "on: push_buffer_reserve's check fails as well (pointer + 6 >= limit + 0x80 words)",
 		device && ((DWORD **)device)[0] + 6 >= ((DWORD **)device)[1] + 0x80);
 
 	/* frame 1: the end of a primitive twice, and a colour */
@@ -215,23 +215,23 @@ int main()
 	TEST_CHECK("record", "the word with bit 0 set and the word after it are not read", unread == 2);
 
 	struct row *r = find((void *)&emit_primitive_close, 0x17fc, 0);
-	TEST_CHECK("record", "function_1ef70's shape: begin/end, one word, three times in two frames, at most twice a frame",
+	TEST_CHECK("record", "immediate_primitive_end's shape: begin/end, one word, three times in two frames, at most twice a frame",
 		r && r->count_min == 1 && r->count_max == 1 && r->times == 3 && r->frames == 2 && r->most == 2 &&
 		r->small_values == 1 && !r->large_values);
 	r = find((void *)&write_colour, 0x1964, 0);
-	TEST_CHECK("record", "function_1ed70's shape: 0x1964, one word, a large value",
+	TEST_CHECK("record", "immediate_draw_line_strip's shape: 0x1964, one word, a large value",
 		r && r->times == 1 && r->count_max == 1 && r->large_values);
 	r = find((void *)&write_visibility, 0x17c8, 0);
 	TEST_CHECK("record", "the visibility tests' shape: 0x17c8 with two words (through D3D::MakeRequestedSpace)",
 		r && r->times == 1 && r->count_min == 2 && r->data_words == 2);
 	r = find((void *)&write_primitive, 0x1818, 1);
-	TEST_CHECK("record", "function_4b220's shape: the inline array, same method, 3 to 12 words, 15 in all",
+	TEST_CHECK("record", "push_buffer_draw_vertices's shape: the inline array, same method, 3 to 12 words, 15 in all",
 		r && r->times == 2 && r->count_min == 3 && r->count_max == 12 && r->data_words == 15 && r->frames == 2);
 	r = find((void *)&write_primitive, 0x17fc, 0);
-	TEST_CHECK("record", "function_4b220's shape: begin/end with primitives 5 and 8 and the end 0",
+	TEST_CHECK("record", "push_buffer_draw_vertices's shape: begin/end with primitives 5 and 8 and the end 0",
 		r && r->times == 4 && r->small_values == ((1u << 0) | (1u << 5) | (1u << 8)));
 	r = find((void *)&write_vertex_data, 0x1a30, 0);
-	TEST_CHECK("record", "function_015d00's check asks too: slot 3's four floats at 0x1a30",
+	TEST_CHECK("record", "push_buffer_reserve's check asks too: slot 3's four floats at 0x1a30",
 		r && r->times == 1 && r->count_min == 4);
 	TEST_CHECK("record", "no other rows (six)", row_count == 6);
 	remove(RECORD_PATH);

@@ -211,7 +211,7 @@ GIVEN_BACK = "# drive: given back"
 DRIVE_SAMPLE = 0.12
 
 # The campaign's difficulty screen: four entries, opened on the difficulty chosen last (c_difficulty_list::v1,
-# src/unknown_2c4e9c.cpp, steps to the one the preferences remember), which is the second, normal, for a game
+# src/profile_and_variant_screens.cpp, steps to the one the preferences remember), which is the second, normal, for a game
 # with no preferences yet; a script's line that chooses there names the screen in its comment.
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 DIFFICULTY_DEFAULT = 1
@@ -479,7 +479,7 @@ class FrameKeeper:
 
 LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
 # the cache partitions the game's start-up makes on z: and n: (their name is
-# built by the game's source, src/unknown_213890.cpp)
+# built by the game's source, src/cache_file_cleanup.cpp)
 CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
 
 
@@ -1297,8 +1297,8 @@ def loopback_env(bases):
 
 
 # the game's cache drives: its copies of the maps (cache%03d files on both),
-# and on z: its preferences and font copies (src/unknown_213890.cpp,
-# src/unknown_214c30.cpp)
+# and on z: its preferences and font copies (src/cache_file_cleanup.cpp,
+# src/cache_file_slots.cpp)
 CACHE_DRIVES = ("z", "n")
 
 
@@ -1396,10 +1396,10 @@ def cache_unlock(lock):
 # lobby opens on the last game's type. --forget-preferences deletes the
 # file from the kept z: before the run, once the run holds the cache's lock
 # (so never under a run going now). It is not the default, because the map
-# copies go with it: the game's start-up (function_2136c0,
-# src/unknown_2136c0.cpp) compares the stored language and version with its
+# copies go with it: the game's start-up (cache_files_reset_and_open,
+# src/map_cache_startup.cpp) compares the stored language and version with its
 # own, and without the file the defaults (no language, version 0) differ,
-# so it deletes cache000 to cache005 on both drives (function_2138f0) and
+# so it deletes cache000 to cache005 on both drives (cache_files_delete_range) and
 # the run copies its maps again (a run on a kept cache leaves all six cache
 # files as they were; one with the file deleted makes all six again in its
 # start-up).
@@ -1415,7 +1415,7 @@ def cache_unlock(lock):
 CACHE_PREFERENCES = "preferences.dat"
 CACHE_PREFERENCES_KEPT = "preferences.kept"
 # the file's size and the place of the campaign difficulty chosen last (s_global_preferences,
-# include/unknown_120d80.h: 0 easy to 3 legendary)
+# include/saved_preferences.h: 0 easy to 3 legendary)
 PREFERENCES_SIZE = 0x1fc
 PREFERENCES_DIFFICULTY = 0x174
 

@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 // @flags /O2 /Gr
 
@@ -27,18 +27,19 @@ struct s_part_table
     c_part *get_shape(long index);
 };
 
-long function_122c70(s_tag_iterator *arg_0);
-void function_2122b0(long arg_0);
-void function_205550(void *arg_0);
-void function_1ea9c0(long arg_0, bool arg_1);
+long cache_list_find_next(s_tag_iterator *arg_0);
+void collision_model_construct_shapes(long arg_0);
+void vehicle_construct_sphere_shapes(void *arg_0);
+void physics_model_construct_shapes(long arg_0, bool arg_1);
 
+// Goes through all tags and constructs the shapes of bipeds, creatures, vehicles and physics models.
 // @retail 0x11c840
-void function_11c840()
+void map_construct_physics_shapes()
 {
     s_tag_iterator local_0;
     local_0.next_index = 0;
     local_0.group_tag = NONE;
-    long local_1 = function_122c70(&local_0);
+    long local_1 = cache_list_find_next(&local_0);
     while (local_1 != NONE)
     {
         switch (*(dword *)&g_4e3b44[(short)local_1])
@@ -47,18 +48,18 @@ void function_11c840()
             ((s_part_table *)(g_4e3b44[local_1 & 0xffff].bytes + 0x264))->construct_shapes();
             break;
         case 0x636f6c6c:
-            function_2122b0(local_1);
+            collision_model_construct_shapes(local_1);
             break;
         case 0x63726561:
             ((s_part_table *)(g_4e3b44[local_1 & 0xffff].bytes + 0xd4))->construct_shapes();
             break;
         case 0x70686d6f:
-            function_1ea9c0(local_1, false);
+            physics_model_construct_shapes(local_1, false);
             break;
         case 0x76656869:
-            function_205550(g_4e3b44[local_1 & 0xffff].bytes + 0x2ac);
+            vehicle_construct_sphere_shapes(g_4e3b44[local_1 & 0xffff].bytes + 0x2ac);
             break;
         }
-        local_1 = function_122c70(&local_0);
+        local_1 = cache_list_find_next(&local_0);
     }
 }

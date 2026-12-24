@@ -1,9 +1,9 @@
 // @flags /O2 /Gr
-/* UNKNOWN_15D770.CPP: whether a dead player may respawn yet: the game's
+/* GAME_ENGINE_RESPAWN_RULES.CPP: whether a dead player may respawn yet: the game's
    minimum count of living players (g_4e6948 +0x1b4) against the players
    alive and the players waiting ahead of this one */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 #include "engine_peer.h"
@@ -38,7 +38,7 @@ static inline s_respawn_player *respawn_player_get(long player_index)
 	return (s_respawn_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_respawn_player));
 }
 
-static inline bool function_x340af0()
+static inline bool game_engine_is_team_variant()
 {
 	bool result = false;
 
@@ -47,8 +47,9 @@ static inline bool function_x340af0()
 	return result;
 }
 
+// Returns whether a player has no unit and no lives left in a game with limited lives.
 // @retail 0x15db30
-bool function_15db30(long player_index)
+bool player_is_out_of_lives(long player_index)
 {
 	bool result = false;
 
@@ -62,8 +63,9 @@ bool function_15db30(long player_index)
 	return result;
 }
 
+// Checks whether living players and earlier respawns already fill the available places.
 // @retail 0x15d770
-bool function_15d770(long player_index)
+bool player_respawn_is_queued(long player_index)
 {
 	s_record_pool *players = g_4e8c24;
 	long absolute_index = player_index & 0xffff;
@@ -84,7 +86,7 @@ bool function_15d770(long player_index)
 		{
 			s_respawn_player *other = iterator.player;
 
-			if ((!function_x340af0() || player->team == other->team) &&
+			if ((!game_engine_is_team_variant() || player->team == other->team) &&
 				other->unit_index != NONE && other != player)
 			{
 				living_count++;
@@ -103,9 +105,9 @@ bool function_15d770(long player_index)
 			{
 				s_respawn_player *other = iterator.player;
 
-				if ((!function_x340af0() || player->team == other->team) &&
+				if ((!game_engine_is_team_variant() || player->team == other->team) &&
 					other->unit_index == NONE && other != player &&
-					!function_15db30(iterator.datum_index) &&
+					!player_is_out_of_lives(iterator.datum_index) &&
 					other->respawn_time <= player->respawn_time &&
 					(other->respawn_time != player->respawn_time || absolute_index >= (iterator.datum_index & 0xffff)))
 				{
@@ -126,10 +128,11 @@ struct s_respawn_options
 	dword flags;
 };
 
-bool function_161e10(long team);
+bool game_engine_team_has_players(long team);
 
+// Checks whether a respawn must wait to keep the team in balance with the smallest active team.
 // @retail 0x15d920
-bool function_15d920(long player_index)
+bool player_respawn_is_balance_limited(long player_index)
 {
 	s_record_pool *players = g_4e8c24;
 	long index = player_index & 0xffff;
@@ -137,7 +140,7 @@ bool function_15d920(long player_index)
 	bool result = false;
 	if ((bool)((((s_respawn_options *)g_4e6948)->flags >> 14) & 1))
 	{
-		if (function_x340af0())
+		if (game_engine_is_team_variant())
 		{
 			if (player->unit_index == NONE)
 			{
@@ -152,13 +155,13 @@ bool function_15d920(long player_index)
 				{
 					s_respawn_player *other = iterator.player;
 					if (other->team != NONE && (other->unit_index != NONE ||
-						!function_15db30(iterator.datum_index) && !function_15d770(iterator.datum_index)))
+						!player_is_out_of_lives(iterator.datum_index) && !player_respawn_is_queued(iterator.datum_index)))
 						counts[other->team]++;
 				}
 				long minimum = 16;
 				for (long team = 0; team < 8; team++)
 				{
-					if (function_161e10(team) && minimum > counts[team])
+					if (game_engine_team_has_players(team) && minimum > counts[team])
 						minimum = counts[team];
 				}
 				if (minimum <= 2)
@@ -175,7 +178,7 @@ bool function_15d920(long player_index)
 						s_respawn_player *other = iterator.player;
 						if (player->team == other->team && other != player)
 						{
-							if (other->unit_index == NONE && function_15db30(iterator.datum_index))
+							if (other->unit_index == NONE && player_is_out_of_lives(iterator.datum_index))
 								continue;
 							if (other->unit_index != NONE)
 								living_count++;

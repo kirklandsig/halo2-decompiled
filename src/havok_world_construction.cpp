@@ -6,7 +6,7 @@
 // (with the empty object it starts from), the settings the solver steps
 // with, the fixed body every other body can be joined to, and the stepping
 // values.
-#include "unknown_30d1b0.cpp"
+#include "havok_default_filter_construction.cpp"
 #include "world_3101c0.h"
 #include "owner_317280.h"
 #include "world_pair_filter.h"
@@ -17,16 +17,16 @@
 #include "slot_table_372a40.h"
 #include "pair_notifications_315e70.h"
 #include "havok_reference.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include <xmmintrin.h>
 #include <new>
 
-class_2e4ff0 *__cdecl function_2e4f70(long arg_0, long arg_1, int count);
-struct object_4805a4;
-object_4805a4 *__cdecl function_301a40();
+class_2e4ff0 *__cdecl havok_axis_sweep_create(long arg_0, long arg_1, int count);
+struct s_havok_empty_agent_storage;
+s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
 // the game's error handler; its third slot reports a message
-class error_handler_2d97d0
+class c_havok_error_handler_interface
 {
 public:
 	virtual void slot_0() {}
@@ -34,49 +34,49 @@ public:
 	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
 };
 
-extern error_handler_2d97d0 *g_480178;
+extern c_havok_error_handler_interface *g_480178;
 
 // the dispatcher of pair queries (0x2e5fd0)
 #include "agent_table_2e5d50.h"
 
-struct block_30c150;
-void __cdecl function_30c150(block_30c150 *block);
-typedef s_1c3a40 dispatcher_2e5fd0;
+struct s_havok_entity_allocation_header;
+void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
+typedef s_havok_collision_dispatcher dispatcher_2e5fd0;
 
 // the world's settings for the bodies it steps (0x30c770)
-class class_30c770
+class c_havok_pair_factory_setup
 {
 public:
-	void function_30c770();
+	void havok_world_register_contact_factories();
 };
 
 // a body's description as it is built (0x311340)
-struct s_311340 : description_3115a0
+struct s_havok_body_description : s_havok_body_motion_description
 {
-	s_311340();
+	s_havok_body_description();
 };
 
 // the description of the fixed body, which gives its pairs back when it goes
-struct fixed_description_3101c0 : s_311340
+struct s_havok_fixed_body_description : s_havok_body_description
 {
-	~fixed_description_3101c0()
+	~s_havok_fixed_body_description()
 	{
 		if ((pairs.capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * sizeof(pair_312430), 0x12);
+			g_memory_2d88a0->release_block(pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
 		}
 	}
 };
 
 // a body built from a description (0x311ba0)
-class c_311ba0 : public hkEntity
+class c_havok_rigid_body : public hkEntity
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x28, block_30c150, function_30c150)
+	REFERENCED_NEW_WITH_RELEASE(0x28, s_havok_entity_allocation_header, havok_entity_free_block)
 
 	char unknown3c[0xa0 - sizeof(hkEntity)];
 
-	c_311ba0(s_311340 const *description);
+	c_havok_rigid_body(s_havok_body_description const *description);
 };
 
 // blocks from the allocator with a tag, not recording their size
@@ -91,11 +91,11 @@ public:
 	}
 
 // The world's pair notification handler for its special matrix entries.
-typedef dispatcher_315e70 empty_entry_3101c0;
+typedef c_havok_volume_pair_notifier empty_entry_3101c0;
 
 // the parts of the solver settings that answer queries
 // the values the solver steps with
-struct step_values_3101c0
+struct s_havok_collision_step_settings
 {
 	BLOCK_NEW_3101C0(0x1a)
 
@@ -108,7 +108,7 @@ struct step_values_3101c0
 	float field_18;
 	long field_1c;
 
-	step_values_3101c0()
+	s_havok_collision_step_settings()
 	{
 		field_0 = true;
 		field_4 = 0.1f;
@@ -120,13 +120,13 @@ struct step_values_3101c0
 	}
 };
 
-struct s_30cb70
+struct s_havok_world_option
 {
 	unsigned char field_0;
 };
 
 // the world's description
-struct s_3111d0
+struct s_havok_world_settings
 {
 	__m128 field_0;
 	bool field_10;
@@ -140,7 +140,7 @@ struct s_3111d0
 	float field_48;
 	long field_4c;
 	bool field_50;
-	s_30cb70 field_51;
+	s_havok_world_option field_51;
 	char unknown52[2];
 	float field_54;
 	float field_58;
@@ -162,18 +162,19 @@ struct s_3111d0
 	long field_8c;
 };
 
+// Owns the simulation islands, fixed body, collision dispatcher, broad phase, filters and listeners.
 // @retail 0x3101c0
-c_3101c0::c_3101c0(s_3111d0 const &description, long version) : c_a(1)
+c_havok_world::c_havok_world(s_havok_world_settings const &description, long version) : c_a(1)
 {
 	if (version != 0x4f4c)
 	{
 		char buffer[0x200];
-		stream_holder_2d8e70 stream(buffer, sizeof(buffer), flag_2d8e70(true));
-		stream.function_2d8f10("** Havok libs built with version [")
-			->function_2d8f60(0x4f4c)
-			->function_2d8f10("], used with code built with [")
-			->function_2d8fb0(version)
-			->function_2d8f10("]. **");
+		c_havok_text_stream stream(buffer, sizeof(buffer), s_havok_boolean_flag(true));
+		stream.havok_text_stream_write_string("** Havok libs built with version [")
+			->havok_text_stream_write_integer(0x4f4c)
+			->havok_text_stream_write_string("], used with code built with [")
+			->havok_text_stream_write_unsigned(version)
+			->havok_text_stream_write_string("]. **");
 		g_480178->report("Error", 0x53c94b42, buffer, ".\\world\\hkWorld.cpp", 0xa74);
 	}
 	field_130 = 1;
@@ -186,22 +187,22 @@ c_3101c0::c_3101c0(s_3111d0 const &description, long version) : c_a(1)
 	field_210 = description.field_20;
 	field_220 = description.field_30;
 	field_230 = description.field_40;
-	field_c4 = function_2e4f70((long)&field_210, (long)&field_220, description.field_40);
+	field_c4 = havok_axis_sweep_create((long)&field_210, (long)&field_220, description.field_40);
 	field_234 = description.field_14;
 	field_238 = field_234 / 2;
-	slots = new slot_table_372a40();
+	slots = new c_havok_pair_dispatch_table();
 	empty_entry = new empty_entry_3101c0();
 	slots->store_slot_372a40(10, empty_entry);
 	slots->store_slot_372a40(17, empty_entry);
 	slots->store_slot_372a40(18, empty_entry);
-	class_319080 *empty = new class_319080(this);
-	dispatcher = new dispatcher_2e5fd0(function_301a40, (referenced_2d88a0 *)empty);
+	c_havok_contact_constraint_factory *empty = new c_havok_contact_constraint_factory(this);
+	dispatcher = new dispatcher_2e5fd0(havok_get_empty_pair_agent, (c_havok_referenced_object *)empty);
 	havok_reference_remove((c_havok_reference_counted *)empty);
 	settings_owner = new settings_owner_3101c0();
-	settings = new solver_settings_3101c0();
+	settings = new s_havok_collision_query_settings();
 	settings->dispatcher = dispatcher;
 	settings->field_8 = description.field_60;
-	settings->values = new step_values_3101c0();
+	settings->values = new s_havok_collision_step_settings();
 	settings->values->field_4 = description.field_68;
 	settings->values->field_8 = description.field_6c;
 	settings->values->field_c = description.field_70;
@@ -211,20 +212,20 @@ c_3101c0::c_3101c0(s_3111d0 const &description, long version) : c_a(1)
 	settings->values->field_18 = description.field_7c;
 	settings->values->field_1c = description.field_80;
 	settings->owner = settings_owner;
-	((class_30c770 *)this)->function_30c770();
-	field_2c = new owner_317280((long)this);
+	((c_havok_pair_factory_setup *)this)->havok_world_register_contact_factories();
+	field_2c = new c_havok_simulation_island((long)this);
 	field_2c->field_24 = -1;
-	field_2c->flag_29.flag_3171a0::flag_3171a0(false);
-	field_2c->flag_30.flag_3171a0::flag_3171a0(true);
+	field_2c->flag_29.s_havok_island_state_flag::s_havok_island_state_flag(false);
+	field_2c->flag_30.s_havok_island_state_flag::s_havok_island_state_flag(true);
 	{
-		fixed_description_3101c0 fixed;
+		s_havok_fixed_body_description fixed;
 		fixed.field_b4 = 7;
 		fixed.field_a0 = 0.0f;
-		fixed_body = new c_311ba0(&fixed);
+		fixed_body = new c_havok_rigid_body(&fixed);
 		((hkWorld *)this)->entity_world_insert((hkEntity *)fixed_body);
 	}
-	settings_copy = *(settings_values_3101c0 *)settings;
-	s_steps_3101c0 &steps = field_160;
+	settings_copy = *(s_havok_collision_input_fields *)settings;
+	s_havok_solver_step_parameters &steps = field_160;
 	steps.field_0 = 1.0f;
 	steps.field_4 = description.field_44;
 	steps.field_8 = description.field_48;
@@ -232,7 +233,7 @@ c_3101c0::c_3101c0(s_3111d0 const &description, long version) : c_a(1)
 	steps.field_1c = description.field_4c;
 	steps.field_20 = 1.0f / description.field_4c;
 	steps.field_18 = 0.99f;
-	s_pair_3101c0 &pair = field_1a8;
+	s_havok_solver_iteration_factors &pair = field_1a8;
 	pair.field_4 = steps.field_20;
 	pair.field_0 = steps.field_18;
 	field_150 = 0;
@@ -241,7 +242,7 @@ c_3101c0::c_3101c0(s_3111d0 const &description, long version) : c_a(1)
 	field_240 = false;
 	if (description.field_50)
 	{
-		function_30cb70(description.field_51);
+		havok_world_enable_contact_threshold(description.field_51);
 	}
 	field_248 = (field_244 = description.field_54) * description.field_58;
 	field_24c = description.field_5c;

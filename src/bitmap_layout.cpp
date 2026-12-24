@@ -1,15 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0359E0.CPP: bitmap dimensions and coordinate interleaving */
+/* BITMAP_LAYOUT.CPP: bitmap dimensions and coordinate interleaving */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 #define MAXIMUM(a, b) ((a) > (b) ? (a) : (b))
 #define IS_POWER_OF_TWO(x) (!((x) & ((x) - 1)))
 
 long log2_floor(dword value);
 
+// Packs the format word of a texture header from its layout, color or depth use, levels and size.
 // @retail 0x1d6f0
-dword function_1d6f0(bool linear, bool alternate, dword format, long width, long height)
+dword texture_pack_format(bool linear, bool alternate, dword format, long width, long height)
 {
 	/* Both dimensions occupy stack slots in retail. */
 	long const *width_reference = &width;
@@ -66,7 +67,7 @@ PRIVATE inline long swizzle_log2(dword value)
    under the mask test, so the long values are assigned inside each arm, where the lookups also read a long
    copy of the mask. */
 // @retail 0x358d0
-void function_358d0(short width, short x, short y, short height, dword *out)
+void bitmap_get_swizzled_offsets(short width, short x, short y, short height, dword *out)
 {
 	short width_bits = (short)swizzle_log2(width);
 	short height_bits = (short)swizzle_log2(height);
@@ -101,7 +102,7 @@ void function_358d0(short width, short x, short y, short height, dword *out)
 	out[1] = y_bits;
 }
 
-static inline bool function_x9955e3(long format)
+static inline bool bitmap_format_uses_block_compression(long format)
 {
 	return format >= 14 && format <= 16;
 }
@@ -119,7 +120,7 @@ short bitmap_get_mipmap_count(short width, short height, short depth, short form
 		{
 			result = 0;
 		}
-		else if (function_x9955e3(format))
+		else if (bitmap_format_uses_block_compression(format))
 		{
 			result = (short)log2_floor(MAXIMUM(width / 4, MAXIMUM(height / 4, depth)));
 		}

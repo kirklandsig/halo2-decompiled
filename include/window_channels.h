@@ -1,14 +1,14 @@
-/* UNKNOWN_234C64.H: the window manager's screen channels (the vtables at
+/* WINDOW_CHANNELS.H: the window manager's screen channels (the vtables at
    0x45997c, 0x4599a8, 0x4599dc, 0x459a08 and 0x459a34). The window manager
-   at 0x54d598 (constructed by 0x147645) holds them: see unknown_147f6d.cpp. */
+   at 0x54d598 (constructed by 0x147645) holds them: see window_manager.cpp. */
 
-#ifndef UNKNOWN_234C64_H
-#define UNKNOWN_234C64_H
+#ifndef WINDOW_CHANNELS_H
+#define WINDOW_CHANNELS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "screen_widgets.h"
-#include "unknown_19b516.h"
+#include "ui_widget_base.h"
 #include "online_message_entries.h"
 #include <stddef.h>
 
@@ -21,10 +21,10 @@ struct s_screen_request : s_screen_parameters
 		field_c = 0;
 	}
 
-	/* fills this request in place: function_149f49 on the request itself */
+	/* fills this request in place: screen_parameters_initialize on the request itself */
 	void build(word type, dword *id, short user_flags, long a, long b, long load)
 	{
-		function_149f49((s_message *)this, type, id, user_flags, a, b, load);
+		screen_parameters_initialize((s_message *)this, type, id, user_flags, a, b, load);
 	}
 };
 
@@ -39,32 +39,32 @@ public:
 	virtual void dispose();
 	virtual void update();
 	virtual void render(long window);
-	virtual void set_next(c_class_1473c9 *screen, s_screen_parameters *request);
+	virtual void set_next(c_ui_screen *screen, s_screen_parameters *request);
 	virtual void v7();
-	virtual void remove(c_class_1473c9 *screen);
+	virtual void remove(c_ui_screen *screen);
 	virtual void v9();
 	virtual void v10();
 
 	/* whether the focused screen takes a user's (or controller's) input */
-	bool function_235276(long user_index);
-	bool function_235294(long controller);
+	bool window_channel_has_user(long user_index);
+	bool window_channel_is_controller_required(long controller);
 
 	long m4;
-	c_class_1473c9 *current;
-	c_class_1473c9 *next;
+	c_ui_screen *current;
+	c_ui_screen *next;
 	s_screen_request request;
-	c_class_1473c9 *previous;
-	c_class_1473c9 *focus;
+	c_ui_screen *previous;
+	c_ui_screen *focus;
 };
 
 /* whether a window has a screen or one coming (unknown_1473b6.cpp) */
-bool function_1473b6(c_window_channel *window);
+bool window_channel_has_screen(c_window_channel *window);
 
 /* the channel with a transition state (0x45997c) */
-class c_window_channel_45997c : public c_window_channel
+class c_menu_background_channel : public c_window_channel
 {
 public:
-	c_window_channel_45997c();
+	c_menu_background_channel();
 
 	virtual void clear();
 	virtual void v2();
@@ -97,14 +97,14 @@ struct s_queued_request
 };
 
 /* the channel with a queue of requests (0x4599a8) */
-class c_window_channel_4599a8 : public c_window_channel
+class c_screen_history_channel : public c_window_channel
 {
 public:
-	c_window_channel_4599a8();
+	c_screen_history_channel();
 
 	virtual void clear();
 	virtual void dispose();
-	virtual void set_next(c_class_1473c9 *screen, s_screen_parameters *request);
+	virtual void set_next(c_ui_screen *screen, s_screen_parameters *request);
 	virtual void v7();
 	virtual void v9();
 	virtual void v11(short count);
@@ -117,17 +117,17 @@ public:
 
 /* a channel derived from the queued one without overrides (its vtable is
    identical to 0x4599a8): the window manager's five at 0x54d62c */
-class c_window_channel_234e33 : public c_window_channel_4599a8
+class c_menu_window_channel : public c_screen_history_channel
 {
 public:
-	c_window_channel_234e33();
+	c_menu_window_channel();
 };
 
 /* 0x459a08 */
-class c_window_channel_459a08 : public c_window_channel
+class c_priority_dialog_channel : public c_window_channel
 {
 public:
-	c_window_channel_459a08();
+	c_priority_dialog_channel();
 
 	virtual void update();
 
@@ -156,31 +156,31 @@ struct s_channel_slot
 };
 
 /* 0x459a34 */
-class c_window_channel_459a34 : public c_window_channel
+class c_online_notification_channel : public c_window_channel
 {
 public:
-	c_window_channel_459a34();
+	c_online_notification_channel();
 
 	virtual void dispose();
 	virtual void update();
 	virtual void render(long window);
 
-	c_class_1473c9 *m38;
-	c_class_1473c9 *m3c;
+	c_ui_screen *m38;
+	c_ui_screen *m3c;
 	s_channel_slot slots[4];
 	dword m1c0;
 };
 
 /* a channel with the base's vtable (0x4599dc, folded with the base's): the
    window manager's five windows of channel 1 */
-class c_window_channel_2357c9 : public c_window_channel
+class c_dialog_window_channel : public c_window_channel
 {
 public:
-	c_window_channel_2357c9();
+	c_dialog_window_channel();
 };
 
-/* the screen settings copied out by function_14887e (0x78 bytes) */
-struct s_screen_settings_54dc6c
+/* the screen settings copied out by window_manager_get_target_player (0x78 bytes) */
+struct s_window_manager_target_player
 {
 	dword data[0x1e];
 };
@@ -218,10 +218,10 @@ struct s_window_manager_1248
 	long m10;
 };
 
-/* the window manager (0x54d598, constructed by 0x147645; unknown_147f6d.cpp):
+/* the window manager (0x54d598, constructed by 0x147645; window_manager.cpp):
    the windows of each channel, three per-controller arrays of five (the
    fifth, index 4, is shared by all controllers) and three single windows
-   that only take index 4. function_148262 maps a channel and an index to one
+   that only take index 4. window_manager_get_channel_window maps a channel and an index to one
    of them. The profile being edited (g_54e5d0, at +0x1038) is defined on its
    own, as are 0x54d5a0 (value08) and 0x54e7cc (m1234), and
    the other files read them by those names; 0x1476c7 clears them through these
@@ -248,17 +248,17 @@ public:
 	long m20;
 	dword last_input_time;
 	long m28;
-	c_window_channel_45997c default_window;
-	c_window_channel_234e33 windows_5[5];
+	c_menu_background_channel default_window;
+	c_menu_window_channel windows_5[5];
 	c_window_channel windows_3[5];
-	c_window_channel_2357c9 windows_1[5];
-	c_window_channel_459a08 window_0;
+	c_dialog_window_channel windows_1[5];
+	c_priority_dialog_channel window_0;
 	byte unknown444[4];
-	c_window_channel_459a34 window_4;
+	c_online_notification_channel window_4;
 	byte unknown60c[4];
 	c_window_channel window_2;
-	c_class_1473c9 *screens[0x23];
-	s_screen_settings_54dc6c settings;
+	c_ui_screen *screens[0x23];
+	s_window_manager_target_player settings;
 	/* the online tasks that look up the selected player's clans (0x148893) */
 	long team_task;
 	long team_members_task;
@@ -325,7 +325,7 @@ typedef char assert_window_manager_fields[
 
 struct s_screen_sort_entry
 {
-	c_class_1a2c81 *screen;
+	c_ui_widget *screen;
 	real depth;
 
 	short layer;
@@ -371,7 +371,7 @@ struct s_widget_set
 	s_bitmap_block *bitmaps;
 };
 
-struct s_type_954545
+struct s_ui_globals_definition
 {
 	byte unknown00[0x48];
 	short value48;
@@ -414,13 +414,13 @@ struct s_type_954545
 };
 
 /* the user interface globals tag (ui_definition.cpp) */
-s_type_954545 *ui_definition_get(void);
+s_ui_globals_definition *ui_definition_get(void);
 
 /* the render window passed down to the screens */
 class c_render_window
 {
 public:
-	void function_147cdb(dword color);
+	void window_fill_background(dword color);
 };
 
 #endif

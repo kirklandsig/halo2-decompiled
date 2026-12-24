@@ -4,7 +4,7 @@
 // radius.
 #include <xmmintrin.h>
 
-class convex_2df0b0
+class c_havok_convex_reach_view
 {
 public:
 	virtual void slot_0() {}
@@ -28,7 +28,7 @@ public:
 };
 
 // @retail 0x2df0b0
-float convex_2df0b0::reach(__m128 const *direction) const
+float c_havok_convex_reach_view::reach(__m128 const *direction) const
 {
 	__m128 vertex;
 	support(direction, &vertex);

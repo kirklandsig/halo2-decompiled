@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <stddef.h>
 
 // @flags /O2 /arch:SSE /Gr
@@ -20,7 +20,7 @@ struct s_particle_value_cache
 	void *field_4c;
 	void const *field_50;
 
-	void function_173c10(dword mask);
+	void particle_inputs_ensure(dword mask);
 };
 union s_draw_sprite_uv { box2f bounds; real values[4]; };
 struct s_draw_sprite_definition
@@ -71,12 +71,12 @@ struct s_draw_sprite_context
 typedef char check_draw_sprite_mask[offsetof(s_draw_sprite_definition, field_98)==0x98?1:-1];
 typedef char check_draw_sprite_frame[sizeof(s_draw_sprite_frame)==0x20?1:-1];
 
-real function_246cd0(s_particle_property const *, real const *);
-void function_246d80(s_particle_property const *, real const *, color3f *);
+real particle_evaluate_scalar_property(s_particle_property const *, real const *);
+void particle_evaluate_color_property(s_particle_property const *, real const *, color3f *);
 color3f *unpack_color3f(dword, color3f *);
 dword __cdecl pack_color4f(color4f const *);
-long function_016ae0(real);
-void function_23ed30(point3f *,point3f *,real,real,dword,real,real *,real *,real *);
+long real_floored_to_long(real);
+void effect_sprite_draw_quad(point3f *,point3f *,real,real,dword,real,real *,real *,real *);
 
 PRIVATE inline long sprite_flip(s_draw_sprite_definition const *definition,s_draw_sprite_seed const *seed)
 {
@@ -97,7 +97,7 @@ PRIVATE inline real interpolate_linear(real a,real b,real t)
 {
 	return (1.0f-t)*a+b*t;
 }
-PRIVATE inline void function_x0ec080(box2f const *bounds,long flip,real *out)
+PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds,long flip,real *out)
 {
 	real dy=(flip&2)?bounds->y0-bounds->y1:bounds->y1-bounds->y0;
 	real dx=(flip&1)?bounds->x0-bounds->x1:bounds->x1-bounds->x0;
@@ -106,17 +106,18 @@ PRIVATE inline void function_x0ec080(box2f const *bounds,long flip,real *out)
 	out[0]=x; out[1]=y; out[2]=dx; out[3]=dy;
 }
 
+// Evaluates the tint, size and angle, blends frame pivots and submits one particle sprite.
 // @retail 0x224550
-void __stdcall function_224550(s_draw_sprite_seed const *seed,s_particle_value_cache *values,
+void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle_value_cache *values,
 	point3f *position,point3f *direction,real scale,color4f const *color,s_draw_sprite_context *context)
 {
 	real blend=0.0f;
 	s_draw_sprite_definition const *definition=context->definition;
-	values->function_173c10(definition->field_98&0xf80f);
-	real angle=function_246cd0(&definition->angle,values->values)*6.2831854820251465f;
+	values->particle_inputs_ensure(definition->field_98&0xf80f);
+	real angle=particle_evaluate_scalar_property(&definition->angle,values->values)*6.2831854820251465f;
 	color4f tint;
-	function_246d80(&definition->color,values->values,(color3f *)&tint.red);
-	tint.alpha=function_246cd0(&definition->alpha,values->values)*color->alpha;
+	particle_evaluate_color_property(&definition->color,values->values,(color3f *)&tint.red);
+	tint.alpha=particle_evaluate_scalar_property(&definition->alpha,values->values)*color->alpha;
 	if(definition->flags&0x180)
 	{
 		color3f seed_color;
@@ -144,7 +145,7 @@ void __stdcall function_224550(s_draw_sprite_seed const *seed,s_particle_value_c
 	{
 		uv_a.bounds=definition->bounds;
 		geometry=definition->geometry;
-		function_x0ec080(&uv_a.bounds,sprite_flip(definition,seed),uv_a.values);
+		particle_sprite_encode_uv(&uv_a.bounds,sprite_flip(definition,seed),uv_a.values);
 		uv_b=uv_a;
 	}
 	else
@@ -170,8 +171,8 @@ void __stdcall function_224550(s_draw_sprite_seed const *seed,s_particle_value_c
 					intervals--;
 				if(context->sequence->count>0)
 				{
-					real frame=function_246cd0(&definition->frame,values->values)*(real)intervals;
-					long index=function_016ae0(frame);
+					real frame=particle_evaluate_scalar_property(&definition->frame,values->values)*(real)intervals;
+					long index=real_floored_to_long(frame);
 					s_draw_sprite_frame const *first=&context->sequence->frames[index%context->sequence->count];
 					s_draw_sprite_frame const *next=&context->sequence->frames[(index+1)%context->sequence->count];
 					if(!(definition->flags&0x20)) blend=frame-(real)index;
@@ -190,13 +191,13 @@ void __stdcall function_224550(s_draw_sprite_seed const *seed,s_particle_value_c
 		real inv_x=interpolate_linear(inv_ax,inv_bx,blend);
 		real inv_y=interpolate_linear(inv_ay,inv_by,blend);
 		real width=context->width*aspect_x;
-		function_x0ec080(&uv_a.bounds,flip,uv_a.values); function_x0ec080(&bounds_b,flip,uv_b.values);
+		particle_sprite_encode_uv(&uv_a.bounds,flip,uv_a.values); particle_sprite_encode_uv(&bounds_b,flip,uv_b.values);
 		real x=inv_x*pivot.x*2.0f-1.0f,y=inv_y*pivot.y*2.0f-1.0f;
 		real x0=(-1.0f-x)*width, y0=(-1.0f-y)*aspect_y;
 		real x1=(1.0f-x)*width, y1=(1.0f-y)*aspect_y;
 		geometry.values[0]=x0; geometry.values[1]=y0; geometry.values[2]=x1-x0; geometry.values[3]=y1-y0;
 	}
 	if(definition->flags&0x2000) angle+=1.5707963705062866f;
-	function_23ed30(position,direction,function_246cd0(&definition->size,values->values)*scale,
+	effect_sprite_draw_quad(position,direction,particle_evaluate_scalar_property(&definition->size,values->values)*scale,
 		angle,packed,blend,uv_a.values,uv_b.values,geometry.values);
 }

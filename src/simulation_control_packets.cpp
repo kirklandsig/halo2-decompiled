@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_082B70.CPP: object queries of the simulation's entity code
+/* SIMULATION_CONTROL_PACKETS.CPP: object queries of the simulation's entity code
    (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* the object fields read here */
-struct s_082b70_object
+struct s_control_unit_view
 {
 	byte unknown000[0xc];
 	long next;
@@ -30,24 +30,24 @@ struct s_082b70_object
 	long driver;
 };
 
-struct s_082b70_object_header
+struct s_control_unit_header_view
 {
 	byte unknown00[8];
-	s_082b70_object *object;
+	s_control_unit_view *object;
 };
 
-static inline s_082b70_object *object_get_082b70(long object_index)
+static inline s_control_unit_view *control_unit_get(long object_index)
 {
-	return ((s_082b70_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_control_unit_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
-/* src/unknown_0cbd50.cpp */
-long function_cbd50(long unit_index, short weapon_index);
+/* src/unit_weapon_queries.cpp */
+long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
 /* the weapons of the unit an object drives, when the object drives the unit
    it is ultimately attached to */
 // @retail 0x82b70
-void function_82b70(long object_index, long *weapons)
+void gunner_get_vehicle_weapons(long object_index, long *weapons)
 {
 	long index = object_index;
 	if (index != NONE)
@@ -56,23 +56,23 @@ void function_82b70(long object_index, long *weapons)
 		do
 		{
 			root = index;
-			index = object_get_082b70(root)->parent;
+			index = control_unit_get(root)->parent;
 		} while (index != NONE);
 		if (root != NONE)
 		{
-			s_082b70_object *unit = object_get_082b70(root);
+			s_control_unit_view *unit = control_unit_get(root);
 			if (((1 << unit->type) & 3) && unit->driver == object_index)
 			{
-				weapons[0] = function_cbd50(root, unit->weapon_slots[0]);
-				weapons[1] = function_cbd50(root, object_get_082b70(root)->weapon_slots[1]);
+				weapons[0] = unit_inventory_weapon_index(root, unit->weapon_slots[0]);
+				weapons[1] = unit_inventory_weapon_index(root, control_unit_get(root)->weapon_slots[1]);
 			}
 		}
 	}
 }
 
-long function_c7100(long unit_index);
+long unit_get_last_gunner(long unit_index);
 
-static __forceinline long object_query_weapon(s_082b70_object *unit, short slot)
+static __forceinline long object_query_weapon(s_control_unit_view *unit, short slot)
 {
 	long result = NONE;
 	if (slot != NONE)
@@ -80,8 +80,9 @@ static __forceinline long object_query_weapon(s_082b70_object *unit, short slot)
 	return result;
 }
 
+// Gets the two weapons of a turret on the vehicle a unit rides in, if the unit is its gunner.
 // @retail 0x82c10
-void __stdcall function_82c10(long object_index, long *weapons)
+void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapons)
 {
 	if (object_index != NONE)
 	{
@@ -90,19 +91,19 @@ void __stdcall function_82c10(long object_index, long *weapons)
 		do
 		{
 			root = index;
-			index = object_get_082b70(root)->parent;
+			index = control_unit_get(root)->parent;
 		} while (index != NONE);
 		if (root != NONE)
 		{
-			for (long child = object_get_082b70(root)->child; child != NONE; )
+			for (long child = control_unit_get(root)->child; child != NONE; )
 			{
-				s_082b70_object *unit = object_get_082b70(child);
-				if (((1 << unit->type) & 3) && unit->driver != NONE && function_c7100(child) == object_index)
+				s_control_unit_view *unit = control_unit_get(child);
+				if (((1 << unit->type) & 3) && unit->driver != NONE && unit_get_last_gunner(child) == object_index)
 				{
 					if (weapons[0] == NONE)
-						weapons[0] = object_query_weapon(object_get_082b70(child), object_get_082b70(child)->weapon_slots[0]);
+						weapons[0] = object_query_weapon(control_unit_get(child), control_unit_get(child)->weapon_slots[0]);
 					if (weapons[1] == NONE)
-						weapons[1] = object_query_weapon(object_get_082b70(child), object_get_082b70(child)->weapon_slots[1]);
+						weapons[1] = object_query_weapon(control_unit_get(child), control_unit_get(child)->weapon_slots[1]);
 				}
 				child = unit->next;
 			}
@@ -110,10 +111,10 @@ void __stdcall function_82c10(long object_index, long *weapons)
 	}
 }
 
-point3f *function_b9dd0(long object_index, point3f *result);
-void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
-void function_ba1d0(long object_index, vector3f *linear, vector3f *angular);
-long function_a5980(long index);
+point3f *object_get_world_position(long object_index, point3f *result);
+void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
+void object_root_read_velocities(long object_index, vector3f *linear, vector3f *angular);
+long simulation_object_get_received_entity(long index);
 
 struct s_player_object_motion
 {
@@ -126,7 +127,7 @@ struct s_player_object_motion
 };
 
 /* a player (0x21c bytes, the g_4e8c24 data) */
-struct s_082b70_player
+struct s_controlled_unit_player_view
 {
 	byte unknown000[0x2c];
 	long unit_index;
@@ -136,31 +137,31 @@ struct s_082b70_player
 /* fills a player's object motion from the unit it controls, or from the
    vehicle the unit is attached to when the unit occupies it */
 // @retail 0x828b0
-bool function_828b0(long player_index, s_player_object_motion *result)
+bool simulation_player_get_motion(long player_index, s_player_object_motion *result)
 {
-	s_082b70_player *player = (s_082b70_player *)g_4e8c24->data + (player_index & 0xffff);
+	s_controlled_unit_player_view *player = (s_controlled_unit_player_view *)g_4e8c24->data + (player_index & 0xffff);
 	bool valid = false;
 	if (player->unit_index != NONE)
 	{
 		long unit_index = player->unit_index;
-		s_082b70_object *unit = object_get_082b70(unit_index);
+		s_control_unit_view *unit = control_unit_get(unit_index);
 		if (unit->parent != NONE)
 		{
-			s_082b70_object *object = object_get_082b70(unit->parent);
+			s_control_unit_view *object = control_unit_get(unit->parent);
 			if (!((1 << object->type) & 3) || unit_index != object->occupant)
 				goto local_0;
 			unit_index = unit->parent;
 		}
 		if (unit_index != NONE)
 		{
-			long mapped = function_a5980(unit_index);
+			long mapped = simulation_object_get_received_entity(unit_index);
 			if (mapped != NONE)
 			{
 				memset(result, 0, sizeof(*result));
 				result->object_index = mapped;
-				function_b9dd0(unit_index, &result->position);
-				function_b9fc0(unit_index, &result->forward, &result->up);
-				function_ba1d0(unit_index, &result->linear, &result->angular);
+				object_get_world_position(unit_index, &result->position);
+				object_get_facing_in_world(unit_index, &result->forward, &result->up);
+				object_root_read_velocities(unit_index, &result->linear, &result->angular);
 				valid = true;
 			}
 		}
@@ -178,7 +179,7 @@ struct s_object_relevance_result
  long object_index;
  long identifier;
 };
-void function_82ac0(s_object_relevance_source *source, s_object_relevance_result *result);
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
 
 struct s_weapon_activity_result
 {
@@ -208,8 +209,9 @@ struct s_weapon_definition_view
  byte *barrels;
 };
 
+// Notes held or charging triggers, dry fires and, for held ones, the aim target of a unit.
 // @retail 0x82d20
-void function_82d20(long object_index, s_object_relevance_source *source, s_weapon_activity_result *result)
+void simulation_control_read_weapon_triggers(long object_index, s_object_relevance_source *source, s_weapon_activity_result *result)
 {
  result->relevance.object_index = NONE;
  result->relevance.identifier = NONE;
@@ -225,21 +227,21 @@ void function_82d20(long object_index, s_object_relevance_source *source, s_weap
  if (object_index == NONE)
   return;
  long weapons[2];
- s_082b70_object *unit = object_get_082b70(object_index);
+ s_control_unit_view *unit = control_unit_get(object_index);
  weapons[0] = object_query_weapon(unit, unit->weapon_slots[0]);
- weapons[1] = object_query_weapon(object_get_082b70(object_index), object_get_082b70(object_index)->weapon_slots[1]);
+ weapons[1] = object_query_weapon(control_unit_get(object_index), control_unit_get(object_index)->weapon_slots[1]);
  if (weapons[0] == NONE && weapons[1] == NONE)
  {
-  function_82b70(object_index, weapons);
+  gunner_get_vehicle_weapons(object_index, weapons);
   if (weapons[0] == NONE && weapons[1] == NONE)
-   function_82c10(object_index, weapons);
+   gunner_get_mounted_turret_weapons(object_index, weapons);
  }
  for (long hand = 0; hand < 2; hand++)
  {
   long weapon_index = weapons[hand];
   if (weapon_index != NONE)
   {
-   byte *weapon = (byte *)object_get_082b70(weapon_index);
+   byte *weapon = (byte *)control_unit_get(weapon_index);
    s_weapon_definition_view *definition = (s_weapon_definition_view *)g_4e3b44[*(dword *)weapon & 0xffff].bytes;
    if (definition->trigger_count > 0)
    {
@@ -250,7 +252,7 @@ void function_82d20(long object_index, s_object_relevance_source *source, s_weap
      long barrel = trigger->barrel;
      if (PIN(barrel, 0, definition->barrel_count - 1) == barrel)
      {
-      byte *state = (byte *)object_get_082b70(weapon_index) + 0x1a4 + barrel * 0x34;
+      byte *state = (byte *)control_unit_get(weapon_index) + 0x1a4 + barrel * 0x34;
       word flags = *(word *)(state + 4);
       if (flags & 0x80)
       {
@@ -278,13 +280,14 @@ void function_82d20(long object_index, s_object_relevance_source *source, s_weap
   }
  }
  if (result->update_relevance)
-  function_82ac0(source, &result->relevance);
+  simulation_aim_target_to_entity(source, &result->relevance);
 }
 
 bool motion_sensor_object_moving(long object_index);
 
+// Builds the control to send from the action of a player and the weapons of its unit.
 // @retail 0x823d0
-void function_823d0(s_weapon_activity_result *output, const byte *input, long object_index)
+void simulation_control_from_player_action(s_weapon_activity_result *output, const byte *input, long object_index)
 {
  byte *result = (byte *)output;
  memset(output, 0, 0x34);
@@ -298,7 +301,7 @@ void function_823d0(s_weapon_activity_result *output, const byte *input, long ob
  if (*(const dword *)input & 0x4000) *(word *)(result + 0x10) |= 8; else result[0x10] &= ~8;
  if (object_index != NONE)
  {
-  byte *object = (byte *)object_get_082b70(object_index);
+  byte *object = (byte *)control_unit_get(object_index);
   *(long *)(result + 0x12) = *(long *)(object + 0x210);
   *(short *)(result + 0x16) = *(signed char *)(object + 0x240);
   result[0x32] = motion_sensor_object_moving(object_index);
@@ -316,28 +319,29 @@ void function_823d0(s_weapon_activity_result *output, const byte *input, long ob
   *(short *)(result + 0x16) = *(const short *)(input + 0x24);
  if (*(char *)(result + 0x14) != NONE && result[0x14] == result[0x15])
   *(char *)(result + 0x15) = NONE;
- function_82d20(object_index, (s_object_relevance_source *)(input + 0x34), output);
+ simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)(input + 0x34), output);
 }
 
 #include <math.h>
 
-void function_824d0(const byte *input, s_weapon_activity_result *output, long object_index);
+void simulation_control_from_actor_state(const byte *input, s_weapon_activity_result *output, long object_index);
 
 struct s_player_action;
 void player_action_initialize(s_player_action *action);
-void function_82b30(const s_object_relevance_result *source, s_object_relevance_source *result);
+void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result);
 
 
 
 
-struct s_unit_state_c6ef0;
-void function_c6ef0(s_unit_state_c6ef0 *state);
-long function_a58d0(long index);
+struct s_unit_control_input;
+void unit_control_state_set_defaults(s_unit_control_input *state);
+long simulation_entity_get_object(long index);
 
+// Turns a received control into the control state of the unit of an actor.
 // @retail 0x82740
-void function_82740(const s_weapon_activity_result *input, s_unit_state_c6ef0 *state)
+void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_unit_control_input *state)
 {
- function_c6ef0(state);
+ unit_control_state_set_defaults(state);
  const byte *source = (const byte *)input;
  byte *result = (byte *)state;
  vector3f *direction = (vector3f *)(result + 0x34);
@@ -371,7 +375,7 @@ void function_82740(const s_weapon_activity_result *input, s_unit_state_c6ef0 *s
   long index = input->relevance.object_index;
   if (index != NONE)
   {
-   long object = function_a58d0(index);
+   long object = simulation_entity_get_object(index);
    if (object != NONE)
    {
     *(long *)(result + 0x58) = object;
@@ -384,29 +388,30 @@ void function_82740(const s_weapon_activity_result *input, s_unit_state_c6ef0 *s
 }
 
 
-long __stdcall function_a9f70(long object_index, long mode, const point3f *position);
-void function_aa260(long selection, long object_index, const vector3f *linear, long mode,
+long __stdcall simulation_object_choose_correction(long object_index, long mode, const point3f *position);
+void simulation_object_correct_motion(long selection, long object_index, const vector3f *linear, long mode,
  const point3f *position, const vector3f *forward, const vector3f *up, const vector3f *angular);
 
+// Moves the unit or vehicle of a player towards the motion received for it.
 // @retail 0x82980
-void function_82980(long player_index, s_player_object_motion *motion)
+void simulation_player_apply_motion(long player_index, s_player_object_motion *motion)
 {
- long object_index = function_a58d0(motion->object_index);
+ long object_index = simulation_entity_get_object(motion->object_index);
  if (object_index != NONE)
  {
-  s_082b70_object *object = object_get_082b70(object_index);
+  s_control_unit_view *object = control_unit_get(object_index);
   if ((1 << object->type) & 3)
   {
    if (((object->controller == player_index && !TEST_FIELD_BIT(object->flags10a.bit2)) ||
-    (object->occupant != NONE && object_get_082b70(object->occupant)->controller == player_index)) &&
+    (object->occupant != NONE && control_unit_get(object->occupant)->controller == player_index)) &&
     object->parent == NONE)
    {
     const vector3f *local_0[2] = { &motion->up, &motion->forward };
     const vector3f *angular = &motion->angular;
     const vector3f *linear = &motion->linear;
     const point3f *position = &motion->position;
-    long selection = function_a9f70(object_index, 2, position);
-    function_aa260(selection, object_index, linear, 2, position, *(const vector3f *volatile *)&local_0[1], *(const vector3f *volatile *)&local_0[0], angular);
+    long selection = simulation_object_choose_correction(object_index, 2, position);
+    simulation_object_correct_motion(selection, object_index, linear, 2, position, *(const vector3f *volatile *)&local_0[1], *(const vector3f *volatile *)&local_0[0], angular);
    }
   }
  }

@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_239B80.CPP: two-dimensional polygon helpers (convex hulls,
+/* POLYGON2D_GEOMETRY.CPP: two-dimensional polygon helpers (convex hulls,
    clipping against lines and point-in-polygon tests over point2f
    arrays) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <float.h>
 #include <string.h>
 
@@ -43,7 +43,7 @@ PRIVATE __forceinline bool polygon_clip_intersection_23a430(plane2f const *plane
 
 /* clips the polygon against the line, keeping the points on the side the normal points to; returns the new count */
 // @retail 0x23a430
-short function_23a430(short count, point2f const *points, plane2f const *plane,
+short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *plane,
 	real epsilon, short capacity, point2f *output)
 {
 	point2f copy[128];
@@ -138,12 +138,12 @@ PRIVATE __forceinline bool clip_points_equal_23a6f0(point2f const *from, point2f
 extern real const g_43f17c;
 real g_55e470 = g_43f17c;
 
-long function_239d50(long count, point2f const *points, point2f *hull);
-short function_239e50(short count, point2f const *points, short *indices);
+long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull);
+short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices);
 
 /* 0 when every point is the same, 1 when they are on one line, 2 otherwise */
 // @retail 0x239b80
-short function_239b80(short count, point2f const *points)
+short polygon2d_get_affine_dimension(short count, point2f const *points)
 {
 	point2f first;
 	plane2f line;
@@ -186,8 +186,9 @@ short function_239b80(short count, point2f const *points)
 	return state;
 }
 
+// Builds a convex hull from the XY coordinates of up to 48 three-dimensional points.
 // @retail 0x239cb0
-long function_239cb0(long count, point3f const *points, point2f *hull)
+long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull)
 {
 	point2f points2d[MAXIMUM_POLYGON_POINTS];
 
@@ -199,11 +200,12 @@ long function_239cb0(long count, point3f const *points, point2f *hull)
 		points2d[i].y = points[i].y;
 	}
 
-	return function_239d50(count, points2d, hull);
+	return polygon2d_build_convex_hull(count, points2d, hull);
 }
 
+// Filters near duplicates and writes the convex hull vertices, returning zero for a degenerate hull.
 // @retail 0x239d50
-long function_239d50(long count, point2f const *points, point2f *hull)
+long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull)
 {
 	point2f unique_points[MAXIMUM_POLYGON_POINTS];
 	short indices[MAXIMUM_POLYGON_POINTS];
@@ -223,7 +225,7 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 		}
 	}
 
-	short hull_count = function_239e50(unique_count, unique_points, indices);
+	short hull_count = polygon2d_get_convex_hull_indices(unique_count, unique_points, indices);
 	if (hull_count >= 3)
 	{
 		for (long i = 0; i < hull_count; i++)
@@ -240,11 +242,11 @@ long function_239d50(long count, point2f const *points, point2f *hull)
    the lowest (the classifier answers 2 only for three or more points, so the
    lowest scan always sets the first index) */
 // @retail 0x239e50
-short function_239e50(short count, point2f const *points, short *indices)
+short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices)
 {
 	short hull_count = 0;
 
-	if (function_239b80(count, points) == 2)
+	if (polygon2d_get_affine_dimension(count, points) == 2)
 	{
 		short current;
 		bool left_start = false;
@@ -344,7 +346,7 @@ PRIVATE __forceinline void polygon_difference_23a220(point2f const *a, point2f c
 // current vertex to the tested point. A point that lies farther from an edge than the radius
 // is outside the polygon, so the function returns false for it.
 // @retail 0x23a160
-bool function_23a160(point2f const *point, real radius, short count, point2f const *points)
+bool polygon2d_is_point_within_margin(point2f const *point, real radius, short count, point2f const *points)
 {
 	short total = count;
 	bool result = true;
@@ -376,7 +378,7 @@ bool function_23a160(point2f const *point, real radius, short count, point2f con
 /* true when the point lies on the inner side of every edge of the polygon,
    to within epsilon */
 // @retail 0x23a220
-bool function_23a220(point2f const *points, short count, point2f const *point, real epsilon)
+bool polygon2d_is_point_inside(point2f const *points, short count, point2f const *point, real epsilon)
 {
 	bool result = true;
 	for (short i = 0; i < count; i++)
@@ -405,7 +407,7 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
    point_mask, when given, has a bit per input point and comes back with a bit per output point: an input
    point keeps its bit, a crossing point always has it set */
 // @retail 0x23a6f0
-short function_23a6f0(point2f *output, short count, point2f const *points,
+short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
 {
 	point2f copy[512];
@@ -496,8 +498,9 @@ short function_23a6f0(point2f *output, short count, point2f const *points,
 	return result;
 }
 
+// Clips a polygon against each nondegenerate edge of a convex boundary and returns the remaining count.
 // @retail 0x23a2b0
-short function_23a2b0(short count, point2f const *points, short clip_count,
+short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,
     point2f const *clip, short capacity, point2f *output, real epsilon)
 {
     point2f buffers[2][512];
@@ -520,7 +523,7 @@ short function_23a2b0(short count, point2f const *points, short clip_count,
         if (length != 0.f)
         {
             plane.d = plane.n.i * clip[i].x + plane.n.j * clip[i].y;
-            count = function_23a430(count, points, &plane, epsilon, capacity, destination);
+            count = polygon2d_clip_to_line(count, points, &plane, epsilon, capacity, destination);
             if (count == NONE)
                 return NONE;
         }

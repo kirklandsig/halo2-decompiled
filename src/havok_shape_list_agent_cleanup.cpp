@@ -2,7 +2,7 @@
 // Havok (third-party physics library): telling every listed object, then
 // destroying itself through the first virtual slot.
 
-class class_2eda00_object
+class c_havok_shape_list_releasable_child
 {
 public:
 	virtual void slot0() = 0;
@@ -13,21 +13,22 @@ public:
 	virtual void slot5() = 0;
 };
 
-class class_2eda00
+class c_havok_shape_list_cleanup_view
 {
 public:
 	virtual void slot0(int flags) = 0;
 
 	long field_4;
 	long field_8;
-	class_2eda00_object **objects;
+	c_havok_shape_list_releasable_child **objects;
 	int count;
 
-	void function_2eda00();
+	void havok_shape_list_agent_cleanup();
 };
 
+// Releases every child agent of a shape list and then destroys the agent itself.
 // @retail 0x2eda00
-void class_2eda00::function_2eda00()
+void c_havok_shape_list_cleanup_view::havok_shape_list_agent_cleanup()
 {
 	for (int i = 0; i < count; i++)
 	{

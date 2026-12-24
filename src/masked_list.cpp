@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_163CD0.CPP: calls a procedure for the entries of a list whose
+/* MASKED_LIST.CPP: calls a procedure for the entries of a list whose
    masks match */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
 

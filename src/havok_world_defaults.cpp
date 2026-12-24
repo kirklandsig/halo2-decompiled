@@ -4,7 +4,7 @@
 // each axis, and assorted tolerances, counts and switches.
 
 // four floats, the last 0 here
-struct vector_3111d0
+struct s_havok_world_vector
 {
 	float x;
 	float y;
@@ -23,54 +23,55 @@ struct vector_3111d0
 };
 
 // a one-byte boolean with a constructor
-struct flag_3111d0
+struct s_havok_world_setting_flag
 {
 	char value;
 
-	flag_3111d0() {}
-	flag_3111d0(bool value_) : value((char)value_) {}
+	s_havok_world_setting_flag() {}
+	s_havok_world_setting_flag(bool value_) : value((char)value_) {}
 };
 
-struct s_3111d0
+struct s_havok_world_settings
 {
-	vector_3111d0 gravity;
-	flag_3111d0 flag_10;
+	s_havok_world_vector gravity;
+	s_havok_world_setting_flag flag_10;
 	char unknown11[3];
 	long field_14;
 	char unknown18[8];
-	vector_3111d0 lower;
-	vector_3111d0 upper;
+	s_havok_world_vector lower;
+	s_havok_world_vector upper;
 	float field_40;
 	float field_44;
 	float field_48;
 	long field_4c;
-	flag_3111d0 flag_50;
-	flag_3111d0 flag_51;
+	s_havok_world_setting_flag flag_50;
+	s_havok_world_setting_flag flag_51;
 	char unknown52[2];
 	float field_54;
 	float field_58;
 	float field_5c;
 	float field_60;
-	flag_3111d0 flag_64;
+	s_havok_world_setting_flag flag_64;
 	char unknown65[3];
 	float field_68;
 	float field_6c;
 	float field_70;
 	float field_74;
-	flag_3111d0 flag_78;
+	s_havok_world_setting_flag flag_78;
 	char unknown79[3];
 	float field_7c;
 	long field_80;
-	flag_3111d0 flag_84;
+	s_havok_world_setting_flag flag_84;
 	char unknown85[3];
 	float field_88;
 	float field_8c;
 
-	s_3111d0();
+	s_havok_world_settings();
 };
 
+// Specifies gravity, world bounds, collision tolerance and solver settings for a new world.
 // @retail 0x3111d0
-s_3111d0::s_3111d0()
+s_havok_world_settings::s_havok_world_settings()
 {
 	gravity.set(0.0f, -9.8f, 0.0f);
 	field_14 = 0x400;

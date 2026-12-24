@@ -1,45 +1,45 @@
 // @flags /O1 /Oi /Gr
-/* UNKNOWN_24B5BC.CPP: signing a player slot in with a
+/* PLAYER_SLOT_SIGN_IN.CPP: signing a player slot in with a
    profile and a Live user */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
-#include "unknown_24b5bc.h"
+#include "player_slot_sign_in.h"
 #include "online_task_screen.h"
-#include "unknown_19b510.h"
+#include "dialog_screens.h"
 
 bool player_profile_load(long profile_index, s_player_profile_settings *settings);
 void __stdcall player_slot_set_profile(long player, s_player_profile_settings *settings, long profile_index);
-void function_120df0(long index, wchar_t const *name);
-void function_190001(long index, char const *name);
+void global_preferences_set_profile_name(long index, wchar_t const *name);
+void player_slot_remember_gamertag(long index, char const *name);
 bool window_manager_channel_in_use(long channel);
 void voice_start_engine(void);
 void voice_stop_engine(void);
-long function_6c8b0(long player, XONLINE_USER *user);
-void function_1487c3(long controller_index, long task_index, long callback, long value, long context);
-void __stdcall function_24b869(c_class_1473c9 *screen);
-bool function_6c7e0();
+long online_logon_add_user(long player, XONLINE_USER *user);
+void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
+void __stdcall player_slot_on_logon_update(c_ui_screen *screen);
+bool online_is_logged_on();
 short player_slot_count_active(void);
-void function_1906b4(void);
-void function_18fc08(long index);
-void function_190074(long index, bool active);
-void function_190d4b(long index);
+void player_slots_sign_out_all(void);
+void player_slot_clear_profile(long index);
+void player_slot_set_online(long index, bool active);
+void player_slot_sign_out(long index);
 void online_mutelist_dispose(long controller_index);
-long __stdcall function_6cc10(long controller_index);
-void function_190186(long controller);
-void function_190728(long index);
-void function_18fee9(XONLINE_USER const *user, long index);
+long __stdcall online_logon_remove_user(long controller_index);
+void player_slot_sign_out_guests(long controller);
+void player_slot_refresh_clan(long index);
+void player_slot_set_online_user(XONLINE_USER const *user, long index);
 void online_get_logon_users(XONLINE_USER *users);
 bool __stdcall dialog_callback_dashboard_online_menu(long controller_index);
 extern bool g_50944f;
-bool __stdcall function_24ba7d(long controller_index);
+bool __stdcall dialog_callback_sign_out_player(long controller_index);
 
 /* the online task screen's (not decompiled yet) */
 long g_475338 = NONE;
 
 /* whether two strings are equal */
 // @retail 0x24b5bc
-bool function_24b5bc(char const *a, char const *b)
+bool gamertag_is_equal(char const *a, char const *b)
 {
 	bool result = strcmp(a, b) == 0;
 
@@ -102,8 +102,8 @@ void s_player_slot_profile::set_profile(long profile_index)
 			name[15] = 0;
 		}
 		player_slot_set_profile(player, &settings, this->profile_index);
-		function_120df0(player, (wchar_t const *)settings.name);
-		function_190001(player, name);
+		global_preferences_set_profile_name(player, (wchar_t const *)settings.name);
+		player_slot_remember_gamertag(player, name);
 	}
 }
 
@@ -125,8 +125,8 @@ void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 
 			task_type = 0;
 			player_slot_set_profile(player, &settings, profile_index);
-			function_120df0(player, (wchar_t const *)settings.name);
-			function_190001(player, name);
+			global_preferences_set_profile_name(player, (wchar_t const *)settings.name);
+			player_slot_remember_gamertag(player, name);
 			if (callback)
 			{
 				callback(player, true);
@@ -143,7 +143,7 @@ void s_player_slot_profile::sign_in(player_sign_in_callback callback)
 void s_player_slot_profile::show_dialog(player_sign_in_callback callback, long dialog_id)
 {
 	this->callback = callback;
-	dialog_choice_show_default(3, 4, 1 << player, function_24ba7d, dialog_id);
+	dialog_choice_show_default(3, 4, 1 << player, dialog_callback_sign_out_player, dialog_id);
 }
 
 /* starts the Live sign in task, with a screen that waits for it */
@@ -155,11 +155,11 @@ void s_player_slot_profile::sign_in_live()
 		long task;
 
 		voice_stop_engine();
-		task = function_6c8b0(player, &user);
+		task = online_logon_add_user(player, &user);
 		if (task != NONE)
 		{
 			g_475338 = NONE;
-			function_1487c3(player, task, (long)function_24b869, 0, (long)this);
+			online_task_screen_open(player, task, (long)player_slot_on_logon_update, 0, (long)this);
 		}
 		else
 		{
@@ -190,30 +190,30 @@ void s_player_slot_profile::sign_out()
 			return;
 		}
 		task_type = 2;
-		if (function_6c7e0() && player_slot_count_active() <= 1)
+		if (online_is_logged_on() && player_slot_count_active() <= 1)
 		{
-			function_1906b4();
+			player_slots_sign_out_all();
 		}
 		else
 		{
 			long task;
 
-			function_18fc08(player);
-			function_190074(player, false);
+			player_slot_clear_profile(player);
+			player_slot_set_online(player, false);
 			voice_stop_engine();
 			online_mutelist_dispose(player);
-			task = function_6cc10(player);
+			task = online_logon_remove_user(player);
 			if (task != NONE)
 			{
 				g_475338 = NONE;
-				function_1487c3(player, task, (long)function_24b869, 0, (long)this);
+				online_task_screen_open(player, task, (long)player_slot_on_logon_update, 0, (long)this);
 			}
 			return;
 		}
 	}
 	else
 	{
-		function_190d4b(player);
+		player_slot_sign_out(player);
 		task_type = 0;
 	}
 	if (callback)
@@ -226,8 +226,8 @@ void s_player_slot_profile::sign_out()
 // @retail 0x24ba50
 void s_player_slot_profile::signed_out()
 {
-	function_190186(player);
-	function_190d4b(player);
+	player_slot_sign_out_guests(player);
+	player_slot_sign_out(player);
 	voice_start_engine();
 	task_type = 0;
 	if (callback)
@@ -238,16 +238,16 @@ void s_player_slot_profile::signed_out()
 
 /* the dialog's choice: sign out */
 // @retail 0x24ba7d
-bool __stdcall function_24ba7d(long controller_index)
+bool __stdcall dialog_callback_sign_out_player(long controller_index)
 {
 	player_slot_profile_get(controller_index)->sign_out();
 	return true;
 }
 
 /* the online task screen closed before its task ended (called from lane M's
-   unknown_1a2ca7.cpp, which passes the slot profile untyped) */
+   friends_and_clan_lists.cpp, which passes the slot profile untyped) */
 // @retail 0x24bac5
-void function_24bac5(void *data)
+void player_slot_on_task_close(void *data)
 {
 	s_player_slot_profile *profile = (s_player_slot_profile *)data;
 
@@ -271,12 +271,12 @@ void s_player_slot_profile::task_succeeded()
 	if (task_type == 1)
 	{
 		task_type = 0;
-		function_190074(player, true);
+		player_slot_set_online(player, true);
 		player_slot_set_profile(player, &settings, profile_index);
-		function_120df0(player, (wchar_t const *)settings.name);
-		function_18fee9(&user, player);
-		function_190001(player, user.szGamertag);
-		function_190728(player);
+		global_preferences_set_profile_name(player, (wchar_t const *)settings.name);
+		player_slot_set_online_user(&user, player);
+		player_slot_remember_gamertag(player, user.szGamertag);
+		player_slot_refresh_clan(player);
 		if (g_50944f)
 		{
 			dialog_choice_show(1, 0x28, 4, 1 << player, dialog_callback_dashboard_online_menu, 0, 0);
@@ -286,8 +286,8 @@ void s_player_slot_profile::task_succeeded()
 	else if (task_type == 2)
 	{
 		task_type = 0;
-		function_190186(player);
-		function_190d4b(player);
+		player_slot_sign_out_guests(player);
+		player_slot_sign_out(player);
 	}
 	if (callback)
 	{
@@ -311,24 +311,25 @@ void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 }
 
 #include "online_tasks.h"
-bool function_2bb04e(long task_index, bool *completion);
+bool online_logon_update_qos_probe(long task_index, bool *completion);
 void online_task_screen_finish(c_online_task_screen *screen);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 dword g_51ec94;
 
+// Updates the sign-in or sign-out screen and applies the logon result to the player slot.
 // @retail 0x24b869
-void __stdcall function_24b869(c_class_1473c9 *screen_base)
+void __stdcall player_slot_on_logon_update(c_ui_screen *screen_base)
 {
     c_online_task_screen *screen = (c_online_task_screen *)screen_base;
     s_player_slot_profile *profile = *(s_player_slot_profile **)screen->unknown618;
     long task = screen->task_index;
     profile->show_task_text(screen);
-    if (task != NONE && function_6b910(task))
+    if (task != NONE && online_task_from_index(task))
     {
         bool complete = false;
-        if (!function_2bb04e(task, &complete) || complete)
+        if (!online_logon_update_qos_probe(task, &complete) || complete)
         {
             complete = online_task_get_type(task) == 0;
             long status = online_task_get_logon_status(task);

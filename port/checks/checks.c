@@ -27,10 +27,10 @@
 
         record_pool_allocate            a new record: opened
         datum_new_at_index_with_salt,
-        function_16b990                 a new record at a place asked for
+        record_pool_allocate_at_index                 a new record at a place asked for
         record_pool_release             a record given back: closed
         record_pool_release_all,
-        function_16b790, function_16b6b0  all of them given back, or the
+        record_pool_activate, record_pool_adopt_records  all of them given back, or the
                                         table made anew over records that
                                         are there: every record by what it
                                         holds
@@ -41,7 +41,7 @@
                                         state: all open while it is read,
                                         then every record by what it holds
         game_state_cache_write,
-        function_1241b0, function_1995a0  the whole game state is written:
+        game_state_save_to_profile, zlib_block_compress  the whole game state is written:
                                         to its copy on the disk, to a
                                         saved game, or packed for a player
                                         who joins; all open for as long
@@ -83,7 +83,7 @@
    3. The game's page caches. Textures, geometry, animations and sounds
       each live in one piece of the console's memory that a manager of the
       game's cuts into blocks of whole pages (include/physical_memory.h,
-      src/unknown_13d170.cpp). The manager keeps no address, only page
+      src/physical_memory.cpp). The manager keeps no address, only page
       numbers, so the piece's address is read from the global its owner
       keeps it in. The pages no block has are closed, and of a new block
       only the bytes its owner asked for are opened, with the rest of the
@@ -115,7 +115,7 @@
       one kind of the menus' blocks, an online message, for itself and its
       two neighbours. HALO2_PORT_CHECKS_HEAPS=0 leaves the heaps unmarked.
 
-   5. A level's own data (src/unknown_122870.cpp's one piece): its table, the
+   5. A level's own data (src/map_tags_and_load_progress.cpp's one piece): its table, the
       room its structures are read into, one at a time, and its tags. The
       room is closed but for the structure that is loaded, and so is what
       lies behind the data, to the end of its last page. When the level is
@@ -124,11 +124,11 @@
 
    Names: the records' layouts and the functions' names and arguments are
    the game source's own (include/data_array.h, include/physical_memory.h,
-   src/unknown_16b570.cpp, src/unknown_16b5d0.cpp, src/unknown_13d170.cpp,
-   src/game_state_modules.cpp, src/unknown_123b30.cpp,
-   src/unknown_214f10.cpp, src/loop_allocator.cpp, and the caches' owners
-   src/unknown_12c0d0.cpp, src/unknown_12d9f0.cpp, src/animation_cache.cpp,
-   src/unknown_218850.cpp). */
+   src/record_pool.cpp, src/record_pool_dispose.cpp, src/physical_memory.cpp,
+   src/game_state_modules.cpp, src/game_state_memory.cpp,
+   src/game_state_cache.cpp, src/loop_allocator.cpp, and the caches' owners
+   src/texture_cache_bitmaps.cpp, src/geometry_cache_memory.cpp, src/animation_cache.cpp,
+   src/sound_cache.cpp). */
 
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
@@ -200,32 +200,32 @@ typedef char port_checks_pool_size[sizeof(struct port_checks_pool) == 0x4c ? 1 :
 
 #define NAME_ALLOCATE "?record_pool_allocate@@YIJPAUs_record_pool@@@Z"
 #define NAME_NEW_AT "?datum_new_at_index_with_salt@@YIJPAUs_record_pool@@J@Z"
-#define NAME_NEW_ABSOLUTE "?function_16b990@@YIJPAUs_record_pool@@J@Z"
+#define NAME_NEW_ABSOLUTE "?record_pool_allocate_at_index@@YIJPAUs_record_pool@@J@Z"
 #define NAME_RELEASE "?record_pool_release@@YIXPAUs_record_pool@@J@Z"
 #define NAME_RELEASE_ALL "?record_pool_release_all@@YIXPAUs_record_pool@@@Z"
-#define NAME_MAKE_VALID "?function_16b790@@YIXPAUs_record_pool@@@Z"
-#define NAME_OVER_RECORDS "?function_16b6b0@@YIXPAUs_record_pool@@JPAE@Z"
+#define NAME_MAKE_VALID "?record_pool_activate@@YIXPAUs_record_pool@@@Z"
+#define NAME_OVER_RECORDS "?record_pool_adopt_records@@YIXPAUs_record_pool@@JPAE@Z"
 #define NAME_BEFORE_LOAD "?game_state_modules_call_before_load@@YIXK@Z"
 #define NAME_AFTER_LOAD "?game_state_modules_call_after_load@@YIXK@Z"
 #define NAME_STATE_BLOCK "?game_state_cache_allocate@@YIPAXJJ@Z"
 #define NAME_STATE_WRITE "?game_state_cache_write@@YIXF@Z"
-#define NAME_STATE_SAVED "?function_1241b0@@YIXPAUs_saved_game_read@@@Z"
-#define NAME_STATE_PACKED "?function_1995a0@@YI_NPBEKPAEPAJKJ@Z"
+#define NAME_STATE_SAVED "?game_state_save_to_profile@@YIXPAUs_saved_game_read@@@Z"
+#define NAME_STATE_PACKED "?zlib_block_compress@@YI_NPBEKPAEPAJKJ@Z"
 #define NAME_DISPOSE "?data_dispose@@YIXPAUs_record_pool@@@Z"
 #define NAME_PAGES_NEW "_VirtualAlloc@16"
 #define NAME_PAGES_FREE "_VirtualFree@12"
 #define NAME_NEW_OWNER "_XPhysicalProtect@12"
-#define NAME_BLOCK_NEW "?function_13d370@@YGJPAUs_physical_object@@JJ@Z"
+#define NAME_BLOCK_NEW "?physical_memory_allocator_reserve@@YGJPAUs_physical_object@@JJ@Z"
 #define NAME_BLOCK_DELETE "?block_delete@s_physical_object@@QAEXJ@Z"
 #define NAME_BLOCKS_FLUSH "?physical_memory_flush@@YIXPAUs_physical_object@@@Z"
-#define NAME_CACHE_PAGES "?method_13d8b0@s_physical_object@@QAEXJ@Z"
-#define NAME_DECAL "?function_439d0@@YIPAXJ@Z"
+#define NAME_CACHE_PAGES "?set_page_count@s_physical_object@@QAEXJ@Z"
+#define NAME_DECAL "?decal_vertex_cache_get_vertices@@YIPAXJ@Z"
 #define NAME_HEAP_NEW "?loop_allocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
 #define NAME_HEAP_FREE "?loop_free@@YIXPAUs_loop_allocator@@PAPAX@Z"
 #define NAME_HEAP_LONGER "?loop_reallocate@@YI_NPAUs_loop_allocator@@PAPAXJPBDJ@Z"
 #define NAME_HEAP_COMPACT "?loop_compact@@YIXPAUs_loop_allocator@@@Z"
-#define NAME_HEAP_GONE "?function_18e230@@YIXPAUs_loop_allocator@@@Z"
-#define NAME_MESSAGE_FREE "?function_08fa30@@YIXPAUs_state_block@@@Z"
+#define NAME_HEAP_GONE "?loop_allocator_destroy@@YIXPAUs_loop_allocator@@@Z"
+#define NAME_MESSAGE_FREE "?online_message_block_free@@YIXPAUs_state_block@@@Z"
 #define NAME_LEVEL_LOAD "?cache_files_load_map@@YI_NPBD@Z"
 #define NAME_LEVEL_GONE "?cache_files_dispose_map@@YIXXZ"
 #define NAME_STRUCTURE_LOAD "?cache_files_load_structure_bsp@@YI_NPAUs_structure_bsp_reference@@@Z"
@@ -347,7 +347,7 @@ void PORT_CHECKS_THIS port_checks_cache_pages(struct port_checks_manager *manage
 /* ---- the memory this file can follow ---- */
 
 /* the console's memory as the game addresses it: taken whole at the start
-   (src/unknown_12b400.cpp) and handed out piece by piece from there */
+   (src/physical_memory_stages.cpp) and handed out piece by piece from there */
 #define PORT_CHECKS_CONSOLE_START 0x80000000u
 #define PORT_CHECKS_CONSOLE_END 0x84000000u
 #define PORT_CHECKS_PAGE 0x1000u
@@ -618,7 +618,7 @@ static int port_checks_index_in(const struct port_checks_pool *pool, int32_t ind
 
 /* the place record_pool_allocate will take: the first free one from its
    first_free_index below the high water, else the high water itself
-   (src/unknown_16b570.cpp). The pool clears the record before it returns,
+   (src/record_pool.cpp). The pool clears the record before it returns,
    so the record must be open before the call */
 static int32_t port_checks_next_place(const struct port_checks_pool *pool)
 {
@@ -733,7 +733,7 @@ void PORT_CHECKS_CALL port_checks_over_records(struct port_checks_pool *pool, in
 }
 
 /* a pool is given up: the game clears its record and hands its memory
-   back to the pool's allocator (src/unknown_16b5d0.cpp) */
+   back to the pool's allocator (src/record_pool_dispose.cpp) */
 void PORT_CHECKS_CALL port_checks_dispose(struct port_checks_pool *pool)
 {
 	port_checks_forget(pool);
@@ -1090,7 +1090,7 @@ void PORT_CHECKS_THIS port_checks_cache_pages(struct port_checks_manager *manage
 }
 
 /* the game asks where an entry of the decals' vertices lies
-   (src/unknown_03f2b0.cpp): the piece starts as many pages before it as the
+   (src/render_visibility_lists.cpp): the piece starts as many pages before it as the
    entry's first page says */
 void *PORT_CHECKS_CALL port_checks_decal(int32_t handle)
 {
@@ -1152,7 +1152,7 @@ static const struct { const char *name; int headers; } port_checks_heap_names[] 
 	{ "ui memory pool", 1 },
 	{ "voice pool", 1 },
 	{ "voice y menu pool", 1 },
-	{ "objects", 0 }, /* the objects' own memory, in the game state: src/unknown_0bbf40.cpp gives a block back itself */
+	{ "objects", 0 }, /* the objects' own memory, in the game state: src/object_memory_and_update.cpp gives a block back itself */
 };
 #define PORT_CHECKS_HEAP_NAMES ((int)(sizeof(port_checks_heap_names) / sizeof(port_checks_heap_names[0])))
 
@@ -1381,7 +1381,7 @@ static void port_checks_state_rest_close(void)
 
 /* ---- a level's own data ---- */
 
-/* the game's record of the loaded level (src/unknown_122870.cpp,
+/* the game's record of the loaded level (src/map_tags_and_load_progress.cpp,
    cache_file_globals), as far as this file reads it: where the level's data
    lies, and three sizes of the file's header. The data has a table at its
    start, the tags' data at its end, and between them the room of the one
@@ -1541,7 +1541,7 @@ static void port_checks_handed(uintptr_t start, size_t size)
 }
 
 /* the console's call that every piece of its memory passes through when
-   the game hands it out (include/unknown_12b400.h) */
+   the game hands it out (include/physical_memory_stages.h) */
 void PORT_CHECKS_STD port_checks_new_owner(void *address, uint32_t size, uint32_t protection)
 {
 	uintptr_t start = (uintptr_t)address & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);

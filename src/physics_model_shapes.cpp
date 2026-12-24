@@ -1,6 +1,6 @@
-#include "unknown_11c920.h"
-#include "unknown_1efac0.h"
-#include "unknown_1eb350.h"
+#include "base_definitions.h"
+#include "havok_bsp_surface_keys.h"
+#include "havok_tree_shape.h"
 #include "havok_reference.h"
 #include "physics_part_tables.h"
 #include "physics_shape_list.h"
@@ -15,64 +15,70 @@
 
 // @flags /O2 /Gr
 
+// Stores up to eight spheres in a physics model shape with a center and radius for each.
 // @retail 0x1ea960 deleting
-c_1ea960::~c_1ea960()
+c_physics_model_sphere_set::~c_physics_model_sphere_set()
 {
 	__debugbreak();
 	__assume(0);
 }
 
-struct c_1ea970 : c_box_shape
+struct c_physics_model_box : c_box_shape
 {
-	c_1ea970() : c_box_shape(1) {}
-	c_1ea970(void *owner) : c_box_shape(owner) { unknown06 = 0x80; }
-	virtual ~c_1ea970();
+	c_physics_model_box() : c_box_shape(1) {}
+	c_physics_model_box(void *owner) : c_box_shape(owner) { unknown06 = 0x80; }
+	virtual ~c_physics_model_box();
 };
 
+// Represents a box embedded in a physics model with half extents along each axis.
 // @retail 0x1ea970 deleting
-c_1ea970::~c_1ea970()
+c_physics_model_box::~c_physics_model_box()
 {
 	__debugbreak();
 	__assume(0);
 }
 
-struct c_1ea980 : c_triangle_shape
+struct c_physics_model_triangle : c_triangle_shape
 {
-	c_1ea980() { unknown06 = 0x80; }
-	c_1ea980(void *owner) : c_triangle_shape(owner) { unknown06 = 0x80; }
-	virtual ~c_1ea980();
+	c_physics_model_triangle() { unknown06 = 0x80; }
+	c_physics_model_triangle(void *owner) : c_triangle_shape(owner) { unknown06 = 0x80; }
+	virtual ~c_physics_model_triangle();
 };
 
+// Represents a three-cornered collision shape stored in a physics model.
 // @retail 0x1ea980 deleting
-c_1ea980::~c_1ea980()
+c_physics_model_triangle::~c_physics_model_triangle()
 {
 	__debugbreak();
 	__assume(0);
 }
 
-struct c_1ea990 : c_shape_array_members
+struct c_physics_model_convex_hull : c_shape_array_members
 {
-	c_1ea990() { unknown06 = 0x80; }
-	c_1ea990(void *owner, void *first, void *second) : c_shape_array_members(owner, first, second) { unknown06 = 0x80; }
-	virtual ~c_1ea990();
+	c_physics_model_convex_hull() { unknown06 = 0x80; }
+	c_physics_model_convex_hull(void *owner, void *first, void *second) : c_shape_array_members(owner, first, second) { unknown06 = 0x80; }
+	virtual ~c_physics_model_convex_hull();
 };
 
+// Holds the vertex blocks and planes of a convex shape in a physics model.
 // @retail 0x1ea990 deleting
-c_1ea990::~c_1ea990()
+c_physics_model_convex_hull::~c_physics_model_convex_hull()
 {
 	__debugbreak();
 	__assume(0);
 }
 
+// Exposes the stored number of child shapes in a physics model list.
 // @retail 0x1ea9a0 deleting
-c_1ea9a0::~c_1ea9a0()
+c_physics_model_shape_list::~c_physics_model_shape_list()
 {
 	__debugbreak();
 	__assume(0);
 }
 
+// Uses a child collection for bounds and the associated tree code for collision queries.
 // @retail 0x1ea9b0 deleting
-c_1ea9b0::~c_1ea9b0()
+c_physics_model_shape_tree::~c_physics_model_shape_tree()
 {
 	__debugbreak();
 	__assume(0);
@@ -95,12 +101,12 @@ c_shape_reference::~c_shape_reference()
 
 float c_shape_reference::reach(__m128 const &direction) const
 {
-	return ((shape_2df220 const *)this)->function_2df220(direction);
+	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
 float c_shape_library_base_a::reach(__m128 const &direction) const
 {
-	return ((shape_2df220 const *)this)->function_2df220(direction);
+	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
 struct c_surface_query_library
@@ -141,11 +147,11 @@ c_pair_shape::~c_pair_shape()
 	havok_reference_remove(first);
 }
 
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
 long havok_entity_component_index_get(hkEntity const *entity);
 long havok_entity_property_2002_get(hkEntity const *entity);
-void function_1d2070(hkEntity const *entity, s_havok_component *component,
+void havok_component_remove_phantom_overlap(hkEntity const *entity, s_havok_component *component,
  long component_index, long kind, long shape_index);
 
 struct s_contact_body
@@ -168,7 +174,7 @@ void c_shape_contact_listener::removed(s_contact_body const *a, s_contact_body c
   if (component_index != NONE)
   {
    long shape_index = havok_entity_property_2002_get(first);
-   function_1d2070(second, havok_component_get(component_index), component_index,
+   havok_component_remove_phantom_overlap(second, havok_component_get(component_index), component_index,
     shape_index, contact_kind);
   }
  }
@@ -196,10 +202,11 @@ struct c_material_shape
 };
 
 struct s_globals_element;
-s_globals_element *function_188640(long key);
+s_globals_element *global_material_get_by_key(long key);
 
+// Returns a material key and writes the material index from the first shape of a rigid body.
 // @retail 0x1eb020
-long function_1eb020(long tag_index, long body_index, short *material_index)
+long physics_model_get_body_material(long tag_index, long body_index, short *material_index)
 {
  __m128 buffer[16];
  byte *definition = g_4e3b44[tag_index & 0xffff].bytes;
@@ -228,13 +235,13 @@ long function_1eb020(long tag_index, long body_index, short *material_index)
  {
   long *entry = (long *)(*(byte **)(definition + 0x44) + index * 12);
   result = entry[1];
-  if (!function_188640(result)) result = entry[0];
+  if (!global_material_get_by_key(result)) result = entry[0];
  }
  *material_index = *(short *)(data + 6);
  return result;
 }
 
-void function_1d1e40(long component_index, s_havok_component *component, hkEntity const *entity, long kind, long shape_index);
+void havok_component_add_phantom_overlap(long component_index, s_havok_component *component, hkEntity const *entity, long kind, long shape_index);
 
 // @retail 0x1eb220
 void c_shape_contact_listener::added(s_contact_body const *a, s_contact_body const *b, void *contact)
@@ -248,19 +255,19 @@ void c_shape_contact_listener::added(s_contact_body const *a, s_contact_body con
   if (component_index != NONE)
   {
    long shape_index = havok_entity_property_2002_get(first);
-   function_1d1e40(component_index, havok_component_get(component_index), second, shape_index, contact_kind);
+   havok_component_add_phantom_overlap(component_index, havok_component_get(component_index), second, shape_index, contact_kind);
   }
  }
 }
 
 struct s_shape_block_table;
-void *function_1eaf30(short type, s_shape_block_table *table, short index);
+void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index);
 
 /* builds the shapes of a physics model in place: each shape gets its tag
    element and the shapes it refers to (their keys resolved to pointers); with
    `restore` set they are constructed empty and keep what they hold */
 // @retail 0x1ea9c0
-void function_1ea9c0(long tag_index, bool restore)
+void physics_model_construct_shapes(long tag_index, bool restore)
 {
 	byte *definition = g_4e3b44[tag_index & 0xffff].bytes;
 	s_shape_block_table *table = (s_shape_block_table *)definition;
@@ -271,7 +278,7 @@ void function_1ea9c0(long tag_index, bool restore)
 		{
 			byte *body = *(byte **)(definition + 0x3c) + i * 0x90;
 			s_physics_model_shape_key key = *(s_physics_model_shape_key *)(body + 0x38);
-			*(void **)(body + 0x38) = function_1eaf30(key.type, table, key.index);
+			*(void **)(body + 0x38) = physics_model_resolve_shape_key(key.type, table, key.index);
 		}
 	}
 	for (long i = 0; i < *(long *)(definition + 0x48); i++)
@@ -292,9 +299,9 @@ void function_1ea9c0(long tag_index, bool restore)
 	{
 		byte *entry = *(byte **)(definition + 0x54) + i * 0xb0;
 		if (restore)
-			new (entry + 0x20) c_1ea960;
+			new (entry + 0x20) c_physics_model_sphere_set;
 		else
-			new (entry + 0x20) c_1ea960(entry);
+			new (entry + 0x20) c_physics_model_sphere_set(entry);
 	}
 	for (long i = 0; i < *(long *)(definition + 0x58); i++)
 	{
@@ -309,13 +316,13 @@ void function_1ea9c0(long tag_index, bool restore)
 		byte *entry = *(byte **)(definition + 0x64) + i * 0x90;
 		if (restore)
 		{
-			new (entry + 0x20) c_1ea970;
+			new (entry + 0x20) c_physics_model_box;
 			new (entry + 0x40) c_part_b;
 		}
 		else
 		{
-			c_1ea970 *shape = (c_1ea970 *)(entry + 0x20);
-			new (shape) c_1ea970(entry);
+			c_physics_model_box *shape = (c_physics_model_box *)(entry + 0x20);
+			new (shape) c_physics_model_box(entry);
 			new (entry + 0x40) c_part_b((c_part *)shape);
 		}
 	}
@@ -323,25 +330,25 @@ void function_1ea9c0(long tag_index, bool restore)
 	{
 		byte *entry = *(byte **)(definition + 0x6c) + i * 0x60;
 		if (restore)
-			new (entry + 0x20) c_1ea980;
+			new (entry + 0x20) c_physics_model_triangle;
 		else
-			new (entry + 0x20) c_1ea980(entry);
+			new (entry + 0x20) c_physics_model_triangle(entry);
 	}
 	long vertex_offset = 0;
 	long plane_offset = 0;
 	for (long i = 0; i < *(long *)(definition + 0x70); i++)
 	{
 		byte *entry = *(byte **)(definition + 0x74) + i * 0x100;
-		c_1ea990 *shape = (c_1ea990 *)(entry + 0x20);
+		c_physics_model_convex_hull *shape = (c_physics_model_convex_hull *)(entry + 0x20);
 		if (restore)
-			new (shape) c_1ea990;
+			new (shape) c_physics_model_convex_hull;
 		else
 		{
 			bool inline_vertices = (shape->vertices.capacity & 0x7fffffff) <= 3;
 			void *vertices = inline_vertices ? shape->inline_vertices :
 				*(byte **)(definition + 0x7c) + vertex_offset * 0x30;
 			void *planes = *(byte **)(definition + 0x84) + plane_offset * 0x10;
-			new (shape) c_1ea990(entry, vertices, planes);
+			new (shape) c_physics_model_convex_hull(entry, vertices, planes);
 			vertex_offset += inline_vertices ? 0 : shape->vertices.count;
 			plane_offset += shape->planes.count;
 		}
@@ -349,19 +356,19 @@ void function_1ea9c0(long tag_index, bool restore)
 	long child_offset = 0;
 	for (long i = 0; i < *(long *)(definition + 0x90); i++)
 	{
-		c_1ea9a0 *list = (c_1ea9a0 *)(*(byte **)(definition + 0x94) + i * 0x38);
+		c_physics_model_shape_list *list = (c_physics_model_shape_list *)(*(byte **)(definition + 0x94) + i * 0x38);
 		if (restore)
-			new (list) c_1ea9a0;
+			new (list) c_physics_model_shape_list;
 		else
 		{
 			bool inline_children = (list->children.capacity & 0x7fffffff) <= 4;
 			s_list_child *children = inline_children ? list->inline_children :
 				(s_list_child *)(*(byte **)(definition + 0x9c)) + child_offset;
-			new (list) c_1ea9a0(children);
+			new (list) c_physics_model_shape_list(children);
 			for (long j = 0; j < list->child_count(); j++)
 			{
 				s_physics_model_shape_key key = children[j].key;
-				children[j].shape = function_1eaf30(key.type, table, key.index);
+				children[j].shape = physics_model_resolve_shape_key(key.type, table, key.index);
 				children[j].filter = 0;
 			}
 			child_offset += inline_children ? 0 : list->children.count;
@@ -370,15 +377,15 @@ void function_1ea9c0(long tag_index, bool restore)
 	long code_offset = 0;
 	for (long i = 0; i < *(long *)(definition + 0xa0); i++)
 	{
-		c_1ea9b0 *tree = (c_1ea9b0 *)(*(byte **)(definition + 0xa4) + i * 0x14);
+		c_physics_model_shape_tree *tree = (c_physics_model_shape_tree *)(*(byte **)(definition + 0xa4) + i * 0x14);
 		if (restore)
-			new (tree) c_1ea9b0;
+			new (tree) c_physics_model_shape_tree;
 		else
 		{
 			s_physics_model_shape_key key = tree->child_key;
 			byte *list = *(byte **)(definition + 0x94) + key.index * 0x38;
 			byte *code = *(byte **)(definition + 0xac) + code_offset;
-			new (tree) c_1ea9b0(list, code);
+			new (tree) c_physics_model_shape_tree(list, code);
 			code_offset += (*(long *)(code + 0x20) + 15) & ~15;
 		}
 	}
@@ -395,7 +402,7 @@ void function_1ea9c0(long tag_index, bool restore)
 		{
 			s_physics_model_shape_key key = *(s_physics_model_shape_key *)(entry + 0xc);
 			long kind = listener->kind;
-			new (entry) c_shape_pair((c_havok_reference_counted *)function_1eaf30(key.type, table, key.index),
+			new (entry) c_shape_pair((c_havok_reference_counted *)physics_model_resolve_shape_key(key.type, table, key.index),
 				(c_havok_reference_counted *)listener);
 			new (listener) c_shape_contact_listener(kind);
 		}

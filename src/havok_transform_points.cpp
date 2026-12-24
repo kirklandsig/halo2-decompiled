@@ -22,7 +22,7 @@ struct c_query_point
 	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
 };
 
-struct vector_2da6e0
+struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
@@ -61,7 +61,7 @@ void c_query_point::inverse_transform(const c_query_transform *matrix, const __m
 }
 
 // @retail 0x2da6e0
-void vector_2da6e0::rotate(const c_query_transform *matrix, const __m128 *direction)
+void s_havok_turned_direction::rotate(const c_query_transform *matrix, const __m128 *direction)
 {
 	__m128 p = *direction;
 	value = _mm_add_ps(_mm_add_ps(
@@ -71,7 +71,7 @@ void vector_2da6e0::rotate(const c_query_transform *matrix, const __m128 *direct
 }
 
 // @retail 0x2da730
-void vector_2da6e0::inverse_rotate(const c_query_transform *matrix, const __m128 *direction)
+void s_havok_turned_direction::inverse_rotate(const c_query_transform *matrix, const __m128 *direction)
 {
 	__m128 c0 = matrix->axes[0];
 	__m128 c1 = matrix->axes[1];

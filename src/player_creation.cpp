@@ -1,8 +1,8 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "data_iterator.h"
-#include "unknown_067e10.h"
+#include "simulation_view_records.h"
 #include "vehicle_ray.h"
 #include <string.h>
 
@@ -10,7 +10,7 @@
 #include "object_masks_storage.h"
 
 struct s_player_creation_record;
-class c_class_6a600;
+class c_simulation_world_state;
 extern byte g_4cf77b;
 extern byte g_4cf77a;
 
@@ -29,54 +29,56 @@ struct s_player_creation_record
 };
 #pragma pack(pop)
 
-void __stdcall function_14c090(long index, bool reuse, s_player_creation_record const *record);
-void function_694c0(c_class_6a600 *world, long index);
+void __stdcall player_initialize_from_record(long index, bool reuse, s_player_creation_record const *record);
+void simulation_world_add_player(c_simulation_world_state *world, long index);
 void ai_player_add(long index);
-void function_157be0(dword index);
-void function_157ed0(long index);
-void function_152df0(long index);
-point3f *function_b9dd0(long object_index, point3f *point);
+void game_engine_on_player_joined(dword index);
+void game_engine_on_player_rejoined(long index);
+void player_leave_game(long index);
+point3f *object_get_world_position(long object_index, point3f *point);
 struct s_location;
-void function_b75a0(long object_index, point3f const *position, vector3f const *forward,
+void object_set_position_and_axes(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update);
-bool __stdcall function_168f40(long flags, s_vehicle_ray const *ray, long ignore, long ignore2);
-void __stdcall function_df5f0(long object_index, point3f *center, real *height, real *radius);
-void function_1c7e70(long player_index, short value);
-void __stdcall function_14e0f0(long player_index, long target_index, point3f const *position,
+bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray const *ray, long ignore, long ignore2);
+void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
+void ai_dismount_other_bsp_riders(long player_index, short value);
+void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
 	point3f const *alternate);
-void function_152340();
+void players_update_dead_flags();
 
+// Restores a returning player in the existing slot, increments the player count and announces the rejoin.
 // @retail 0x14bf80
-void __stdcall function_14bf80(long player_index, s_player_creation_record const *record)
+void __stdcall player_rejoin(long player_index, s_player_creation_record const *record)
 {
-	function_14c090(player_index, false, record);
+	player_initialize_from_record(player_index, false, record);
 	++*(long *)g_4e8c20;
 	if (g_4cf770 && !g_4cf77b)
-		function_694c0((c_class_6a600 *)g_4cf77c, player_index);
-	function_157ed0(player_index);
+		simulation_world_add_player((c_simulation_world_state *)g_4cf77c, player_index);
+	game_engine_on_player_rejoined(player_index);
 }
 
+// Allocates the requested slot and adds an active player to the simulation, AI and game engine.
 // @retail 0x14bc00
-long function_14bc00(long player_index, s_player_creation_record const *record)
+long player_create(long player_index, s_player_creation_record const *record)
 {
-	long index = function_16b990(g_4e8c24, player_index);
+	long index = record_pool_allocate_at_index(g_4e8c24, player_index);
 	if (index != NONE)
 	{
-		function_14c090(index, true, record);
+		player_initialize_from_record(index, true, record);
 		*(short *)(g_4e8c24->data + (index & 0xffff) * 0x21c + 0x218) = 0;
 		if (!*((byte const *)record + 1))
 		{
 			++*(long *)g_4e8c20;
 			if (g_4cf770 && !g_4cf77b)
-				function_694c0((c_class_6a600 *)g_4cf77c, index);
+				simulation_world_add_player((c_simulation_world_state *)g_4cf77c, index);
 			ai_player_add(index);
-			function_157be0(index);
+			game_engine_on_player_joined(index);
 		}
 	}
 	return index;
 }
 
-void function_14bac0();
+void players_prepare_for_map_reset();
 
 static __forceinline void players_pending_creation_process(s_record_pool_iterator * iterator_reference)
 {
@@ -96,20 +98,21 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 			memcpy(record.key, player + 4, sizeof(record.key));
 			record.active = true;
 			memcpy(record.configuration, player + 0xd4, sizeof(record.configuration));
-			function_152df0(index);
-			function_14c090(index, false, &record);
+			player_leave_game(index);
+			player_initialize_from_record(index, false, &record);
 			++*(long *)g_4e8c20;
 			if (g_4cf770 && !g_4cf77b)
-				function_694c0((c_class_6a600 *)g_4cf77c, index);
-			function_157ed0(index);
+				simulation_world_add_player((c_simulation_world_state *)g_4cf77c, index);
+			game_engine_on_player_rejoined(index);
 		}
 		if (!g_4cf77a)
 			player[2] |= 8;
 	}
 }
 
+// Recreates active players in place from their machine, identity and configuration before a map reset.
 // @retail 0x14bac0
-void function_14bac0()
+void players_prepare_for_map_reset()
 {
 	s_record_pool_iterator iterator;
 	iterator.data = g_4e8c24;
@@ -122,7 +125,7 @@ void function_14bac0()
    markers, then points the other players at a destination marker (or the requester
    unit's centre) and an optional alternate; then clears +0x2a of every player */
 // @retail 0x14b6a0
-void function_14b6a0()
+void players_relocate_after_bsp_load()
 {
 	byte *globals = (byte *)g_4e8c20;
 	short request = *(short *)(globals + 0xa4);
@@ -169,11 +172,11 @@ void function_14b6a0()
 					{
 						g_4de300[slot] = g_4de2fc;
 						point3f translated;
-						function_b9dd0(root, &translated);
+						object_get_world_position(root, &translated);
 						translated.x += offset.i;
 						translated.y += offset.j;
 						translated.z += offset.k;
-						function_b75a0(root, &translated, NULL, NULL, NULL, false);
+						object_set_position_and_axes(root, &translated, NULL, NULL, NULL, false);
 					}
 				}
 			}
@@ -189,7 +192,7 @@ void function_14b6a0()
 			{
 				byte *marker = *(byte **)(scenario + 0x1e4) + target_marker * 0x38;
 				point3f point = *(point3f *)(marker + 0x24);
-				while (function_168f40(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
+				while (collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
 				have_destination = true;
 				destination = point;
 			}
@@ -198,7 +201,7 @@ void function_14b6a0()
 			{
 				byte *marker = *(byte **)(scenario + 0x1e4) + alternate_marker * 0x38;
 				point3f point = *(point3f *)(marker + 0x24);
-				while (function_168f40(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
+				while (collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
 				have_alternate = true;
 				alternate = point;
 				alternate.z += 1.0f;
@@ -206,10 +209,10 @@ void function_14b6a0()
 			{
 				point3f center;
 				real height, radius;
-				function_df5f0(*(long *)(player + 0x2c), &center, &height, &radius);
+				biped_get_collision_capsule(*(long *)(player + 0x2c), &center, &height, &radius);
 				if (have_destination)
 					destination.z += radius;
-				else if (!function_168f40(0x800005, (s_vehicle_ray const *)&center, NONE, NONE))
+				else if (!collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&center, NONE, NONE))
 				{
 					destination = center;
 					have_destination = true;
@@ -225,8 +228,8 @@ void function_14b6a0()
 				{
 					if (iterator.datum_index != *(long *)((byte *)g_4e8c20 + 0xa8))
 					{
-						function_1c7e70(iterator.datum_index, g_4686c4);
-						function_14e0f0(iterator.datum_index, *(long *)(player + 0x2c), &destination,
+						ai_dismount_other_bsp_riders(iterator.datum_index, g_4686c4);
+						player_relocate_on_bsp_switch(iterator.datum_index, *(long *)(player + 0x2c), &destination,
 							have_alternate ? &alternate : NULL);
 					}
 				}
@@ -241,5 +244,5 @@ void function_14b6a0()
 	players.index = NONE;
 	while ((player = data_iterator_next_inlined(&players)) != NULL)
 		*(short *)(player + 0x2a) = NONE;
-	function_152340();
+	players_update_dead_flags();
 }

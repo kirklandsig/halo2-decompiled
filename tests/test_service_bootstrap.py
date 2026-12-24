@@ -108,12 +108,12 @@ def test_service_bootstrap(solver_images, real_streams):
                 machine.reg_write(UC_X86_REG_EAX, block)
                 returning(machine)
 
-            hooks = [(0x1473b0 if original else address(symbols, 'function_1473b0'), acquire),
+            hooks = [(0x1473b0 if original else address(symbols, 'havok_get_game_allocator'), acquire),
                      (ALLOCATE, allocate), (DELETE, deleting), (FINISH, finish),
-                     (0x279740 if original else address(symbols, 'function_279740'), retained),
-                     (0x2d7ca0 if original else address(symbols, 'initialize_registered_services_2d7ca0'), registry)]
+                     (0x279740 if original else address(symbols, 'havok_object_is_cache_resident'), retained),
+                     (0x2d7ca0 if original else address(symbols, 'havok_registered_services_create'), registry)]
             if not real_streams:
-                hooks.append((0x2d7570 if original else address(symbols, 'c_stream_pair_2d7650::c_stream_pair_2d7650'), stream_pair))
+                hooks.append((0x2d7570 if original else address(symbols, 'c_havok_standard_streams::c_havok_standard_streams'), stream_pair))
             if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
                 uc.mem_map(0, 4096)
             uc.mem_write(0, b'\xff' * 4)
@@ -130,7 +130,7 @@ def test_service_bootstrap(solver_images, real_streams):
             uc.reg_write(UC_X86_REG_MXCSR, 0x1f80)
             handles = [uc.hook_add(UC_HOOK_CODE, callback, begin=va, end=va) for va, callback in hooks]
             try:
-                uc.emu_start(0x2d8780 if original else address(symbols, 'function_2d8780'), STOP, count=100000)
+                uc.emu_start(0x2d8780 if original else address(symbols, 'havok_library_start_up'), STOP, count=100000)
             finally:
                 for handle in handles:
                     uc.hook_del(handle)
@@ -142,16 +142,16 @@ def test_service_bootstrap(solver_images, real_streams):
                 factory, = words(uc, globals_[0x480180])
                 handler, = words(uc, globals_[0x480178])
                 dispatches = [
-                    (factory, 1, 0x2d76f0, 'debug_stream_factory_2d76f0::open', [2]),
-                    (factory, 2, 0x2d7750, 'debug_stream_factory_2d76f0::open_reader', [HEAP + 0x8000]),
-                    (factory, 3, 0x2d79c0, 'debug_stream_factory_2d76f0::open_writer', [HEAP + 0x8000]),
+                    (factory, 1, 0x2d76f0, 'c_havok_file_stream_factory::open', [2]),
+                    (factory, 2, 0x2d7750, 'c_havok_file_stream_factory::open_reader', [HEAP + 0x8000]),
+                    (factory, 3, 0x2d79c0, 'c_havok_file_stream_factory::open_writer', [HEAP + 0x8000]),
                 ]
                 for slot in (6,):
-                    dispatches.append((handler, slot, 0x2d8640, 'error_handler_2d8030::count_location', [HEAP + 0x8000, seed]))
+                    dispatches.append((handler, slot, 0x2d8640, 'c_havok_default_error_handler::count_location', [HEAP + 0x8000, seed]))
                 for slot in (9,):
-                    dispatches.append((handler, slot, 0x2d86a0, 'error_handler_2d8030::uncount_location', [HEAP + 0x8000, seed]))
+                    dispatches.append((handler, slot, 0x2d86a0, 'c_havok_default_error_handler::uncount_location', [HEAP + 0x8000, seed]))
                 dispatches.extend([
-                    (handler, 13, 0x2d7f70, 'error_handler_2d8030::file_name', [HEAP + 0x8000]),
+                    (handler, 13, 0x2d7f70, 'c_havok_default_error_handler::file_name', [HEAP + 0x8000]),
                 ])
                 for receiver, slot, retail_target, name, args in dispatches:
                     def operation(machine, va, size, user):
@@ -179,9 +179,9 @@ def test_service_bootstrap(solver_images, real_streams):
                     assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
             result = bytearray(uc.mem_read(HEAP, 65536))
             if not original:
-                tables = {'debug_stream_factory_2d76f0': 0x411d2c, 'c_stream_pair_2d7650': 0x411d20,
-                          'debug_writer_2d7c00': 0x411d3c, 'error_handler_2d8030': 0x411da4,
-                          'stream_holder_2d8e70': 0x411e2c}
+                tables = {'c_havok_file_stream_factory': 0x411d2c, 'c_havok_standard_streams': 0x411d20,
+                          'c_havok_debug_writer': 0x411d3c, 'c_havok_default_error_handler': 0x411da4,
+                          'c_havok_text_stream': 0x411e2c}
                 remap = {s.va: value for name, value in tables.items() for s in symbols.symbols if s.name.startswith('??_7' + name + '@@')}
                 for offset in range(0, len(result), 4):
                     value, = struct.unpack_from('<I', result, offset)

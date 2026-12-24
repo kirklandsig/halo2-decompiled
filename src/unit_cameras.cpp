@@ -1,18 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
-/* UNKNOWN_23BC90.CPP: the cameras that follow a unit: the first person
+/* UNIT_CAMERAS.CPP: the cameras that follow a unit: the first person
    camera, the camera of a unit's seat and the following camera
    (0x23bc90..0x23cea0) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "vector_angles.h"
 #include "globals.h"
 #include "data_array.h"
 #include "object_markers.h"
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
 /* a unit as its camera sees it */
 struct s_camera_unit_view
@@ -67,7 +67,7 @@ struct s_camera_object_header_view
 
 /* the camera of the unit: its seat's when the seat has one, else its own */
 // @retail 0x23c270
-void *function_23c270(long unit_index)
+void *camera_get_active(long unit_index)
 {
 	s_camera_unit_view *unit = ((s_camera_object_header_view *)g_4e0300->data)[unit_index & 0xffff].object;
 	s_tag_instance *tags = g_4e3b44;
@@ -75,7 +75,7 @@ void *function_23c270(long unit_index)
 
 	if (unit->parent_index != NONE)
 	{
-		s_camera_object_view *vehicle = (s_camera_object_view *)function_badc0(unit->parent_index, 2);
+		s_camera_object_view *vehicle = (s_camera_object_view *)object_try_get(unit->parent_index, 2);
 
 		if (vehicle)
 		{
@@ -95,17 +95,17 @@ void *function_23c270(long unit_index)
 	return camera;
 }
 
-void function_cafc0(long unit_index, point3f *position);
+void unit_get_eye_position(long unit_index, point3f *position);
 
-vector3f *function_11d090(vector3f const *vector, vector3f *out);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-point3f *function_b9dd0(long object_index, point3f *result);
-void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
+vector3f *vector3f_get_up_for_forward(vector3f const *vector, vector3f *out);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+point3f *object_get_world_position(long object_index, point3f *result);
+void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 struct s_observer_command;
-void function_172520(s_observer_command *command);
+void camera_command_make_valid(s_observer_command *command);
 extern real g_54e854;
 
-struct s_camera_command_23bd70
+struct s_camera_unit_command
 {
 	dword flags;
 	point3f position;
@@ -151,7 +151,7 @@ PRIVATE __forceinline void camera_unrotate_23bd70(transform4x3f const *matrix, v
 /* the unit's camera command: its eye, facing and up, from its seat's camera
    marker or turned with the vehicle it rides */
 // @retail 0x23bd70
-void function_23bd70(long unit_index, vector3f const *forward, s_camera_command_23bd70 *command)
+void camera_build_first_person_command(long unit_index, vector3f const *forward, s_camera_unit_command *command)
 {
 	command->timer = 0.f;
 	command->flags = 0;
@@ -159,23 +159,23 @@ void function_23bd70(long unit_index, vector3f const *forward, s_camera_command_
 	command->distance = 0.f;
 	command->forward = *forward;
 	command->field_of_view = g_54e854;
-	function_11d090(&command->forward, &command->up);
+	vector3f_get_up_for_forward(&command->forward, &command->up);
 	if (unit_index != NONE)
 	{
 		s_camera_unit_view *unit = ((s_camera_object_header_view *)g_4e0300->data)[unit_index & 0xffff].object;
-		function_cafc0(unit_index, &command->position);
-		function_ba1d0(unit_index, &command->velocity, 0);
+		unit_get_eye_position(unit_index, &command->position);
+		object_root_read_velocities(unit_index, &command->velocity, 0);
 		long parent_index = unit->parent_index;
 		if (parent_index != NONE)
 		{
-			s_camera_object_view *parent = (s_camera_object_view *)function_badc0(parent_index, 2);
+			s_camera_object_view *parent = (s_camera_object_view *)object_try_get(parent_index, 2);
 			if (parent)
 			{
 				s_camera_vehicle_tag_view *definition = (s_camera_vehicle_tag_view *)g_4e3b44[parent->tag_index & 0xffff].bytes;
 				if (TEST_FIELD_BIT(definition->seats[unit->seat_index].flag7))
 				{
 					s_object_marker marker;
-					if (function_b8d30(parent_index, 0xf0000db, &marker, 1, false))
+					if (object_find_markers(parent_index, 0xf0000db, &marker, 1, false))
 					{
 						command->position = marker.matrix.position;
 						command->forward = marker.matrix.forward;
@@ -186,10 +186,10 @@ void function_23bd70(long unit_index, vector3f const *forward, s_camera_command_
 				{
 					point3f position;
 					transform4x3f matrix;
-					function_b9dd0(parent_index, &position);
-					function_1420f0(&matrix, &position, (vector3f *)((byte *)parent + 0x70), (vector3f *)((byte *)parent + 0x7c));
+					object_get_world_position(parent_index, &position);
+					matrix4x3_from_position_and_axes(&matrix, &position, (vector3f *)((byte *)parent + 0x70), (vector3f *)((byte *)parent + 0x7c));
 					camera_unrotate_23bd70(&matrix, &command->forward);
-					function_11d090(&command->forward, &command->up);
+					vector3f_get_up_for_forward(&command->forward, &command->up);
 					camera_rotate_23bd70(&matrix, &command->forward, &command->forward);
 					camera_rotate_23bd70(&matrix, &command->up, &command->up);
 				}
@@ -197,23 +197,23 @@ void function_23bd70(long unit_index, vector3f const *forward, s_camera_command_
 		}
 		command->flags = 1;
 	}
-	function_172520((s_observer_command *)command);
+	camera_command_make_valid((s_observer_command *)command);
 }
 
 /* the first person camera of the unit: its eye and facing, or its seat's
    camera marker when the seat says so */
 // @retail 0x23bc90
-void function_23bc90(long unit_index, point3f *position, vector3f *forward)
+void camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward)
 {
 	s_camera_unit_view *unit = ((s_camera_object_header_view *)g_4e0300->data)[unit_index & 0xffff].object;
 
-	function_cafc0(unit_index, position);
+	unit_get_eye_position(unit_index, position);
 	*forward = unit->forward;
 
 	long parent_index = unit->parent_index;
 	if (parent_index != NONE)
 	{
-		s_camera_object_view *vehicle = (s_camera_object_view *)function_badc0(parent_index, 2);
+		s_camera_object_view *vehicle = (s_camera_object_view *)object_try_get(parent_index, 2);
 
 		if (vehicle)
 		{
@@ -223,7 +223,7 @@ void function_23bc90(long unit_index, point3f *position, vector3f *forward)
 			{
 				s_object_marker marker;
 
-				if (function_b8d30(parent_index, 0xf0000db, &marker, 1, false))
+				if (object_find_markers(parent_index, 0xf0000db, &marker, 1, false))
 				{
 					*position = marker.matrix.position;
 					*forward = marker.matrix.forward;
@@ -233,33 +233,33 @@ void function_23bc90(long unit_index, point3f *position, vector3f *forward)
 	}
 }
 
-struct s_camera_track_reference_23c300
+struct s_view_path_tag
 {
 	dword group;
 	long index;
 };
 
-struct s_camera_tracks_23c300
+struct s_camera_track_list
 {
 	byte unknown00[0x14];
 	long count;
-	s_camera_track_reference_23c300 *tracks;
+	s_view_path_tag *tracks;
 };
 
-struct s_camera_key_23c300
+struct s_camera_track_key
 {
 	point3f position;
 	quaternionf rotation;
 };
 
-struct s_camera_track_23c300
+struct s_camera_track_definition
 {
 	dword flags;
 	long count;
-	s_camera_key_23c300 *keys;
+	s_camera_track_key *keys;
 };
 
-void function_212100(point3f *out, point3f const *p0, point3f const *p1, point3f const *p2,
+void point3d_interpolate_cubic(point3f *out, point3f const *p0, point3f const *p1, point3f const *p2,
 	point3f const *p3, real start, real step, real time);
 
 /* the forward vector (1, 0, 0) rotated by a key's unit quaternion */
@@ -299,7 +299,7 @@ PRIVATE __forceinline void camera_direction_curve_23c300(vector3f *out, vector3f
 	}
 }
 
-PRIVATE __forceinline long camera_track_count_23c300(s_camera_track_23c300 const *track)
+PRIVATE __forceinline long camera_track_count_23c300(s_camera_track_definition const *track)
 {
 	long count = track->count;
 	long const &kept = count;
@@ -307,9 +307,9 @@ PRIVATE __forceinline long camera_track_count_23c300(s_camera_track_23c300 const
 }
 
 /* the tag index of a camera's track: the clamped track's, NONE when there is none */
-PRIVATE __forceinline s_camera_track_reference_23c300 *camera_track_reference_23c300(s_camera_tracks_23c300 const *camera, long track)
+PRIVATE __forceinline s_view_path_tag *camera_track_reference_23c300(s_camera_track_list const *camera, long track)
 {
-	s_camera_track_reference_23c300 *reference = NULL;
+	s_view_path_tag *reference = NULL;
 	if (camera->count)
 	{
 		track = track > camera->count - 1 ? camera->count - 1 : track;
@@ -318,14 +318,15 @@ PRIVATE __forceinline s_camera_track_reference_23c300 *camera_track_reference_23
 	return reference;
 }
 
+// Interpolates position and forward direction from four keys of the selected or default camera track.
 // @retail 0x23c300
-void function_23c300(s_camera_tracks_23c300 const *camera, real time, point3f *position, vector3f *direction, bool alternate)
+void camera_track_sample(s_camera_track_list const *camera, real time, point3f *position, vector3f *direction, bool alternate)
 {
-	s_camera_track_reference_23c300 *reference = camera_track_reference_23c300(camera, alternate ? 1 : 0);
+	s_view_path_tag *reference = camera_track_reference_23c300(camera, alternate ? 1 : 0);
 	long tag_index;
 	if (!reference || (tag_index = reference->index) == NONE)
-		tag_index = (*(s_camera_track_reference_23c300 **)((byte *)g_4e034c + 0xec))->index;
-	s_camera_track_23c300 *definition = (s_camera_track_23c300 *)g_4e3b44[tag_index & 0xffff].bytes;
+		tag_index = (*(s_view_path_tag **)((byte *)g_4e034c + 0xec))->index;
+	s_camera_track_definition *definition = (s_camera_track_definition *)g_4e3b44[tag_index & 0xffff].bytes;
 	if (definition && camera_track_count_23c300(definition) >= 4 && definition->count >= 4)
 	{
 		short frame = (short)(time * (definition->count - 1));
@@ -342,7 +343,7 @@ void function_23c300(s_camera_tracks_23c300 const *camera, real time, point3f *p
 				first * step, step, time);
 		}
 		if (position)
-			function_212100(position, &definition->keys[first].position, &definition->keys[first + 1].position,
+			point3d_interpolate_cubic(position, &definition->keys[first].position, &definition->keys[first + 1].position,
 				&definition->keys[first + 2].position, &definition->keys[first + 3].position, first * step, step, time);
 	}
 	else
@@ -353,15 +354,17 @@ void function_23c300(s_camera_tracks_23c300 const *camera, real time, point3f *p
 }
 
 struct s_observer_command;
+// Builds a first-person command using the current facing of the specified unit.
 // @retail 0x23c0e0
-void function_23c0e0(long object_index, s_observer_command *command)
+void camera_build_unit_view_command(long object_index, s_observer_command *command)
 {
     s_camera_unit_view *unit = ((s_camera_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
-    function_23bd70(object_index, &unit->forward, (s_camera_command_23bd70 *)command);
+    camera_build_first_person_command(object_index, &unit->forward, (s_camera_unit_command *)command);
 }
 
+// Searches the selected track for the normalized time whose forward direction gives the requested pitch.
 // @retail 0x23c980
-real function_23c980(s_camera_tracks_23c300 const *camera, real angle, bool alternate)
+real camera_track_find_pitch_time(s_camera_track_list const *camera, real angle, bool alternate)
 {
     /* Keep the selector among the stack parameters. */
     bool const *alternate_reference = &alternate;
@@ -377,7 +380,7 @@ real function_23c980(s_camera_tracks_23c300 const *camera, real angle, bool alte
     {
         vector3f direction;
         interval.time = (interval.upper + interval.lower) * 0.5f;
-        function_23c300(camera, interval.time, 0, &direction, alternate);
+        camera_track_sample(camera, interval.time, 0, &direction, alternate);
         if (angle > atan2(direction.k, sqrt(direction.j * direction.j + direction.i * direction.i)))
             interval.lower = interval.time;
         else
@@ -386,8 +389,8 @@ real function_23c980(s_camera_tracks_23c300 const *camera, real angle, bool alte
     return interval.time;
 }
 
-bool function_cb810(long unit_index, vector3f *vector);
-real function_187130(long player_index);
+bool unit_seat_transform_look_vector(long unit_index, vector3f *vector);
+real player_control_zoomed_view_angle(long player_index);
 real g_47136c = 1.f;
 extern real const g_45dc54, g_45e098;
 
@@ -396,45 +399,46 @@ extern real const g_45dc54, g_45e098;
 // degrees
 real g_55e484 = g_45dc54;
 real g_55e488 = g_45e098;
-struct s_camera_player_23c110
+struct s_camera_player_unit_view
 {
     byte unknown00[0x2c];
     long unit_index;
     byte unknown30[0x21c - 0x30];
 };
 
-bool function_14ddc0(long local_player_index);
-long function_14de70(long local_player_index);
+bool local_player_is_active(long local_player_index);
+long player_get_index(long local_player_index);
 
+// Updates the first-person view from player angles and seat orientation and blends changes in field of view.
 // @retail 0x23c110
-void __stdcall function_23c110(void *state, void *input, s_observer_command *command)
+void __stdcall camera_apply_player_look(void *state, void *input, s_observer_command *command)
 {
     long unit_index;
     s_record_pool *players = g_4e8c24;
-    if (function_14ddc0(*(long *)input))
+    if (local_player_is_active(*(long *)input))
     {
-        long player = function_14de70(*(long *)input);
-        unit_index = ((s_camera_player_23c110 *)players->data)[player & 0xffff].unit_index;
+        long player = player_get_index(*(long *)input);
+        unit_index = ((s_camera_player_unit_view *)players->data)[player & 0xffff].unit_index;
     }
     else
         unit_index = NONE;
-    long player = function_14de70(*(long *)input);
+    long player = player_get_index(*(long *)input);
     s_view_angles *angles = &g_4ed284->entries[*(long *)input].angles;
     vector3f forward;
     real horizontal = (real)cos(angles->pitch);
-    s_camera_player_23c110 const *current_player = &((s_camera_player_23c110 *)players->data)[player & 0xffff];
+    s_camera_player_unit_view const *current_player = &((s_camera_player_unit_view *)players->data)[player & 0xffff];
     forward.i = horizontal * (real)cos(angles->yaw);
     forward.j = horizontal * (real)sin(angles->yaw);
     forward.k = (real)sin(angles->pitch);
     if (current_player->unit_index != NONE)
-        function_cb810(current_player->unit_index, &forward);
-    function_23bd70(unit_index, &forward, (s_camera_command_23bd70 *)command);
+        unit_seat_transform_look_vector(current_player->unit_index, &forward);
+    camera_build_first_person_command(unit_index, &forward, (s_camera_unit_command *)command);
     byte *settings = *(byte **)((byte *)g_4e034c + 0xf4);
     real_bounds limits = *(real_bounds *)(settings + 0x18);
     *(real *)((byte *)command + 0x1c) = limits.lo;
     *(real *)((byte *)command + 0x20) = limits.hi;
-    s_camera_command_23bd70 *camera = (s_camera_command_23bd70 *)command;
-    camera->field_of_view = function_187130(*(long *)input) * g_47136c;
+    s_camera_unit_command *camera = (s_camera_unit_command *)command;
+    camera->field_of_view = player_control_zoomed_view_angle(*(long *)input) * g_47136c;
     camera->field_of_view = camera->field_of_view < g_55e484 ? g_55e484 :
         camera->field_of_view > g_55e488 ? g_55e488 : camera->field_of_view;
     if (*(real *)state != camera->field_of_view)
@@ -445,23 +449,24 @@ void __stdcall function_23c110(void *state, void *input, s_observer_command *com
     }
 }
 
+// Offsets the eye position along the camera track for the unit pitch and yaw and returns the unit facing.
 // @retail 0x23ca20
-void function_23ca20(long unit_index, point3f *position, vector3f *forward)
+void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward)
 {
     s_camera_unit_view *unit = ((s_camera_object_header_view *)g_4e0300->data)[unit_index & 0xffff].object;
-    s_camera_tracks_23c300 *camera = (s_camera_tracks_23c300 *)function_23c270(unit_index);
-    function_cafc0(unit_index, position);
+    s_camera_track_list *camera = (s_camera_track_list *)camera_get_active(unit_index);
+    unit_get_eye_position(unit_index, position);
     *forward = unit->forward;
     bool alternate = false;
-    byte *object = (byte *)function_badc0(unit_index, 3);
+    byte *object = (byte *)object_try_get(unit_index, 3);
     if (object)
         alternate = (bool)((*(dword *)(object + 0x134) >> 17) & 1);
     real vertical = forward->k;
     real clamped = vertical < -1.f ? -1.f : vertical > 1.f ? 1.f : vertical;
-    real time = function_23c980(camera, (real)asin(clamped), alternate);
+    real time = camera_track_find_pitch_time(camera, (real)asin(clamped), alternate);
     vector3f direction;
     point3f offset;
-    function_23c300(camera, time, &offset, &direction, alternate);
+    camera_track_sample(camera, time, &offset, &direction, alternate);
     struct { real i, j; } planar;
     planar.i = forward->i;
     planar.j = forward->j;
@@ -487,7 +492,7 @@ struct s_player_control_camera
 };
 void player_control_get_camera(long player_index, s_player_control_camera *camera);
 
-struct s_follow_state_23cbb0
+struct s_camera_follow_mode_state
 {
     bool initialized;
     byte unknown01;
@@ -502,7 +507,7 @@ struct s_follow_state_23cbb0
     real pitch;
     real scale;
 };
-struct s_follow_input_23cbb0
+struct s_camera_follow_input
 {
     long user;
     bool active;
@@ -511,13 +516,14 @@ struct s_follow_input_23cbb0
     real pitch;
 };
 
+// Updates the follow view from player input and track offsets, blending changes in unit, seat or track.
 // @retail 0x23cbb0
-void __stdcall function_23cbb0(void *state, void *input, s_observer_command *output)
+void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output)
 {
     s_player_control_camera camera;
-    s_follow_state_23cbb0 *values = (s_follow_state_23cbb0 *)state;
-    s_follow_input_23cbb0 *controls = (s_follow_input_23cbb0 *)input;
-    s_camera_command_23bd70 *command = (s_camera_command_23bd70 *)output;
+    s_camera_follow_mode_state *values = (s_camera_follow_mode_state *)state;
+    s_camera_follow_input *controls = (s_camera_follow_input *)input;
+    s_camera_unit_command *command = (s_camera_unit_command *)output;
     player_control_get_camera(controls->user, &camera);
     command->position = camera.position;
     command->field_of_view = g_54e854;
@@ -538,7 +544,7 @@ void __stdcall function_23cbb0(void *state, void *input, s_observer_command *out
             values->constrained = constrained;
         }
         bool alternate = false;
-        byte *object = (byte *)function_badc0(camera.unit_index, 3);
+        byte *object = (byte *)object_try_get(camera.unit_index, 3);
         if (object)
             alternate = (bool)((*(dword *)(object + 0x134) >> 17) & 1);
         if (alternate != values->alternate)
@@ -558,14 +564,14 @@ void __stdcall function_23cbb0(void *state, void *input, s_observer_command *out
             values->pitch = 0.f;
             values->yaw = 0.f;
         }
-        s_unknown_185ab0_entry *view = &g_4ed284->entries[controls->user];
+        s_player_control_view *view = &g_4ed284->entries[controls->user];
         s_view_angles angles = view->angles;
         real total_pitch = values->pitch + angles.pitch;
         real pitch = total_pitch < -1.57079637f ? -1.57079637f : total_pitch > 1.57079637f ? 1.57079637f : total_pitch;
-        real time = function_23c980((s_camera_tracks_23c300 *)camera.camera, pitch, alternate);
+        real time = camera_track_find_pitch_time((s_camera_track_list *)camera.camera, pitch, alternate);
         vector3f direction;
         point3f offset;
-        function_23c300((s_camera_tracks_23c300 *)camera.camera, time, &offset, &direction, alternate);
+        camera_track_sample((s_camera_track_list *)camera.camera, time, &offset, &direction, alternate);
         real final_yaw = angles.yaw + values->yaw;
         vector3f *forward = &command->forward;
         direction_from_angles(forward, final_yaw, pitch);
@@ -576,10 +582,10 @@ void __stdcall function_23cbb0(void *state, void *input, s_observer_command *out
         command->offset.i = (cosine * distance + offset.x) * values->scale;
         command->offset.j = -values->scale * offset.y;
         command->offset.k = (sine * distance + offset.z) * values->scale;
-        function_ba1d0(camera.unit_index, &command->velocity, 0);
+        object_root_read_velocities(camera.unit_index, &command->velocity, 0);
         command->flags |= 1;
-        function_11d090(forward, &command->up);
+        vector3f_get_up_for_forward(forward, &command->up);
     }
-    function_172520(output);
+    camera_command_make_valid(output);
     values->initialized = true;
 }

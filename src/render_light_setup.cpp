@@ -1,6 +1,6 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_030290.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "render_view_records.h"
 #include "globals.h"
 #include "reset_storage.h"
 #include <math.h>
@@ -15,7 +15,7 @@
 #define k_real_epsilon 0.0001f
 #define k_real_max 3.4028234663852886e+38f
 
-struct s_31f50_object
+struct s_object_hierarchy_bounds_view
 {
 	byte unknown00[0xc];
 	long child;
@@ -25,10 +25,10 @@ struct s_31f50_object
 	real radius;
 };
 
-struct s_31f50_header
+struct s_object_hierarchy_header_view
 {
 	byte unknown00[8];
-	s_31f50_object *object;
+	s_object_hierarchy_bounds_view *object;
 };
 
 PRIVATE inline real bounds_vector_length(vector3f const *vector)
@@ -36,12 +36,13 @@ PRIVATE inline real bounds_vector_length(vector3f const *vector)
 	return (real)sqrt(vector->k * vector->k + vector->j * vector->j + vector->i * vector->i);
 }
 
+// Widens the cylinder about an axis until it holds the object, its children and its siblings.
 // @retail 0x31f50
-void __stdcall function_31f50(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial)
+void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial)
 {
 	if (index != NONE)
 	{
-		s_31f50_object *object = ((s_31f50_header *)g_4e0300->data)[index & 0xffff].object;
+		s_object_hierarchy_bounds_view *object = ((s_object_hierarchy_header_view *)g_4e0300->data)[index & 0xffff].object;
 		vector3f perpendicular;
 		vector3f parallel;
 		vector3f delta;
@@ -56,9 +57,9 @@ void __stdcall function_31f50(long index, point3f const *origin, vector3f const 
 		if (object->radius + length > *axial)
 			*axial = object->radius + length;
 		if (object->child != NONE)
-			function_31f50(object->child, origin, axis, radial, axial);
+			object_shadow_bounds_extend(object->child, origin, axis, radial, axial);
 		if (object->next != NONE)
-			function_31f50(object->next, origin, axis, radial, axial);
+			object_shadow_bounds_extend(object->next, origin, axis, radial, axial);
 	}
 }
 
@@ -84,7 +85,7 @@ __inline void transform_vector(s_camera const *camera, vector3f const *v, vector
 /* the screen bounds of a sphere (centre p, radius) seen through the camera:
    the tangents to it in the horizontal and vertical planes, projected */
 // @retail 0x30290
-void function_30290(point3f const *p, s_view const *view, s_camera const *camera, real radius, box2f *bounds)
+void render_sphere_get_screen_bounds(point3f const *p, s_view const *view, s_camera const *camera, real radius, box2f *bounds)
 {
 	/* read through its address, so the radius stays in its stack slot as in retail */
 	real const *radius_home = &radius;
@@ -179,8 +180,9 @@ void function_30290(point3f const *p, s_view const *view, s_camera const *camera
 	}
 }
 
+// Projects a point in camera space to screen pixels and tells whether it lies on the screen.
 // @retail 0x30710
-bool function_30710(s_camera const *camera, short_rectangle2d const *rect, vector3f const *v, point2f *out, s_view const *view)
+bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *rect, vector3f const *v, point2f *out, s_view const *view)
 {
 	bool result = false;
 	if (!rect)
@@ -224,7 +226,7 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 /* projects the displacement `d` at point `a` onto the screen: the difference between the projections of the point and of
    the point moved along it (moved the other way when that one falls on the eye plane); false when it has no length */
 // @retail 0x30830
-bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
+bool render_project_displacement(vector3f const *d, point3f const *a, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
 {
 	real inv_a = 0.f;
 	real inv_b = 0.f;
@@ -283,9 +285,10 @@ bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera,
 }
 
 /* inline, as Bungie's header math was: the out-of-line copy then gives its callers no register summary, so they assume edx is clobbered across the call, as retail's 360 callers do */
-__declspec(noinline) real function_30bf0(vector3f *v);
+__declspec(noinline) real vector3f_normalize_get_length(vector3f *v);
+// Scales the vector to length 1 and returns its old length, or 0 when it is too short.
 // @retail 0x30bf0
-inline real function_30bf0(vector3f *v)
+inline real vector3f_normalize_get_length(vector3f *v)
 {
 	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
 	if (!(fabs(m) < k_real_epsilon))
@@ -299,16 +302,18 @@ inline real function_30bf0(vector3f *v)
 	return 0.f;
 }
 
+// Gives the center and radius of the object's bounding sphere.
 // @retail 0x30c60
-void function_30c60(dword handle, point3f *position, long *out)
+void object_center_and_radius(dword handle, point3f *position, long *out)
 {
 	s_obj *obj = ((s_obj_array *)g_4e0300->data)->elements[handle & 0xffff].obj;
 	*position = obj->position;
 	*out = obj->unknown3c;
 }
 
+// Sets or clears one of the flags that describe the light being drawn.
 // @retail 0x30ca0
-void function_30ca0(long bit, bool value)
+void light_pass_flag_set(long bit, bool value)
 {
 	if (value)
 		g_4ba014 |= 1 << bit;
@@ -316,8 +321,9 @@ void function_30ca0(long bit, bool value)
 		g_4ba014 &= ~(1 << bit);
 }
 
+// Chooses the shader variant that draws a shadow caster, by model or level geometry; -1 to leave it out.
 // @retail 0x30cd0
-long function_30cd0(bool a, bool b)
+long light_shadow_caster_pass_variant(bool a, bool b)
 {
 	if (a)
 		return -1;
@@ -330,8 +336,9 @@ long function_30cd0(bool a, bool b)
 	return 2;
 }
 
+// Chooses the shader variant of the pass before a light's color, by its shadow and second color; -1 for none.
 // @retail 0x30d10
-long function_30d10(bool a, bool b, bool c)
+long light_shadow_receiver_pass_variant(bool a, bool b, bool c)
 {
 	if (BIT(0)) return NONE;
 	if (*g_4858c4 & 0x20) return 2;
@@ -352,8 +359,9 @@ long function_30d10(bool a, bool b, bool c)
 	return (long)bit;
 }
 
+// Chooses the shader variant that adds the light's color, by its shape, shadow and second color.
 // @retail 0x30da0
-long function_30da0(bool a, bool b)
+long light_color_pass_variant(bool a, bool b)
 {
 	if (BIT(0))
 		return 1;
@@ -365,16 +373,18 @@ long function_30da0(bool a, bool b)
 		return 2;
 	return 3;
 }
+// Chooses the shader variant of the extra pass for a point light with a second color, or -1.
 // @retail 0x30e00
-long function_30e00(bool a)
+long light_second_color_pass_variant(bool a)
 {
 		if (BIT(0) && BIT(1) && a)
 		return 0;
 	return -1;
 }
 
+// Adds, changes or removes an object marker around which a finer shadow is drawn; there is room for 16.
 // @retail 0x30e30
-void function_30e30(long key, long value, bool add, real x)
+void object_shadow_marker_set(long key, long value, bool add, real x)
 {
 	if (key == NONE)
 		return;
@@ -410,18 +420,18 @@ void function_30e30(long key, long value, bool add, real x)
 	}
 }
 
-real function_30bf0(vector3f *v);
+real vector3f_normalize_get_length(vector3f *v);
 
 /* makes vector perpendicular to axis in the plane of both: axis x (vector x axis), normalized by
    0x30bf0, whose length result it returns */
 // @retail 0x31b40
-real function_31b40(vector3f const *axis, vector3f *vector)
+real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 {
 	vector3f cross;
 	cross3f(vector, axis, &cross);
 	normalize3d(&cross);
 	cross3f_staged(axis, &cross, vector);
-	return function_30bf0(vector);
+	return vector3f_normalize_get_length(vector);
 }
 
 extern s_record_pool *g_4e030c;
@@ -437,7 +447,7 @@ struct s_render_entry_110
     byte unknown56[0x110 - 0x56];
 };
 
-struct s_index_flags_31660
+struct s_visibility_list_flags_view
 {
     long identifier;
     short count;
@@ -445,13 +455,13 @@ struct s_index_flags_31660
     word *values;
     long *groups;
 };
-struct s_index_state_31660
+struct s_visibility_lists_flags_view
 {
     byte unknown00[0xc];
-    s_index_flags_31660 *first;
+    s_visibility_list_flags_view *first;
     void *unknown10;
-    s_index_flags_31660 *second;
-    s_index_flags_31660 *third;
+    s_visibility_list_flags_view *second;
+    s_visibility_list_flags_view *third;
 };
 
 #define FLAG(bit) (1 << (bit))
@@ -459,7 +469,7 @@ struct s_index_state_31660
 
 /* sets or clears flags 13 and 12 of the second list's entries of the first group, then of the second
    group when it differs (every entry for NONE), and/or of every entry of the first and third lists */
-static __forceinline void index_state_flags_update_31660(s_index_state_31660 *state, long first_group,
+static __forceinline void index_state_flags_update_31660(s_visibility_lists_flags_view *state, long first_group,
     long second_group, bool update_second, bool update_first_and_third, bool set13, bool set12)
 {
     if (update_second)
@@ -507,8 +517,9 @@ static __forceinline void index_state_flags_update_31660(s_index_state_31660 *st
     }
 }
 
+// Marks which clusters, pieces and objects the light shines on and which cast shadows, by its settings.
 // @retail 0x31660
-void function_31660(long index, long tag, s_index_state_31660 *state,
+void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_view *state,
     long first_group, long second_group, bool skip, bool *output)
 {
     s_render_entry_110 *entry = &((s_render_entry_110 *)g_4e030c->data)[index & 0xffff];

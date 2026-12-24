@@ -13,11 +13,11 @@ static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80
 // the smallest step from one, kept in the data section
 float g_461f10 = 1.1920929e-07f;
 
-struct bool_3058b0
+struct s_havok_box_feature_result
 {
 	bool value;
 
-	bool_3058b0(bool value_)
+	s_havok_box_feature_result(bool value_)
 	{
 		value = value_;
 	}
@@ -25,7 +25,7 @@ struct bool_3058b0
 
 // the closest points of two features, their normal and distance, and the
 // features' keys: the low nibble an axis, the high nibble a corner
-struct feature_305f60
+struct s_havok_box_contact_candidate
 {
 	__m128 first_point;
 	__m128 second_point;
@@ -77,7 +77,7 @@ __forceinline __m128 inverse_sqrt_306f80(__m128 const &value)
 
 // a pair of boxes: their half extents, the tolerances, and the second box's
 // placement in the first's frame
-class pair_305f60
+class c_havok_box_contact_generator
 {
 public:
 	char unknown0[0x20];
@@ -90,11 +90,12 @@ public:
 	__m128 axes[3];
 	__m128 position;
 
-	bool_3058b0 function_306f80(feature_305f60 *feature);
+	s_havok_box_feature_result havok_box_find_edge_contact(s_havok_box_contact_candidate *feature);
 };
 
+// Finds a contact within tolerance when the closest points lie inside two nonparallel box edges.
 // @retail 0x306f80
-bool_3058b0 pair_305f60::function_306f80(feature_305f60 *feature)
+s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_contact(s_havok_box_contact_candidate *feature)
 {
 	int const first_axis = feature->kind & 0xf;
 	__m128 const first_signs = *(__m128 const *)((feature->kind & 0xf0) + (char const *)g_corner_signs_413610);
@@ -143,12 +144,12 @@ bool_3058b0 pair_305f60::function_306f80(feature_305f60 *feature)
 							feature->first_point = first_corner;
 							feature->normal = _mm_xor_ps(unit, *(__m128 const *)g_4124a0);
 							feature->distance = first_306f80(distance);
-							return bool_3058b0(true);
+							return s_havok_box_feature_result(true);
 						}
 					}
 				}
 			}
 		}
 	}
-	return bool_3058b0(false);
+	return s_havok_box_feature_result(false);
 }

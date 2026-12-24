@@ -545,7 +545,7 @@ class Planner:
 # port/play's), and numbers alone are printed: the legs a unit cannot walk on the
 # level's own floors, and the weapons the level lays out within NEAR_WAY of a way,
 # with how near it passes. The game gives a unit the rounds of a lying weapon of
-# a kind it holds within the unit's radius and 0.3 (src/unknown_1502e0.cpp).
+# a kind it holds within the unit's radius and 0.3 (src/player_interaction.cpp).
 NEAR_WAY, TAKEN_WITHIN, LEG_LONGER, LEG_ROOM = 3.0, 0.66, 1.35, 3.0
 # And the places with no floor under them, or none FOOT_ROOM to one of their
 # sides: a leg that cuts a corner is short enough to pass for one that can be walked, and a unit

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a capsule built from its two points and
 // its radius, with one reference.
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 
 // @retail 0x2de0a0
 c_z_capsule_temp::c_z_capsule_temp(void const *first, void const *second, real radius)
@@ -25,14 +25,14 @@ c_z_capsule_temp::c_z_capsule_temp(void const *first, void const *second, real r
 #include "physics_part_tables.h"
 #include "sphere_2deda0.h"
 
-/* as unknown_2ddca0.cpp has it */
-struct descriptor_2ddca0
+/* as havok_capsule_vertex_layout.cpp has it */
+struct s_havok_capsule_vertex_layout
 {
 	long kind;
 	bool flag;
 	long stride;
 
-	descriptor_2ddca0(long kind_, long stride_, bool flag_)
+	s_havok_capsule_vertex_layout(long kind_, long stride_, bool flag_)
 	{
 		kind = kind_;
 		stride = stride_;
@@ -57,7 +57,7 @@ void *c_z_capsule_temp::v3()
 }
 
 /* slot 6, retail 0x2de0f0 */
-void c_z_capsule_temp::get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const
+void c_z_capsule_temp::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 {
 	capsule_segment(this)->c_part_c::get_bounds(transform, tolerance, out);
 }
@@ -69,19 +69,19 @@ float c_z_capsule_temp::reach(__m128 const *direction) const
 }
 
 /* slot 8, retail 0x2de1b0 */
-answer_2deda0 c_z_capsule_temp::cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const
+s_havok_sphere_cast_answer c_z_capsule_temp::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	return capsule_segment(this)->c_part_c::cast_ray(segment, hit);
 }
 
 /* slot 9, retail 0x2df110 */
-void c_z_capsule_temp::collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const
+void c_z_capsule_temp::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	capsule_segment(this)->c_radius_part::collect_hit(query, body, collector);
 }
 
 /* slot 10, retail 0x2ddca0 */
-descriptor_2ddca0 c_z_capsule_temp::get_descriptor() const
+s_havok_capsule_vertex_layout c_z_capsule_temp::get_descriptor() const
 {
 	return capsule_segment(this)->c_part_c::get_descriptor();
 }

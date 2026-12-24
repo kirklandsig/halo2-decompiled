@@ -1,20 +1,20 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include <string.h>
 
 struct s_fog_state;
 struct s_fog_plane_view;
-struct s_12efb0;
-void function_12efb0(long arg_0, point3f const *arg_1, vector3f const *arg_2, s_12efb0 *arg_3);
-bool function_12fea0(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal);
-void function_1301c0(s_fog_state *fog);
-void function_1305d0(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force);
-void function_130bb0(s_fog_state *fog);
-long function_130de0(s_fog_state *fog);
+struct s_fog_cluster_blend_result;
+void fog_state_blend_clusters(long arg_0, point3f const *arg_1, vector3f const *arg_2, s_fog_cluster_blend_result *arg_3);
+bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal);
+void fog_state_validate_layers(s_fog_state *fog);
+void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force);
+void fog_state_validate_sheets(s_fog_state *fog);
+long fog_state_choose_mode(s_fog_state *fog);
 
-struct s_12e5e0
+struct s_view_fog_state
 {
 	long field_0;
 	color3f field_4;
@@ -56,7 +56,7 @@ struct s_12e5e0
 	real field_11c;
 };
 
-struct s_12e5e1
+struct s_fog_tag_flags
 {
 	byte field_0 : 1;
 	byte field_1 : 1;
@@ -70,17 +70,18 @@ point3f g_4e64bc;
 extern real g_4e6738;
 extern real g_4e673c;
 
-static __forceinline real function_12e5e1(real arg_0)
+static __forceinline real fog_color_channel_pin(real arg_0)
 {
 	if (arg_0 < 0.0f) arg_0 = 0.0f;
 	else if (arg_0 > 1.0f) arg_0 = 1.0f;
 	return arg_0;
 }
 
+// Works out the fog of a view from its cluster, position and direction, with its background color.
 // @retail 0x12e5e0
-void function_12e5e0(long arg_1, byte *arg_6, point3f const *arg_2, vector3f const *arg_3, byte arg_4, bool arg_5)
+void fog_state_compute_for_view(long arg_1, byte *arg_6, point3f const *arg_2, vector3f const *arg_3, byte arg_4, bool arg_5)
 {
-	s_12e5e0 *arg_0 = (s_12e5e0 *)arg_6;
+	s_view_fog_state *arg_0 = (s_view_fog_state *)arg_6;
 	memset(arg_0, 0, sizeof(*arg_0));
 	arg_0->field_6c = NONE;
 	arg_0->field_9c = NONE;
@@ -88,12 +89,12 @@ void function_12e5e0(long arg_1, byte *arg_6, point3f const *arg_2, vector3f con
 	if (g_4e0348 && g_4e0350 && arg_1 != NONE && arg_5)
 	{
 		g_4e64bc = *arg_2;
-		function_12efb0(arg_1, arg_2, arg_3, (s_12efb0 *)arg_0);
-		bool local_0 = function_12fea0((s_fog_state *)arg_0, arg_1, arg_2, arg_3);
-		function_1301c0((s_fog_state *)arg_0);
-		function_1305d0(arg_2, arg_1, (s_fog_plane_view *)arg_0, local_0);
-		function_130bb0((s_fog_state *)arg_0);
-		long local_1 = function_130de0((s_fog_state *)arg_0);
+		fog_state_blend_clusters(arg_1, arg_2, arg_3, (s_fog_cluster_blend_result *)arg_0);
+		bool local_0 = fog_state_find_plane((s_fog_state *)arg_0, arg_1, arg_2, arg_3);
+		fog_state_validate_layers((s_fog_state *)arg_0);
+		fog_state_blend_by_plane_depth(arg_2, arg_1, (s_fog_plane_view *)arg_0, local_0);
+		fog_state_validate_sheets((s_fog_state *)arg_0);
+		long local_1 = fog_state_choose_mode((s_fog_state *)arg_0);
 		arg_0->field_0 = local_1;
 		if (arg_4)
 		{
@@ -133,20 +134,20 @@ void function_12e5e0(long arg_1, byte *arg_6, point3f const *arg_2, vector3f con
 				real local_5 = (1.0f - local_6) * local_2;
 				color3f const &first = arg_0->field_1c;
 				color3f const &second = arg_0->field_34;
-				arg_0->field_4.red = function_12e5e1(local_4 * first.red + second.red * local_5);
-				arg_0->field_4.green = function_12e5e1(local_4 * first.green + second.green * local_5);
-				arg_0->field_4.blue = function_12e5e1(local_4 * first.blue + second.blue * local_5);
+				arg_0->field_4.red = fog_color_channel_pin(local_4 * first.red + second.red * local_5);
+				arg_0->field_4.green = fog_color_channel_pin(local_4 * first.green + second.green * local_5);
+				arg_0->field_4.blue = fog_color_channel_pin(local_4 * first.blue + second.blue * local_5);
 				arg_0->field_14 = arg_0->field_30 > arg_0->field_48 ? arg_0->field_30 : arg_0->field_48;
 				arg_0->field_18 = true;
 			}
 		}
 		if (local_1 == 3 && arg_0->field_9c != NONE && arg_0->field_10c == 0.0f && arg_0->field_118 == 0.0f)
 		{
-			if ((bool)((s_12e5e1 *)g_4e3b44[arg_0->field_9c & 0xffff].bytes)->field_0)
+			if ((bool)((s_fog_tag_flags *)g_4e3b44[arg_0->field_9c & 0xffff].bytes)->field_0)
 				arg_0->field_114 = true;
 		}
 		if (arg_0->field_6c != NONE)
-			arg_0->field_98 = (bool)((s_12e5e1 *)g_4e3b44[arg_0->field_6c & 0xffff].bytes)->field_1;
+			arg_0->field_98 = (bool)((s_fog_tag_flags *)g_4e3b44[arg_0->field_6c & 0xffff].bytes)->field_1;
 		g_4e6738 = arg_0->field_e0;
 		g_4e673c = arg_0->field_ec;
 	}

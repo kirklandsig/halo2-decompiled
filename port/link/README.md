@@ -321,9 +321,9 @@ else of `CHANGED`: read both definitions, then set the row right. There are 13:
 
 | Name | Kept | Is it right |
 | --- | --- | --- |
-| `function_2cb510`, packs the state of a game for a machine that joins and the report after a game | the port's | yes, until the packing library's own two functions (`0x2cb640`, `0x2cb960`) are written: the game's calls them |
+| `zlib_pack_buffer`, packs the state of a game for a machine that joins and the report after a game | the port's | yes, until the packing library's own two functions (`0x2cb640`, `0x2cb960`) are written: the game's calls them |
 | the network page allocator's table of functions | the port's, on purpose | yes: the game calls through all fourteen entries, and the game's file gives one |
-| `function_199e2e`, `function_199f34`, the session's end and its count of machines | the game's | yes: the port's do nothing and answer 0 |
+| `session_lobby_leave_both`, `session_party_machine_count`, the session's end and its count of machines | the game's | yes: the port's do nothing and answer 0 |
 | nine globals: `g_485a80`, `g_4e0344`, `g_4e0348`, `g_4e0350`, `g_4e3b44`, `g_4e6948`, `g_510c54`, `g_527330`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
 
 ### A program with a function missing
@@ -769,7 +769,7 @@ wrong one of two class tables.
    and `--windows-dlls`, is untried too.
 2. **Speed** is in the port's graphics: with the processor drawing, the game's own code is a small part of a frame. What
    the link can give is in place (the optimised build, SSE2, code at a fixed address).
-3. **`g_0047fda0`** (`src/unknown_0350e0.cpp`), the light an object's own shadow is drawn with, is declared as 0xb8 bytes
+3. **`g_0047fda0`** (`src/render_lights_shadows_sky.cpp`), the light an object's own shadow is drawn with, is declared as 0xb8 bytes
    and read to 0xe4. The words read there today are never the ones the code looks for, so nothing shows. The game's
    source would declare it whole.
 4. **Five size checks** in the game's source stop the Linux-named link: `include/session_lobby_screen.h` (two),

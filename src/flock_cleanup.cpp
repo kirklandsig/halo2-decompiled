@@ -1,23 +1,23 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "data_array.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
 extern s_record_pool *g_51ecb4;
-void __stdcall function_b8540(long);
+void __stdcall object_request_deletion(long);
 
-struct s_292e00 { short field_0; short field_2; long field_4; byte field_8[0x20]; };
-struct s_292e01 { byte field_0[0x134]; long field_134; byte field_138[2]; short field_13a; };
-struct s_292e02 { byte field_0[8]; s_292e01 *field_8; };
-struct s_292e03 { long field_0; long field_4; long field_8; };
-struct s_292e04 { s_292e00 *field_0; s_record_pool_iterator field_4; long field_10; };
+struct s_flock_cleanup_record { short field_0; short field_2; long field_4; byte field_8[0x20]; };
+struct s_flock_cleanup_object { byte field_0[0x134]; long field_134; byte field_138[2]; short field_13a; };
+struct s_flock_cleanup_object_header { byte field_0[8]; s_flock_cleanup_object *field_8; };
+struct s_flock_membership_links { long field_0; long field_4; long field_8; };
+struct s_flock_cleanup_iterator { s_flock_cleanup_record *field_0; s_record_pool_iterator field_4; long field_10; };
 
-PRIVATE __forceinline s_292e03 *function_292ed3(s_292e01 *arg_0)
+PRIVATE __forceinline s_flock_membership_links *flock_get_object_membership(s_flock_cleanup_object *arg_0)
 {
-    return arg_0->field_134 == 1 ? (s_292e03 *)((byte *)arg_0 + arg_0->field_13a) : NULL;
+    return arg_0->field_134 == 1 ? (s_flock_membership_links *)((byte *)arg_0 + arg_0->field_13a) : NULL;
 }
-PRIVATE __forceinline void function_292e19(s_292e04 *arg_0)
+PRIVATE __forceinline void flock_cleanup_iterator_begin(s_flock_cleanup_iterator *arg_0)
 {
     if (g_4f55d0->active)
     {
@@ -25,17 +25,17 @@ PRIVATE __forceinline void function_292e19(s_292e04 *arg_0)
         arg_0->field_4.index = NONE;
     }
 }
-PRIVATE __forceinline s_292e00 *function_292e30(s_292e04 *arg_0)
+PRIVATE __forceinline s_flock_cleanup_record *flock_cleanup_iterator_next(s_flock_cleanup_iterator *arg_0)
 {
     arg_0->field_0 = NULL;
     if (g_4f55d0->active)
     {
-        arg_0->field_0 = (s_292e00 *)data_iterator_next_inlined(&arg_0->field_4);
+        arg_0->field_0 = (s_flock_cleanup_record *)data_iterator_next_inlined(&arg_0->field_4);
         arg_0->field_10 = arg_0->field_4.datum_index;
     }
     return arg_0->field_0;
 }
-PRIVATE __forceinline void function_292ea2(long arg_0)
+PRIVATE __forceinline void flock_delete_member_chain(long arg_0)
 {
     bool done = false;
     while (!done)
@@ -47,34 +47,36 @@ PRIVATE __forceinline void function_292ea2(long arg_0)
         }
         else
         {
-            s_292e01 *local_1 = ((s_292e02 *)g_4e0300->data)[arg_0 & 0xffff].field_8;
-            s_292e03 *local_2 = function_292ed3(local_1);
+            s_flock_cleanup_object *local_1 = ((s_flock_cleanup_object_header *)g_4e0300->data)[arg_0 & 0xffff].field_8;
+            s_flock_membership_links *local_2 = flock_get_object_membership(local_1);
             arg_0 = local_2 ? local_2->field_8 : NONE;
-            local_2 = function_292ed3(local_1);
+            local_2 = flock_get_object_membership(local_1);
             if (local_2) local_2->field_0 = NONE;
-            function_b8540(local_0);
+            object_request_deletion(local_0);
         }
     }
 }
 
+// Requests deletion of all flock members and invalidates the flock pool on map unload.
 // @retail 0x292e00
-void function_292e00()
+void flock_invalidate_map_storage()
 {
-    s_292e04 local_0;
-    function_292e19(&local_0);
-    while (function_292e30(&local_0))
-        function_292ea2(((s_292e00 *)g_51ecb4->data)[local_0.field_10 & 0xffff].field_4);
+    s_flock_cleanup_iterator local_0;
+    flock_cleanup_iterator_begin(&local_0);
+    while (flock_cleanup_iterator_next(&local_0))
+        flock_delete_member_chain(((s_flock_cleanup_record *)g_51ecb4->data)[local_0.field_10 & 0xffff].field_4);
     g_51ecb4->valid = false;
 }
 
+// Requests deletion of all member objects and releases each flock record when leaving a structure BSP.
 // @retail 0x292f60
-void function_292f60()
+void flock_dispose_from_old_bsp()
 {
-    s_292e04 local_0;
-    function_292e19(&local_0);
-    while (function_292e30(&local_0))
+    s_flock_cleanup_iterator local_0;
+    flock_cleanup_iterator_begin(&local_0);
+    while (flock_cleanup_iterator_next(&local_0))
     {
-        function_292ea2(((s_292e00 *)g_51ecb4->data)[local_0.field_10 & 0xffff].field_4);
+        flock_delete_member_chain(((s_flock_cleanup_record *)g_51ecb4->data)[local_0.field_10 & 0xffff].field_4);
         record_pool_release(g_51ecb4, local_0.field_10);
     }
 }

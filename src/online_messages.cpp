@@ -3,7 +3,7 @@
    their details (task type 38), attachments (type 39) and deleting them
    (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -12,12 +12,12 @@
 #include "online_message_entries.h"
 #include "loop_allocator.h"
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_058ee0.h"
-#include "unknown_19b510.h"
+#include "network_session_records.h"
+#include "party_and_match_sessions.h"
+#include "dialog_screens.h"
 
-void function_08ebd0(s_entry_source *source, s_entry *entry);
-long function_8eda0(long state);
+void online_message_entry_from_summary(s_entry_source *source, s_entry *entry);
+long online_message_get_details_tag(long state);
 
 #define k_maximum_messages 125
 
@@ -31,7 +31,7 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entrie
 	if (online_logon_connected() && SUCCEEDED(XOnlineMessageEnumerate(controller_index, summaries, &summary_count)))
 	{
 		for (DWORD i = 0; i < summary_count; i++)
-			function_08ebd0((s_entry_source *)&summaries[i], &entries[i]);
+			online_message_entry_from_summary((s_entry_source *)&summaries[i], &entries[i]);
 		*count = summary_count;
 	}
 }
@@ -92,7 +92,7 @@ long online_message_details(DWORD controller_index, const s_entry *entry)
 
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = online_task_try_get(task_index);
+		s_online_operation_record *task = online_task_try_get(task_index);
 		if (task)
 		{
 			if (SUCCEEDED(XOnlineMessageDetails(controller_index, entry->unknown20, XONLINE_MSG_FLAG_READ, 0, NULL, (PXONLINETASK_HANDLE)&task->handle)))
@@ -103,7 +103,7 @@ long online_message_details(DWORD controller_index, const s_entry *entry)
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}
@@ -121,10 +121,10 @@ bool online_message_details_get_property(long task_index, long property, void *b
 	*too_small = false;
 	*required_size = 0;
 
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task && online_logon_connected())
 	{
-		HRESULT hr = XOnlineMessageDetailsGetResultsProperty((XONLINETASK_HANDLE)task->handle, (WORD)function_8eda0(property), size, buffer, &size, NULL);
+		HRESULT hr = XOnlineMessageDetailsGetResultsProperty((XONLINETASK_HANDLE)task->handle, (WORD)online_message_get_details_tag(property), size, buffer, &size, NULL);
 		result = SUCCEEDED(hr);
 		if (!result && hr == 0x80155a02)
 		{
@@ -142,14 +142,14 @@ long online_message_download_attachment(long details_task_index, long property, 
 
 	if (online_task_poll(details_task_index) == 2)
 	{
-		s_type_9df9da *local_c5a52a = function_6b910(details_task_index);
+		s_online_operation_record *local_c5a52a = online_task_from_index(details_task_index);
 		if (local_c5a52a && online_logon_connected())
 		{
 			task_index = online_task_new_if_logged_on();
-			s_type_9df9da *task = function_6b910(task_index);
+			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
 			{
-				if (SUCCEEDED(XOnlineMessageDownloadAttachmentToMemory((XONLINETASK_HANDLE)local_c5a52a->handle, (WORD)function_8eda0(property),
+				if (SUCCEEDED(XOnlineMessageDownloadAttachmentToMemory((XONLINETASK_HANDLE)local_c5a52a->handle, (WORD)online_message_get_details_tag(property),
 					(PBYTE)buffer, size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 				{
 					long local_0 = local_c5a52a->controller_index;
@@ -159,7 +159,7 @@ long online_message_download_attachment(long details_task_index, long property, 
 				}
 				else
 				{
-					function_6b640(task_index);
+					online_task_close(task_index);
 					task_index = NONE;
 				}
 			}
@@ -176,7 +176,7 @@ bool online_message_download_get_results(long task_index, DWORD *received_size, 
 	*total_size = 0;
 	if (online_task_poll(task_index) == 2)
 	{
-		s_type_9df9da *task = function_6b910(task_index);
+		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task && online_logon_connected() &&
 			SUCCEEDED(XOnlineMessageDownloadAttachmentToMemoryGetResults((XONLINETASK_HANDLE)task->handle, data, received_size, total_size)))
 		{
@@ -191,7 +191,7 @@ void online_message_block_reset(s_state_block *block)
 {
 	if (block->unknown218 != NONE)
 	{
-		function_6b640(block->unknown218);
+		online_task_close(block->unknown218);
 		block->unknown218 = NONE;
 	}
 	XONLINE_MSG_HANDLE message = (XONLINE_MSG_HANDLE)block->unknown21c;
@@ -297,7 +297,7 @@ void online_message_block_set_property(s_state_block *block, long property, cons
 
 extern s_loop_allocator *g_51e998;
 
-/* loop_free (0x18e430) and function_1a4826 (0x1a4826), inlined here */
+/* loop_free (0x18e430) and user_interface_memory_pool_return_block (0x1a4826), inlined here */
 static inline void loop_free_inline(s_loop_allocator *loop, void **pointer)
 {
 	s_loop_block *block = (s_loop_block *)*pointer - 1;
@@ -328,7 +328,7 @@ static inline void user_interface_free_inline(void *pointer)
 
 /* frees a message block (allocated from the user interface's pool) */
 // @retail 0x8fa30
-void function_08fa30(s_state_block *block)
+void online_message_block_free(s_state_block *block)
 {
 	if (block->active)
 		online_message_block_reset(block);
@@ -357,7 +357,7 @@ struct s_message_player_slot
 	byte unknownb82[0xc70 - 0xb82];
 };
 
-/* a view of the online task screen (unknown_1a2ca7.cpp) */
+/* a view of the online task screen (friends_and_clan_lists.cpp) */
 class c_online_task_screen;
 struct s_message_task_screen
 {
@@ -372,11 +372,11 @@ struct s_message_task_screen
 
 struct s_player_identity;
 
-/* unknown_054fe0.cpp */
+/* session_local_users.cpp */
 s_long_pair *network_session_interface_get_data_4999(void);
 
 /* online_tasks.cpp */
-HRESULT online_task_continue(s_type_9df9da *task);
+HRESULT online_task_continue(s_online_operation_record *task);
 
 /* unknown_0b49a0.cpp: the error string of a Live result */
 dword online_result_get_error_string(dword key);
@@ -384,18 +384,18 @@ dword online_result_get_error_string(dword key);
 /* player_slots.cpp */
 bool player_slot_get_identity(long index, s_player_identity *identity);
 
-/* unknown_147f6d.cpp */
-void function_1487c3(long controller_index, long task_index, long callback, long value, long context);
+/* window_manager.cpp */
+void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
 
-/* unknown_19b510.cpp */
+/* dialog_screens.cpp */
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 
-/* unknown_1a2ca7.cpp: the pending friend request */
-#include "unknown_x8d43e5.h"
+/* friends_and_clan_lists.cpp: the pending friend request */
+#include "friends_and_clan_lists.h"
 
 void online_task_screen_dispose_task(c_online_task_screen *screen);
 
-/* function_1a3294 and online_task_screen_finish (unknown_1a2ca7.cpp),
+/* clan_identity_cache_clear and online_task_screen_finish (friends_and_clan_lists.cpp),
    inlined here */
 static inline void friend_request_clear(void)
 {
@@ -493,11 +493,11 @@ void online_message_block_create(s_state_block *block, long controller_index)
 static inline s_long_pair *network_session_interface_get_data_4999_inline(void)
 {
 	s_long_pair *result = 0;
-	c_class_58d20 *session = 0;
+	c_network_game_session *session = 0;
 
 	if (g_527330.initialized)
 	{
-		c_class_58d20 *session_a = (c_class_58d20 *)g_527330.session_a;
+		c_network_game_session *session_a = (c_network_game_session *)g_527330.session_a;
 		long state = session_a->state;
 		if (state && state > 2 && state <= 8)
 			session = session_a;
@@ -507,12 +507,12 @@ static inline s_long_pair *network_session_interface_get_data_4999_inline(void)
 	return result;
 }
 
-static inline c_class_58d20 *message_network_session_get_live(void)
+static inline c_network_game_session *message_network_session_get_live(void)
 {
-	c_class_58d20 *result = 0;
+	c_network_game_session *result = 0;
 	if (g_527330.initialized)
 	{
-		c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
 		long state = session->state;
 		if (state && state > 2 && state <= 8)
 			result = session;
@@ -520,7 +520,7 @@ static inline c_class_58d20 *message_network_session_get_live(void)
 	return result;
 }
 
-static inline s_long_pair *message_session_get_data_4999(c_class_58d20 *session)
+static inline s_long_pair *message_session_get_data_4999(c_network_game_session *session)
 {
 	s_long_pair *result = 0;
 	if (session->flag4998)
@@ -531,14 +531,14 @@ static inline s_long_pair *message_session_get_data_4999(c_class_58d20 *session)
 static inline s_long_pair *network_session_interface_get_data_4999_inline2(void)
 {
 	s_long_pair *result = 0;
-	c_class_58d20 *session = message_network_session_get_live();
+	c_network_game_session *session = message_network_session_get_live();
 	if (session)
 		result = message_session_get_data_4999(session);
 	return result;
 }
 
 #pragma optimize("g", off)
-PRIVATE __forceinline s_long_pair *function_8f174(c_class_58d20 *arg_0, long arg_1)
+PRIVATE __forceinline s_long_pair *online_message_get_session_id(c_network_game_session *arg_0, long arg_1)
 {
  s_long_pair *local_0 = 0;
  if (arg_1 > 2 && arg_1 <= 8)
@@ -549,14 +549,14 @@ PRIVATE __forceinline s_long_pair *function_8f174(c_class_58d20 *arg_0, long arg
  return local_0;
 }
 #pragma optimize("", on)
-PRIVATE __forceinline s_long_pair *function_8f175(void)
+PRIVATE __forceinline s_long_pair *online_message_get_current_session_id(void)
 {
  s_long_pair *local_0 = 0;
  if (g_527330.initialized)
  {
-  c_class_58d20 *local_1 = (c_class_58d20 *)g_527330.session_a;
+  c_network_game_session *local_1 = (c_network_game_session *)g_527330.session_a;
   long local_2 = local_1->state;
-  if (local_2) local_0 = function_8f174(local_1, local_2);
+  if (local_2) local_0 = online_message_get_session_id(local_1, local_2);
  }
  return local_0;
 }
@@ -585,7 +585,7 @@ void online_message_block_set_properties(s_state_block *block, long controller_i
 	if (block->unknown4 == 3)
 	{
 		s_long_pair *session_id;
-		session_id = function_8f175();
+		session_id = online_message_get_current_session_id();
 		if (session_id)
 			online_message_block_set_property(block, 5, session_id, 8);
 		else
@@ -613,7 +613,7 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_state_block
 	long task_index = online_task_new_if_logged_on();
 
 	block->unknown218 = task_index;
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
 		bool by_xuid = true;
@@ -637,7 +637,7 @@ HRESULT online_message_block_send_friend_request(const XUID *xuid, s_state_block
 			return result;
 		}
 	failed:
-		function_6b640(block->unknown218);
+		online_task_close(block->unknown218);
 	}
 	block->unknown218 = NONE;
 	return result;
@@ -650,7 +650,7 @@ HRESULT online_message_block_send_team_recruit(s_state_block *block, long contro
 	long task_index = online_task_new_if_logged_on();
 
 	block->unknown218 = task_index;
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
 		s_message_player_slot *slot = &message_player_slots()[controller_index];
@@ -681,11 +681,11 @@ HRESULT online_message_block_send_team_recruit(s_state_block *block, long contro
 				goto local_0;
 			}
 		failed:
-			function_6b640(block->unknown218);
+			online_task_close(block->unknown218);
 			block->unknown218 = NONE;
 			goto local_0;
 		}
-		function_6b640(task_index);
+		online_task_close(task_index);
 		block->unknown218 = NONE;
 		goto local_0;
 	}
@@ -700,7 +700,7 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_long_pair
 	long task_index = online_task_new_if_logged_on();
 
 	block->unknown218 = task_index;
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
 		HRESULT result = XOnlineGameInviteSend(controller_index, (word)recipient_count, recipients, *(XNKID *)session_id, 0,
@@ -712,7 +712,7 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_long_pair
 			task->type = 0x24;
 			return result;
 		}
-		function_6b640(block->unknown218);
+		online_task_close(block->unknown218);
 		block->unknown218 = NONE;
 		return result;
 	}
@@ -727,7 +727,7 @@ HRESULT online_message_block_send_message(long controller_index, s_state_block *
 	long task_index = online_task_new_if_logged_on();
 
 	block->unknown218 = task_index;
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
 		result = XOnlineMessageSend(controller_index, (XONLINE_MSG_HANDLE)block->unknown21c, recipient_count, recipients, NULL, (PXONLINETASK_HANDLE)&task->handle);
@@ -739,7 +739,7 @@ HRESULT online_message_block_send_message(long controller_index, s_state_block *
 			online_task_continue(task);
 			return result;
 		}
-		function_6b640(block->unknown218);
+		online_task_close(block->unknown218);
 	}
 	block->unknown218 = NONE;
 	return result;
@@ -762,7 +762,7 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 		{
 			if (status <= 2 || status > 5)
 				return;
-			s_type_9df9da *task = function_6b910(task_index);
+			s_online_operation_record *task = online_task_from_index(task_index);
 			if (task)
 				error = online_result_get_error_string(online_task_continue(task));
 			local_0 = true;
@@ -771,7 +771,7 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 	s_state_block *block = view->block;
 	if (block && block->unknown4 == 2)
 		friend_request_clear();
-	function_08fa30(block);
+	online_message_block_free(block);
 	online_task_screen_finish_inline((c_online_task_screen *)view);
 	if (local_0 && error != 0x90)
 		dialog_ok_show(1, error, 4, view->user_flags, 0, 0);
@@ -807,14 +807,14 @@ void online_message_block_send(s_state_block *block, long controller_index, cons
 	else
 	{
 		block->unknown8 = 3;
-		function_1487c3(controller_index, block->unknown218, (long)online_message_block_send_finished, 0, (long)block);
+		online_task_screen_open(controller_index, block->unknown218, (long)online_message_block_send_finished, 0, (long)block);
 	}
 }
 
 /* sends a friend request or a team recruit to a gamertag; the task, or NONE
    (the block is freed then) */
 // @retail 0x8ef90
-long function_08ef90(s_state_block *block, long controller_index, const char *gamertag)
+long online_message_send_to_gamertag(s_state_block *block, long controller_index, const char *gamertag)
 {
 	if (block->unknown4 > 0 && block->unknown4 <= 2)
 		online_message_block_create(block, controller_index);
@@ -826,14 +826,14 @@ long function_08ef90(s_state_block *block, long controller_index, const char *ga
 	}
 	long task_index = block->unknown218;
 	if (task_index == NONE)
-		function_08fa30(block);
+		online_message_block_free(block);
 	return task_index;
 }
 
 /* sends the block to users (a game invite or a message needs a text or an
    attachment); the task, or NONE (the block is freed then) */
 // @retail 0x8eff0
-long function_08eff0(s_state_block *block, long controller_index, const XUID *recipients, long recipient_count)
+long online_message_send_to_users(s_state_block *block, long controller_index, const XUID *recipients, long recipient_count)
 {
 	long kind = block->unknown4;
 
@@ -847,6 +847,6 @@ long function_08eff0(s_state_block *block, long controller_index, const XUID *re
 	}
 	long task_index = block->unknown218;
 	if (task_index == NONE)
-		function_08fa30(block);
+		online_message_block_free(block);
 	return task_index;
 }

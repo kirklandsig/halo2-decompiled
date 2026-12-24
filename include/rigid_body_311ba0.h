@@ -2,15 +2,15 @@
 #define RIGID_BODY_311BA0_H
 #include "tagged_objects_2e4ff0.h"
 
-class part_311940;
-class typed_311410;
+class c_havok_body_motion;
+class c_havok_body_motion_type;
 
 // the object: built on the one 0x30beb0 builds
-class c_311ba0 : public class_30bf50
+class c_havok_rigid_body : public c_havok_physics_entity
 {
 public:
-	c_311ba0(s_311340 const *description);
-	virtual ~c_311ba0();
+	c_havok_rigid_body(s_havok_body_description const *description);
+	virtual ~c_havok_rigid_body();
 	virtual void *v3();
 
 	char unknown4[8 - 4];
@@ -19,7 +19,7 @@ public:
 	long unknown10;
 	char *field_14;
 	char unknown18[0x3c - 0x18];
-	union { part_311940 *part; typed_311410 *field_3c; };
+	union { c_havok_body_motion *part; c_havok_body_motion_type *field_3c; };
 	bool kind_7;
 	char unknown41[3];
 	void *group;

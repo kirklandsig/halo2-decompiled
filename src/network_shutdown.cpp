@@ -1,15 +1,15 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /Gr
-/* UNKNOWN_08DD70.CPP: the network dispose: releases the pending messages,
+/* NETWORK_SHUTDOWN.CPP: the network dispose: releases the pending messages,
    the online tasks, the sessions, the observer, the message handler, the
    gateway and the link, then clears the network globals. */
-#include "unknown_11c920.h"
-#include "unknown_075870.h"
+#include "base_definitions.h"
+#include "session_channel_observer.h"
 #include <string.h>
 #include <xtl.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_0662e0.h"
+#include "network_session_records.h"
+#include "network_configuration_records.h"
 
 struct s_system_link_globals
 {
@@ -19,10 +19,10 @@ struct s_system_link_globals
 };
 #include "system_link_globals.h"
 
-class c_class_93590;
-class c_class_938e0;
+class c_packet_link;
+class c_session_message_dispatcher;
 struct s_network_message_gateway;
-class c_type_659ceb;
+class c_network_message_type_table;
 struct s_session_interface_globals;
 struct s_search_value_globals;
 
@@ -32,28 +32,28 @@ extern bool g_4d8ba0;
 #include "online_round_state.h"
 extern s_search_value_globals g_509450;
 extern s_session_interface_globals g_4cd868;
-extern c_class_93590 *g_510560;
+extern c_packet_link *g_510560;
 extern s_network_message_gateway *g_510568;
 extern s_network_observer *g_510570;
-extern c_class_58d20 *g_510574;
+extern c_network_game_session *g_510574;
 
 /* the message handlers' block (0x5a0 bytes) and the message handler */
-c_type_659ceb *g_510564;
-c_class_938e0 *g_51056c;
+c_network_message_type_table *g_510564;
+c_session_message_dispatcher *g_51056c;
 
-void __stdcall function_8e0f0(long index, long result);
+void __stdcall pending_message_finish(long index, long result);
 void pending_messages_reset(void);
 void online_result_registration_clear(void);
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 void online_tasks_dispose(void);
 void network_session_manager_dispose(void);
-void function_b3670(void);
-void function_b31b0(void);
-void network_session_close(c_class_58d20 *session);
+void session_search_end(void);
+void online_search_stop(void);
+void network_session_close(c_network_game_session *session);
 void network_observer_dispose_channels(s_network_observer *observer);
-void function_81f80(void);
-void network_link_close_connections(c_class_93590 *link);
-void network_link_close(c_class_93590 *link);
+void network_memory_dispose(void);
+void network_link_close_connections(c_packet_link *link);
+void network_link_close(c_packet_link *link);
 
 /* the fields of a session that the dispose resets */
 struct s_session_slot
@@ -98,30 +98,31 @@ struct s_handler_slot
 	void *unknown14;
 };
 
+// Ends all messages, tasks, sessions and connections of the network and clears its globals.
 // @retail 0x8dd70
-void function_8dd70(void)
+void network_shut_down_subsystems(void)
 {
 	if (g_4d8ba0)
 	{
 		for (long index = 0; index < 32; index++)
-			function_8e0f0(index, 13);
+			pending_message_finish(index, 13);
 		pending_messages_reset();
 		online_result_registration_clear();
 		if (g_510584 != NONE)
 		{
-			function_6b640(g_510584);
+			online_task_close(g_510584);
 			g_510584 = NONE;
 		}
 		g_510580 = false;
 		online_tasks_dispose();
 		g_4cf8e0 = false;
 		if (g_510518 && g_510530 != NONE)
-			function_6b640(g_510530);
+			online_task_close(g_510530);
 		memset(&g_509450, 0, 0x70f8);
 		memset(&g_4cd868, 0, 0x7d8);
 		network_session_manager_dispose();
-		function_b3670();
-		function_b31b0();
+		session_search_end();
+		online_search_stop();
 		memset(&g_4d8ea8, 0, sizeof(g_4d8ea8));
 		for (long index = 0; index < 3; index++)
 		{
@@ -129,7 +130,7 @@ void function_8dd70(void)
 			if (session->owners)
 				session->owners[session->owner_index] = 0;
 			if (session->state != NONE)
-				network_session_close((c_class_58d20 *)session);
+				network_session_close((c_network_game_session *)session);
 			session->state = NONE;
 			session->value18 = NONE;
 			session->value14 = 0;
@@ -137,9 +138,9 @@ void function_8dd70(void)
 			session->observer = 0;
 		}
 		network_observer_dispose_channels(g_510570);
-		function_81f80();
+		network_memory_dispose();
 		/* read through their addresses: retail treats these pointers as ones a store may alias */
-		s_handler_slot *handler = (s_handler_slot *)*(c_class_938e0 *const *)&g_51056c;
+		s_handler_slot *handler = (s_handler_slot *)*(c_session_message_dispatcher *const *)&g_51056c;
 		if (((s_handler_slot *)g_51056c)->initialized)
 		{
 			if (((s_handler_slot *)g_51056c)->gateway)
@@ -165,7 +166,7 @@ void function_8dd70(void)
 			gateway->initialized = false;
 		}
 		memset(g_510564, 0, 0x5a0);
-		c_class_93590 *link = *(c_class_93590 *const *)&g_510560;
+		c_packet_link *link = *(c_packet_link *const *)&g_510560;
 		network_link_close_connections(link);
 		network_link_close(link);
 		((s_link_slot *)link)->out_of_band_consumer = 0;

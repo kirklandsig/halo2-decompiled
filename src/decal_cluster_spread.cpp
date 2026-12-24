@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_180B60.CPP: vectors packed into 32 bits (11, 11 and 10 signed
+/* DECAL_CLUSTER_SPREAD.CPP: vectors packed into 32 bits (11, 11 and 10 signed
    bits, rounded down) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include <math.h>
 
@@ -40,11 +40,12 @@ struct s_cluster_reference
 
 #include "cluster_marks_storage.h"
 
-short __stdcall function_14a5b0(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
-long __stdcall function_17d100(long cluster_index, long datum_index);
+short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
+long __stdcall decal_copy_to_cluster(long cluster_index, long datum_index);
 
+// Copies a decal to every other cluster within its radius and chains the copies to it.
 // @retail 0x180b60
-void __stdcall function_180b60(s_cluster_query const *query, real radius_squared, long datum_index)
+void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radius_squared, long datum_index)
 {
 	short clusters[0x200];
 	real radius = (real)sqrt(radius_squared);
@@ -56,7 +57,7 @@ void __stdcall function_180b60(s_cluster_query const *query, real radius_squared
 		{
 			g_4e7414++;
 			g_4e7411 = true;
-			count = function_14a5b0(query->cluster_index, &query->point, radius, 0x200, clusters);
+			count = structure_flood_from_sphere(query->cluster_index, &query->point, radius, 0x200, clusters);
 			g_4e7411 = false;
 		}
 		else
@@ -76,7 +77,7 @@ void __stdcall function_180b60(s_cluster_query const *query, real radius_squared
 		long cluster_index = clusters[i];
 		if (cluster_index != query->cluster_index)
 		{
-			long next = function_17d100(cluster_index, datum_index);
+			long next = decal_copy_to_cluster(cluster_index, datum_index);
 			if (next == NONE)
 			{
 				break;

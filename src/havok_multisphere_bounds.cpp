@@ -4,13 +4,13 @@
 // transform.
 #include "sphere_set_shape.h"
 
-struct transform_2fc890
+struct s_havok_multisphere_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-struct bounds_2fc890
+struct s_havok_multisphere_bounds
 {
 	__m128 lower;
 	__m128 upper;
@@ -19,7 +19,7 @@ struct bounds_2fc890
 // every centre placed by the transform, the box around the spheres there,
 // grown by the tolerance
 // @retail 0x2fc890
-void c_sphere_set_shape::get_bounds(transform_2fc890 const *transform, float tolerance, bounds_2fc890 *out) const
+void c_sphere_set_shape::get_bounds(s_havok_multisphere_transform const *transform, float tolerance, s_havok_multisphere_bounds *out) const
 {
 	__m128 centres[8];
 	__m128 const *sphere = spheres;

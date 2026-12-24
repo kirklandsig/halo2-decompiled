@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_125360.CPP: the camera of the first local player.
+/* FIRST_PLAYER_CAMERA.CPP: the camera of the first local player.
    Decompiled by lane F: 0x18c3b0 calls it. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "local_cameras.h"
 
@@ -21,8 +21,9 @@ static inline long local_player_first_index(void)
 	return result;
 }
 
+// Gets the camera of the first local player, or null without a player or an active camera.
 // @retail 0x125360
-s_local_camera *function_125360(void)
+s_local_camera *local_camera_get_first_player(void)
 {
 	s_local_camera *result = NULL;
 

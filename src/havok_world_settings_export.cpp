@@ -3,7 +3,7 @@
 // flat record, with one ratio of two of its values.
 #include <xmmintrin.h>
 
-struct detail_30c200
+struct s_havok_world_step_options
 {
 	char flag_0;
 	char unknown1[3];
@@ -17,15 +17,15 @@ struct detail_30c200
 	long field_1c;
 };
 
-struct link_30c200
+struct s_havok_world_collision_input
 {
 	long field_0;
 	long field_4;
 	long field_8;
-	detail_30c200 *detail;
+	s_havok_world_step_options *detail;
 };
 
-struct record_30c200
+struct s_havok_world_settings_snapshot
 {
 	__m128 vector_0;
 	char flag_10;
@@ -61,14 +61,14 @@ struct record_30c200
 	long field_8c;
 };
 
-class object_30c200
+class c_havok_world_settings_reader
 {
 public:
 	char unknown0[0x30];
 	long field_30;
 	long field_34;
 	char unknown38[0x94];
-	link_30c200 *link;
+	s_havok_world_collision_input *link;
 	char unknownd0[0x10];
 	__m128 vector_e0;
 	char unknownf0[0x74];
@@ -91,11 +91,12 @@ public:
 	float value_248;
 	long field_24c;
 
-	void function_30c200(record_30c200 *out) const;
+	void havok_world_get_description(s_havok_world_settings_snapshot *out) const;
 };
 
+// Copies gravity, broadphase bounds, solver parameters and collision options into a world description.
 // @retail 0x30c200
-void object_30c200::function_30c200(record_30c200 *out) const
+void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_settings_snapshot *out) const
 {
 	out->vector_0 = vector_e0;
 	out->flag_10 = flag_23c;

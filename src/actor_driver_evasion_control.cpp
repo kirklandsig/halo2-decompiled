@@ -1,23 +1,23 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "ai_actor.h"
-#include "unknown_26c380.h"
+#include "path_sector_traces.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-real function_30bf0(vector3f *arg_0);
-bool function_1f5110(long arg_0, point2f const *arg_1, real arg_2,
+real vector3f_normalize_get_length(vector3f *arg_0);
+bool actor_can_evade_along_direction(long arg_0, point2f const *arg_1, real arg_2,
     real arg_3, bool *arg_4, s_path_trace_result *arg_5);
 
 #pragma inline_depth(0)
 /* chooses and stores an actor's movement direction from a stored vector, a perpendicular side test and a
    path trace; the length's sum of squares is staged around the flag store, as retail schedules it */
 // @retail 0x1a9760
-void __stdcall function_1a9760(long arg_0, s_slot *arg_1)
+void __stdcall actor_behavior_driver_evasion_control(long arg_0, s_slot *arg_1)
 {
     s_actor_view *local_0 = (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
     if (local_0->prop_index != NONE)
     {
-        short *local_1 = (short *)function_25d700(local_0->prop_index);
+        short *local_1 = (short *)prop_view_get_by_index(local_0->prop_index);
         if (local_1 && *local_1 >= 6)
             local_0->unknown488 = true;
     }
@@ -63,7 +63,7 @@ void __stdcall function_1a9760(long arg_0, s_slot *arg_1)
         if (local_6 * local_5 < 0.0f)
             local_6 *= -1.0f;
         local_2.k = 0.0f;
-        if (function_30bf0(&local_2) == 0.0f)
+        if (vector3f_normalize_get_length(&local_2) == 0.0f)
             local_2 = *g_4687a8;
         local_6 += local_0->unknown36c;
         if (local_6 > 0.0f)
@@ -74,7 +74,7 @@ void __stdcall function_1a9760(long arg_0, s_slot *arg_1)
         else if (local_6 > -1.5f)
             local_6 = -1.5f;
         s_path_trace_result local_7;
-        if (!function_1f5110(arg_0, (point2f const *)&local_2, local_6, 0.0f, NULL, &local_7))
+        if (!actor_can_evade_along_direction(arg_0, (point2f const *)&local_2, local_6, 0.0f, NULL, &local_7))
         {
             local_2.i *= -1.0f;
             local_2.j *= -1.0f;
@@ -84,7 +84,7 @@ void __stdcall function_1a9760(long arg_0, s_slot *arg_1)
     else
     {
         local_2 = local_3;
-        if (function_30bf0(&local_2) == 0.0f)
+        if (vector3f_normalize_get_length(&local_2) == 0.0f)
             local_2 = *g_4687a8;
     }
     vector3f *scaled_direction = &local_0->unknown458;
@@ -98,6 +98,6 @@ void __stdcall function_1a9760(long arg_0, s_slot *arg_1)
     alignment += facing->k * local_2.k;
     alignment += facing->i * local_2.i;
     if (alignment > 0.8f)
-        function_1e4290(arg_0, true);
+        actor_set_boost(arg_0, true);
 }
 #pragma inline_depth(255)

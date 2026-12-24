@@ -3,7 +3,7 @@
 #ifndef COMMAND_SCRIPTS_H
 #define COMMAND_SCRIPTS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* the command scripts (0xd4 bytes each) and the one being run */

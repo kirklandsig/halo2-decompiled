@@ -3,7 +3,7 @@
    bitmap (both read by the lightmap sampling of 0xd0690). The names stay
    placeholders: contributors' code calls both functions. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "geometry_materials.h"
 
@@ -26,7 +26,7 @@ static inline bool geometry_part_type_is_not_4_or_5(long type)
 /* whether a geometry part's type (the first word of a 0x48-byte part) is
    4 or 5 */
 // @retail 0x13d9f0
-bool function_13d9f0(long type)
+bool geometry_part_skips_lightmap(long type)
 {
 	return !geometry_part_type_is_not_4_or_5(type);
 }
@@ -34,7 +34,7 @@ bool function_13d9f0(long type)
 /* the bitmap tag of material's shader that its first bitmap index picks, or
    NONE */
 // @retail 0x13da30
-long function_13da30(s_13da30_owner const *material)
+long geometry_material_get_bitmap(s_material_shader_reference const *material)
 {
 	long result = NONE;
 	if (material && material->shader_tag_index != NONE)

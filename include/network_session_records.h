@@ -1,19 +1,19 @@
-/* UNKNOWN_059AD0.H: the network session object (at least 0x78a8 bytes; the state of
-   the session is at +0x741c). The state machine (unknown_058dd0.cpp), the
-   getters of unknown_05b040.cpp and the setters of unknown_05c490.cpp all
+/* NETWORK_SESSION_RECORDS.H: the network session object (at least 0x78a8 bytes; the state of
+   the session is at +0x741c). The state machine (session_states.cpp), the
+   getters of network_session_parameters_get.cpp and the setters of network_session_parameters_set.cpp all
    work on this one type. Only the fields they touch are named. */
 
-#ifndef UNKNOWN_059AD0_H
-#define UNKNOWN_059AD0_H
+#ifndef NETWORK_SESSION_RECORDS_H
+#define NETWORK_SESSION_RECORDS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <wchar.h>
 #include <string.h>
 #include "network_channel_owner.h"
 
 #define MAXIMUM_PLAYERS_PER_SESSION 16
 
-/* the session options (unknown_138180.cpp): the settings a session is created with */
+/* the session options (session_options.cpp): the settings a session is created with */
 struct s_session_machine
 {
 	byte address[6];
@@ -203,7 +203,7 @@ struct s_network_session_member_state
 	long unknown10;
 };
 
-/* a reserved place in the session (0x24 bytes; unknown_062f40.cpp) */
+/* a reserved place in the session (0x24 bytes; network_session_reservation_find.cpp) */
 struct s_network_session_reservation
 {
 	bool active;
@@ -216,7 +216,7 @@ struct s_network_session_reservation
 	long timeout;
 };
 
-class c_class_58d20 : public c_network_channel_owner
+class c_network_game_session : public c_network_channel_owner
 {
 public:
 	bool channel_is_host_or_local(long channel_index);
@@ -348,7 +348,7 @@ public:
 	long time78b0;
 	long time78b4;
 
-	/* getters (unknown_05b040.cpp) */
+	/* getters (network_session_parameters_get.cpp) */
 	byte get_value_49c4();
 	long get_value_49c8();
 	byte *get_data_4a00();
@@ -356,7 +356,7 @@ public:
 	bool get_values_4d08(long *a, long *b, byte **c);
 	__int64 get_values_4da0();
 
-	/* setters (unknown_05c490.cpp) */
+	/* setters (network_session_parameters_set.cpp) */
 	bool set_value_4994(long value);
 	bool set_values_4da0(long a, long b);
 	bool clear_value_49c4();
@@ -365,10 +365,10 @@ public:
 	bool set_data_4999(const s_long_pair *data);
 	bool set_value_5e20(long value);
 
-	/* state query (unknown_058cb0.cpp) */
-	bool function_058d20();
+	/* state query (online_mutelist.cpp) */
+	bool is_session_host();
 
-	/* leaves the session (unknown_059ad0.cpp) */
+	/* leaves the session (network_session_host_and_peers.cpp) */
 	void leave(bool immediately);
 };
 #pragma pack(pop)
@@ -383,33 +383,33 @@ struct s_session_member_identity
 #define SESSION_STATE_DATA_SIZE 0x1f8
 
 /* enters a session state: clears the state block and copies in the new state's data */
-static inline void network_session_enter_state_with_data(c_class_58d20 *session, long state, void const *data, long size)
+static inline void network_session_enter_state_with_data(c_network_game_session *session, long state, void const *data, long size)
 {
 	memset(&session->value7420, 0, SESSION_STATE_DATA_SIZE);
 	memcpy(&session->value7420, data, size);
 	session->state = state;
 }
 
-/* src/unknown_059ad0.cpp */
-inline void network_session_leave(c_class_58d20 *session, bool immediately)
+/* src/network_session_host_and_peers.cpp */
+inline void network_session_leave(c_network_game_session *session, bool immediately)
 {
 	session->leave(immediately);
 }
-bool network_session_stop_countdown(c_class_58d20 *session);
-bool __stdcall network_session_delegate_leader(c_class_58d20 *session, const s_session_member_identity *identity);
-bool __stdcall network_session_boot_machine(c_class_58d20 *session, const s_session_member_identity *identity);
-bool network_session_parameters_set_value49a4(c_class_58d20 *session, long value);
-bool network_session_parameters_set_value49c4(c_class_58d20 *session);
-bool network_session_parameters_set_value4d08(c_class_58d20 *session, long value4d08, long value4d0c, const char *string);
-bool network_session_parameters_set_value49a1(c_class_58d20 *session, const byte *value);
-bool network_session_parameters_set_value5dd0(c_class_58d20 *session, short value);
-bool network_session_parameters_set_value498c(c_class_58d20 *session, long value);
-bool network_session_start_countdown(c_class_58d20 *session, bool start, long countdown, long mode, const long *time);
-void network_session_set_mode(c_class_58d20 *session, long mode);
-bool network_session_host_set_value49f8(c_class_58d20 *session, long value);
-bool network_session_get_key(c_class_58d20 *session, s_session_id *id, byte *key, long *key_index, long *local);
+bool network_session_stop_countdown(c_network_game_session *session);
+bool __stdcall network_session_delegate_leader(c_network_game_session *session, const s_session_member_identity *identity);
+bool __stdcall network_session_boot_machine(c_network_game_session *session, const s_session_member_identity *identity);
+bool network_session_parameters_set_value49a4(c_network_game_session *session, long value);
+bool network_session_parameters_set_value49c4(c_network_game_session *session);
+bool network_session_parameters_set_value4d08(c_network_game_session *session, long value4d08, long value4d0c, const char *string);
+bool network_session_parameters_set_value49a1(c_network_game_session *session, const byte *value);
+bool network_session_parameters_set_value5dd0(c_network_game_session *session, short value);
+bool network_session_parameters_set_value498c(c_network_game_session *session, long value);
+bool network_session_start_countdown(c_network_game_session *session, bool start, long countdown, long mode, const long *time);
+void network_session_set_mode(c_network_game_session *session, long mode);
+bool network_session_host_set_value49f8(c_network_game_session *session, long value);
+bool network_session_get_key(c_network_game_session *session, s_session_id *id, byte *key, long *key_index, long *local);
 struct s_parameters_part;
-bool network_session_get_data5ddc(c_class_58d20 *session, s_parameters_part *data);
-bool network_session_host_set_data5ddc(c_class_58d20 *session, const s_parameters_part *data);
+bool network_session_get_data5ddc(c_network_game_session *session, s_parameters_part *data);
+bool network_session_host_set_data5ddc(c_network_game_session *session, const s_parameters_part *data);
 
 #endif

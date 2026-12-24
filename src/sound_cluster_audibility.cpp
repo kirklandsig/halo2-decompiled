@@ -1,13 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_249E20.CPP: lookups in the structure bsp's audibility data.
+/* SOUND_CLUSTER_AUDIBILITY.CPP: lookups in the structure bsp's audibility data.
    Decompiled by lane F: 0x18c3b0 calls them with register arguments. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
-#include "unknown_249e20.h"
+#include "sound_cluster_audibility.h"
 
+// Finds the audibility table entry for a door machine index or returns -1.
 // @retail 0x249e20
-long function_249e20(s_structure_bsp_view *bsp, long index)
+long sound_find_door_by_machine(s_structure_bsp_view *bsp, long index)
 {
 	long result = NONE;
 
@@ -26,8 +27,9 @@ long function_249e20(s_structure_bsp_view *bsp, long index)
 	return result;
 }
 
+// Returns which side of a door contains the listener cluster or -1 if neither side lists it.
 // @retail 0x249e60
-long function_249e60(long cluster_index, s_structure_bsp_view *bsp, long index)
+long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_view *bsp, long index)
 {
 	long result = NONE;
 
@@ -79,7 +81,7 @@ static inline long cluster_maximum(long a, long b)
 /* the byte the bsp keeps for a pair of clusters (bit 7: audible, the rest
    a distance) */
 // @retail 0x249ed0
-byte function_249ed0(short cluster_a, short cluster_b, s_structure_bsp_view *bsp)
+byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_structure_bsp_view *bsp)
 {
 	if (cluster_a != cluster_b)
 	{
@@ -98,7 +100,7 @@ byte function_249ed0(short cluster_a, short cluster_b, s_structure_bsp_view *bsp
 
 /* true when sound carries between two clusters */
 // @retail 0x249c20
-bool function_249c20(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
+bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {
 	bool result = false;
 
@@ -115,7 +117,7 @@ bool function_249c20(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 		}
 		else
 		{
-			result = function_249ed0((short)cluster_a, (short)cluster_b, bsp) >> 7;
+			result = sound_get_packed_cluster_audibility((short)cluster_a, (short)cluster_b, bsp) >> 7;
 		}
 	}
 	return result;
@@ -123,7 +125,7 @@ bool function_249c20(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 
 /* the two rows of cluster bits of an index (512 bits each at most) */
 // @retail 0x249c90
-void function_249c90(s_structure_bsp_view *bsp, dword *bits_a, long index, dword *bits_b)
+void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long index, dword *bits_b)
 {
 	if (bsp->audibility_count > 0)
 	{
@@ -145,7 +147,7 @@ void function_249c90(s_structure_bsp_view *bsp, dword *bits_a, long index, dword
 
 /* the row of door bits of an index (128 bits at most) */
 // @retail 0x249d10
-void function_249d10(s_structure_bsp_view *bsp, dword *bits, long index)
+void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long index)
 {
 	if (bsp->audibility_count > 0)
 	{
@@ -168,7 +170,7 @@ void function_249d10(s_structure_bsp_view *bsp, dword *bits, long index)
 // The default is a ternary on the same test as the branch below: VC then loads both
 // constants before the branch, as retail does, and threads the repeated test.
 // @retail 0x249d60
-real function_249d60(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
+real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {
 	real local_0 = cluster_a != cluster_b ? 255.0f : 0.0f;
 	if (cluster_a != cluster_b)
@@ -194,7 +196,7 @@ real function_249d60(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 			}
 		}
 		else
-			local_0 = (real)(function_249ed0((short)cluster_a, (short)cluster_b, bsp) & ~0x80) * (256.0f / 127.0f);
+			local_0 = (real)(sound_get_packed_cluster_audibility((short)cluster_a, (short)cluster_b, bsp) & ~0x80) * (256.0f / 127.0f);
 	}
 	return local_0;
 }

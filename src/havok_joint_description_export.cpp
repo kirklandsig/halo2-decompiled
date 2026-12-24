@@ -4,10 +4,10 @@
 
 // Mutable registration records are initially zero; neighbouring records are
 // 0x28 bytes apart. These accessors do not inspect their internal fields.
-struct joint_registration_record_3128f0 { unsigned char opaque[0x28]; };
-joint_registration_record_3128f0 g_480658;
-joint_registration_record_3128f0 g_480680;
-joint_registration_record_3128f0 g_4806a8;
+struct s_havok_joint_class_record { unsigned char opaque[0x28]; };
+s_havok_joint_class_record g_480658;
+s_havok_joint_class_record g_480680;
+s_havok_joint_class_record g_4806a8;
 
 // @retail 0x3128f0
 void *lane_a_ragdoll::v3() { return &g_480658; }
@@ -16,8 +16,9 @@ void *lane_a_limited_hinge::v3() { return &g_480680; }
 // @retail 0x313b20
 void *lane_a_hinge::v3() { return &g_4806a8; }
 
+// Returns the memory of a constraint to the physics allocator using its stored size.
 // @retail 0x312900
-void __cdecl free_constraint_312900(void *object)
+void __cdecl havok_constraint_free_storage(void *object)
 {
 	g_memory_2d88a0->release_block(object, ((lane_a_constraint *)object)->flags, 0x27);
 }
@@ -67,18 +68,21 @@ void lane_a_hinge::export_description(lane_a_hinge_description *description) con
 	description->axle_b = axle_b;
 }
 
+// Copies ragdoll pivots, axes, swing and twist limits and friction into a description.
 // @retail 0x3128d0
-void __cdecl export_ragdoll_3128d0(lane_a_ragdoll const *object, lane_a_ragdoll_description *description)
+void __cdecl havok_ragdoll_export_description(lane_a_ragdoll const *object, lane_a_ragdoll_description *description)
 {
 	object->export_description(description);
 }
+// Copies the hinge pivots, axes, reference, angular limits and friction into a description.
 // @retail 0x3132f0
-void __cdecl export_limited_hinge_3132f0(lane_a_limited_hinge const *object, lane_a_limited_hinge_description *description)
+void __cdecl havok_limited_hinge_export(lane_a_limited_hinge const *object, lane_a_limited_hinge_description *description)
 {
 	object->export_description(description);
 }
+// Copies the hinge pivots, axles and perpendicular direction into a description.
 // @retail 0x313b00
-void __cdecl export_hinge_313b00(lane_a_hinge const *object, lane_a_hinge_description *description)
+void __cdecl havok_hinge_export_description(lane_a_hinge const *object, lane_a_hinge_description *description)
 {
 	object->export_description(description);
 }

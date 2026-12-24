@@ -2,11 +2,11 @@
 #include "shader_cache.h"
 #include "render_state_cache.h"
 #include "projection_storage.h"
-/* UNKNOWN_23D970.CPP: a view state and its default direction, player and
+/* CAMERA_DIRECTOR_AND_SPECTATOR.CPP: a view state and its default direction, player and
    object searches, and the vertex shader constant table / full screen quad
    push buffer writers (batch 55-1) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "vector_angles.h"
 #include "vector_products.h"
 #include "frame_storage.h"
@@ -19,7 +19,7 @@
 #include "effects.h"
 #include "slot_handler.h"
 
-__declspec(noinline) long function_1366d0(short width, short height, short depth, short format, short alignment, long mipmap_count);
+__declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count);
 
 PRIVATE const dword g_4507c8[24] =
 {
@@ -29,11 +29,12 @@ PRIVATE const dword g_4507c8[24] =
 
 typedef void *(__stdcall *texture_allocate_proc)(long size, long alignment);
 
+// Allocates aligned storage for movie frames and fills in the supplied texture header, size and buffer pointer.
 // @retail 0x23e340
-D3DTexture *function_23e340(long width, long height, short format,
+D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	texture_allocate_proc allocate, long *size, void **data, D3DTexture *header)
 {
-	long bytes = function_1366d0((short)width, (short)height, 1, format, 0x40, 0);
+	long bytes = bitmap_compute_total_size((short)width, (short)height, 1, format, 0x40, 0);
 	long aligned = (-bytes & 0x7f) + bytes;
 	D3DTexture *result = header;
 	void *buffer = allocate(aligned, 0x80);
@@ -105,8 +106,8 @@ struct s_object
 	short value2c;
 };
 
-void __stdcall function_23d970(s_view_state *state);
-bool function_015d00(dword **out, long count);
+void __stdcall camera_orbit_on_enter(s_view_state *state);
+bool push_buffer_reserve(dword **out, long count);
 
 /* ---- globals ---- */
 
@@ -135,9 +136,9 @@ byte g_485af0;
 long g_470a3c = NONE, g_470a40 = NONE, g_470a44 = NONE, g_470a48 = NONE, g_470a4c = NONE, g_470a50 = NONE, g_470a54 = NONE, g_470a58 = NONE;
 byte g_470a38 = 1;
 
-void __stdcall function_23d260(void *a, void *b, void *c);
-void __stdcall function_23d790(void *a, void *b, void *c);
-void __stdcall function_23d8e0(s_view_state *state);
+void __stdcall camera_free_on_update(void *a, void *b, void *c);
+void __stdcall camera_orbit_on_update(void *a, void *b, void *c);
+void __stdcall camera_orbit_on_exit(s_view_state *state);
 
 /* the director's cameras by type (0 is the default, 1 flies freely): their
    updates, and the callbacks that hand their state over (.rdata 0x44ab7c
@@ -153,38 +154,39 @@ struct s_camera_state_procs
 
 camera_update_proc const g_44ab7c[2] =
 {
-	function_23d260,
-	function_23d790
+	camera_free_on_update,
+	camera_orbit_on_update
 };
 
 s_camera_state_procs const g_44ab84[2] =
 {
 	{ 0, 0 },
-	{ function_23d8e0, function_23d970 }
+	{ camera_orbit_on_exit, camera_orbit_on_enter }
 };
 
-struct s_camera_start_23cea0
+struct s_camera_start_location
 {
 	point3f position;
 	real yaw;
 };
 
-struct s_camera_scenario_23cea0
+struct s_camera_scenario_starts
 {
 	byte unknown00[0x100];
 	long count;
-	s_camera_start_23cea0 *points;
+	s_camera_start_location *points;
 };
 
+// Initializes the director from the last view or the first scenario start and resets the camera axes.
 // @retail 0x23cea0
-void function_23cea0(s_view_state *state, long temporary)
+void camera_director_initialize(s_view_state *state, long temporary)
 {
 	if (!g_51ec13)
 	{
-		s_camera_scenario_23cea0 *scenario = (s_camera_scenario_23cea0 *)g_4e0350;
+		s_camera_scenario_starts *scenario = (s_camera_scenario_starts *)g_4e0350;
 		if (scenario->count && scenario->points)
 		{
-			s_camera_start_23cea0 const *start = scenario->points;
+			s_camera_start_location const *start = scenario->points;
 			g_51ec14.position = start->position;
 			g_51ec14.yaw = start->yaw;
 		}
@@ -212,22 +214,23 @@ void function_23cea0(s_view_state *state, long temporary)
 	g_5022f8.up = *g_4687b0;
 }
 
-/* the object the camera keeps its point relative to (unknown_23d030.cpp) */
+/* the object the camera keeps its point relative to (camera_free_and_orbit.cpp) */
 extern long g_470a28;
-void function_23d030(long object_index);
+void camera_free_set_reference_object(long object_index);
 
 extern byte g_51ec10;
 struct s_observer_command;
-void __stdcall function_16c840(long user_index, long unused, s_observer_command *command);
+void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command);
 
+// Updates the selected free, orbit or scripted view and remembers its position and facing.
 // @retail 0x23d090
-void __stdcall function_23d090(void *state, void *input, s_observer_command *command)
+void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {
 	if (g_51ec10)
 	{
 		if (!((byte *)input)[4])
 		{
-			function_16c840(0, (long)input, command);
+			camera_scripting_on_director_update(0, (long)input, command);
 			s_director_camera const *start = 0;
 			if (g_4686c4 != NONE)
 				start = (s_director_camera const *)&g_4e9bd4[0].state;
@@ -237,7 +240,7 @@ void __stdcall function_23d090(void *state, void *input, s_observer_command *com
 		s_view_state *kept = (s_view_state *)g_51ec28;
 		kept->position = g_5022f8.position;
 		view_face_direction(kept, &g_5022f8.forward);
-		function_23d030(g_470a28);
+		camera_free_set_reference_object(g_470a28);
 		if (g_51ec3c)
 			g_44ab84[g_51ec3c].report_state(kept);
 	}
@@ -275,7 +278,7 @@ PRIVATE __forceinline s_player *player_entry_23d970(long player_index)
 /* takes the camera's state: remembers it, and places the camera where it
    was with its forward direction */
 // @retail 0x23d8e0
-void __stdcall function_23d8e0(s_view_state *state)
+void __stdcall camera_orbit_on_exit(s_view_state *state)
 {
 	s_view_globals *globals = &g_51ec40;
 
@@ -283,11 +286,12 @@ void __stdcall function_23d8e0(s_view_state *state)
 	globals->valid = true;
 	state->position = g_5022f8.position;
 	view_face_direction(state, &g_5022f8.forward);
-	function_23d030(g_470a28);
+	camera_free_set_reference_object(g_470a28);
 }
 
+// Saves the free view and restores the last orbit or starts one unit away with the current facing.
 // @retail 0x23d970
-void __stdcall function_23d970(s_view_state *state)
+void __stdcall camera_orbit_on_enter(s_view_state *state)
 {
 	g_51ec40.state = *state;
 	if (g_51ec40.valid)
@@ -328,8 +332,9 @@ PRIVATE __forceinline s_player *observer_next_player_23dba0(s_record_pool *playe
 	return player;
 }
 
+// Checks whether any other player belongs to the same team as the specified player.
 // @retail 0x23dba0
-bool function_23dba0(long player_index)
+bool camera_spectator_has_teammate(long player_index)
 {
 	s_record_pool *players = g_4e8c24;
 	long team = PLAYER(players, player_index & 0xffff)->team;
@@ -349,8 +354,9 @@ bool function_23dba0(long player_index)
 	return result;
 }
 
+// Finds the next other player with a unit, optionally restricting the search to teammates and wrapping around.
 // @retail 0x23dc40
-long function_23dc40(long player_index, long last_index, bool same_team)
+long camera_spectator_find_next_player(long player_index, long last_index, bool same_team)
 {
 	s_record_pool *players = g_4e8c24;
 	long team;
@@ -386,13 +392,14 @@ long function_23dc40(long player_index, long last_index, bool same_team)
 		result = last_index;
 	return result;
 }
+// Returns the last unparented scenery object in a valid cluster, or -1 if none qualifies.
 // @retail 0x23dd30
-long function_23dd30(void)
+long camera_spectator_find_scenery(void)
 {
 	struct
 	{
 		s_object *object;
-		s_type_f1af8e iterator;
+		s_object_table_cursor iterator;
 	} state;
 	long result = NONE;
 
@@ -401,7 +408,7 @@ long function_23dd30(void)
 	state.iterator.flags = 0;
 	state.iterator.index = 0;
 	state.iterator.object_index = NONE;
-	while ((state.object = function_baeb0(&state.iterator)) != 0)
+	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
 		if (state.object->parent_index == NONE && state.object->value2c != NONE)
 			result = state.iterator.object_index;
@@ -427,16 +434,17 @@ struct s_observer_state
 	char local_index;
 };
 
-void function_23dda0(s_observer_state *observer);
+void camera_spectator_advance_target(s_observer_state *observer);
 
 PRIVATE inline real camera_random_23da00(real minimum, real maximum)
 {
-	real random = function_x82e52f(&g_4e7408->seed, 0, 0);
+	real random = random_next_real(&g_4e7408->seed, 0, 0);
 	return minimum + (maximum - minimum) * random;
 }
 
+// Sets a random viewing angle and distance and targets the current unit, previous unit or another player.
 // @retail 0x23da00
-void function_23da00(s_observer_state *observer, long local_index, long target)
+void camera_spectator_initialize(s_observer_state *observer, long local_index, long target)
 {
 	point3f const *position = 0;
 	if (local_index != NONE && g_4686c4 != NONE)
@@ -469,7 +477,7 @@ void function_23da00(s_observer_state *observer, long local_index, long target)
 		else if (*(long *)player->unknown30 != NONE)
 			observer->target_unit_index = *(long *)player->unknown30;
 		else
-			function_23dda0(observer);
+			camera_spectator_advance_target(observer);
 	}
 }
 
@@ -487,8 +495,9 @@ PRIVATE inline bool observer_team_mode_23dda0(s_game_options_view *options)
 	return result;
 }
 
+// Chooses the next player under the team rules and starts a transition if the target unit changes.
 // @retail 0x23dda0
-void function_23dda0(s_observer_state *observer)
+void camera_spectator_advance_target(s_observer_state *observer)
 {
 	s_game_options_view *options = g_4e6948;
 	long unit_index = NONE;
@@ -500,10 +509,10 @@ void function_23dda0(s_observer_state *observer)
 	}
 	else
 	{
-		same_team = function_23dba0(observer->player_index);
+		same_team = camera_spectator_has_teammate(observer->player_index);
 	}
 
-	observer->target_player_index = function_23dc40(observer->player_index, observer->target_player_index, same_team);
+	observer->target_player_index = camera_spectator_find_next_player(observer->player_index, observer->target_player_index, same_team);
 	if (observer->target_player_index != NONE)
 		unit_index = player_entry_23d970(observer->target_player_index)->value2c;
 
@@ -519,14 +528,14 @@ void function_23dda0(s_observer_state *observer)
 	observer->delay = delay;
 }
 
-s_object *function_badc0(long object_index, dword type_mask);
-__declspec(noinline) s_player_state *function_16f3a0(long index);
-real function_30bf0(vector3f *vector);
-vector3f *function_11d090(vector3f const *vector, vector3f *out);
-void function_172520(s_observer_command *command);
-void function_1f087b(vector3f const *a, vector3f const *b, vector3f *result); /* inline in src/unknown_1f03e0.cpp */
+s_object *object_try_get(long object_index, dword type_mask);
+__declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
+real vector3f_normalize_get_length(vector3f *vector);
+vector3f *vector3f_get_up_for_forward(vector3f const *vector, vector3f *out);
+void camera_command_make_valid(s_observer_command *command);
+void vector3f_cross_product(vector3f const *a, vector3f const *b, vector3f *result); /* inline in src/character_physics_walking.cpp */
 
-struct s_follow_output_23de50
+struct s_camera_spectator_command
 {
 	dword flags;
 	point3f position;
@@ -543,7 +552,7 @@ struct s_follow_output_23de50
 	real timers[6];
 };
 
-struct s_follow_input_23de50
+struct s_camera_spectator_input
 {
 	byte unknown00[8];
 	real dt;
@@ -587,12 +596,12 @@ PRIVATE __forceinline s_input_state *gamepad_state_23d970(short slot)
 	return result;
 }
 
-PRIVATE __forceinline void command_add_flag_23de50(s_follow_output_23de50 *command, long bit)
+PRIVATE __forceinline void command_add_flag_23de50(s_camera_spectator_command *command, long bit)
 {
 	command->flags |= (1u << bit);
 }
 
-PRIVATE __forceinline void command_set_channel_23de50(s_follow_output_23de50 *command, long channel, byte mode, real timer)
+PRIVATE __forceinline void command_set_channel_23de50(s_camera_spectator_command *command, long channel, byte mode, real timer)
 {
 	switch (channel)
 	{
@@ -631,7 +640,7 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 
 	if (local_index != NONE && g_4686c4 != NONE)
 	{
-		s_player_4e9bd4 *player = &g_4e9bd4[local_index];
+		s_camera_observer_state_view *player = &g_4e9bd4[local_index];
 		result = &player->state;
 	}
 	return result;
@@ -644,27 +653,28 @@ PRIVATE __forceinline vector3f saved_up_23de50(long local_index)
 
 PRIVATE __forceinline s_object *target_object_23de50(long object_index)
 {
-	return function_badc0(object_index, -1);
+	return object_try_get(object_index, -1);
 }
 
+// Builds the view around the watched object and advances to another target on timeout or a button press.
 // @retail 0x23de50
-void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
+void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {
 	s_observer_state *observer = (s_observer_state *)state;
-	s_follow_input_23de50 *controls = (s_follow_input_23de50 *)input;
-	s_follow_output_23de50 *command = (s_follow_output_23de50 *)output;
+	s_camera_spectator_input *controls = (s_camera_spectator_input *)input;
+	s_camera_spectator_command *command = (s_camera_spectator_command *)output;
 	bool advance = false;
 	if (observer->target_unit_index != NONE && !target_object_23de50(observer->target_unit_index))
 		observer->target_unit_index = NONE;
 	if (observer->target_unit_index == NONE)
 	{
-		function_23dda0(observer);
+		camera_spectator_advance_target(observer);
 		if (observer->target_unit_index == NONE)
 		{
 			if (multiplayer_mode_23d970())
-				function_23dda0(observer);
+				camera_spectator_advance_target(observer);
 			else
-				observer->target_unit_index = function_23dd30();
+				observer->target_unit_index = camera_spectator_find_scenery();
 		}
 	}
 	if (observer->target_unit_index != NONE)
@@ -682,7 +692,7 @@ void __stdcall function_23de50(void *state, void *input, s_observer_command *out
 						observer->reset++;
 				}
 				if (observer->reset == real_to_long((real)(g_510c54->field_2_3 * 0.33f)))
-					*(point3f *)observer->unknown0c = function_16f3a0(observer->local_index)->position;
+					*(point3f *)observer->unknown0c = camera_observer_player_get_view_state(observer->local_index)->position;
 			}
 		}
 		else
@@ -698,12 +708,12 @@ void __stdcall function_23de50(void *state, void *input, s_observer_command *out
 		vector3f previous_up = saved_up_23de50(observer->local_index);
 		vector3f direction;
 		vector3d_from_points3d((point3f *)observer->unknown0c, &command->position, &direction);
-		command->distance = function_30bf0(&direction);
+		command->distance = vector3f_normalize_get_length(&direction);
 		command->forward = direction;
 		vector3f right;
 		cross3f(&previous_up, &command->forward, &right);
 		cross_k_split_23de50(&command->forward, &right, &command->up);
-		function_30bf0(&command->up);
+		vector3f_normalize_get_length(&command->up);
 		command->field_of_view = observer->field_of_view;
 		command->offset = *g_4687a4;
 		command->velocity = *g_4687a4;
@@ -717,7 +727,7 @@ void __stdcall function_23de50(void *state, void *input, s_observer_command *out
 	{
 		command->distance = observer->distance;
 		camera_direction_23de50(observer, &command->forward);
-		function_11d090(&command->forward, &command->up);
+		vector3f_get_up_for_forward(&command->forward, &command->up);
 		command->field_of_view = observer->field_of_view;
 		command->offset = *g_4687a4;
 		command->velocity = *g_4687a4;
@@ -751,8 +761,8 @@ void __stdcall function_23de50(void *state, void *input, s_observer_command *out
 		}
 	}
 	if ((0.f == observer->delay && !simulation_paused_23de50()) || advance)
-		function_23dda0(observer);
-	function_172520(output);
+		camera_spectator_advance_target(observer);
+	camera_command_make_valid(output);
 }
 
 static inline long next_index(long index, long maximum)
@@ -763,8 +773,9 @@ static inline long next_index(long index, long maximum)
 	return result;
 }
 
+// Checks whether any connected gamepad has the specified button held down.
 // @retail 0x23e400
-bool function_23e400(long index)
+bool input_is_button_down(long index)
 {
 	bool result = false;
 
@@ -778,8 +789,9 @@ bool function_23e400(long index)
 	return result;
 }
 
+// Uploads sine and cosine samples, their differences and the view axes when sprite constants need refreshing.
 // @retail 0x23e460
-void function_23e460(void)
+void effect_sprite_upload_shader_constants(void)
 {
 	if (g_485af0)
 	{
@@ -822,10 +834,11 @@ void function_23e460(void)
 }
 
 /* retail calls it out of line */
-__declspec(noinline) void function_23ecd0(void);
+__declspec(noinline) void effect_sprite_set_attribute_slots(void);
 
+// Assigns the eight vertex input slots for the attributes shared by particle sprites and beams.
 // @retail 0x23ecd0
-void function_23ecd0(void)
+void effect_sprite_set_attribute_slots(void)
 {
 	g_470a3c = 1;
 	g_470a40 = 2;
@@ -838,12 +851,12 @@ void function_23ecd0(void)
 }
 
 struct s_shader_cache;
-void function_1bbf0(long tag, long first, long second, long third, long fourth, real scale);
-void function_1cf50(void);
-void function_1c590(s_shader_cache *state, long tag, long index);
-void function_1c6b0(void *state);
-void __stdcall function_1c710(void *state);
-void function_1ccb0(long format);
+void shader_pass_set(long tag, long first, long second, long third, long fourth, real scale);
+void texture_stages_apply(void);
+void vertex_shader_load(s_shader_cache *state, long tag, long index);
+void vertex_streams_reset(void *state);
+void __stdcall vertex_shader_apply(void *state);
+void vertex_format_select_immediate(long format);
 #define g_43f77a (g_43f408[42])
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8348;
@@ -853,13 +866,13 @@ byte g_470a39 = 1;
 
 /* Sets the material pass and matrix constants for an interface draw. */
 // @retail 0x23ea80
-bool function_23ea80(long tag, transform4x3f const *matrix, long variant, long stage, long pass)
+bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass)
 {
 	bool result = false;
 	dword kind = ((dword *)g_4e3b44)[(short)tag * 4];
 	long const *reference;
 	if (kind == 0x5052544d || kind == 0x70727433)
-		reference = function_137bd0(tag)->function_x947334();
+		reference = particle_get_tag_interface(tag)->particle_get_material_parameters();
 	else
 		reference = *(long const **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
 	byte *groups = *(byte **)(g_4e3b44[*reference & 0xffff].bytes + 0x5c);
@@ -884,8 +897,8 @@ bool function_23ea80(long tag, transform4x3f const *matrix, long variant, long s
 	constants[10] = matrix->up.k;
 	constants[11] = matrix->position.z;
 	D3DDevice_SetVertexShaderConstant(78, constants, 3);
-	function_1bbf0(tag, 0, stage, pass, 0, 10000.0f);
-	function_1cf50();
+	shader_pass_set(tag, 0, stage, pass, 0, 10000.0f);
+	texture_stages_apply();
 	long entry = variant + 7;
 	long binding_tag = *(long *)(shader + 0x100);
 	result = binding_tag != NONE &&
@@ -894,20 +907,20 @@ bool function_23ea80(long tag, transform4x3f const *matrix, long variant, long s
 	if (result)
 	{
 		{
-			function_1c590((s_shader_cache *)g_51f0f0, binding_tag, entry);
+			vertex_shader_load((s_shader_cache *)g_51f0f0, binding_tag, entry);
 			if (g_470a38 && g_470a39)
-				function_1ccb0(43);
+				vertex_format_select_immediate(43);
 			else
 			{
-				function_1c6b0(g_51f0f0);
+				vertex_streams_reset(g_51f0f0);
 				*(byte const **)(g_51f0f0 + 0x8c) = g_43f77a;
 				if (*(byte const **)(g_51f0f0 + 0xcc) != g_43f77a)
 					g_51f0f0[0x20c] = 1;
-				function_1c710(g_51f0f0);
+				vertex_shader_apply(g_51f0f0);
 			}
-			function_1c710(g_51f0f0);
-			function_23e460();
-			function_23ecd0();
+			vertex_shader_apply(g_51f0f0);
+			effect_sprite_upload_shader_constants();
+			effect_sprite_set_attribute_slots();
 		}
 	}
 	return result;
@@ -952,12 +965,13 @@ static inline void push_end(dword *&push)
 	push += 2;
 }
 
+// Submits a quad with position, direction, color, size, rotation and texture coordinates to the push buffer.
 // @retail 0x23ed30
-void function_23ed30(point3f *a, point3f *b, real c, real d, dword color, real e, real *f, real *h, real *g)
+void effect_sprite_draw_quad(point3f *a, point3f *b, real c, real d, dword color, real e, real *f, real *h, real *g)
 {
 	dword *push;
 
-	if (g_470a38 && function_015d00(&push, 0x2e))
+	if (g_470a38 && push_buffer_reserve(&push, 0x2e))
 	{
 		push_vertex_data4f(push, g_470a3c, b->x, b->y, b->z, 1.f);
 		push_vertex_data2f(push, g_470a40, e, 0.f);

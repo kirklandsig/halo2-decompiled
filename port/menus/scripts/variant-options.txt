@@ -4,7 +4,7 @@
 # title screen is up), then the settings, their game variants, the first game
 # type's variant list and a new variant (as variants.txt), whose editing screen
 # lists six entries (c_variant_editing_options_list::handle_item: each opens
-# the variant's settings of one category, c_screen_45d140, screen 0xdd, the
+# the variant's settings of one category, c_variant_category_options_screen, screen 0xdd, the
 # runner reads which category). The first entry's first setting gets a new
 # value (its values' screen 0xdf: one down from the current value, A sets it);
 # then each of the six entries is opened and closed with B, B saves the variant

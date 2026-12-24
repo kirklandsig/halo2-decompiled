@@ -48,18 +48,18 @@ GAME = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-vers
         "-Xclang", "-fdefault-calling-conv=fastcall", "-DGAME_BUILD=1", "-fsyntax-only", "-include", "port/compat/msvc.h",
         "-Iport/compat", "-Iport/platform", "-Iinclude"]
 PLACES = [("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, current)" % evening.FOCUS),
-          ("c_class_1473c9", "screen_id", evening.SCREEN_ID), ("c_class_1a2c81", "type", evening.WIDGET_TYPE),
-          ("c_class_1a2c81", "parent", evening.WIDGET_PARENT), ("s_game_time_globals", "unknown01", evening.TIME_PAUSED),
+          ("c_ui_screen", "screen_id", evening.SCREEN_ID), ("c_ui_widget", "type", evening.WIDGET_TYPE),
+          ("c_ui_widget", "parent", evening.WIDGET_PARENT), ("s_game_time_globals", "unknown01", evening.TIME_PAUSED),
           ("s_game_time_globals", "game_time", evening.TIME_TICK), ("s_input_globals", "gamepads", evening.INPUT_HANDLES),
           ("s_input_globals", "gamepad_states", evening.INPUT_STATES),
-          ("s_type_ff3a2a", "thumbsticks", evening.INPUT_STATE_SIZE - 8), ("s_player_slot_view", "profile", evening.SLOT_SETTINGS),
+          ("s_input_controller_sample", "thumbsticks", evening.INPUT_STATE_SIZE - 8), ("s_player_slot_view", "profile", evening.SLOT_SETTINGS),
           ("s_player_profile_settings", "controller_flags", evening.SETTING_FLAGS),
           ("s_player_profile_settings", "look_sensitivity", evening.SETTING_LOOK),
           ("s_player_slots_storage", "reconnect", evening.ASKED_BACK),
           ("s_game_state_globals", "flag2", campaign.STORE_SAVED), ("s_game_state_globals", "time", campaign.STORE_TIME)]
 PLACES += [(struct, field, dict((name, where) for name, where, _ in trouble.SCENE_BEGINS)[name]) for struct, field, name in (
     ("s_ai_globals", "unknown20", "g_4f55d0"), ("s_game_options_view", "flag11f8", "g_4e6948"), ("s_looping_sound_globals", "flag240", "g_4ed288"))]
-SIZES = [("s_type_ff3a2a", evening.INPUT_STATE_SIZE), ("s_player_slot_view", evening.SLOT_SIZE)]
+SIZES = [("s_input_controller_sample", evening.INPUT_STATE_SIZE), ("s_player_slot_view", evening.SLOT_SIZE)]
 
 ASKER = r"""
 /* opens the first gamepad of the folder as the runtime's backend does, and says what it hears */
@@ -102,9 +102,9 @@ def check(good, what, more=""):
 
 
 def game_places(folder):
-    lines = ["#include <xtl.h>", '#include "globals.h"', '#include "screen_widgets.h"', '#include "unknown_234c64.h"',
-             '#include "player_slots.h"', '#include "unknown_1248b0.h"', '#include "unknown_11c920.h"',
-             '#include "unknown_123b30.h"', "#include <stddef.h>"]
+    lines = ["#include <xtl.h>", '#include "globals.h"', '#include "screen_widgets.h"', '#include "window_channels.h"',
+             '#include "player_slots.h"', '#include "input_gamepads.h"', '#include "base_definitions.h"',
+             '#include "game_state_memory.h"', "#include <stddef.h>"]
     lines += ["typedef char place_%d[(int)offsetof(%s, %s) == %s ? 1 : -1];" % (i, a, b, c)
               for i, (a, b, c) in enumerate(PLACES)]
     lines += ["typedef char size_%d[sizeof(%s) == %d ? 1 : -1];" % (i, a, b) for i, (a, b) in enumerate(SIZES)]

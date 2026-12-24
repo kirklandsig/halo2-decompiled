@@ -1,11 +1,11 @@
-/* UNKNOWN_2C0D00.H: the list of circular obstacles on the ground plane that
-   a path is steered around (unknown_2c0d00.cpp) */
+/* PATH_OBSTACLES_AND_SMOOTHING.H: the list of circular obstacles on the ground plane that
+   a path is steered around (path_obstacles_and_smoothing.cpp) */
 
-#ifndef UNKNOWN_2C0D00_H
-#define UNKNOWN_2C0D00_H
+#ifndef PATH_OBSTACLES_AND_SMOOTHING_H
+#define PATH_OBSTACLES_AND_SMOOTHING_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 /* an obstacle (0x14 bytes) */
 struct s_obstacle

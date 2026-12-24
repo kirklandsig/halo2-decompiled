@@ -12,37 +12,37 @@
 
 // the keyed list's destructor and deleting destructor (slot 0 of retail's
 // table 0x412b60)
-// @retail 0x2ec820 destructor keyed_list_2ec680
-// @retail 0x2eca20 deleting keyed_list_2ec680
+// @retail 0x2ec820 destructor c_havok_collection_agent
+// @retail 0x2eca20 deleting c_havok_collection_agent
 
 // the queries of a shape collection (0x2ebc50) run with the two sides given
 // the other way round, each through a collector that turns results back
 
-struct body_2ebc80;
-struct collector_2ebc80;
+struct s_havok_collection_query_side;
+struct s_havok_early_out_collector;
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // the hits a collector gathers: a point, a normal and two more vectors' worth
-struct hit_2ec940
+struct s_havok_collection_contact
 {
 	__m128 point;
 	__m128 normal;
 	__m128 extra;
 };
 
-struct hit_array_2ec940
+struct s_havok_collection_contact_array
 {
-	hit_2ec940 *data;
+	s_havok_collection_contact *data;
 	int count;
 };
 
-struct hit_list_2ec940
+struct s_havok_collection_contact_output
 {
-	hit_array_2ec940 *hits;
+	s_havok_collection_contact_array *hits;
 };
 
-struct head_2eca50
+struct s_havok_collection_cast_header
 {
 	long field_0;
 	long field_4;
@@ -50,9 +50,9 @@ struct head_2eca50
 	long field_c;
 };
 
-struct query_2eca50
+struct s_havok_collection_cast_query
 {
-	head_2eca50 head;
+	s_havok_collection_cast_header head;
 	__m128 direction;
 	long field_20;
 	long field_24;
@@ -63,74 +63,74 @@ struct query_2eca50
 // (0x2ecb40), the base's four queries with the two sides swapped back
 // (0x2ec880, 0x2ec8e0, 0x2eca50, 0x2ec940), the shared release (0x2ebc50),
 // the shared "symmetric" answer (0x31bc80) and the refresh (0x2ec9a0).
-class swapped_keyed_list_2ecb80 : public keyed_list_2ec680
+class c_havok_collection_agent_swapped : public c_havok_collection_agent
 {
 public:
-	__forceinline swapped_keyed_list_2ecb80(typed_2edd00 **other, description_2edd00 const *description, context_2edd00 const *context, long arg_3) :
-		keyed_list_2ec680(description, other, context, arg_3)
+	__forceinline c_havok_collection_agent_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long arg_3) :
+		c_havok_collection_agent(description, other, context, arg_3)
 	{
 	}
 
-	virtual void function_2ec130(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, collector_2ebc80 *collector);
-	virtual void function_2ebd60(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, void *collector);
-	virtual void function_2ebf50(body_2ebc80 const *other, body_2ebc80 const *body, query_2eca50 const *query, void *collector, void *second_collector);
-	virtual void function_2ebc80(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, hit_list_2ec940 *collector);
+	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_early_out_collector *collector);
+	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, void *collector);
+	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *second_collector);
+	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_collection_contact_output *collector);
 	virtual void is_symmetric(bool *result) { *result = true; }
-	virtual void function_2ec3d0(description_2edd00 const *other, typed_2edd00 **description, context_2edd00 const *context);
+	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context);
 };
 
 // its destructor (the keyed list's, as it adds nothing) and deleting
 // destructor
-// @retail 0x2ecb40 deleting swapped_keyed_list_2ecb80
-// @retail 0x2ecb70 destructor swapped_keyed_list_2ecb80
+// @retail 0x2ecb40 deleting c_havok_collection_agent_swapped
+// @retail 0x2ecb70 destructor c_havok_collection_agent_swapped
 
 // a collector that stops a query early once its flag is set
-class stopping_collector_2ec880
+class c_havok_collection_stop_collector
 {
 public:
-	stopping_collector_2ec880() : early_out(false) {}
-	virtual ~stopping_collector_2ec880() {}
+	c_havok_collection_stop_collector() : early_out(false) {}
+	virtual ~c_havok_collection_stop_collector() {}
 
 	bool early_out;
 };
 
 // passes each pair on to another collector with the two sides swapped back
-class swapped_collector_2ec880 : public stopping_collector_2ec880
+class c_havok_collection_pair_swapper : public c_havok_collection_stop_collector
 {
 public:
-	swapped_collector_2ec880(collector_2ebc80 *target) : target(target) {}
-	virtual ~swapped_collector_2ec880() {}
+	c_havok_collection_pair_swapper(s_havok_early_out_collector *target) : target(target) {}
+	virtual ~c_havok_collection_pair_swapper() {}
 #if GAME_BUILD
 	/* the slot's real function, 0x3018d0: with the checker's empty one the pairs found would be lost.
 	   verified at 0x412984 */
 	virtual void add_pair(long first, long second)
 	{
 		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
-			(body_2ea940 const *)first, (body_2ea940 const *)second);
+			(s_havok_child_query_body const *)first, (s_havok_child_query_body const *)second);
 	}
 #else
 	virtual void add_pair(long first, long second) {}
 #endif
 
-	collector_2ebc80 *target;
+	s_havok_early_out_collector *target;
 };
 
 // a collector that keeps the nearest result, starting from the largest float
-class nearest_collector_2ec8e0
+class c_havok_collection_nearest_base
 {
 public:
-	nearest_collector_2ec8e0() : distance(3.40282347e+38f) {}
-	virtual ~nearest_collector_2ec8e0() {}
+	c_havok_collection_nearest_base() : distance(3.40282347e+38f) {}
+	virtual ~c_havok_collection_nearest_base() {}
 
 	float distance;
 };
 
 // passes each hit on to another collector as seen from the other side
-class flipped_hit_collector_2ec8e0 : public nearest_collector_2ec8e0
+class c_havok_collection_hit_flipper : public c_havok_collection_nearest_base
 {
 public:
-	flipped_hit_collector_2ec8e0(void *target) : target(target) {}
-	virtual ~flipped_hit_collector_2ec8e0() {}
+	c_havok_collection_hit_flipper(void *target) : target(target) {}
+	virtual ~c_havok_collection_hit_flipper() {}
 #if GAME_BUILD
 	/* the slot's real function, 0x3018f0: with the checker's empty one the hits found would be lost.
 	   verified at 0x412974 */
@@ -147,11 +147,11 @@ public:
 
 // passes each result on to another collector with the query's original
 // direction
-class flipped_collector_2eca50 : public nearest_collector_2ec8e0
+class c_havok_collection_cast_flipper : public c_havok_collection_nearest_base
 {
 public:
-	flipped_collector_2eca50(__m128 const &direction, void *target) : direction(direction), target(target) {}
-	virtual ~flipped_collector_2eca50() {}
+	c_havok_collection_cast_flipper(__m128 const &direction, void *target) : direction(direction), target(target) {}
+	virtual ~c_havok_collection_cast_flipper() {}
 #if GAME_BUILD
 	/* the whole game calls this slot, whose function is 0x301970, for every hit. verified at 0x41297c */
 	virtual void add_hit(void const *hit)
@@ -164,26 +164,28 @@ public:
 	void *target;
 };
 
+// Tests a shape collection for overlap through its child agents until the collector has enough.
 // @retail 0x2ec880
-void swapped_keyed_list_2ecb80::function_2ec130(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, collector_2ebc80 *collector)
+void c_havok_collection_agent_swapped::havok_collection_agent_penetrations(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_early_out_collector *collector)
 {
-	swapped_collector_2ec880 swapped(collector);
-	keyed_list_2ec680::function_2ec130(body, other, input, (collector_2ebc80 *)&swapped);
+	c_havok_collection_pair_swapper swapped(collector);
+	c_havok_collection_agent::havok_collection_agent_penetrations(body, other, input, (s_havok_early_out_collector *)&swapped);
 }
 
+// Finds closest points to a shape collection through its child agents.
 // @retail 0x2ec8e0
-void swapped_keyed_list_2ecb80::function_2ebd60(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, void *collector)
+void c_havok_collection_agent_swapped::havok_collection_agent_closest_points(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, void *collector)
 {
-	flipped_hit_collector_2ec8e0 flipped(collector);
-	keyed_list_2ec680::function_2ebd60(body, other, input, &flipped);
+	c_havok_collection_hit_flipper flipped(collector);
+	c_havok_collection_agent::havok_collection_agent_closest_points(body, other, input, &flipped);
 }
 
 // the hits the query adds get their normals flipped
 // @retail 0x2ec940
-void swapped_keyed_list_2ecb80::function_2ebc80(body_2ebc80 const *other, body_2ebc80 const *body, void const *input, hit_list_2ec940 *collector)
+void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, void const *input, s_havok_collection_contact_output *collector)
 {
 	int index = collector->hits->count;
-	keyed_list_2ec680::function_2ebc80(body, other, input, collector);
+	c_havok_collection_agent::havok_collection_agent_collect_contacts(body, other, input, collector);
 	for (; index < collector->hits->count; index++)
 	{
 		__m128 &normal = collector->hits->data[index].normal;
@@ -193,66 +195,67 @@ void swapped_keyed_list_2ecb80::function_2ebc80(body_2ebc80 const *other, body_2
 
 // brings the list up to date with the two sides swapped back
 // @retail 0x2ec9a0
-void swapped_keyed_list_2ecb80::function_2ec3d0(description_2edd00 const *other, typed_2edd00 **description, context_2edd00 const *context)
+void c_havok_collection_agent_swapped::havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context)
 {
-	keyed_list_2ec680::function_2ec3d0((description_2edd00 const *)description, (typed_2edd00 **)other, context);
+	c_havok_collection_agent::havok_collection_agent_update_filter((s_havok_list_parent_body const *)description, (c_havok_child_dispatch_shape **)other, context);
 }
 
 // creates the keyed list of child objects for a pair
 // @retail 0x2ec9c0
-keyed_list_2ec680 *__cdecl function_2ec9c0(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context, long arg_3)
+c_havok_collection_agent *__cdecl havok_collection_agent_create(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3)
 {
-	return new keyed_list_2ec680(description, other, context, arg_3);
+	return new c_havok_collection_agent(description, other, context, arg_3);
 }
+// Casts through the agent of the first child once per child, since the entry never advances.
 // @retail 0x2eca50
-void swapped_keyed_list_2ecb80::function_2ebf50(body_2ebc80 const *other, body_2ebc80 const *body, query_2eca50 const *query, void *collector, void *second_collector)
+void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havok_collection_query_side const *other, s_havok_collection_query_side const *body, s_havok_collection_cast_query const *query, void *collector, void *second_collector)
 {
-	query_2eca50 flipped;
+	s_havok_collection_cast_query flipped;
 	flipped.head = query->head;
 	flipped.field_20 = query->field_20;
 	flipped.field_24 = query->field_24;
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_4124a0);
-	flipped_collector_2eca50 first(query->direction, collector);
+	c_havok_collection_cast_flipper first(query->direction, collector);
 	if (second_collector)
 	{
-		flipped_collector_2eca50 second(query->direction, second_collector);
-		keyed_list_2ec680::function_2ebf50(body, other, &flipped, &first, &second);
+		c_havok_collection_cast_flipper second(query->direction, second_collector);
+		c_havok_collection_agent::havok_collection_agent_linear_cast(body, other, &flipped, &first, &second);
 	}
 	else
 	{
-		keyed_list_2ec680::function_2ebf50(body, other, &flipped, &first, 0);
+		c_havok_collection_agent::havok_collection_agent_linear_cast(body, other, &flipped, &first, 0);
 	}
 }
 
 // creates the keyed list for a pair with the two sides the other way round
 // @retail 0x2ecb80
-swapped_keyed_list_2ecb80 *__cdecl function_2ecb80(typed_2edd00 **other, description_2edd00 const *description, context_2edd00 const *context, long arg_3)
+c_havok_collection_agent_swapped *__cdecl havok_collection_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long arg_3)
 {
-	return new swapped_keyed_list_2ecb80(other, description, context, arg_3);
+	return new c_havok_collection_agent_swapped(other, description, context, arg_3);
 }
 
-struct input_2ebe40;
-struct query_2ec580;
-void __cdecl function_2ec310(body_2ebc80 const *b, body_2ebc80 const *a, input_2ebe40 const *input, collector_2ebc80 *collector);
-void __cdecl function_2ec370(body_2ebc80 const *b, body_2ebc80 const *a, input_2ebe40 const *input, void *collector);
-void __cdecl function_2ec580(body_2ebc80 const *b, body_2ebc80 const *a, query_2ec580 const *query, void *collector, void *second_collector);
-void __cdecl function_2ec200(body_2ebc80 const *a, body_2ebc80 const *b, input_2ebe40 const *input, collector_2ebc80 *collector);
-void __cdecl function_2ebe40(body_2ebc80 const *a, body_2ebc80 const *b, input_2ebe40 const *input, void *collector);
-void __cdecl function_2ec020(body_2ebc80 const *a, body_2ebc80 const *b, input_2ebe40 const *input, void *arg_3, void *arg_4);
+struct s_havok_collection_query_input;
+struct s_havok_cast_query;
+void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
+void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, void *collector);
+void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_cast_query const *query, void *collector, void *second_collector);
+void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector);
+void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector);
+void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *arg_3, void *arg_4);
 
 // registers the keyed-list handlers for shape type 2 against any type, both ways round
 // @retail 0x2ecbf0
-void __cdecl function_2ecbf0(s_1c3a40 *table)
+void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *table)
 {
-	handlers_2e5d50 handlers;
-	handlers.handler[0] = (handler_2e5d50)function_2ecb80;
-	handlers.handler[1] = (handler_2e5d50)function_2ec310;
-	handlers.handler[2] = (handler_2e5d50)function_2ec370;
-	handlers.handler[3] = (handler_2e5d50)function_2ec580;
-	table->function_2e5d50(&handlers, -1, 2);
-	handlers.handler[0] = (handler_2e5d50)function_2ec9c0;
-	handlers.handler[1] = (handler_2e5d50)function_2ec200;
-	handlers.handler[2] = (handler_2e5d50)function_2ebe40;
-	handlers.handler[3] = (handler_2e5d50)function_2ec020;
-	table->function_2e5d50(&handlers, 2, -1);
+	s_havok_agent_callbacks handlers;
+	handlers.handler[0] = (handler_2e5d50)havok_collection_agent_create_swapped;
+	handlers.handler[1] = (handler_2e5d50)havok_collection_query_penetrations_swapped;
+	handlers.handler[2] = (handler_2e5d50)havok_collection_query_closest_points_swapped;
+	handlers.handler[3] = (handler_2e5d50)havok_collection_query_linear_cast_swapped;
+	table->havok_agent_table_register_pair(&handlers, -1, 2);
+	handlers.handler[0] = (handler_2e5d50)havok_collection_agent_create;
+	handlers.handler[1] = (handler_2e5d50)havok_collection_query_penetrations;
+	handlers.handler[2] = (handler_2e5d50)havok_collection_query_closest_points;
+	handlers.handler[3] = (handler_2e5d50)havok_collection_query_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, 2, -1);
 }

@@ -1,5 +1,5 @@
 /* SOUND_LISTENER_MATH.H: a matrix built from two axes, and a vector taken into its frame (the sound listeners,
-   src/unknown_124f90.cpp) */
+   src/sound_playback.cpp) */
 
 #ifndef SOUND_LISTENER_MATH_H
 #define SOUND_LISTENER_MATH_H
@@ -16,14 +16,14 @@ static inline void matrix4x3_from_axes_inline(transform4x3f *out, vector3f const
 	real_point3d_set(&out->position, 0.0f, 0.0f, 0.0f);
 }
 
-/* the same at a point (function_1420f0 is this out of line) */
+/* the same at a point (matrix4x3_from_position_and_axes is this out of line) */
 static inline void matrix4x3_from_point_and_axes_inline(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
 {
 	matrix4x3_from_axes_inline(out, forward, up);
 	out->position = *position;
 }
 
-/* the vector in the matrix's frame: scaled by 1 / scale and dotted with the axes (function_1427f0 is this out of line) */
+/* the vector in the matrix's frame: scaled by 1 / scale and dotted with the axes (matrix4x3_unapply_vector is this out of line) */
 static inline void world_vector_to_listener(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
 	real x = vector->i;

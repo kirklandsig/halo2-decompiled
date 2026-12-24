@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): copying six fields out.
 
-struct s_2d9570
+struct s_havok_type_description
 {
 	long field_0;
 	long field_4;
@@ -13,7 +13,7 @@ struct s_2d9570
 	long field_1c;
 };
 
-class class_2d9570
+class c_havok_type_descriptor_values
 {
 public:
 	long field_0;
@@ -27,11 +27,11 @@ public:
 	long field_20;
 	long field_24;
 
-	void get(s_2d9570 *out) const;
+	void get(s_havok_type_description *out) const;
 };
 
 // @retail 0x2d9570
-void class_2d9570::get(s_2d9570 *out) const
+void c_havok_type_descriptor_values::get(s_havok_type_description *out) const
 {
 	out->field_0 = field_8;
 	out->field_8 = field_c;

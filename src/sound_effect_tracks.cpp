@@ -1,30 +1,32 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_225A40.CPP: the lifecycle callbacks of entry 47, and the two
+/* SOUND_EFFECT_TRACKS.CPP: the lifecycle callbacks of entry 47, and the two
    sound tracks it holds (each plays a sound effect and an impulse) */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "globals.h"
-#include "unknown_222930.h"
+#include "sound_effect_impulses.h"
 #include <string.h>
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
-struct s_unknown_225a40
+struct s_sound_effect_tracks
 {
 	long values[10];
 };
 
-s_unknown_225a40 *g_51ebf4;
+s_sound_effect_tracks *g_51ebf4;
 
+// Allocates space in the game state for the two sound effect tracks.
 // @retail 0x225a40
-void function_225a40(void)
+void sound_effect_tracks_allocate(void)
 {
-	g_51ebf4 = (s_unknown_225a40 *)function_123d40("unknown", "unknown", sizeof(s_unknown_225a40));
+	g_51ebf4 = (s_sound_effect_tracks *)game_state_reserve_block("unknown", "unknown", sizeof(s_sound_effect_tracks));
 }
 
+// Clears both sound effect tracks at the start of a map.
 // @retail 0x225a80
-void function_225a80(void)
+void sound_effect_tracks_reset(void)
 {
 	memset(g_51ebf4, 0, sizeof(*g_51ebf4));
 }
@@ -74,7 +76,7 @@ struct s_sound_track_definition
 	s_tag_block_view entries;
 };
 
-static inline void *function_x332d0d(s_tag_block_view const *block, long index, long element_size)
+static inline void *tag_block_entry_address(s_tag_block_view const *block, long index, long element_size)
 {
 	return (byte *)block->address + index * element_size;
 }
@@ -86,17 +88,17 @@ static inline s_sound_track_definition_entry *sound_track_definition_entry(s_sou
 
 	if (track->active)
 	{
-		entry = (s_sound_track_definition_entry *)function_x332d0d(
+		entry = (s_sound_track_definition_entry *)tag_block_entry_address(
 			&((s_sound_track_definition *)g_4e3b44[track->label & 0xffff].bytes)->entries,
 			track->entry_index, sizeof(s_sound_track_definition_entry));
 	}
 	return entry;
 }
 
-long function_18d5b0(long label);
-long function_21d2c0(long platform_playback, real scale, short priority);
+long sound_platform_playback_from_label(long label);
+long sound_effect_start_standalone(long platform_playback, real scale, short priority);
 void sound_effect_stop(long effect_index);
-void __stdcall function_225b60(real elapsed);
+void __stdcall sound_effect_tracks_update(real elapsed);
 
 /* plays the impulse of a sound effect in one of the driver's impulse buffers */
 static inline void sound_track_start_impulse(long index, long handle)
@@ -105,9 +107,9 @@ static inline void sound_track_start_impulse(long index, long handle)
 	{
 		s_looping_impulse_parameters parameters;
 
-		function_222930(NONE, handle, &parameters);
+		sound_effect_get_impulse_parameters(NONE, handle, &parameters);
 		parameters.index = (short)index;
-		function_21f720(&parameters);
+		sound_driver_trigger_impulse(&parameters);
 	}
 }
 
@@ -115,7 +117,7 @@ static inline void sound_track_start_impulse(long index, long handle)
    Track 0's label comes through sound_track_definition_entry: retail forms that entry's address in
    one register (`add eax, [edx + 0x70]`), the code of an entry pointer that is NULL on another path. */
 // @retail 0x225ab0
-void function_225ab0(void)
+void sound_effect_tracks_restore(void)
 {
 	for (long i = 0; i < 2; i++)
 	{
@@ -137,17 +139,17 @@ void function_225ab0(void)
 				continue;
 			}
 
-			long handle = function_18d5b0(label);
+			long handle = sound_platform_playback_from_label(label);
 			if (handle != NONE)
 			{
 				sound_track_start_impulse(i, handle);
 			}
 		}
 	}
-	function_225b60(0);
+	sound_effect_tracks_update(0);
 }
 
-real function_13b390(void const *function, real input, real range);
+real tag_function_evaluate_fraction(void const *function, real input, real range);
 
 /* a tag function's value at 0, mapped to its range */
 static inline real sound_track_function_evaluate(s_sound_track_function const *function)
@@ -156,7 +158,7 @@ static inline real sound_track_function_evaluate(s_sound_track_function const *f
 
 	if (function->address && function->size > 0)
 	{
-		value = function_13b390(function, 0.0f, 0.0f);
+		value = tag_function_evaluate_fraction(function, 0.0f, 0.0f);
 		byte const *data = function->address;
 
 		if (!(data[1] & 0xf0))
@@ -176,11 +178,11 @@ static inline real sound_track_function_evaluate(s_sound_track_function const *f
 
 /* starts track 0 with an entry of a definition */
 // @retail 0x225df0
-void function_225df0(long tag_index, long entry_index)
+void sound_effect_start_damage_track(long tag_index, long entry_index)
 {
-	s_sound_track_definition_entry *entry = (s_sound_track_definition_entry *)function_x332d0d(
+	s_sound_track_definition_entry *entry = (s_sound_track_definition_entry *)tag_block_entry_address(
 		&((s_sound_track_definition *)g_4e3b44[tag_index & 0xffff].bytes)->entries, entry_index, sizeof(s_sound_track_definition_entry));
-	long handle = function_18d5b0(entry->label);
+	long handle = sound_platform_playback_from_label(entry->label);
 
 	if (handle != NONE)
 	{
@@ -193,7 +195,7 @@ void function_225df0(long tag_index, long entry_index)
 		real scale = sound_track_function_evaluate(&entry->scale);
 
 		track->active = true;
-		track->effect_index = function_21d2c0(handle, scale, 8);
+		track->effect_index = sound_effect_start_standalone(handle, scale, 8);
 		track->unknown08 = 0.0f;
 		track->label = tag_index;
 		track->entry_index = entry_index;
@@ -201,10 +203,11 @@ void function_225df0(long tag_index, long entry_index)
 	}
 }
 
+// Replaces the scripted track with the named sound effect and starts its impulse at full scale.
 // @retail 0x225ef0
-void function_225ef0(long label)
+void sound_effect_start_script_track(long label)
 {
-	long handle = function_18d5b0(label);
+	long handle = sound_platform_playback_from_label(label);
 
 	if (handle != NONE)
 	{
@@ -215,7 +218,7 @@ void function_225ef0(long label)
 			sound_effect_stop(track->effect_index);
 		}
 		track->active = true;
-		track->effect_index = function_21d2c0(handle, 1.0f, 8);
+		track->effect_index = sound_effect_start_standalone(handle, 1.0f, 8);
 		track->unknown08 = 0.0f;
 		track->label = label;
 		track->unknown10 = 1.0f;
@@ -247,16 +250,16 @@ struct s_track_effect_view
 typedef char check_track_effect_view_size[sizeof(s_track_effect_view) == 0x14 ? 1 : -1];
 
 extern void *g_51ebe0;
-void *function_18d090(long tag_index, long handle);
-void function_2228d0(long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
-void function_21f960(dword size, dword const *buffer);
+void *sound_get_platform_playback(long tag_index, long handle);
+void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
+void sound_driver_apply_effect_blocks(dword size, dword const *buffer);
 
 static inline real sound_track_function_at_time(s_sound_track_function const *function, real input)
 {
 	real value;
 	if (function->address && function->size > 0)
 	{
-		value = function_13b390(function, input, 0.0f);
+		value = tag_function_evaluate_fraction(function, input, 0.0f);
 		byte const *data = function->address;
 		if (!(data[1] & 0xf0))
 		{
@@ -270,9 +273,9 @@ static inline real sound_track_function_at_time(s_sound_track_function const *fu
 	return value;
 }
 
-void __stdcall function_21d630(long effect_index, long mode);
+void __stdcall sound_effect_play_entries(long effect_index, long mode);
 
-struct s_225b60
+struct s_sound_effect_stop_flags
 {
 	byte field_0[4];
 	word field_4 : 3;
@@ -280,8 +283,9 @@ struct s_225b60
 	word field_6 : 11;
 };
 
+// Advances both tracks, updates their scales, stops expired effects and sends parameters to the driver.
 // @retail 0x225b60
-void __stdcall function_225b60(real elapsed)
+void __stdcall sound_effect_tracks_update(real elapsed)
 {
 	s_sound_effect_buffer output = {0};
 	struct { real scale; long handle; long index; } update;
@@ -299,18 +303,18 @@ void __stdcall function_225b60(real elapsed)
 					s_sound_track_definition_entry *entry = sound_track_definition_entry(track);
 					real duration = entry->duration > 0.001f ? entry->duration : 0.001f;
 					update.scale = sound_track_function_at_time(&entry->scale, track->unknown08 / duration);
-					update.handle = function_18d5b0(entry->label);
+					update.handle = sound_platform_playback_from_label(entry->label);
 					finished = track->unknown08 > entry->duration;
 				}
 				break;
 			case 1:
 				update.scale = track->unknown10;
-				update.handle = function_18d5b0(track->label);
+				update.handle = sound_platform_playback_from_label(track->label);
 				break;
 			}
 			if (track->effect_index != NONE)
 				((s_track_effect_view *)((s_record_pool *)g_51ebe0)->data)[track->effect_index & 0xffff].scale = update.scale;
-			if (function_18d090(NONE, update.handle))
+			if (sound_get_platform_playback(NONE, update.handle))
 			{
 				s_sound_effect_buffer buffer = {0};
 				s_effect_inputs inputs;
@@ -319,7 +323,7 @@ void __stdcall function_225b60(real elapsed)
 				inputs.values[2] = update.scale;
 				inputs.values[3] = 1.0f;
 				inputs.direction = *(vector3f *)g_468788;
-				function_2228d0(update.handle, &buffer, &inputs);
+				sound_platform_build_effect_buffer(update.handle, &buffer, &inputs);
 				if (buffer.size > 0)
 					output = buffer;
 			}
@@ -330,13 +334,13 @@ void __stdcall function_225b60(real elapsed)
 				if (local_0 != NONE)
 				{
 					s_track_effect_view *effect = &((s_track_effect_view *)((s_record_pool *)g_51ebe0)->data)[local_0 & 0xffff];
-					((s_225b60 *)effect)->field_5 = 3;
-					function_21d630(local_0, 2);
+					((s_sound_effect_stop_flags *)effect)->field_5 = 3;
+					sound_effect_play_entries(local_0, 2);
 					effect->flags |= 1;
 				}
 				track->active = false;
 			}
 		}
 	}
-	function_21f960(output.size, (dword const *)output.data);
+	sound_driver_apply_effect_blocks(output.size, (dword const *)output.data);
 }

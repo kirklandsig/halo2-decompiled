@@ -1,12 +1,13 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <wchar.h>
 
 // @flags /O2 /Gr
 
+// Writes up to 255 wide characters of formatted text, terminates the buffer and returns it.
 // @retail 0x1630e0
-word *function_1630e0(word *buffer, const word *format, ...)
+word *unicode_string_format(word *buffer, const word *format, ...)
 {
 	va_list arguments;
 

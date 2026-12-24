@@ -5,7 +5,7 @@
 #include "shape_child_list.h"
 
 // @retail 0x2fc1b0
-int list_shape_2fc120::next(int index) const
+int c_havok_shape_list::next(int index) const
 {
 	index++;
 	if (index >= count)
@@ -16,7 +16,7 @@ int list_shape_2fc120::next(int index) const
 }
 
 // @retail 0x2fc1e0
-long list_shape_2fc120::slot_14(long index) const
+long c_havok_shape_list::slot_14(long index) const
 {
 	return entries[index].field_4;
 }

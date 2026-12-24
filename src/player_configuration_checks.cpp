@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_153750.CPP: the player appearance checks, the address printer and
+/* PLAYER_CONFIGURATION_CHECKS.CPP: the player appearance checks, the address printer and
    the profile record reset */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -20,8 +20,9 @@ struct s_player_appearance
    object starts at 0x55ebb0. */
 char g_55eb88[0x28];
 
+// Tells whether the colors, the model and the emblem of an appearance are all in range.
 // @retail 0x153750
-bool function_153750(s_player_appearance *appearance)
+bool player_appearance_is_valid(s_player_appearance *appearance)
 {
 	bool valid = true;
 	long i = 0;
@@ -47,8 +48,9 @@ bool function_153750(s_player_appearance *appearance)
 	return false;
 }
 
+// Writes the 12 bytes of an identity as hex pairs with colons, in a buffer shared by all calls.
 // @retail 0x1537a0
-char *__stdcall function_1537a0(byte const *address)
+char *__stdcall player_identity_to_string(byte const *address)
 {
 	long i = 0;
 	long remaining = 12;
@@ -79,8 +81,9 @@ struct s_profile_record
 	long value8c;
 };
 
+// Clears the settings of a player and marks the choices not made yet with -1.
 // @retail 0x1537f0
-void function_1537f0(s_profile_record *record)
+void player_configuration_reset(s_profile_record *record)
 {
 	memset(record, 0, sizeof(*record));
 	memset(record->value40, 0, sizeof(record->value40));
@@ -95,8 +98,9 @@ void function_1537f0(s_profile_record *record)
 	record->flag7d = false;
 }
 
+// Tells whether a player model is -1 or one of the four models.
 // @retail 0x153850
-bool function_153850(byte *model)
+bool player_model_is_valid(byte *model)
 {
 	char signed_model_code = (char)*model;
 

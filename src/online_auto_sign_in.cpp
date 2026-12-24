@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -6,15 +6,16 @@
 // @flags /O1 /Oi /Gr
 
 extern bool g_51ec90;
-bool function_24aae8();
+bool online_can_sign_in_automatically();
 DWORD online_get_users(XONLINE_USER *users);
 
+// Uses the automatic sign-in attempt to find and copy the saved user with the supplied gamertag.
 // @retail 0x24ab0c
-bool __stdcall function_24ab0c(long controller, XONLINE_USER *user, char const *name)
+bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *name)
 {
 	long const *local_controller = &controller;
 	bool result = false;
-	if (function_24aae8())
+	if (online_can_sign_in_automatically())
 	{
 		g_51ec90 = true;
 		if (*name)

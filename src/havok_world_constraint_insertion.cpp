@@ -4,87 +4,87 @@
 // second when the first is fixed, after the two members' groups are merged;
 // a group left inactive is handed on, and listeners hear of the link.
 
-class member_316cf0;
+class c_havok_owned_island_constraint;
 class c_havok_body_group;
-struct listener_world_315d20;
+struct s_havok_event_listener_groups;
 
-void __cdecl function_318240(listener_world_315d20 *world, void *event);
+void __cdecl havok_world_notify_constraint_inserted(s_havok_event_listener_groups *world, void *event);
 
-class class_316c50
+class c_havok_island_membership
 {
 public:
 	char unknown0[0x29];
 	bool active;
 
-	void function_316cf0(member_316cf0 *member);
+	void havok_island_add_constraint(c_havok_owned_island_constraint *member);
 };
 
 class hkWorld
 {
 public:
-	void function_30ccd0(c_havok_body_group *island);
+	void havok_world_activate_island(c_havok_body_group *island);
 };
 
-class class_30d160
+class c_havok_island_merge_queue
 {
 public:
-	void function_30d160(long first, long second);
+	void havok_world_queue_island_merge(long first, long second);
 };
 
 // a member: the group it belongs to at +0x44
-struct member_30d2b0
+struct s_havok_constraint_body_island
 {
 	char unknown0[0x44];
-	class_316c50 *group;
+	c_havok_island_membership *group;
 };
 
 // the object linking two members
-struct link_30d2b0
+struct s_havok_world_constraint_link
 {
 	char unknown0[0xc];
-	member_30d2b0 *first;
-	member_30d2b0 *second;
+	s_havok_constraint_body_island *first;
+	s_havok_constraint_body_island *second;
 };
 
 // the owner, as the game's callers declare it, and its layout
-struct s_1d1541
+struct s_havok_world_constraint_view
 {
-	void *function_30d2b0(void *arg_0);
+	void *havok_world_add_constraint(void *arg_0);
 };
 
-struct owner_30d2b0
+struct s_havok_constraint_world_islands
 {
 	char unknown0[0x2c];
-	class_316c50 *fixed_group;
+	c_havok_island_membership *fixed_group;
 };
 
 // it returns the link
 // @retail 0x30d2b0
-void *s_1d1541::function_30d2b0(void *arg_0)
+void *s_havok_world_constraint_view::havok_world_add_constraint(void *arg_0)
 {
-	link_30d2b0 *link = (link_30d2b0 *)arg_0;
-	class_316c50 *first_group = link->first->group;
-	class_316c50 *second_group = link->second->group;
-	if (first_group == ((owner_30d2b0 *)this)->fixed_group)
+	s_havok_world_constraint_link *link = (s_havok_world_constraint_link *)arg_0;
+	c_havok_island_membership *first_group = link->first->group;
+	c_havok_island_membership *second_group = link->second->group;
+	if (first_group == ((s_havok_constraint_world_islands *)this)->fixed_group)
 	{
-		second_group->function_316cf0((member_316cf0 *)link);
+		second_group->havok_island_add_constraint((c_havok_owned_island_constraint *)link);
 		if (!second_group->active)
 		{
-			((hkWorld *)this)->function_30ccd0((c_havok_body_group *)second_group);
+			((hkWorld *)this)->havok_world_activate_island((c_havok_body_group *)second_group);
 		}
 	}
 	else
 	{
-		if (second_group != ((owner_30d2b0 *)this)->fixed_group && first_group != second_group)
+		if (second_group != ((s_havok_constraint_world_islands *)this)->fixed_group && first_group != second_group)
 		{
-			((class_30d160 *)this)->function_30d160((long)link->first, (long)link->second);
+			((c_havok_island_merge_queue *)this)->havok_world_queue_island_merge((long)link->first, (long)link->second);
 		}
-		first_group->function_316cf0((member_316cf0 *)link);
+		first_group->havok_island_add_constraint((c_havok_owned_island_constraint *)link);
 		if (!first_group->active)
 		{
-			((hkWorld *)this)->function_30ccd0((c_havok_body_group *)first_group);
+			((hkWorld *)this)->havok_world_activate_island((c_havok_body_group *)first_group);
 		}
 	}
-	function_318240((listener_world_315d20 *)this, link);
+	havok_world_notify_constraint_inserted((s_havok_event_listener_groups *)this, link);
 	return link;
 }

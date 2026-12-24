@@ -1,22 +1,22 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1388E0.CPP: finishing the game. game_finish belongs with the rest
+/* PROGRESS_ON_GAME_FINISH.CPP: finishing the game. game_finish belongs with the rest
    of the game code in game_loop.cpp, but it has to link after
    network_session_client.cpp (sources link in name order): in game_loop.cpp, 15
    network session functions (0x59360 to 0x942d0) take other register
    conventions under LTCG and stop matching. So it keeps this file name. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "game_loop.h"
 
 /* game_loop.cpp */
 void game_finish_countdown_start();
 
-/* 0x19043f (unknown_190001.cpp): raises the profile's key of the kind to
+/* 0x19043f (player_slot_state.cpp): raises the profile's key of the kind to
    the value */
-void function_19043f(long kind, long difficulty, long position);
-void function_12b980(void);
-void function_18e960(void);
+void player_slot_raise_level_reached(long kind, long difficulty, long position);
+void main_request_profile_save(void);
+void campaign_advance_to_next_map(void);
 
 static __forceinline bool game_loop_state_is(long state)
 {
@@ -48,13 +48,13 @@ void game_finish(void)
 				long kind = 0;
 				do
 				{
-					function_19043f(kind, options->difficulty, options->position_b);
+					player_slot_raise_level_reached(kind, options->difficulty, options->position_b);
 					kind = game_finish_progress_kind_next(kind);
 				}
 				while (kind != NONE);
-				function_12b980();
+				main_request_profile_save();
 			}
-			function_18e960();
+			campaign_advance_to_next_map();
 		}
 		else if (options->state == _game_state_multiplayer)
 		{

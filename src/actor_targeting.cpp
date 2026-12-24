@@ -1,20 +1,20 @@
 #include <string.h>
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "squads.h"
 #include "player_queries.h"
 #include "slot_handler.h"
-#include "unknown_0259d0.h"
-#include "unknown_1e3920.h"
-#include "unknown_2551c0.h"
+#include "real_math_types.h"
+#include "actor_path_movement.h"
+#include "ai_object_iterators.h"
 #include "object_markers.h"
 #include "effects.h"
 
 /* the actor's props as targets */
 
-void *function_1e5380(long actor_index);
-void *function_1e5280(long actor_index, long key);
-bool function_25d970(s_prop_datum *datum);
+void *actor_get_current_grenade_settings(long actor_index);
+void *actor_get_character_weapon_settings(long actor_index, long key);
+bool prop_has_unchecked_position(s_prop_datum *datum);
 
 bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
 	real const *unknown3, bool unknown5, vector3f *direction, real *time, real *distance, real *speed_out, bool *linear);
@@ -51,12 +51,12 @@ struct s_projectile_aim_view
    of the actor's ranges by distance, otherwise (with no actor field 0x26c) from the actor's
    position at the origin's height */
 // @retail 0x1ffbd0
-bool function_1ffbd0(long actor_index, long weapon_index, short barrel_index,
+bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
 	point3f const *origin, point3f const *target, bool flag, vector3f *direction,
 	void *unknown0, void *unknown1, void *unknown2, void *unknown3)
 {
 	long definition_index = moving_object_get(weapon_index)->tag_index;
-	s_weapon_aim_ranges *ranges = (s_weapon_aim_ranges *)function_1e5280(actor_index, definition_index);
+	s_weapon_aim_ranges *ranges = (s_weapon_aim_ranges *)actor_get_character_weapon_settings(actor_index, definition_index);
 	bool result = false;
 	if (ranges)
 	{
@@ -97,8 +97,8 @@ bool function_1ffbd0(long actor_index, long weapon_index, short barrel_index,
 	return result;
 }
 
-real function_fa170(long definition_index);
-bool function_fa6a0(long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
+real projectile_get_gravity(long definition_index);
+bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
 	real *unknown2, real const *unknown3, real const *unknown4, bool unknown5, vector3f *direction, real *speed_out,
 	real *time, real *distance, bool *linear);
 
@@ -137,7 +137,7 @@ PRIVATE inline long projectile_choice_definition(s_projectile_choice const *choi
 /* aims a projectile of the choice at the target, again just above its adjusted speed
    when the first try fails; the velocity and gravity are optional outputs */
 // @retail 0x1ff200
-bool function_1ff200(short type, point3f const *origin, real speed, point3f const *target,
+bool actor_solve_grenade_trajectory(short type, point3f const *origin, real speed, point3f const *target,
 	real const *limit, bool alternate, vector3f *direction, real *speed_out, real *time,
 	vector3f *velocity, real *gravity)
 {
@@ -148,10 +148,10 @@ bool function_1ff200(short type, point3f const *origin, real speed, point3f cons
 	{
 		real adjusted_speed;
 		bool linear = false;
-		if (function_fa6a0(definition_index, &speed, origin, target, &adjusted_speed, limit, NULL,
+		if (projectile_solve_launch_trajectory(definition_index, &speed, origin, target, &adjusted_speed, limit, NULL,
 			alternate, direction, speed_out, time, NULL, &linear) ||
 			(adjusted_speed > 0.0f && speed > adjusted_speed &&
-			function_fa6a0(definition_index, &(adjusted_speed += 0.01f), origin, target, NULL, limit, NULL,
+			projectile_solve_launch_trajectory(definition_index, &(adjusted_speed += 0.01f), origin, target, NULL, limit, NULL,
 			alternate, direction, speed_out, time, NULL, &linear)))
 		{
 			result = true;
@@ -163,13 +163,13 @@ bool function_1ff200(short type, point3f const *origin, real speed, point3f cons
 				velocity->k = direction->k * scale;
 			}
 			if (gravity)
-				*gravity = linear ? 0.0f : function_fa170(definition_index);
+				*gravity = linear ? 0.0f : projectile_get_gravity(definition_index);
 		}
 	}
 	return result;
 }
 
-/* the block function_1e5380 returns */
+/* the block actor_get_current_grenade_settings returns */
 struct s_character_variant_ranges
 {
 	byte unknown00[0x18];
@@ -178,7 +178,7 @@ struct s_character_variant_ranges
 };
 
 /* the prop's state as these functions read it */
-struct s_prop_state_1ff
+struct s_grenade_target_state
 {
 	byte unknown00[0x3c];
 	long unknown3c;
@@ -187,7 +187,7 @@ struct s_prop_state_1ff
 };
 
 /* the elements of g_50241c (0xc4 bytes) */
-struct s_50241c_element_1ff
+struct s_grenade_target_prop
 {
 	byte unknown00[0x23];
 	bool unknown23;
@@ -197,10 +197,10 @@ struct s_50241c_element_1ff
 /* whether the point is in the range the actor's variant fights at, and the
    prop's target there */
 // @retail 0x1ff6c0
-bool function_1ff6c0(long actor_index, long prop_index, point3f const *point, long *target)
+bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f const *point, long *target)
 {
 	/* retail squares i, then k, then j here */
-	struct distance_1ff6c0
+	struct c_grenade_target_distance
 	{
 		static inline vector3f *sub(point3f const *a, point3f const *b, vector3f *result)
 		{
@@ -222,22 +222,22 @@ bool function_1ff6c0(long actor_index, long prop_index, point3f const *point, lo
 	};
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	s_character_variant_ranges *ranges = (s_character_variant_ranges *)function_1e5380(actor_index);
+	s_character_variant_ranges *ranges = (s_character_variant_ranges *)actor_get_current_grenade_settings(actor_index);
 
 	if (ranges)
 	{
-		real distance = distance_1ff6c0::get(&actor->position, point);
+		real distance = c_grenade_target_distance::get(&actor->position, point);
 
 		if (distance > ranges->minimum_distance && ranges->maximum_distance > distance)
 		{
 			if (prop_index != NONE)
 			{
 				s_prop_node_view *node = prop_node_get(prop_index);
-				s_prop_state_1ff *state = (s_prop_state_1ff *)function_25d690((s_prop_datum *)node);
-				s_50241c_element_1ff *element = (s_50241c_element_1ff *)(g_50241c->data + (node->unknown08 & 0xffff) * sizeof(s_50241c_element_1ff));
+				s_grenade_target_state *state = (s_grenade_target_state *)prop_state_get_from_ref((s_prop_datum *)node);
+				s_grenade_target_prop *element = (s_grenade_target_prop *)(g_50241c->data + (node->unknown08 & 0xffff) * sizeof(s_grenade_target_prop));
 
 				if (element->unknown23 && !state->unknown5e &&
-					((node->unknown24 >= 1 && node->unknown24 <= 2) || function_25d970((s_prop_datum *)node)))
+					((node->unknown24 >= 1 && node->unknown24 <= 2) || prop_has_unchecked_position((s_prop_datum *)node)))
 				{
 					*target = state->unknown3c;
 					result = true;
@@ -274,11 +274,12 @@ struct s_actor_point_request
 };
 
 
-void function_1e4770(s_actor_point_request *request, short mode, point3f const *point, short type, real radius);
-s_actor_moving *function_1e47d0(s_actor_point_request *request);
+void actor_radius_iterator_initialize(s_actor_point_request *request, short mode, point3f const *point, short type, real radius);
+s_actor_moving *actor_find_next_nearby(s_actor_point_request *request);
 
+// Checks that allies are outside the safety radius and counts enemies within a separate radius.
 // @retail 0x1ff7d0
-bool function_1ff7d0(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out)
+bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	real radius = enemy_radius > friendly_radius ? enemy_radius : friendly_radius;
@@ -288,12 +289,12 @@ bool function_1ff7d0(long actor_index, point3f const *point, real enemy_radius, 
 	short count = 0;
 	s_actor_point_request request;
 #pragma inline_depth(0)
-	function_1e4770(&request, actor->unknown024, point, 2, radius);
+	actor_radius_iterator_initialize(&request, actor->unknown024, point, 2, radius);
 #pragma inline_depth()
-	s_actor_view *other = (s_actor_view *)function_1e47d0(&request);
+	s_actor_view *other = (s_actor_view *)actor_find_next_nearby(&request);
 	while (other)
 	{
-		if (actor->unknown024 != other->unknown024 && function_1df560(actor->unknown024, other->unknown024))
+		if (actor->unknown024 != other->unknown024 && game_is_team_hostile(actor->unknown024, other->unknown024))
 		{
 			if (enemy_squared > request.squared_distance)
 			{
@@ -309,7 +310,7 @@ bool function_1ff7d0(long actor_index, point3f const *point, real enemy_radius, 
 			result = false;
 			break;
 		}
-		other = (s_actor_view *)function_1e47d0(&request);
+		other = (s_actor_view *)actor_find_next_nearby(&request);
 	}
 	if (result)
 	{
@@ -348,36 +349,37 @@ bool function_1ff7d0(long actor_index, point3f const *point, real enemy_radius, 
 	return result;
 }
 
-long function_1e1f20(long actor_index);
-void *function_1e5240(long actor_index);
-point3f *function_b9dd0(long object_index, point3f *result);
-void function_1fc710(long actor_index, point3f *position);
-real function_30bf0(vector3f *v);
-real function_11ce20(vector3f const *a, vector3f const *b);
+long actor_find_active_weapon(long actor_index);
+void *actor_get_current_weapon_settings(long actor_index);
+point3f *object_get_world_position(long object_index, point3f *result);
+void actor_get_aim_origin(long actor_index, point3f *position);
+real vector3f_normalize_get_length(vector3f *v);
+real vector3f_angle_between(vector3f const *a, vector3f const *b);
 
 /* an object's per-region state: 8 bytes each, +0x120 bytes of them at the
    object's +0x122 offset; the byte at +2 is 0xff for a region that is gone */
-struct s_object_region_1ff
+struct s_target_marker_region
 {
     byte unknown00[2];
     byte unknown02;
     byte unknown03[5];
 };
 
+// Selects an intact marker facing the shooter within range, giving the previous choice a bonus.
 // @retail 0x1ffe00
-bool __stdcall function_1ffe00(long actor_index, long object_index)
+bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 {
     s_actor_view *actor = actor_get(actor_index);
     s_slot_object_view *object = object_get(object_index);
     byte *definition = g_4e3b44[object->tag_index & 0xffff].bytes;
     bool result = false;
-    byte *weapon_settings = (byte *)function_1e5240(actor_index);
+    byte *weapon_settings = (byte *)actor_get_current_weapon_settings(actor_index);
     real best_score = 0.0f;
     long best = NONE;
     if (object->type != 0 || object->player_index == NONE)
     {
         point3f center;
-        function_b9dd0(object_index, &center);
+        object_get_world_position(object_index, &center);
         if (weapon_settings)
         {
             real x = center.x - actor->position.x;
@@ -396,7 +398,7 @@ bool __stdcall function_1ffe00(long actor_index, long object_index)
                     if (*(long *)(model + 0x68) > 0)
                     {
                         point3f origin;
-                        function_1fc710(actor_index, &origin);
+                        actor_get_aim_origin(actor_index, &origin);
                         for (short i = 0; i < *(long *)(model + 0x68); i++)
                         {
                             byte *entry = *(byte **)(model + 0x6c) + i * 0x1c;
@@ -405,22 +407,22 @@ bool __stdcall function_1ffe00(long actor_index, long object_index)
                             if (region >= 0)
                             {
                                 byte *current = (byte *)object_get(object_index);
-                                if (region >= (long)(*(short *)(current + 0x120) / sizeof(s_object_region_1ff)))
+                                if (region >= (long)(*(short *)(current + 0x120) / sizeof(s_target_marker_region)))
                                     continue;
-                                s_object_region_1ff *regions = (s_object_region_1ff *)(current + *(short *)(current + 0x122));
+                                s_target_marker_region *regions = (s_target_marker_region *)(current + *(short *)(current + 0x122));
                                 if (regions[region].unknown02 == 0xff)
                                     continue;
                             }
                             s_object_marker marker;
-                            if (function_b8d30(object_index, name, &marker, 1, false))
+                            if (object_find_markers(object_index, name, &marker, 1, false))
                             {
                                 vector3f direction;
                                 direction.i = origin.x - marker.matrix.position.x;
                                 direction.j = origin.y - marker.matrix.position.y;
                                 direction.k = origin.z - marker.matrix.position.z;
-                                if (function_30bf0(&direction) != 0.0f)
+                                if (vector3f_normalize_get_length(&direction) != 0.0f)
                                 {
-                                    real angle = function_11ce20(&marker.matrix.forward, &direction);
+                                    real angle = vector3f_angle_between(&marker.matrix.forward, &direction);
                                     if (angle < 1.5707963705062866f && angle < *(real *)(entry + 8))
                                     {
                                         real score = 1.0f - angle * 0.6366197466850281f;
@@ -450,29 +452,30 @@ bool __stdcall function_1ffe00(long actor_index, long object_index)
     return result;
 }
 
-bool function_1c9290(long arg_0, point3f const *arg_1, vector3f const *arg_2,
+bool ai_projectile_path_is_clear(long arg_0, point3f const *arg_1, vector3f const *arg_2,
     real arg_3, real arg_4, long arg_5, bool arg_6);
 real normalize2d(point2f *arg_0);
 
+// Updates throw direction and speed from the release point if the actor faces a clear trajectory.
 // @retail 0x1ff010
-bool __stdcall function_1ff010(long arg_0, point3f const *arg_1)
+bool __stdcall actor_adjust_throw_at_release(long arg_0, point3f const *arg_1)
 {
     bool local_0 = false;
     s_actor_view *local_3 = actor_get(arg_0);
-    byte *local_4 = (byte *)function_1e5380(arg_0);
+    byte *local_4 = (byte *)actor_get_current_grenade_settings(arg_0);
     /* without a weapon the shared exit returns the false result */
     if (!local_4)
         goto done;
     {
         point3f local_5;
-        function_210850((s_type_c3b527 const *)((byte *)local_3 + 0x7d0), &local_5);
+        path_point_get_world_position((s_path_node_position const *)((byte *)local_3 + 0x7d0), &local_5);
         s_projectile_choice *local_6 = projectile_choice_get(*(short *)(local_4 + 4));
         long local_7 = projectile_choice_definition(local_6);
         vector3f local_8;
         real local_9;
         real local_10;
         bool local_11;
-        if (function_fa6a0(local_7, NULL, arg_1, &local_5, NULL, NULL,
+        if (projectile_solve_launch_trajectory(local_7, NULL, arg_1, &local_5, NULL, NULL,
             (real const *)((byte *)local_3 + 0x7f4), *(bool *)((byte *)local_3 + 0x7c6),
             &local_8, &local_9, &local_10, NULL, &local_11))
         {
@@ -490,8 +493,8 @@ bool __stdcall function_1ff010(long arg_0, point3f const *arg_1)
                 if (local_11)
                     local_12 = 0.0f;
                 else
-                    local_12 = function_fa170(local_7);
-                if (function_1c9290(arg_0, arg_1, &local_14, local_10, local_12,
+                    local_12 = projectile_get_gravity(local_7);
+                if (ai_projectile_path_is_clear(arg_0, arg_1, &local_14, local_10, local_12,
                     *(long *)((byte *)local_3 + 0x7e4), local_3->unknown26c != NONE))
                 {
                     *(vector3f *)((byte *)local_3 + 0x7e8) = local_8;
@@ -506,13 +509,13 @@ done:
 }
 
 #include "props.h"
-#include "unknown_11cc90.h"
+#include "vector_magnitudes.h"
 #include "vector2f_products.h"
 #include "vector2f_normalize.h"
 #include "axis_rotation.h"
 
-void __stdcall function_26c2d0(long prop_index);
-bool function_1fef40(s_type_c3b527 const *target, long actor_index);
+void __stdcall prop_update_path_location(long prop_index);
+bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index);
 extern vector3f *g_4687b0;
 /* the cosine of the quarter turn the facing is turned by */
 static real const k_quarter_turn_cosine = 0.0f;
@@ -526,7 +529,7 @@ static real const k_quarter_turn_cosine = 0.0f;
    helper's code; and the node's count is loaded once for its two tests. The turn is the axis rotation the matched
    0x2551f0 inlines (include/axis_rotation.h). */
 // @retail 0x1ff360
-long function_1ff360(long actor_index, point3f const *target, vector3f *velocity)
+long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, vector3f *velocity)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long object_index = NONE;
@@ -539,14 +542,14 @@ long function_1ff360(long actor_index, point3f const *target, vector3f *velocity
 			object_index = node->object_index;
 		if (count > 0 && *(bool *)((byte *)actor + 0x7cc))
 		{
-			s_type_5cfb45 *state = function_25d690((s_prop_datum *)node);
-			function_26c2d0(prop_index);
-			s_type_c3b527 point = *(s_type_c3b527 const *)&state->unknown48;
+			s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
+			prop_update_path_location(prop_index);
+			s_path_node_position point = *(s_path_node_position const *)&state->unknown48;
 			point.point.z += 0.2f;
-			function_1fef40(&point, actor_index);
+			actor_try_set_grenade_target(&point, actor_index);
 		}
 	}
-	function_1ff010(actor_index, target);
+	actor_adjust_throw_at_release(actor_index, target);
 	vector3f direction = *(vector3f *)((byte *)actor + 0x7e8);
 	if (actor->unknown26c == NONE)
 	{
@@ -558,7 +561,7 @@ long function_1ff360(long actor_index, point3f const *target, vector3f *velocity
 			vector3f turned = actor->unknown290;
 			bool left = cross_product2d((vector2f const *)&actor->unknown290, &horizontal) > 0.0f;
 			real sine = (left ? 1 : -1) * 0.5f;
-			function_x84d9e8(&turned, g_4687b0, sine, k_quarter_turn_cosine);
+			vector3d_rotate_about_axis(&turned, g_4687b0, sine, k_quarter_turn_cosine);
 			if (normalize2d((point2f *)&turned) > 0.0f)
 			{
 				turned.i *= magnitude;

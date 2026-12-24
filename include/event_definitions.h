@@ -2,10 +2,10 @@
 
 /* EVENT_DEFINITIONS.H: the simulation event definitions, one 12-slot vtable
    each, deriving from c_event_definition: the unit, vehicle, damage and
-   breakable-surface events (src/unknown_09a5e0.cpp) and the projectile,
-   weapon and game engine events (src/unknown_09b910.cpp). */
+   breakable-surface events (src/simulation_unit_events.cpp) and the projectile,
+   weapon and game engine events (src/simulation_item_events.cpp). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the size and shape of a "damage section response" event's data */
 struct s_event_section_data
@@ -38,7 +38,7 @@ public:
 	virtual bool v11(long a, long const *entities, long c, void const *data) { return false; }
 };
 
-/* the unit, vehicle and damage events (src/unknown_09a5e0.cpp); the encoding
+/* the unit, vehicle and damage events (src/simulation_unit_events.cpp); the encoding
    of the board, exit and enter vehicle events is one folded function */
 class c_unit_melee_initiate_event_definition : public c_event_definition
 {

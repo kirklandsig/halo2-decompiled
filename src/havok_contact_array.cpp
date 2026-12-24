@@ -4,33 +4,33 @@
 #include <xmmintrin.h>
 #include "growable_array_2d91d0.h"
 
-struct link_2df020
+struct s_havok_collidable_link
 {
 	long unknown0;
 	long field_4;
 	long unknown8;
-	link_2df020 *parent;
+	s_havok_collidable_link *parent;
 };
 
-struct source_2df020
+struct s_havok_found_contact
 {
 	__m128 field_0;
 	__m128 field_10;
-	link_2df020 *field_20;
-	link_2df020 *field_24;
+	s_havok_collidable_link *field_20;
+	s_havok_collidable_link *field_24;
 };
 
-struct entry_2df020
+struct s_havok_stored_contact
 {
 	__m128 field_0;
 	__m128 field_10;
-	link_2df020 *field_20;
+	s_havok_collidable_link *field_20;
 	long field_24;
-	link_2df020 *field_28;
+	s_havok_collidable_link *field_28;
 	long field_2c;
 };
 
-static inline link_2df020 *outermost_2df020(link_2df020 *link)
+static inline s_havok_collidable_link *outermost_2df020(s_havok_collidable_link *link)
 {
 	while (link->parent != 0)
 	{
@@ -39,21 +39,22 @@ static inline link_2df020 *outermost_2df020(link_2df020 *link)
 	return link;
 }
 
-ELEMENTS_2D91D0_ALIGNED(entries_2df020, entry_2df020);
+ELEMENTS_2D91D0_ALIGNED(s_havok_stored_contact_array, s_havok_stored_contact);
 
-class class_2df020
+class c_havok_contact_array_writer
 {
 public:
 	char unknown0[0x10];
-	entries_2df020 entries;
+	s_havok_stored_contact_array entries;
 
-	void function_2df020(source_2df020 const *source);
+	void havok_contact_array_append(s_havok_found_contact const *source);
 };
 
+// Appends a contact, with the outermost body and the shape key of both sides.
 // @retail 0x2df020
-void class_2df020::function_2df020(source_2df020 const *source)
+void c_havok_contact_array_writer::havok_contact_array_append(s_havok_found_contact const *source)
 {
-	entry_2df020 &entry = entries.next_slot();
+	s_havok_stored_contact &entry = entries.next_slot();
 	entry.field_0 = source->field_0;
 	entry.field_10 = source->field_10;
 	entry.field_20 = outermost_2df020(source->field_20);

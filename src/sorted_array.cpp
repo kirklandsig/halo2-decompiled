@@ -3,7 +3,7 @@
    Retail passes every argument on the stack (ret 0xc) to all of its LTCG
    callers. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* an array of elements, each starting with its key, sorted by key */
 struct s_sorted_array
@@ -12,8 +12,9 @@ struct s_sorted_array
 	byte *elements;
 };
 
+// Searches a sorted array by the integer key at the start of each element and returns the element or null.
 // @retail 0x1dd560
-void *__stdcall function_1dd560(s_sorted_array *array, long key, long element_size)
+void *__stdcall sorted_array_find_by_key(s_sorted_array *array, long key, long element_size)
 {
 	void *result = NULL;
 	long lower = 0;

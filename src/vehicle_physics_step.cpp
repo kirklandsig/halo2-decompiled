@@ -1,12 +1,12 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-/* UNKNOWN_2056E0.CPP: applying a vehicle's physics step: the forces of its
+/* VEHICLE_PHYSICS_STEP.CPP: applying a vehicle's physics step: the forces of its
    contacts and the caller's force and torque, a braking that pulls its
    velocities back (capped), and the flags of which contacts touch */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
-#include "unknown_1428b0.h"
+#include "havok_components.h"
+#include "matrix_products.h"
 #include "vector_products.h"
 #include <math.h>
 
@@ -74,10 +74,10 @@ public:
 	virtual void inverse_inertia_local(hkRotation &inertia) const {}
 };
 
-bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-matrix3x3 *function_142eb0(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
+bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
+matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 
 /* scales a vector down to the given length when it is longer; the double
    scale goes straight to the helper (a named double local here would make
@@ -123,8 +123,9 @@ PRIVATE __forceinline void motion_inverse_inertia_local(c_vehicle_step_motion *m
 	out->up.k = inertia.m_col2(2);
 }
 
+// Applies force, torque and braking to the vehicle velocities and marks sliding or airborne contacts.
 // @retail 0x2056e0
-void __stdcall function_2056e0(long vehicle_index, s_vehicle_physics_state *state, real braking,
+void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_state *state, real braking,
 	vector3f const *force, vector3f const *torque)
 {
 	real dt = g_510c54->rate;
@@ -133,7 +134,7 @@ void __stdcall function_2056e0(long vehicle_index, s_vehicle_physics_state *stat
 	s_vehicle_step_state *step = (s_vehicle_step_state *)state;
 	vector3f linear_change;
 	vector3f angular_change;
-	if (!function_206090(state, &linear_change, &angular_change))
+	if (!vehicle_compute_ground_forces(state, &linear_change, &angular_change))
 		braking = 0.0f;
 	if (force)
 		vector3f_add(force, &linear_change, &linear_change);
@@ -141,7 +142,7 @@ void __stdcall function_2056e0(long vehicle_index, s_vehicle_physics_state *stat
 		vector3f_add(torque, &angular_change, &angular_change);
 	vector3f linear_velocity;
 	vector3f angular_velocity;
-	function_ba1d0(vehicle_index, &linear_velocity, &angular_velocity);
+	object_root_read_velocities(vehicle_index, &linear_velocity, &angular_velocity);
 	c_vehicle_step_motion *motion = (c_vehicle_step_motion *)component->rigid_bodies.data[0].rigid_body->m_motion;
 	real inverse_mass = 1.0f / step->mass;
 	linear_change.i *= inverse_mass;
@@ -150,8 +151,8 @@ void __stdcall function_2056e0(long vehicle_index, s_vehicle_physics_state *stat
 	matrix3x3 inverse_inertia;
 	motion_inverse_inertia_local(motion, &inverse_inertia);
 	matrix3x3 rotation = step->rotation;
-	function_142eb0(&rotation, &inverse_inertia, &inverse_inertia);
-	function_142eb0(&inverse_inertia, function_142b80(&rotation, &rotation), &inverse_inertia);
+	matrix3x3_concatenate(&rotation, &inverse_inertia, &inverse_inertia);
+	matrix3x3_concatenate(&inverse_inertia, matrix3x3_swap_rows_and_columns(&rotation, &rotation), &inverse_inertia);
 	vector3f local_461a4b_2;
 	long axis = 0;
 	while (axis < 3)
@@ -178,7 +179,7 @@ void __stdcall function_2056e0(long vehicle_index, s_vehicle_physics_state *stat
 		vector3f_add_scaled(&linear_velocity, &linear_brake, dt, &linear_velocity);
 		vector3f_add_scaled(&angular_velocity, &angular_brake, dt, &angular_velocity);
 	}
-	function_b77d0(vehicle_index, &linear_velocity, &angular_velocity);
+	object_change_velocities_and_wake(vehicle_index, &linear_velocity, &angular_velocity);
 	vehicle->contact_flags = 0;
 	for (long i = 0; i < step->definition->contact_count; i++)
 	{

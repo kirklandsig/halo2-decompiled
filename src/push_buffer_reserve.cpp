@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_015D00.CPP: reserving room in the D3D push buffer (built with SSE,
-   apart from its neighbours in unknown_0158f0.cpp) */
+/* PUSH_BUFFER_RESERVE.CPP: reserving room in the D3D push buffer (built with SSE,
+   apart from its neighbours in texture_creation.cpp) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
 
@@ -18,10 +18,11 @@ namespace D3D
 }
 
 /* retail calls it out of line */
-__declspec(noinline) bool function_015d00(dword **out, long count);
+__declspec(noinline) bool push_buffer_reserve(dword **out, long count);
 
+// Gets room for a number of dwords in the push buffer, or returns false when 2048 or more are asked for.
 // @retail 0x15d00
-bool function_015d00(dword **out, long count)
+bool push_buffer_reserve(dword **out, long count)
 {
 	bool result = true;
 	if (count < 0x800)

@@ -2,52 +2,54 @@
 // Havok (third-party physics library): copying an object's first value and
 // its value at +0xc out, and a constructor clearing its second field.
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1f0
+struct c_havok_shape_user_value
 {
 	char unknown0[8];
 	long field_8;
 
-	void function_2df210(long *value) const;
+	void havok_shape_get_user_value(long *value) const;
 };
 
-struct s_2fc4e0
+struct s_havok_rounded_shape_values
 {
 	long field_0;
 	long field_4;
 };
 
-class class_2fc4e0
+class c_havok_rounded_shape_view
 {
 public:
 	char field_0[0xc];
 	long field_c;
 
-	void function_2fc4e0(s_2fc4e0 *out) const;
+	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
 
+// Copies the shape user value and the next field, such as a radius or child pointer, into a description.
 // @retail 0x2fc4e0
-void class_2fc4e0::function_2fc4e0(s_2fc4e0 *out) const
+void c_havok_rounded_shape_view::havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const
 {
-	((class_2df1f0 const *)this)->function_2df210(&out->field_0);
+	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->field_0);
 	out->field_4 = field_c;
 }
 
-struct cleared_2fc500 : class_2df1e0
+struct s_havok_empty_shape_pair : s_havok_shape_description
 {
 	long field_4;
 
-	cleared_2fc500();
+	s_havok_empty_shape_pair();
 };
 
+// Initializes the extra field to zero after the base constructor clears the shape user value.
 // @retail 0x2fc500
-cleared_2fc500::cleared_2fc500()
+s_havok_empty_shape_pair::s_havok_empty_shape_pair()
 {
 	field_4 = 0;
 }

@@ -4,7 +4,7 @@
 #include "closest_hit_301a00.h"
 
 // @retail 0x301a00
-void class_301a00::add_hit(const s_301a00_hit *candidate)
+void c_havok_closest_hit_collector::add_hit(const s_havok_closest_hit *candidate)
 {
 	if (!has_hit || candidate->position.m128_f32[3] < hit.position.m128_f32[3])
 	{

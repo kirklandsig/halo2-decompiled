@@ -1,10 +1,10 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_0259a0.h"
+#include "actor_shared_records.h"
 #include "vector2f_products.h"
 // @flags /O2 /arch:SSE /Gr
 
-struct s_1badc0
+struct s_approach_ground_hit
 {
     byte field_0[0x24];
     short field_24;
@@ -34,9 +34,10 @@ static inline real dot_product2d_j_first(vector2f const *a, vector2f const *b)
     return result;
 }
 
+// Finds the point to walk to for a seat, stepping aside when the vehicle's body is in the way.
 // @retail 0x1badc0
-bool __stdcall function_1badc0(long arg_0, long arg_1, point3f const *arg_2,
-    s_type_c3b527 *arg_3, long *arg_4, bool arg_5, bool *arg_6)
+bool __stdcall vehicle_find_approach_point(long arg_0, long arg_1, point3f const *arg_2,
+    s_path_node_position *arg_3, long *arg_4, bool arg_5, bool *arg_6)
 {
     s_actor_view *local_0 = actor_get(arg_0);
     bool result = false;
@@ -102,9 +103,9 @@ bool __stdcall function_1badc0(long arg_0, long arg_1, point3f const *arg_2,
         volatile long local_15 = 0;
         if (*(long *)(local_14 + 0xc4) > 0)
             local_15 = *(long *)(local_14 + 0xc8);
-        s_1badc0 local_16;
+        s_approach_ground_hit local_16;
         local_16.field_24 = NONE;
-        long local_17 = function_26d100(g_4687b0, &local_1, (long *)arg_3, (s_collision_result_1697c0 *)&local_16);
+        long local_17 = path_probe_ground_along_axis(g_4687b0, &local_1, (long *)arg_3, (s_collision_test_result *)&local_16);
         if (local_17 != NONE)
         {
             result = true;

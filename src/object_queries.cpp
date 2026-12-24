@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_0B8BD0.CPP: object queries: a node matrix, whether an object or one
+/* OBJECT_QUERIES.CPP: object queries: a node matrix, whether an object or one
    of its parents is hidden, the location of an object's ultimate parent.
    Decompiled by lane F: 0x18c3b0 calls them with register arguments. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "object_queries.h"
 
 struct s_object_query_view
@@ -42,8 +42,9 @@ static inline s_object_query_header *object_query_header(long object_index)
 	return (s_object_query_header *)g_4e0300->data + (object_index & 0xffff);
 }
 
+// Returns the matrix of one node of an object.
 // @retail 0xb8bd0
-transform4x3f *function_b8bd0(long object_index, short node_index)
+transform4x3f *object_node_transform(long object_index, short node_index)
 {
 	s_object_query_view *object = object_query_header(object_index)->object;
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index;
@@ -97,8 +98,9 @@ struct s_havok_component;
 void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
 void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
 
+// Reads the linear and angular velocity of an object's topmost parent, from its physics body if any.
 // @retail 0xba1d0
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity)
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity)
 {
 	long root_index = NONE;
 

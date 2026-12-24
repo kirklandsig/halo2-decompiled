@@ -3,38 +3,39 @@
 // the base's values, then its vector.
 #include <xmmintrin.h>
 
-struct s_2fc4e0
+struct s_havok_rounded_shape_values
 {
 	long field_0;
 	long field_4;
 };
 
-class class_2fc4e0
+class c_havok_rounded_shape_view
 {
 public:
 	char field_0[0xc];
 	long field_c;
 
-	void function_2fc4e0(s_2fc4e0 *out) const;
+	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
 
-struct s_2fe3f0 : s_2fc4e0
+struct s_havok_box_description : s_havok_rounded_shape_values
 {
 	char field_8[8];
 	__m128 field_10;
 };
 
-class class_2fe3f0 : public class_2fc4e0
+class c_havok_box_description_source : public c_havok_rounded_shape_view
 {
 public:
 	__m128 field_10;
 
-	void function_2fe3f0(s_2fe3f0 *out) const;
+	void havok_box_export_description(s_havok_box_description *out) const;
 };
 
+// Copies the user value, radius and half extents of a box into its description.
 // @retail 0x2fe3f0
-void class_2fe3f0::function_2fe3f0(s_2fe3f0 *out) const
+void c_havok_box_description_source::havok_box_export_description(s_havok_box_description *out) const
 {
-	function_2fc4e0(out);
+	havok_shape_export_common_fields(out);
 	out->field_10 = field_10;
 }

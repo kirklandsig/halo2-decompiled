@@ -13,26 +13,26 @@
 // the direction used when the centres coincide
 extern __declspec(align(16)) const float g_461ea0[16];
 
-struct sphere_2efe60
+struct s_havok_sphere_update_shape
 {
 	char unknown0[0xc];
 	float radius;
 };
 
-struct motion_2efe60
+struct s_havok_sphere_update_motion
 {
 	char unknown0[0x50];
 	__m128 position;
 };
 
-struct body_2efe60
+struct s_havok_sphere_update_body
 {
-	sphere_2efe60 const *shape;
+	s_havok_sphere_update_shape const *shape;
 	long key;
-	motion_2efe60 const *motion;
+	s_havok_sphere_update_motion const *motion;
 };
 
-struct input_2efe60
+struct s_havok_sphere_update_input
 {
 	char unknown0[8];
 	float tolerance;
@@ -40,7 +40,7 @@ struct input_2efe60
 
 // a contact: its point, with the distance in the fourth lane, its normal, and
 // its id
-struct contact_2efe60
+struct s_havok_sphere_kept_contact
 {
 	union
 	{
@@ -51,11 +51,11 @@ struct contact_2efe60
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(contacts_2efe60, contact_2efe60);
+ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_kept_contacts, s_havok_sphere_kept_contact);
 
-struct results_2efe60
+struct s_havok_sphere_update_results
 {
-	contacts_2efe60 *contacts;
+	s_havok_sphere_kept_contacts *contacts;
 };
 
 
@@ -63,11 +63,11 @@ struct results_2efe60
 
 
 // @retail 0x2efe60
-void indexed_2ef970::process_contacts(body_2efe60 const *a, body_2efe60 const *b, input_2efe60 const *input, results_2efe60 *results)
+void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body const *a, s_havok_sphere_update_body const *b, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *results)
 {
 	timer_add_2ebc80("TtSphereSphere");
-	sphere_2efe60 const *a_shape = a->shape;
-	sphere_2efe60 const *b_shape = b->shape;
+	s_havok_sphere_update_shape const *a_shape = a->shape;
+	s_havok_sphere_update_shape const *b_shape = b->shape;
 	__m128 const &a_position = a->motion->position;
 	__m128 const &b_position = b->motion->position;
 	__m128 offset = _mm_sub_ps(a_position, b_position);
@@ -77,7 +77,7 @@ void indexed_2ef970::process_contacts(body_2efe60 const *a, body_2efe60 const *b
 	float const radius = input->tolerance + b_shape->radius + a_shape->radius;
 	if (distance_squared < radius * radius)
 	{
-		contact_2efe60 &contact = results->contacts->next_slot();
+		s_havok_sphere_kept_contact &contact = results->contacts->next_slot();
 		float distance;
 		if (distance_squared > 0.0f)
 		{

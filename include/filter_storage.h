@@ -1,6 +1,6 @@
 #ifndef FILTER_STORAGE_H
 #define FILTER_STORAGE_H
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 union s_transition_scalar
 {
 	real value;

@@ -3,14 +3,14 @@
 // Havok (third-party physics library): the three-axis sweep's shared inline
 // pieces (axis_sweep_2e1090.h): quantizing a corner or a box to 16-bit words,
 // clearing a bit array in 16-byte blocks, flipping and clearing a box's bit,
-// and the y/z overlap test of two boxes. (src/unknown_2e18e0.cpp,
-// src/unknown_2e1020.cpp, src/unknown_2e24b0.cpp, src/unknown_2e3370.cpp,
-// src/unknown_2e3d40.cpp, src/unknown_2e0350.cpp, src/unknown_2e50d0.cpp)
+// and the y/z overlap test of two boxes. (src/havok_axis_sweep.cpp,
+// src/havok_sweep_all_bounds.cpp, src/havok_sweep_box_membership.cpp, src/unknown_2e3370.cpp,
+// src/havok_sweep_casts.cpp, src/havok_sweep_move_boxes.cpp, src/havok_sweep_batches.cpp)
 #include <xmmintrin.h>
 #include "axis_sweep_2e1090.h"
 
 // a corner quantized to four 16-bit words
-union corner_words_2e1090
+union s_havok_quantized_corner
 {
 	unsigned short words[4];
 	unsigned __int64 whole;
@@ -27,7 +27,7 @@ struct __declspec(align(16)) quantized_box_2e1090
 // a corner moved by `offset`, scaled, clamped between `floor` and `ceiling`
 // and quantized: the float's integer part, above the bias, in 16-bit words
 __forceinline void quantize_corner_2e1090(__m128 const &corner, __m128 const &offset, __m128 const &scale,
-	__m128 const &floor, __m128 const &ceiling, corner_words_2e1090 &out)
+	__m128 const &floor, __m128 const &ceiling, s_havok_quantized_corner &out)
 {
 	__m128 const &bias = *(__m128 const *)g_4125c0;
 	union
@@ -48,10 +48,10 @@ __forceinline void quantize_corner_2e1090(__m128 const &corner, __m128 const &of
 
 // both corners of a box, the lower one rounded down to an even word and the
 // upper one up to an odd word
-__forceinline void quantize_box_2e1090(class_2e1090 const *sweep, bounds_2e0020 const &box, quantized_box_2e1090 &out)
+__forceinline void quantize_box_2e1090(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, quantized_box_2e1090 &out)
 {
-	corner_words_2e1090 lower;
-	corner_words_2e1090 upper;
+	s_havok_quantized_corner lower;
+	s_havok_quantized_corner upper;
 	quantize_corner_2e1090(box.lower, sweep->lower_offset, sweep->scale,
 		*(__m128 const *)g_4125e0, *(__m128 const *)g_4125d0, lower);
 	quantize_corner_2e1090(box.upper, sweep->upper_offset, sweep->scale,
@@ -95,7 +95,7 @@ __forceinline void drop_bit_2e1090(long *bits, int id)
 
 // sets `apart` non-zero when the boxes are apart on y or z: either difference
 // of a box's upper words and the other's lower words goes negative
-__forceinline void apart_yz_2e1090(element_2e1090 const &box, element_2e1090 const &other, unsigned long &apart)
+__forceinline void apart_yz_2e1090(s_havok_sweep_box const &box, s_havok_sweep_box const &other, unsigned long &apart)
 {
 	unsigned long const other_lower = ((unsigned long const *)other.slots)[0];
 	unsigned long const box_lower = ((unsigned long const *)box.slots)[0];
@@ -108,7 +108,7 @@ __forceinline void apart_yz_2e1090(element_2e1090 const &box, element_2e1090 con
 }
 
 // non-zero when the boxes are apart on y or z
-__forceinline unsigned long apart_yz_2e1090(element_2e1090 const &box, element_2e1090 const &other)
+__forceinline unsigned long apart_yz_2e1090(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	unsigned long apart;
 	apart_yz_2e1090(box, other, apart);

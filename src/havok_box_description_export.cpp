@@ -2,16 +2,17 @@
 // Havok (third-party physics library): copying an object's description out,
 // as a free function.
 
-struct s_2fe3f0;
+struct s_havok_box_description;
 
-class class_2fe3f0
+class c_havok_box_description_source
 {
 public:
-	void function_2fe3f0(s_2fe3f0 *out) const;
+	void havok_box_export_description(s_havok_box_description *out) const;
 };
 
+// Copies the user value, radius and half extents of a box into its description.
 // @retail 0x2fe240
-void __cdecl function_2fe240(class_2fe3f0 const *object, s_2fe3f0 *out)
+void __cdecl havok_box_type_get_description(c_havok_box_description_source const *object, s_havok_box_description *out)
 {
-	object->function_2fe3f0(out);
+	object->havok_box_export_description(out);
 }

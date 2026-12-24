@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
@@ -27,7 +27,7 @@ struct s_object_cluster_link
     long next;
 };
 
-struct s_object_b8a80
+struct s_object_cluster_view
 {
     long definition_index;
     dword flag0_8 : 9;
@@ -39,22 +39,22 @@ struct s_object_b8a80
     long first_cluster_reference;
 };
 
-struct s_object_header_b8a80
+struct s_object_cluster_header
 {
     short identifier;
     byte flags;
     byte type;
     short unknown04;
     byte unknown06[2];
-    s_object_b8a80 *object;
+    s_object_cluster_view *object;
 };
 
-#define OBJECT_GET(index) (((s_object_header_b8a80 *)g_4e0300->data)[(index) & 0xffff].object)
+#define OBJECT_GET(index) (((s_object_cluster_header *)g_4e0300->data)[(index) & 0xffff].object)
 
 // Starts an iteration over the clusters of an object's root parent and
 // returns the first cluster, or NONE.
 // @retail 0xb8a80
-short function_b8a80(long object_index, s_object_link_iterator *iterator)
+short object_cluster_walk_begin(long object_index, s_object_link_iterator *iterator)
 {
     long root = NONE;
     while (object_index != NONE)
@@ -62,7 +62,7 @@ short function_b8a80(long object_index, s_object_link_iterator *iterator)
         root = object_index;
         object_index = OBJECT_GET(object_index)->parent_index;
     }
-    s_object_b8a80 *object = OBJECT_GET(root);
+    s_object_cluster_view *object = OBJECT_GET(root);
     iterator->owner = TEST_FIELD_BIT(object->flag9)
         ? (s_object_link_owner const *)&g_partition_colliding_storage
         : (s_object_link_owner const *)&g_partition_noncolliding_storage;

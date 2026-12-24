@@ -10,29 +10,33 @@
 #include "side_bounds_2e9140.h"
 #include "growable_array_2d91d0.h"
 
+// Keeps agents for overlapping parts and updates their filters as the shape pair changes.
 // @retail 0x2e9530
-bounded_2e9530::~bounded_2e9530()
+c_havok_bounded_pair_agent::~c_havok_bounded_pair_agent()
 {
 }
 
-// @retail 0x2e95a0 deleting bounded_2e9530
+// Keeps agents for overlapping parts and updates their filters as the shape pair changes.
+// @retail 0x2e95a0 deleting c_havok_bounded_pair_agent
 
+// Keeps agents for overlapping parts and updates their filters as the shape pair changes.
 // @retail 0x2e95d0
-bounded_2e9530::bounded_2e9530(long value_) : counted_2e9530(value_)
+c_havok_bounded_pair_agent::c_havok_bounded_pair_agent(long value_) : c_havok_tree_agent_base(value_)
 {
 	minimum = maximum = _mm_set1_ps(3.402823466e+38f);
 }
 
+// Creates the agent for a tree shape against another shape.
 // @retail 0x2e9620
-bounded_2e9530 *__cdecl function_2e9620(long arg_0, long arg_1, long arg_2, long value)
+c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long arg_0, long arg_1, long arg_2, long value)
 {
-	return new bounded_2e9530(value);
+	return new c_havok_bounded_pair_agent(value);
 }
 
 // @retail 0x2e9680
-void derived_2eb4e0::update_filter(description_2e9210 const *description, typed_2e9210 **other, context_2e9210 const *context)
+void c_havok_reversed_bounded_agent::update_filter(s_havok_tree_body_view const *description, s_havok_tree_type_view **other, s_havok_tree_filter_context const *context)
 {
-	function_2e9210(other, description, context);
+	havok_tree_agent_update_filter(other, description, context);
 }
 
 // whether the kept objects are brought up to date in place (set) or rebuilt
@@ -40,15 +44,15 @@ void derived_2eb4e0::update_filter(description_2e9210 const *description, typed_
 bool g_480398;
 
 // up to 128 keys kept in place, more in a block from the allocator
-struct keys_2e96a0
+struct s_havok_overlapping_child_keys
 {
 	unsigned long *data;
 	long size;
 	unsigned long capacity_and_flags;
 	unsigned long storage[128];
 
-	keys_2e96a0() : data(storage), size(0), capacity_and_flags(128 | 0x80000000) {}
-	~keys_2e96a0()
+	s_havok_overlapping_child_keys() : data(storage), size(0), capacity_and_flags(128 | 0x80000000) {}
+	~s_havok_overlapping_child_keys()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -59,7 +63,7 @@ struct keys_2e96a0
 
 // a shape whose children sit in a tree: the keys of the children a box
 // overlaps (slot 12), and the collection that hands the children out
-struct tree_shape_2e96a0
+struct s_havok_tree_shape_view
 {
 	virtual void slot_0() {}
 	virtual void slot_1() {}
@@ -73,34 +77,34 @@ struct tree_shape_2e96a0
 	virtual void slot_9() {}
 	virtual void slot_10() {}
 	virtual void slot_11() {}
-	virtual void overlapping_keys(bounds_2e9140 const *bounds, keys_2e96a0 *keys) const {}
+	virtual void overlapping_keys(s_havok_relative_bounds const *bounds, s_havok_overlapping_child_keys *keys) const {}
 	char unknown4[8];
-	collection_2e9210 const *container;
+	s_havok_tree_child_collection const *container;
 };
 
 // one child of a side: its shape, its key, a placement and the side it
 // belongs to
-struct side_2e96a0
+struct s_havok_tree_child_side
 {
-	typed_2e9210 const *shape;
+	s_havok_tree_type_view const *shape;
 	unsigned long key;
 	long placement;
 	void const *parent;
 };
 
 // the query as it runs here: it hands back the object made for the pair
-typedef kept_child_2e9210 *(__cdecl *agent_query_2e96a0)(void const *a, void const *b, void const *input, long value);
+typedef s_havok_tree_child_agent *(__cdecl *t_havok_child_agent_factory)(void const *a, void const *b, void const *input, long value);
 
 // the collection that hands out a side's children, the child it last handed
 // out, and room for that child; a child's parent is the side given, and its
 // placement that side's
-struct children_2e96a0
+struct s_havok_tree_child_source
 {
-	collection_2e9210 const *container;
-	side_2e96a0 child;
-	child_buffer_2e9210 buffer;
+	s_havok_tree_child_collection const *container;
+	s_havok_tree_child_side child;
+	s_havok_tree_child_buffer buffer;
 
-	children_2e96a0(description_2e9210 const *owner)
+	s_havok_tree_child_source(s_havok_tree_body_view const *owner)
 	{
 		child.parent = owner;
 		child.placement = owner->field_8;
@@ -109,23 +113,23 @@ struct children_2e96a0
 
 // a new object for a child: from the query when the filter accepts the
 // child, the empty one when it does not
-__forceinline kept_child_2e9210 *new_agent_2e96a0(void const *a, children_2e96a0 *children,
-	context_2e9210 const *context, unsigned long const *key, pair_query_2e90f0 query, long value)
+__forceinline s_havok_tree_child_agent *havok_tree_create_child_agent(void const *a, s_havok_tree_child_source *children,
+	s_havok_tree_filter_context const *context, unsigned long const *key, pair_query_2e90f0 query, long value)
 {
 	unsigned long const child_key = *key;
 	children->child.shape = children->container->child(child_key, &children->buffer);
 	children->child.key = child_key;
-	if (context->filter->accept(context, (typed_2e9210 **)a, (description_2e9210 const *)&children->child, children->container, *key).value)
+	if (context->filter->accept(context, (s_havok_tree_type_view **)a, (s_havok_tree_body_view const *)&children->child, children->container, *key).value)
 	{
-		return ((agent_query_2e96a0)query)(a, &children->child, context, value);
+		return ((t_havok_child_agent_factory)query)(a, &children->child, context, value);
 	}
-	return (kept_child_2e9210 *)function_301a40();
+	return (s_havok_tree_child_agent *)havok_get_empty_pair_agent();
 }
 
 // takes element `index` out, the later ones moving down over it
-__forceinline void remove_element_2e96a0(array_2e9530 *elements, element_2e9530 const *at)
+__forceinline void havok_child_agents_remove(s_havok_child_agent_array *elements, s_havok_child_agent_entry const *at)
 {
-	element_2e9530 *const data = elements->data;
+	s_havok_child_agent_entry *const data = elements->data;
 	elements->size--;
 	for (int i = at - data; i < elements->size; i++)
 	{
@@ -134,18 +138,18 @@ __forceinline void remove_element_2e96a0(array_2e9530 *elements, element_2e9530 
 }
 
 // room for at least `request` elements, at least twice the old room
-__forceinline void reserve_elements_2e96a0(array_2e9530 *elements, int request)
+__forceinline void havok_child_agents_reserve(s_havok_child_agent_array *elements, int request)
 {
 	int const capacity = elements->capacity_and_flags & 0x7fffffff;
 	if (capacity < request)
 	{
 		int const doubled = capacity * 2;
-		function_2d9160(elements, request < doubled ? doubled : request, sizeof(element_2e9530));
+		havok_array_set_capacity(elements, request < doubled ? doubled : request, sizeof(s_havok_child_agent_entry));
 	}
 }
 
 // copies `count` elements, the last first
-__forceinline void copy_elements_down_2e96a0(element_2e9530 *to, element_2e9530 const *from, int count)
+__forceinline void havok_child_agents_copy_backward(s_havok_child_agent_entry *to, s_havok_child_agent_entry const *from, int count)
 {
 	for (int i = count - 1; i >= 0; i--)
 	{
@@ -154,7 +158,7 @@ __forceinline void copy_elements_down_2e96a0(element_2e9530 *to, element_2e9530 
 }
 
 // copies `count` elements, the first first
-__forceinline void copy_elements_up_2e96a0(element_2e9530 *to, element_2e9530 const *from, int count)
+__forceinline void havok_child_agents_copy_forward(s_havok_child_agent_entry *to, s_havok_child_agent_entry const *from, int count)
 {
 	for (int i = 0; i < count; i++)
 	{
@@ -164,73 +168,73 @@ __forceinline void copy_elements_up_2e96a0(element_2e9530 *to, element_2e9530 co
 
 // makes room for `count` elements at `index`, the later ones moving up;
 // gives the first of them
-__forceinline element_2e9530 *open_gap_2e96a0(array_2e9530 *elements, int index, int count)
+__forceinline s_havok_child_agent_entry *havok_child_agents_open_gap(s_havok_child_agent_array *elements, int index, int count)
 {
 	int const new_size = count + elements->size;
 	int const tail = elements->size - index;
 	if (new_size > (int)(elements->capacity_and_flags & 0x7fffffff))
 	{
-		reserve_elements_2e96a0(elements, new_size);
+		havok_child_agents_reserve(elements, new_size);
 	}
-	copy_elements_down_2e96a0(elements->data + index + count, elements->data + index, tail);
+	havok_child_agents_copy_backward(elements->data + index + count, elements->data + index, tail);
 	elements->size = new_size;
 	return elements->data + index;
 }
 
-__forceinline void set_element_count_2e96a0(array_2e9530 *elements, int count)
+__forceinline void havok_child_agents_resize(s_havok_child_agent_array *elements, int count)
 {
-	reserve_elements_2e96a0(elements, count);
+	havok_child_agents_reserve(elements, count);
 	elements->size = count;
 }
 
 // gives up the array's storage when it owns it
-__forceinline void free_elements_2e96a0(array_2e9530 *elements)
+__forceinline void havok_child_agents_free_storage(s_havok_child_agent_array *elements)
 {
 	if ((elements->capacity_and_flags & 0x80000000) == 0)
 	{
-		element_2e9530 *const block = elements->data;
-		g_memory_2d88a0->release_block(block, (elements->capacity_and_flags & 0x7fffffff) * sizeof(element_2e9530), 0x12);
+		s_havok_child_agent_entry *const block = elements->data;
+		g_memory_2d88a0->release_block(block, (elements->capacity_and_flags & 0x7fffffff) * sizeof(s_havok_child_agent_entry), 0x12);
 	}
 }
 
 // makes `to` a copy of `from`
-__forceinline void assign_elements_2e96a0(array_2e9530 *to, array_2e9530 const *from)
+__forceinline void havok_child_agents_assign(s_havok_child_agent_array *to, s_havok_child_agent_array const *from)
 {
 	if ((int)(to->capacity_and_flags & 0x7fffffff) < from->size)
 	{
-		free_elements_2e96a0(to);
-		to->data = (element_2e9530 *)g_memory_2d88a0->allocate_block(from->size * sizeof(element_2e9530), 0x12);
+		havok_child_agents_free_storage(to);
+		to->data = (s_havok_child_agent_entry *)g_memory_2d88a0->allocate_block(from->size * sizeof(s_havok_child_agent_entry), 0x12);
 		to->capacity_and_flags = from->size;
 	}
 	to->size = from->size;
-	copy_elements_up_2e96a0(to->data, from->data, from->size);
+	havok_child_agents_copy_forward(to->data, from->data, from->size);
 }
 
 // sorts `size` keys from low to high
-__forceinline void sort_keys_by_2e96a0(unsigned long *data, int size, key_order_2e9360 order)
+__forceinline void havok_child_keys_sort_with_order(unsigned long *data, int size, s_havok_child_key_order order)
 {
 	if (size > 1)
 	{
 		int const first = 0;
 		int const last = size - 1;
-		function_2e9360(data, first, last, order);
+		havok_child_keys_sort_range(data, first, last, order);
 	}
 }
 
-__forceinline void sort_keys_2e96a0(unsigned long *data, int size)
+__forceinline void havok_child_keys_sort(unsigned long *data, int size)
 {
-	sort_keys_by_2e96a0(data, size, key_order_2e9360());
+	havok_child_keys_sort_with_order(data, size, s_havok_child_key_order());
 }
 
 // the kept objects brought up to date in place: the object of each key no
 // longer found let go and its element removed, then an element made for each
 // new key where it sorts
-__forceinline void refresh_in_place_2e96a0(array_2e9530 *elements, keys_2e96a0 *keys, void const *a,
-	children_2e96a0 *children, context_2e9210 const *context, pair_query_2e90f0 query, long value)
+__forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array *elements, s_havok_overlapping_child_keys *keys, void const *a,
+	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, pair_query_2e90f0 query, long value)
 {
 	{
-		element_2e9530 *entry = elements->data;
-		element_2e9530 *end = elements->data + elements->size;
+		s_havok_child_agent_entry *entry = elements->data;
+		s_havok_child_agent_entry *end = elements->data + elements->size;
 		unsigned long *key = keys->data;
 		unsigned long *const keys_end = keys->data + keys->size;
 		for (; entry != end; entry++)
@@ -248,8 +252,8 @@ __forceinline void refresh_in_place_2e96a0(array_2e9530 *elements, keys_2e96a0 *
 					goto kept;
 				}
 			}
-			((kept_child_2e9210 *)entry->value_8)->release();
-			remove_element_2e96a0(elements, entry);
+			((s_havok_tree_child_agent *)entry->value_8)->release();
+			havok_child_agents_remove(elements, entry);
 			entry--;
 			end--;
 		kept:;
@@ -257,8 +261,8 @@ __forceinline void refresh_in_place_2e96a0(array_2e9530 *elements, keys_2e96a0 *
 	}
 	if (keys->size != elements->size)
 	{
-		element_2e9530 *entry = elements->data;
-		element_2e9530 *entries_end = elements->data + elements->size;
+		s_havok_child_agent_entry *entry = elements->data;
+		s_havok_child_agent_entry *entries_end = elements->data + elements->size;
 		unsigned long *key = keys->data;
 		unsigned long *const keys_end = keys->data + keys->size;
 		for (; key != keys_end; key++)
@@ -269,8 +273,8 @@ __forceinline void refresh_in_place_2e96a0(array_2e9530 *elements, keys_2e96a0 *
 				continue;
 			}
 			int const index = key - keys->data;
-			entry = open_gap_2e96a0(elements, index, 1);
-			entry->value_8 = (long)new_agent_2e96a0(a, children, context, key, query, value);
+			entry = havok_child_agents_open_gap(elements, index, 1);
+			entry->value_8 = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
 			entry->value_0 = *key;
 			entries_end = elements->data + elements->size;
 			entry++;
@@ -280,16 +284,16 @@ __forceinline void refresh_in_place_2e96a0(array_2e9530 *elements, keys_2e96a0 *
 
 // the kept objects rebuilt into a new array in key order: an object kept for
 // each key still found, made for each new key, let go for each key gone
-__forceinline void rebuild_2e96a0(bounded_2e9530 *self, keys_2e96a0 *keys, void const *a,
-	children_2e96a0 *children, context_2e9210 const *context, pair_query_2e90f0 query, long value)
+__forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, s_havok_overlapping_child_keys *keys, void const *a,
+	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, pair_query_2e90f0 query, long value)
 {
-	element_2e9530 *old = self->elements.data;
-	element_2e9530 *const old_end = self->elements.data + self->elements.size;
+	s_havok_child_agent_entry *old = self->elements.data;
+	s_havok_child_agent_entry *const old_end = self->elements.data + self->elements.size;
 	unsigned long *key = keys->data;
 	unsigned long *const keys_end = keys->data + keys->size;
-	stack_elements_2e93e0 fresh(keys->size);
-	set_element_count_2e96a0(&fresh, keys->size);
-	element_2e9530 *out = fresh.data;
+	s_havok_stack_child_agents fresh(keys->size);
+	havok_child_agents_resize(&fresh, keys->size);
+	s_havok_child_agent_entry *out = fresh.data;
 	while (old != old_end && key != keys_end)
 	{
 		if (*key == (unsigned long)old->value_0)
@@ -302,7 +306,7 @@ __forceinline void rebuild_2e96a0(bounded_2e9530 *self, keys_2e96a0 *keys, void 
 		}
 		if (*key < (unsigned long)old->value_0)
 		{
-			out->value_8 = (long)new_agent_2e96a0(a, children, context, key, query, value);
+			out->value_8 = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
 			out->value_0 = *key;
 			out++;
 			key++;
@@ -311,7 +315,7 @@ __forceinline void rebuild_2e96a0(bounded_2e9530 *self, keys_2e96a0 *keys, void 
 		{
 			if (old->value_8)
 			{
-				((kept_child_2e9210 *)old->value_8)->release();
+				((s_havok_tree_child_agent *)old->value_8)->release();
 			}
 			old++;
 		}
@@ -320,18 +324,18 @@ __forceinline void rebuild_2e96a0(bounded_2e9530 *self, keys_2e96a0 *keys, void 
 	{
 		if (old->value_8)
 		{
-			((kept_child_2e9210 *)old->value_8)->release();
+			((s_havok_tree_child_agent *)old->value_8)->release();
 		}
 		old++;
 	}
 	while (key != keys_end)
 	{
-		out->value_8 = (long)new_agent_2e96a0(a, children, context, key, query, value);
+		out->value_8 = (long)havok_tree_create_child_agent(a, children, context, key, query, value);
 		out->value_0 = *key;
 		out++;
 		key++;
 	}
-	assign_elements_2e96a0(&self->elements, &fresh);
+	havok_child_agents_assign(&self->elements, &fresh);
 }
 
 // three axes and a position (0x2da4d0 makes one side's in the other's frame)
@@ -343,14 +347,14 @@ struct c_query_transform
 };
 
 // where a side sits
-struct placement_2e96a0
+struct s_havok_tree_side_placement
 {
 	char unknown0[0x20];
 	c_query_transform transform;
 };
 
 // a shape that gives its bounds in a frame, widened by a tolerance (slot 6)
-struct bounded_shape_2e96a0
+struct s_havok_shape_bounds_interface
 {
 	virtual void slot_0() {}
 	virtual void slot_1() {}
@@ -358,22 +362,22 @@ struct bounded_shape_2e96a0
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	virtual void bounds_in(c_query_transform const *transform, float tolerance, bounds_2e9140 *bounds) const {}
+	virtual void bounds_in(c_query_transform const *transform, float tolerance, s_havok_relative_bounds *bounds) const {}
 };
 
 // one side of a pair query: its shape, its key, its placement and the side
 // it belongs to
-struct pair_side_2e96a0
+struct s_havok_tree_pair_side
 {
 	void const *shape;
 	long key;
-	placement_2e96a0 const *placement;
+	s_havok_tree_side_placement const *placement;
 	void const *parent;
 };
 
 // the query's input as read here: its tolerance follows the dispatcher and
 // the filter
-struct query_input_2e96a0
+struct s_havok_tree_query_tolerance
 {
 	void *dispatcher;
 	void *filter;
@@ -388,19 +392,19 @@ bool g_461f08 = true;
 extern __declspec(align(16)) const unsigned long g_455940[4];
 #define absolute_mask_455940 g_455940
 
-struct flag_2e96a0
+struct s_havok_closeness_result
 {
 	bool value;
 };
 
 // whether two corners lie within `limit` of each other on x, y and z
-__forceinline flag_2e96a0 corners_close_2e96a0(__m128 const &kept, __m128 fresh, float limit)
+__forceinline s_havok_closeness_result havok_corner_is_within_limit(__m128 const &kept, __m128 fresh, float limit)
 {
 	__m128 difference = _mm_sub_ps(kept, fresh);
 	difference = _mm_and_ps(difference, *(__m128 const *)absolute_mask_455940);
 	__m128 const limits = _mm_set1_ps(limit);
 	int const apart = _mm_movemask_ps(_mm_cmplt_ps(limits, difference)) & 7;
-	flag_2e96a0 close;
+	s_havok_closeness_result close;
 	close.value = apart == 0;
 	return close;
 }
@@ -410,23 +414,23 @@ __forceinline flag_2e96a0 corners_close_2e96a0(__m128 const &kept, __m128 fresh,
 // times the tolerance) overlap, brought up to date in key order; left as they
 // are while the bounds moved less than half the tolerance
 // @retail 0x2e96a0
-void class_2e96a0::function_2e96a0(void const *a, void const *b, void const *input, pair_query_2e90f0 query)
+void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(void const *a, void const *b, void const *input, pair_query_2e90f0 query)
 {
-	bounded_2e9530 *self = (bounded_2e9530 *)this;
-	pair_side_2e96a0 const *side_a = (pair_side_2e96a0 const *)a;
-	pair_side_2e96a0 const *side_b = (pair_side_2e96a0 const *)b;
-	bounds_2e9140 bounds;
+	c_havok_bounded_pair_agent *self = (c_havok_bounded_pair_agent *)this;
+	s_havok_tree_pair_side const *side_a = (s_havok_tree_pair_side const *)a;
+	s_havok_tree_pair_side const *side_b = (s_havok_tree_pair_side const *)b;
+	s_havok_relative_bounds bounds;
 	{
 		c_query_transform transform;
 		{
-			placement_2e96a0 const *const placement_b = side_b->placement;
-			placement_2e96a0 const *const placement_a = side_a->placement;
+			s_havok_tree_side_placement const *const placement_b = side_b->placement;
+			s_havok_tree_side_placement const *const placement_a = side_a->placement;
 			transform.inverse_product(&placement_b->transform, &placement_a->transform);
 		}
 		{
-			float const half = ((query_input_2e96a0 const *)input)->tolerance * 0.5f;
-			((bounded_shape_2e96a0 const *)side_a->shape)->bounds_in(&transform, ((query_input_2e96a0 const *)input)->tolerance + half, &bounds);
-			if (g_461f08 && corners_close_2e96a0(self->maximum, bounds.maximum, half).value && corners_close_2e96a0(self->minimum, bounds.minimum, half).value)
+			float const half = ((s_havok_tree_query_tolerance const *)input)->tolerance * 0.5f;
+			((s_havok_shape_bounds_interface const *)side_a->shape)->bounds_in(&transform, ((s_havok_tree_query_tolerance const *)input)->tolerance + half, &bounds);
+			if (g_461f08 && havok_corner_is_within_limit(self->maximum, bounds.maximum, half).value && havok_corner_is_within_limit(self->minimum, bounds.minimum, half).value)
 			{
 				return;
 			}
@@ -434,134 +438,135 @@ void class_2e96a0::function_2e96a0(void const *a, void const *b, void const *inp
 			self->maximum = bounds.maximum;
 		}
 	}
-	tree_shape_2e96a0 const *tree = (tree_shape_2e96a0 const *)side_b->shape;
-	keys_2e96a0 keys;
+	s_havok_tree_shape_view const *tree = (s_havok_tree_shape_view const *)side_b->shape;
+	s_havok_overlapping_child_keys keys;
 	{
 		tree->overlapping_keys(&bounds, &keys);
 	}
 	{
-		collection_2e9210 const *const container = tree->container;
-		children_2e96a0 children((description_2e9210 const *)b);
+		s_havok_tree_child_collection const *const container = tree->container;
+		s_havok_tree_child_source children((s_havok_tree_body_view const *)b);
 		children.container = container;
 		if (g_480398)
 		{
-			refresh_in_place_2e96a0(&self->elements, &keys, a, &children, (context_2e9210 const *)input, query, self->value);
+			havok_child_agents_refresh_in_place(&self->elements, &keys, a, &children, (s_havok_tree_filter_context const *)input, query, self->value);
 		}
 		else
 		{
-			sort_keys_2e96a0(keys.data, keys.size);
-			rebuild_2e96a0(self, &keys, a, &children, (context_2e9210 const *)input, query, self->value);
+			havok_child_keys_sort(keys.data, keys.size);
+			havok_child_agents_rebuild(self, &keys, a, &children, (s_havok_tree_filter_context const *)input, query, self->value);
 		}
 	}
 }
 // the objects kept for the children of the second side's tree that the
 // first side's bounds overlap, brought up to date in key order
 // @retail 0x2e9d90
-void class_2e9d90::function_2e9d90(void const *a, void const *b, void const *input, pair_query_2e90f0 query)
+void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(void const *a, void const *b, void const *input, pair_query_2e90f0 query)
 {
-	bounded_2e9530 *self = (bounded_2e9530 *)this;
-	bounds_2e9140 bounds;
-	function_2e9140(a, b, input, &bounds);
+	c_havok_bounded_pair_agent *self = (c_havok_bounded_pair_agent *)this;
+	s_havok_relative_bounds bounds;
+	havok_compute_swept_bounds(a, b, input, &bounds);
 	self->minimum = bounds.minimum;
 	self->maximum = bounds.maximum;
-	tree_shape_2e96a0 const *tree = *(tree_shape_2e96a0 const *const *)b;
-	keys_2e96a0 keys;
+	s_havok_tree_shape_view const *tree = *(s_havok_tree_shape_view const *const *)b;
+	s_havok_overlapping_child_keys keys;
 	{
 		tree->overlapping_keys(&bounds, &keys);
 	}
-	collection_2e9210 const *const container = tree->container;
+	s_havok_tree_child_collection const *const container = tree->container;
 	{
-		sort_keys_2e96a0(keys.data, keys.size);
-		children_2e96a0 children((description_2e9210 const *)a);
+		havok_child_keys_sort(keys.data, keys.size);
+		s_havok_tree_child_source children((s_havok_tree_body_view const *)a);
 		children.container = container;
 		if (g_480398)
 		{
-			refresh_in_place_2e96a0(&self->elements, &keys, a, &children, (context_2e9210 const *)input, query, self->value);
+			havok_child_agents_refresh_in_place(&self->elements, &keys, a, &children, (s_havok_tree_filter_context const *)input, query, self->value);
 		}
 		else
 		{
-			sort_keys_2e96a0(keys.data, keys.size);
-			rebuild_2e96a0(self, &keys, a, &children, (context_2e9210 const *)input, query, self->value);
+			havok_child_keys_sort(keys.data, keys.size);
+			havok_child_agents_rebuild(self, &keys, a, &children, (s_havok_tree_filter_context const *)input, query, self->value);
 		}
 	}
 }
 
+// Creates the agent for a shape pair with a tree shape as the first shape.
 // @retail 0x2eb4e0
-derived_2eb4e0 *__cdecl function_2eb4e0(long arg_0, long arg_1, long arg_2, long value)
+c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long arg_0, long arg_1, long arg_2, long value)
 {
-	return new derived_2eb4e0(value);
+	return new c_havok_reversed_bounded_agent(value);
 }
 
-struct body_2ea940;
-class bounded_2e9530;
-class derived_2eb4e0;
-struct input_2ea940;
-derived_2eb4e0 *__cdecl function_2eb4e0(long arg_0, long arg_1, long arg_2, long value);
-void __cdecl function_2eb1d0(void const *a, void const *b, void const *input, void *collector);
-void __cdecl function_2eb290(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, long value);
-void __cdecl function_2eb2f0(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-bounded_2e9530 *__cdecl function_2e9620(long arg_0, long arg_1, long arg_2, long value);
-void __cdecl function_2ead90(void const *a, void const *b, void const *input, void *collector);
-void __cdecl function_2ea940(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, void *collector);
-void __cdecl function_2ea640(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+struct s_havok_child_query_body;
+class c_havok_bounded_pair_agent;
+class c_havok_reversed_bounded_agent;
+struct s_havok_distance_query_input;
+c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long arg_0, long arg_1, long arg_2, long value);
+void __cdecl havok_tree_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value);
+void __cdecl havok_tree_query_linear_cast_swapped(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long arg_0, long arg_1, long arg_2, long value);
+void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
+void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // registers handlers for pairs of shape types, each pair both ways round
 // where the pair differs
 // @retail 0x2eb540
-void __cdecl function_2eb540(s_1c3a40 *table)
+void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 {
-	handlers_2e5d50 handlers;
-	handlers.handler[0] = (handler_2e5d50)function_2eb4e0;
-	handlers.handler[1] = (handler_2e5d50)function_2eb1d0;
-	handlers.handler[2] = (handler_2e5d50)function_2eb290;
-	handlers.handler[3] = (handler_2e5d50)function_2eb2f0;
-	table->function_2e5d50(&handlers, 3, -1);
-	handlers.handler[0] = (handler_2e5d50)function_2e9620;
-	handlers.handler[1] = (handler_2e5d50)function_2ead90;
-	handlers.handler[2] = (handler_2e5d50)function_2ea940;
-	handlers.handler[3] = (handler_2e5d50)function_2ea640;
-	table->function_2e5d50(&handlers, -1, 3);
+	s_havok_agent_callbacks handlers;
+	handlers.handler[0] = (handler_2e5d50)havok_tree_agent_create_swapped;
+	handlers.handler[1] = (handler_2e5d50)havok_tree_query_penetrations_swapped;
+	handlers.handler[2] = (handler_2e5d50)havok_tree_query_closest_points_swapped;
+	handlers.handler[3] = (handler_2e5d50)havok_tree_query_linear_cast_swapped;
+	table->havok_agent_table_register_pair(&handlers, 3, -1);
+	handlers.handler[0] = (handler_2e5d50)havok_tree_agent_create;
+	handlers.handler[1] = (handler_2e5d50)havok_tree_query_penetrations;
+	handlers.handler[2] = (handler_2e5d50)havok_tree_query_closest_points;
+	handlers.handler[3] = (handler_2e5d50)havok_tree_query_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, -1, 3);
 }
 
-// @retail 0x2ebae0 destructor derived_2eb4e0
+// @retail 0x2ebae0 destructor c_havok_reversed_bounded_agent
 
 #if GAME_BUILD
-// The whole game calls the object function_2e9620 creates through its table.
+// The whole game calls the object havok_tree_agent_create creates through its table.
 // Retail's (0x412a98) holds, after the destructor, 0x2eab70, 0x2ea830,
 // 0x2ea530, 0x2ea410, 0x2e90b0, 0x2fe820 and 0x2e9210; each entry here hands
 // the call to that function.
-void bounded_2e9530::get_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_bounded_pair_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	((class_2eab70 *)this)->function_2eab70(a, b, input, collector);
+	((c_havok_tree_penetration_query *)this)->havok_tree_agent_penetrations(a, b, input, collector);
 }
 
-void bounded_2e9530::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_bounded_pair_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	((class_2ea830 *)this)->function_2ea830(a, b, input, collector);
+	((c_havok_tree_closest_points *)this)->havok_tree_agent_closest_points(a, b, input, collector);
 }
 
-void bounded_2e9530::linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
+void c_havok_bounded_pair_agent::linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
 {
-	((class_2ea530 *)this)->function_2ea530(a, b, input, collector, start);
+	((c_havok_tree_linear_cast *)this)->havok_tree_agent_linear_cast(a, b, input, collector, start);
 }
 
-void bounded_2e9530::process_collision(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+void c_havok_bounded_pair_agent::process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {
-	((class_2ea410 *)this)->function_2ea410(a, b, input, collector);
+	((c_havok_tree_contact_view *)this)->havok_tree_agent_collect_contacts(a, b, input, collector);
 }
 
-void bounded_2e9530::cleanup()
+void c_havok_bounded_pair_agent::cleanup()
 {
-	function_2e90b0();
+	havok_tree_agent_cleanup();
 }
 
-void bounded_2e9530::is_symmetric(bool *result)
+void c_havok_bounded_pair_agent::is_symmetric(bool *result)
 {
 	*result = false;
 }
 
-void bounded_2e9530::update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context)
+void c_havok_bounded_pair_agent::update_filter(s_havok_tree_body_view const *a, s_havok_tree_type_view **b, s_havok_tree_filter_context const *context)
 {
-	function_2e9210((typed_2e9210 **)a, (description_2e9210 const *)b, context);
+	havok_tree_agent_update_filter((s_havok_tree_type_view **)a, (s_havok_tree_body_view const *)b, context);
 }
 #endif

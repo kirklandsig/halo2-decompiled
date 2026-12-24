@@ -4,7 +4,7 @@
 
 #include "triangle_agent_2f42f0.h"
 
-class class_2f2870_owner
+class c_havok_three_contact_owner
 {
 public:
 	virtual void slot0() = 0;
@@ -12,20 +12,21 @@ public:
 	virtual void release_id(unsigned short id) = 0;
 };
 
-class class_2f2870
+class c_havok_three_contact_view
 {
 public:
-	virtual ~class_2f2870() {}
+	virtual ~c_havok_three_contact_view() {}
 
 	long field_4;
-	class_2f2870_owner *owner;
+	c_havok_three_contact_owner *owner;
 	unsigned short ids[3];
 
-	void function_2f2870();
+	void havok_three_contact_agent_cleanup();
 };
 
+// Hands back each of the three contact ids the agent holds and deletes the agent.
 // @retail 0x2f2870
-void class_2f2870::function_2f2870()
+void c_havok_three_contact_view::havok_three_contact_agent_cleanup()
 {
 	for (int i = 0; i < 3; i++)
 	{
@@ -38,7 +39,7 @@ void class_2f2870::function_2f2870()
 	delete this;
 }
 
-void triangle_agent_2f42f0::cleanup()
+void c_havok_capsule_triangle_agent::cleanup()
 {
-	((class_2f2870 *)this)->function_2f2870();
+	((c_havok_three_contact_view *)this)->havok_three_contact_agent_cleanup();
 }

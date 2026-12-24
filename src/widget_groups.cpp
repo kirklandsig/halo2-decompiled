@@ -1,25 +1,25 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_2AFD97.CPP: the widgets a screen's definition describes besides
+/* WIDGET_GROUPS.CPP: the widgets a screen's definition describes besides
    its texts: bitmaps, models, and groups of widgets laid out on a grid */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include <stdlib.h>
 #include "globals.h"
 #include "screen_widgets.h"
-#include "unknown_07f720.h"
+#include "player_team_colors.h"
 
-void function_23625d(long tag_index);
-c_class_1a2c81 *function_22fa30(c_class_1a2c81 *parent, s_bitmap_block *definition);
-void function_253765(c_text_widget_45a5e0 *widget, short index, s_text_block const *definition);
+void ui_preload_bitmap_group(long tag_index);
+c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition);
+void widget_text_apply_definition(c_label_widget_base *widget, short index, s_text_block const *definition);
 
-c_widget_45ad18 *function_2baf5d(c_class_1a2c81 *parent, s_widget_point *point, long index, s_widget_block_18 *definition);
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_block_18 *definition);
 
-/* the views of 0x2b0a14..0x2b0b19 (unknown_2b116a.cpp) */
-struct s_widget_view_2b0a;
-long function_2b0a68(s_widget_view_2b0a *widget);
-bool function_2b0a48(s_widget_view_2b0a *widget);
-bool function_2b12ba(s_widget_view_2b0a *widget);
+/* the views of 0x2b0a14..0x2b0b19 (settings_and_options_screens.cpp) */
+struct s_picture_widget_view;
+long bitmap_widget_is_progress_bar(s_picture_widget_view *widget);
+bool bitmap_widget_is_outside_bounds(s_picture_widget_view *widget);
+bool emblem_widget_is_outside_bounds(s_picture_widget_view *widget);
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
@@ -27,7 +27,7 @@ extern dword g_54d5b8;
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-struct s_type_7ba8e9
+struct s_bitmap_element
 {
 	byte unknown00[4];
 	short width;
@@ -39,12 +39,13 @@ struct s_bitmap_group_view
 {
 	byte unknown00[0x44];
 	long bitmap_count;
-	s_type_7ba8e9 *bitmaps;
+	s_bitmap_element *bitmaps;
 };
 
+// Displays a bitmap frame or a progress bar using bounds derived from the widget definition.
 // @retail 0x2b01eb
-c_class_2b01eb::c_class_2b01eb(s_bitmap_block *definition) :
-	c_class_1a2c81(8, 0),
+c_ui_image::c_ui_image(s_bitmap_block *definition) :
+	c_ui_widget(8, 0),
 	definition(definition),
 	start_time(g_54d5b8),
 	value78(0)
@@ -55,12 +56,12 @@ c_class_2b01eb::c_class_2b01eb(s_bitmap_block *definition) :
 	sequence = 0;
 	bitmap = 0;
 	value80 = 0.0f;
-	s_type_7ba8e9 *shown = 0;
+	s_bitmap_element *shown = 0;
 	s_bitmap_group_view *volatile group = 0;
 	s_widget_bounds bounds;
 
 	value68 = this->definition->value04 - 1;
-	function_23625d(this->definition->tag_index);
+	ui_preload_bitmap_group(this->definition->tag_index);
 	if (this->definition->tag_index != NONE)
 	{
 		s_bitmap_group_view *loaded_group = (s_bitmap_group_view *)g_4e3b44[this->definition->tag_index & 0xffff].bytes;
@@ -75,10 +76,10 @@ c_class_2b01eb::c_class_2b01eb(s_bitmap_block *definition) :
 	struct { short bottom; } edge;
 	struct scale_test
 	{
-		static __forceinline bool enabled(s_widget_view_2b0a *widget)
-		{ return (byte)function_2b0a68(widget) != 0; }
+		static __forceinline bool enabled(s_picture_widget_view *widget)
+		{ return (byte)bitmap_widget_is_progress_bar(widget) != 0; }
 	};
-	if (scale_test::enabled((s_widget_view_2b0a *)this))
+	if (scale_test::enabled((s_picture_widget_view *)this))
 	{
 		bounds.right = this->definition->x;
 		bounds.left = this->definition->x;
@@ -108,9 +109,10 @@ bounds_done:
 	value6a = definition->value20;
 }
 
+// Represents a model in a screen pane and takes its bounds from the model definition.
 // @retail 0x2b0b5e
-c_class_2b0b5e::c_class_2b0b5e(s_model_block *definition) :
-	c_class_1a2c81(7, 0),
+c_ui_model_view::c_ui_model_view(s_model_block *definition) :
+	c_ui_widget(7, 0),
 	definition(definition)
 {
 	value68 = definition->value04 - 1;
@@ -118,9 +120,10 @@ c_class_2b0b5e::c_class_2b0b5e(s_model_block *definition) :
 	value6a = definition->value08;
 }
 
+// Displays an emblem using the player appearance, team and image selected for the item.
 // @retail 0x2b1111
-c_widget_45adf0::c_widget_45adf0(s_widget_block_24 *definition) :
-	c_class_1a2c81(9, 0),
+c_emblem_widget::c_emblem_widget(s_widget_block_24 *definition) :
+	c_ui_widget(9, 0),
 	value84(NONE)
 {
 	this->definition = definition;
@@ -130,13 +133,14 @@ c_widget_45adf0::c_widget_45adf0(s_widget_block_24 *definition) :
 	value6a = definition->value08;
 	if (this->definition->tag_index != NONE)
 	{
-		function_23625d(this->definition->tag_index);
+		ui_preload_bitmap_group(this->definition->tag_index);
 	}
 }
 
+// Places a group of child widgets in the row and column selected by its index.
 // @retail 0x2afd97
-c_widget_45ad18::c_widget_45ad18(long index, s_widget_block_18 *definition) :
-	c_widget_45c4d0(10, 0),
+c_widget_group::c_widget_group(long index, s_widget_block_18 *definition) :
+	c_container_widget(10, 0),
 	index(index),
 	definition(definition)
 {
@@ -144,9 +148,9 @@ c_widget_45ad18::c_widget_45ad18(long index, s_widget_block_18 *definition) :
 
 /* the bounds of the widget's children that show */
 // @retail 0x2bafa4
-void function_2bafa4(c_class_1a2c81 *widget, s_widget_bounds *bounds)
+void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 {
-	c_class_1a2c81 *child;
+	c_ui_widget *child;
 
 	bounds->left = 0x7fff;
 	bounds->right = -0x8000;
@@ -158,11 +162,11 @@ void function_2bafa4(c_class_1a2c81 *widget, s_widget_bounds *bounds)
 
 		if (child->type == 8)
 		{
-			hidden = function_2b0a48((s_widget_view_2b0a *)child);
+			hidden = bitmap_widget_is_outside_bounds((s_picture_widget_view *)child);
 		}
 		else if (child->type == 9)
 		{
-			hidden = function_2b12ba((s_widget_view_2b0a *)child);
+			hidden = emblem_widget_is_outside_bounds((s_picture_widget_view *)child);
 		}
 		else
 		{
@@ -199,9 +203,9 @@ void function_2bafa4(c_class_1a2c81 *widget, s_widget_bounds *bounds)
 
 /* a text of a group, for the parent's controller */
 // @retail 0x2baeb1
-c_text_widget_45a5e0 *function_2baeb1(c_class_1a2c81 *parent, long index, s_text_block *definition)
+c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_text_block *definition)
 {
-	c_text_widget_45a5e0 *text;
+	c_label_widget_base *text;
 
 	if (definition->flags & 0x10)
 	{
@@ -209,22 +213,23 @@ c_text_widget_45a5e0 *function_2baeb1(c_class_1a2c81 *parent, long index, s_text
 	}
 	else
 	{
-		text = new c_text_widget_458940(parent->get_controller_index());
+		text = new c_long_label_widget(parent->get_controller_index());
 	}
 	if (text)
 	{
 		text->m6c = true;
 		parent->add_child(text);
-		function_253765(text, (short)index, definition);
-		text->function_22f52e()->set_text((word *)L"");
+		widget_text_apply_definition(text, (short)index, definition);
+		text->widget_get_text_buffer()->set_text((word *)L"");
 	}
 	return text;
 }
 
+// Creates an emblem widget from its definition and attaches it to the parent.
 // @retail 0x2baf38
-c_widget_45adf0 *function_2baf38(c_class_1a2c81 *parent, s_widget_block_24 *definition)
+c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *definition)
 {
-	c_widget_45adf0 *widget = new c_widget_45adf0(definition);
+	c_emblem_widget *widget = new c_emblem_widget(definition);
 
 	if (widget)
 	{
@@ -234,40 +239,40 @@ c_widget_45adf0 *function_2baf38(c_class_1a2c81 *parent, s_widget_block_24 *defi
 	return widget;
 }
 
-long function_2b014f(s_widget_item *item);
-long function_2b015b(s_widget_item *item);
-long function_2b016d(s_widget_item *item);
-bool function_2b0180(s_widget_item *item);
-bool function_2b0191(s_widget_item *item);
-long function_2b01c7(s_widget_item *item);
-long function_2b01da(s_widget_item *item);
-void function_2b0a14(s_widget_view_2b0a *widget, short index);
-void function_2b12ca(s_widget_view_2b0a *widget, short b, short a, void const *bounds);
-hsv3f *function_1318d0(color3f const *rgb, hsv3f *hsv);
-color3f *function_131a00(hsv3f const *hsv, color3f *rgb);
+long widget_item_record_text_pointer(s_widget_item *item);
+long widget_item_get_text_id(s_widget_item *item);
+long widget_item_get_team(s_widget_item *item);
+bool widget_item_uses_default_colors(s_widget_item *item);
+bool widget_item_shows_placeholder(s_widget_item *item);
+long widget_item_get_range(s_widget_item *item);
+long widget_item_get_color_icon_frame(s_widget_item *item);
+void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
+void emblem_widget_set_appearance(s_picture_widget_view *widget, short b, short a, void const *bounds);
+hsv3f *red_green_blue_to_hue(color3f const *rgb, hsv3f *hsv);
+color3f *hue_to_red_green_blue(hsv3f const *hsv, color3f *rgb);
 
 /* Applies an item's optional text, appearance and bitmap fields to the
    children of its group widget. */
 // @retail 0x2afeae
-void function_2afeae(s_widget_item *item, c_class_1a2c81 *widget)
+void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 {
-	long tag_index = ((c_widget_45ad18 *)widget)->definition->tag_index;
+	long tag_index = ((c_widget_group *)widget)->definition->tag_index;
 	if (tag_index != NONE)
 	{
 		s_widget_group_definition *definition = (s_widget_group_definition *)g_4e3b44[tag_index & 0xffff].bytes;
-		long team_index = function_2b016d(item);
-		word *text_address = (word *)function_2b014f(item);
+		long team_index = widget_item_get_team(item);
+		word *text_address = (word *)widget_item_record_text_pointer(item);
 		s_player_appearance const *appearance = TEST_FIELD_BIT(item->unknown1) ? (s_player_appearance const *)item->value48 : NULL;
-		long text_id = function_2b015b(item);
+		long text_id = widget_item_get_text_id(item);
 		word *text = TEST_FIELD_BIT(item->unknown4) ? (word *)item->unknown08 : NULL;
-		byte shown = function_2b0191(item);
-		long bitmap_index = function_2b01c7(item);
-		long frame_count = function_2b01da(item);
+		byte shown = widget_item_shows_placeholder(item);
+		long bitmap_index = widget_item_get_range(item);
+		long frame_count = widget_item_get_color_icon_frame(item);
 		color3f colors[4];
 
 		if (appearance)
 		{
-			function_7f790((short)team_index, function_2b0180(item), appearance, colors);
+			player_get_appearance_colors((short)team_index, widget_item_uses_default_colors(item), appearance, colors);
 		}
 		else
 		{
@@ -280,7 +285,7 @@ void function_2afeae(s_widget_item *item, c_class_1a2c81 *widget)
 			} while (--count);
 			if ((short)team_index != NONE)
 			{
-				colors[0] = function_7f720((short)team_index);
+				colors[0] = team_get_color((short)team_index);
 			}
 		}
 
@@ -290,7 +295,7 @@ void function_2afeae(s_widget_item *item, c_class_1a2c81 *widget)
 			{
 			case 9:
 				if (appearance)
-					function_2b12ca((s_widget_view_2b0a *)widget, (short)team_index, (short)bitmap_index, appearance);
+					emblem_widget_set_appearance((s_picture_widget_view *)widget, (short)team_index, (short)bitmap_index, appearance);
 				else
 					widget->value6e = false;
 				break;
@@ -309,7 +314,7 @@ void function_2afeae(s_widget_item *item, c_class_1a2c81 *widget)
 								frame = frame_count - 1;
 							widget->color = colors[0];
 							widget->value6e = true;
-							function_2b0a14((s_widget_view_2b0a *)widget, (short)frame);
+							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)frame);
 						}
 						else
 							widget->value6e = false;
@@ -317,7 +322,7 @@ void function_2afeae(s_widget_item *item, c_class_1a2c81 *widget)
 					case 0x0900069c:
 						if ((short)bitmap_index != NONE)
 						{
-							function_2b0a14((s_widget_view_2b0a *)widget, (short)bitmap_index);
+							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)bitmap_index);
 							widget->value6e = true;
 						}
 						else
@@ -347,11 +352,11 @@ void function_2afeae(s_widget_item *item, c_class_1a2c81 *widget)
 							break;
 						}
 						if (text_id != NONE)
-							((c_text_widget_45a5e0 *)widget)->function_253b1a(text_id);
+							((c_label_widget_base *)widget)->widget_text_set_from_screen(text_id);
 						else if (text)
-							widget->function_22f52e()->set_text(text);
+							widget->widget_get_text_buffer()->set_text(text);
 						else
-							widget->function_22f52e()->set_text((word *)text_address);
+							widget->widget_get_text_buffer()->set_text((word *)text_address);
 
 						color3f color;
 						if (TEST_FIELD_BIT(item->has_color))
@@ -360,10 +365,10 @@ void function_2afeae(s_widget_item *item, c_class_1a2c81 *widget)
 						{
 							hsv3f hsv;
 							color = colors[0];
-							function_1318d0(&color, &hsv);
+							red_green_blue_to_hue(&color, &hsv);
 							hsv.saturation = 0.20833333f;
 							hsv.value = 0.7916667f;
-							function_131a00(&hsv, &color);
+							hue_to_red_green_blue(&hsv, &color);
 						}
 						widget->color = color;
 						widget->value6e = true;
@@ -379,13 +384,13 @@ void function_2afeae(s_widget_item *item, c_class_1a2c81 *widget)
 
 /* places a group's widgets at the point */
 // @retail 0x2bacbc
-void function_2bacbc(c_class_1a2c81 *widget, s_widget_group_definition *group, s_widget_point *point)
+void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point)
 {
 	long i;
 
 	for (i = 0; i < group->bitmap_count; i++)
 	{
-		c_class_1a2c81 *bitmap = function_22fa30(widget, &group->bitmaps[i]);
+		c_ui_widget *bitmap = widget_add_bitmap(widget, &group->bitmaps[i]);
 
 		if (bitmap)
 		{
@@ -406,7 +411,7 @@ void function_2bacbc(c_class_1a2c81 *widget, s_widget_group_definition *group, s
 	}
 	for (i = 0; i < group->block_24_count; i++)
 	{
-		c_class_1a2c81 *child = function_2baf38(widget, &group->blocks_24[i]);
+		c_ui_widget *child = widget_add_emblem(widget, &group->blocks_24[i]);
 
 		if (child)
 		{
@@ -432,7 +437,7 @@ void function_2bacbc(c_class_1a2c81 *widget, s_widget_group_definition *group, s
 
 		for (j = 0; j < block->count; j++)
 		{
-			c_class_1a2c81 *child = function_2baf5d(widget, point, j, block);
+			c_ui_widget *child = widget_add_grid_group(widget, point, j, block);
 
 			if (child)
 			{
@@ -449,7 +454,7 @@ void function_2bacbc(c_class_1a2c81 *widget, s_widget_group_definition *group, s
 	}
 	for (i = 0; i < group->text_count; i++)
 	{
-		c_text_widget_45a5e0 *text = function_2baeb1(widget, i, &group->texts[i]);
+		c_label_widget_base *text = widget_group_add_text(widget, i, &group->texts[i]);
 
 		if (text)
 		{
@@ -466,7 +471,7 @@ void function_2bacbc(c_class_1a2c81 *widget, s_widget_group_definition *group, s
 
 /* places the widget's group in its cell of the grid */
 // @retail 0x2afdbc
-void c_widget_45ad18::place(s_widget_point *origin)
+void c_widget_group::place(s_widget_point *origin)
 {
 	if (definition->tag_index != NONE)
 	{
@@ -506,17 +511,18 @@ void c_widget_45ad18::place(s_widget_point *origin)
 			point = *(s_widget_point *)((byte *)definition + 0xc);
 			point.x += definition->x_step * (short)column + origin->x;
 			point.y += definition->y_step * (short)row + origin->y;
-			function_2bacbc(this, group, &point);
-			function_2bafa4(this, &group_bounds);
+			widget_group_build_children(this, group, &point);
+			widget_get_child_bounds(this, &group_bounds);
 			bounds = group_bounds;
 		}
 	}
 }
 
+// Attaches a group to its parent and places it in the grid cell for the supplied index.
 // @retail 0x2baf5d
-c_widget_45ad18 *function_2baf5d(c_class_1a2c81 *parent, s_widget_point *point, long index, s_widget_block_18 *definition)
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_block_18 *definition)
 {
-	c_widget_45ad18 *widget = new c_widget_45ad18(index, definition);
+	c_widget_group *widget = new c_widget_group(index, definition);
 
 	if (widget)
 	{

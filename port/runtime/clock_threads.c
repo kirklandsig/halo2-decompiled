@@ -8,7 +8,7 @@
      and next-due times (animation_cache.cpp, unicode_strings.cpp), and seeds
      random numbers with it (transport_random.cpp).
    - QueryPerformanceCounter and QueryPerformanceFrequency (declared by the
-     game in unknown_2da0d0.cpp): function_2da0f0 measures the time stamp
+     game in havok_processor_clock.cpp): havok_clock_get_ticks_per_second measures the time stamp
      counter's rate as clock ticks per counter tick times the frequency, so
      only the counter's rate has to be right.
    - async.cpp: one worker thread (CreateThread with a 0x4000-byte stack,
@@ -17,7 +17,7 @@
      INFINITE; no result of these calls is read.
    - SwitchToThread and Sleep(0) (dialog_callbacks.cpp) give up the processor
      while the game polls for a task to finish.
-   - GetCurrentThreadId: unknown_2157e0.cpp and unknown_217370.cpp compare
+   - GetCurrentThreadId: saved_game_locations.cpp and saved_game_file_lock.cpp compare
      it with a thread recorded earlier. */
 
 #ifdef _WIN32
@@ -83,7 +83,7 @@ int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 	return TRUE;
 }
 
-/* debug output (debug_writer_2d7c00.cpp passes whole lines): the host's
+/* debug output (c_havok_debug_writer.cpp passes whole lines): the host's
    standard error (the port's choice) */
 void __stdcall port_OutputDebugStringA(char const *text) __asm__("_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)

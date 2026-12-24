@@ -5,16 +5,17 @@
 #include "rigid_body_311ba0.h"
 #include "motion_description_3115a0.h"
 
-// @retail 0x311570 deleting c_311ba0
+// Fills a description with entity properties, pose, velocities, mass, inertia, damping and deactivation mode.
+// @retail 0x311570 deleting c_havok_rigid_body
 
 // fills the description from the object, then from its motion: its vectors,
 // its yes-or-no answer and whatever its ninth slot writes, the inverse of its
 // mass (none when the mass is 0), its counters, and whether the query lets it
 // (yes when there is none)
 // @retail 0x3115a0
-void class_3115a0::function_3115a0(description_3115a0 *description) const
+void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_description *description) const
 {
-	function_30bd90(description);
+	havok_entity_get_description(description);
 	description->field_20 = motion->field_b0;
 	description->field_30 = motion->field_30;
 	description->field_40 = motion->field_40;
@@ -28,7 +29,7 @@ void class_3115a0::function_3115a0(description_3115a0 *description) const
 	description->field_a4 = motion->field_14;
 	description->field_a8 = motion->field_18;
 	description->field_b0 = field_50;
-	query_3115a0 *const asker = query;
+	c_havok_deactivator_kind_query *const asker = query;
 	int allowed;
 	if (asker)
 	{

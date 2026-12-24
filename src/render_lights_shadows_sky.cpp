@@ -17,9 +17,9 @@
 #include "orientations_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
-/* UNKNOWN_0350E0.CPP: format conversion and geometry helpers */
+/* RENDER_LIGHTS_SHADOWS_SKY.CPP: format conversion and geometry helpers */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "depth_groups_storage.h"
 #include <string.h>
@@ -28,15 +28,15 @@
 #include "crc.h"
 #include "visibility_slot.h"
 #include "geometry_cache.h"
-#include "unknown_0494b0.h"
+#include "render_pass_states.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "axis_rotation.h"
-#include "unknown_124f90.h"
-#include "unknown_033a0b.h"
+#include "sound_playback.h"
+#include "shader_external_vector.h"
 #include "bit_vector.h"
 #include "object_tag_definitions.h"
-bool __stdcall function_c6b90(long unit_index, long name, real *value, bool *active);
+bool __stdcall unit_get_function_value(long unit_index, long name, real *value, bool *active);
 
 
 
@@ -105,7 +105,7 @@ PRIVATE inline void rotate_axis_vector(transform4x3f const *matrix, vector3f con
 
 /* rotates g_467104 about g_485618.forward and g_485618.up by 0.5*step and 0.3*step */
 // @retail 0x39e50
-void __stdcall function_39e50(real step)
+void __stdcall camera_tumbling_axes_update(real step)
 {
     transform4x3f first, second;
     real forward_angle = step * 0.5f;
@@ -124,14 +124,14 @@ void __stdcall function_39e50(real step)
     rotate_axis_vector(&second, &g_467104.up, &g_467104.up);
 }
 
-struct s_frustum_1648d0;
-struct s_camera_163db0;
-bool function_163db0(s_camera_163db0 const *camera, long identifier, box2f const *rectangle, s_frustum_1648d0 *result);
-void function_141590(transform4x3f const *in, transform4x3f *out);
-real function_30bf0(vector3f *vector);
+struct s_view_frustum;
+struct s_frustum_camera_view;
+bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+real vector3f_normalize_get_length(vector3f *vector);
 
-void function_36f50(byte *state);
-bool function_39a80(byte *state);
+void weather_fog_layers_initialize(byte *state);
+bool weather_particles_initialize(byte *state);
 
 struct s_motion_state_groups
 {
@@ -141,8 +141,9 @@ struct s_motion_state_groups
 	byte *large_entries;
 };
 
+// Resets every set of fog layers and every particle volume of one weather definition.
 // @retail 0x39880
-inline void function_39880(s_motion_state_groups *state)
+inline void weather_definition_initialize(s_motion_state_groups *state)
 {
     long i = 0;
     if (state->large_count > 0)
@@ -150,7 +151,7 @@ inline void function_39880(s_motion_state_groups *state)
         long offset = 0;
         do
         {
-            function_36f50(state->large_entries + offset);
+            weather_fog_layers_initialize(state->large_entries + offset);
             ++i;
             offset += 0x3a8;
         } while (i < state->large_count);
@@ -161,7 +162,7 @@ inline void function_39880(s_motion_state_groups *state)
         long offset = 0;
         do
         {
-            function_39a80(state->entries + offset);
+            weather_particles_initialize(state->entries + offset);
             ++i;
             offset += 0x8c;
         } while (i < state->count);
@@ -170,25 +171,25 @@ inline void function_39880(s_motion_state_groups *state)
 
 real g_4670e4 = 0.85f;
 
-struct s_355e0_function
+struct s_curve_function_data
 {
 	long size;
 	byte *data;
 };
 
-struct s_355e0_curve
+struct s_shader_animated_parameter
 {
 	real period;
 	long input;
 	real duration;
-	s_355e0_function function;
+	s_curve_function_data function;
 };
 
-real function_13b390(void const *function, real input, real range);
+real tag_function_evaluate_fraction(void const *function, real input, real range);
 
-PRIVATE __forceinline real curve_endpoint(s_355e0_function const *curve, real input)
+PRIVATE __forceinline real curve_endpoint(s_curve_function_data const *curve, real input)
 {
-	real result = function_13b390(curve, input, 0.0f);
+	real result = tag_function_evaluate_fraction(curve, input, 0.0f);
 	byte *data = curve->data;
 	if (!(data[1] & 0xf0))
 	{
@@ -200,8 +201,9 @@ PRIVATE __forceinline real curve_endpoint(s_355e0_function const *curve, real in
 	return result;
 }
 
+// Gets the slopes of a shader's two scroll curves as speeds; false if it has neither.
 // @retail 0x355e0
-bool function_355e0(long tag, long index, real *first, real *second)
+bool shader_get_scroll_speeds(long tag, long index, real *first, real *second)
 {
 	long count = 0;
 	byte *definition = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
@@ -216,10 +218,10 @@ bool function_355e0(long tag, long index, real *first, real *second)
 		{
 			if (entry[1] == 4 || entry[1] == 5)
 			{
-				s_355e0_curve const *curve = *(s_355e0_curve **)(definition + 0x40) + entry[0];
+				s_shader_animated_parameter const *curve = *(s_shader_animated_parameter **)(definition + 0x40) + entry[0];
 				real duration = 1.0f;
 				if (curve->duration != 0.0f) duration = curve->duration;
-				s_355e0_function const *function = &curve->function;
+				s_curve_function_data const *function = &curve->function;
 				real initial = curve_endpoint(function, 0.0f);
 				real final = curve_endpoint(function, 1.0f);
 				real slope = (final - initial) / duration;
@@ -235,7 +237,7 @@ bool function_355e0(long tag, long index, real *first, real *second)
 	return count > 0;
 }
 
-struct s_4ca40_colors
+struct s_placement_tint_settings
 {
 	byte unknown00[0x14];
 	dword first;
@@ -260,8 +262,9 @@ extern s_fade_record *g_50942c;
 extern long g_509420, g_509424;
 extern real g_4670fc, g_467100, g_509428;
 
+// Moves the weather's strength toward its target at the fade's rate and saves the fade's state.
 // @retail 0x398d0
-inline void function_398d0(real seconds)
+inline void weather_fade_update(real seconds)
 {
 	real const *time_reference = &seconds;
 	/* referenced first in the order the path without a record loads them */
@@ -326,8 +329,9 @@ inline void function_398d0(real seconds)
 	}
 }
 
+// Tints an instance's color by a step between the two setting colors and fades its light toward gray.
 // @retail 0x4ca40
-void function_4ca40(s_4ca40_colors const *settings, long step, color3f *light, color3f *color)
+void placement_apply_tint(s_placement_tint_settings const *settings, long step, color3f *light, color3f *color)
 {
 	real blend = step * (1.0f / 7.0f);
 	real amount = settings->color_amount < 0.0f ? 0.0f : settings->color_amount > 1.0f ? 1.0f : settings->color_amount;
@@ -347,16 +351,17 @@ void function_4ca40(s_4ca40_colors const *settings, long step, color3f *light, c
 	light->blue = light->blue * light_amount + (1.0f - light_amount) * 0.5f;
 }
 
+// Unpacks an instance's light and color and applies the settings' tint to them.
 // @retail 0x4ca00
-void function_4ca00(s_4ca40_colors const *settings, byte const *data, color3f *light, color3f *color)
+void placement_get_instance_colors(s_placement_tint_settings const *settings, byte const *data, color3f *light, color3f *color)
 {
-	s_4ca40_colors const *const *settings_reference = &settings;
+	s_placement_tint_settings const *const *settings_reference = &settings;
 	unpack_color3f(*(dword const *)(data + 0xc), light);
 	unpack_color3f(*(dword const *)(data + 8), color);
-	function_4ca40(*settings_reference, (*(dword const *)data >> 13) & 7, light, color);
+	placement_apply_tint(*settings_reference, (*(dword const *)data >> 13) & 7, light, color);
 }
 
-struct s_2e3f0_record
+struct s_lens_flare_record
 {
 	long tag;
 	point3f position;
@@ -365,7 +370,7 @@ struct s_2e3f0_record
 	dword color;
 };
 
-dword __cdecl function_131f40(real alpha, color3f const *color);
+dword __cdecl pack_alpha_and_color3f(real alpha, color3f const *color);
 
 PRIVATE inline byte placement_byte(real value)
 {
@@ -373,9 +378,10 @@ PRIVATE inline byte placement_byte(real value)
 	return (byte)clamped;
 }
 
+// Packs a flare's tag, position, direction, color and strengths into the small record its slot keeps.
 // @retail 0x2e230
-void function_2e230(long tag, point3f const *position, vector3f const *direction,
-	color3f const *color, real alpha, real amount, real scale, s_2e3f0_record *record)
+void lens_flare_record_pack(long tag, point3f const *position, vector3f const *direction,
+	color3f const *color, real alpha, real amount, real scale, s_lens_flare_record *record)
 {
 	byte *definition = g_4e3b44[tag & 0xffff].bytes;
 	record->tag = tag;
@@ -391,12 +397,13 @@ void function_2e230(long tag, point3f const *position, vector3f const *direction
 	else
 	{
 		record->amount = placement_byte(amount * 256.0f);
-		record->color = function_131f40(alpha, color);
+		record->color = pack_alpha_and_color3f(alpha, color);
 	}
 }
 
+// Unpacks those parts of a flare record that the caller asks for.
 // @retail 0x2e3f0
-void function_2e3f0(s_2e3f0_record const *record, long *tag, point3f *position,
+void lens_flare_record_unpack(s_lens_flare_record const *record, long *tag, point3f *position,
 	vector3f *direction, color3f *color, real *alpha, real *amount, real *scale)
 {
 	byte *definition = g_4e3b44[record->tag & 0xffff].bytes;
@@ -439,8 +446,9 @@ bool g_4ba022, g_4ba023, g_4ba024;
 byte g_4ba025;
 real g_4ba028, g_4ba02c;
 
+// Sets the detail scales and turns optional passes off by how many views share the screen.
 // @retail 0x2c490
-void function_2c490(long mode)
+void render_set_split_screen_detail(long mode)
 {
     bool enabled;
     real value;
@@ -488,7 +496,7 @@ void function_2c490(long mode)
 }
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
 struct s_scalar_object_header
 {
@@ -496,10 +504,11 @@ struct s_scalar_object_header
     byte *object;
 };
 
+// Gets the fade, 0 to 1, of the object or of the first biped it is attached to, or 0.
 // @retail 0x33670
-real function_33670(long index)
+real object_get_biped_transparency(long index)
 {
-    byte *object = (byte *)function_badc0(index, NONE);
+    byte *object = (byte *)object_try_get(index, NONE);
     real result = 0.0f;
     while (object)
     {
@@ -532,15 +541,17 @@ struct s_transition_filter
 };
 s_transition_filter g_4b99a0;
 
+// Clears the state of the screen transition, which ends it.
 // @retail 0x28950
-void function_28950(void)
+void screen_transition_reset(void)
 {
 	memset(&g_4670cc, 0, sizeof(g_4670cc));
 	memset(g_4b99b0, 0, sizeof(g_4b99b0));
 }
 
+// Starts the screen transition now; it follows the progress value it is given, if any.
 // @retail 0x28980
-void function_28980(long index)
+void screen_transition_start(long index)
 {
 	memset(&g_4b99a0, 0, sizeof(g_4b99a0));
 	g_4670cc.active = true;
@@ -590,13 +601,14 @@ extern byte g_4c5018[0x6a8];
 #define g_4c5038 (*(s_node_matrix_cache *)(g_4c5018 + 0x20))
 typedef char assert_node_matrix_cache_size[0x20 + sizeof(s_node_matrix_cache) == 0x6a8 ? 1 : -1];
 
-void function_4c690(long tag, transform4x3f const *nodes);
-bool __stdcall function_3ebd0(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
-void function_14bc0(short index, short element, bool use_depth);
+void render_model_draw_with_nodes(long tag, transform4x3f const *nodes);
+bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
+void surface_select_with_viewport(short index, short element, bool use_depth);
 extern long g_4858b8;
 
+// Draws the current sky's model, with its node matrices moved into the sky's space.
 // @retail 0x3ede0
-void function_3ede0(void)
+void sky_model_render(void)
 {
 	transform4x3f matrices[255];
 	if (g_4b9ee9 && g_4b9eec != NONE)
@@ -616,15 +628,16 @@ void function_3ede0(void)
 		}
 		if (g_4c5038.valid)
 		{
-			function_3ebd0(g_4687a4, g_4c5038.matrices, matrices, *(long *)(definition + 0x48));
-			function_14bc0((short)g_4858b8, 0, true);
-			function_4c690(*(long *)(data + 4), matrices);
+			sky_transform_matrices(g_4687a4, g_4c5038.matrices, matrices, *(long *)(definition + 0x48));
+			surface_select_with_viewport((short)g_4858b8, 0, true);
+			render_model_draw_with_nodes(*(long *)(data + 4), matrices);
 		}
 	}
 }
 
+// Builds the node matrices of the current sky's model in its default pose.
 // @retail 0x3ea60
-void function_3ea60(void)
+void sky_model_build_nodes(void)
 {
 	struct
 	{
@@ -650,10 +663,11 @@ void function_3ea60(void)
 	}
 }
 
-__declspec(noinline) real function_3eb70(void);
+__declspec(noinline) real sky_get_scale(void);
 
+// Gets the scale of the current sky's model, or 1 when there is none.
 // @retail 0x3eb70
-real function_3eb70(void)
+real sky_get_scale(void)
 {
 	real result = 1.0f;
 	if (g_4b9ee9 && g_4b9eec != NONE)
@@ -670,8 +684,9 @@ real function_3eb70(void)
 	return result;
 }
 
+// Places a quad's corner inside its rectangle and turns the given distance into depth values.
 // @retail 0x350e0
-void function_350e0(real const *a, real const *b, real *out, real x)
+void screen_quad_get_vertex_position(real const *a, real const *b, real *out, real x)
 {
 	real scale;
 	real v;
@@ -696,8 +711,9 @@ void function_350e0(real const *a, real const *b, real *out, real x)
 	out[3] = w;
 }
 
+// Translates the pass setting stored in a shader into the number of a render mode.
 // @retail 0x35510
-long function_35510(long format)
+long render_mode_from_shader_setting(long format)
 {
 	switch (format)
 	{
@@ -726,28 +742,30 @@ long function_35510(long format)
 
 extern byte g_485a77;
 extern byte g_4858bc;
-void function_1be50(void);
-void function_1bd50(void *state);
-bool __stdcall function_16610(long tag, long stage, long wanted_pass, long variant,
+void shader_inputs_mark_light_changed(void);
+void shader_inputs_set_context(void *state);
+bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, long variant,
     long target, bool copy);
 
+// Sends the current light's constants to the vertex shader and sets up the light's own shader, if any.
 // @retail 0x3a550
-void function_3a550(void)
+void light_apply_shader_constants(void)
 {
-    function_1be50();
+    shader_inputs_mark_light_changed();
     D3DDevice_SetVertexShaderConstantFast(-65, g_48597c, 9);
     if (*(long *)(g_4858c4 + 0xe0) != NONE && *(long *)(g_4858c4 + 0xe0) != 0 &&
         *(dword *)(g_4858c4 + 0xdc) == 0x73686164)
     {
         g_485a77 = true;
-        function_1bd50(0);
-        function_16610(*(long *)(g_4858c4 + 0xe0), 1, NONE, 0, 13, true);
+        shader_inputs_set_context(0);
+        shader_draw_to_target(*(long *)(g_4858c4 + 0xe0), 1, NONE, 0, 13, true);
         g_485a77 = false;
     }
 }
 
+// Gives the vertex declaration code of an element format.
 // @retail 0x35790
-long function_35790(long format)
+long vertex_element_get_device_type(long format)
 {
 	switch (format)
 	{
@@ -773,8 +791,9 @@ long function_35790(long format)
 	}
 }
 
+// Gives the size in bytes of an element format.
 // @retail 0x35850
-long function_35850(long format)
+long vertex_element_get_size(long format)
 {
 	switch (format)
 	{
@@ -800,8 +819,9 @@ long function_35850(long format)
 	}
 }
 
+// Unpacks a vector, each component from -1 to 1, out of three 4-bit fields.
 // @retail 0x4dcd0
-vector3f *function_4dcd0(vector3f *out, dword packed)
+vector3f *placement_unpack_up_vector(vector3f *out, dword packed)
 {
 	vector3f value;
 	value.i = (packed & 15) * (1.0f / 15.0f);
@@ -814,8 +834,9 @@ vector3f *function_4dcd0(vector3f *out, dword packed)
 	return out;
 }
 
+// Unpacks a vector, each component from -1 to 1, out of fields of 11, 11 and 10 bits.
 // @retail 0x4dd70
-vector3f *function_4dd70(vector3f *out, dword packed)
+vector3f *placement_unpack_direction(vector3f *out, dword packed)
 {
 	vector3f value;
 	value.i = (packed & 2047) * (1.0f / 2047.0f);
@@ -841,8 +862,9 @@ struct s_format_element_table
 	s_format_element *elements;
 };
 
+// Gets the node that a section of a render model is bound to, or -1 without a model.
 // @retail 0x4cb80
-long function_4cb80(long element_index, long tag_index)
+long render_model_section_get_node(long element_index, long tag_index)
 {
 	long result = NONE;
 	if (tag_index != NONE)
@@ -869,8 +891,9 @@ struct s_format_block_table
 };
 
 __declspec(noinline)
+// Tells whether the shader tag holds any code for the given variant.
 // @retail 0x4cbb0
-long function_4cbb0(long tag_index, dword block_index)
+long vertex_shader_has_variant(long tag_index, dword block_index)
 {
 	if (tag_index != NONE)
 	{
@@ -881,8 +904,9 @@ long function_4cbb0(long tag_index, dword block_index)
 	return 0;
 }
 
+// Tells whether the sphere around a cube lies wholly outside one of six planes.
 // @retail 0x3fd20
-bool function_3fd20(plane3f const *planes, point3f const *point, real radius)
+bool cube_is_outside_planes(plane3f const *planes, point3f const *point, real radius)
 {
 	real extent = radius * 1.7320508f;
 	for (long i = 0; i < 6; ++i)
@@ -932,8 +956,9 @@ struct s_primitive_definition
 	s_primitive_group *groups_alt;
 };
 
+// Gets the lightmap's vertex color stream for a cluster or an instance and sets its offset in the buffer.
 // @retail 0x4dc60
-s_primitive_header *function_4dc60(s_primitive_definition *data, long index, bool first, long element)
+s_primitive_header *lightmap_get_vertex_color_stream(s_primitive_definition *data, long index, bool first, long element)
 {
 	s_primitive_header *result = 0;
 	s_primitive_group *group;
@@ -959,8 +984,9 @@ s_primitive_header *function_4dc60(s_primitive_definition *data, long index, boo
 	return result;
 }
 
+// Smooths the transition's progress with a running average of its change, kept from 0 to 1.
 // @retail 0x288e0
-real function_288e0(real value)
+real screen_transition_smooth_progress(real value)
 {
     real change = value - g_4b99a0.previous.value;
     if (0.0f > change)
@@ -976,8 +1002,9 @@ real function_288e0(real value)
     return result;
 }
 
+// Moves a value at random by at most the spread either way and keeps it within two limits.
 // @retail 0x36a40
-inline real function_36a40(real mean, real spread, real minimum, real maximum)
+inline real real_random_step_clamped(real mean, real spread, real minimum, real maximum)
 {
     real const *mean_reference = &mean;
     real const *spread_reference = &spread;
@@ -1005,8 +1032,9 @@ PRIVATE __forceinline real color_delta(real value, real lower, real upper)
  return value < lower ? lower : value > upper ? upper : value;
 }
 
+// Moves each channel of a packed color toward the target by at most the step.
 // @retail 0x3e4e0
-void function_3e4e0(dword *current, dword const *target, real step)
+void packed_color_approach(dword *current, dword const *target, real step)
 {
 	color3f a, b;
 	unpack_color3f(*current, &a);
@@ -1019,7 +1047,7 @@ void function_3e4e0(dword *current, dword const *target, real step)
 	*current = pack_color3f(&a);
 }
 
-struct s_4b160_entry
+struct s_fade_list_sort_view
 {
 	dword unknown00[2];
 	long key;
@@ -1030,8 +1058,9 @@ struct s_4b160_entry
 	dword unknown1c[2];
 };
 
+// Sorts a range of fade entries, largest first, by fade, by root object or by size on screen.
 // @retail 0x4b160
-void function_4b160(long first, s_4b160_entry *entries, long mode, long last)
+void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long mode, long last)
 {
 	long const volatile *last_reference = &last;
 	long bound = *last_reference;
@@ -1043,8 +1072,8 @@ void function_4b160(long first, s_4b160_entry *entries, long mode, long last)
 		{
 			for (long j = begin; j <= bound; ++j)
 			{
-				s_4b160_entry *previous = &entries[j - 1];
-				s_4b160_entry *current = &entries[j];
+				s_fade_list_sort_view *previous = &entries[j - 1];
+				s_fade_list_sort_view *current = &entries[j];
 				bool swap;
 				switch (mode)
 				{
@@ -1054,7 +1083,7 @@ void function_4b160(long first, s_4b160_entry *entries, long mode, long last)
 				}
 				if (swap)
 				{
-					s_4b160_entry temporary = *previous;
+					s_fade_list_sort_view temporary = *previous;
 					*previous = *current;
 					*current = temporary;
 					bound = *last_reference;
@@ -1065,7 +1094,7 @@ void function_4b160(long first, s_4b160_entry *entries, long mode, long last)
 }
 
 real g_509418;
-real function_30bf0(vector3f *vector);
+real vector3f_normalize_get_length(vector3f *vector);
 
 struct s_vector_perturbation
 {
@@ -1096,18 +1125,19 @@ struct s_vector_perturbation
 };
 
 __declspec(noinline)
+// Lets the wind's speed, direction and gust wander at random and works out its velocity.
 // @retail 0x4b3d0
-void function_4b3d0(s_vector_perturbation *state)
+void weather_perturb_wind(s_vector_perturbation *state)
 {
-	state->speed_fraction = function_36a40(state->speed_fraction, state->speed_spread * g_509418, 0.0f, 1.0f);
+	state->speed_fraction = real_random_step_clamped(state->speed_fraction, state->speed_spread * g_509418, 0.0f, 1.0f);
 	real speed = (state->speed_maximum - state->speed_minimum) * state->speed_fraction + state->speed_minimum;
 	vector3f_scale(&state->direction, speed, &state->velocity);
-	state->first_fraction = function_36a40(state->first_fraction, state->direction_spread * g_509418, -1.0f, 1.0f);
-	state->second_fraction = function_36a40(state->second_fraction, state->direction_spread * g_509418, -1.0f, 1.0f);
-	state->magnitude_fraction = function_36a40(state->magnitude_fraction, state->magnitude_spread * g_509418, 0.0f, 1.0f);
+	state->first_fraction = real_random_step_clamped(state->first_fraction, state->direction_spread * g_509418, -1.0f, 1.0f);
+	state->second_fraction = real_random_step_clamped(state->second_fraction, state->direction_spread * g_509418, -1.0f, 1.0f);
+	state->magnitude_fraction = real_random_step_clamped(state->magnitude_fraction, state->magnitude_spread * g_509418, 0.0f, 1.0f);
 	vector3f_add_scaled(&state->base_direction, &state->first_axis, state->first_fraction * state->direction_scale, &state->perturbation);
 	vector3f_add_scaled(&state->perturbation, &state->second_axis, state->second_fraction * state->direction_scale, &state->perturbation);
-	function_30bf0(&state->perturbation);
+	vector3f_normalize_get_length(&state->perturbation);
 	vector3f_scale(&state->perturbation, state->magnitude * state->magnitude_fraction, &state->perturbation);
 	vector3f_add(&state->velocity, &state->perturbation, &state->velocity);
 	state->step = state->step_scale * g_509418;
@@ -1119,7 +1149,7 @@ real g_4c19b0, g_4c19b4;
 // a scalar for a selector: constants, frame values and their products, the clamped luminance of the
 // view's two summed colours, an object value, a fade fraction or a per-player value
 // @retail 0x336f0
-real function_336f0(long selector)
+real shader_input_get_scalar(long selector)
 {
     real result;
     switch (selector)
@@ -1163,7 +1193,7 @@ real function_336f0(long selector)
     case 31: result = g_485868 * g_485774; break;
     case 32: result = g_4857a4; break;
     case 34: result = g_485858; break;
-    case 37: result = function_33670(*(long *)g_485a58); break;
+    case 37: result = object_get_biped_transparency(*(long *)g_485a58); break;
     case 39:
         if (g_4b9f5c != NONE && g_4b9f84 > g_4b9f80)
             result = 0.0f - (1.0f / (g_4b9f84 - g_4b9f80)) * g_4b9f80;
@@ -1188,11 +1218,12 @@ struct s_slot_key
     byte a;
     long b, c, d, e;
 };
-long function_0209b0(s_slot_key *key, void const *data, long size);
-void function_020b40(long value, long index);
+long visibility_slot_find_or_add(s_slot_key *key, void const *data, long size);
+void visibility_slot_set_link(long value, long index);
 
+// Queues a flare and its visibility test for the current view, unless it is hidden or too far away.
 // @retail 0x2dba0
-bool function_2dba0(long tag, bool alternate, long c, long d, long e, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
+bool lens_flare_queue_for_view(long tag, bool alternate, long c, long d, long e, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
 {
     bool result = false;
     if (g_4b9ed4 != NONE && tag != NONE && alpha > 0.0f)
@@ -1215,18 +1246,18 @@ bool function_2dba0(long tag, bool alternate, long c, long d, long e, point3f co
                     key.c = c;
                     key.d = d;
                     key.e = e;
-                    s_2e3f0_record record;
-                    function_2e230(tag, position, direction, color, alpha, amount, scale, &record);
-                    long index = function_0209b0(&key, &record, sizeof(record));
+                    s_lens_flare_record record;
+                    lens_flare_record_pack(tag, position, direction, color, alpha, amount, scale, &record);
+                    long index = visibility_slot_find_or_add(&key, &record, sizeof(record));
                     if (index != NONE)
                     {
                         long next = NONE;
                         if (*(short *)(definition + 0x16))
                         {
                             key.c = 4;
-                            next = function_0209b0(&key, &record, sizeof(record));
+                            next = visibility_slot_find_or_add(&key, &record, sizeof(record));
                         }
-                        function_020b40(next, index);
+                        visibility_slot_set_link(next, index);
                         result = true;
                     }
                 }
@@ -1236,10 +1267,11 @@ bool function_2dba0(long tag, bool alternate, long c, long d, long e, point3f co
     return result;
 }
 
-long function_baf80(long object_index);
+long object_get_root(long object_index);
 
+// Gets an object's own opacity and that of its shadow, 0 to 255, for its distance to the camera.
 // @retail 0x4baf0
-void function_4baf0(long object_index, real distance, byte *first, byte *second)
+void object_get_distance_fades(long object_index, real distance, byte *first, byte *second)
 {
     byte *object = ((s_scalar_object_header *)g_4e0300->data)[object_index & 0xffff].object;
     bool opaque = (bool)((*(dword *)(object + 4) >> 19) & 1) | g_4ba019;
@@ -1255,7 +1287,7 @@ void function_4baf0(long object_index, real distance, byte *first, byte *second)
     if (definition->model.tag_index != NONE)
     {
         byte *settings = g_4e3b44[definition->model.tag_index & 0xffff].bytes + 0x28;
-        long parent = function_baf80(object_index);
+        long parent = object_get_root(object_index);
         if (parent != object_index)
         {
             byte *parent_data = ((s_scalar_object_header *)g_4e0300->data)[parent & 0xffff].object;
@@ -1293,20 +1325,21 @@ void function_4baf0(long object_index, real distance, byte *first, byte *second)
 #include "vector_angles.h"
 #include "vector_products.h"
 #include "axis_rotation.h"
-#include "unknown_124f90.h"
+#include "sound_playback.h"
 
 extern transform4x3f *g_4687d0;
-void function_146de0(void);
-void function_146b80(void);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+void havok_overflow_pools_dispose(void);
+void havok_scratch_pool_initialize(void);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
+// Turns, scales and shifts matrices into the current sky's space, which partly follows the camera.
 // @retail 0x3ebd0
-bool __stdcall function_3ebd0(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count)
+bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count)
 {
     bool result = false;
     bool restore = g_47989c != NULL;
     if (restore)
-        function_146de0();
+        havok_overflow_pools_dispose();
     if (g_4b9ee9 && g_4b9eec != NONE)
     {
         s_cluster_tag_table *table = (s_cluster_tag_table *)g_4e0350;
@@ -1334,17 +1367,18 @@ bool __stdcall function_3ebd0(vector3f const *offset, transform4x3f const *matri
         {
             memcpy(&out[i], &matrices[i], sizeof(transform4x3f));
             vector3f_add((vector3f const *)&out[i].position, offset, (vector3f *)&out[i].position);
-            function_142a60(&transform, &out[i], &out[i]);
+            matrix4x3_concatenate(&transform, &out[i], &out[i]);
         }
         result = true;
     }
     if (restore)
-        function_146b80();
+        havok_scratch_pool_initialize();
     return result;
 }
 
+// Moves an object's node matrices, taken relative to its position, into the current sky's space.
 // @retail 0x3d480
-bool function_3d480(long object_index, long count, transform4x3f const *matrices, transform4x3f *out)
+bool sky_object_transform_nodes(long object_index, long count, transform4x3f const *matrices, transform4x3f *out)
 {
     byte *object = *(byte **)((byte *)g_4e0300->data + (object_index & 0xffff) * 12 + 8);
     point3f const *position = (point3f const *)(object + 0x64);
@@ -1352,27 +1386,28 @@ bool function_3d480(long object_index, long count, transform4x3f const *matrices
     offset.i = g_468788->x - position->x;
     offset.j = g_468788->y - position->y;
     offset.k = g_468788->z - position->z;
-    return function_3ebd0(&offset, matrices, out, count);
+    return sky_transform_matrices(&offset, matrices, out, count);
 }
 
-#include "unknown_11cb00.h"
+#include "quaternion_and_segment_math.h"
 struct c_entry_list;
 
 
 struct s_view;
 struct s_bounds3d { real x0, x1, y0, y1, z0, z1; };
 typedef point3f rectangle3d_edge[2];
-long function_11fa40(box3f const *rectangle, long maximum_edge_count, rectangle3d_edge edges[]);
-bool function_1652e0(s_view *view, real margin, point3f const *points, long point_count,
+long box3f_get_edges(box3f const *rectangle, long maximum_edge_count, rectangle3d_edge edges[]);
+bool view_clip_and_project_segments(s_view *view, real margin, point3f const *points, long point_count,
     point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool use_plane0, bool use_plane1);
-struct s_320b0_box
+struct s_oriented_box
 {
     transform4x3f matrix;
     vector3f radius;
 };
 
+// Tells whether an oriented box, projected to the screen, overlaps the view's rectangle.
 // @retail 0x320b0
-bool function_320b0(s_320b0_box const *box)
+bool render_box_is_on_screen(s_oriented_box const *box)
 {
     byte *context = (byte *)g_547f88.context;
     box3f bounds;
@@ -1384,7 +1419,7 @@ bool function_320b0(s_320b0_box const *box)
     bounds.z1 = box->radius.k;
     rectangle3d_edge edges[12];
     point3f transformed[24];
-    function_11fa40(&bounds, 12, edges);
+    box3f_get_edges(&bounds, 12, edges);
     for (long edge = 0; edge < 12; ++edge)
     {
         {
@@ -1419,7 +1454,7 @@ bool function_320b0(s_320b0_box const *box)
         }
     }
     s_bounds3d projected;
-    bool visible = function_1652e0((s_view *)(context + 4), *(real *)(context + 0x74), transformed,
+    bool visible = view_clip_and_project_segments((s_view *)(context + 4), *(real *)(context + 0x74), transformed,
         24, NULL, NULL, &projected, true, false);
     visible &= projected.x1 >= *(real *)(context + 0xa4) && *(real *)(context + 0xa8) >= projected.x0 &&
         projected.y1 >= *(real *)(context + 0xac) && *(real *)(context + 0xb0) >= projected.y0;
@@ -1433,8 +1468,9 @@ PRIVATE __forceinline real random_signed_value(s_random_globals *random)
     return (real)(fraction + fraction - 1.0f);
 }
 
+// Clears what each of the four views keeps of a set of fog layers and gives it random jitter.
 // @retail 0x36f50
-void function_36f50(byte *state)
+void weather_fog_layers_initialize(byte *state)
 {
     struct signed_fraction {
         static __forceinline real evaluate(s_random_globals *state) {
@@ -1479,8 +1515,9 @@ void function_36f50(byte *state)
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #endif
 
+// Gives a filter quad's corner its position or one of four distorted and scaled texture coordinates.
 // @retail 0x34100
-bool __stdcall function_34100(long mode, real const *rectangle, real const *coordinates,
+bool __stdcall screen_quad_get_vertex_attribute(long mode, real const *rectangle, real const *coordinates,
     real *out, real const *parameters)
 {
     long index = mode - 1;
@@ -1489,7 +1526,7 @@ bool __stdcall function_34100(long mode, real const *rectangle, real const *coor
     switch (mode)
     {
     case 0:
-        function_350e0(rectangle, coordinates, out, parameters[0]);
+        screen_quad_get_vertex_position(rectangle, coordinates, out, parameters[0]);
         {
             real const &multiplier = parameters[24];
             out[0] *= multiplier;
@@ -1563,7 +1600,7 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // perpendicular before its offsets. Every arm assigns y, so the default arm reaches the shared result load.
 /* parameter order from retail's register setup at 0x2e9e0's call (mode in EDX first, then direction, then position) */
 // @retail 0x2f2d0
-real function_2f2d0(point3f const *position, vector3f const *direction, long mode, real scale)
+real lens_flare_get_rotation(point3f const *position, vector3f const *direction, long mode, real scale)
 {
     real result = 0.0f;
     real y;
@@ -1634,8 +1671,8 @@ real function_2f2d0(point3f const *position, vector3f const *direction, long mod
 
 extern real g_5234c8;
 byte g_4c19c0, g_55e6c6;
-struct s_2e9e0_curve_block { long count; byte *elements; };
-struct s_2e9e0_entry
+struct s_lens_flare_curve_list { long count; byte *elements; };
+struct s_lens_flare_element
 {
     word flags;
     byte unknown02[2];
@@ -1648,7 +1685,7 @@ struct s_2e9e0_entry
     real fade;
     color3f tint;
 };
-struct s_2e9e0_definition
+struct s_lens_flare_definition
 {
     byte unknown00[8];
     real near_angle, far_angle;
@@ -1663,24 +1700,24 @@ struct s_2e9e0_definition
     real first_scale_x, first_scale_y;
     byte unknown3c[4];
     long entry_count;
-    s_2e9e0_entry *entries;
+    s_lens_flare_element *entries;
     dword timing_flags;
-    s_2e9e0_curve_block opacity_curve, tint_curve, angle_curve;
+    s_lens_flare_curve_list opacity_curve, tint_curve, angle_curve;
 };
-struct s_2e9e0_saved { long tag; point3f position; };
+struct s_saved_lens_flare { long tag; point3f position; };
 /* the saved records and their count: one block, the count right behind the four records */
-struct s_2e9e0_saved_records
+struct s_saved_lens_flare_list
 {
-    s_2e9e0_saved records[4];
+    s_saved_lens_flare records[4];
     dword count;
 };
-s_2e9e0_saved_records g_4c19c4;
-real function_020d80(s_slot *slot, bool skip);
+s_saved_lens_flare_list g_4c19c4;
+real visibility_slot_get_fraction(s_slot *slot, bool skip);
 struct s_tag_data;
-real function_13bb90(s_tag_data const *curve, real input, real range);
-void function_13be80(s_tag_data const *curve, real input, color3f *color);
-bool function_47fd0(long tag, short stage, short fallback, byte flags);
-void __stdcall function_480a0(point3f const *point, real width, real height, real cosine, real sine, dword color);
+real tag_function_evaluate(s_tag_data const *curve, real input, real range);
+void tag_function_get_color(s_tag_data const *curve, real input, color3f *color);
+bool texture_stage_set_bitmap(long tag, short stage, short fallback, byte flags);
+void __stdcall sprite_draw(point3f const *point, real width, real height, real cosine, real sine, dword color);
 
 PRIVATE inline real clamp_2e9e0(real value)
 {
@@ -1691,10 +1728,11 @@ PRIVATE inline real clamp_2e9e0(real value)
 }
 
 real game_time_get_seconds();
-void function_0222d0(D3DRENDERSTATETYPE state, dword value);
+void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
 
+// Draws every element of a flare with its fades, curves and angle, and notes up to four flagged flares.
 // @retail 0x2e9e0
-long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
+long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const *record)
 {
     long tag = NONE;
     real time = game_time_get_seconds();
@@ -1702,17 +1740,17 @@ long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
     vector3f direction;
     color3f color;
     real alpha, amount, scale;
-    function_2e3f0(record, &tag, &position, &direction, &color, &alpha, &amount, &scale);
+    lens_flare_record_unpack(record, &tag, &position, &direction, &color, &alpha, &amount, &scale);
     if (tag == NONE) return 0;
-    s_2e9e0_definition const *definition = (s_2e9e0_definition const *)g_4e3b44[tag & 0xffff].bytes;
+    s_lens_flare_definition const *definition = (s_lens_flare_definition const *)g_4e3b44[tag & 0xffff].bytes;
     if (definition->entry_count <= 0) return 0;
     real visibility = 1.0f;
     if (!(definition->flags & 2))
     {
-        visibility = function_020d80((s_slot *)context, false);
+        visibility = visibility_slot_get_fraction((s_slot *)context, false);
         if (!(visibility > 0.0f)) return 0;
     }
-    real context_alpha = function_020d80((s_slot *)context, true);
+    real context_alpha = visibility_slot_get_fraction((s_slot *)context, true);
     color3f animated = { 1.0f, 1.0f, 1.0f };
     real attenuation = 1.0f;
     vector3f delta;
@@ -1744,30 +1782,30 @@ long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
     {
         dword seed = (dword)context >> 5;
         dword hash = 0xffffffff;
-        function_163ba0(&hash, &seed, 4);
+        crc32_add_bytes(&hash, &seed, 4);
         time = ((hash >> 8) & 0xff) + ((hash & 0xff) * (1.0f / 256.0f) + time);
     }
     if (definition->opacity_curve.count > 0)
-        attenuation *= function_13bb90((s_tag_data *)definition->opacity_curve.elements, time, 0.0f);
+        attenuation *= tag_function_evaluate((s_tag_data *)definition->opacity_curve.elements, time, 0.0f);
     if (attenuation > 0.0f)
     {
-        real base_angle = function_2f2d0(&position, &direction,
+        real base_angle = lens_flare_get_rotation(&position, &direction,
             definition->angle_mode, definition->angle_scale);
         real camera_angle = (real)atan2((double)dot3f(&delta, &g_4b9e4c), (double)dot3f(&delta, &g_4b9e58));
         if (definition->tint_curve.count > 0)
         {
             s_tag_data *curve = (s_tag_data *)definition->tint_curve.elements;
             color3f sampled;
-            function_13be80(curve, function_13b390(curve, time, 0.0f), &sampled);
+            tag_function_get_color(curve, tag_function_evaluate_fraction(curve, time, 0.0f), &sampled);
             animated.red = sampled.red;
             animated.green = sampled.green;
             animated.blue = sampled.blue;
         }
         if (definition->angle_curve.count > 0)
-            base_angle += function_13bb90((s_tag_data *)definition->angle_curve.elements, time, 0.0f) * 3.1415927410125732f;
+            base_angle += tag_function_evaluate((s_tag_data *)definition->angle_curve.elements, time, 0.0f) * 3.1415927410125732f;
         for (long i = 0; i < definition->entry_count; ++i)
         {
-            s_2e9e0_entry const *entry = &definition->entries[i];
+            s_lens_flare_element const *entry = &definition->entries[i];
             real opacity = 1.0f;
             opacity *= PIN((entry->opacity_upper - entry->opacity_lower) * amount + entry->opacity_lower, 0.0f, 1.0f);
             real size = ((entry->size_upper - entry->size_lower) * amount + entry->size_lower) * scale;
@@ -1801,26 +1839,26 @@ long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
                 if (entry->flags & 2) size *= forward;
                 point3f point;
                 vector3f_add_scaled((vector3f const *)&position, &reflected, entry->offset, (vector3f *)&point);
-                if (!function_47fd0(definition->image_tag, 0, entry->image, 0))
+                if (!texture_stage_set_bitmap(definition->image_tag, 0, entry->image, 0))
                 {
                     if (entry->flags & 8)
                     {
                         if (!g_4c19c0)
                         {
-                            function_0222d0(D3DRS_ZENABLE, 2);
+                            device_state_write_cached(D3DRS_ZENABLE, 2);
                             g_4c19c0 = true;
                         }
                     }
                     else if (g_4c19c0)
                     {
-                        function_0222d0(D3DRS_ZENABLE, 0);
+                        device_state_write_cached(D3DRS_ZENABLE, 0);
                         g_4c19c0 = false;
                     }
                     D3DDevice::SetVertexData2f(8, PIN(1.0f - entry->fade, 0.0f, 1.0f), 0.0f);
                     real sine = angle == 0.0f ? 0.0f : (real)sin((double)angle);
                     real cosine = angle == 0.0f ? 1.0f : (real)cos((double)angle);
-                    function_480a0(&point, axis_scale.x * size, axis_scale.y * size, cosine, sine,
-                        function_131f40(opacity, &selected));
+                    sprite_draw(&point, axis_scale.x * size, axis_scale.y * size, cosine, sine,
+                        pack_alpha_and_color3f(opacity, &selected));
                 }
             }
         }
@@ -1829,7 +1867,7 @@ long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
     {
         if (g_4c19c4.count < 4)
         {
-            s_2e9e0_saved *saved = &g_4c19c4.records[g_4c19c4.count++];
+            s_saved_lens_flare *saved = &g_4c19c4.records[g_4c19c4.count++];
             saved->tag = tag;
             saved->position = position;
         }
@@ -1840,8 +1878,9 @@ long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 
 
 
+// Projects a point to screen position and depth, and a radius to half sizes in pixels.
 // @retail 0x48b00
-bool function_48b00(point3f const *point, real radius, real *screen, real *extent)
+bool render_project_sphere_to_screen(point3f const *point, real radius, real *screen, real *extent)
 {
     bool result = false;
     if (radius > 0.0f)
@@ -1884,8 +1923,8 @@ bool function_48b00(point3f const *point, real radius, real *screen, real *exten
 
 extern byte g_4670bc;
 struct s_render_reset_state;
-void function_16b10(s_render_reset_state *state);
-vector3f *function_11d000(vector3f const *v, vector3f *out);
+void shader_state_reset(s_render_reset_state *state);
+vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
 #include "object_markers.h"
 #include "selected_source_pass.h"
@@ -1928,8 +1967,9 @@ struct s_direction_list
 typedef char assert_direction_entry_size[(sizeof(s_direction_entry) == 0x34) ? 1 : -1];
 typedef char assert_direction_list_size[(sizeof(s_direction_list) == 0x84) ? 1 : -1];
 
+// Queues the current sky's lens flares, each far from the camera in its own direction.
 // @retail 0x3eec0
-void function_3eec0()
+void sky_queue_light_flares()
 {
     if (g_4b9ee9 && g_4b9eec != NONE && g_4c5038.valid)
     {
@@ -1961,7 +2001,7 @@ void function_3eec0()
             if (1.0f > g_4b9f58)
             {
                 g_4670bc = true;
-                function_16b10((s_render_reset_state *)g_485b48);
+                shader_state_reset((s_render_reset_state *)g_485b48);
                 s_object_marker marker;
                 marker.matrix.position.x = local.i * 1023.875f + g_4b9da0.x;
                 marker.matrix.position.y = local.j * 1023.875f + g_4b9da0.y;
@@ -1969,9 +2009,9 @@ void function_3eec0()
                 marker.matrix.forward.i = 0.0f - local.i;
                 marker.matrix.forward.j = 0.0f - local.j;
                 marker.matrix.forward.k = 0.0f - local.k;
-                function_11d000(&marker.matrix.forward, &marker.matrix.up);
-                function_30bf0(&marker.matrix.up);
-                function_2dba0(entry->tag, false, 3, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)((byte const *)g_4686cc + 4), 1.0f - g_4b9f58, 1.0f, 1.0f);
+                vector3f_get_any_perpendicular(&marker.matrix.forward, &marker.matrix.up);
+                vector3f_normalize_get_length(&marker.matrix.up);
+                lens_flare_queue_for_view(entry->tag, false, 3, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)((byte const *)g_4686cc + 4), 1.0f - g_4b9f58, 1.0f, 1.0f);
             }
         }
     }
@@ -1992,7 +2032,7 @@ s_octree_output g_4c5700[256];
 class c_octree_radius_view_ab
 {
 public:
-    void function_3f970(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
+    void octree_gather_visible_leaves(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
 };
 extern real const g_45dc98;
 real g_525930;
@@ -2000,8 +2040,9 @@ real g_525930;
 static bool const initialize_octree_radii =
     (g_525924 = g_45dc10, g_525930 = g_45dc98, true);
 
+// Collects the octree's cells that are near the camera and in view, for drawing the placed models.
 // @retail 0x3f830
-void __stdcall function_3f830(byte const *tree, point3f const *center)
+void __stdcall placement_octree_find_visible(byte const *tree, point3f const *center)
 {
     byte *context = (byte *)g_547f88.context;
     box3f original = *(box3f *)(context + 0xf4);
@@ -2025,13 +2066,14 @@ void __stdcall function_3f830(byte const *tree, point3f const *center)
         real scaled_radius = (real)*(long const *)(tree + 0xc) * 8.0f;
         dword scaled_bits = *(dword const *)&scaled_radius;
         real tree_radius = *(real const *)&scaled_bits * 0.5f;
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( 0, (plane3f *)(context + 0x10c), (real *)&bounds,
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( 0, (plane3f *)(context + 0x10c), (real *)&bounds,
             (point3f const *)tree, tree_radius);
     }
 }
 
+// Walks down the octree and lists the leaf cells within the bounds and in view, at most 256.
 // @retail 0x3f970
-void c_octree_radius_view_ab::function_3f970(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const
+void c_octree_radius_view_ab::octree_gather_visible_leaves(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const
 {
     byte const *tree = (byte const *)this;
     if (index == NONE) return;
@@ -2042,7 +2084,7 @@ void c_octree_radius_view_ab::function_3f970(short index, plane3f const *planes,
     real delta = radius - g_525924;
     if (0.0001f > delta && delta > -0.0001f)
     {
-        if (function_3fd20(planes, center, radius)) return;
+        if (cube_is_outside_planes(planes, center, radius)) return;
         long count = (long)g_509438;
         if (count < 256)
         {
@@ -2057,35 +2099,35 @@ void c_octree_radius_view_ab::function_3f970(short index, plane3f const *planes,
     // schedules the stores ahead of the argument pushes, retail interleaves them
     {
         point3f child = { center->x - child_radius, center->y - child_radius, center->z - child_radius };
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( children[0], planes, bounds, &child, child_radius);
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[0], planes, bounds, &child, child_radius);
     }
     {
         point3f child = { center->x - child_radius, center->y - child_radius, center->z + child_radius };
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( children[1], planes, bounds, &child, child_radius);
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[1], planes, bounds, &child, child_radius);
     }
     {
         point3f child = { center->x - child_radius, center->y + child_radius, center->z - child_radius };
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( children[2], planes, bounds, &child, child_radius);
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[2], planes, bounds, &child, child_radius);
     }
     {
         point3f child = { center->x - child_radius, center->y + child_radius, center->z + child_radius };
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( children[3], planes, bounds, &child, child_radius);
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[3], planes, bounds, &child, child_radius);
     }
     {
         point3f child = { center->x + child_radius, center->y - child_radius, center->z - child_radius };
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( children[4], planes, bounds, &child, child_radius);
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[4], planes, bounds, &child, child_radius);
     }
     {
         point3f child = { center->x + child_radius, center->y - child_radius, center->z + child_radius };
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( children[5], planes, bounds, &child, child_radius);
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[5], planes, bounds, &child, child_radius);
     }
     {
         point3f child = { center->x + child_radius, center->y + child_radius, center->z - child_radius };
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( children[6], planes, bounds, &child, child_radius);
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[6], planes, bounds, &child, child_radius);
     }
     {
         point3f child = { center->x + child_radius, center->y + child_radius, center->z + child_radius };
-        ((c_octree_radius_view_ab const *)tree)->function_3f970( children[7], planes, bounds, &child, child_radius);
+        ((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves( children[7], planes, bounds, &child, child_radius);
     }
 }
 
@@ -2097,8 +2139,9 @@ PRIVATE __forceinline double random_unit_fraction(s_random_globals *random)
     return (real)random_next(&random->seed) * (1.0f / 65535.0f);
 }
 
+// Gives every particle of a volume a random position, size, direction and jitter.
 // @retail 0x39a80
-bool function_39a80(byte *state)
+bool weather_particles_initialize(byte *state)
 {
     *(real *)(state + 0x80) = 0.0f;
     state[0x86] = false;
@@ -2116,7 +2159,7 @@ bool function_39a80(byte *state)
                 *(real *)(state + 0x1c) = 0.1f;
                 *(real *)(state + 0x20) = 0.8f;
             }
-            motion[6] = function_259d0(&g_4e7408->seed, __FILE__, __LINE__, *(real *)(state + 0x1c), *(real *)(state + 0x20));
+            motion[6] = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, *(real *)(state + 0x1c), *(real *)(state + 0x20));
             motion[0] = (real)(random_unit_fraction(g_4e7408) * *(real *)(state + 0x30));
             motion[1] = (real)(random_unit_fraction(g_4e7408) * *(real *)(state + 0x34));
             motion[2] = (real)(random_unit_fraction(g_4e7408) * *(real *)(state + 0x38));
@@ -2136,9 +2179,9 @@ bool function_39a80(byte *state)
             *(real *)(entry + 4) = (sample + sample - 1.0f) * *(real *)(state + 8);
             sample = (real)random_unit_fraction(g_4e7408);
             *(real *)(entry + 8) = (sample + sample - 1.0f) * *(real *)(state + 0xc);
-            motion[3] = function_259d0(&g_4e7408->seed, __FILE__, __LINE__, -1.0f, 1.0f);
-            motion[4] = function_259d0(&g_4e7408->seed, __FILE__, __LINE__, -1.0f, 1.0f);
-            motion[5] = function_259d0(&g_4e7408->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+            motion[3] = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+            motion[4] = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+            motion[5] = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, -1.0f, 1.0f);
         }
         state[0x86] = true;
     }
@@ -2153,7 +2196,7 @@ real magnitude3d(vector3f const *v);
 // The fallback names the j and k changes (delta_j, delta_k). Written inline in every row, the j row adds the
 // component as a memory operand; retail loads it into a register first and adds the clamped change, as here.
 // @retail 0x3e5a0
-void function_3e5a0(vector3f *current, vector3f const *target, real step)
+void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step)
 {
     real a = PIN(magnitude3d(current), 0.0001f, 10.0f);
     real b = PIN(magnitude3d(target), 0.0001f, 10.0f);
@@ -2166,8 +2209,8 @@ void function_3e5a0(vector3f *current, vector3f const *target, real step)
         real angle = (real)acos(dot) * step;
         vector3f axis;
         cross3f(&first, &second, &axis);
-        function_30bf0(&axis);
-        function_x84d9e8(&first, &axis, (real)sin(angle), (real)cos(angle));
+        vector3f_normalize_get_length(&axis);
+        vector3d_rotate_about_axis(&first, &axis, (real)sin(angle), (real)cos(angle));
         approach_126660(&a, b - a, step);
         vector3f_scale(&first, a, current);
     }
@@ -2204,15 +2247,16 @@ struct s_cached_input_list
 
 struct s_masked_list;
 struct s_light_shape_ab;
-bool function_31590(long index, s_light_shape_ab *shape);
-bool function_3e9c0(long object_index);
+bool light_should_draw(long index, s_light_shape_ab *shape);
+bool object_is_in_first_person_view(long object_index);
 extern s_record_pool *g_4e030c;
-void function_4a7c0(s_cached_input_list *state, s_cached_input const *inputs, long count);
-long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step);
+void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *inputs, long count);
+long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_input *output, long limit, real step);
 s_cached_input_list g_5234e8[4];
 
+// Lists the lights in view with their size on screen and fades out all but the most important three.
 // @retail 0x31910
-long __stdcall function_31910(s_cached_input *output)
+long __stdcall light_gather_visible(s_cached_input *output)
 {
     long count = 0;
     long view = g_4b9ed4 < 0 ? 0 : g_4b9ed4 > 3 ? 3 : g_4b9ed4;
@@ -2222,12 +2266,12 @@ long __stdcall function_31910(s_cached_input *output)
     {
         long index = (*(long **)(list + 0xc))[(short)i];
         byte shape[0x7c];
-        if (index != NONE && function_31590(index, (s_light_shape_ab *)shape) && count < 128)
+        if (index != NONE && light_should_draw(index, (s_light_shape_ab *)shape) && count < 128)
         {
             byte *entry = g_4e030c->data + (index & 0xffff) * 0x110;
             byte *definition = g_4e3b44[*(long *)(entry + 4) & 0xffff].bytes;
             long object = *(long *)(g_4e030c->data + (index & 0xffff) * 0x110 + 0x4c);
-            long parent = function_baf80(object);
+            long parent = object_get_root(object);
             point3f position = *(point3f *)(entry + 0x18);
             real radius = *(real *)(entry + 0x24);
             s_cached_input *result = &output[count];
@@ -2241,22 +2285,22 @@ long __stdcall function_31910(s_cached_input *output)
             *(real *)&result->data[4] = score;
             long object_flag = object != NONE && g_4e0300->data[(object & 0xffff) * 12 + 3] == 2;
             ((byte *)result)[2] = (byte)object_flag;
-            ((byte *)result)[0] = function_3e9c0(parent);
+            ((byte *)result)[0] = object_is_in_first_person_view(parent);
             ((byte *)result)[1] = (byte)((*(dword *)definition >> 5) & 1);
             ((byte *)result)[3] = (byte)((*(dword *)definition >> 20) & 1);
             ++count;
         }
     }
-    function_4a7c0(&g_5234e8[view], output, count);
-    return function_4ac30(&g_5234e8[view], output, 3, 0.01f);
+    fade_list_update_entries(&g_5234e8[view], output, count);
+    return fade_list_rank_and_fade(&g_5234e8[view], output, 3, 0.01f);
 }
 
-// Matches when function_117dd0's source (flexible_surface.cpp, which takes g_4ba034's address) is in the
+// Matches when cloth_get_wind's source (flexible_surface.cpp, which takes g_4ba034's address) is in the
 // image: retail reloads the frame count from memory, and the other sources only do the same once that
 // global is address-taken (check --fast 0x4a7c0 alone: 352). The simple counted loop is unrolled by the
 // compiler; written out by hand it scored 385.
 // @retail 0x4a7c0
-void function_4a7c0(s_cached_input_list *state, s_cached_input const *inputs, long count)
+void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *inputs, long count)
 {
     dword used = 0;
     s_cached_input_entry *entry = state->entries;
@@ -2298,9 +2342,9 @@ void function_4a7c0(s_cached_input_list *state, s_cached_input const *inputs, lo
 }
 
 
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
-bool function_13cb40(void);
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
+bool cutscene_is_playing(void);
 
 static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
 {
@@ -2315,9 +2359,9 @@ static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
 // The gate is the expanded 0x13cb40. The mix of `entry->` and `state->entries[i].` in the last two loops decides which
 // values retail reads back from memory.
 // @retail 0x4ac30
-long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
+long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
-	if (state->count > 0 && !function_13cb40())
+	if (state->count > 0 && !cutscene_is_playing())
 	{
 		long first = 0;
 		long last = state->count - 1;
@@ -2362,7 +2406,7 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 				}
 			}
 		}
-		function_4b160(first, (s_4b160_entry *)state->entries, 1, last);
+		fade_list_sort_range(first, (s_fade_list_sort_view *)state->entries, 1, last);
 		for (i = first; i <= last; ++i)
 		{
 			s_cached_input_entry *entry = &state->entries[i];
@@ -2373,7 +2417,7 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 				swap_cached_input(entry, &state->entries[last--]);
 			}
 		}
-		function_4b160(first, (s_4b160_entry *)state->entries, 2, last);
+		fade_list_sort_range(first, (s_fade_list_sort_view *)state->entries, 2, last);
 		if (state->count > 0 && requested < state->count)
 		{
 			for (i = state->count - 1; i >= limit; --i)
@@ -2479,11 +2523,12 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
 /* one random step of up to `step` either way, kept in [-1, 1] */
 static inline void jitter_value(real *value, real step)
 {
-    *value = function_36a40(*value, step, -1.0f, 1.0f);
+    *value = real_random_step_clamped(*value, step, -1.0f, 1.0f);
 }
 
+// Moves a set of fog layers with the camera and the wind and sets their depths, fades and sizes.
 // @retail 0x37260
-bool __stdcall function_37260(byte *state, real step, byte const *parameters)
+bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *parameters)
 {
     s_motion_layers *layers = (s_motion_layers *)state;
     s_motion_definition const *definition = (s_motion_definition const *)parameters;
@@ -2623,8 +2668,9 @@ struct s_motion_material_map
 
 real g_50941c;
 
+// Resets every weather definition the map uses and sets the weather to full strength.
 // @retail 0x36ab0
-void function_36ab0(void)
+void weather_initialize(void)
 {
     s_motion_material_map *map = (s_motion_material_map *)g_4e0348;
     long i = 0;
@@ -2636,7 +2682,7 @@ void function_36ab0(void)
             // Keep the entry address addition separate from the index read.
             long index = *(long const volatile *)&entry->state_index;
             if (index != NONE)
-                function_39880((s_motion_state_groups *)g_4e3b44[index & 0xffff].bytes);
+                weather_definition_initialize((s_motion_state_groups *)g_4e3b44[index & 0xffff].bytes);
             ++i;
         } while (i < map->count);
     }
@@ -2649,11 +2695,11 @@ void function_36ab0(void)
 }
 
 
-real function_be6d0(long object_index, long attachment_index);
-bool function_bad50(long object_index, long index, point3f *out);
-void function_42850(long a, long b, point3f const *position, vector3f const *first,
+real object_attachment_get_scale(long object_index, long attachment_index);
+bool object_get_tint_color(long object_index, long index, point3f *out);
+void light_beam_queue_draw(long a, long b, point3f const *position, vector3f const *first,
     vector3f const *second, real scale, real width, vector3f const *third);
-void function_429a0(byte type, long a, long b, long c, point3f const *position,
+void liquid_queue_draw(byte type, long a, long b, long c, point3f const *position,
     point3f const *endpoint, vector3f const *first, vector3f const *second, real opacity);
 byte g_55e6c7;
 
@@ -2666,20 +2712,21 @@ struct s_attached_render_entry
     byte unknown0e[10];
 };
 
-void __stdcall function_d4cf0(long object_index, short group, dword flags);
-void __stdcall function_41980(short type, long object_index);
+void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags);
+void __stdcall object_submit_attachments(short type, long object_index);
 
+// Submits the widgets and attached effects of an object, its siblings and all their children.
 // @retail 0x41c20
-void __stdcall function_41c20(short type, long object_index, long value)
+void __stdcall object_submit_attachments_recursive(short type, long object_index, long value)
 {
     while (true)
     {
         byte *object = ((s_scalar_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-        function_d4cf0(object_index, type, (dword)value);
-        function_41980(type, object_index);
+        object_widgets_submit_for_draw(object_index, type, (dword)value);
+        object_submit_attachments(type, object_index);
         long next = *(long *)(object + 0x10);
         if (next != NONE)
-            function_41c20(type, next, value);
+            object_submit_attachments_recursive(type, next, value);
         long sibling = *(long *)(object + 0xc);
         if (sibling == NONE)
             return;
@@ -2687,7 +2734,7 @@ void __stdcall function_41c20(short type, long object_index, long value)
     }
 }
 
-struct s_41c80_objects
+struct s_visible_object_list_view
 {
     long unknown00;
     short count;
@@ -2696,30 +2743,32 @@ struct s_41c80_objects
     long const *indices;
 };
 
-struct s_41c80_state
+struct s_visible_lists_view
 {
     byte unknown00[0x14];
-    s_41c80_objects *objects;
+    s_visible_object_list_view *objects;
 };
 
+// Submits the widgets and attached effects of every object in the view's list.
 // @retail 0x41c80
-void function_41c80(short type, s_41c80_state const *state)
+void visible_objects_submit_attachments(short type, s_visible_lists_view const *state)
 {
-    s_41c80_objects const *objects = state->objects;
+    s_visible_object_list_view const *objects = state->objects;
     long i = 0;
     if (objects->count > 0)
     {
         do
         {
-            function_41c20(type, objects->indices[(short)i], objects->values[(short)i]);
+            object_submit_attachments_recursive(type, objects->indices[(short)i], objects->values[(short)i]);
             objects = state->objects;
             ++i;
         } while (i < objects->count);
     }
 }
 
+// Queues the lens flares, sprite beams and liquids attached to an object at each of their markers.
 // @retail 0x41980
-void __stdcall function_41980(short type, long object_index)
+void __stdcall object_submit_attachments(short type, long object_index)
 {
     s_object_marker markers[65];
     color3f color;
@@ -2735,11 +2784,11 @@ void __stdcall function_41980(short type, long object_index)
             if ((entry->type == 0x6c656e73 || entry->type == 0x4d475332 || entry->type == 0x7464746c) && entry->tag != NONE)
             {
                 long marker = entry->marker;
-                long count = function_b8d30(object_index, marker, markers, 65, false);
-                real amount = function_be6d0(object_index, i);
+                long count = object_find_markers(object_index, marker, markers, 65, false);
+                real amount = object_attachment_get_scale(object_index, i);
                 color = *(color3f const *)g_468710;
                 if (entry->color_index)
-                    function_bad50(object_index, entry->color_index, (point3f *)&color);
+                    object_get_tint_color(object_index, entry->color_index, (point3f *)&color);
                 for (long j = 0; j < count; ++j)
                 {
                     if (entry->type == 0x6c656e73)
@@ -2750,7 +2799,7 @@ void __stdcall function_41980(short type, long object_index)
                             real scale = 1.0f;
                             if (tag[0x28] & 0x40)
                                 scale = markers[j].matrix.scale;
-                            function_2dba0(entry->tag, function_3e9c0(object_index), 0, object_index & 0xffff, added, &markers[j].matrix.position, &markers[j].matrix.forward, &color, 1.0f, amount, scale);
+                            lens_flare_queue_for_view(entry->tag, object_is_in_first_person_view(object_index), 0, object_index & 0xffff, added, &markers[j].matrix.position, &markers[j].matrix.forward, &color, 1.0f, amount, scale);
                             ++added;
                         }
                         else
@@ -2766,11 +2815,11 @@ void __stdcall function_41980(short type, long object_index)
                         real scale = 1.0f;
                         if (*(long *)(tag + 8) > 0 && (**(byte **)(tag + 12) & 0x20))
                             scale = markers[j].matrix.scale;
-                        function_42850(object_index, entry->tag, &markers[j].matrix.position, &markers[j].matrix.forward,
+                        light_beam_queue_draw(object_index, entry->tag, &markers[j].matrix.position, &markers[j].matrix.forward,
                             &markers[j].matrix.up, scale, amount, (vector3f *)&color);
                     }
                     else if (entry->type == 0x7464746c)
-                        function_429a0(0, object_index, entry->tag, NONE, &markers[j].matrix.position,
+                        liquid_queue_draw(0, object_index, entry->tag, NONE, &markers[j].matrix.position,
                             NULL, &markers[j].matrix.forward, &markers[j].matrix.up, 1.0f);
                 }
             }
@@ -2778,7 +2827,7 @@ void __stdcall function_41980(short type, long object_index)
     }
 }
 
-void function_30c60(dword handle, point3f *position, long *out);
+void object_center_and_radius(dword handle, point3f *position, long *out);
 
 PRIVATE __forceinline real object_view_distance(point3f const *position)
 {
@@ -2788,8 +2837,9 @@ PRIVATE __forceinline real object_view_distance(point3f const *position)
     return (real)sqrt(z * z + y * y + x * x) * g_4b9dcc;
 }
 
+// Tells whether an object throws a shadow, and how dark by its distance, age and fades.
 // @retail 0x3d7f0
-bool __stdcall function_3d7f0(long object_index, real *out_alpha, bool *out_special)
+bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, bool *out_special)
 {
     bool result;
     s_scalar_object_header *header = &((s_scalar_object_header *)g_4e0300->data)[object_index & 0xffff];
@@ -2808,15 +2858,15 @@ bool __stdcall function_3d7f0(long object_index, real *out_alpha, bool *out_spec
             {
                 point3f position;
                 long region;
-                function_30c60(object_index, &position, &region);
-                function_4baf0(object_index, object_view_distance(&position), &first_output, &opacity);
+                object_center_and_radius(object_index, &position, &region);
+                object_get_distance_fades(object_index, object_view_distance(&position), &first_output, &opacity);
                 alpha = opacity * 0.003921568859368563f;
             }
             break;
         case 2:
         {
             point3f position = *(point3f *)(*object_slot + 0x30);
-            function_4baf0(object_index, object_view_distance(&position), &first_output, &opacity);
+            object_get_distance_fades(object_index, object_view_distance(&position), &first_output, &opacity);
             alpha = opacity * 0.003921568859368563f;
             break;
         }
@@ -2839,7 +2889,7 @@ bool __stdcall function_3d7f0(long object_index, real *out_alpha, bool *out_spec
             alpha *= 1.0f - *(real *)(((s_scalar_object_header *)g_4e0300->data)[object_index & 0xffff].object + 0x2b0);
     }
     if (!result && *(long *)(object + 0x14) != NONE)
-        result = function_3d7f0(function_baf80(object_index), &alpha, out_special);
+        result = object_get_shadow_opacity(object_get_root(object_index), &alpha, out_special);
     header = &((s_scalar_object_header *)g_4e0300->data)[object_index & 0xffff];
     if ((1 << ((byte *)header)[3]) & 3)
     {
@@ -2849,7 +2899,7 @@ bool __stdcall function_3d7f0(long object_index, real *out_alpha, bool *out_spec
         real *const &kept_fade = fade_target;
         bool *active_out = &active;
         bool *const &kept_active = active_out;
-        function_c6b90(object_index, 0x11000088, kept_fade, kept_active);
+        unit_get_function_value(object_index, 0x11000088, kept_fade, kept_active);
         alpha *= 1.0f - fade;
         if (alpha <= 0.0f)
             result = false;
@@ -2861,8 +2911,9 @@ bool __stdcall function_3d7f0(long object_index, real *out_alpha, bool *out_spec
 
 s_cached_input_list g_5246f8[4];
 
+// Lists the view's objects that throw a shadow and fades out all but the most important four.
 // @retail 0x33400
-long function_33400(byte const *list, s_cached_input *output, long mode)
+long shadow_gather_casters(byte const *list, s_cached_input *output, long mode)
 {
     long selected = 0;
     long view = g_4b9ed4 < 0 ? 0 : g_4b9ed4 > 3 ? 3 : g_4b9ed4;
@@ -2875,7 +2926,7 @@ long function_33400(byte const *list, s_cached_input *output, long mode)
         {
             real alpha;
             bool special;
-            if (function_3d7f0(object_index, &alpha, &special) && selected < 32)
+            if (object_get_shadow_opacity(object_index, &alpha, &special) && selected < 32)
             {
                 byte *object = ((s_scalar_object_header *)g_4e0300->data)[object_index & 0xffff].object;
                 point3f position = *(point3f *)(object + 0x30);
@@ -2888,15 +2939,15 @@ long function_33400(byte const *list, s_cached_input *output, long mode)
                 if (!(depth >= 0.0f)) depth = 0.0f - depth;
                 if (!(depth > 0.1f)) depth = 0.1f;
                 *(real *)&entry->data[4] = (g_4b9ed0 / depth) * radius * 2.0f;
-                ((byte *)entry)[0] = function_3e9c0(object_index);
+                ((byte *)entry)[0] = object_is_in_first_person_view(object_index);
                 ((byte *)entry)[2] = 0;
                 ((byte *)entry)[1] = 0;
                 ++selected;
             }
         }
     }
-    function_4a7c0(&g_5246f8[view], output, selected);
-    return function_4ac30(&g_5246f8[view], output, 4, 0.005f);
+    fade_list_update_entries(&g_5246f8[view], output, selected);
+    return fade_list_rank_and_fade(&g_5246f8[view], output, 4, 0.005f);
 }
 
 struct s_sort_record;
@@ -2908,43 +2959,43 @@ struct s_placement_tag_reference
 };
 typedef bool (__stdcall *t_41640_fill)(long, void *, long, long, long, void *, s_sort_record *);
 typedef void (__stdcall *t_41640_draw)(long, long, long, long, long, dword, byte *);
-bool __stdcall function_4de20(long, long, long, long, long, long, s_sort_record *);
-bool __stdcall function_4dfa0(long, long, long, long, long, long, s_sort_record *);
-bool __stdcall function_4e0d0(long, long, long, long, long, long, s_sort_record *);
-void __stdcall function_4e260(long, long, long, long, long, dword, byte *);
-void __stdcall function_4ebd0(long, long, long, long, long, dword, byte *);
-void __stdcall function_4ede0(long, long, long, long, long, dword, byte *);
-void __stdcall function_4efa0(long, long, long, long, long, dword, byte *);
+bool __stdcall placement_model_fill_record(long, long, long, long, long, long, s_sort_record *);
+bool __stdcall placement_geometry_fill_record(long, long, long, long, long, long, s_sort_record *);
+bool __stdcall placement_quads_fill_record(long, long, long, long, long, long, s_sort_record *);
+void __stdcall placement_draw_models(long, long, long, long, long, dword, byte *);
+void __stdcall placement_draw_flat_shapes(long, long, long, long, long, dword, byte *);
+void __stdcall placement_draw_quads(long, long, long, long, long, dword, byte *);
+void __stdcall draw_placement_type_4(long, long, long, long, long, dword, byte *);
 
-// The draw callback of the sixth placement type, defined beside its twin function_4efa0 with the
+// The draw callback of the sixth placement type, defined beside its twin draw_placement_type_4 with the
 // other draw callbacks: the two bodies are identical, so the linker folds them into one address;
 // retail's table setup still treats them as two different addresses (both are stored as immediates).
 void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
     long third, dword handle, byte *material);
 
-void function_40e30(short group, long tag, real distance, long level, long kind,
+void render_queue_add_material(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_41640_fill fill, dword value, void *context);
-point3f *function_3f220(dword a, dword b, dword c, point3f *out);
+point3f *placement_unpack_position(dword a, dword b, dword c, point3f *out);
 struct s_frustum_set_view;
-bool function_165010(s_frustum_set_view const *set, long section_index,
+bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index,
     point3f const *center, real radius, bool *contained);
 real distance3d(point3f const *a, point3f const *b);
 real g_525980[3];
-struct s_1321f0;
-bool function_1321f0(long index, s_1321f0 const *data);
+struct s_visible_cluster_bits_view;
+bool visibility_cluster_is_visible(long index, s_visible_cluster_bits_view const *data);
 
 // The stack homes of `table` and `definitions` follow the callbacks: the back end gives the loop's
 // values the numbers freed by the callback addresses that are used once, so where the sixth draw
 // callback is defined decides the two homes (defined in this file instead of beside its twin, the
 // two homes change places: 4 differences at +0x6b).
 // @retail 0x41640
-void function_41640(void)
+void placement_submit_visible(void)
 {
-    t_41640_fill fill[6] = { (t_41640_fill)function_4de20, (t_41640_fill)function_4dfa0,
-        (t_41640_fill)function_4dfa0, (t_41640_fill)function_4e0d0,
-        (t_41640_fill)function_4e0d0, (t_41640_fill)function_4e0d0 };
-    t_41640_draw draw[6] = { function_4e260, function_4ebd0, function_4ebd0,
-        function_4ede0, function_4efa0, draw_placement_type_5 };
+    t_41640_fill fill[6] = { (t_41640_fill)placement_model_fill_record, (t_41640_fill)placement_geometry_fill_record,
+        (t_41640_fill)placement_geometry_fill_record, (t_41640_fill)placement_quads_fill_record,
+        (t_41640_fill)placement_quads_fill_record, (t_41640_fill)placement_quads_fill_record };
+    t_41640_draw draw[6] = { placement_draw_models, placement_draw_flat_shapes, placement_draw_flat_shapes,
+        placement_draw_quads, draw_placement_type_4, draw_placement_type_5 };
     byte *table = placement_table_get();
     if (!g_4ba025) return;
     byte *definitions = (byte *)g_4e0350;
@@ -2966,7 +3017,7 @@ void function_41640(void)
                 + *(short *)(record + 6) * 0x2c);
             signed char definition_index = record[0];
             if (definition_index < 0 || definition_index >= *(long *)(definitions + 0x378)
-                || *(short *)(record + 0xa) <= 0 || !function_12de70(block, 3)) continue;
+                || *(short *)(record + 0xa) <= 0 || !geometry_cache_block_acquire(block, 3)) continue;
             s_placement_tag_reference const *reference =
                 &(*(s_placement_tag_reference **)(definitions + 0x37c))[(signed char)record[0]];
             if (reference->tag_index == NONE) continue;
@@ -2983,16 +3034,16 @@ void function_41640(void)
             if (material == NONE) continue;
             dword packed = *(dword *)(record + 0x14);
             point3f decoded;
-            point3f position = *function_3f220(packed & 0x3ff, (packed >> 10) & 0x3ff, packed >> 20, &decoded);
+            point3f position = *placement_unpack_position(packed & 0x3ff, (packed >> 10) & 0x3ff, packed >> 20, &decoded);
             real radius = record[3] * 0.0313725508749485f;
             position.x = node->center.x - 4.0f + position.x;
             position.y = node->center.y - 4.0f + position.y;
             position.z = node->center.z - 4.0f + position.z;
             short section = *(short *)(record + 4);
-            if (section == NONE || !function_1321f0(section, (s_1321f0 const *)&g_547f88)) continue;
+            if (section == NONE || !visibility_cluster_is_visible(section, (s_visible_cluster_bits_view const *)&g_547f88)) continue;
             long frustum = ((signed char *)g_547f88.indices)[section];
             bool contained = false;
-            if (function_165010((s_frustum_set_view *)g_547f88.context, frustum,
+            if (frustum_set_test_sphere((s_frustum_set_view *)g_547f88.context, frustum,
                     &position, radius, &contained))
             {
                 long distance_class = entry[9];
@@ -3000,7 +3051,7 @@ void function_41640(void)
                 {
                     handle.fields.record = *(long *)(range + 0x14) + i;
                     handle.fields.distance = distance_class;
-                    function_40e30(0, material, 10000.0f, 0, NONE, NONE, 0,
+                    render_queue_add_material(0, material, 10000.0f, 0, NONE, NONE, 0,
                         fill[part[4]], (dword)draw[part[4]], (void *)handle.value);
                 }
             }
@@ -3008,18 +3059,18 @@ void function_41640(void)
     }
 }
 
-void function_0497a0(s_view_source *source, s_view_result *result, s_view_camera *camera,
+void light_build_projection_constants(s_view_source *source, s_view_result *result, s_view_camera *camera,
     s_view_flags *flags, vector3f const *first, vector3f const *second, real scale,
     long *mode, vector4f *old_first, vector4f *old_second);
-bool function_1650a0(s_view const *view, point3f const *point, s_bounds3d *bounds, real radius);
+bool view_project_sphere(s_view const *view, point3f const *point, s_bounds3d *bounds, real radius);
 struct short_rect { short v0, v1, v2, v3; };
 struct short_rect_pair { short_rect a, b; };
-struct s_unknown_485a88
+struct s_display_setup
 {
     byte flag;
     short_rect_pair rects;
 };
-extern s_unknown_485a88 g_unknown_485a88;
+extern s_display_setup g_unknown_485a88;
 #define g_485a8a (g_unknown_485a88.rects)
 
 PRIVATE __forceinline real clamp_4a1e0(real value, real lower, real upper)
@@ -3029,7 +3080,7 @@ PRIVATE __forceinline real clamp_4a1e0(real value, real lower, real upper)
 
 void matrix4x3_from_forward_and_up(transform4x3f *out, vector3f const *forward, vector3f const *up);
 extern vector3f *g_4687bc;
-struct s_collision_result_1697c0
+struct s_collision_test_result
 {
     long type;
     real t;
@@ -3038,8 +3089,8 @@ struct s_collision_result_1697c0
     short unknown24;
     byte unknown26[0x5c - 0x26];
 };
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-    long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+    long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
 PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f const *offset, point3f const *origin,
     point3f *corner)
@@ -3069,13 +3120,14 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
     corner->z += 0.001f;
 }
 
+// Draws a flat shadow quad on the ground below an object, fainter the higher the object is.
 // @retail 0x32ce0
-void function_32ce0(long object_index, real opacity)
+void shadow_draw_ground_quad(long object_index, real opacity)
 {
-    s_collision_result_1697c0 collision;
+    s_collision_test_result collision;
     byte const *object = ((s_scalar_object_header *)g_4e0300->data)[object_index & 0xffff].object;
     collision.unknown24 = NONE;
-    if (opacity > 0.05f && function_1697c0(0x4800001, (point3f const *)(object + 0x30),
+    if (opacity > 0.05f && collision_trace_line(0x4800001, (point3f const *)(object + 0x30),
             g_4687bc, NONE, NONE, &collision))
     {
         real radius = *(real const *)(object + 0x3c) * 0.35f;
@@ -3112,7 +3164,7 @@ void function_32ce0(long object_index, real opacity)
     }
 }
 
-struct s_frame_4a1e0
+struct s_light_source_frame
 {
     point3f position;
     point3f endpoint;
@@ -3134,9 +3186,9 @@ struct s_frame_4a1e0
     real field_84;
 };
 
-typedef char assert_frame_4a1e0[(sizeof(s_frame_4a1e0) == 0x88) ? 1 : -1];
+typedef char assert_frame_4a1e0[(sizeof(s_light_source_frame) == 0x88) ? 1 : -1];
 
-struct s_clip_view_4a1e0
+struct s_view_clip_bounds
 {
     byte unknown00[4];
     transform4x3f matrix;
@@ -3148,26 +3200,26 @@ struct s_clip_view_4a1e0
     box2f clip;
 };
 
-struct s_clip_context_4a1e0
+struct s_view_clip_context
 {
     short group_count;
     byte unknown02[2];
-    s_clip_view_4a1e0 view;
+    s_view_clip_bounds view;
 };
 
-typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa4) ? 1 : -1];
+typedef char assert_clip_4a1e0[(offsetof(s_view_clip_context, view.clip) == 0xa4) ? 1 : -1];
 
-PRIVATE inline real clip_to_screen_x(short_rect const *screen, s_clip_context_4a1e0 const *context, real x)
+PRIVATE inline real clip_to_screen_x(short_rect const *screen, s_view_clip_context const *context, real x)
 {
     return (screen->v3 - screen->v1) * (x - context->view.clip.x0) / (context->view.clip.x1 - context->view.clip.x0) + screen->v1;
 }
 
-PRIVATE inline real clip_to_screen_y(short_rect const *screen, s_clip_context_4a1e0 const *context, real y)
+PRIVATE inline real clip_to_screen_y(short_rect const *screen, s_view_clip_context const *context, real y)
 {
     return (screen->v2 - screen->v0) * (y - context->view.clip.y0) / (context->view.clip.y1 - context->view.clip.y0) + screen->v0;
 }
 
-PRIVATE inline void screen_light_bounds(real *bounds, short_rect const *screen, s_clip_context_4a1e0 const *context)
+PRIVATE inline void screen_light_bounds(real *bounds, short_rect const *screen, s_view_clip_context const *context)
 {
     bounds[0] = screen->v1;
     bounds[1] = screen->v3;
@@ -3177,8 +3229,9 @@ PRIVATE inline void screen_light_bounds(real *bounds, short_rect const *screen, 
     bounds[5] = 0.0f - context->view.depth_70;
 }
 
+// Makes a light current: sets its colors, constants, screen bounds and shader for the passes to come.
 // @retail 0x4a1e0
-void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
+void light_begin_rendering(long resource_index, s_view_source *source, s_view_camera *camera,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
 {
     /* the unused scale stays on the stack */
@@ -3188,14 +3241,14 @@ void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *c
         resource = 0;
     else
         resource = g_4e030c->data + (resource_index & 0xffff) * 0x110;
-    s_clip_context_4a1e0 const *context = (s_clip_context_4a1e0 const *)g_547f88.context;
+    s_view_clip_context const *context = (s_view_clip_context const *)g_547f88.context;
     g_4858bc = true;
     g_4858c4 = (byte *)flags;
     if (resource && *(short *)(resource + 0x54) != NONE)
         g_4858cc = *(long *)(resource + 0x4c);
     else
         g_4858cc = NONE;
-    s_frame_4a1e0 const *input = (s_frame_4a1e0 const *)source;
+    s_light_source_frame const *input = (s_light_source_frame const *)source;
     g_485944 = input->first;
     copy_vector(&g_485950, &input->second);
     g_48595c = input->intensity;
@@ -3221,13 +3274,13 @@ void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *c
        (the short above); 0x497a0 takes the shape as its source (its kind at +0,
        its extent at +0x38) and the frame as its camera (forward +0x28, up
        +0x34) */
-    function_0497a0((s_view_source *)camera, (s_view_result *)g_48597c, (s_view_camera *)source, flags,
+    light_build_projection_constants((s_view_source *)camera, (s_view_result *)g_48597c, (s_view_camera *)source, flags,
         &g_485944, &g_485950, g_48595c, &g_485a2c, (vector4f *)g_485a0c, (vector4f *)(g_485a0c + 4));
     s_bounds3d bounds;
     short_rect const *screen = &g_485a8a.a;
     if (resource)
     {
-        if (function_1650a0((s_view const *)&context->view,
+        if (view_project_sphere((s_view const *)&context->view,
                 (point3f const *)(resource + 0x28), &bounds, *(real *)(resource + 0x34))
             && context->view.clip.x1 != context->view.clip.x0 && context->view.clip.y1 != context->view.clip.y0
             && context->view.clip.x1 >= bounds.x0 && bounds.x1 >= context->view.clip.x0
@@ -3262,14 +3315,14 @@ void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *c
         g_485940 = *(real *)(resource + 0x24);
     }
     g_485a44 = enabled;
-    function_3a550();
+    light_apply_shader_constants();
 }
 
 
 struct s_masked_list;
-bool __stdcall function_38450(byte *state, byte const *definition, real remaining);
-bool __stdcall function_37a60(void *state);
-bool __stdcall function_391f0(void *state);
+bool __stdcall weather_particles_update(byte *state, byte const *definition, real remaining);
+bool __stdcall weather_layer_draw(void *state);
+bool __stdcall weather_particles_render(void *state);
 
 struct s_motion_cluster_list
 {
@@ -3279,8 +3332,9 @@ struct s_motion_cluster_list
     long const *indices;
 };
 
+// Updates and draws the fog layers and particles of each weather found in the visible clusters.
 // @retail 0x36b50
-void function_36b50()
+void weather_update_and_render()
 {
     long frame = g_485600;
     if (frame == 0)
@@ -3295,7 +3349,7 @@ void function_36b50()
         else
             g_509418 = 0.0f;
         g_50941c = (real)now;
-        function_398d0(g_509418);
+        weather_fade_update(g_509418);
     }
     if (!g_509420)
     {
@@ -3358,30 +3412,30 @@ void function_36b50()
                         {
                             s_motion_definition *definition = (s_motion_definition *)g_4e3b44[fog->state_index & 0xffff].bytes;
                             if (frame == 0)
-                                function_4b3d0(&definition->wind);
+                                weather_perturb_wind(&definition->wind);
                             real distance = distances[i];
                             bool updated = true;
                             long j;
                             for (j = 0; j < definition->groups.large_count; ++j)
                             {
                                 byte *layer = definition->groups.large_entries + j * 0x3a8;
-                                updated = updated && function_37260(layer, g_509418, (byte const *)definition);
+                                updated = updated && weather_fog_layers_update(layer, g_509418, (byte const *)definition);
                             }
                             for (j = 0; j < definition->groups.count; ++j)
                             {
                                 byte *particles = definition->groups.entries + j * 0x8c;
-                                updated = updated && function_38450(particles, (byte const *)definition, distance);
+                                updated = updated && weather_particles_update(particles, (byte const *)definition, distance);
                             }
                             bool rendered = true;
                             for (j = 0; j < definition->groups.large_count; ++j)
                             {
                                 byte *layer = definition->groups.large_entries + j * 0x3a8;
-                                rendered = rendered && function_37a60(layer);
+                                rendered = rendered && weather_layer_draw(layer);
                             }
                             for (j = 0; j < definition->groups.count; ++j)
                             {
                                 byte *particles = definition->groups.entries + j * 0x8c;
-                                rendered = rendered && function_391f0(particles);
+                                rendered = rendered && weather_particles_render(particles);
                             }
                         }
                     }
@@ -3396,24 +3450,25 @@ void function_36b50()
 
 
 
-__declspec(noinline) bool function_0226d0();
-__declspec(noinline) byte function_335c0();
-void function_01ddd0(long index, dword width, dword height);
-bool __stdcall function_32350(long index, real alpha);
+__declspec(noinline) bool lightmap_matches_structure();
+__declspec(noinline) byte object_shadows_are_enabled();
+void render_target_set_size(long index, dword width, dword height);
+bool __stdcall object_shadow_render(long index, real alpha);
 extern byte g_485a46;
 byte g_509413;
 
+// Picks the objects that throw a shadow in the view and draws the shadow of each.
 // @retail 0x335e0
-void __stdcall function_335e0(long mode)
+void __stdcall object_shadows_render(long mode)
 {
-    if (!function_0226d0() || !function_335c0()) return;
+    if (!lightmap_matches_structure() || !object_shadows_are_enabled()) return;
     s_cached_input records[32];
     g_485a46 = true;
-    function_01ddd0(9, 0x100, 0x100);
+    render_target_set_size(9, 0x100, 0x100);
     g_509413 = true;
-    long count = function_33400((byte const *)g_547f88.lists[2], records, mode);
+    long count = shadow_gather_casters((byte const *)g_547f88.lists[2], records, mode);
     for (long i = 0; i < count; ++i)
-        function_32350(records[i].data[2], *(real *)(records[i].data + 3));
+        object_shadow_render(records[i].data[2], *(real *)(records[i].data + 3));
     g_509413 = 0;
     g_485a46 = 0;
 }
@@ -3430,16 +3485,16 @@ void __stdcall function_335e0(long mode)
 
 extern s_record_pool *g_509434;
 extern long g_4ba050;
-long __stdcall function_3ddd0(long object_index);
+long __stdcall object_cached_state_acquire(long object_index);
 
-// The level byte cached for the current view: the read counterpart of function_4c640.
+// The level byte cached for the current view: the read counterpart of object_render_state_set_detail_level.
 PRIVATE inline signed char cached_level_4c450(long object_index)
 {
     signed char result = -1;
     if (g_4ba050 >= 0 && g_4ba050 < 4)
     {
         byte *slot = NULL;
-        long cache = function_3ddd0(object_index);
+        long cache = object_cached_state_acquire(object_index);
         if (cache != NONE)
             slot = g_509434->data + (cache & 0xffff) * 0x100 + 0xbc;
         result = (signed char)slot[g_4ba050];
@@ -3447,8 +3502,9 @@ PRIVATE inline signed char cached_level_4c450(long object_index)
     return result;
 }
 
+// Picks an object's detail level for a distance and avoids flipping between two neighboring levels.
 // @retail 0x4c450
-long function_4c450(long object_index, real distance, real const *definition, real *fraction)
+long object_choose_detail_level(long object_index, real distance, real const *definition, real *fraction)
 {
     real defaults[6] = { 10.0f, 8.0f, 6.0f, 4.0f, 2.0f, 0.0f };
     real thresholds[6];
@@ -3512,16 +3568,17 @@ long function_4c450(long object_index, real distance, real const *definition, re
 
 
 struct s_camera;
-real function_50650(real cosine);
-bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera,
+real arccosine_clamped(real cosine);
+bool render_project_displacement(vector3f const *d, point3f const *a, s_camera const *camera,
     point2f const *scale, bool perspective, bool negate, point2f *out);
 
 #ifndef PIN
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #endif
 
+// Gets how far a beam's sprites stretch and turn along its axis on screen, by the angle it is seen from.
 // @retail 0x4ff50
-void function_4ff50(byte const *definition, byte const *state, bool facing, real time,
+void beam_get_facing_stretch(byte const *definition, byte const *state, bool facing, real time,
     real cosine, real *strength, real *horizontal, real *vertical, real *out)
 {
     if (*(long const *)(definition + 0x38) > 0)
@@ -3529,7 +3586,7 @@ void function_4ff50(byte const *definition, byte const *state, bool facing, real
         byte const *curve = *(byte **)(definition + 0x3c);
         if (facing)
         {
-            real angle = PIN(function_50650(cosine) * 0.6366197466850281f, 0.0f, 1.0f);
+            real angle = PIN(arccosine_clamped(cosine) * 0.6366197466850281f, 0.0f, 1.0f);
             real lower = PIN(curve ? *(real const *)(curve + 0x14) * 0.6366197466850281f : 0.0f, 0.0f, 0.9998999834060669f);
             real value = PIN((angle - lower) / (1.0f - lower), 0.0f, 1.0f);
             *strength = value;
@@ -3544,7 +3601,7 @@ void function_4ff50(byte const *definition, byte const *state, bool facing, real
         if (facing && *strength > 0.0f)
         {
             point2f projected;
-            if (function_30830((vector3f const *)(state + 0x14), (point3f const *)(state + 8), &g_4b9e14,
+            if (render_project_displacement((vector3f const *)(state + 0x14), (point3f const *)(state + 8), &g_4b9e14,
                 &g_4b9ecc, true, true, &projected) && (projected.x != 0.0f || projected.y != 0.0f))
             {
                 *horizontal = (real)cos(atan2(projected.y, projected.x));
@@ -3555,9 +3612,9 @@ void function_4ff50(byte const *definition, byte const *state, bool facing, real
         {
             if (*strength > 0.0f)
             {
-                real value = function_13bb90((s_tag_data const *)curve, time, 0.0f);
+                real value = tag_function_evaluate((s_tag_data const *)curve, time, 0.0f);
                 out[0] = *(real const *)(curve + 0x10) - (*(real const *)(curve + 0x10) - value) * *strength;
-                value = function_13bb90((s_tag_data const *)(curve + 8), time, 0.0f);
+                value = tag_function_evaluate((s_tag_data const *)(curve + 8), time, 0.0f);
                 out[1] = *(real const *)(curve + 0x10) - (*(real const *)(curve + 0x10) - value) * *strength;
             }
             else
@@ -3589,20 +3646,20 @@ s_light_definition_storage g_0047fda0 = {{{
 s_filter_buffer_storage g_filter_buffer_storage;
 
 extern byte g_485a75, g_485a76;
-void function_15680(short mode);
-void function_15370(short mode);
+void render_state_set_stipple_mode(short mode);
+void render_state_set_stencil_mode(short mode);
 extern s_record_sources *g_467138;
 extern long g_467130, g_4858b4;
 extern void *g_467134;
-void function_0496f0();
-void function_44550();
-void function_445d0();
-bool __stdcall function_44370(long mode);
-void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil);
-bool function_133790(s_bit_vector_pool *state, short index, bool flag, long *bounds, long context, bool final);
-void __stdcall function_44ac0(long group, dword selection_mask, long level);
-void function_0494b0(real const *window, real const *bounds);
-void function_40e90(long mode);
+void shadow_compare_states_begin();
+void render_mode_draw_queue();
+void render_mode_end();
+bool __stdcall render_mode_begin_pass(long mode);
+void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
+bool visibility_submit_object(s_bit_vector_pool *state, short index, bool flag, long *bounds, long context, bool final);
+void __stdcall visible_entries_queue_marked_parts(long group, dword selection_mask, long level);
+void shadow_map_fit_window(real const *window, real const *bounds);
+void render_queues_build(long mode);
 
 extern long g_4ba134;
 
@@ -3615,18 +3672,18 @@ PRIVATE __forceinline void draw_source_pass_r18(long group, long mode, bool extr
         g_467134 = (void *)group;
         g_467138 = &g_4c1a48[group];
         g_4858b4 = target;
-        function_14bc0((short)target, 0, true);
-        if (mode == 1 && !g_485a75 && !g_485a76) function_14b60(1, 0, 0.0f, 0);
-        function_15680(normal_cull && (g_485898 < 4 || g_485898 > 7) ? 1 : 0);
-        if (filter) function_0496f0();
+        surface_select_with_viewport((short)target, 0, true);
+        if (mode == 1 && !g_485a75 && !g_485a76) render_target_clear(1, 0, 0.0f, 0);
+        render_state_set_stipple_mode(normal_cull && (g_485898 < 4 || g_485898 > 7) ? 1 : 0);
+        if (filter) shadow_compare_states_begin();
     }
     else g_467130 = 0;
-    function_15370(depth ? 1 : 0);
-    if (enabled) { function_44550(); function_445d0(); }
+    render_state_set_stencil_mode(depth ? 1 : 0);
+    if (enabled) { render_mode_draw_queue(); render_mode_end(); }
 }
 PRIVATE __forceinline void draw_configured_pass_r18(long mode)
 {
-    if (function_44370(mode)) { function_44550(); function_445d0(); }
+    if (render_mode_begin_pass(mode)) { render_mode_draw_queue(); render_mode_end(); }
 }
 
 /* the index of key in the list's keys, or NONE */
@@ -3643,8 +3700,9 @@ PRIVATE inline short key_list_find_index(byte const *list, long key)
     return NONE;
 }
 
+// Draws a separate shadow and lighting pass for each object that scripts have marked.
 // @retail 0x30ed0
-void function_30ed0()
+void light_render_marked_object_shadows()
 {
     bool rendered = false;
     byte *state = (byte *)g_4c0b78.state;
@@ -3661,10 +3719,10 @@ void function_30ed0()
         byte *frustum = *(byte **)state + 4;
         long entry_value = entry->value;
         long entry_key = entry->key;
-        if (function_b8d30(entry_key, entry_value, &marker, 1, false) <= 0)
+        if (object_find_markers(entry_key, entry_value, &marker, 1, false) <= 0)
             continue;
         s_bounds3d bounds3d;
-        if (!function_1650a0((s_view *)frustum, &marker.matrix.position, &bounds3d, entry->x))
+        if (!view_project_sphere((s_view *)frustum, &marker.matrix.position, &bounds3d, entry->x))
             continue;
         s_record_sources &group = g_4c1a48[1];
         group.unknown10 = group.flags;
@@ -3676,9 +3734,9 @@ void function_30ed0()
         if (r[1] > *(real *)(frustum + 0xa4)) r[1] = *(real *)(frustum + 0xa4);
         if (!(r[2] > *(real *)(frustum + 0xa8))) r[2] = *(real *)(frustum + 0xa8);
         if (r[3] > *(real *)(frustum + 0xac)) r[3] = *(real *)(frustum + 0xac);
-        function_133790((s_bit_vector_pool *)state, index, false, &counter, first_group + i, true);
-        function_44ac0(3, 2, first_group + i);
-        function_0494b0((real const *)&bounds3d, clip);
+        visibility_submit_object((s_bit_vector_pool *)state, index, false, &counter, first_group + i, true);
+        visible_entries_queue_marked_parts(3, 2, first_group + i);
+        shadow_map_fit_window((real const *)&bounds3d, clip);
         draw_configured_pass_r18(10);
         draw_render_mode(11);
         group.flags = group.unknown10;
@@ -3686,39 +3744,40 @@ void function_30ed0()
         rendered = true;
     }
     g_4c19ac = first_group;
-    if (rendered) function_40e90(0);
+    if (rendered) render_queues_build(0);
 }
 
 
 #include "index_cache_storage.h"
-long function_b8c40(long object, short node);
+long object_definition_attachment_marker(long object, short node);
 struct s_light_frame_ab;
 struct s_light_shape_ab;
 struct s_light_projection_ab;
-struct s_index_state_31660;
+struct s_visibility_lists_flags_view;
 struct s_view_camera;
 struct s_view_source;
 extern long g_509440;
-bool function_c17f0(long light, s_light_shape_ab *shape, bool respect_engine);
-void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count);
-s_bit_vector_pool *function_1320f0(long kind, long mask, byte const *projections, long count,
+bool light_prepare_for_render(long light, s_light_shape_ab *shape, bool respect_engine);
+void __stdcall light_shape_build_projections(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count);
+s_bit_vector_pool *visibility_query_run(long kind, long mask, byte const *projections, long count,
     byte const *origin, real radius, void *filter, bool flag, real plane_offset, long bsp);
 bool first_person_weapon_get_marker(long object, long marker, point3f *position, vector3f *forward, vector3f *up);
-real function_31b40(vector3f const *direction, vector3f *up);
-void function_31660(long light, long tag, s_index_state_31660 *visibility, long parent, long root, bool flag, bool *special);
-void function_31c20(s_bit_vector_pool *visibility, bool flag, long parent);
-void function_2cb30();
-void function_133390(s_bit_vector_pool const *visibility);
-void __stdcall function_133520(s_bit_vector_pool *visibility);
-void function_133720(s_bit_vector_pool *visibility, bool enabled);
-void function_44720();
-void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool special, real weight);
+real vector3f_make_perpendicular_to_axis(vector3f const *direction, vector3f *up);
+void light_mark_shadow_casters(long light, long tag, s_visibility_lists_flags_view *visibility, long parent, long root, bool flag, bool *special);
+void visibility_object_lists_add_light_carrier(s_bit_vector_pool *visibility, bool flag, long parent);
+void visible_geometry_reset();
+void visibility_submit_clusters(s_bit_vector_pool const *visibility);
+void __stdcall visibility_submit_instances(s_bit_vector_pool *visibility);
+void visibility_submit_objects(s_bit_vector_pool *visibility, bool enabled);
+void visible_entries_mark_parts();
+void light_render(long tag, s_view_camera *camera, long resource, s_view_source *source, bool special, real weight);
 
+// Draws every visible light: moves it with its object, finds what it reaches and runs its passes.
 // @retail 0x31c80
-void function_31c80()
+void light_lights_draw_all()
 {
     s_cached_input records[128];
-    long count = function_31910(records);
+    long count = light_gather_visible(records);
     for (long i = 0; i < count; ++i)
     {
         long light_index = *(long const *)(records[i].data + 1);
@@ -3737,17 +3796,17 @@ void function_31c80()
             {
                 vector3f *offset = (vector3f *)(light + 0xac);
                 point3f *position = (point3f *)(light + 0x84);
-                long node = function_b8c40(parent, *(short *)(light + 0x54));
+                long node = object_definition_attachment_marker(parent, *(short *)(light + 0x54));
                 first_person_weapon_get_marker(parent, node, position, offset, (vector3f *)(light + 0xb8));
                 point3f *endpoint = (point3f *)(light + 0x90);
                 endpoint->x = position->x + offset->i;
                 endpoint->y = position->y + offset->j;
                 endpoint->z = position->z + offset->k;
-                function_31b40(offset, (vector3f *)(light + 0xb8));
+                vector3f_make_perpendicular_to_axis(offset, (vector3f *)(light + 0xb8));
             }
         }
         byte shape[0x7c], projections[6 * 0x1bc];
-        function_c17f0(light_index, (s_light_shape_ab *)shape, true);
+        light_prepare_for_render(light_index, (s_light_shape_ab *)shape, true);
         if (g_509440 < 8) g_4c6b00[g_509440++].index = light_index;
         s_bit_vector_pool *parent_visibility = g_4ba010 ? 0 : &g_547f88;
         bool special = !(*(dword *)definition & 8) && g_4ba020 && *(real *)(light + 0xf8) > 0.0f && *(short *)shape != 0;
@@ -3755,29 +3814,30 @@ void function_31c80()
         if (bsp == NONE && (*(dword *)definition & 0x20) && (*(dword *)definition & 0x40000)) bsp = g_4b9ee4;
         long mask = (*(dword *)definition >> 12) & 0x400;
         short projection_count;
-        function_c1d90((s_light_frame_ab *)(light + 0x84), (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
-        s_bit_vector_pool *visibility = function_1320f0(1, mask, projections, projection_count,
+        light_shape_build_projections((s_light_frame_ab *)(light + 0x84), (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
+        s_bit_vector_pool *visibility = visibility_query_run(1, mask, projections, projection_count,
             (byte const *)(light + 0x18), *(real *)(light + 0x24), parent_visibility, false, 0.0f, bsp);
-        function_31660(light_index, *(long *)(light + 4), (s_index_state_31660 *)visibility, parent, root, *(short *)shape == 0, &special);
-        if (*(dword *)definition & 0x400000) function_31c20(visibility, special, parent);
+        light_mark_shadow_casters(light_index, *(long *)(light + 4), (s_visibility_lists_flags_view *)visibility, parent, root, *(short *)shape == 0, &special);
+        if (*(dword *)definition & 0x400000) visibility_object_lists_add_light_carrier(visibility, special, parent);
         s_bit_vector_pool *state = (s_bit_vector_pool *)g_4c0b78.state;
-        function_2cb30();
-        function_133390(state);
-        function_133520(state);
-        function_133720(state, true);
-        function_44720();
-        function_31170(*(long *)(light + 4), (s_view_camera *)shape, light_index,
+        visible_geometry_reset();
+        visibility_submit_clusters(state);
+        visibility_submit_instances(state);
+        visibility_submit_objects(state, true);
+        visible_entries_mark_parts();
+        light_render(*(long *)(light + 4), (s_view_camera *)shape, light_index,
             (s_view_source *)(light + 0x84), special, *(real *)(records[i].data + 3));
     }
 }
 
-void __stdcall function_352e0(long target, bool multiple);
-void __stdcall function_44c90(long group, dword selection_mask, long level,
+void __stdcall render_target_copy_screen(long target, bool multiple);
+void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long level,
     dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force);
 
 
+// Draws one depth-sorted group for an object with an extra overlay shader, over a copy of the scene.
 // @retail 0x423c0
-void __stdcall function_423c0(void *payload)
+void __stdcall overlay_object_render(void *payload)
 {
     dword const *selection = (dword const *)payload;
     dword selection_mask = selection[1] | 0xffffffcf;
@@ -3786,8 +3846,8 @@ void __stdcall function_423c0(void *payload)
     group.unknown10 = group.flags;
     group.flags = 0;
     group.first = group.count;
-    function_352e0(NONE, true);
-    function_44c90(0, selection_mask, level, NONE, 0, NONE, 0, true);
+    render_target_copy_screen(NONE, true);
+    visible_entries_queue_parts(0, selection_mask, level, NONE, 0, NONE, 0, true);
     draw_render_mode(1);
     draw_render_mode(3);
     draw_render_mode(8);
@@ -3800,20 +3860,21 @@ void __stdcall function_423c0(void *payload)
     group.flags = group.unknown10;
 }
 
-void function_48ee0(byte const *state, byte const *matrix, byte const *tag);
-void __stdcall function_15720(real x, real y);
+void light_shadow_set_constants(byte const *state, byte const *matrix, byte const *tag);
+void __stdcall render_depth_planes_apply(real x, real y);
 
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b843c;
 #endif
 
+// Draws one light: its shadow map, then the lighting passes its shape and colors call for.
 // @retail 0x31170
-void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
+void light_render(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
-    function_40e90(0);
+    render_queues_build(0);
     if (enabled) enabled = (g_4c1a48[2].flags & 0x400) != 0;
-    function_4a1e0(resource, source, camera, (s_view_flags *)definition, 1024.0f, enabled, scale);
+    light_begin_rendering(resource, source, camera, (s_view_flags *)definition, 1024.0f, enabled, scale);
     g_4ba018 = 1;
     g_4ba014 = 0;
     if ((!g_510c50 || !((byte *)g_510c50)[5]) && *(short *)(definition + 4) == 0)
@@ -3829,12 +3890,12 @@ void function_31170(long tag, s_view_camera *camera, long resource, s_view_sourc
     g_4ba014 = g_4ba014 & ~0x10;
     if ((bool)((g_4ba014 >> 2) & 1))
     {
-        function_48ee0((byte const *)source, (byte const *)camera, definition);
+        light_shadow_set_constants((byte const *)source, (byte const *)camera, definition);
         draw_configured_pass_r18(10);
     }
     if ((bool)((g_4ba014 >> 2) & 1) || (bool)((g_4ba014 >> 1) & 1) || (definition[0] & 0x20))
         draw_render_mode(11);
-    if (g_510c50 && ((byte *)g_510c50)[5] && (bool)((g_4ba014 >> 2) & 1) && g_4ba134 > 0) function_30ed0();
+    if (g_510c50 && ((byte *)g_510c50)[5] && (bool)((g_4ba014 >> 2) & 1) && g_4ba134 > 0) light_render_marked_object_shadows();
     draw_render_mode(14);
     draw_render_mode(12);
     if ((g_4ba014 & 1) && (bool)((g_4ba014 >> 1) & 1)) draw_render_mode(13);
@@ -3842,8 +3903,8 @@ void function_31170(long tag, s_view_camera *camera, long resource, s_view_sourc
     g_4b843c = 0;
     D3DDevice_SetRenderState(D3DRS_STENCILENABLE, FALSE);
     D3DDevice_SetScissors(0, false, 0);
-    function_15720(0, 0);
-    function_14bc0((short)g_4858b8, 0, true);
+    render_depth_planes_apply(0, 0);
+    surface_select_with_viewport((short)g_4858b8, 0, true);
     g_4ba018 = 0;
     g_4ba014 = 0;
 }
@@ -3858,8 +3919,9 @@ PRIVATE __forceinline bool fog_pass_enabled_41cc0()
     return false;
 }
 
+// Draws a batch of see-through objects that do not overlap on screen, over a copy of the scene.
 // @retail 0x41cc0
-void __stdcall function_41cc0(void *payload)
+void __stdcall transparent_objects_render(void *payload)
 {
     byte const *levels = (byte const *)payload;
     long level_count = levels[0];
@@ -3870,9 +3932,9 @@ void __stdcall function_41cc0(void *payload)
     group.unknown10 = group.flags;
     group.flags = 0;
     group.first = group.count;
-    function_352e0(NONE, true);
+    render_target_copy_screen(NONE, true);
     for (long i = 0; i < level_count; ++i)
-        function_44c90(0, NONE, levels[i + 1], 0x11818e, mask, 0x8000, 0x40000, false);
+        visible_entries_queue_parts(0, NONE, levels[i + 1], 0x11818e, mask, 0x8000, 0x40000, false);
     draw_render_mode(1);
     draw_render_mode(3);
     draw_render_mode(8);
@@ -3891,47 +3953,48 @@ void __stdcall function_41cc0(void *payload)
 #include "depth_parameters_storage.h"
 extern long g_4ba03c;
 extern byte g_509430;
-bool function_13450(s_depth_parameters_13450 const *parameters);
-bool function_289e0();
-bool function_159610();
-void function_2c370(long mode);
-void __stdcall function_335e0(long mode);
-void function_25d50();
-void function_25dc0(bool first, bool second);
-bool function_3ba90(long bit, s_record_sources const *data);
-bool __stdcall function_3c3c0(bool render, bool clear);
-void function_2c340(bool enabled);
-void function_c3e90();
-void function_1595d0();
-void __stdcall function_42b20(dword mask);
-void function_1e370();
-long function_155760(long local_player);
-bool function_14ddc0(long local_player);
-long function_14de70(long local_player);
-long function_cbd50(long unit, short slot);
-void function_2afa0(point2f const *scale);
-bool function_3fdf0(long mode, bool single_pass);
-bool function_404b0(long mode);
-bool function_40870();
-void function_2dd30();
-void function_020770();
-void __stdcall function_13870(bool finish, bool blur);
-bool function_13630();
+bool depth_range_apply_parameters(s_render_depth_layer const *parameters);
+bool screen_transition_render();
+bool game_engine_view_is_blacked_out();
+void decals_draw_layer(long mode);
+void __stdcall object_shadows_render(long mode);
+void fog_layers_draw();
+void fog_sheets_draw(bool first, bool second);
+bool render_queue_stage_is_empty(long bit, s_record_sources const *data);
+bool __stdcall water_render(bool render, bool clear);
+void lens_flares_submit_for_view(bool enabled);
+void liquids_submit_visible();
+void game_engine_render_world_for_player();
+void __stdcall contrails_queue_all_ribbons(dword mask);
+void transparent_queue_draw();
+long camera_get_view_type(long local_player);
+bool local_player_is_active(long local_player);
+long player_get_index(long local_player);
+long unit_inventory_weapon_index(long unit, short slot);
+void crosshair_capture_draw(point2f const *scale);
+bool first_person_geometry_draw(long mode, bool single_pass);
+bool first_person_geometry_draw_lights(long mode);
+bool transparent_queue_draw_and_empty();
+void lens_flares_test_visibility();
+void visibility_slots_read_results();
+void __stdcall screen_effects_draw(bool finish, bool blur);
+bool scene_restore_main_target();
 
+// Draws a view: runs its passes in order, from depth, shadows and lights to weather and filters.
 // @retail 0x2bcd0
-void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects, bool finish,
+void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effects, bool finish,
     long context_mode, long filter_mode, real transition)
 {
     long identifier = ++g_4ba03c;
-    s_depth_parameters_13450 parameters;
+    s_render_depth_layer parameters;
     memset(&parameters, 0, sizeof(parameters));
     parameters.identifier = identifier;
     parameters.mode = filter_mode;
     parameters.distance = transition;
-    function_13450(&parameters);
-    if (!function_289e0() && !function_159610())
+    depth_range_apply_parameters(&parameters);
+    if (!screen_transition_render() && !game_engine_view_is_blacked_out())
     {
-        function_40e90(context_mode);
+        render_queues_build(context_mode);
         if (frame_mode != 5)
         {
             if (frame_mode != 1 && frame_mode != 2)
@@ -3948,69 +4011,69 @@ void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects,
                 draw_render_mode(5);
                 draw_render_mode(8);
                 draw_render_mode(20);
-                function_2c370(0);
-                function_335e0(filter_mode);
+                decals_draw_layer(0);
+                object_shadows_render(filter_mode);
                 draw_configured_pass_r18(7);
-                function_31c80();
-                function_2c370(1);
+                light_lights_draw_all();
+                decals_draw_layer(1);
                 draw_configured_pass_r18(2);
-                function_2c370(2);
-                function_2c370(3);
-                function_2c370(4);
-                function_2c370(5);
-                function_2c370(6);
+                decals_draw_layer(2);
+                decals_draw_layer(3);
+                decals_draw_layer(4);
+                decals_draw_layer(5);
+                decals_draw_layer(6);
             }
             if (frame_mode != 2)
             {
                 if (g_48575c && filter_mode != 2)
                 {
-                    function_15370(2);
-                    function_3ede0();
-                    function_15370(0);
+                    render_state_set_stencil_mode(2);
+                    sky_model_render();
+                    render_state_set_stencil_mode(0);
                 }
                 if (filter_mode != 2)
                 {
-                    function_25d50();
+                    fog_layers_draw();
                     draw_configured_pass_r18(16);
                 }
                 g_509430 = 0;
                 if (!((byte)g_4b9fe0 & 0x10))
                 {
-                    bool last = function_3ba90(6, &g_4c1a48[0]);
+                    bool last = render_queue_stage_is_empty(6, &g_4c1a48[0]);
                     draw_configured_pass_r18(6);
-                    function_3c3c0(true, last);
+                    water_render(true, last);
                 }
-                else function_3c3c0(false, false);
+                else water_render(false, false);
                 if (filter_mode != 2)
                 {
-                    if (g_4b9f88) function_25dc0(true, true);
-                    else if (g_4c19ac > 0) function_25dc0(true, false);
-                    function_2c340(world_effects);
+                    if (g_4b9f88) fog_sheets_draw(true, true);
+                    else if (g_4c19ac > 0) fog_sheets_draw(true, false);
+                    lens_flares_submit_for_view(world_effects);
                 }
             }
-            function_c3e90();
-            function_36b50();
+            liquids_submit_visible();
+            weather_update_and_render();
             draw_configured_pass_r18(15);
-            function_1595d0();
-            function_42b20(-13);
-            if (draw_ui) function_1e370();
+            game_engine_render_world_for_player();
+            contrails_queue_all_ribbons(-13);
+            if (draw_ui) transparent_queue_draw();
             if (frame_mode != 2)
             {
                 if (filter_mode != 2 && !g_4b9f88)
                 {
-                    if (g_4c19ac > 0) function_25dc0(false, true);
-                    else function_25dc0(true, true);
+                    if (g_4c19ac > 0) fog_sheets_draw(false, true);
+                    else fog_sheets_draw(true, true);
                 }
                 g_485a76 = 1;
                 long local_player = g_4b9ed8;
-                if (local_player != NONE && !function_155760(local_player) && function_14ddc0(local_player))
+                if (local_player != NONE && !camera_get_view_type(local_player) && local_player_is_active(local_player))
                 {
-                    long player = function_14de70(local_player);
+                    long player = player_get_index(local_player);
                     long unit = *(long *)(g_4e8c24->data + (player & 0xffff) * 0x21c + 0x2c);
                     if (unit != NONE)
                     {
                         byte *unit_data = ((s_scalar_object_header *)g_4e0300->data)[unit & 0xffff].object;
-                        long weapon = function_cbd50(unit, (signed char)unit_data[0x212]);
+                        long weapon = unit_inventory_weapon_index(unit, (signed char)unit_data[0x212]);
                         if (weapon != NONE)
                         {
                             long const *weapon_tag = (long *)((s_scalar_object_header *)g_4e0300->data)[weapon & 0xffff].object;
@@ -4018,27 +4081,27 @@ void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects,
                             {
                                 byte *definition = g_4e3b44[*weapon_tag & 0xffff].bytes;
                                 if (*(real *)(definition + 0x314) != 0.0f && *(real *)(definition + 0x318) != 0.0f)
-                                    function_2afa0((point2f *)(definition + 0x314));
+                                    crosshair_capture_draw((point2f *)(definition + 0x314));
                             }
                         }
                     }
                 }
-                function_3fdf0(context_mode, false);
-                function_404b0(context_mode);
-                function_3fdf0(context_mode, true);
-                if (draw_ui) function_40870();
+                first_person_geometry_draw(context_mode, false);
+                first_person_geometry_draw_lights(context_mode);
+                first_person_geometry_draw(context_mode, true);
+                if (draw_ui) transparent_queue_draw_and_empty();
                 g_485a76 = 0;
-                if (filter_mode != 2 && world_effects) function_2dd30();
+                if (filter_mode != 2 && world_effects) lens_flares_test_visibility();
                 if (finish && filter_mode != 2) draw_configured_pass_r18(17);
                 if (filter_mode != 2)
                 {
-                    function_020770();
-                    function_13870(world_effects, finish);
+                    visibility_slots_read_results();
+                    screen_effects_draw(world_effects, finish);
                 }
             }
         }
     }
-    function_13630();
+    scene_restore_main_target();
 }
 
 extern byte *g_485a80;
@@ -4046,14 +4109,14 @@ real game_time_get_seconds();
 typedef bool (__stdcall *t_34770_begin)(long);
 typedef bool (__stdcall *t_34770_vertex)(long, real const *, real const *, real *, long);
 typedef void (__stdcall *t_34770_end)(long);
-void function_34420(t_34770_begin begin, real const *bounds, t_34770_vertex vertex, t_34770_end end, long user);
-bool __stdcall function_29080(long context);
-bool __stdcall function_296c0(long context);
-bool __stdcall function_29370(long context);
-bool __stdcall function_298f0(long mode, real const *bounds, real const *t, real *out, long unused);
-void __stdcall function_2a8d0(long tag, long bitmap, real const *source, real const *destination, long mask, color3f const *color, real strength, bool blend, bool inverse, bool alternate_target, bool screen_target, bool simple, bool preserve_alpha);
-void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha, real first_angle, real first_scale, long second_bitmap, real second_alpha, real second_angle, real second_scale, bool screen_target);
-void __stdcall function_2a2f0(long tag, real alpha);
+void screen_quad_draw(t_34770_begin begin, real const *bounds, t_34770_vertex vertex, t_34770_end end, long user);
+bool __stdcall screen_transition_distort_begin(long context);
+bool __stdcall screen_transition_copy_begin(long context);
+bool __stdcall screen_transition_blur_begin(long context);
+bool __stdcall screen_transition_vertex(long mode, real const *bounds, real const *t, real *out, long unused);
+void __stdcall screen_transition_draw_bitmap(long tag, long bitmap, real const *source, real const *destination, long mask, color3f const *color, real strength, bool blend, bool inverse, bool alternate_target, bool screen_target, bool simple, bool preserve_alpha);
+void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitmap, real first_alpha, real first_angle, real first_scale, long second_bitmap, real second_alpha, real second_angle, real second_scale, bool screen_target);
+void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha);
 PRIVATE __forceinline real filter_transition_time_289e0()
 {
     real result;
@@ -4064,10 +4127,11 @@ PRIVATE __forceinline real filter_transition_time_289e0()
     return result;
 }
 
-void function_14ac0();
+void render_target_clear_full_screen();
 
+// Draws the screen transition for its current progress and tells whether it is still active.
 // @retail 0x289e0
-bool function_289e0()
+bool screen_transition_render()
 {
     bool active = g_4670cc.changed; // Retail's active flag is at +1 in the current canonical declaration.
     if (active && g_485a80)
@@ -4090,12 +4154,12 @@ bool function_289e0()
         {
             g_filter_buffer_storage.state.field_34 = 1;
             g_filter_buffer_storage.state.field_38 = 3;
-            function_14bc0(1, 0, false);
-            function_14b60(1, 0, 1.0f, 0);
+            surface_select_with_viewport(1, 0, false);
+            render_target_clear(1, 0, 1.0f, 0);
             if (g_filter_buffer_storage.state.field_01)
             {
-                function_14bc0((short)g_filter_buffer_storage.state.field_38, 0, false);
-                if (g_485607 && !g_4858b8) function_14ac0();
+                surface_select_with_viewport((short)g_filter_buffer_storage.state.field_38, 0, false);
+                if (g_485607 && !g_4858b8) render_target_clear_full_screen();
                 D3DDevice_Clear(0, 0, 0xf0, 0x8080ff, 1.0f, 0);
             }
         }
@@ -4117,7 +4181,7 @@ bool function_289e0()
             else if (ratio > 1.0f) fraction = 1.0f;
             else fraction = ratio;
         }
-        g_filter_buffer_storage.state.progress = function_288e0(fraction);
+        g_filter_buffer_storage.state.progress = screen_transition_smooth_progress(fraction);
         if (g_filter_buffer_storage.state.progress > 0.15000000596046448f && g_4670cc.elapsed.value == 0.0f) g_4670cc.elapsed.value = filter_transition_time_289e0();
         real slide_x = (1.0f - g_filter_buffer_storage.state.progress) * 640.0f;
         real fade_raw = 1.0f - g_filter_buffer_storage.state.progress * g_filter_buffer_storage.state.progress;
@@ -4139,7 +4203,7 @@ bool function_289e0()
         real c = g_filter_buffer_storage.state.progress * 2.0f - 1.0f;
         real center = 1.0f - c * c;
         g_filter_buffer_storage.state.field_30 = 1.0f - center * center * 0.6600000262260437f;
-        function_2a8d0(first_tag, 0, rectangle, rectangle, 0, (color3f const *)((byte *)g_4686cc + 4), 1.0f, false, false, false, false, false, false);
+        screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, (color3f const *)((byte *)g_4686cc + 4), 1.0f, false, false, false, false, false, false);
         real first_angle = fade * 0.2666666805744171f, second_angle = fade * 0.20392157137393951f;
         for (long i = 0; i < 3; ++i)
         {
@@ -4160,7 +4224,7 @@ bool function_289e0()
                     phase *= 2.0f;
             }
             real size = 0.7199999690055847f / (1.0f - g_filter_buffer_storage.state.progress * 0.699999988079071f) / (1.0f + (real)i * g_filter_buffer_storage.state.progress * 2.0f);
-            function_29b00(
+            screen_transition_draw_rotating_layers(
                 last_tag,
                 0,
                 second_angle,
@@ -4172,33 +4236,33 @@ bool function_289e0()
                 size,
                 false);
         }
-        function_2a8d0(rings_tag, 0, sliding, rectangle, 0, (color3f const *)((byte *)g_4686cc + 4), 1.0f, false, true, false, false, false, false);
+        screen_transition_draw_bitmap(rings_tag, 0, sliding, rectangle, 0, (color3f const *)((byte *)g_4686cc + 4), 1.0f, false, true, false, false, false, false);
         if (g_filter_buffer_storage.state.field_00 || g_filter_buffer_storage.state.field_01)
         {
             g_filter_buffer_storage.state.field_3c = 0.0f;
             g_filter_buffer_storage.state.field_40 = 0;
             g_filter_buffer_storage.state.field_41 = g_filter_buffer_storage.state.field_01;
             g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_34;
-            function_34420(function_29080, 0, function_298f0, 0, 0);
+            screen_quad_draw(screen_transition_distort_begin, 0, screen_transition_vertex, 0, 0);
             g_filter_buffer_storage.state.field_3c = 0.0f;
             g_filter_buffer_storage.state.field_40 = 0;
             g_filter_buffer_storage.state.field_41 = 0;
             g_filter_buffer_storage.state.field_44 = 0;
-            function_34420(function_296c0, 0, function_298f0, 0, 0);
-            function_2a8d0(slide_tag, 0, 0, 0, -14, (color3f const *)((byte *)g_4686cc + 4), fade, true, false, false, true, true, false);
-            function_2a2f0(overlay_tag, fade);
+            screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
+            screen_transition_draw_bitmap(slide_tag, 0, 0, 0, -14, (color3f const *)((byte *)g_4686cc + 4), fade, true, false, false, true, true, false);
+            screen_transition_draw_scrolling_strips(overlay_tag, fade);
             if (g_filter_buffer_storage.state.field_00)
             {
                 g_filter_buffer_storage.state.field_3c = 1.0f;
                 g_filter_buffer_storage.state.field_40 = 0;
                 g_filter_buffer_storage.state.field_41 = 0;
                 g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_38;
-                function_34420(function_296c0, 0, function_298f0, 0, 0);
+                screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
                 g_filter_buffer_storage.state.field_3c = 2.0f;
                 g_filter_buffer_storage.state.field_40 = 1;
                 g_filter_buffer_storage.state.field_41 = 0;
                 g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_34;
-                function_34420(function_29370, 0, function_298f0, 0, 0);
+                screen_quad_draw(screen_transition_blur_begin, 0, screen_transition_vertex, 0, 0);
             }
         }
         active = g_4670cc.changed;
@@ -4216,19 +4280,19 @@ bool function_289e0()
 byte g_509414;
 byte *g_4c5008;
 extern vector3f *g_4687b4;
-bool function_3d7c0(long object_index, bool *out);
-byte *__stdcall function_3dc90(long object_index);
-bool function_32ac0();
-void __stdcall function_31f50(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial);
+bool object_can_be_rendered(long object_index, bool *out);
+byte *__stdcall object_render_state_get_lighting(long object_index);
+bool simple_shadow_begin();
+void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial);
 struct s_light_definition_ab;
-void function_30ca0(long bit, bool value);
-void function_c1930(s_light_definition_ab const *definition, s_light_shape_ab *shape);
-void function_c1a80(s_light_frame_ab const *frame, s_light_shape_ab *shape, s_light_definition_ab const *definition);
+void light_pass_flag_set(long bit, bool value);
+void light_shape_from_definition(s_light_definition_ab const *definition, s_light_shape_ab *shape);
+void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab *shape, s_light_definition_ab const *definition);
 struct s_visibility_object_lists;
 void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long object, bool value, dword flags);
-void __stdcall function_2cbc0(bool enabled);
-void function_222a0();
-void function_4a780();
+void __stdcall visible_geometry_collect(bool enabled);
+void shadow_map_blur();
+void light_pass_end();
 
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
@@ -4258,7 +4322,7 @@ struct s_shadow_light_definition
     byte unknown34[0xb8 - 0x34];
 };
 
-/* function_c1a80 writes the whole 0x7c-byte shape record */
+/* light_shape_compute_extents writes the whole 0x7c-byte shape record */
 struct s_shadow_light_shape
 {
     byte unknown00[0x58];
@@ -4267,7 +4331,7 @@ struct s_shadow_light_shape
     byte unknown60[0x7c - 0x60];
 };
 
-/* the lighting record of an object (function_3dc90) */
+/* the lighting record of an object (object_render_state_get_lighting) */
 struct s_shadow_lighting
 {
     byte unknown00[0xc];
@@ -4291,26 +4355,27 @@ struct s_shadow_object
 #define g_shadow_light (*(s_shadow_light_frame *)g_47fd18)
 #define g_shadow_light_definition (*(s_shadow_light_definition *)g_47fda0)
 
+// Draws one object's shadow along its main light, as a shadow map or as a simple ground quad.
 // @retail 0x32350
-bool __stdcall function_32350(long index, real input_alpha)
+bool __stdcall object_shadow_render(long index, real input_alpha)
 {
     s_shadow_object *object = (s_shadow_object *)((s_scalar_object_header *)g_4e0300->data)[index & 0xffff].object;
     bool result = false;
     real alpha = 0.0f;
     bool special;
-    bool eligible = function_3d7f0(index, &alpha, &special);
+    bool eligible = object_get_shadow_opacity(index, &alpha, &special);
     alpha *= input_alpha;
     if (eligible && object->parent == NONE && g_4ba020)
     {
         bool object_flag;
-        bool matched = function_3d7c0(index, &object_flag);
+        bool matched = object_can_be_rendered(index, &object_flag);
         if (matched)
         {
             if (!special)
             {
                 real axial = object->radius > 0.0002f ? object->radius : 0.0002f;
                 real radial = axial;
-                s_shadow_lighting const *lighting = (s_shadow_lighting const *)function_3dc90(index);
+                s_shadow_lighting const *lighting = (s_shadow_lighting const *)object_render_state_get_lighting(index);
                 bool object_type = object->type != 1;
                 if (lighting && lighting->intensity > 0.0f)
                 {
@@ -4318,10 +4383,10 @@ bool __stdcall function_32350(long index, real input_alpha)
                     if (alpha > 0.09f)
                     {
                         vector3f const *direction = &lighting->direction;
-                        function_31f50(index, &object->center, direction, &radial, &axial);
+                        object_shadow_bounds_extend(index, &object->center, direction, &radial, &axial);
                         g_shadow_light.position = g_shadow_light.endpoint = object->center;
                         g_shadow_light.forward = *direction;
-                        function_30bf0(&g_shadow_light.forward);
+                        vector3f_normalize_get_length(&g_shadow_light.forward);
                         real largest = ABSOLUTE_32350(g_shadow_light.forward.i) > ABSOLUTE_32350(g_shadow_light.forward.j)
                             ? ABSOLUTE_32350(g_shadow_light.forward.i) : ABSOLUTE_32350(g_shadow_light.forward.j);
                         real diameter = axial * 2.0f;
@@ -4335,11 +4400,11 @@ bool __stdcall function_32350(long index, real input_alpha)
                             cross3f_staged(&g_shadow_light.forward, g_4687ac, &g_shadow_light.up);
                         else
                             cross3f_staged(&g_shadow_light.forward, g_4687b4, &g_shadow_light.up);
-                        function_30bf0(&g_shadow_light.up);
+                        vector3f_normalize_get_length(&g_shadow_light.up);
                         s_shadow_light_shape shape;
-                        function_c1930((s_light_definition_ab *)&g_shadow_light_definition, (s_light_shape_ab *)&shape);
-                        function_c1a80((s_light_frame_ab *)&g_shadow_light, (s_light_shape_ab *)&shape, (s_light_definition_ab *)&g_shadow_light_definition);
-                        s_320b0_box box;
+                        light_shape_from_definition((s_light_definition_ab *)&g_shadow_light_definition, (s_light_shape_ab *)&shape);
+                        light_shape_compute_extents((s_light_frame_ab *)&g_shadow_light, (s_light_shape_ab *)&shape, (s_light_definition_ab *)&g_shadow_light_definition);
+                        s_oriented_box box;
                         vector3f_assign(&box.radius, g_shadow_light_definition.far_distance * 0.5f, shape.width * 0.5f, shape.height * 0.5f);
                         box.matrix.forward = g_shadow_light.forward;
                         cross3f_staged(&g_shadow_light.up, &g_shadow_light.forward, &box.matrix.left);
@@ -4350,21 +4415,21 @@ bool __stdcall function_32350(long index, real input_alpha)
                         vector3f_assign(&offset, g_shadow_light.position.x - center.x, g_shadow_light.position.y - center.y, g_shadow_light.position.z - center.z);
                         point_offset_along_vector(&g_shadow_light.endpoint, &offset, 1.0f, &box.matrix.position);
                         box.matrix.scale = 1.0f;
-                        bool visible = function_320b0(&box);
+                        bool visible = render_box_is_on_screen(&box);
                         if (visible)
                         {
                             byte projections[6 * 0x1bc];
                             short projection_count;
                             g_4858bc = 0;
                             g_shadow_light.opacity = alpha;
-                            function_c1d90((s_light_frame_ab *)&g_shadow_light, (s_light_shape_ab *)&shape, (s_light_projection_ab *)projections, &projection_count);
-                            function_1320f0(2, 0, projections, projection_count, (byte const *)&box.matrix.position,
+                            light_shape_build_projections((s_light_frame_ab *)&g_shadow_light, (s_light_shape_ab *)&shape, (s_light_projection_ab *)projections, &projection_count);
+                            visibility_query_run(2, 0, projections, projection_count, (byte const *)&box.matrix.position,
                                 (real)sqrt(box.radius.i * box.radius.i + box.radius.j * box.radius.j + box.radius.k * box.radius.k),
                                 &g_547f88, false, 0, object->bsp_index);
                             s_visibility_object_lists *lists = (s_visibility_object_lists *)&g_54aa68;
                             visibility_object_lists_update_flags(lists, index, false, 0);
-                            function_2cbc0(object_type);
-                            function_44720();
+                            visible_geometry_collect(object_type);
+                            visible_entries_mark_parts();
                             g_4ba018 = 1;
                             g_4ba014 = 0;
                             short object_count = *(short const *)((byte const *)g_54aa68.lists[0] + 4);
@@ -4372,21 +4437,21 @@ bool __stdcall function_32350(long index, real input_alpha)
                             {
                                 g_4c5008 = g_47fda0;
                                 g_4ba014 = 0x14;
-                                function_30ca0(5, false);
-                                function_4a1e0(NONE, (s_view_source *)&g_shadow_light, (s_view_camera *)&shape,
+                                light_pass_flag_set(5, false);
+                                light_begin_rendering(NONE, (s_view_source *)&g_shadow_light, (s_view_camera *)&shape,
                                     (s_view_flags *)&g_shadow_light_definition, 1.0f, true, 1.0f);
-                                function_48ee0((byte const *)&g_shadow_light, (byte const *)&shape, (byte const *)&g_shadow_light_definition);
+                                light_shadow_set_constants((byte const *)&g_shadow_light, (byte const *)&shape, (byte const *)&g_shadow_light_definition);
                                 g_485a30 = alpha;
-                                function_40e90(0);
+                                render_queues_build(0);
                                 dword pass_flags = g_4c1a48[2].flags;
                                 dword mode_flags = g_4c1a48[1].flags;
                                 if (!(bool)((~(pass_flags >> 10)) & 1) && !(bool)((~(mode_flags >> 11)) & 1))
                                 {
                                     draw_configured_pass_r18(10);
-                                    function_222a0();
+                                    shadow_map_blur();
                                     draw_render_mode(11);
                                 }
-                                function_4a780();
+                                light_pass_end();
                             }
                             g_4ba018 = 0;
                             g_4ba014 = 0;
@@ -4401,14 +4466,14 @@ bool __stdcall function_32350(long index, real input_alpha)
             {
                 if (g_509413)
                 {
-                    if (function_32ac0())
+                    if (simple_shadow_begin())
                     {
                         g_509414 = 1;
                         g_509413 = 0;
                     }
                     else g_509414 = 0;
                 }
-                if (g_509414) function_32ce0(index, alpha);
+                if (g_509414) shadow_draw_ground_quad(index, alpha);
             }
         }
     }

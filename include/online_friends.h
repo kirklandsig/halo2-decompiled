@@ -3,12 +3,12 @@
 #ifndef ONLINE_FRIENDS_H
 #define ONLINE_FRIENDS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 
 /* 0x40 bytes: online_friend_copy fills the first 0x1d; retail's frame in
-   0x1a3728 (unknown_1a2ca7.cpp) reserves the full size */
+   0x1a3728 (friends_and_clan_lists.cpp) reserves the full size */
 #pragma pack(push, 1)
 struct s_online_friend
 {

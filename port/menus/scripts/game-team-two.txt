@@ -13,7 +13,7 @@
 # screen in channel 5's window 1), three downs and A: its own change teams
 # page, B back and B. Then the second player quits through its pause screen's
 # first entry and dialog: one player left, the game ends by itself after the
-# finish countdown (7 s of ticks, function_15ba20); the post-game statistics' B
+# finish countdown (7 s of ticks, game_engine_check_round_survivors); the post-game statistics' B
 # back to the lobby and B out to the main menu. Needs the player's executable
 # (port/menus/README.md, "A game start").
 # menus: --seconds 1300 --game-start --cache menus-game

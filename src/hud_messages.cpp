@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 /* HUD_MESSAGES.CPP: the one-time hud messages a script shows by index */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-/* whether each message has been shown (unknown_29f5b0.cpp) */
+/* whether each message has been shown (hs_game_evaluators.cpp) */
 extern bool g_4f55dc[16];
 
 /* the message string of each index */
@@ -28,11 +28,11 @@ struct s_hud_message_globals
 };
 typedef char assert_hud_message_globals_sounds[(sizeof(s_hud_message_globals) == 0x138) ? 1 : -1];
 
-void __fastcall function_24cdaf(void);
+void __fastcall hud_messages_clear_all(void);
 long players_first_active_local_player(void);
-void function_24cbbf(long player_index, long string_handle);
-void function_154220(real x, short seconds, real y, real z);
-long function_1896c0(real scale, long tag_index);
+void hud_message_queue_string_id(long player_index, long string_handle);
+void screen_fade_from_color(real x, short seconds, real y, real z);
+long sound_play_nonspatial(real scale, long tag_index);
 
 /* shows the message once: clears the scripted messages, shows the index's
    string to the first local player for 20 seconds, and plays the sound */
@@ -44,13 +44,13 @@ void hud_message_show_once(long message_index)
 		long sound_index;
 
 		g_4f55dc[message_index] = true;
-		function_24cdaf();
-		function_24cbbf(players_first_active_local_player(), g_hud_message_string_ids[message_index]);
-		function_154220(1.0f, 20, 1.0f, 1.0f);
+		hud_messages_clear_all();
+		hud_message_queue_string_id(players_first_active_local_player(), g_hud_message_string_ids[message_index]);
+		screen_fade_from_color(1.0f, 20, 1.0f, 1.0f);
 		sound_index = ((s_hud_message_globals *)g_4e034c)->sounds->message_sound_index;
 		if (sound_index != NONE)
 		{
-			function_1896c0(1.0f, sound_index);
+			sound_play_nonspatial(1.0f, sound_index);
 		}
 	}
 }

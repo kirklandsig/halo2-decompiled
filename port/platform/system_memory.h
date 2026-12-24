@@ -3,9 +3,9 @@
    Part of the platform layer's xtl.h; declarations only.
 
    Values were read from the game's own compiled calls: VirtualAlloc in
-   function_12000 (0x1000 alone) and transport_endpoint_allocate (0x101000
-   with the top-down flag), VirtualFree in function_14980, XPhysicalProtect in
-   function_156090. The game defines its own XMemAlloc and XMemFree, with C
+   program_initialize (0x1000 alone) and transport_endpoint_allocate (0x101000
+   with the top-down flag), VirtualFree in frame_buffers_release, XPhysicalProtect in
+   bink_playback_open_movie. The game defines its own XMemAlloc and XMemFree, with C
    names in its build, so they are declared here with C linkage. */
 #ifndef PORT_SYSTEM_MEMORY_H
 #define PORT_SYSTEM_MEMORY_H
@@ -21,7 +21,7 @@
 #define PAGE_WRITECOMBINE 0x400
 
 /* GlobalMemoryStatus's report: 0x20 bytes, the size stored first
-   (function_155e50 stores 0x20 and reads the free physical memory at +0xc) */
+   (bink_refresh_available_memory stores 0x20 and reads the free physical memory at +0xc) */
 typedef struct port_memorystatus
 {
 	DWORD dwLength;
@@ -32,9 +32,9 @@ typedef struct port_memorystatus
 } MEMORYSTATUS;
 
 /* the attribute word passed to XMemAlloc and XMemFree: the object type in
-   bits 0-12 (function_12c090 masks 0x1fff), the allocator in bits 16-23
+   bits 0-12 (sound_driver_static_block_allocate masks 0x1fff), the allocator in bits 16-23
    (XMemAlloc switches on the byte at bit 16), zero-filling in bit 30
-   (function_12c090 tests 0x40000000) */
+   (sound_driver_static_block_allocate tests 0x40000000) */
 typedef struct port_alloc_attributes
 {
 	DWORD dwObjectType : 13;

@@ -5,20 +5,20 @@
 // blocks come from the allocator with tag 0x22.
 #include "holder_30dc80.h"
 
-void __cdecl function_30c130(void *block);
+void __cdecl havok_pair_dispatch_table_free(void *block);
 
 // the empty object kept after the slots
-struct empty_slot_372a40 : pair_handler_30dc80
+struct s_havok_null_pair_listener : c_havok_broadphase_pair_listener
 {
 	virtual void slot_1(void const *) {}
 	virtual void slot_2(void const *) {}
 };
 
-class slot_table_372a40
+class c_havok_pair_dispatch_table
 {
 public:
 	void *slots[8][8];
-	empty_slot_372a40 empty;
+	s_havok_null_pair_listener empty;
 
 	enum allocation_category { block_category = 0x22 };
 	static void *operator new(unsigned int size, allocation_category category = block_category)
@@ -31,17 +31,17 @@ public:
 	}
 	static void __cdecl operator delete(void *block, allocation_category)
 	{
-		function_30c130(block);
+		havok_pair_dispatch_table_free(block);
 	}
 
-	slot_table_372a40();
-	~slot_table_372a40();
+	c_havok_pair_dispatch_table();
+	~c_havok_pair_dispatch_table();
 	void store_slot_372a40(int index, void *value)
 	{
 		slots[index >> 3][index & 7] = value;
 	}
 };
 
-typedef char assert_slot_table_allocation[sizeof(slot_table_372a40) == 0x104 ? 1 : -1];
-typedef slot_table_372a40 helper_3728b0;
+typedef char assert_slot_table_allocation[sizeof(c_havok_pair_dispatch_table) == 0x104 ? 1 : -1];
+typedef c_havok_pair_dispatch_table helper_3728b0;
 #endif

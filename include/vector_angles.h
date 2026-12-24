@@ -2,7 +2,7 @@
 
 /* a unit direction from a yaw and a pitch, as the game's callers inline it */
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 __forceinline void direction_from_angles(vector3f *direction, real yaw, real pitch)
 {

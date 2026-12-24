@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1301C0.CPP: the fog state blended each tick (lane L's 0x12e5e0
+/* FOG_STATE.CPP: the fog state blended each tick (lane L's 0x12e5e0
    updates it through these) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
-/* unknown_033a0b.cpp: a global colour pointer (its colour at +4) */
-struct s_33a0b_default;
-extern s_33a0b_default *g_4686d4;
+/* shader_external_vector.cpp: a global colour pointer (its colour at +4) */
+struct s_default_color_view;
+extern s_default_color_view *g_4686d4;
 
 struct s_fog_layer
 {
@@ -45,8 +45,9 @@ struct s_fog_state
 	real value118;
 };
 
+// Limits the colors and ranges of the fog sheets and clears them when they do not show.
 // @retail 0x130bb0
-void function_130bb0(s_fog_state *fog)
+void fog_state_validate_sheets(s_fog_state *fog)
 {
 	if (fog->index6c != NONE && fog->value8c > 0.0001f && fog->value94 > 0.0001f)
 	{
@@ -91,7 +92,7 @@ void function_130bb0(s_fog_state *fog)
    intensity into the first of them reaching at least as far (4: the first,
    5: the second) */
 // @retail 0x130de0
-long function_130de0(s_fog_state *fog)
+long fog_state_choose_mode(s_fog_state *fog)
 {
 	long result;
 
@@ -183,8 +184,9 @@ static __forceinline color3f const *fog_black(void)
 		(layer).height = 0.0f; \
 	}
 
+// Clears disabled fog layers and limits the colors, amounts and distances of the others.
 // @retail 0x1301c0
-void function_1301c0(s_fog_state *fog)
+void fog_state_validate_layers(s_fog_state *fog)
 {
 	if (fog->flags & 1)
 	{
@@ -255,7 +257,7 @@ void function_1301c0(s_fog_state *fog)
 }
 
 #include "globals.h"
-bool function_16e210(long cluster_index, long value);
+bool cluster_contains_fog(long cluster_index, long value);
 
 struct s_fog_plane_view
 {
@@ -320,8 +322,9 @@ __forceinline real fog_pin_unit(real value)
 	return value;
 }
 
+// Works out how deep a point is in plane fog and blends sheets, background color and fade by it.
 // @retail 0x1305d0
-void function_1305d0(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force)
+void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force)
 {
 	if (fog->pending.intensity > 0.0f)
 	{
@@ -335,7 +338,7 @@ void function_1305d0(point3f const *point, long cluster_index, s_fog_plane_view 
 			fog->plane_distance = point->x * fog->plane.i + fog->plane.j * point->y + fog->plane.k * point->z - fog->plane.d;
 			fog->blend = fog_pin_unit(0.0f - fog->plane_distance / fog->pending.height);
 			fog->offset = 0.0f - (fog->valuec4 / fog->pending.distance) * (0.0f > fog->plane_distance ? 0.0f : fog->plane_distance);
-			if (0.0f > fog->plane_distance && !function_16e210(cluster_index, fog->tag_index))
+			if (0.0f > fog->plane_distance && !cluster_contains_fog(cluster_index, fog->tag_index))
 			{
 				fog->plane_distance = 0.0f;
 				fog->blend = 0.0f;

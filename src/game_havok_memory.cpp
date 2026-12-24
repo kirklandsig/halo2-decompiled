@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1470F0.CPP: the game's c_havok_abstract_allocator (vtable 0x45378c), which Havok
+/* GAME_HAVOK_MEMORY.CPP: the game's c_havok_abstract_allocator (vtable 0x45378c), which Havok
    allocates through: it takes memory from the fixed buffer while only that
    exists (g_479890 is 1), otherwise from the pool, then the ai's scratch
    buffers, then the buffer in physical memory, and frees an address to the
-   allocator whose memory holds it (see unknown_146a20.cpp) */
+   allocator whose memory holds it (see havok_memory_pools.cpp) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "game_havok_memory.h"
 
 extern long g_479890;
@@ -13,7 +13,7 @@ extern c_havok_abstract_allocator *g_479894;
 extern c_havok_abstract_allocator *g_479898;
 extern c_havok_fixed_memory *g_47989c;
 
-c_havok_abstract_allocator *function_146e30(void);
+c_havok_abstract_allocator *havok_physical_pool_get(void);
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -38,7 +38,7 @@ void *c_game_havok_memory::allocate(long size, long memory_class)
 		result = g_47989c->allocate(size, memory_class);
 		if (!result)
 		{
-			result = function_146e30()->allocate(size, memory_class);
+			result = havok_physical_pool_get()->allocate(size, memory_class);
 		}
 	}
 	return result;
@@ -63,7 +63,7 @@ void c_game_havok_memory::deallocate(void *address)
 		}
 		else
 		{
-			function_146e30()->deallocate(address);
+			havok_physical_pool_get()->deallocate(address);
 		}
 	}
 }
@@ -84,7 +84,7 @@ void *c_game_havok_memory::allocate_aligned(long alignment, long size, long memo
 		result = g_47989c->allocate_aligned(alignment, size, memory_class);
 		if (!result)
 		{
-			result = function_146e30()->allocate_aligned(alignment, size, memory_class);
+			result = havok_physical_pool_get()->allocate_aligned(alignment, size, memory_class);
 		}
 	}
 	return result;
@@ -109,7 +109,7 @@ void c_game_havok_memory::deallocate_aligned(void *address)
 		}
 		else
 		{
-			function_146e30()->deallocate_aligned(address);
+			havok_physical_pool_get()->deallocate_aligned(address);
 		}
 	}
 }
@@ -130,7 +130,7 @@ void *c_game_havok_memory::allocate16(long size, long memory_class)
 		result = g_47989c->allocate16(size, memory_class);
 		if (!result)
 		{
-			result = function_146e30()->allocate16(size, memory_class);
+			result = havok_physical_pool_get()->allocate16(size, memory_class);
 		}
 	}
 	return result;
@@ -155,13 +155,14 @@ void c_game_havok_memory::deallocate16(void *address, long size, long memory_cla
 		}
 		else
 		{
-			function_146e30()->deallocate16(address, size, memory_class);
+			havok_physical_pool_get()->deallocate16(address, size, memory_class);
 		}
 	}
 }
 
+// Returns the shared game allocator that Havok uses for memory requests.
 // @retail 0x1473b0
-c_havok_abstract_allocator *function_1473b0(void)
+c_havok_abstract_allocator *havok_get_game_allocator(void)
 {
 	return &g_4798b0;
 }

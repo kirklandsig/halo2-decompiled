@@ -4,7 +4,7 @@
 // Volatile output accesses preserve the retail order of scalar matrix and
 // padding stores; ordinary stores let the compiler clear padding early.
 // @retail 0x372500
-void rotation_372500::function_372500(__m128 const *quaternion)
+void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *quaternion)
 {
 	volatile __m128 *output = column;
 	float const *q = quaternion->m128_f32;

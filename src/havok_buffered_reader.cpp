@@ -8,11 +8,11 @@
 #include "buffered_reader_2d9c00.h"
 
 // a yes-or-no result returned through a hidden pointer
-struct flag_2d9850
+struct s_havok_reader_state_flag
 {
 	bool value;
 
-	flag_2d9850(bool value_)
+	s_havok_reader_state_flag(bool value_)
 	{
 		value = value_;
 	}
@@ -20,19 +20,19 @@ struct flag_2d9850
 
 // the stream beneath: whether it can still be read (slot 1), and reading
 // into a buffer (slot 2), which gives the number of bytes read
-class source_2d9850
+class c_havok_readable_source
 {
 public:
 	virtual void slot_0() {}
-	virtual flag_2d9850 slot_1() { return flag_2d9850(false); }
+	virtual s_havok_reader_state_flag slot_1() { return s_havok_reader_state_flag(false); }
 	virtual int read(void *buffer, int count) { return 0; }
 };
 
-class class_2d99d0
+class c_havok_buffered_reader_view
 {
 public:
 	char unknown0[8];
-	source_2d9850 *source;
+	c_havok_readable_source *source;
 	char *buffer;
 	int position;
 	int end;
@@ -42,14 +42,14 @@ public:
 	int mark_limit;
 
 	// refills the buffer; nonzero when nothing more could be read
-	int function_2d9850();
+	int havok_buffered_reader_refill();
 };
 
 // the bytes after the mark are moved to the start of the block they lie in,
 // so that they end on a block boundary; the space that is left is then read
 // from the stream
 // @retail 0x2d9850
-int class_2d99d0::function_2d9850()
+int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 {
 	if (!source->slot_1().value)
 	{
@@ -72,7 +72,7 @@ int class_2d99d0::function_2d9850()
 		int kept = position - mark;
 		int partial = kept % 512;
 		int start = partial ? 512 - partial : 0;
-		function_2d8dd0(buffer + start, buffer + mark, kept);
+		havok_memory_move_bytes(buffer + start, buffer + mark, kept);
 		mark = start;
 		int blocks = kept / 512 + (partial != 0);
 		position = blocks * 512;
@@ -94,32 +94,32 @@ int class_2d99d0::function_2d9850()
 }
 
 // The refill operation views only the underlying reader's status and read slots.
-inline int buffered_2d9c00::function_2d9850()
+inline int c_havok_buffered_reader::havok_buffered_reader_refill()
 {
-	return ((class_2d99d0 *)this)->function_2d9850();
+	return ((c_havok_buffered_reader_view *)this)->havok_buffered_reader_refill();
 }
 
 // copies `count` bytes out; returns how many were copied, fewer when the
 // stream ran out
 // @retail 0x2d9940
-int buffered_2d9c00::read(void *destination, int count)
+int c_havok_buffered_reader::read(void *destination, int count)
 {
 	char *out = (char *)destination;
 	int left = count;
 	int available = end - position;
 	while (left > available)
 	{
-		function_2d8db0(out, buffer + position, available);
+		havok_memory_copy_bytes(out, buffer + position, available);
 		out += available;
 		left -= available;
 		position += available;
-		if (function_2d9850())
+		if (havok_buffered_reader_refill())
 		{
 			return count - left;
 		}
 		available = end - position;
 	}
-	function_2d8db0(out, buffer + position, left);
+	havok_memory_copy_bytes(out, buffer + position, left);
 	position += left;
 	return count;
 }
@@ -127,14 +127,14 @@ int buffered_2d9c00::read(void *destination, int count)
 // skips `count` bytes; returns how many were skipped, fewer when the stream
 // ran out
 // @retail 0x2d99d0
-long buffered_2d9c00::skip(long count)
+long c_havok_buffered_reader::skip(long count)
 {
 	int left = count;
 	int available = end - position;
 	while (left > available)
 	{
 		left -= available;
-		if (function_2d9850())
+		if (havok_buffered_reader_refill())
 		{
 			return count - left;
 		}

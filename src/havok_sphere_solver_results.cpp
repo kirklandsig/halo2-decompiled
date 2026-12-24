@@ -6,7 +6,7 @@
 #include "sphere_motion.h"
 
 // one body's velocities as the solver hands them back, 0x80 bytes each
-struct solver_result_31a0d0
+struct s_havok_sphere_solver_result
 {
 	char unknown0[0x10];
 	__m128 field_10;
@@ -19,25 +19,25 @@ struct solver_result_31a0d0
 
 // a move by a length of time from the velocities kept, with the
 // transform's position from the quaternion
-__forceinline void class_311890::move_31a2b0(float duration, float fraction)
+__forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float duration, float fraction)
 {
 	float length = duration * fraction;
 	field_60 = field_70;
 	as_vector_319f70(field_70).add_mul(broadcast_319f70(length), saved_40);
 	field_60.m128_f32[3] = MOTION_UNROUNDED as_vector_319f70(saved_50).xyz_length() * field_c * length;
-	quaternion_319300 change;
+	c_havok_rotation_quaternion change;
 	{
-		quaternion_319300 spin;
+		c_havok_rotation_quaternion spin;
 		as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), saved_50);
 		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_415120);
-		change.function_319300(spin, *(quaternion_319300 const *)&rotation);
+		change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
 	}
 	rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(length), change.vector));
-	((s_1d8d60 *)&rotation)->function_1d8d60();
-	transform_rotation.function_372500(&rotation);
+	((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
+	transform_rotation.havok_rotation_from_quaternion(&rotation);
 	{
-		vector_2db7a0 centre;
-		centre.function_2db7a0(*(rotation_2db630 const *)&rotation, *(vector_2db7a0 const *)&field_20);
+		s_havok_quaternion_rotated_vector centre;
+		centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&field_20);
 		transform_translation = _mm_sub_ps(field_70, centre.v);
 	}
 	as_vector_319f70(field_70)(3) = 1.0f;
@@ -47,7 +47,7 @@ __forceinline void class_311890::move_31a2b0(float duration, float fraction)
 // the velocities set to the result's next two vectors, their last lanes
 // cleared; the next result is returned
 // @retail 0x31a0d0
-void const *class_311890::read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result)
+void const *c_havok_sphere_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
 	as_vector_319f70(field_40).set_mul(broadcast_319f70(scale), result->linear_velocity);
 	as_vector_319f70(field_50).set_mul(broadcast_319f70(scale), result->angular_velocity);
@@ -63,10 +63,10 @@ void const *class_311890::read_state(lane_a_motion_step const *step, float scale
 // step its position's last lane records, then on by the part given, which
 // is recorded in its place
 // @retail 0x31a2b0
-void class_311890::interpolate(float time, float step_length)
+void c_havok_sphere_motion::interpolate(float time, float step_length)
 {
-	move_31a2b0(-step_length, as_vector_319f70(field_70)(3));
-	move_31a2b0(time, step_length);
+	havok_sphere_motion_replay_velocities(-step_length, as_vector_319f70(field_70)(3));
+	havok_sphere_motion_replay_velocities(time, step_length);
 	as_vector_319f70(field_70)(3) = time;
 }
 
@@ -74,7 +74,7 @@ void class_311890::interpolate(float time, float step_length)
 // cleared, then a step with the transform's position from the quaternion;
 // the next result is returned
 // @retail 0x31a500
-void const *class_311920::read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result)
+void const *c_havok_scaled_sphere_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
 	as_vector_319f70(field_40).set_mul(broadcast_319f70(scale), result->linear_velocity);
 	as_vector_319f70(field_50).set_mul(broadcast_319f70(scale), result->angular_velocity);

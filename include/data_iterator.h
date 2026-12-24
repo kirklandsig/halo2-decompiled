@@ -41,7 +41,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 static inline bool data_datum_iterator_next_called(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
-	long index = function_16bc00(data, iterator->index + 1);
+	long index = record_pool_get_next_used_index(data, iterator->index + 1);
 
 	if (index != NONE)
 	{

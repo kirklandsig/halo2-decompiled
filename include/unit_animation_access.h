@@ -1,15 +1,15 @@
 /* UNIT_ANIMATION_ACCESS.H: the animation data of a unit. Each unit keeps two
    self-relative blocks: the animation state at the offset stored at +0x12a
-   (unknown_1cafc0.cpp's s_animation_state) and the animation control at the
+   (animation_state.cpp's s_animation_state) and the animation control at the
    offset stored at +0x33e, whose layers blend extra animations over it
    (src/unit_animation_access.cpp, src/unit_animation_blend.cpp). */
 
 #ifndef UNIT_ANIMATION_ACCESS_H
 #define UNIT_ANIMATION_ACCESS_H
 
-#include "unknown_11c920.h"
-#include "unknown_1dacb0.h"
-#include "unknown_1c62f0.h"
+#include "base_definitions.h"
+#include "animation_graph_lookups.h"
+#include "animation_playback_sampling.h"
 #include <stddef.h>
 
 /* the unit (a view of the object data) */
@@ -39,8 +39,8 @@ struct s_animated_unit_header
    one when a random countdown runs out (0x2c bytes at control +0x30) */
 struct s_unit_animation_periodic_layer
 {
-	c_type_709360 triggered_animation;
-	c_type_709360 periodic_animation;
+	c_animation_in_graph triggered_animation;
+	c_animation_in_graph periodic_animation;
 	long trigger; /* NONE when idle; while set the weight ramps up */
 	byte unknown0c[4];
 	real weight;
@@ -53,7 +53,7 @@ typedef char assert_unit_animation_periodic_layer_size[(sizeof(s_unit_animation_
    +0x5c) */
 struct s_unit_animation_channel_blend
 {
-	c_type_709360 animation;
+	c_animation_in_graph animation;
 	real rate;
 	real progress;
 	real target_weight;

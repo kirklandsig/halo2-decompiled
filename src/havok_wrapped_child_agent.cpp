@@ -9,9 +9,9 @@
 
 // Construction establishes the parent before copying its placement. Query
 // forwarding below retains the shared body's placement-first construction.
-struct wrapper_creation_body_2e63a0 : body_2ea940
+struct s_havok_wrapped_child_side : s_havok_child_query_body
 {
-	wrapper_creation_body_2e63a0(body_2ea940 const *p, void const *where, wrapper_2f9950 const *wrapper)
+	s_havok_wrapped_child_side(s_havok_child_query_body const *p, void const *where, s_havok_child_shape_wrapper const *wrapper)
 	{
 		parent = p;
 		placement = where;
@@ -32,83 +32,86 @@ static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80
 // @retail 0x2e7a80 deleting lane_b_flip_point_collector
 
 // @retail 0x2e63a0
-lane_b_wrapper_agent::lane_b_wrapper_agent(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager) : lane_a_agent_base(manager)
+lane_b_wrapper_agent::lane_b_wrapper_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager) : lane_a_agent_base(manager)
 {
-	wrapper_creation_body_2e63a0 child(a, a->placement, (wrapper_2f9950 const *)a->shape);
+	s_havok_wrapped_child_side child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	lane_a_dispatch *table = *input;
-	long first = ((typed_2ed170 *)child.shape)->type();
-	long second = ((typed_2ed170 *)b->shape)->type();
+	long first = ((c_havok_transform_type_view *)child.shape)->type();
+	long second = ((c_havok_transform_type_view *)b->shape)->type();
 	lane_a_create_handler handler = table->create[first][second];
 	agent = handler(&child, b, input, manager);
 }
 
 // @retail 0x2e6450
-void lane_b_wrapper_agent::get_penetrations(body_2ea940 const *a, void const *b, void const *input, void *collector)
+void lane_b_wrapper_agent::get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
-	body_2ea940 child(a, a->placement, (wrapper_2f9950 const *)a->shape);
+	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	agent->slot_1(&child, b, input, collector);
 }
 
+// Tests a shape that wraps one child for overlap with another shape without a kept agent.
 // @retail 0x2e64a0
-void __cdecl function_2e64a0(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *collector)
+void __cdecl havok_wrapped_child_query_penetrations(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *collector)
 {
-	body_2ea940 child;
+	s_havok_child_query_body child;
 	child.placement = a->placement;
 	child.parent = a;
-	void const *shape = ((wrapper_2f9950 const *)a->shape)->child;
+	void const *shape = ((s_havok_child_shape_wrapper const *)a->shape)->child;
 	child.key = a->key;
 	child.shape = shape;
-	long second = ((typed_2ed170 *)b->shape)->type();
-	long first = ((typed_2ed170 *)shape)->type();
+	long second = ((c_havok_transform_type_view *)b->shape)->type();
+	long first = ((c_havok_transform_type_view *)shape)->type();
 	(*input)->penetration[first][second](&child, b, input, collector);
 }
 
 // @retail 0x2e6510
-void lane_b_wrapper_agent::get_closest_points(body_2ea940 const *a, void const *b, void const *input, void *collector)
+void lane_b_wrapper_agent::get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
-	body_2ea940 child(a, a->placement, (wrapper_2f9950 const *)a->shape);
+	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	agent->slot_2(&child, b, input, collector);
 }
 
+// Finds closest points between a shape that wraps one child and another shape without a kept agent.
 // @retail 0x2e6560
-void __cdecl function_2e6560(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *collector)
+void __cdecl havok_wrapped_child_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *collector)
 {
-	body_2ea940 child;
+	s_havok_child_query_body child;
 	child.placement = a->placement;
 	child.parent = a;
-	void const *shape = ((wrapper_2f9950 const *)a->shape)->child;
+	void const *shape = ((s_havok_child_shape_wrapper const *)a->shape)->child;
 	child.key = a->key;
 	child.shape = shape;
-	long second = ((typed_2ed170 *)b->shape)->type();
-	long first = ((typed_2ed170 *)shape)->type();
+	long second = ((c_havok_transform_type_view *)b->shape)->type();
+	long first = ((c_havok_transform_type_view *)shape)->type();
 	(*input)->closest[first][second](&child, b, input, collector);
 }
 
 // @retail 0x2e65d0
-void lane_b_wrapper_agent::linear_cast(body_2ea940 const *a, void const *b, void const *input, void *collector, void *start_collector)
+void lane_b_wrapper_agent::linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
 {
-	body_2ea940 child(a, a->placement, (wrapper_2f9950 const *)a->shape);
+	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	agent->slot_3(&child, b, input, collector, start_collector);
 }
 
+// Casts along a path between a shape that wraps one child and another shape without a kept agent.
 // @retail 0x2e6620
-void __cdecl function_2e6620(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *collector, void *start_collector)
+void __cdecl havok_wrapped_child_query_linear_cast(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *collector, void *start_collector)
 {
-	body_2ea940 child;
+	s_havok_child_query_body child;
 	child.placement = a->placement;
 	child.parent = a;
-	void const *shape = ((wrapper_2f9950 const *)a->shape)->child;
+	void const *shape = ((s_havok_child_shape_wrapper const *)a->shape)->child;
 	child.key = a->key;
 	child.shape = shape;
-	long second = ((typed_2ed170 *)b->shape)->type();
-	long first = ((typed_2ed170 *)shape)->type();
+	long second = ((c_havok_transform_type_view *)b->shape)->type();
+	long first = ((c_havok_transform_type_view *)shape)->type();
 	(*input)->linear_cast[first][second](&child, b, input, collector, start_collector);
 }
 
 // @retail 0x2e6690
-void lane_b_wrapper_agent::process_collision(body_2ea940 const *a, void const *b, void const *input, void *collector)
+void lane_b_wrapper_agent::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
-	body_2ea940 child(a, a->placement, (wrapper_2f9950 const *)a->shape);
+	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	agent->slot_4(&child, b, input, collector);
 }
 
@@ -123,58 +126,61 @@ void lane_b_wrapper_agent::is_symmetric(bool *result)
 	*result = false;
 }
 
+// Creates the agent for a shape that wraps one child against another shape.
 // @retail 0x2e66e0
-lane_b_wrapper_agent *__cdecl function_2e66e0(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager)
+lane_b_wrapper_agent *__cdecl havok_wrapped_child_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager)
 {
 	return new lane_b_wrapper_agent(a, b, input, manager);
 }
 
 // @retail 0x2e6740
-void lane_b_wrapper_agent::update_filter(body_2ea940 const *a, void const *b, void const *input)
+void lane_b_wrapper_agent::update_filter(s_havok_child_query_body const *a, void const *b, void const *input)
 {
-	body_2ea940 child(a, a->placement, (wrapper_2f9950 const *)a->shape);
+	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
 	agent->slot_7(&child, b, input);
 }
 
+// Tests for overlap with a shape that wraps one child as the second shape and restores the pair order.
 // @retail 0x2e6780
-void __cdecl function_2e6780(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, lane_b_cd_body_pair_collector *collector)
+void __cdecl havok_wrapped_child_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, lane_b_cd_body_pair_collector *collector)
 {
 	lane_b_flip_body_pair_collector flipped(collector);
-	function_2e64a0(b, a, input, &flipped);
+	havok_wrapped_child_query_penetrations(b, a, input, &flipped);
 }
 
+// Finds closest points with a shape that wraps one child as the second shape and turns the results back.
 // @retail 0x2e67e0
-void __cdecl function_2e67e0(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, lane_b_cd_point_collector *collector)
+void __cdecl havok_wrapped_child_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, lane_b_cd_point_collector *collector)
 {
 	lane_b_flip_point_collector flipped(collector);
-	function_2e6560(b, a, input, &flipped);
+	havok_wrapped_child_query_closest_points(b, a, input, &flipped);
 }
 
 // @retail 0x2e6840
-void lane_b_symmetric_wrapper_agent::get_penetrations(body_2ea940 const *a, void const *b, void const *input, void *collector)
+void lane_b_symmetric_wrapper_agent::get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
 	lane_b_flip_body_pair_collector flipped((lane_b_cd_body_pair_collector *)collector);
-	body_2ea940 const *side = (body_2ea940 const *)b;
-	body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 	agent->slot_1(&child, a, input, &flipped);
 }
 
 // @retail 0x2e68c0
-void lane_b_symmetric_wrapper_agent::get_closest_points(body_2ea940 const *a, void const *b, void const *input, void *collector)
+void lane_b_symmetric_wrapper_agent::get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
 	lane_b_flip_point_collector flipped((lane_b_cd_point_collector *)collector);
-	body_2ea940 const *side = (body_2ea940 const *)b;
-	body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 	agent->slot_2(&child, a, input, &flipped);
 }
 
 // @retail 0x2e6950
-void lane_b_symmetric_wrapper_agent::process_collision(body_2ea940 const *a, void const *b, void const *input, void *collector)
+void lane_b_symmetric_wrapper_agent::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
 	lane_b_collision_output *output = (lane_b_collision_output *)collector;
 	long i = output->points->count;
-	body_2ea940 const *side = (body_2ea940 const *)b;
-	body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 	agent->slot_4(&child, a, input, collector);
 	for (; i < output->points->count; ++i)
 	{
@@ -183,10 +189,10 @@ void lane_b_symmetric_wrapper_agent::process_collision(body_2ea940 const *a, voi
 }
 
 // @retail 0x2e69e0
-void lane_b_symmetric_wrapper_agent::update_filter(body_2ea940 const *a, void const *b, void const *input)
+void lane_b_symmetric_wrapper_agent::update_filter(s_havok_child_query_body const *a, void const *b, void const *input)
 {
-	body_2ea940 const *side = (body_2ea940 const *)b;
-	body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 	agent->slot_7(&child, a, input);
 }
 
@@ -195,8 +201,9 @@ void lane_b_symmetric_wrapper_agent::is_symmetric(bool *result)
 	*result = true;
 }
 
+// Casts with a shape that wraps one child as the second shape, reversing the path and turning hits back.
 // @retail 0x2e6a20
-void __cdecl function_2e6a20(body_2ea940 const *a, body_2ea940 const *b, lane_b_linear_cast_input const *input, lane_b_cd_point_collector *collector, lane_b_cd_point_collector *start_collector)
+void __cdecl havok_wrapped_child_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_b_linear_cast_input const *input, lane_b_cd_point_collector *collector, lane_b_cd_point_collector *start_collector)
 {
 	lane_b_linear_cast_input flipped_input;
 	flipped_input.collision = input->collision;
@@ -207,16 +214,16 @@ void __cdecl function_2e6a20(body_2ea940 const *a, body_2ea940 const *b, lane_b_
 	if (start_collector)
 	{
 		lane_b_flip_cast_collector flipped_start(input->path, start_collector);
-		function_2e6620(b, a, &flipped_input.collision.dispatcher, &flipped, &flipped_start);
+		havok_wrapped_child_query_linear_cast(b, a, &flipped_input.collision.dispatcher, &flipped, &flipped_start);
 	}
 	else
 	{
-		function_2e6620(b, a, &flipped_input.collision.dispatcher, &flipped, 0);
+		havok_wrapped_child_query_linear_cast(b, a, &flipped_input.collision.dispatcher, &flipped, 0);
 	}
 }
 
 // @retail 0x2e6b20
-void lane_b_symmetric_wrapper_agent::linear_cast(body_2ea940 const *a, void const *b, void const *input, void *collector, void *start_collector)
+void lane_b_symmetric_wrapper_agent::linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
 {
 	lane_b_linear_cast_input const *cast_input = (lane_b_linear_cast_input const *)input;
 	lane_b_linear_cast_input flipped_input;
@@ -225,38 +232,40 @@ void lane_b_symmetric_wrapper_agent::linear_cast(body_2ea940 const *a, void cons
 	flipped_input.unknown24 = cast_input->unknown24;
 	flipped_input.path = _mm_xor_ps(cast_input->path, *(const __m128 *)g_4124a0);
 	lane_b_flip_cast_collector flipped(cast_input->path, (lane_b_cd_point_collector *)collector);
-	body_2ea940 const *side = (body_2ea940 const *)b;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
 	if (start_collector)
 	{
 		lane_b_flip_cast_collector flipped_start(cast_input->path, (lane_b_cd_point_collector *)start_collector);
-		body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
+		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 		agent->slot_3(&child, a, &flipped_input, &flipped, &flipped_start);
 	}
 	else
 	{
-		body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
+		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
 		agent->slot_3(&child, a, &flipped_input, &flipped, 0);
 	}
 }
 
+// Creates the agent for a shape pair with a shape that wraps one child as the second shape.
 // @retail 0x2e6c60
-lane_b_wrapper_agent *__cdecl function_2e6c60(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager)
+lane_b_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager)
 {
 	return new lane_b_symmetric_wrapper_agent(a, b, input, manager);
 }
 
+// Registers the collision routines for a shape that wraps one child against any shape, both ways round.
 // @retail 0x2e6cd0
-void __cdecl function_2e6cd0(s_1c3a40 *table)
+void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *table)
 {
-	handlers_2e5d50 handlers;
-	handlers.handler[0] = (handler_2e5d50)function_2e6c60;
-	handlers.handler[1] = (handler_2e5d50)function_2e6780;
-	handlers.handler[2] = (handler_2e5d50)function_2e67e0;
-	handlers.handler[3] = (handler_2e5d50)function_2e6a20;
-	table->function_2e5d50(&handlers, -1, 0x14);
-	handlers.handler[0] = (handler_2e5d50)function_2e66e0;
-	handlers.handler[1] = (handler_2e5d50)function_2e64a0;
-	handlers.handler[2] = (handler_2e5d50)function_2e6560;
-	handlers.handler[3] = (handler_2e5d50)function_2e6620;
-	table->function_2e5d50(&handlers, 0x14, -1);
+	s_havok_agent_callbacks handlers;
+	handlers.handler[0] = (handler_2e5d50)havok_wrapped_child_agent_create_swapped;
+	handlers.handler[1] = (handler_2e5d50)havok_wrapped_child_query_penetrations_swapped;
+	handlers.handler[2] = (handler_2e5d50)havok_wrapped_child_query_closest_points_swapped;
+	handlers.handler[3] = (handler_2e5d50)havok_wrapped_child_query_linear_cast_swapped;
+	table->havok_agent_table_register_pair(&handlers, -1, 0x14);
+	handlers.handler[0] = (handler_2e5d50)havok_wrapped_child_agent_create;
+	handlers.handler[1] = (handler_2e5d50)havok_wrapped_child_query_penetrations;
+	handlers.handler[2] = (handler_2e5d50)havok_wrapped_child_query_closest_points;
+	handlers.handler[3] = (handler_2e5d50)havok_wrapped_child_query_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, 0x14, -1);
 }

@@ -1,14 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "timed_effect.h"
 #include <string.h>
 
 struct s_object_list;
-struct s_unknown_13bf00;
+struct s_cutscene_globals;
 struct s_unknown_78;
 extern s_object_list *g_4de2f4;
-extern s_unknown_13bf00 *g_510c50;
+extern s_cutscene_globals *g_510c50;
 extern s_unknown_78 *g_510c6c;
 extern byte g_509415;
 byte *g_50934c;
@@ -27,8 +27,9 @@ struct s_interface_reset_flags
 	bool flag5;
 };
 
+// Ends a cutscene: gives back control and actors, hides the letterbox and resets the screen effect.
 // @retail 0x13ca80
-void function_13ca80(void)
+void cutscene_end(void)
 {
 	s_object_reset_flags *objects = (s_object_reset_flags *)g_4de2f4;
 	s_index_table *players = g_4e8c20;
@@ -55,10 +56,11 @@ void function_13ca80(void)
 	g_509415 = false;
 }
 
-void function_f8190(void);
+void projectile_delete_all(void);
 
+// Starts a cutscene: stops control and actors, shows the letterbox and deletes all projectiles.
 // @retail 0x13bff0
-void function_13bff0(void)
+void cutscene_begin(void)
 {
 	s_object_reset_flags *local_1 = (s_object_reset_flags *)g_4de2f4;
 	s_ai_globals *local_2 = g_4f55d0;
@@ -69,7 +71,7 @@ void function_13bff0(void)
 	local_2->unknown20 = false;
 	local_3->flag4 = true;
 	local_3->flag5 = true;
-	function_f8190();
+	projectile_delete_all();
 	*g_50934c = true;
 	g_4e6948->flag11f8 = true;
 	g_4ed288->flag240 = true;

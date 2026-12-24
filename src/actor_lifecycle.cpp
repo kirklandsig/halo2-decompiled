@@ -1,21 +1,21 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1E3920.CPP: the radius within which an actor counts as arrived */
+/* ACTOR_LIFECYCLE.CPP: the radius within which an actor counts as arrived */
 
-#include "unknown_11c920.h"
-#include "unknown_1fb7e0.h"
+#include "base_definitions.h"
+#include "ai_dialogue_requests.h"
 #include "props.h"
 #include "ai_actor.h"
 #include "globals.h"
 #include "hud_messages.h"
 #include "slot_handler.h"
-#include "unknown_1e3920.h"
+#include "actor_path_movement.h"
 #include "vector_products.h"
 #include <math.h>
 #include <string.h>
-#include "unknown_1e46c0.h"
-#include "unknown_26b230.h"
+#include "ai_actor_traversal.h"
+#include "ai_clumps.h"
 
-long function_1e4a50(long index);
+long character_movement_settings_get(long index);
 
 struct s_actor_reset_view_x
 {
@@ -36,8 +36,9 @@ struct s_actor_reset_view_x
 	vector3f field_840;
 };
 
+// Clears movement and action controls and copies the current facing and aim into the new request.
 // @retail 0x1e3860
-void function_1e3860(long actor_index)
+void actor_reset_unit_controls(long actor_index)
 {
 	s_actor_reset_view_x *actor = (s_actor_reset_view_x *)actor_get(actor_index);
 	actor->field_828 = actor->a;
@@ -51,15 +52,16 @@ void function_1e3860(long actor_index)
 	actor->field_7fc = 0x6000086;
 }
 
-/* the actor's movement block of its character tag (function_1e4a50) */
+/* the actor's movement block of its character tag (character_movement_settings_get) */
 struct s_character_movement_view
 {
 	byte unknown0[8];
 	real arrival_radius;
 };
 
+// Returns the arrival radius from an override, vehicle or character settings, with a minimum of 0.2.
 // @retail 0x1e3920
-real function_1e3920(long actor_index)
+real actor_get_arrival_radius(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	real radius = actor->unknown4cc;
@@ -70,7 +72,7 @@ real function_1e3920(long actor_index)
 
 		if (actor->unknown26c != NONE)
 		{
-			s_tag_element *element = function_1e5450(actor_index, moving_object_get(actor->unknown26c)->tag_index);
+			s_tag_element *element = actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->unknown26c)->tag_index);
 
 			if (element)
 				radius = *(real *)((byte *)element + 0x18);
@@ -81,14 +83,14 @@ real function_1e3920(long actor_index)
 		{
 			s_tag_element *element;
 
-			if (actor->unknown229 && (element = function_1e5450(actor_index, unit->tag_index)) != 0)
+			if (actor->unknown229 && (element = actor_get_character_vehicle_entry(actor_index, unit->tag_index)) != 0)
 			{
 				radius = *(real *)((byte *)element + 0x18);
 				if (radius <= 0.0f) radius = 0.3f;
 			}
 			else
 			{
-				s_character_movement_view *movement = (s_character_movement_view *)function_1e4a50(actor->tag_index);
+				s_character_movement_view *movement = (s_character_movement_view *)character_movement_settings_get(actor->tag_index);
 
 				if (movement)
 					radius = movement->arrival_radius;
@@ -110,7 +112,7 @@ struct s_actor_point_request
 	long iterator_index;
 	long datum_index;
 	long group_index;
-	s_element_502420_member_iterator actors;
+	s_clump_member_iterator actors;
 	short type;
 	short mode;
 	real radius;
@@ -132,7 +134,7 @@ struct s_actor_point_group
 	byte field_1c[0x50 - 0x1c];
 };
 
-bool function_1df560(short first, short second);
+bool game_is_team_hostile(short first, short second);
 
 PRIVATE __forceinline s_actor_point_group *actor_point_next_group(s_actor_point_request *request)
 {
@@ -140,7 +142,7 @@ PRIVATE __forceinline s_actor_point_group *actor_point_next_group(s_actor_point_
 	if (g_4f55d0->active)
 	{
 		s_record_pool *pool = request->pool;
-		long index = function_16bc00(pool, request->datum_index + 1);
+		long index = record_pool_get_next_used_index(pool, request->datum_index + 1);
 		s_actor_point_group *group;
 		if (index != NONE)
 		{
@@ -162,8 +164,9 @@ PRIVATE __forceinline s_actor_point_group *actor_point_next_group(s_actor_point_
 	return result;
 }
 
+// Returns the next actor in range from a qualifying clump and records its index and squared distance.
 // @retail 0x1e47d0
-s_actor_moving *function_1e47d0(s_actor_point_request *request)
+s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 {
 	s_actor_view *actor;
 	for (;;)
@@ -176,8 +179,8 @@ s_actor_moving *function_1e47d0(s_actor_point_request *request)
 			{
 				switch (request->type)
 				{
-				case 0: eligible = !function_1df560(group->team, request->mode); break;
-				case 1: eligible = function_1df560(group->team, request->mode); break;
+				case 0: eligible = !game_is_team_hostile(group->team, request->mode); break;
+				case 1: eligible = game_is_team_hostile(group->team, request->mode); break;
 				case 2: eligible = true; break;
 				}
 				if (eligible)
@@ -226,8 +229,9 @@ __forceinline void actor_point_iterator_initialize(s_record_pool_iterator *itera
 	}
 }
 
+// Starts a search for actors near a point with a radius and a team relationship filter.
 // @retail 0x1e4770
-void function_1e4770(s_actor_point_request *request, short mode, const point3f *point, short type, real radius)
+void actor_radius_iterator_initialize(s_actor_point_request *request, short mode, const point3f *point, short type, real radius)
 {
 	const short *type_reference = &type;
 	request->mode = mode;
@@ -241,8 +245,8 @@ void function_1e4770(s_actor_point_request *request, short mode, const point3f *
 	request->index = NONE;
 }
 
-long function_1e4a10(long index);
-real function_30bf0(vector3f *vector);
+long character_vitality_settings_get(long index);
+real vector3f_normalize_get_length(vector3f *vector);
 
 struct s_actor_impulse_view
 {
@@ -263,28 +267,30 @@ struct s_character_impulse_view
 	real threshold;
 };
 
+// Saves the strength and normalized direction of an impulse above the character reaction threshold.
 // @retail 0x1e28b0
-void function_1e28b0(long actor_index, const vector3f *direction, real magnitude)
+void actor_record_impulse(long actor_index, const vector3f *direction, real magnitude)
 {
 	s_actor_impulse_view *actor = (s_actor_impulse_view *)actor_moving_get(actor_index);
-	s_character_impulse_view *definition = (s_character_impulse_view *)function_1e4a10(actor->tag_index);
+	s_character_impulse_view *definition = (s_character_impulse_view *)character_vitality_settings_get(actor->tag_index);
 	if (definition && magnitude > definition->threshold)
 	{
 		actor->active = true;
 		actor->magnitude = magnitude;
 		actor->direction = *direction;
-		if (function_30bf0(&actor->direction) == 0.0f)
+		if (vector3f_normalize_get_length(&actor->direction) == 0.0f)
 			actor->direction = *g_4687a8;
 	}
 }
 
-__forceinline void actor_direction_between_points(const point3f *position, const s_type_c3b527 *target, vector3f *direction)
+__forceinline void actor_direction_between_points(const point3f *position, const s_path_node_position *target, vector3f *direction)
 {
-	function_210c90(position, target, direction);
+	path_point_vector_from_world(position, target, direction);
 }
 
+// Gets a unit vector along the current movement or toward the destination if either is available.
 // @retail 0x1e3370
-bool function_1e3370(long actor_index, void *unknown)
+bool actor_get_movement_direction(long actor_index, void *unknown)
 {
 	vector3f *direction = (vector3f *)unknown;
 	s_actor_moving *actor = actor_moving_get(actor_index);
@@ -295,14 +301,14 @@ bool function_1e3370(long actor_index, void *unknown)
 			*direction = actor->unknown5ec;
 		else if (actor->unknown50c)
 		{
-			const s_type_c3b527 *target = &actor->unknown4ec;
+			const s_path_node_position *target = &actor->unknown4ec;
 			const point3f *position = &actor->position;
 			actor_direction_between_points(position, target, direction);
 		}
 		else
 			goto done;
 		result = true;
-		if (function_30bf0(direction) == 0.0f)
+		if (vector3f_normalize_get_length(direction) == 0.0f)
 			result = false;
 	}
 done:
@@ -312,15 +318,16 @@ done:
 short actor_behavior_find_level(long owner_index, short type);
 
 #pragma inline_depth(0)
+// Returns a nonzero aim vector when the actor is in combat and has a clearly tracked target.
 // @retail 0x1e1e50
-bool function_1e1e50(long actor_index, vector3f *direction)
+bool actor_get_firing_direction(long actor_index, vector3f *direction)
 {
 	const long *index_reference = &actor_index;
 	s_actor_moving *actor = (s_actor_moving *)(g_4f55f0->data + (*index_reference & 0xffff) * sizeof(s_actor_moving));
 	bool result = false;
 	if (actor->prop_index != NONE)
 	{
-		s_type_f95cd3 *view = function_25d700(actor->prop_index);
+		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_index);
 		if (view && *(short *)view > 6 && actor_behavior_find_level(*index_reference, 14) != NONE && actor->unknown722 > 0)
 		{
 			*direction = *(vector3f *)((byte *)actor + 0x758);
@@ -355,16 +362,17 @@ struct s_ai_periodic_view
 	bool second_used;
 };
 
-bool function_26c120(long actor_index);
+bool actor_can_update_path_location(long actor_index);
 
+// Advances two timers and grants overdue updates to at most one actor per timer each tick.
 // @retail 0x1e3790
-void function_1e3790(long actor_index)
+void actor_schedule_periodic_updates(long actor_index)
 {
 	s_actor_periodic_view *actor = (s_actor_periodic_view *)actor_moving_get(actor_index);
 	actor->first_ticks++;
 	actor->second_ticks++;
 	bool first = false;
-	bool eligible = function_26c120(actor_index);
+	bool eligible = actor_can_update_path_location(actor_index);
 	if (eligible)
 	{
 		s_game_time_globals *time = g_510c54;
@@ -412,11 +420,12 @@ struct s_height_globals
 	s_height_table *table;
 };
 
+// Computes the vertical speed for the configured jump height or returns a large value for unlimited height.
 // @retail 0x1e20b0
-real function_1e20b0(long actor_index)
+real actor_get_jump_speed(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	s_actor_height_definition *definition = (s_actor_height_definition *)function_1e4a50(actor->tag_index);
+	s_actor_height_definition *definition = (s_actor_height_definition *)character_movement_settings_get(actor->tag_index);
 	short height_index = definition->height_index;
 	real result;
 	if (height_index == 7)
@@ -478,22 +487,23 @@ struct s_unit_control_view
 	long player_index;
 };
 
-struct s_unit_state_c6ef0;
-class c_class_6a600;
-void function_c6ef0(s_unit_state_c6ef0 *state);
-void function_c6de0(long object_index, void *control);
-void __stdcall function_cbf60(long unit_index, bool active);
-void function_690d0(c_class_6a600 *world, long actor_index, const dword *state);
+struct s_unit_control_input;
+class c_simulation_world_state;
+void unit_control_state_set_defaults(s_unit_control_input *state);
+void unit_apply_control_state(long object_index, void *control);
+void __stdcall unit_set_active(long unit_index, bool active);
+void simulation_world_set_actor_control(c_simulation_world_state *world, long actor_index, const dword *state);
 
+// Applies the movement, aim and actions to the unit and forwards the controls to the simulation if needed.
 // @retail 0x1e4390
-void function_1e4390(long actor_index)
+void actor_apply_unit_controls(long actor_index)
 {
 	s_actor_control_view *actor = (s_actor_control_view *)actor_moving_get(actor_index);
 	s_unit_control_view *unit = (s_unit_control_view *)moving_object_get(actor->unit_index);
 	if (unit->player_index == NONE || *((byte *)g_4e8c20 + 6))
 	{
 		s_actor_control_request state;
-		function_c6ef0((s_unit_state_c6ef0 *)&state);
+		unit_control_state_set_defaults((s_unit_control_input *)&state);
 		state.name = actor->name;
 		state.flags = actor->flags;
 		state.movement = actor->movement;
@@ -506,12 +516,12 @@ void function_1e4390(long actor_index)
 		state.third = actor->third;
 		if (actor->reset)
 		{
-			function_cbf60(actor->unit_index, true);
+			unit_set_active(actor->unit_index, true);
 			actor->reset = false;
 		}
-		function_c6de0(actor->unit_index, &state);
+		unit_apply_control_state(actor->unit_index, &state);
 		if (unit->simulation_index != NONE && !g_4cf772 && *(long *)((byte *)g_4cf77c + 8) != 0)
-			function_690d0((c_class_6a600 *)g_4cf77c, unit->simulation_index, (const dword *)&state);
+			simulation_world_set_actor_control((c_simulation_world_state *)g_4cf77c, unit->simulation_index, (const dword *)&state);
 	}
 }
 
@@ -528,40 +538,40 @@ struct s_actor_object_sample
 	vector3f velocity;
 };
 
-long function_1e4990(long index);
-void function_1e3a00(long object_index, s_actor_object_sample *sample);
-void function_28f8d0(long index);
-void function_caf90(long unit_index, point3f *position);
-long function_baf40(long object_index);
-long __stdcall function_cbd80(long object_index, long *holder_index);
-void *function_1e5280(long actor_index, long key);
-void function_118e80(long object_index, vector3f *forward);
+long character_general_settings_get(long index);
+void actor_sample_object_motion(long object_index, s_actor_object_sample *sample);
+void swarm_refresh_actor_motion(long index);
+void unit_get_body_marker_position(long unit_index, point3f *position);
+long object_get_controlling_parent(long object_index);
+long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
+void *actor_get_character_weapon_settings(long actor_index, long key);
+void object_get_facing_vector(long object_index, vector3f *forward);
 real normalize2d(point2f *vector);
-real function_267370(long object_index);
+real unit_get_combat_strength(long object_index);
 
 
 /* refreshes the cached movement state of an actor: whether its head marker lies in its cluster's zone, the
    vehicle it rides or is held by, and its forward, up and left vectors. Matches retail byte for byte; the
    named output pointer of the second cross and the zone helper's plane pointer give retail's operand order. */
 // @retail 0x1e3b60
-void function_1e3b60(long actor_index)
+void actor_refresh_movement_state(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	byte *actor_bytes = (byte *)actor;
 	if (actor->unknown007)
 	{
-		function_28f8d0(*(long *)(actor_bytes + 0x1c));
+		swarm_refresh_actor_motion(*(long *)(actor_bytes + 0x1c));
 	}
 	else
 	{
-		byte *movement = (byte *)function_1e4990(actor->tag_index);
+		byte *movement = (byte *)character_general_settings_get(actor->tag_index);
 		byte *object = (byte *)moving_object_get(actor->unit_index);
 		long parent_index = *(long *)(object + 0x14);
 		byte *parent = parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index);
 		short type = *(signed char *)(object + 0xaa);
-		function_1e3a00(actor->unit_index, (s_actor_object_sample *)(actor_bytes + 0x22c));
+		actor_sample_object_motion(actor->unit_index, (s_actor_object_sample *)(actor_bytes + 0x22c));
 		point3f point;
-		function_caf90(actor->unit_index, &point);
+		unit_get_body_marker_position(actor->unit_index, &point);
 		actor_bytes[0x265] = location_point_in_zone_inline((s_location *)(actor_bytes + 0x250), &point, NULL);
 		actor->unknown229 = (movement[0] & 2) != 0 ||
 			(type == 0 && *((byte *)moving_object_get(actor->unit_index) + 0x3dc) == 2);
@@ -577,7 +587,7 @@ void function_1e3b60(long actor_index)
 		if (carrier != NONE)
 		{
 			long resolved = carrier;
-			long root = function_baf40(carrier);
+			long root = object_get_controlling_parent(carrier);
 			if (((s_moving_object_header *)g_4e0300->data)[root & 0xffff].type == 1)
 				resolved = root;
 			byte *carrier_object = (byte *)moving_object_get(resolved);
@@ -618,8 +628,8 @@ void function_1e3b60(long actor_index)
 				if (*(long *)(parent + 0x24c) == actor->unit_index)
 				{
 					long holder = NONE;
-					long held = function_cbd80(parent_index, &holder);
-					if (held != NONE && function_1e5280(actor_index, *(long *)moving_object_get(held)))
+					long held = unit_find_usable_weapon(parent_index, &holder);
+					if (held != NONE && actor_get_character_weapon_settings(actor_index, *(long *)moving_object_get(held)))
 					{
 						actor->unknown268 = true;
 						actor->unknown274 = holder;
@@ -634,7 +644,7 @@ void function_1e3b60(long actor_index)
 		}
 		if (*(long *)(object + 0x14) != NONE)
 			actor_bytes[0x267] = !actor->unknown266;
-		if (function_26c120(actor_index))
+		if (actor_can_update_path_location(actor_index))
 		{
 			actor->unknown28c = NONE;
 			actor_bytes[0x278] = 0;
@@ -648,9 +658,9 @@ void function_1e3b60(long actor_index)
 				actor->unknown264 = true;
 		}
 		if (actor->unknown266)
-			function_118e80(actor->unknown26c, &actor->unknown290);
+			object_get_facing_vector(actor->unknown26c, &actor->unknown290);
 		else
-			function_118e80(actor->unit_index, &actor->unknown290);
+			object_get_facing_vector(actor->unit_index, &actor->unknown290);
 		if (!actor->unknown229)
 		{
 			if (normalize2d((point2f *)&actor->unknown290) > 0.0f)
@@ -667,7 +677,7 @@ void function_1e3b60(long actor_index)
 			if (header->type == 1)
 				held_bit = (byte)((*(dword *)(g_4e3b44[*(long *)held & 0xffff].bytes + 0x1ec) >> 8) & 1);
 			if (held_bit)
-				function_118e80(held_index, (vector3f *)(actor_bytes + 0x29c));
+				object_get_facing_vector(held_index, (vector3f *)(actor_bytes + 0x29c));
 			else
 				*(vector3f *)(actor_bytes + 0x29c) = *(vector3f *)(held + 0x168);
 		}
@@ -677,14 +687,14 @@ void function_1e3b60(long actor_index)
 		vector3f *left = (vector3f *)(actor_bytes + 0x2b4);
 		vector3f *forward = (vector3f *)(actor_bytes + 0x2c0);
 		cross3f_staged(g_4687b0, (vector3f *)(actor_bytes + 0x2a8), left);
-		function_30bf0(left);
+		vector3f_normalize_get_length(left);
 		cross3f_staged((vector3f *)(actor_bytes + 0x2a8), left, forward);
 		*(long *)(actor_bytes + 0x2d0) = *(long *)(object + 0xec);
 		*(long *)(actor_bytes + 0x2d4) = *(long *)(object + 0xf0);
 		*(long *)(actor_bytes + 0x2d8) = *(long *)(object + 0x100);
 		*(long *)(actor_bytes + 0x2dc) = *(long *)(object + 0xfc);
 	}
-	*(real *)(actor_bytes + 0x2cc) = function_267370(actor->unit_index);
+	*(real *)(actor_bytes + 0x2cc) = unit_get_combat_strength(actor->unit_index);
 	actor_bytes[0x2e0] = 0;
 }
 
@@ -698,35 +708,36 @@ struct s_actor_child_limit_view
 	short limit;
 };
 
-long function_25d810(long object_index, long actor_index, bool create);
-long function_25c3a0(long actor_index, long prop_ref_index, short mode);
-void function_264210(long actor_index, long prop_ref_index);
-void function_25b9f0(long actor_index, long prop_ref_index, vector3f const *direction);
+long actor_resolve_object_prop(long object_index, long actor_index, bool create);
+long prop_tracking_ensure(long actor_index, long prop_ref_index, short mode);
+void actor_force_prop_update(long actor_index, long prop_ref_index);
+void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f const *direction);
 short ai_player_index_get(long player_index);
-void function_10e9f0(long object_index, short channel, real value, real time);
-bool function_1a8220(long index, short a, short b, long unknown, short c, short d, short e);
+void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
+bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
+// Tracks the attacker and damage taken and requests a reaction when enough projectiles are attached.
 // @retail 0x1e2570
-void __stdcall function_1e2570(long actor_index, word type, long object_index, real amount, long direction)
+void __stdcall actor_on_damage(long actor_index, word type, long object_index, real amount, long direction)
 {
 	long prop_ref_index = NONE;
 	if (object_index != NONE)
 	{
-		prop_ref_index = function_25d810(object_index, actor_index, true);
+		prop_ref_index = actor_resolve_object_prop(object_index, actor_index, true);
 		if (prop_ref_index != NONE)
 		{
 			s_prop_datum *reference = prop_ref_get(prop_ref_index);
 			if (reference->tracking_index == NONE && g_470f10[reference->type].unknown8 == 2)
-				function_25c3a0(actor_index, prop_ref_index, 3);
-			function_264210(actor_index, prop_ref_index);
-			s_type_f95cd3 *view = NULL;
+				prop_tracking_ensure(actor_index, prop_ref_index, 3);
+			actor_force_prop_update(actor_index, prop_ref_index);
+			s_prop_tracking_view *view = NULL;
 			if (reference->tracking_index != NONE)
 			{
-				s_type_e5ff81 *tracking = tracking_get(reference->tracking_index);
+				s_prop_tracking *tracking = tracking_get(reference->tracking_index);
 				if (tracking)
 					view = &tracking->view;
 			}
-			s_type_76cf92 *prop = prop_get(reference->prop_index);
+			s_ai_prop *prop = prop_get(reference->prop_index);
 			if (view)
 			{
 				if (prop->unknown25)
@@ -757,7 +768,7 @@ void __stdcall function_1e2570(long actor_index, word type, long object_index, r
 				}
 			}
 		}
-		function_25b9f0(actor_index, prop_ref_index, (vector3f const *)direction);
+		actor_react_to_attacker(actor_index, prop_ref_index, (vector3f const *)direction);
 	}
 	s_actor_view *actor = actor_get(actor_index);
 	if (amount > 0.0f)
@@ -768,7 +779,7 @@ void __stdcall function_1e2570(long actor_index, word type, long object_index, r
 			|| time - *(long *)((byte *)actor_get(actor_index) + 0x308) > g_510c54->field_2_3)
 		{
 			if (actor->unknown018 != NONE)
-				function_20ba60(3, actor->unknown018, object_index, NONE, type, NULL);
+				vocalization_request(3, actor->unknown018, object_index, NONE, type, NULL);
 			*(long *)((byte *)actor + 0x308) = time;
 		}
 		*(real *)((byte *)actor + 0x318) += amount;
@@ -776,7 +787,7 @@ void __stdcall function_1e2570(long actor_index, word type, long object_index, r
 		{
 			actor = actor_get(actor_index);
 			short ticks = g_510c54->field_2_3 * 2;
-			function_10e9f0(actor->unknown018, 12, 1.0f, 0.5f);
+			unit_animation_channel_blend_set(actor->unknown018, 12, 1.0f, 0.5f);
 			*(short *)((byte *)actor + 0x6ce) = ticks;
 		}
 	}
@@ -808,14 +819,15 @@ void __stdcall function_1e2570(long actor_index, word type, long object_index, r
 				child_index = child->next_object_index;
 			}
 			if (count >= limit)
-				function_1a8220(actor_index, 12, 1, 3, 1, NONE, 0);
+				actor_behavior_queue_request(actor_index, 12, 1, 3, 1, NONE, 0);
 		}
 	}
 }
 
-#include "unknown_1fb7e0.h"
+#include "ai_dialogue_requests.h"
+// Compares the two weapon values and signals a better, worse or equal trade with the player.
 // @retail 0x1e18f0
-void __fastcall function_1e18f0(long actor_index, long old_weapon, long player_index, long new_weapon)
+void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon)
 {
  long const *player_reference = &player_index;
  long const *weapon_reference = &new_weapon;
@@ -835,64 +847,65 @@ void __fastcall function_1e18f0(long actor_index, long old_weapon, long player_i
  if (new_value > old_value)
  {
   if (actor_get(actor_index)->unknown018 != NONE)
-   function_20ba60(0xbc, actor_get(actor_index)->unknown018, *(long *)(player + 0x2c), NONE, NONE, 0);
+   vocalization_request(0xbc, actor_get(actor_index)->unknown018, *(long *)(player + 0x2c), NONE, NONE, 0);
  }
  else if (old_value > new_value)
  {
   if (actor_get(actor_index)->unknown018 != NONE)
-   function_20ba60(0xbd, actor_get(actor_index)->unknown018, *(long *)(player + 0x2c), NONE, NONE, 0);
+   vocalization_request(0xbd, actor_get(actor_index)->unknown018, *(long *)(player + 0x2c), NONE, NONE, 0);
  }
  else if (actor_get(actor_index)->unknown018 != NONE)
-  function_20ba60(0xbe, actor_get(actor_index)->unknown018, *(long *)(player + 0x2c), NONE, NONE, 0);
+  vocalization_request(0xbe, actor_get(actor_index)->unknown018, *(long *)(player + 0x2c), NONE, NONE, 0);
 }
 
 
 /* Actor equipment cleanup uses retail SSE arithmetic. */
 
 #define g_4f55e8 (g_4f55dc[12])
-long function_1e4a10(long character_index);
-long function_1e4990(long character_index);
-void function_d5c90(long unit_index, real *body, real *shield);
-void __stdcall function_ccff0(long unit_index);
-bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode);
-short function_cccd0(long unit_index, short type, short count);
+long character_vitality_settings_get(long character_index);
+long character_general_settings_get(long character_index);
+void object_set_vitality_limits(long unit_index, real *body, real *shield);
+void __stdcall unit_strip_weapons(long unit_index);
+bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
+short unit_give_grenades(long unit_index, short type, short count);
 struct s_effect_owner;
-void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall function_b7b40(void *creation);
-void __stdcall function_b8540(long object_index);
+void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
+long __stdcall object_new_from_placement(void *creation);
+void __stdcall object_request_deletion(long object_index);
 void *character_grenade_settings_get(long character_index, short key);
-struct s_203780;
+struct s_squad_starting_location;
 union vector2f;
-struct s_28dab2;
-struct s_type_c3b527;
+struct s_swarm_placement;
+struct s_path_node_position;
 struct s_unit_request;
-long __stdcall function_28dab0(long character_index, s_28dab2 const *placement);
-void function_2036c0(long character_index, short mode, bool *enabled, bool *forced, real *value);
-bool function_203900(short squad_index, real probability);
-long __stdcall function_1e02f0(long entry_index, long squad_index, long unit_index, long perception_index, bool flag);
-long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
-long function_1e06b0(long tag_index);
-point3f *function_210850(s_type_c3b527 const *point, point3f *out);
-void function_11dfb0(vector3f *forward, vector3f *up, vector2f const *rotation);
-void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
-real function_30bf0(vector3f *vector);
-point3f *function_b9dd0(long object_index, point3f *position);
-long function_cbd50(long unit_index, short weapon_index);
-void function_b9c60(long object_index, bool flag);
-bool function_e6900(long unit_index, s_unit_request *request);
-void function_a7b30(long index);
+long __stdcall swarm_create_from_placement(long character_index, s_swarm_placement const *placement);
+void squad_get_character_substitution_chance(long character_index, short mode, bool *enabled, bool *forced, real *value);
+bool squad_roll_character_substitution(short squad_index, real probability);
+long __stdcall actor_create_with_swarm_support(long entry_index, long squad_index, long unit_index, long perception_index, bool flag);
+long __stdcall actor_initialize_unit_controller(long entry_index, long squad_index, long unit_index, bool flag);
+long actor_choose_character_variant(long tag_index);
+point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out);
+void yaw_pitch_get_forward_and_up(vector3f *forward, vector3f *up, vector2f const *rotation);
+void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
+real vector3f_normalize_get_length(vector3f *vector);
+point3f *object_get_world_position(long object_index, point3f *position);
+long unit_inventory_weapon_index(long unit_index, short weapon_index);
+void object_hide_or_show(long object_index, bool flag);
+bool unit_request_dispatch(long unit_index, s_unit_request *request);
+void simulation_unit_begin_actor(long index);
 void __stdcall swarm_delete(long perception_index);
-void function_1e04a0(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type);
+void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type);
 
 
+// Creates a unit or swarm from a placement, applies squad defaults and returns the new actor index.
 // @retail 0x1e0850
-long __stdcall function_1e0850(long character_index, long squad_index, s_203780 const *placement, bool substitute)
+long __stdcall actor_create_from_placement(long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute)
 {
 	long actor_index = NONE;
 	{
 		byte *definition = g_4e3b44[character_index & 0xffff].bytes;
 		long unit_index = NONE, perception_index = NONE;
-		byte *flags = (byte *)function_1e4990(character_index);
+		byte *flags = (byte *)character_general_settings_get(character_index);
 		byte *squad = squad_index == NONE ? NULL : *(byte **)((byte *)g_4e0350 + 0x164) + (squad_index & 0xffff) * 0x74;
 		if (substitute && squad && squad_index != NONE)
 		{
@@ -902,13 +915,13 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 				bool enabled = false;
 				real probability = 0.0f;
 				bool forced = false;
-				function_2036c0(character_index, *(short *)(squad + 0x30), &enabled, &forced, &probability);
-				replace = enabled ? function_203900((short)squad_index, probability) : forced;
+				squad_get_character_substitution_chance(character_index, *(short *)(squad + 0x30), &enabled, &forced, &probability);
+				replace = enabled ? squad_roll_character_substitution((short)squad_index, probability) : forced;
 				if (replace)
 				{
 					character_index = *(long *)(definition + 0x28);
 					definition = g_4e3b44[character_index & 0xffff].bytes;
-					flags = (byte *)function_1e4990(character_index);
+					flags = (byte *)character_general_settings_get(character_index);
 				}
 			}
 		}
@@ -919,18 +932,18 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 			byte const *data = (byte const *)placement;
 			if (*flags & 1)
 			{
-				perception_index = function_28dab0(character_index, (s_28dab2 const *)placement);
+				perception_index = swarm_create_from_placement(character_index, (s_swarm_placement const *)placement);
 			}
 			else
 			{
 				byte creation[0xc4];
-				function_b7930(creation, *(long *)(definition + 0x10), NONE, 0);
-				function_210850((s_type_c3b527 const *)(data + 4), (point3f *)(creation + 0x1c));
+				object_placement_set_defaults(creation, *(long *)(definition + 0x10), NONE, 0);
+				path_point_get_world_position((s_path_node_position const *)(data + 4), (point3f *)(creation + 0x1c));
 				long variant = *(long *)(data + 0x30);
-				if (!variant) variant = function_1e06b0(character_index);
+				if (!variant) variant = actor_choose_character_variant(character_index);
 				*(long *)(creation + 0xc) = variant;
-				function_11dfb0((vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34), (vector2f const *)(data + 0x14));
-				unit_index = function_b7b40(creation);
+				yaw_pitch_get_forward_and_up((vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34), (vector2f const *)(data + 0x14));
+				unit_index = object_new_from_placement(creation);
 				if (unit_index != NONE)
 				{
 					long primary = NONE, secondary = NONE;
@@ -947,12 +960,12 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 					short grenade_index = *(short *)(data + 0x2c);
 					if (grenade_index - 1 != NONE) grenade = grenade_index - 1;
 					else if (squad && *(short *)(squad + 0x40) - 1 != NONE) grenade = *(short *)(squad + 0x40) - 1;
-					function_1e04a0(primary, character_index, unit_index, secondary, grenade);
-					actor_index = function_1e0160(character_index, squad_index, unit_index, flag);
+					actor_initialize_unit_loadout(primary, character_index, unit_index, secondary, grenade);
+					actor_index = actor_initialize_unit_controller(character_index, squad_index, unit_index, flag);
 				}
 			}
 			if (perception_index != NONE)
-				actor_index = function_1e02f0(character_index, squad_index, NONE, perception_index, flag);
+				actor_index = actor_create_with_swarm_support(character_index, squad_index, NONE, perception_index, flag);
 			if (actor_index != NONE)
 			{
 				s_actor_view *actor = actor_get(actor_index);
@@ -960,12 +973,12 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 				if (*(real *)(data + 0x38) > 0.0f)
 				{
 					point3f position;
-					function_210850((s_type_c3b527 const *)(data + 4), &position);
+					path_point_get_world_position((s_path_node_position const *)(data + 4), &position);
 					vector3f direction;
 					direction.i = (real)(cos(*(real *)(data + 0x14)) * cos(*(real *)(data + 0x18)));
 					direction.j = (real)(sin(*(real *)(data + 0x14)) * cos(*(real *)(data + 0x18)));
 					direction.k = (real)sin(*(real *)(data + 0x18));
-					function_1f34b0(actor_index, &position, &direction, *(real *)(data + 0x38), NONE);
+					actor_start_directional_move(actor_index, &position, &direction, *(real *)(data + 0x38), NONE);
 				}
 				if (actor->unknown018 != NONE)
 				{
@@ -973,30 +986,30 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 					{
 					case 2:
 					{
-						byte *movement = (byte *)function_1e4a50(actor->unknown054);
+						byte *movement = (byte *)character_movement_settings_get(actor->unknown054);
 						if (movement && (*movement & 0x20))
 						{
 							byte request[0x20];
 							*(long *)request = 0x2c;
 							request[4] = true;
-							function_e6900(actor->unknown018, (s_unit_request *)request);
+							unit_request_dispatch(actor->unknown018, (s_unit_request *)request);
 						}
 						break;
 					}
 					case 1:
 					{
 						vector3f forward;
-						function_b9fc0(actor->unknown018, &forward, NULL);
+						object_get_facing_in_world(actor->unknown018, &forward, NULL);
 						forward.k = 0.0f;
-						if (function_30bf0(&forward) > 0.0f)
+						if (vector3f_normalize_get_length(&forward) > 0.0f)
 						{
 							byte request[0x20];
 							*(long *)request = 0x22;
-							function_b9dd0(actor->unknown018, (point3f *)(request + 4));
+							object_get_world_position(actor->unknown018, (point3f *)(request + 4));
 							*(real *)(request + 0x10) = forward.i * -1.0f;
 							*(real *)(request + 0x14) = forward.j * -1.0f;
 							request[0x18] = true;
-							function_e6900(actor->unknown018, (s_unit_request *)request);
+							unit_request_dispatch(actor->unknown018, (s_unit_request *)request);
 						}
 						break;
 					}
@@ -1004,18 +1017,18 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 				}
 				if (actor->unknown018 != NONE)
 				{
-					long weapon = function_cbd50(actor->unknown018, ai_object_get(actor->unknown018)->current_weapon);
+					long weapon = unit_inventory_weapon_index(actor->unknown018, ai_object_get(actor->unknown018)->current_weapon);
 					if (weapon != NONE &&
 						*(long *)(g_4e3b44[ai_object_get(weapon)->definition_index & 0xffff].bytes + 0x2f4) != NONE)
 						actor->unknown22a = true;
 				}
 				if (actor->unknown018 != NONE && (data[0x1c] & 0x10))
-					function_b9c60(actor->unknown018, true);
-				function_a7b30(unit_index);
+					object_hide_or_show(actor->unknown018, true);
+				simulation_unit_begin_actor(unit_index);
 			}
 			else
 			{
-				if (unit_index != NONE) function_b8540(unit_index);
+				if (unit_index != NONE) object_request_deletion(unit_index);
 				else if (perception_index != NONE) swarm_delete(perception_index);
 			}
 		}
@@ -1023,10 +1036,11 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 	return actor_index;
 }
 
+// Sets body and shield strength by difficulty and gives the unit its weapons and grenades.
 // @retail 0x1e04a0
-void function_1e04a0(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type)
+void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type)
 {
-	real *limits = (real *)function_1e4a10(character_index);
+	real *limits = (real *)character_vitality_settings_get(character_index);
 	if (limits)
 	{
 		short difficulty = g_4e6948->state == 1 ? g_4e6948->difficulty : (short)1;
@@ -1065,27 +1079,27 @@ void function_1e04a0(long primary_tag, long character_index, long unit_index, lo
 			shield *= 2.0f;
 		}
 		if (body > 0.0f || shield > 0.0f)
-			function_d5c90(unit_index, &body, &shield);
+			object_set_vitality_limits(unit_index, &body, &shield);
 	}
 	byte placement[0xc4];
 	if (primary_tag != NONE)
 	{
-		function_ccff0(unit_index);
-		function_b7930(placement, primary_tag, unit_index, 0);
-		long weapon = function_b7b40(placement);
-		if (weapon != NONE && !function_cd0c0(unit_index, weapon, 1))
-			function_b8540(weapon);
+		unit_strip_weapons(unit_index);
+		object_placement_set_defaults(placement, primary_tag, unit_index, 0);
+		long weapon = object_new_from_placement(placement);
+		if (weapon != NONE && !unit_give_weapon(unit_index, weapon, 1))
+			object_request_deletion(weapon);
 	}
 	if (secondary_tag != NONE)
 	{
-		function_b7930(placement, secondary_tag, unit_index, 0);
-		long weapon = function_b7b40(placement);
+		object_placement_set_defaults(placement, secondary_tag, unit_index, 0);
+		long weapon = object_new_from_placement(placement);
 		if (weapon != NONE)
 		{
-			byte *settings = (byte *)function_1e4990(character_index);
-			if (!((settings[0] & 4) && function_cd0c0(unit_index, weapon, 5)) &&
-				!function_cd0c0(unit_index, weapon, 1))
-				function_b8540(weapon);
+			byte *settings = (byte *)character_general_settings_get(character_index);
+			if (!((settings[0] & 4) && unit_give_weapon(unit_index, weapon, 5)) &&
+				!unit_give_weapon(unit_index, weapon, 1))
+				object_request_deletion(weapon);
 		}
 	}
 	if (grenade_type != NONE)
@@ -1096,62 +1110,63 @@ void function_1e04a0(long primary_tag, long character_index, long unit_index, lo
 			short lower = *(short *)(settings + 0x34);
 			short upper = (short)(*(short *)(settings + 0x36) + 1);
 			long count = ((random_next(&g_4e7408->unknown0) * (upper - lower)) >> 16) + lower;
-			function_cccd0(unit_index, grenade_type, count);
+			unit_give_grenades(unit_index, grenade_type, count);
 		}
 	}
 }
 
-bool __stdcall function_25d020(long actor_index, long object_index, long type,
+bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type,
 	long prop_index, long unknown, long reference_index);
 
 extern long g_46fc80;
-void function_1a6f70(long actor_index);
-void function_1e3790(long actor_index);
-void function_262ba0(long actor_index);
-void function_204ca0(long actor_index);
-void __stdcall function_26dde0(long actor_index);
-void function_266640(long actor_index);
-void function_267c50(long actor_index);
-void function_1e36d0(long actor_index);
-void function_258660(long actor_index);
-void __stdcall function_1a7cc0(long actor_index);
+void actor_behavior_stamp_running(long actor_index);
+void actor_schedule_periodic_updates(long actor_index);
+void actor_refresh_sight_and_memory(long actor_index);
+void actor_update_squad_reassignment(long actor_index);
+void __stdcall dynamic_firing_points_update_actor(long actor_index);
+void actor_assess_combat_situation(long actor_index);
+void actor_assess_friendly_fire_risk(long actor_index);
+void actor_update_timers(long actor_index);
+void command_script_update_queue(long actor_index);
+void __stdcall actor_behavior_run_decision_step(long actor_index);
 void actor_behavior_current_update44(long actor_index);
-void function_1e3860(long actor_index);
+void actor_reset_unit_controls(long actor_index);
 void actor_behavior_current_update48(long actor_index);
 void __stdcall swarm_update(long actor_index);
-void function_25a380(long actor_index);
-void function_1f38c0(long actor_index);
-void function_298370(long actor_index);
-void __stdcall function_1fc7e0(long actor_index);
-void function_1e4390(long actor_index);
-void function_2959c0();
-void function_1e2a90(long actor_index);
-bool function_1e35f0(long actor_index);
-void function_1e3b60(long actor_index);
+void command_script_apply_controls(long actor_index);
+void actor_update_movement(long actor_index);
+void actor_update_looking(long actor_index);
+void __stdcall actor_update_weapon_fire(long actor_index);
+void actor_apply_unit_controls(long actor_index);
+void ai_assault_update();
+void actor_remove_and_adjust_drops(long actor_index);
+bool actor_can_update(long actor_index);
+void actor_refresh_movement_state(long actor_index);
 
+// Updates perception and behavior for one actor and directs its swarm or applies controls to its unit.
 // @retail 0x1e34e0
-void function_1e34e0(long actor_index)
+void actor_run_behavior_tick(long actor_index)
 {
 	byte *actor = (byte *)actor_get(actor_index);
 	g_46fc80 = actor_index;
 	if (actor[6])
 	{
-		function_1a6f70(actor_index);
-		function_1e3790(actor_index);
-		function_262ba0(actor_index);
-		function_204ca0(actor_index);
-		function_26dde0(actor_index);
-		function_266640(actor_index);
-		function_267c50(actor_index);
-		function_1e36d0(actor_index);
+		actor_behavior_stamp_running(actor_index);
+		actor_schedule_periodic_updates(actor_index);
+		actor_refresh_sight_and_memory(actor_index);
+		actor_update_squad_reassignment(actor_index);
+		dynamic_firing_points_update_actor(actor_index);
+		actor_assess_combat_situation(actor_index);
+		actor_assess_friendly_fire_risk(actor_index);
+		actor_update_timers(actor_index);
 		byte *current = (byte *)actor_get(actor_index);
 		memset(current + 0x41c, 0, 0x90);
 		*(long *)(current + 0x450) = NONE;
 		*(short *)(current + 0x454) = NONE;
-		function_258660(actor_index);
-		function_1a7cc0(actor_index);
+		command_script_update_queue(actor_index);
+		actor_behavior_run_decision_step(actor_index);
 		actor_behavior_current_update44(actor_index);
-		function_1e3860(actor_index);
+		actor_reset_unit_controls(actor_index);
 		actor_behavior_current_update48(actor_index);
 		if (actor[7])
 		{
@@ -1159,19 +1174,20 @@ void function_1e34e0(long actor_index)
 		}
 		else
 		{
-			function_25a380(actor_index);
-			function_1f3190(actor_index);
-			function_1f38c0(actor_index);
-			function_298370(actor_index);
-			function_1fc7e0(actor_index);
-			function_1e4390(actor_index);
+			command_script_apply_controls(actor_index);
+			actor_update_path_following(actor_index);
+			actor_update_movement(actor_index);
+			actor_update_looking(actor_index);
+			actor_update_weapon_fire(actor_index);
+			actor_apply_unit_controls(actor_index);
 		}
 	}
 	g_46fc80 = NONE;
 }
 
+// Schedules active actors, removes those marked for deletion and refreshes movement before behavior.
 // @retail 0x1e2f50
-void function_1e2f50()
+void actor_update_all()
 {
 	byte *globals = (byte *)g_4f55d0;
 	*(short *)(globals + 6) = *(short *)(globals + 8);
@@ -1193,7 +1209,7 @@ void function_1e2f50()
 		iterator.active_only = true;
 	}
 	byte *actor;
-	while ((actor = (byte *)function_1e46c0(&iterator)) != NULL) actor[0x48] = false;
+	while ((actor = (byte *)actor_iterator_advance(&iterator)) != NULL) actor[0x48] = false;
 	if (globals[1])
 	{
 		iterator.iterator.data = g_4f55f0;
@@ -1201,7 +1217,7 @@ void function_1e2f50()
 		iterator.iterator.datum_index = NONE;
 		iterator.active_only = true;
 	}
-	while ((actor = (byte *)function_1e46c0(&iterator)) != NULL)
+	while ((actor = (byte *)actor_iterator_advance(&iterator)) != NULL)
 	{
 		if (remaining <= 0) break;
 		if ((short)iterator.actor_index > *(short *)(globals + 0x368)) { actor[0x48] = true; --remaining; }
@@ -1216,7 +1232,7 @@ void function_1e2f50()
 			iterator.iterator.datum_index = NONE;
 			iterator.active_only = true;
 		}
-		while ((actor = (byte *)function_1e46c0(&iterator)) != NULL)
+		while ((actor = (byte *)actor_iterator_advance(&iterator)) != NULL)
 		{
 			if (remaining <= 0) break;
 			if ((short)iterator.actor_index > *(short *)(globals + 0x368)) break;
@@ -1227,29 +1243,29 @@ void function_1e2f50()
 		if (remaining > 0) last = NONE;
 	}
 	*(short *)(globals + 0x368) = (short)last;
-	function_2959c0();
-	function_x66da2b(&iterator, true);
-	while ((actor = (byte *)function_1e46c0(&iterator)) != NULL)
+	ai_assault_update();
+	actor_iterator_initialize(&iterator, true);
+	while ((actor = (byte *)actor_iterator_advance(&iterator)) != NULL)
 	{
 		if (actor[0xd])
 		{
 			long index = iterator.actor_index;
 			byte *current = (byte *)actor_get(index);
 			long unit = *(long *)(current + 0x18), proxy = *(long *)(current + 0x1c);
-			function_1e2a90(index);
-			if (unit != NONE) function_b8540(unit);
+			actor_remove_and_adjust_drops(index);
+			if (unit != NONE) object_request_deletion(unit);
 			else if (proxy != NONE) swarm_delete(proxy);
 		}
 		else if (*(short *)(actor + 0x84) > 0)
 		{
 			long index = iterator.actor_index;
 			g_46fc80 = index;
-			if (function_1e35f0(index)) function_1e3b60(index);
+			if (actor_can_update(index)) actor_refresh_movement_state(index);
 		}
 	}
-	function_x66da2b(&iterator, true);
-	while ((actor = (byte *)function_1e46c0(&iterator)) != NULL)
-		if (*(short *)(actor + 0x84) > 0) function_1e34e0(iterator.actor_index);
+	actor_iterator_initialize(&iterator, true);
+	while ((actor = (byte *)actor_iterator_advance(&iterator)) != NULL)
+		if (*(short *)(actor + 0x84) > 0) actor_run_behavior_tick(iterator.actor_index);
 }
 
 struct s_actor_position_state
@@ -1271,13 +1287,14 @@ struct s_actor_position_state
 	byte unknown41[0x60 - 0x41];
 	short field60;
 };
-bool function_1e11b0(long actor_index, bool active);
-bool function_e58e0(long unit_index);
-bool function_109e00(long object_index, vector3f *velocity, bool required);
+bool actor_change_activation(long actor_index, bool active);
+bool biped_has_stable_support(long unit_index);
+bool object_get_platform_velocity(long object_index, vector3f *velocity, bool required);
 void swarm_apply_impulse(long perception_index, vector3f const *velocity);
 
+// Spawns a character at the dying unit, inheriting its squad and passing velocity to a new swarm when able.
 // @retail 0x1e0fe0
-long function_1e0fe0(point3f const *point, long unit_index, long character_index, short mode)
+long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short mode)
 {
 	byte *object = *(byte **)(g_4e0300->data + (unit_index & 0xffff) * 12 + 8);
 	short const *mode_reference = &mode;
@@ -1298,7 +1315,7 @@ long function_1e0fe0(point3f const *point, long unit_index, long character_index
 		squad_index = *(long *)(actor + 0x30);
 		cleanup = actor[0xc];
 	}
-	long result = function_1e0850(character_index, squad_index, (s_203780 const *)&placement, false);
+	long result = actor_create_from_placement(character_index, squad_index, (s_squad_starting_location const *)&placement, false);
 	if (result != NONE)
 	{
 		byte *actor = (byte *)actor_get(result);
@@ -1306,7 +1323,7 @@ long function_1e0fe0(point3f const *point, long unit_index, long character_index
 		{
 			*(short *)(actor + 0x2c) = g_510c54->field_2_3;
 			actor[0x3c] = true;
-			function_1e11b0(result, true);
+			actor_change_activation(result, true);
 		}
 		actor[0xc] = cleanup;
 		if (actor[7] && *(long *)(actor + 0x1c) != NONE)
@@ -1314,10 +1331,10 @@ long function_1e0fe0(point3f const *point, long unit_index, long character_index
 			dword mask = 1;
 			byte *type_object = object;
 			mask <<= type_object[0xaa];
-			if ((mask & 1) && function_e58e0(unit_index))
+			if ((mask & 1) && biped_has_stable_support(unit_index))
 			{
 				vector3f velocity;
-				if (function_109e00(unit_index, &velocity, true))
+				if (object_get_platform_velocity(unit_index, &velocity, true))
 					swarm_apply_impulse(*(long *)(actor + 0x1c), &velocity);
 			}
 		}
@@ -1325,26 +1342,28 @@ long function_1e0fe0(point3f const *point, long unit_index, long character_index
 	return result;
 }
 
+// Adds an attached projectile to the props known to the actor if its configured radius is positive.
 // @retail 0x1e2930
-void __stdcall function_1e2930(long object_index, long actor_index)
+void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 {
 	long const *actor_reference = &actor_index;
 	s_ai_object *object = ai_object_get(object_index);
 	if (*(real *)(g_4e3b44[object->definition_index & 0xffff].bytes + 0xd0) > 0.0f)
-		function_25d020(*actor_reference, object_index, 4, NONE, NONE, NONE);
+		actor_update_object_knowledge(*actor_reference, object_index, 4, NONE, NONE, NONE);
 }
 
-void __stdcall function_b83b0(long object_index, bool flag);
-void __stdcall function_b8460(long object_index, bool flag);
-void __stdcall function_b8540(long object_index);
+void __stdcall object_prepare_for_freeing(long object_index, bool flag);
+void __stdcall object_free_with_children(long object_index, bool flag);
+void __stdcall object_request_deletion(long object_index);
 void __stdcall swarm_delete(long index);
-void function_1e2a90(long actor_index);
+void actor_remove_and_adjust_drops(long actor_index);
 bool actor_update_bsp_locations(long actor_index);
-void function_203ed0(long actor_index, bool keep_count);
-void function_203f60(long actor_index);
+void squad_remove_actor(long actor_index, bool keep_count);
+void actor_add_to_unassigned_list(long actor_index);
 
+// Rejects actors with a missing swarm or invalid BSP location and sets whether the actor can update.
 // @retail 0x1e35f0
-bool function_1e35f0(long actor_index)
+bool actor_can_update(long actor_index)
 {
 	bool actor_active = actor_get(actor_index)->unknown007;
 	s_actor_view *actor = actor_get(actor_index);
@@ -1354,9 +1373,9 @@ bool function_1e35f0(long actor_index)
 		long object_index = actor->unknown018;
 		long const *other_field = (long *)((byte *)actor + 0x1c);
 		volatile long other_index = *other_field;
-		function_1e2a90(actor_index);
+		actor_remove_and_adjust_drops(actor_index);
 		if (object_index != NONE)
-			function_b8540(object_index);
+			object_request_deletion(object_index);
 		else
 		{
 			long captured_index = other_index;
@@ -1370,8 +1389,8 @@ bool function_1e35f0(long actor_index)
 	if (*(short *)((byte *)actor + 0x3e) != g_4686c4 && !actor_update_bsp_locations(actor_index))
 	{
 		*(long *)((byte *)actor + 0x34) = actor->unknown030;
-		function_203ed0(actor_index, false);
-		function_203f60(actor_index);
+		squad_remove_actor(actor_index, false);
+		actor_add_to_unassigned_list(actor_index);
 		s_actor_view *current = actor_get(actor_index);
 		if (current->unknown009)
 		{
@@ -1385,60 +1404,61 @@ bool function_1e35f0(long actor_index)
 	return result;
 }
 
-class c_1e2990
+class c_actor_removal
 {
 public:
-	__declspec(noinline) void function_1e2990(bool preserve);
+	__declspec(noinline) void actor_remove_with_objects(bool preserve);
 };
 
+// Adjusts drops and removes the actor, then deletes its swarm or frees its unit immediately or by request.
 // @retail 0x1e2990
-void c_1e2990::function_1e2990(bool preserve)
+void c_actor_removal::actor_remove_with_objects(bool preserve)
 {
 	s_actor_view *actor = actor_get((long)this);
 	long object_index = actor->unknown018;
 	long other_index = *(long *)((byte *)actor + 0x1c);
-	function_1e2a90((long)this);
+	actor_remove_and_adjust_drops((long)this);
 	if (object_index != NONE)
 	{
 		if (preserve)
 		{
-			function_b83b0(object_index, true);
-			function_b8460(object_index, true);
+			object_prepare_for_freeing(object_index, true);
+			object_free_with_children(object_index, true);
 		}
 		else
-			function_b8540(object_index);
+			object_request_deletion(object_index);
 	}
 	else if (other_index != NONE)
 		swarm_delete(other_index);
 }
 
-#include "unknown_0259a0.h"
+#include "actor_shared_records.h"
 #define g_4f55e0 (g_4f55dc[4])
-real function_259a0(dword *seed);
-long function_1469f0(real seconds);
+real random_draw_fraction(dword *seed);
+long game_time_seconds_to_ticks(real seconds);
 void *character_grenade_settings_get(long character_index, short key);
-long function_cbd50(long unit_index, short weapon_index);
-void __stdcall function_c6f80(long unit_index, long ticks, long flags);
-void function_101a10(long weapon_index, real fraction);
-void function_1018b0(long weapon_index, short const *rounds);
-void __stdcall function_1e1a00(long actor_index, bool value);
-long function_1e1f20(long actor_index);
-void *function_1e5240(long actor_index);
+long unit_inventory_weapon_index(long unit_index, short weapon_index);
+void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long flags);
+void weapon_set_ammunition_fraction(long weapon_index, real fraction);
+void weapon_assign_ammunition_per_magazine(long weapon_index, short const *rounds);
+void __stdcall actor_release_and_unlink(long actor_index, bool value);
+long actor_find_active_weapon(long actor_index);
+void *actor_get_current_weapon_settings(long actor_index);
 /* prepares an actor's unit and held weapons on detach: may set a drop delay,
    resets grenades, scales weapon age and ammo, bumps the clump counter, and
    clears the actor's active state */
 // @retail 0x1e2a90
-void function_1e2a90(long actor_index)
+void actor_remove_and_adjust_drops(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	byte *weapon_options = (byte *)function_1e5240(actor_index);
+	byte *weapon_options = (byte *)actor_get_current_weapon_settings(actor_index);
 	if (actor->unknown084 == 4 && actor->unknown086 >= 3 && actor->unknown018 != NONE)
 	{
 		s_ai_object *unit = ai_object_get(actor->unknown018);
 		s_record_pool *objects = g_4e0300;
 		if ((unit->flags134 & 1) && *(signed char *)((byte *)unit + 0x1f5) > 0 &&
-			(function_cbd50(actor->unknown018, ((s_ai_object_header *)objects->data)[actor->unknown018 & 0xffff].object->current_weapon) != NONE ||
-			function_cbd50(actor->unknown018, *((signed char *)((s_ai_object_header *)objects->data)[actor->unknown018 & 0xffff].object + 0x213)) != NONE))
+			(unit_inventory_weapon_index(actor->unknown018, ((s_ai_object_header *)objects->data)[actor->unknown018 & 0xffff].object->current_weapon) != NONE ||
+			unit_inventory_weapon_index(actor->unknown018, *((signed char *)((s_ai_object_header *)objects->data)[actor->unknown018 & 0xffff].object + 0x213)) != NONE))
 		{
 			real probability;
 			if (weapon_options)
@@ -1456,7 +1476,7 @@ void function_1e2a90(long actor_index)
 					increased = 0.6f;
 				probability = probability > increased ? probability : increased;
 			}
-			if (probability > function_259a0(&g_4e7408->unknown0))
+			if (probability > random_draw_fraction(&g_4e7408->unknown0))
 			{
 				real delay;
 				if (weapon_options && *(real *)(weapon_options + 0x5c) != 0.0f)
@@ -1465,9 +1485,9 @@ void function_1e2a90(long actor_index)
 						(*(real *)(weapon_options + 0x5c) > 1.3f ? 1.3f : *(real *)(weapon_options + 0x5c));
 				}
 				else
-					delay = function_259d0(&g_4e7408->unknown0, NULL, 0, 0.8f, 1.3f);
-				long ticks = function_1469f0(delay);
-				function_c6f80(actor->unknown018, (short)ticks, 0x210000);
+					delay = random_real_between(&g_4e7408->unknown0, NULL, 0, 0.8f, 1.3f);
+				long ticks = game_time_seconds_to_ticks(delay);
+				unit_force_buttons_for_ticks(actor->unknown018, (short)ticks, 0x210000);
 				((byte *)unit)[0x1f5] = (byte)ticks;
 			}
 		}
@@ -1490,7 +1510,7 @@ void function_1e2a90(long actor_index)
 		}
 		if (!function_2ac270_get(9) &&
 			(!g_4f55d0->unknown340 || (grenade_options &&
-			*(real *)(grenade_options + 0x38) > function_x82e52f(&g_4e7408->unknown0, NULL, 0))))
+			*(real *)(grenade_options + 0x38) > random_next_real(&g_4e7408->unknown0, NULL, 0))))
 			*(short *)((byte *)unit + 0x23e) = 0;
 		if (weapon_options)
 		{
@@ -1500,11 +1520,11 @@ void function_1e2a90(long actor_index)
 				{
 					if (*(real *)(weapon_options + 0x8c) > 0.0f || *(real *)(weapon_options + 0x90) > 0.0f)
 					{
-						real fraction = function_259d0(&g_4e7408->unknown0, NULL, 0,
+						real fraction = random_real_between(&g_4e7408->unknown0, NULL, 0,
 							*(real *)(weapon_options + 0x8c), *(real *)(weapon_options + 0x90));
 						if (g_4e6948->state == 1 && g_4f55e0)
 							fraction *= 0.5f;
-						function_101a10(weapons[i], fraction);
+						weapon_set_ammunition_fraction(weapons[i], fraction);
 					}
 					short minimum = *(short *)(weapon_options + 0x94);
 					if (minimum > 0 || *(short *)(weapon_options + 0x96) > 0)
@@ -1515,7 +1535,7 @@ void function_1e2a90(long actor_index)
 						rounds[0] = (short)((((upper - minimum) * random_next(&g_4e7408->unknown0)) >> 16) + minimum);
 						if (g_4e6948->state == 1 && g_4f55e0)
 							rounds[0] = (short)(rounds[0] * 0.5f);
-						function_1018b0(weapons[i], rounds);
+						weapon_assign_ammunition_per_magazine(weapons[i], rounds);
 					}
 				}
 			}
@@ -1526,5 +1546,5 @@ void function_1e2a90(long actor_index)
 		s_clump *clump = (s_clump *)element_502420_get(actor->unknown07c);
 		clump->unknown3e++;
 	}
-	function_1e1a00(actor_index, 1);
+	actor_release_and_unlink(actor_index, 1);
 }

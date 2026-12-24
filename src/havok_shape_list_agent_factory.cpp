@@ -3,8 +3,9 @@
 // a shape holding children (0x2edd00).
 #include "child_list_2edd00.h"
 
+// Creates the agent for a shape list against another shape.
 // @retail 0x2ee010
-sized_2edd00 *__cdecl function_2ee010(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context, long arg_3)
+c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3)
 {
-	return new list_2eda30(description, other, context, arg_3);
+	return new c_havok_shape_list_agent(description, other, context, arg_3);
 }

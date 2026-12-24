@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0CAFC0.CPP: the point a unit sees from (its eyes, its seat's
+/* UNIT_EYE_POSITION.CPP: the point a unit sees from (its eyes, its seat's
    camera marker, or its head marker) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_0259a0.h"
+#include "real_math_types.h"
+#include "actor_shared_records.h"
 
 /* the unit as this file reads it */
 struct s_unit_eye_object
@@ -96,13 +96,14 @@ struct s_unit_eye_attachment
 #define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 #define EYE_DEFINITION(index) ((s_unit_eye_definition *)g_4e3b44[(index) & 0xffff].bytes)
 
-point3f *function_b9dd0(long object_index, point3f *result);
-vector3f *function_11d090(vector3f const *v, vector3f *out);
-real function_30bf0(vector3f *v);
-void function_df380(long unit_index, point3f *origin, vector3f *forward, vector3f *up);
+point3f *object_get_world_position(long object_index, point3f *result);
+vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
+real vector3f_normalize_get_length(vector3f *v);
+void biped_camera_apply_pitch_offset(long unit_index, point3f *origin, vector3f *forward, vector3f *up);
 
+// Checks whether a biped is in its sixth physics mode with that mode's two flags set.
 // @retail 0xe0dc0
-bool function_e0dc0(long unit_index)
+bool biped_is_grabbing(long unit_index)
 {
 	s_unit_eye_object *unit = EYE_OBJECT(unit_index);
 	bool result = false;
@@ -136,8 +137,9 @@ static __forceinline long root_object_index_b9ef0(long object_index)
 	return root_index;
 }
 
+// Gets the center of the physics body of an object's topmost parent, or the object's own position.
 // @retail 0xb9ef0
-point3f *function_b9ef0(long object_index, point3f *result)
+point3f *object_get_center_of_mass(long object_index, point3f *result)
 {
 	long root_index = root_object_index_b9ef0(object_index);
 	long attachment_index;
@@ -156,7 +158,7 @@ point3f *function_b9ef0(long object_index, point3f *result)
 			return real_point3d_set(result, position->x, position->y, position->z);
 		}
 	}
-	function_b9dd0(object_index, result);
+	object_get_world_position(object_index, result);
 	return result;
 }
 
@@ -164,8 +166,9 @@ point3f *function_b9ef0(long object_index, point3f *result)
    (the constant one is loaded ahead of the crouching height only when the block ends at the z store) */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Finds the point a unit sees from: its eyes, its seat's camera marker or its head marker.
 // @retail 0xcafc0
-void function_cafc0(long unit_index, point3f *position)
+void unit_get_eye_position(long unit_index, point3f *position)
 {
 	s_unit_eye_object_header *objects = (s_unit_eye_object_header *)g_4e0300->data;
 	s_unit_eye_object *unit = objects[unit_index & 0xffff].object;
@@ -178,10 +181,10 @@ void function_cafc0(long unit_index, point3f *position)
 		point3f origin;
 		vector3f forward;
 		vector3f offset;
-		s_collision_result_1697c0 collision;
+		s_collision_test_result collision;
 
-		function_b9dd0(unit_index, position);
-		crouch = function_e0dc0(unit_index) ? 0.0f : unit->crouch;
+		object_get_world_position(unit_index, position);
+		crouch = biped_is_grabbing(unit_index) ? 0.0f : unit->crouch;
 		real standing_height = (1.0f - crouch) * local_98b918->standing_height;
 		real crouching_height = local_98b918->crouching_height * crouch;
 		position->z += (standing_height + crouching_height) * unit->scale;
@@ -192,18 +195,18 @@ void function_cafc0(long unit_index, point3f *position)
 		{
 			vector3f up;
 
-			function_11d090(&forward, &up);
-			function_df380(unit_index, &origin, &forward, &up);
+			vector3f_get_up_for_forward(&forward, &up);
+			biped_camera_apply_pitch_offset(unit_index, &origin, &forward, &up);
 		}
 		offset.i = origin.x - position->x;
 		offset.j = origin.y - position->y;
 		offset.k = origin.z - position->z;
-		if (function_30bf0(&offset) > g_45dbd8)
+		if (vector3f_normalize_get_length(&offset) > g_45dbd8)
 		{
 			point3f point;
 
 			vector3f_assign(&forward, offset.i * -0.25f, offset.j * -0.25f, offset.k * -0.25f);
-			if (function_1697c0(0x4808c2d, position, &forward, NONE, NONE, &collision))
+			if (collision_trace_line(0x4808c2d, position, &forward, NONE, NONE, &collision))
 			{
 				real t = *(real *)&collision.unknown00[4] * 0.9f;
 
@@ -215,7 +218,7 @@ void function_cafc0(long unit_index, point3f *position)
 			{
 				point = collision.point;
 			}
-			if (function_1697c0(0x4808c2d, &point, &offset, NONE, NONE, &collision))
+			if (collision_trace_line(0x4808c2d, &point, &offset, NONE, NONE, &collision))
 			{
 				vector3f to_origin;
 				vector3f to_collision;
@@ -243,17 +246,17 @@ void function_cafc0(long unit_index, point3f *position)
 
 			if (seated->seat_index != NONE)
 			{
-				function_b8d30(unit_index, definition->seats[seated->seat_index].marker_name, &marker, 1, false);
+				object_find_markers(unit_index, definition->seats[seated->seat_index].marker_name, &marker, 1, false);
 				*position = marker.matrix.position;
 				return;
 			}
 		}
-		function_b8d30(unit_index, 0x4000095, &marker, 1, false);
+		object_find_markers(unit_index, 0x4000095, &marker, 1, false);
 		*position = marker.matrix.position;
 	}
 	else
 	{
-		function_b9ef0(unit->parent_index, position);
+		object_get_center_of_mass(unit->parent_index, position);
 		if (unit->seat_index != NONE)
 		{
 			long parent_index = unit->parent_index;
@@ -264,7 +267,7 @@ void function_cafc0(long unit_index, point3f *position)
 			{
 				s_object_marker marker;
 
-				function_b8d30(parent_index, seat->camera_marker_name, &marker, 1, false);
+				object_find_markers(parent_index, seat->camera_marker_name, &marker, 1, false);
 				*position = marker.matrix.position;
 			}
 		}

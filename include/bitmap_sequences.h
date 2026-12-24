@@ -4,10 +4,10 @@
 #ifndef BITMAP_SEQUENCES_H
 #define BITMAP_SEQUENCES_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-struct s_bitmap_sprite_22ae21
+struct s_bitmap_sprite
 {
 	short bitmap_index;
 	byte unknown02[6];
@@ -15,17 +15,17 @@ struct s_bitmap_sprite_22ae21
 	byte unknown18[8];
 };
 
-struct s_bitmap_sequence_22ae21
+struct s_bitmap_sequence
 {
 	byte unknown00[0x20];
 	short first_bitmap;
 	short bitmap_count;
 	byte unknown24[0x10];
 	long sprite_count;
-	s_bitmap_sprite_22ae21 *sprites;
+	s_bitmap_sprite *sprites;
 };
 
-struct s_bitmap_dimensions_22ae21
+struct s_bitmap_dimensions
 {
 	byte unknown00[4];
 	short width;
@@ -33,13 +33,13 @@ struct s_bitmap_dimensions_22ae21
 	byte unknown08[0x74 - 8];
 };
 
-struct s_bitmap_tag_22ae21
+struct s_bitmap_sequence_tag_view
 {
 	byte unknown00[0x3c];
 	long sequence_count;
-	s_bitmap_sequence_22ae21 *sequences;
+	s_bitmap_sequence *sequences;
 	long bitmap_count;
-	s_bitmap_dimensions_22ae21 *bitmaps;
+	s_bitmap_dimensions *bitmaps;
 };
 
 #endif

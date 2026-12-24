@@ -1,12 +1,12 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include <xmmintrin.h>
 
 // @flags /O2 /arch:SSE /Gr
 
-/* UNKNOWN_13B390.CPP: tag function definitions. A function is a tag data
+/* TAG_FUNCTION.CPP: tag function definitions. A function is a tag data
    block of bytes: a type, flags (bit 0: ranged, the high nibble: the output
    kind), the transition or periodic function types of the low and high
    ranges, the output bounds, then the type's parameters, once per range. */
@@ -57,8 +57,8 @@ struct s_function_spline
 /* the number of parameters of each function type, per range */
 extern byte const g_44178c[k_number_of_function_types] = { 0, 1, 2, 4, 6, 20, 32, 12, 4, 3, 12 };
 
-real function_17c900(short function_type, real input);
-real function_17ca10(real x, short curve);
+real curve_evaluate_periodic(short function_type, real input);
+real curve_evaluate_transition(real x, short curve);
 
 /* sqrt(a) / sqrt(b), approximately: the square root of a from its bits, times rsqrtss of b */
 static __forceinline real square_root_ratio_approximate(real a, real b)
@@ -91,8 +91,9 @@ static inline real interpolate_linear(real a, real b, real t)
 	return (1.0f - t) * a + b * t;
 }
 
+// Finds a control point of one range of a linear or spline function, or null for other types.
 // @retail 0x13bec0
-point2f *function_13bec0(s_tag_data const *function, byte range_index, byte point_index)
+point2f *tag_function_get_control_point(s_tag_data const *function, byte range_index, byte point_index)
 {
 	byte type = ((s_function_header *)function->address)->type;
 	if (type >= _function_linear && (type <= _function_multi_spline || type == _function_spline2))
@@ -103,8 +104,9 @@ point2f *function_13bec0(s_tag_data const *function, byte range_index, byte poin
 	return NULL;
 }
 
+// Evaluates a tag function at an input, blending its two ranges, and gives a value from 0 to 1.
 // @retail 0x13b390
-real function_13b390(void const *function, real input, real range)
+real tag_function_evaluate_fraction(void const *function, real input, real range)
 {
 	s_tag_data const *field_4_7 = (s_tag_data const *)function;
 	real result = 0.0f;
@@ -131,12 +133,12 @@ real function_13b390(void const *function, real input, real range)
 			break;
 		case _function_transition:
 		{
-			real x = function_17ca10(input, header->function_type[0]);
+			real x = curve_evaluate_transition(input, header->function_type[0]);
 			result = (parameters[1] - parameters[0]) * x + parameters[0];
 			if (header->flags & 1)
 			{
 				parameters += 2;
-				x = function_17ca10(input, header->function_type[1]);
+				x = curve_evaluate_transition(input, header->function_type[1]);
 				real high = (parameters[1] - parameters[0]) * x + parameters[0];
 				result = interpolate_linear(result, high, range);
 			}
@@ -172,12 +174,12 @@ real function_13b390(void const *function, real input, real range)
 		}
 		case _function_periodic:
 		{
-			real x = function_17c900(header->function_type[0], parameters[0] * input + parameters[1]);
+			real x = curve_evaluate_periodic(header->function_type[0], parameters[0] * input + parameters[1]);
 			result = (parameters[3] - parameters[2]) * x + parameters[2];
 			if (header->flags & 1)
 			{
 				parameters += 4;
-				x = function_17c900(header->function_type[1], parameters[0] * input + parameters[1]);
+				x = curve_evaluate_periodic(header->function_type[1], parameters[0] * input + parameters[1]);
 				real high = (parameters[3] - parameters[2]) * x + parameters[2];
 				result = interpolate_linear(result, high, range);
 			}
@@ -221,10 +223,10 @@ real function_13b390(void const *function, real input, real range)
 			real t = input;
 			if (header->type == _function_spline2)
 			{
-				point2f const *p0 = function_13bec0(field_4_7, 0, 0);
-				point2f const *p1 = function_13bec0(field_4_7, 0, 1);
-				point2f const *p2 = function_13bec0(field_4_7, 0, 2);
-				point2f const *p3 = function_13bec0(field_4_7, 0, 3);
+				point2f const *p0 = tag_function_get_control_point(field_4_7, 0, 0);
+				point2f const *p1 = tag_function_get_control_point(field_4_7, 0, 1);
+				point2f const *p2 = tag_function_get_control_point(field_4_7, 0, 2);
+				point2f const *p3 = tag_function_get_control_point(field_4_7, 0, 3);
 				real end_length_squared = length_squared_components(p2->x - p3->x, p2->y - p3->y);
 				if (end_length_squared > 0.0001f)
 				{
@@ -251,10 +253,10 @@ real function_13b390(void const *function, real input, real range)
 				coefficients += 12;
 				if (header->type == _function_spline2)
 				{
-					point2f const *p0 = function_13bec0(field_4_7, 1, 0);
-					point2f const *p1 = function_13bec0(field_4_7, 1, 1);
-					point2f const *p2 = function_13bec0(field_4_7, 1, 2);
-					point2f const *p3 = function_13bec0(field_4_7, 1, 3);
+					point2f const *p0 = tag_function_get_control_point(field_4_7, 1, 0);
+					point2f const *p1 = tag_function_get_control_point(field_4_7, 1, 1);
+					point2f const *p2 = tag_function_get_control_point(field_4_7, 1, 2);
+					point2f const *p3 = tag_function_get_control_point(field_4_7, 1, 3);
 					real end_length_squared = length_squared_components(p2->x - p3->x, p2->y - p3->y);
 					if (end_length_squared > 0.0001f)
 					{
@@ -287,8 +289,9 @@ done:
 	return 0.0f > result ? 0.0f : (result > 1.0f ? 1.0f : result);
 }
 
+// Scales a value from 0 to 1 to the output bounds of the function, unless its output is a color.
 // @retail 0x13bb40
-real function_13bb40(s_tag_data const *function, real value)
+real tag_function_scale_to_bounds(s_tag_data const *function, real value)
 {
 	s_function_header const *header = (s_function_header const *)function->address;
 	if (!(header->flags & 0xf0))
@@ -301,12 +304,13 @@ real function_13bb40(s_tag_data const *function, real value)
 	return value;
 }
 
+// Evaluates a tag function at an input and scales the result to its output bounds.
 // @retail 0x13bb90
-real function_13bb90(s_tag_data const *function, real input, real range)
+real tag_function_evaluate(s_tag_data const *function, real input, real range)
 {
 	if (function->address && function->size > 0)
 	{
-		real value = function_13b390(function, input, range);
+		real value = tag_function_evaluate_fraction(function, input, range);
 		s_function_header const *header = (s_function_header const *)function->address;
 		if (!(header->flags & 0xf0))
 		{
@@ -320,7 +324,7 @@ real function_13bb90(s_tag_data const *function, real input, real range)
 	return 0.0f;
 }
 
-long function_016ae0(real value);
+long real_floored_to_long(real value);
 
 extern real const g_47ff50 = 16384.0f;
 
@@ -363,8 +367,9 @@ enum
 
 /* retail keeps the frame pointer here (an ebp frame, nothing aligned) */
 #pragma optimize("y", off)
+// Turns a value from 0 to 1 into a packed color, taken from the one to four colors of the function.
 // @retail 0x13bc00
-dword function_13bc00(s_tag_data const *function, real input)
+dword tag_function_get_packed_color(s_tag_data const *function, real input)
 {
 	dword result = 0xffffffff;
 	s_function_header const *header = (s_function_header const *)function->address;
@@ -396,7 +401,7 @@ dword function_13bc00(s_tag_data const *function, real input)
 		case _function_output_color_3:
 		{
 			input *= 2.0;
-			long index = function_016ae0(input);
+			long index = real_floored_to_long(input);
 			input -= index;
 			dword a;
 			dword b;
@@ -422,7 +427,7 @@ dword function_13bc00(s_tag_data const *function, real input)
 		case _function_output_color_4:
 		{
 			input *= 3.0;
-			long index = function_016ae0(input);
+			long index = real_floored_to_long(input);
 			input -= index;
 			if (index >= 3)
 			{
@@ -445,12 +450,13 @@ color3f *unpack_color3f(dword pixel, color3f *color);
 /* the global colours: white first */
 color4f const *g_4686cc = &g_4409e0;
 
+// Turns a value from 0 to 1 into a color of the function as three reals, or white when it has no data.
 // @retail 0x13be80
-void function_13be80(s_tag_data const *function, real input, color3f *color)
+void tag_function_get_color(s_tag_data const *function, real input, color3f *color)
 {
 	if (function->address && function->size > 0)
 	{
-		unpack_color3f(function_13bc00(function, input), color);
+		unpack_color3f(tag_function_get_packed_color(function, input), color);
 	}
 	else
 	{

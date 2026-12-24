@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "path.h"
 #include <string.h>
@@ -13,8 +13,9 @@ struct s_structure_bsp_path_view
 	void *pathfinding;
 };
 
+// Sets up the search with the current structure, source, movement settings and optional exclusions.
 // @retail 0x271300
-void function_271300(s_type_f17a25 *state, s_path_location const *location, s_path_settings const *settings,
+void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
 	s_path_source const *source, long flags)
 {
 	s_structure_bsp_path_view *bsp;
@@ -54,8 +55,9 @@ void function_271300(s_type_f17a25 *state, s_path_location const *location, s_pa
 	state->unknown14188 = 0;
 }
 
+// Moves a node above more expensive parents and updates the heap indices of all moved nodes.
 // @retail 0x271e50
-PRIVATE void function_271e50(s_type_f17a25 *state, short index)
+PRIVATE void path_heap_sift_up(s_path_search_state *state, short index)
 {
 	short node = state->heap[index].node;
 	short cost = state->heap[index].cost;
@@ -80,8 +82,9 @@ PRIVATE void function_271e50(s_type_f17a25 *state, short index)
 	state->nodes[node].heap_index = index;
 }
 
+// Moves cheaper children up until the given node fits and updates the affected heap indices.
 // @retail 0x271ef0
-PRIVATE void function_271ef0(s_type_f17a25 *state, short index)
+PRIVATE void path_heap_sift_down(s_path_search_state *state, short index)
 {
 	short cost;
 	short node;

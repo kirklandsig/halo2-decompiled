@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_182d90.h"
+#include "havok_shape_extents.h"
 
 struct s_extent_bounds
 {
@@ -51,8 +51,9 @@ PRIVATE __forceinline real extent_length(__m128 vector)
 #define EXTENT_MIN(a, b) ((a) > (b) ? (b) : (a))
 #define EXTENT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
+// Walks transformed child shapes to estimate a radius and update the smallest and largest widths.
 // @retail 0x182d90
-real __stdcall function_182d90(c_extent_shape *shape, real radius,
+real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius,
 	s_extent_transform const *transform, real *minimum, real *maximum)
 {
 	real result = radius;
@@ -67,7 +68,7 @@ real __stdcall function_182d90(c_extent_shape *shape, real radius,
 		s_extent_transform combined;
 		combined.compose(&local, (s_extent_transform *)data->vectors);
 		c_extent_shape *local_1 = data->field_c.nested;
-		result = function_182d90(local_1, radius, &combined, minimum, maximum);
+		result = havok_shape_accumulate_extents(local_1, radius, &combined, minimum, maximum);
 	}
 	else if (shape->shape_kind() == 9)
 	{
@@ -89,25 +90,25 @@ real __stdcall function_182d90(c_extent_shape *shape, real radius,
 			{
 				__m128 buffer[16];
 				c_extent_shape *child = shape->child(key, buffer);
-				result = function_182d90(child, result, &local, minimum, maximum);
+				result = havok_shape_accumulate_extents(child, result, &local, minimum, maximum);
 			}
 		}
 		else if (shape->shape_kind() == 19)
 		{
 			c_extent_shape *child = data->field_c.nested;
-			result = function_182d90(child, radius, &local, minimum, maximum);
+			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
 		else if (shape->shape_kind() == 17)
 		{
 			c_extent_shape *child = data->field_c.nested;
-			result = function_182d90(child, radius, &local, minimum, maximum);
+			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
 		else if (shape->shape_kind() == 20)
-			result = function_182d90(data->field_c.nested, radius, &local, minimum, maximum);
+			result = havok_shape_accumulate_extents(data->field_c.nested, radius, &local, minimum, maximum);
 		else if (shape->shape_kind() == 23)
 		{
 			c_extent_shape *child = *(c_extent_shape **)((byte *)shape + 0x30);
-			result = function_182d90(child, radius, &local, minimum, maximum);
+			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
 		else
 		{
@@ -191,7 +192,7 @@ done:
 	return result;
 }
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <float.h>
 extern transform4x3f *g_4687d0;
 
@@ -203,8 +204,9 @@ PRIVATE __forceinline void extent_vector_set(__m128 *out, real x, real y, real z
 	out->m128_f32[3] = 0.0f;
 }
 
+// Returns the shape radius and fills in width limits starting from the identity transform.
 // @retail 0x182aa0
-real __stdcall function_182aa0(c_extent_shape *shape, real *minimum, real *maximum)
+real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum)
 {
 	s_extent_transform transform;
 	extent_vector_set(&transform.rows[0], g_4687d0->forward.i, g_4687d0->forward.j, g_4687d0->forward.k);
@@ -215,5 +217,5 @@ real __stdcall function_182aa0(c_extent_shape *shape, real *minimum, real *maxim
 	transform.rows[3] = translation;
 	*minimum = FLT_MAX;
 	*maximum = -FLT_MAX;
-	return function_182d90(shape, 0.0f, &transform, minimum, maximum);
+	return havok_shape_accumulate_extents(shape, 0.0f, &transform, minimum, maximum);
 }

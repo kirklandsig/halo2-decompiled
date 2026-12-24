@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1DAC00.CPP: whether objects are in a state that animation may
+/* COLLISION_DAMAGE_ELIGIBILITY.CPP: whether objects are in a state that animation may
    drive (0x1dac00, 0x1dac40) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
@@ -39,8 +39,9 @@ static inline bool object_biped_in_state6(long object_index)
 	return result;
 }
 
+// Allows collision damage unless the object is a biped in the melee lunge mode.
 // @retail 0x1dac00
-long function_1dac00(long object_index)
+long collision_damage_object_is_eligible(long object_index)
 {
 	bool local_1 = false;
 	s_animated_object_header *local_0 = animated_object_header_get(object_index);
@@ -49,8 +50,9 @@ long function_1dac00(long object_index)
 	return !local_1;
 }
 
+// Allows damage between two objects only when neither is a lunging biped.
 // @retail 0x1dac40
-long function_1dac40(long object_index, long other_object_index)
+long collision_damage_pair_is_eligible(long object_index, long other_object_index)
 {
 	if (object_biped_in_state6(object_index) || object_biped_in_state6(other_object_index))
 	{

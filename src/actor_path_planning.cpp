@@ -1,25 +1,27 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_26b230.h"
+#include "base_definitions.h"
+#include "ai_clumps.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_1e3920.h"
-#include "unknown_2626b0.h"
-#include "unknown_0259a0.h"
-#include "unknown_1f9240.h"
+#include "actor_path_movement.h"
+#include "firing_position_ownership.h"
+#include "actor_shared_records.h"
+#include "actor_path_settings.h"
 #include <math.h>
 #include <string.h>
 
 #define OWNER_STATE(index) ((s_slot_owner_entry *)(g_4f55f0->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
+// Checks whether the actor has a path, including one just completed.
 // @retail 0x1f8640
-byte function_1f8640(long index)
+byte actor_has_valid_route(long index)
 {
 	return OWNER_STATE(index)->unknown50c;
 }
 
+// Checks whether the actor has a valid path and is still moving along it.
 // @retail 0x1f8660
-bool function_1f8660(long index)
+bool actor_is_following_path(long index)
 {
 	bool result = false;
 	s_slot_owner_entry *s = OWNER_STATE(index);
@@ -29,8 +31,9 @@ bool function_1f8660(long index)
 	return result;
 }
 
+// Clears the movement goal, path state, obstacle target and retry counters.
 // @retail 0x1f86a0
-void function_1f86a0(long index)
+void actor_reset_movement_goal(long index)
 {
 	s_slot_owner_entry *s = OWNER_STATE(index);
 	s->unknown50c = 0;
@@ -45,19 +48,21 @@ void function_1f86a0(long index)
 /* inline: link-time code generation expands it at 0x1bf0f0's state test and keeps the
    out-of-line copy for the other callers */
 // @retail 0x1f86f0
-inline bool function_1f86f0(long index)
+inline bool actor_has_arrived(long index)
 {
 	return OWNER_STATE(index)->unknown504 == 2;
 }
 
+// Checks whether the last attempt to reach the movement goal failed.
 // @retail 0x1f8720
-bool function_1f8720(long index)
+bool actor_has_failed_to_arrive(long index)
 {
 	return OWNER_STATE(index)->unknown504 == 3;
 }
 
+// Counts a failed route attempt, discards the path and marks the move as failed.
 // @retail 0x1f8750
-void function_1f8750(long index)
+void actor_record_path_failure(long index)
 {
 	s_slot_owner_entry *s = OWNER_STATE(index);
 	s->unknown508++;
@@ -65,7 +70,7 @@ void function_1f8750(long index)
 	s->unknown504 = 3;
 }
 
-/* a request the movement code passes to the actor's unit (function_e6900) */
+/* a request the movement code passes to the actor's unit (unit_request_dispatch) */
 struct s_moving_unit_request
 {
 	long type;
@@ -86,12 +91,12 @@ struct s_moving_unit_request
 	};
 };
 
-bool function_262590(long actor_index, s_reference reference, bool unknown);
-long function_1e4990(long index);
+bool squad_has_firing_position(long actor_index, s_reference reference, bool unknown);
+long character_general_settings_get(long index);
 
 /* the actor has arrived */
 // @retail 0x1f8780
-void function_1f8780(long actor_index, bool unknown)
+void actor_on_path_arrival(long actor_index, bool unknown)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	long type = 0;
@@ -103,12 +108,12 @@ void function_1f8780(long actor_index, bool unknown)
 		short goal = actor->unknown4ac;
 
 		if ((goal == 4 || goal == 6 || goal == 5) &&
-			function_262590(actor_index, actor->unknown4b8_reference, false))
+			squad_has_firing_position(actor_index, actor->unknown4b8_reference, false))
 		{
-			real radius = function_1e3920(actor_index);
+			real radius = actor_get_arrival_radius(actor_index);
 
-			s_type_c3b527 *local_1 = (s_type_c3b527 *)function_262b40(actor->unknown4b8_reference);
-			if (function_210ac0(local_1, &actor->position) <= radius + 0.2)
+			s_path_node_position *local_1 = (s_path_node_position *)firing_position_resolve_reference(actor->unknown4b8_reference);
+			if (path_point_world_distance(local_1, &actor->position) <= radius + 0.2)
 				actor->unknown227 = true;
 		}
 		else if (actor->unknown4e8)
@@ -133,20 +138,20 @@ void function_1f8780(long actor_index, bool unknown)
 			{
 				request.type = 0x2d;
 				request.turn.unknown4 = 0;
-				if (!function_262a90(actor->unknown4b8_reference, &request.turn.point, &request.turn.vector))
+				if (!firing_position_get_perch_target(actor->unknown4b8_reference, &request.turn.point, &request.turn.vector))
 					goto local_0;
 			}
 			else if (actor->unknown4ac == 4)
 			{
-				long character = function_1e4990(actor->tag_index);
+				long character = character_general_settings_get(actor->tag_index);
 
 				if (!character || (*(byte *)character & 2) ||
-					!(function_262b40(actor->unknown4b8_reference)->flags & 0x40))
+					!(firing_position_resolve_reference(actor->unknown4b8_reference)->flags & 0x40))
 				{
 					break;
 				}
 				request.type = 0x2f;
-				if (!function_262af0(actor->unknown4b8_reference, &request.face.point, &request.face.facing))
+				if (!firing_position_get_landing_target(actor->unknown4b8_reference, &request.face.point, &request.face.facing))
 					goto local_0;
 				request.face.facing = actor->unknown290;
 			}
@@ -155,7 +160,7 @@ void function_1f8780(long actor_index, bool unknown)
 				break;
 			}
 
-			if (function_e6900(actor->unit_index, (s_unit_request *)&request))
+			if (unit_request_dispatch(actor->unit_index, (s_unit_request *)&request))
 			{
 				actor->unknown227 = true;
 				break;
@@ -173,8 +178,9 @@ local_0:
 /* the length of the rest of the actor's path */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Sums the distances from the actor through the remaining path points in world space.
 // @retail 0x1f8940
-real function_1f8940(long actor_index)
+real actor_get_remaining_path_length(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	real length = 0.0f;
@@ -193,7 +199,7 @@ real function_1f8940(long actor_index)
 				point3f position;
 
 				if (point->node.output_index == NONE ||
-					!function_2104b0(point->node.output_index, &point->node.point, &position))
+					!path_node_point_to_world(point->node.output_index, &point->node.point, &position))
 				{
 					position = point->node.point;
 				}
@@ -222,7 +228,7 @@ struct s_path_radius_element
 	real radius;
 };
 
-long function_1e4a50(long index);
+long character_movement_settings_get(long index);
 
 static inline void path_source_set_point(s_path_source *source, s_path_point const *point, long unknown24)
 {
@@ -233,10 +239,10 @@ static inline void path_source_set_point(s_path_source *source, s_path_point con
 
 /* where the actor's paths start: its position, or its vehicle's */
 // @retail 0x1f90f0
-void function_1f90f0(long actor_index, s_path_source *source)
+void actor_initialize_path_source(long actor_index, s_path_source *source)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	real radius = ((s_path_radius_block *)function_1e4a50(actor->tag_index))->radius;
+	real radius = ((s_path_radius_block *)character_movement_settings_get(actor->tag_index))->radius;
 	long object_index = actor->unit_index;
 	real unknown4c;
 
@@ -244,7 +250,7 @@ void function_1f90f0(long actor_index, s_path_source *source)
 	{
 		s_path_radius_element *element;
 
-		element = (s_path_radius_element *)function_1e5450(actor_index, moving_object_get(actor->unknown26c)->tag_index);
+		element = (s_path_radius_element *)actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->unknown26c)->tag_index);
 		object_index = actor->unknown26c;
 		if (element && element->radius > 0.0f)
 			radius = element->radius;
@@ -266,18 +272,18 @@ void function_1f90f0(long actor_index, s_path_source *source)
 	}
 	else
 	{
-		function_26c180(actor_index);
+		actor_update_path_location(actor_index);
 		path_source_set_point(source, &actor->location, actor->unknown28c);
 	}
 }
 
-real function_30bf0(vector3f *v);
-void function_11d180(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
+real vector3f_normalize_get_length(vector3f *v);
+void axes_from_forward_and_up(vector3f const *in, vector3f const *up, vector3f *forward, vector3f *left, vector3f *out);
 
 /* the vector in the frame of the forward direction (forward, left, up), as
    a unit vector; flat frames ignore the vertical */
 // @retail 0x1f8510
-void __stdcall function_1f8510(bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *out)
+void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *out)
 {
 	if (full_frame)
 	{
@@ -285,11 +291,11 @@ void __stdcall function_1f8510(bool full_frame, vector3f const *vector, vector3f
 		vector3f up;
 		vector3f normalized_forward;
 
-		function_11d180(forward, g_4687b0, &normalized_forward, &left, &up);
+		axes_from_forward_and_up(forward, g_4687b0, &normalized_forward, &left, &up);
 		out->i = dot3f(forward, vector);
 		out->j = dot3f(vector, &left);
 		out->k = dot3f(vector, &up);
-		function_30bf0(out);
+		vector3f_normalize_get_length(out);
 	}
 	else
 	{
@@ -300,11 +306,11 @@ void __stdcall function_1f8510(bool full_frame, vector3f const *vector, vector3f
 		out->i = vector->i * forward->i + forward->j * vector->j;
 		out->j = vector->i * left.i + left.j * vector->j;
 		out->k = 0.0f;
-		function_30bf0(out);
+		vector3f_normalize_get_length(out);
 	}
 }
 
-struct s_1f8a70_frame
+struct s_actor_path_plan
 {
 	short mode;
 	byte unknown02[2];
@@ -312,7 +318,7 @@ struct s_1f8a70_frame
 	real unknown08;
 	union
 	{
-		s_type_c3b527 point;
+		s_path_node_position point;
 		s_reference reference;
 		long index;
 	} target;
@@ -322,115 +328,115 @@ struct s_1f8a70_frame
 	byte unknown28[0x38 - 0x28];
 	long root_index;
 	byte unknown3c[4];
-	s_type_c3b527 destination;
+	s_path_node_position destination;
 	long destination_node;
 	real destination_radius;
 };
 
 struct s_actor_move_request;
 struct s_path_result_view;
-struct s_29e730;
-struct s_29de21;
-struct s_29e0f9;
+struct s_actor_flight_request;
+struct s_flight_reachability_cache;
+struct s_flight_path_result;
 /* a unit action state, returned by value through the caller's temporary */
 struct s_unit_action_state
 {
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state function_e70b0(long unit_index);
-long function_1e4a50(long character_index);
-void __stdcall function_26c2d0(long prop_index);
-bool function_1f9490(long actor_index, s_reference reference, s_actor_move_request *request);
-bool function_1f9580(long actor_index, s_reference reference);
-void function_1caa40(long object_index, point3f *position);
-long function_baf80(long object_index);
-bool __stdcall function_29e730(s_29e730 *request, long actor_index, point3f const *position,
-    s_type_c3b527 const *target, s_reference reference, s_29de21 *context,
-    long root_index, s_29e0f9 *result);
-void function_2713c0(s_type_f17a25 *state, s_type_c3b527 const *point, long node_index, real radius);
-bool function_270930(long actor_index, s_type_f17a25 *state, s_path_result_view *result);
-void function_2705c0(s_path_source *source, point3f const *point, real radius,
+s_unit_action_state unit_action_get_pose_mode(long unit_index);
+long character_movement_settings_get(long character_index);
+void __stdcall prop_update_path_location(long prop_index);
+bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_actor_move_request *request);
+bool actor_can_approach_perch_directly(long actor_index, s_reference reference);
+void ai_object_get_position(long object_index, point3f *position);
+long object_get_root(long object_index);
+bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *position,
+    s_path_node_position const *target, s_reference reference, s_flight_reachability_cache *context,
+    long root_index, s_flight_path_result *result);
+void path_set_destination(s_path_search_state *state, s_path_node_position const *point, long node_index, real radius);
+bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_path_result_view *result);
+void path_source_configure_influence(s_path_source *source, point3f const *point, real radius,
     long object_index, real weight, bool unknown);
 
-struct s_1f8a70_actor
+struct s_actor_path_plan_view
 {
 	byte unknown00[0x4ac];
-	s_1f8a70_frame frame;
+	s_actor_path_plan frame;
 };
 /* sets the frame's destination from its target (modes 2 to 7): false when the target is gone or the mode is
    unknown; *direct is set when the mode asks for the direct route */
 static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *actor, short *route_mode, bool *direct)
 {
-	switch (((s_1f8a70_actor *)actor)->frame.mode)
+	switch (((s_actor_path_plan_view *)actor)->frame.mode)
 	{
 	case 2:
-		((s_1f8a70_actor *)actor)->frame.destination = ((s_1f8a70_actor *)actor)->frame.target.point;
-		((s_1f8a70_actor *)actor)->frame.destination_node = ((s_1f8a70_actor *)actor)->frame.source_node;
-		((s_1f8a70_actor *)actor)->frame.destination_radius = 0.0f;
+		((s_actor_path_plan_view *)actor)->frame.destination = ((s_actor_path_plan_view *)actor)->frame.target.point;
+		((s_actor_path_plan_view *)actor)->frame.destination_node = ((s_actor_path_plan_view *)actor)->frame.source_node;
+		((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
 		break;
 	case 3:
-		((s_1f8a70_actor *)actor)->frame.destination = ((s_1f8a70_actor *)actor)->frame.target.point;
-		((s_1f8a70_actor *)actor)->frame.destination_node = NONE;
-		((s_1f8a70_actor *)actor)->frame.destination_radius = 0.0f;
+		((s_actor_path_plan_view *)actor)->frame.destination = ((s_actor_path_plan_view *)actor)->frame.target.point;
+		((s_actor_path_plan_view *)actor)->frame.destination_node = NONE;
+		((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
 		*direct = true;
 		break;
 	case 4:
 	{
-		s_262b40_result *target = function_262b40(((s_1f8a70_actor *)actor)->frame.target.reference);
+		s_firing_position_definition_view *target = firing_position_resolve_reference(((s_actor_path_plan_view *)actor)->frame.target.reference);
 		if (!target)
 			return false;
-		((s_1f8a70_actor *)actor)->frame.destination = *(s_type_c3b527 *)target;
-		((s_1f8a70_actor *)actor)->frame.destination_node = *(long *)((byte *)target + 0x14);
-		((s_1f8a70_actor *)actor)->frame.destination_radius = 0.0f;
+		((s_actor_path_plan_view *)actor)->frame.destination = *(s_path_node_position *)target;
+		((s_actor_path_plan_view *)actor)->frame.destination_node = *(long *)((byte *)target + 0x14);
+		((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
 		break;
 	}
 	case 5:
 	{
-		s_262b40_result *target = function_262b40(((s_1f8a70_actor *)actor)->frame.target.reference);
+		s_firing_position_definition_view *target = firing_position_resolve_reference(((s_actor_path_plan_view *)actor)->frame.target.reference);
 		if (!target)
 			return false;
-		((s_1f8a70_actor *)actor)->frame.destination = *(s_type_c3b527 *)target;
-		((s_1f8a70_actor *)actor)->frame.destination_node = NONE;
-		((s_1f8a70_actor *)actor)->frame.destination_radius = 0.0f;
+		((s_actor_path_plan_view *)actor)->frame.destination = *(s_path_node_position *)target;
+		((s_actor_path_plan_view *)actor)->frame.destination_node = NONE;
+		((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
 		*direct = true;
 		break;
 	}
 	case 6:
 	{
-		s_262b40_result *target = function_262b40(((s_1f8a70_actor *)actor)->frame.target.reference);
+		s_firing_position_definition_view *target = firing_position_resolve_reference(((s_actor_path_plan_view *)actor)->frame.target.reference);
 		if (!target)
 			return false;
-		byte *movement = (byte *)function_1e4a50(actor->unknown054);
+		byte *movement = (byte *)character_movement_settings_get(actor->unknown054);
 		if (!movement)
 			return false;
 		if (*movement & 0x10)
 		{
-			((s_1f8a70_actor *)actor)->frame.destination = *(s_type_c3b527 *)target;
-			((s_1f8a70_actor *)actor)->frame.destination_node = *(long *)((byte *)target + 0x14);
-			((s_1f8a70_actor *)actor)->frame.destination_radius = 0.0f;
+			((s_actor_path_plan_view *)actor)->frame.destination = *(s_path_node_position *)target;
+			((s_actor_path_plan_view *)actor)->frame.destination_node = *(long *)((byte *)target + 0x14);
+			((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
 			if (*movement & 0x20)
 				*direct = true;
-			else if (*route_mode == 0 && function_1f9580(actor_index, ((s_1f8a70_actor *)actor)->frame.target.reference))
+			else if (*route_mode == 0 && actor_can_approach_perch_directly(actor_index, ((s_actor_path_plan_view *)actor)->frame.target.reference))
 				*route_mode = 2;
 		}
 		break;
 	}
 	case 7:
 	{
-		long prop_index = ((s_1f8a70_actor *)actor)->frame.target.index;
+		long prop_index = ((s_actor_path_plan_view *)actor)->frame.target.index;
 		s_prop_node_view *node = prop_node_get(prop_index);
-		function_26c2d0(prop_index);
+		prop_update_path_location(prop_index);
 		s_prop_state_view *state = prop_node_state(node);
 		if (*route_mode == 1)
 		{
-			((s_1f8a70_actor *)actor)->frame.destination.point = *(point3f *)((byte *)state + 0x10);
-			((s_1f8a70_actor *)actor)->frame.destination.output_index = NONE;
+			((s_actor_path_plan_view *)actor)->frame.destination.point = *(point3f *)((byte *)state + 0x10);
+			((s_actor_path_plan_view *)actor)->frame.destination.output_index = NONE;
 		}
 		else
-			((s_1f8a70_actor *)actor)->frame.destination = state->unknown48;
-		((s_1f8a70_actor *)actor)->frame.destination_node = *(long *)((byte *)state + 0x44);
-		((s_1f8a70_actor *)actor)->frame.destination_radius = ((s_1f8a70_actor *)actor)->frame.radius;
+			((s_actor_path_plan_view *)actor)->frame.destination = state->unknown48;
+		((s_actor_path_plan_view *)actor)->frame.destination_node = *(long *)((byte *)state + 0x44);
+		((s_actor_path_plan_view *)actor)->frame.destination_radius = ((s_actor_path_plan_view *)actor)->frame.radius;
 		break;
 	}
 	default:
@@ -442,27 +448,27 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 /* plans an actor's movement: stops an actor that may not move, leaves a path it is already on, and otherwise
    sets the frame's destination, finds a route to it in the chosen mode and reports whether one was found */
 // @retail 0x1f8a70
-bool __stdcall function_1f8a70(long actor_index, long unknown)
+bool __stdcall actor_plan_path(long actor_index, long unknown)
 {
 	bool result;
 	if (actor_get(actor_index)->unknown267)
 	{
 		result = false;
-		function_1f86a0(actor_index);
+		actor_reset_movement_goal(actor_index);
 	}
 	else
 	{
 		s_actor_view *actor = actor_get(actor_index);
 		if (*((byte *)actor + 0x480))
 			result = true;
-		else if (actor->unknown504 == 2 && function_1f3230(actor_index, function_1e3920(actor_index) * 3.0f))
+		else if (actor->unknown504 == 2 && actor_has_reached_destination(actor_index, actor_get_arrival_radius(actor_index) * 3.0f))
 		{
-			function_1f8780(actor_index, false);
+			actor_on_path_arrival(actor_index, false);
 			result = true;
 		}
 		else if (actor->unknown4ac == 0 || actor->unknown4ac == 1)
 		{
-			function_1f86a0(actor_index);
+			actor_reset_movement_goal(actor_index);
 			result = true;
 		}
 		else
@@ -470,10 +476,10 @@ bool __stdcall function_1f8a70(long actor_index, long unknown)
 			bool route_found;
 			short route_mode = actor->unknown229 != 0;
 			{
-				if (function_e70b0(actor->unknown018).value == 5)
+				if (unit_action_get_pose_mode(actor->unknown018).value == 5)
 				{
-					byte *properties = (byte *)function_1e4990(actor->unknown054);
-					byte *movement = (byte *)function_1e4a50(actor->unknown054);
+					byte *properties = (byte *)character_general_settings_get(actor->unknown054);
+					byte *movement = (byte *)character_movement_settings_get(actor->unknown054);
 					if (properties && !(*properties & 2) && movement && (*movement & 0x20))
 						route_mode = 1;
 				}
@@ -486,7 +492,7 @@ bool __stdcall function_1f8a70(long actor_index, long unknown)
 			}
 			actor->unknown504 = 0;
 			*((bool *)actor + 0x5d2) = false;
-			s_type_f17a25 *path = (s_type_f17a25 *)unknown;
+			s_path_search_state *path = (s_path_search_state *)unknown;
 			bool direct = false;
 			if (!goal_from_target_kind(actor_index, actor, &route_mode, &direct))
 			{
@@ -500,10 +506,10 @@ bool __stdcall function_1f8a70(long actor_index, long unknown)
 				bool valid;
 				if (route != 0)
 					valid = route > 0 && route <= 2;
-				else if (((s_1f8a70_actor *)actor)->frame.destination_radius != 0.0f)
+				else if (((s_actor_path_plan_view *)actor)->frame.destination_radius != 0.0f)
 					valid = true;
 				else
-					valid = ((s_1f8a70_actor *)actor)->frame.destination_node != NONE;
+					valid = ((s_actor_path_plan_view *)actor)->frame.destination_node != NONE;
 				if (!valid)
 				{
 					route_found = false;
@@ -513,54 +519,54 @@ bool __stdcall function_1f8a70(long actor_index, long unknown)
 					switch (route)
 					{
 					case 2:
-						route_found = function_1f9490(actor_index, ((s_1f8a70_actor *)actor)->frame.target.reference, (s_actor_move_request *)((byte *)actor + 0x50c));
+						route_found = actor_build_direct_perch_path(actor_index, ((s_actor_path_plan_view *)actor)->frame.target.reference, (s_actor_move_request *)((byte *)actor + 0x50c));
 						break;
 					case 1:
 					{
 						s_reference reference = g_470fa0;
 						long root_index = NONE;
-						if (((s_1f8a70_actor *)actor)->frame.mode == 4 || ((s_1f8a70_actor *)actor)->frame.mode == 5 || ((s_1f8a70_actor *)actor)->frame.mode == 6)
-							reference = ((s_1f8a70_actor *)actor)->frame.target.reference;
-						else if (((s_1f8a70_actor *)actor)->frame.mode == 7)
-							root_index = function_baf80(prop_node_get(((s_1f8a70_actor *)actor)->frame.target.index)->object_index);
-						if (((s_1f8a70_actor *)actor)->frame.root_index != NONE)
-							root_index = ((s_1f8a70_actor *)actor)->frame.root_index;
+						if (((s_actor_path_plan_view *)actor)->frame.mode == 4 || ((s_actor_path_plan_view *)actor)->frame.mode == 5 || ((s_actor_path_plan_view *)actor)->frame.mode == 6)
+							reference = ((s_actor_path_plan_view *)actor)->frame.target.reference;
+						else if (((s_actor_path_plan_view *)actor)->frame.mode == 7)
+							root_index = object_get_root(prop_node_get(((s_actor_path_plan_view *)actor)->frame.target.index)->object_index);
+						if (((s_actor_path_plan_view *)actor)->frame.root_index != NONE)
+							root_index = ((s_actor_path_plan_view *)actor)->frame.root_index;
 						point3f position;
 						if (actor->unknown26c != NONE)
-						function_1caa40(actor->unknown26c, &position);
+						ai_object_get_position(actor->unknown26c, &position);
 					else
-						function_1caa40(actor->unknown018, &position);
-						s_29de21 *context = path ? (s_29de21 *)((byte *)path + 0x140d4) : NULL;
-						route_found = function_29e730((s_29e730 *)&((s_1f8a70_actor *)actor)->frame, actor_index, &position, &((s_1f8a70_actor *)actor)->frame.destination,
-							reference, context, root_index, (s_29e0f9 *)((byte *)actor + 0x50c));
+						ai_object_get_position(actor->unknown018, &position);
+						s_flight_reachability_cache *context = path ? (s_flight_reachability_cache *)((byte *)path + 0x140d4) : NULL;
+						route_found = path_build_flight_route((s_actor_flight_request *)&((s_actor_path_plan_view *)actor)->frame, actor_index, &position, &((s_actor_path_plan_view *)actor)->frame.destination,
+							reference, context, root_index, (s_flight_path_result *)((byte *)actor + 0x50c));
 						break;
 					}
 					case 0:
 						if (path)
 						{
-							function_2713c0(path, &((s_1f8a70_actor *)actor)->frame.destination, ((s_1f8a70_actor *)actor)->frame.destination_node, ((s_1f8a70_actor *)actor)->frame.destination_radius);
-							route_found = function_270930(actor_index, path, (s_path_result_view *)((byte *)actor + 0x50c));
+							path_set_destination(path, &((s_actor_path_plan_view *)actor)->frame.destination, ((s_actor_path_plan_view *)actor)->frame.destination_node, ((s_actor_path_plan_view *)actor)->frame.destination_radius);
+							route_found = path_finalize_actor_route(actor_index, path, (s_path_result_view *)((byte *)actor + 0x50c));
 						}
 						else
 						{
 							s_path_source source;
 							s_path_settings settings;
 							route_found = false;
-							function_1f90f0(actor_index, &source);
-							if (((s_1f8a70_actor *)actor)->frame.root_index != NONE)
-								source.unknown0c = ((s_1f8a70_actor *)actor)->frame.root_index;
+							actor_initialize_path_source(actor_index, &source);
+							if (((s_actor_path_plan_view *)actor)->frame.root_index != NONE)
+								source.unknown0c = ((s_actor_path_plan_view *)actor)->frame.root_index;
 							if (actor->unknown358 > 0 && !actor->unknown35e)
-								function_2705c0(&source, &actor->unknown370, actor->unknown36c, actor->unknown360, 10.0f, true);
-							function_1f9240(actor_index, &settings);
+								path_source_configure_influence(&source, &actor->unknown370, actor->unknown36c, actor->unknown360, 10.0f, true);
+							actor_build_path_settings(actor_index, &settings);
 							byte *buffer = ai_scratch_buffer_get();
-							s_type_f17a25 *state = (s_type_f17a25 *)buffer;
-							function_271300(state, (s_path_location *)((byte *)actor + 0x5b4), &settings, &source, 0);
-							function_2713c0(state, &((s_1f8a70_actor *)actor)->frame.destination, ((s_1f8a70_actor *)actor)->frame.destination_node, ((s_1f8a70_actor *)actor)->frame.destination_radius);
-							if (function_2715a0(buffer))
+							s_path_search_state *state = (s_path_search_state *)buffer;
+							path_search_initialize(state, (s_path_location *)((byte *)actor + 0x5b4), &settings, &source, 0);
+							path_set_destination(state, &((s_actor_path_plan_view *)actor)->frame.destination, ((s_actor_path_plan_view *)actor)->frame.destination_node, ((s_actor_path_plan_view *)actor)->frame.destination_radius);
+							if (path_search_run(buffer))
 							{
-								route_found = function_270930(actor_index, state, (s_path_result_view *)((byte *)actor + 0x50c));
-								if (!route_found && actor->unknown5b2[0] && ((s_1f8a70_actor *)actor)->frame.mode == 4)
-									function_262800(actor_index, ((s_1f8a70_actor *)actor)->frame.target.reference, false);
+								route_found = path_finalize_actor_route(actor_index, state, (s_path_result_view *)((byte *)actor + 0x50c));
+								if (!route_found && actor->unknown5b2[0] && ((s_actor_path_plan_view *)actor)->frame.mode == 4)
+									actor_remember_firing_position(actor_index, ((s_actor_path_plan_view *)actor)->frame.target.reference, false);
 							}
 							else
 								*(s_path_location *)((byte *)actor + 0x5b4) = *(s_path_location *)(buffer + 0x70);
@@ -580,7 +586,7 @@ bool __stdcall function_1f8a70(long actor_index, long unknown)
 				actor->unknown5e8 = 0;
 			}
 			else
-				function_1f8750(actor_index);
+				actor_record_path_failure(actor_index);
 			result = route_found;
 		}
 	}

@@ -1,12 +1,12 @@
 /* OBJECT_LIST.H: g_5107f0, the list of moving objects whose velocity carries
    the objects attached to them (defined in src/object_list.cpp, queried in
-   src/unknown_109e00.cpp), and the point velocity of such an object */
+   src/moving_platform_velocity.cpp), and the point velocity of such an object */
 
 #ifndef OBJECT_LIST_H
 #define OBJECT_LIST_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 /* an object of the list (0xe8 bytes) */
 struct s_object_list_entry

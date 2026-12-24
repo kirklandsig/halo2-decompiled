@@ -1,53 +1,53 @@
 // @flags /O1 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "loop_allocator.h"
-#include "unknown_19b516.h"
+#include "ui_widget_base.h"
 
 /* the characters whose glyphs are loaded ahead of time */
 word const g_459a60[28] = { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 0 };
 word const g_459a98[28] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 0 };
 word const *const g_459ad0 = L"0123456789";
 
-bool function_13ee20(word const *string, long font);
+bool text_string_is_ready(word const *string, long font);
 long g_470a60 = NONE;
 long g_51ea10;
 
-void function_24a190(void *p);
-void function_249fcc(c_list_24a64d *p);
-void function_24a150(void *p);
+void profile_list_rebuild(void *p);
+void profile_list_focus_preferred(c_profile_selection_list_base *p);
+void profile_list_refresh_keep_focus(void *p);
 
-// @retail 0x18f3d4 deleting c_unknown_249fa3
+// @retail 0x18f3d4 deleting c_profile_mode_list
 
-// @retail 0x18f40e destructor c_unknown_249fa3
+// @retail 0x18f40e destructor c_profile_mode_list
 
 // @retail 0x249fa3
-void c_list_24a64d::v1()
+void c_profile_selection_list_base::v1()
 {
 	g_470a60 = NONE;
-	function_24a190(this);
+	profile_list_rebuild(this);
 	((c_widget *)this)->c_widget::v9();
-	function_249fcc(this);
+	profile_list_focus_preferred(this);
 }
 
 // @retail 0x249fc0
-void c_list_24a64d::v2()
+void c_profile_selection_list_base::v2()
 {
 	g_470a60 = NONE;
 	((c_widget *)this)->c_widget::v10();
 }
 
 // @retail 0x24a01f
-void c_list_24a64d::v3()
+void c_profile_selection_list_base::v3()
 {
-	function_13ee20(g_459a98, 1);
-	function_13ee20(g_459ad0, 1);
-	function_13ee20(g_459a60, 1);
+	text_string_is_ready(g_459a98, 1);
+	text_string_is_ready(g_459ad0, 1);
+	text_string_is_ready(g_459a60, 1);
 
 	if (g_51ea10 <= 0)
 	{
 		if ((field8c != NONE && g_54e5d0.profile_index == NONE) || (field8a && g_470a60 == NONE))
 		{
-			function_24a150(this);
+			profile_list_refresh_keep_focus(this);
 			field8a = false;
 		}
 		field8c = g_54e5d0.profile_index;
@@ -59,25 +59,26 @@ void c_list_24a64d::v3()
 
 bool g_51ec90;
 
-bool function_8d7c0(void);
-void __stdcall function_148b27(long index);
+bool transport_is_started(void);
+void __stdcall saved_game_delete_and_reindex(long index);
 extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);
 
+// Deletes the unreadable profile on confirmation and clears the pending profile index.
 // @retail 0x24aad1
-bool __stdcall function_24aad1(long)
+bool __stdcall dialog_callback_delete_unreadable_profile(long)
 {
-	function_148b27(g_470a60);
+	saved_game_delete_and_reindex(g_470a60);
 	g_470a60 = NONE;
 	return true;
 }
 
 /* true when the console should sign in automatically */
 // @retail 0x24aae8
-bool function_24aae8()
+bool online_can_sign_in_automatically()
 {
 	bool result = false;
 
-	if (!g_51ec90 && function_8d7c0() && XGetAutoLogonFlag() == 1)
+	if (!g_51ec90 && transport_is_started() && XGetAutoLogonFlag() == 1)
 		result = true;
 
 	return result;

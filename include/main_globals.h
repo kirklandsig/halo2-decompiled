@@ -1,4 +1,4 @@
-/* MAIN_GLOBALS.H: the main loop's requests (main.cpp: src/unknown_12be90.cpp
+/* MAIN_GLOBALS.H: the main loop's requests (main.cpp: src/main_requests.cpp
    defines them): loading a core save, restarting or reverting the level,
    saving, quitting and switching structure bsps. They are one structure in
    retail (0x547f28..0x547f7a): the core name's address goes to strncpy, so
@@ -6,7 +6,7 @@
 #ifndef MAIN_GLOBALS_H
 #define MAIN_GLOBALS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_main_globals
 {

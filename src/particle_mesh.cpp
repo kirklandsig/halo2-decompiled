@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "frame_storage.h"
 #include "globals.h"
 #include "vector_products.h"
@@ -50,18 +50,18 @@ struct s_draw_mesh_seed { byte field_0[0x1a]; word field_1a; };
 
 typedef char check_draw_mesh_mask[offsetof(s_draw_mesh_definition, field_d8)==0xd8?1:-1];
 
-void __stdcall function_173ba0(dword mask, void *a, void *b, void const *c, real *values);
-real function_246cd0(s_particle_property const *property, real const *values);
-real function_30bf0(vector3f *v);
-vector3f *function_11d000(vector3f const *v, vector3f *out);
-matrix3x3 *function_142eb0(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
-void function_1cf50();
+void __stdcall particle_evaluate_inputs(dword mask, void *a, void *b, void const *c, real *values);
+real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
+real vector3f_normalize_get_length(vector3f *v);
+vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
+matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
+void texture_stages_apply();
 
 /* the rotation by an angle (given as its sine and cosine) about a unit axis, with the i-j term
    as (t * i) * j, the text of the matched 0x1544e0: retail's copy for the g_4687b0 axis forms
    the term that way and its other copy as (j * t) * i (axis_rotation_from_sine_cosine in
    axis_rotation_matrix.h); VC keeps a parenthesised float product's order and reschedules an
-   unparenthesised chain, so function_224fd0 needs both texts (byte match) */
+   unparenthesised chain, so particle_on_model_draw needs both texts (byte match) */
 PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;
@@ -85,21 +85,22 @@ PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, rea
 	out->left.k=tkj+axis_sine.i;
 }
 
+// Selects a mesh by seed, sets its orientation, scale, position and color, and draws its triangles.
 // @retail 0x224fd0
-void __stdcall function_224fd0(s_draw_mesh_seed const *seed, s_draw_value_cache *values,
+void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value_cache *values,
 	point3f const *position, vector3f const *direction, real scale, color4f const *color,
 	s_draw_mesh_context const *context)
 {
 	s_draw_mesh_definition const *definition=context->definition;
 	s_draw_index_span const *span=&definition->spans[seed->field_1a%definition->span_count];
 	dword mask=definition->field_d8&0xf80f;
-	function_173ba0(~values->field_44&mask,values->field_48,values->field_4c,values->field_50,values->values);
+	particle_evaluate_inputs(~values->field_44&mask,values->field_48,values->field_4c,values->field_50,values->values);
 	values->field_44|=mask;
-	real angle=function_246cd0(&definition->angle,values->values)*6.2831854820251465f;
+	real angle=particle_evaluate_scalar_property(&definition->angle,values->values)*6.2831854820251465f;
 	real sine=(real)sin(angle), cosine=(real)cos(angle);
-	real scale_i=function_246cd0(&definition->scale_x,values->values)*scale;
-	real scale_j=function_246cd0(&definition->scale_y,values->values)*scale;
-	real scale_k=function_246cd0(&definition->scale_z,values->values)*scale;
+	real scale_i=particle_evaluate_scalar_property(&definition->scale_x,values->values)*scale;
+	real scale_j=particle_evaluate_scalar_property(&definition->scale_y,values->values)*scale;
+	real scale_k=particle_evaluate_scalar_property(&definition->scale_z,values->values)*scale;
 	matrix3x3 rotation, basis;
 	switch(definition->orientation)
 	{
@@ -127,8 +128,8 @@ void __stdcall function_224fd0(s_draw_mesh_seed const *seed, s_draw_value_cache 
 	case 1:
 	case 2:
 		basis.up=*direction;
-		function_30bf0(&basis.up);
-		function_11d000(&basis.up,&basis.forward);
+		vector3f_normalize_get_length(&basis.up);
+		vector3f_get_any_perpendicular(&basis.up,&basis.forward);
 		cross3f(&basis.up,&basis.forward,&basis.left);
 		break;
 	case 3:
@@ -138,7 +139,7 @@ void __stdcall function_224fd0(s_draw_mesh_seed const *seed, s_draw_value_cache 
 		cross3f(&basis.left,&basis.up,&basis.forward);
 		break;
 	}
-	function_142eb0(&basis,&rotation,&rotation);
+	matrix3x3_concatenate(&basis,&rotation,&rotation);
 	word *indices=definition->indices;
 	D3DDevice_SetVertexData4f(12,rotation.forward.i,rotation.left.i,rotation.up.i,position->x);
 	D3DDevice_SetVertexData4f(13,rotation.forward.j,rotation.left.j,rotation.up.j,position->y);
@@ -147,6 +148,6 @@ void __stdcall function_224fd0(s_draw_mesh_seed const *seed, s_draw_value_cache 
 	if(context->constant_index!=NONE)
 		D3DDevice::SetVertexData4f(context->constant_index,color->red,color->green,color->blue,color->alpha);
 	word count=span->count, first=span->first;
-	function_1cf50();
+	texture_stages_apply();
 	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST,count,indices+first);
 }

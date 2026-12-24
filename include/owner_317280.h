@@ -5,24 +5,24 @@
 // an ordered list of entities. Retail's tables are 0x414fd0 (the first
 // interface: the destructor and the five virtuals below, in this order) and
 // 0x414fc4 (the second interface, at +0x1c). Its constructor (0x3171a0) is
-// in unknown_3171a0.cpp.
+// in havok_simulation_island_init.cpp.
 #include "holder_30dc80.h"
 #include <stddef.h>
 
-class entity_316000;
-struct s_30c110;
-void __cdecl function_30c110(s_30c110 *object);
+class c_havok_indexed_island_entity;
+struct s_havok_island_allocation_header;
+void __cdecl havok_simulation_island_free_block(s_havok_island_allocation_header *object);
 
 // a one-byte boolean with a constructor
-struct flag_3171a0
+struct s_havok_island_state_flag
 {
 	char value;
 
-	flag_3171a0(bool value_) : value((char)value_) {}
+	s_havok_island_state_flag(bool value_) : value((char)value_) {}
 };
 
 // usage figures added and taken away (0x315f60, 0x315fb0)
-struct s_315f60
+struct s_havok_constraint_storage_requirements
 {
 	long field_0;
 	long field_4;
@@ -54,38 +54,38 @@ inline void release_317280(void *data, long size)
 		} \
 	};
 
-struct pair_317280
+struct s_havok_island_overlap_pair
 {
 	long first;
 	long second;
 };
 
-struct vector_317280
+struct s_havok_island_agent_entry
 {
 	float terms[4];
 };
 
 OWNED_ARRAY_317280(longs_317280, long)
-OWNED_ARRAY_317280(vectors_317280, vector_317280)
-OWNED_ARRAY_317280(pairs_317280, pair_317280)
+OWNED_ARRAY_317280(vectors_317280, s_havok_island_agent_entry)
+OWNED_ARRAY_317280(pairs_317280, s_havok_island_overlap_pair)
 
 // an array of four-byte values whose storage starts as one value inside the
 // object
-struct inline_longs_317280
+struct s_havok_island_body_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
 	long storage[1];
 
-	inline_longs_317280()
+	s_havok_island_body_array()
 	{
 		data = storage;
 		size = 0;
 		capacity_and_flags = 1 | 0x80000000;
 	}
 
-	~inline_longs_317280()
+	~s_havok_island_body_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -96,29 +96,29 @@ struct inline_longs_317280
 
 // the ordered entity list (owned like the arrays above, with 4-byte elements,
 // its storage starting as one entity inside the object)
-struct entities_317280
+struct s_havok_ordered_island_constraints
 {
-	entity_316000 **data;
+	c_havok_indexed_island_entity **data;
 	long size;
 	unsigned long capacity_and_flags;
-	entity_316000 *storage[1];
+	c_havok_indexed_island_entity *storage[1];
 
-	entities_317280()
+	s_havok_ordered_island_constraints()
 	{
 		data = storage;
 		size = 0;
 		capacity_and_flags = 1 | 0x80000000;
 	}
 
-	~entities_317280()
+	~s_havok_ordered_island_constraints()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			release_317280(data, (capacity_and_flags & 0x7fffffff) * sizeof(entity_316000 *));
+			release_317280(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_indexed_island_entity *));
 		}
 	}
 
-	int index_of(entity_316000 *entity) const
+	int index_of(c_havok_indexed_island_entity *entity) const
 	{
 		for (int i = 0; i < size; i++)
 		{
@@ -141,14 +141,14 @@ struct entities_317280
 };
 
 // the constructor leaves the allocation word and reference count alone
-class first_base_317280 : public referenced_2d88a0
+class c_havok_island_solver_usage : public c_havok_referenced_object
 {
 public:
-	first_base_317280()
-		: referenced_2d88a0(preserve_reference()), peak(0), field_c(0), field_10(0), field_14(0), field_18(0)
+	c_havok_island_solver_usage()
+		: c_havok_referenced_object(preserve_reference()), peak(0), field_c(0), field_10(0), field_14(0), field_18(0)
 	{
 	}
-	virtual ~first_base_317280() {}
+	virtual ~c_havok_island_solver_usage() {}
 
 	long peak;
 	long field_c;
@@ -157,16 +157,16 @@ public:
 	long field_18;
 };
 
-class owner_317280 : public first_base_317280, public pair_handler_30dc80
+class c_havok_simulation_island : public c_havok_island_solver_usage, public c_havok_broadphase_pair_listener
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x2d, s_30c110, function_30c110)
+	REFERENCED_NEW_WITH_RELEASE(0x2d, s_havok_island_allocation_header, havok_simulation_island_free_block)
 
-	owner_317280(long value);
-	virtual ~owner_317280();
-	virtual void function_316060(entity_316000 *entity);
-	virtual void add(entity_316000 *entity, const s_315f60 *amount);
-	virtual void remove(entity_316000 *entity, const s_315f60 *amount);
+	c_havok_simulation_island(long value);
+	virtual ~c_havok_simulation_island();
+	virtual void havok_island_remove_constraint(c_havok_indexed_island_entity *entity);
+	virtual void add(c_havok_indexed_island_entity *entity, const s_havok_constraint_storage_requirements *amount);
+	virtual void remove(c_havok_indexed_island_entity *entity, const s_havok_constraint_storage_requirements *amount);
 	virtual void add_14(long amount);
 	virtual void remove_14(long amount);
 
@@ -175,18 +175,18 @@ public:
 
 	long field_20;
 	long field_24;
-	flag_3171a0 dirty;
-	flag_3171a0 flag_29;
+	s_havok_island_state_flag dirty;
+	s_havok_island_state_flag flag_29;
 	char unknown2a[2];
-	flag_3171a0 flag_2c;
+	s_havok_island_state_flag flag_2c;
 	char unknown2d[3];
-	flag_3171a0 flag_30;
+	s_havok_island_state_flag flag_30;
 	char unknown31[3];
 	long field_34;
 	long field_38;
-	inline_longs_317280 longs_3c;
+	s_havok_island_body_array longs_3c;
 	longs_317280 longs_4c;
-	entities_317280 ordered;
+	s_havok_ordered_island_constraints ordered;
 	vectors_317280 vectors_68;
 	pairs_317280 pairs_74;
 	pairs_317280 pairs_80;
@@ -197,16 +197,16 @@ public:
 	char flag_ae;
 };
 
-typedef char assert_owner_317280_peak[(offsetof(owner_317280, peak) == 0x8) ? 1 : -1];
-typedef char assert_owner_317280_field_18[(offsetof(owner_317280, field_18) == 0x18) ? 1 : -1];
-typedef char assert_owner_317280_field_20[(offsetof(owner_317280, field_20) == 0x20) ? 1 : -1];
-typedef char assert_owner_317280_dirty[(offsetof(owner_317280, dirty) == 0x28) ? 1 : -1];
-typedef char assert_owner_317280_flag_30[(offsetof(owner_317280, flag_30) == 0x30) ? 1 : -1];
-typedef char assert_owner_317280_longs_3c[(offsetof(owner_317280, longs_3c) == 0x3c) ? 1 : -1];
-typedef char assert_owner_317280_ordered[(offsetof(owner_317280, ordered) == 0x58) ? 1 : -1];
-typedef char assert_owner_317280_pairs_8c[(offsetof(owner_317280, pairs_8c) == 0x8c) ? 1 : -1];
-typedef char assert_owner_317280_field_a8[(offsetof(owner_317280, field_a8) == 0xa8) ? 1 : -1];
-typedef char assert_owner_317280_flag_ae[(offsetof(owner_317280, flag_ae) == 0xae) ? 1 : -1];
-typedef char assert_owner_317280_size[(sizeof(owner_317280) == 0xb0) ? 1 : -1];
+typedef char assert_owner_317280_peak[(offsetof(c_havok_simulation_island, peak) == 0x8) ? 1 : -1];
+typedef char assert_owner_317280_field_18[(offsetof(c_havok_simulation_island, field_18) == 0x18) ? 1 : -1];
+typedef char assert_owner_317280_field_20[(offsetof(c_havok_simulation_island, field_20) == 0x20) ? 1 : -1];
+typedef char assert_owner_317280_dirty[(offsetof(c_havok_simulation_island, dirty) == 0x28) ? 1 : -1];
+typedef char assert_owner_317280_flag_30[(offsetof(c_havok_simulation_island, flag_30) == 0x30) ? 1 : -1];
+typedef char assert_owner_317280_longs_3c[(offsetof(c_havok_simulation_island, longs_3c) == 0x3c) ? 1 : -1];
+typedef char assert_owner_317280_ordered[(offsetof(c_havok_simulation_island, ordered) == 0x58) ? 1 : -1];
+typedef char assert_owner_317280_pairs_8c[(offsetof(c_havok_simulation_island, pairs_8c) == 0x8c) ? 1 : -1];
+typedef char assert_owner_317280_field_a8[(offsetof(c_havok_simulation_island, field_a8) == 0xa8) ? 1 : -1];
+typedef char assert_owner_317280_flag_ae[(offsetof(c_havok_simulation_island, flag_ae) == 0xae) ? 1 : -1];
+typedef char assert_owner_317280_size[(sizeof(c_havok_simulation_island) == 0xb0) ? 1 : -1];
 
 #endif

@@ -78,14 +78,14 @@ LIBRARY = "port/library"
 # measure() has the same lists (kind "game": a file under src/; "runtime": a file of port/runtime's
 # Windows list). The compiler layer's runtime and the host layer are in every Windows link here.
 SUPPORT = {"movie": (("runtime", "memory"), ("runtime", "errors")),
-           "compression": (("game", "loop_allocator"), ("game", "unknown_24f850"), ("runtime", "clock_threads")),
+           "compression": (("game", "loop_allocator"), ("game", "loop_allocator_zlib"), ("runtime", "clock_threads")),
            "pages": (),
            "startup": ()}
 # the page allocator's holder is made in its declaring file, through the factory, as on Linux
-FACTORY = {"pages": ("unknown_081780", "pages_test_factory")}
+FACTORY = {"pages": ("network_memory_initialize", "pages_test_factory")}
 # the loader's family: its one file and the game files its fixture needs (measure_startup's list)
 STARTUP_SOURCES = ("startup",)
-STARTUP_UNITS = ("unknown_31c520", "unknown_31c540", "unknown_31c7d0", "unknown_31c940", "unknown_3724f0")
+STARTUP_UNITS = ("havok_solver_operation_writers", "havok_solver_startup_values", "havok_solver_startup", "havok_iterative_constraint_solver", "havok_system_time")
 # a call a fixture watches: port/library/test.py links the page fixture with the linker's --wrap of the
 # game's scalar delete (its MICROSOFT_SCALAR_DELETE), so every call of it reaches the fixture's observer and
 # the observer's own call reaches the real one. lld-link has no wrap for a Microsoft name, so the link's

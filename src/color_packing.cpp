@@ -1,8 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_131E50.CPP: real color to pixel32 conversion */
+/* COLOR_PACKING.CPP: real color to pixel32 conversion */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 // @retail 0x131e50
 dword __cdecl pack_color4f(const color4f *color)
@@ -74,8 +74,9 @@ dword __cdecl pack_color3f(const color3f *color)
 	return pixel;
 }
 
+// Packs an alpha and a color of three real components into a 32 bit pixel.
 // @retail 0x131f40
-dword __cdecl function_131f40(real alpha, const color3f *color)
+dword __cdecl pack_alpha_and_color3f(real alpha, const color3f *color)
 {
 	real scale = 255.0f;
 	dword pixel = 0;
@@ -111,8 +112,9 @@ dword __cdecl function_131f40(real alpha, const color3f *color)
 	return pixel;
 }
 
+// Packs an alpha into the top byte of a 32 bit pixel whose color is black.
 // @retail 0x131fc0
-dword __cdecl function_131fc0(real alpha)
+dword __cdecl pack_alpha(real alpha)
 {
 	real scale = 255.0f;
 	dword pixel = 0;

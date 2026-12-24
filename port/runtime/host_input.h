@@ -37,7 +37,7 @@ int PORT_HOST_CALL port_gamepad_claim(void);
    however short: a script's, a program's. The runtime's two backends call
    it as they plug a gamepad in */
 void PORT_HOST_CALL port_gamepad_device(int port);
-/* a gamepad's state, in the game's terms (function_124c00 reads them):
+/* a gamepad's state, in the game's terms (input_read_gamepads reads them):
    buttons, the eight digital buttons' bits (dpad up 0x01, down 0x02, left
    0x04, right 0x08, start 0x10, back 0x20, left thumb 0x40, right thumb
    0x80); analog, the eight analog buttons 0-255 (A, B, X, Y, black,
@@ -68,9 +68,9 @@ unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
 /* what the game has down by its last reads, in words ("gamepad 1: a (255)",
    the keyboard and mouse as the gamepad of their port), into SIZE bytes:
    how many buttons. It takes an analog button from the read before the last
-   (function_124c00), so both count for those eight */
+   (input_read_gamepads), so both count for those eight */
 int PORT_HOST_CALL port_gamepad_down(char *text, unsigned size);
-/* the motor speeds the game last asked for (function_124ee0) */
+/* the motor speeds the game last asked for (input_send_rumble) */
 void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned short *right);
 
 /* A backend that reads its devices when asked, instead of following a

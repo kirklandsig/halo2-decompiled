@@ -4,7 +4,7 @@
 // entry of its list, from the last, to the dispatcher's second or first
 // handler for the two kinds.
 
-class kind_30b940
+class c_havok_volume_query_shape
 {
 public:
 	virtual void slot_0() {}
@@ -15,71 +15,73 @@ public:
 	virtual long kind() const { return 0; }
 };
 
-struct item_30b940
+struct s_havok_volume_query_body
 {
-	kind_30b940 *object;
+	c_havok_volume_query_shape *object;
 };
 
-struct input_30b940;
+struct s_havok_volume_query_input;
 
-typedef void (__cdecl *handler_30b940)(item_30b940 const *first, item_30b940 const *second,
-	input_30b940 const *input, long arg_3);
+typedef void (__cdecl *handler_30b940)(s_havok_volume_query_body const *first, s_havok_volume_query_body const *second,
+	s_havok_volume_query_input const *input, long arg_3);
 
-struct dispatcher_30b940
+struct s_havok_volume_query_dispatcher
 {
 	char unknown0[0x118c];
 	handler_30b940 first[32][32];
 	handler_30b940 second[32][32];
 };
 
-struct input_30b940
+struct s_havok_volume_query_input
 {
-	dispatcher_30b940 *dispatcher;
+	s_havok_volume_query_dispatcher *dispatcher;
 };
 
-struct world_30b940
+struct s_havok_volume_query_world
 {
 	char unknown0[0xcc];
-	input_30b940 *input;
+	s_havok_volume_query_input *input;
 };
 
-class class_30b940
+class c_havok_volume_pair_query
 {
 public:
 	char unknown0[8];
-	world_30b940 *world;
-	item_30b940 item;
+	s_havok_volume_query_world *world;
+	s_havok_volume_query_body item;
 	char unknown10[0x44];
 	long kind;
 	char unknown58[0x68];
-	item_30b940 **items;
+	s_havok_volume_query_body **items;
 	int item_count;
 
-	void function_30b940(long arg_3);
-	void function_30b9b0(long arg_3);
+	void havok_volume_query_closest_points(long arg_3);
+	void havok_volume_query_penetrations(long arg_3);
 };
 
+// Queries the closest points between the volume shape and each body overlapping its bounds.
 // @retail 0x30b940
-void class_30b940::function_30b940(long arg_3)
+void c_havok_volume_pair_query::havok_volume_query_closest_points(long arg_3)
 {
-	input_30b940 *input = world->input;
-	dispatcher_30b940 *dispatcher = input->dispatcher;
+	s_havok_volume_query_input *input = world->input;
+	s_havok_volume_query_dispatcher *dispatcher = input->dispatcher;
 	for (int i = item_count - 1; i >= 0; i--)
 	{
-		item_30b940 *const &entry = items[i];
+		s_havok_volume_query_body *const &entry = items[i];
 		long other = entry->object->kind();
 		dispatcher->second[kind][other](&item, entry, input, arg_3);
 	}
 }
 
+// Tests the volume shape for penetration against each body overlapping its bounds.
 // @retail 0x30b9b0
-void class_30b940::function_30b9b0(long arg_3)
+void c_havok_volume_pair_query::havok_volume_query_penetrations(long arg_3)
 {
-	input_30b940 *input = world->input;
-	dispatcher_30b940 *dispatcher = input->dispatcher;
+	s_havok_volume_query_input *input = world->input;
+	s_havok_volume_query_dispatcher *dispatcher = input->dispatcher;
 	for (int i = item_count - 1; i >= 0; i--)
 	{
-		item_30b940 *const &entry = items[i];
+		s_havok_volume_query_body *const &entry = items[i];
 		long other = entry->object->kind();
 		dispatcher->first[kind][other](&item, entry, input, arg_3);
 	}
@@ -87,10 +89,10 @@ void class_30b940::function_30b9b0(long arg_3)
 
 void c_contact_query_transform_volume::query_second(long collector)
 {
-	((class_30b940 *)this)->function_30b940(collector);
+	((c_havok_volume_pair_query *)this)->havok_volume_query_closest_points(collector);
 }
 
 void c_contact_query_transform_volume::query_first(long collector)
 {
-	((class_30b940 *)this)->function_30b9b0(collector);
+	((c_havok_volume_pair_query *)this)->havok_volume_query_penetrations(collector);
 }

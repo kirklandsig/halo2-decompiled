@@ -1,11 +1,11 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "frame_storage.h"
 #include "effects.h"
 #include "vector_products.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-struct s_248df0
+struct s_particle_input_state
 {
 	byte field_00[8];
 	real field_08;
@@ -18,9 +18,9 @@ struct s_248df0
 };
 
 
-inline vector3f *function_4efb0(vector3f *arg_0);
+inline vector3f *vector3f_normalize_in_place(vector3f *arg_0);
 
-PRIVATE __forceinline real function_248eff(real arg_0)
+PRIVATE __forceinline real particle_wrap_view_phase(real arg_0)
 {
 	real local_0 = arg_0 - (real)real_truncate(arg_0);
 	if (local_0 < 0.f)
@@ -28,7 +28,7 @@ PRIVATE __forceinline real function_248eff(real arg_0)
 	return local_0;
 }
 
-PRIVATE __forceinline real function_248ef0(real const *arg_0)
+PRIVATE __forceinline real particle_wrap_rotation(real const *arg_0)
 {
 	long local_0 = real_truncate(*arg_0);
 	real local_1 = *arg_0 - (real)local_0;
@@ -37,10 +37,10 @@ PRIVATE __forceinline real function_248ef0(real const *arg_0)
 	return local_1;
 }
 
-PRIVATE __forceinline real function_248df1(long arg_0, void *arg_1, void *arg_2, void const *arg_3)
+PRIVATE __forceinline real particle_evaluate_input(long arg_0, void *arg_1, void *arg_2, void const *arg_3)
 {
 	real local_0 = 0.f;
-	s_248df0 const *local_1 = (s_248df0 const *)arg_3;
+	s_particle_input_state const *local_1 = (s_particle_input_state const *)arg_3;
 	s_particle_system_datum *local_2 = (s_particle_system_datum *)arg_1;
 	byte const *local_5 = (byte const *)arg_2;
 	switch (arg_0)
@@ -119,7 +119,7 @@ PRIVATE __forceinline real function_248df1(long arg_0, void *arg_1, void *arg_2,
 		}
 		break;
 	case 11:
-		if (local_1) local_0 = function_248ef0(&local_1->field_38);
+		if (local_1) local_0 = particle_wrap_rotation(&local_1->field_38);
 		break;
 	case 12:
 		if (local_1 && local_5)
@@ -129,8 +129,8 @@ PRIVATE __forceinline real function_248df1(long arg_0, void *arg_1, void *arg_2,
 			local_3.i = position->x - g_485618.position.x;
 			local_3.j = position->y - g_485618.position.y;
 			local_3.k = position->z - g_485618.position.z;
-			function_4efb0(&local_3);
-			local_0 = function_248eff(dot3f(&local_3, &g_485618.forward) * local_1->field_38);
+			vector3f_normalize_in_place(&local_3);
+			local_0 = particle_wrap_view_phase(dot3f(&local_3, &g_485618.forward) * local_1->field_38);
 		}
 		break;
 	case 13:
@@ -143,8 +143,8 @@ PRIVATE __forceinline real function_248df1(long arg_0, void *arg_1, void *arg_2,
 			local_3.j = position->y - g_485618.position.y;
 			local_3.k = position->z - g_485618.position.z;
 			cross3f(&g_485618.up, &g_485618.forward, &local_4);
-			function_4efb0(&local_3);
-			local_0 = function_248eff((local_4.k * local_3.k + local_4.j * local_3.j + local_4.i * local_3.i) * local_1->field_38);
+			vector3f_normalize_in_place(&local_3);
+			local_0 = particle_wrap_view_phase((local_4.k * local_3.k + local_4.j * local_3.j + local_4.i * local_3.i) * local_1->field_38);
 		}
 		break;
 	case 16:
@@ -154,8 +154,9 @@ PRIVATE __forceinline real function_248df1(long arg_0, void *arg_1, void *arg_2,
 	return local_0;
 }
 
+// Returns one input for a particle property using the supplied system, location and particle.
 // @retail 0x248df0
-real function_248df0(long arg_0, void *arg_1, void *arg_2, void const *arg_3)
+real particle_get_property_input(long arg_0, void *arg_1, void *arg_2, void const *arg_3)
 {
-	return function_248df1(arg_0, arg_1, arg_2, arg_3);
+	return particle_evaluate_input(arg_0, arg_1, arg_2, arg_3);
 }

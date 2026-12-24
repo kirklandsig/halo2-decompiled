@@ -288,7 +288,7 @@ def check_known():
         written = [p.name for p, t in texts.items() if p.parent == ROOT / "src" and has_body(t, ident)]
         check("known: %s is written nowhere" % ident, not written, written)
     linux = {"_ZTV24c_network_page_allocator": "??_7c_network_page_allocator@@6B@", "g_485a80": "?g_485a80@@3PAEA",
-             "_Z15function_199e2eb": "?function_199e2e@@YIX_N@Z", "_Z15function_199e2fb": None}
+             "_Z24session_lobby_leave_bothb": "?session_lobby_leave_both@@YIX_N@Z", "_Z15function_199e2fb": None}
     got = link.known_as_spelled(doubled, linux)
     check("known: a row is found under a Linux name too", got == {k: doubled[v] for k, v in linux.items() if v}, got)
     tables = {"game.o": [("both", "T", 9), ("weak", "T", 9), ("__x86.get_pc_thunk.bx", "T", 4), ("its own", "T", 1), ("asked", "U", None)],
@@ -313,7 +313,7 @@ typedef void *(__stdcall *made_allocate)(void *, long, long);
 typedef void (__stdcall *made_free)(void *, void *);
 typedef unsigned char byte;
 /* the game's own block writer, whose worker nobody has written */
-long __stdcall function_2cb510(byte *destination, long *size, byte const *source, long source_size, long level,
+long __stdcall zlib_pack_buffer(byte *destination, long *size, byte const *source, long source_size, long level,
     made_allocate allocate, made_free release, void *opaque)
 {
     return made_unwritten(*size);
@@ -322,10 +322,10 @@ long made_uncalled(long value) { return made_unwritten_too(value); }
 byte made_room[64];
 /* what the port's start asks the game for */
 long g_415440; char *g_415444, *g_415448, *g_415460, *g_4154d8, *g_46fbf0; unsigned long g_445470;
-void function_12190()
+void program_run()
 {
     long size = sizeof(made_room);
-    function_2cb510(made_room, &size, made_room, 4, 0, 0, 0, 0);
+    zlib_pack_buffer(made_room, &size, made_room, 4, 0, 0, 0, 0);
     @MORE@
 }
 """
@@ -345,7 +345,7 @@ def made_tree(name):
     if (ROOT / "build" / "port" / "shim").is_dir() and not (tree / "build" / "port" / "shim").exists():
         shutil.copytree(ROOT / "build" / "port" / "shim", tree / "build" / "port" / "shim")
     (tree / "port" / "link" / "doubled_known.tsv").write_text(
-        "?function_2cb510@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z\tport until the game's is whole\tmade up\n")
+        "?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z\tport until the game's is whole\tmade up\n")
     return tree
 
 
@@ -369,7 +369,7 @@ def check_link(jobs):
         last = (q.stdout.strip().splitlines() or [""])[-1]
         made = [p.stat().st_size > 1000 if p.exists() else None for p in (
             [tree / "build/port/small/image-run.elf"] + ([tree / "build/port/small/windows/image-msvcrt.exe"] if windows else []))]
-        named = "made_unwritten (from function_12190" in last and "made_unwritten_too" not in last
+        named = "made_unwritten (from program_run" in last and "made_unwritten_too" not in last
         right = q.returncode == want and made == [True if not want else None] * len(made) and (
             last.startswith("failed: ") and named if want else
             last.startswith("NOT A WHOLE GAME: ") and named and (last.count("made_unwritten (") == 1 + windows) if flags else

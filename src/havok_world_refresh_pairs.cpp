@@ -5,110 +5,111 @@
 // overlaps brought up to date.
 #include "growable_array_2d91d0.h"
 
-class entity_316000;
-class object_30dce0;
+class c_havok_indexed_island_entity;
+class c_havok_overlap_query_volume;
 
-struct group_30f710;
+struct s_havok_refiltered_island;
 
 // a member: the group it belongs to at +0x44
-struct member_30f710
+struct s_havok_refiltered_entity
 {
 	char unknown0[0x44];
-	group_30f710 *group;
+	s_havok_refiltered_island *group;
 };
 
-ELEMENTS_2D91D0(members_30f710, member_30f710 *);
+ELEMENTS_2D91D0(s_havok_refiltered_entities, s_havok_refiltered_entity *);
 
-struct group_30f710
+struct s_havok_refiltered_island
 {
 	char unknown0[0x28];
 	bool changed;
 	char unknown29[0x3c - 0x29];
-	members_30f710 members;
+	s_havok_refiltered_entities members;
 };
 
-ELEMENTS_2D91D0(groups_30f710, group_30f710 *);
-struct objects_30f710
+ELEMENTS_2D91D0(s_havok_refiltered_islands, s_havok_refiltered_island *);
+struct s_havok_refiltered_volumes
 {
-	ELEMENTS_2D91D0_MEMBERS(object_30dce0 *)
+	ELEMENTS_2D91D0_MEMBERS(c_havok_overlap_query_volume *)
 
-	inline object_30dce0 *&operator[](int index)
+	inline c_havok_overlap_query_volume *&operator[](int index)
 	{
 		return data[index];
 	}
 };
 
-class class_30e140
+class c_havok_entity_remover
 {
 public:
-	void function_30e140(entity_316000 *entity);
+	void havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity);
 };
 
-struct member_30c8e0;
+struct s_havok_world_entity;
 
-class owner_30c8e0
+class c_havok_entity_inserter
 {
 public:
-	void function_30df80(member_30c8e0 *member);
+	void havok_broadphase_insert_entity(s_havok_world_entity *member);
 };
 
 // a flag passed by value
-struct flag_30dce0
+struct s_havok_overlap_notify_flag
 {
 	bool value;
 
-	flag_30dce0(bool value_)
+	s_havok_overlap_notify_flag(bool value_)
 	{
 		value = value_;
 	}
 };
 
-class world_30dce0
+class c_havok_volume_refilter
 {
 public:
-	void function_30dce0(object_30dce0 *object, flag_30dce0 notify = true);
+	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify = true);
 };
 
-class class_30f710
+class c_havok_world_pair_refresher
 {
 public:
 	char unknown0[8];
-	groups_30f710 active_groups;
-	groups_30f710 inactive_groups;
+	s_havok_refiltered_islands active_groups;
+	s_havok_refiltered_islands inactive_groups;
 	char unknown20[0x120 - 0x20];
-	objects_30f710 objects;
+	s_havok_refiltered_volumes objects;
 
-	void function_30f710();
+	void havok_world_refresh_collision_pairs();
 };
 
+// Rebuilds collision pairs in active and inactive islands and refilters overlaps for every query volume.
 // @retail 0x30f710
-void class_30f710::function_30f710()
+void c_havok_world_pair_refresher::havok_world_refresh_collision_pairs()
 {
 	int i;
 	for (i = 0; i < active_groups.size; i++)
 	{
-		members_30f710 *members = &active_groups.data[i]->members;
+		s_havok_refiltered_entities *members = &active_groups.data[i]->members;
 		for (int j = 0; j < members->size; j++)
 		{
-			member_30f710 *member = members->data[j];
-			((class_30e140 *)this)->function_30e140((entity_316000 *)member);
-			((owner_30c8e0 *)this)->function_30df80((member_30c8e0 *)member);
+			s_havok_refiltered_entity *member = members->data[j];
+			((c_havok_entity_remover *)this)->havok_broadphase_remove_entity((c_havok_indexed_island_entity *)member);
+			((c_havok_entity_inserter *)this)->havok_broadphase_insert_entity((s_havok_world_entity *)member);
 			member->group->changed = true;
 		}
 	}
 	for (i = 0; i < inactive_groups.size; i++)
 	{
-		members_30f710 *members = &inactive_groups.data[i]->members;
+		s_havok_refiltered_entities *members = &inactive_groups.data[i]->members;
 		for (int j = 0; j < members->size; j++)
 		{
-			member_30f710 *member = members->data[j];
-			((class_30e140 *)this)->function_30e140((entity_316000 *)member);
-			((owner_30c8e0 *)this)->function_30df80((member_30c8e0 *)member);
+			s_havok_refiltered_entity *member = members->data[j];
+			((c_havok_entity_remover *)this)->havok_broadphase_remove_entity((c_havok_indexed_island_entity *)member);
+			((c_havok_entity_inserter *)this)->havok_broadphase_insert_entity((s_havok_world_entity *)member);
 			member->group->changed = true;
 		}
 	}
 	for (int k = 0; k < objects.size; k++)
 	{
-		((world_30dce0 *)this)->function_30dce0(objects[k]);
+		((c_havok_volume_refilter *)this)->havok_world_refilter_volume_overlaps(objects[k]);
 	}
 }

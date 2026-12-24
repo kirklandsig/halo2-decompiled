@@ -3,7 +3,7 @@
 // length, and a word.
 #include <xmmintrin.h>
 
-class class_30b710
+class c_havok_linear_cast_path
 {
 public:
 	char unknown0[8];
@@ -17,7 +17,7 @@ public:
 };
 
 // @retail 0x30b710
-void class_30b710::set(__m128 const *vector_, long value)
+void c_havok_linear_cast_path::set(__m128 const *vector_, long value)
 {
 	vector = *vector_;
 	__m128 d = _mm_mul_ps(*vector_, *vector_);

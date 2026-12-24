@@ -1,7 +1,7 @@
 // @flags /O1 /Gr
-/* UNKNOWN_2B0149.CPP: the widget item constructor */
+/* WIDGET_ITEM_CONSTRUCTOR.CPP: the widget item constructor */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "screen_widgets.h"
 
 /* no optional field of the item is present */

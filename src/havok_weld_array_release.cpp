@@ -6,8 +6,9 @@
 #include "welded_contact_entries.h"
 #include "physics_allocator.h"
 
+// Stores four welding entries locally and frees any extra storage it owns.
 // @retail 0x2f9ef0
-inline welded_2fa2f0::~welded_2fa2f0()
+inline s_havok_inline_weld_array::~s_havok_inline_weld_array()
 {
 	if ((capacity & 0x80000000) == 0)
 	{

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* UNKNOWN_012130.CPP: the builds whose game states this one can load */
+/* VERSION_COMPATIBILITY.CPP: the builds whose game states this one can load */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
 /* The game-state header also stores this version. */

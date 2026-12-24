@@ -1,18 +1,18 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_05EFD0.CPP: the host takes a player a peer adds, or refuses it.
+/* NETWORK_SESSION_PLAYER_ADD.CPP: the host takes a player a peer adds, or refuses it.
    Retail keeps all three arguments on the stack (ret 0xc); its only caller
    is the message handler's 0x94700. The disabled copy in
-   src/unknown_059ad0.cpp is the same body. */
-#include "unknown_11c920.h"
+   src/network_session_host_and_peers.cpp is the same body. */
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_075870.h"
+#include "network_session_records.h"
+#include "session_channel_observer.h"
 #include "network_message_types.h"
-#include "unknown_058dd0.h"
-#include "unknown_0662e0.h"
+#include "session_states.h"
+#include "network_configuration_records.h"
 
 struct s_network_message_player_add
 {
@@ -31,15 +31,15 @@ struct s_network_message_player_refuse
 	dword identity[3];
 };
 
-long network_session_find_member_by_channel(c_class_58d20 *session, long channel_index);
-long network_session_add_local_player(c_class_58d20 *session, long member_index, long slot, const dword *identity);
+long network_session_find_member_by_channel(c_network_game_session *session, long channel_index);
+long network_session_add_local_player(c_network_game_session *session, long member_index, long slot, const dword *identity);
 
 // @retail 0x5efd0 standard
-bool __stdcall network_session_handle_player_add(c_class_58d20 *session, long remote_index, const void *data)
+bool __stdcall network_session_handle_player_add(c_network_game_session *session, long remote_index, const void *data)
 {
 	bool result = false;
 
-	if (session_state_is_live(session) && session->function_058d20())
+	if (session_state_is_live(session) && session->is_session_host())
 	{
 		long channel_index = network_observer_find_channel(session->observer, session->value10, remote_index);
 		long member_index = network_session_find_member_by_channel(session, channel_index);

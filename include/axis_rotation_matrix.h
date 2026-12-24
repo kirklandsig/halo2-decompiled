@@ -3,7 +3,7 @@
 #ifndef AXIS_ROTATION_MATRIX_H
 #define AXIS_ROTATION_MATRIX_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "normalize3d.h"
 
 /* the rotation by an angle (given as its sine and cosine) about a unit axis, with the sine products

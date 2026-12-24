@@ -134,6 +134,13 @@ def execute(uc, entry, walker, data, kind, precision, traversal, alias):
     return bytes(uc.mem_read(HEAP, 65536)), snapshots[0]
 
 
+NAMES = {
+    0x2dd930: 'havok_tree_collect_in_planes', 0x2ddbd0: 'havok_tree_collect_in_sphere',
+    0x2dc220: 'c_havok_tree_plane_query::havok_tree_collect_within_planes',
+    0x2dce60: 'c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere',
+}
+
+
 @pytest.mark.parametrize('kind,entry,walker', [
     ('plane', 0x2dd930, 0x2dc220), ('sphere', 0x2ddbd0, 0x2dce60),
 ])
@@ -142,8 +149,8 @@ def execute(uc, entry, walker, data, kind, precision, traversal, alias):
 @pytest.mark.parametrize('alias', [False, True], ids=['separate', 'read-only-alias'])
 def test_tree_queries_against_retail(solver_images, kind, entry, walker, precision, traversal, alias):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'function_%x' % entry)
-    walk_target = address(symbols, 'class_%x::function_%x' % (walker, walker))
+    target = address(symbols, NAMES[entry])
+    walk_target = address(symbols, NAMES[walker])
     outcomes = set()
     groups_seen = set()
     for seed in range(132):

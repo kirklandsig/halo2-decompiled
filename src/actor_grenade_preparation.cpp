@@ -1,25 +1,26 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 // @flags /O2 /arch:SSE /Gr
 
-void *function_1e5380(long arg_0);
-bool function_1ff200(short arg_0, point3f const *arg_1, real arg_2, point3f const *arg_3,
+void *actor_get_current_grenade_settings(long arg_0);
+bool actor_solve_grenade_trajectory(short arg_0, point3f const *arg_1, real arg_2, point3f const *arg_3,
     real const *arg_4, bool arg_5, vector3f *arg_6, real *arg_7, real *arg_8,
     vector3f *arg_9, real *arg_10);
-bool function_1c9290(long arg_0, point3f const *arg_1, vector3f const *arg_2,
+bool ai_projectile_path_is_clear(long arg_0, point3f const *arg_1, vector3f const *arg_2,
     real arg_3, real arg_4, long arg_5, bool arg_6);
 
+// Saves a clear grenade trajectory and its target and gives the actor one second to throw.
 // @retail 0x1ffa30
-bool __stdcall function_1ffa30(s_type_c3b527 const *arg_1, long arg_0, long arg_2, long arg_3, bool arg_4)
+bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *arg_1, long arg_0, long arg_2, long arg_3, bool arg_4)
 {
     bool local_10 = false;
     s_actor_view *local_0 = actor_get(arg_0);
-    byte *local_1 = (byte *)function_1e5380(arg_0);
+    byte *local_1 = (byte *)actor_get_current_grenade_settings(arg_0);
     point3f local_2;
     if (arg_1->output_index != NONE)
     {
-        if (!function_2104b0(arg_1->output_index, &arg_1->point, &local_2))
+        if (!path_node_point_to_world(arg_1->output_index, &arg_1->point, &local_2))
             local_2 = arg_1->point;
     }
     else
@@ -32,12 +33,12 @@ bool __stdcall function_1ffa30(s_type_c3b527 const *arg_1, long arg_0, long arg_
         real local_6;
         vector3f local_7;
         real local_8;
-        if (function_1ff200(*(short *)(local_1 + 4), &local_3, *(real *)(local_1 + 0x14),
+        if (actor_solve_grenade_trajectory(*(short *)(local_1 + 4), &local_3, *(real *)(local_1 + 0x14),
             &local_2, NULL, false, &local_4, &local_5, &local_6, &local_7, &local_8) &&
-            function_1c9290(arg_0, &local_3, &local_7, local_6, local_8, arg_3, local_0->unknown26c != NONE))
+            ai_projectile_path_is_clear(arg_0, &local_3, &local_7, local_6, local_8, arg_3, local_0->unknown26c != NONE))
         {
             *(short *)((byte *)local_0 + 0x7c4) = g_510c54->field_2_3;
-            *(s_type_c3b527 *)((byte *)local_0 + 0x7d0) = *arg_1;
+            *(s_path_node_position *)((byte *)local_0 + 0x7d0) = *arg_1;
             *(long *)((byte *)local_0 + 0x7e0) = arg_2;
             *(long *)((byte *)local_0 + 0x7e4) = arg_3;
             *(vector3f *)((byte *)local_0 + 0x7e8) = local_4;

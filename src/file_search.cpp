@@ -1,14 +1,14 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_136770.CPP: file enumeration and path helpers (0x136fc0..0x1374c0) */
+/* FILE_SEARCH.CPP: file enumeration and path helpers (0x136fc0..0x1374c0) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 #include <xtl.h>
 
 #define MAXIMUM_PATH_SIZE 256
 
-struct s_type_b56524
+struct s_file_search
 {
 	dword flags;
 	short depth;
@@ -34,11 +34,11 @@ struct s_file_time
 	dword high;
 };
 
-void function_1374c0(const char *path, char *dest);
-void function_137320(char *path, const char *name);
-void function_1373c0(char *path);
+void file_path_make_absolute(const char *path, char *dest);
+void file_path_append_name(char *path, const char *name);
+void file_path_string_cut_last_part(char *path);
 
-/* retail inlines function_137320 / function_1373c0 into function_137000 at two sites only and calls them elsewhere.
+/* retail inlines file_path_append_name / file_path_string_cut_last_part into file_search_next at two sites only and calls them elsewhere.
    Built as one translation unit LTCG inlines them everywhere (/Ob2, 889 bytes) or nowhere (/Ob1 alone, 513 bytes; retail is 798),
    so the two inlined sites keep these copies and /Ob1 keeps the rest out of line. */
 inline void find_files_path_append(char *path, const char *name)
@@ -75,8 +75,9 @@ static inline char *csstrncpy(char *destination, const char *source, long size)
 	return destination;
 }
 
+// Sets up a search for the files of a directory that match a pattern.
 // @retail 0x136f00
-void function_136f00(s_type_b56524 *find, dword flags, file_reference_data *directory, const char *root)
+void file_search_begin(s_file_search *find, dword flags, file_reference_data *directory, const char *root)
 {
 	for (long i = 0; i < 16; i++)
 	{
@@ -89,8 +90,9 @@ void function_136f00(s_type_b56524 *find, dword flags, file_reference_data *dire
 	csstrncpy(find->root, root, MAXIMUM_PATH_SIZE);
 }
 
+// Closes the handles that a file search still holds open.
 // @retail 0x136fc0
-void function_136fc0(s_type_b56524 *find)
+void file_search_end(s_file_search *find)
 {
 	short depth = find->depth;
 	while (depth >= 0)
@@ -104,8 +106,9 @@ void function_136fc0(s_type_b56524 *find)
 	}
 }
 
+// Finds the next file or directory of a search, going into subdirectories if asked to.
 // @retail 0x137000
-bool function_137000(s_type_b56524 *find, file_reference_data *file, s_file_time *time)
+bool file_search_next(s_file_search *find, file_reference_data *file, s_file_time *time)
 {
 	short depth = find->depth;
 	char buffer[256] = {0};
@@ -118,7 +121,7 @@ bool function_137000(s_type_b56524 *find, file_reference_data *file, s_file_time
 		HANDLE *handle = &find->handles[depth];
 		if (*handle == INVALID_HANDLE_VALUE)
 		{
-			function_1374c0(path, buffer);
+			file_path_make_absolute(path, buffer);
 			find_files_path_append(buffer, find->root);
 			*handle = FindFirstFileA(buffer, data);
 			if (*handle == INVALID_HANDLE_VALUE)
@@ -146,7 +149,7 @@ bool function_137000(s_type_b56524 *find, file_reference_data *file, s_file_time
 			bool descended = false;
 			if (find->flags & 1)
 			{
-				function_137320(path, data->cFileName);
+				file_path_append_name(path, data->cFileName);
 				descended = true;
 				depth++;
 			}
@@ -156,10 +159,10 @@ bool function_137000(s_type_b56524 *find, file_reference_data *file, s_file_time
 				memset(file, 0, sizeof(*file));
 				file->signature = 'filo';
 				file->unknown06 = unknown06;
-				function_137320(file->path, path);
+				file_path_append_name(file->path, path);
 				if (!descended)
 				{
-					function_137320(file->path, data->cFileName);
+					file_path_append_name(file->path, data->cFileName);
 				}
 				if (time)
 				{
@@ -176,12 +179,12 @@ bool function_137000(s_type_b56524 *find, file_reference_data *file, s_file_time
 			memset(file, 0, sizeof(*file));
 			file->signature = 'filo';
 			file->unknown06 = unknown06;
-			function_137320(file->path, path);
+			file_path_append_name(file->path, path);
 			if (file->flags & 1)
 			{
-				function_1373c0(file->path);
+				file_path_string_cut_last_part(file->path);
 			}
-			function_137320(file->path, data->cFileName);
+			file_path_append_name(file->path, data->cFileName);
 			file->flags |= 1;
 			if (time)
 			{
@@ -197,8 +200,9 @@ done:
 	return result;
 }
 
+// Adds a file or directory name to the end of a path, with a backslash between.
 // @retail 0x137320
-void function_137320(char *path, const char *name)
+void file_path_append_name(char *path, const char *name)
 {
 	if (*name)
 	{
@@ -215,8 +219,9 @@ void function_137320(char *path, const char *name)
 	}
 }
 
+// Adds an extension to the end of a path, with a dot between.
 // @retail 0x137370
-void function_137370(char *path, const char *extension)
+void file_path_append_extension(char *path, const char *extension)
 {
 	if (*extension)
 	{
@@ -233,8 +238,9 @@ void function_137370(char *path, const char *extension)
 	}
 }
 
+// Cuts the last name off a path.
 // @retail 0x1373c0
-void function_1373c0(char *path)
+void file_path_string_cut_last_part(char *path)
 {
 	short index = (short)strlen(path);
 	while (index > 0 && path[index] != '\\')
@@ -244,8 +250,9 @@ void function_1373c0(char *path)
 	path[index] = 0;
 }
 
+// Splits a path in place into directory, parent directory, file name and extension.
 // @retail 0x137400
-void function_137400(char *path, char **a, char **b, char **c, char **d, bool flag)
+void file_path_string_separate_parts(char *path, char **a, char **b, char **c, char **d, bool flag)
 {
 	short length = (short)strlen(path);
 	char *end = path + length;
@@ -289,8 +296,9 @@ void function_137400(char *path, char **a, char **b, char **c, char **d, bool fl
 
 char g_453588[] = "d:\\";
 
+// Copies a path and puts the disc drive in front if it names no drive.
 // @retail 0x1374c0
-void function_1374c0(const char *path, char *dest)
+void file_path_make_absolute(const char *path, char *dest)
 {
 	dest[0] = 0;
 	char c = path[0];
@@ -312,20 +320,21 @@ void function_1374c0(const char *path, char *dest)
 	dest[MAXIMUM_PATH_SIZE - 1] = 0;
 }
 
+// Fills an array with references to the files of a directory and returns how many there are.
 // @retail 0x136770
-long function_136770(dword flags, file_reference_data *directory, long maximum_count, file_reference_data *files)
+long file_search_list_files(dword flags, file_reference_data *directory, long maximum_count, file_reference_data *files)
 {
-	s_type_b56524 find;
+	s_file_search find;
 	long count = 0;
 
-	function_136f00(&find, flags, directory, "*.*");
+	file_search_begin(&find, flags, directory, "*.*");
 	for (; count < maximum_count; count++)
 	{
-		if (!function_137000(&find, &files[count], NULL))
+		if (!file_search_next(&find, &files[count], NULL))
 		{
 			break;
 		}
 	}
-	function_136fc0(&find);
+	file_search_end(&find);
 	return count;
 }

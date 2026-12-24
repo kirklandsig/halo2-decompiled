@@ -10,10 +10,10 @@ struct lane_a_listener_array
 	long size;
 	long capacity_and_flags;
 };
-class c_2784c5 : public class_30b340
+class c_havok_overlap_volume_view : public c_havok_world_object
 {
 public:
 	lane_a_listener_array field_3c;
-	void function_315910(void *listener);
+	void havok_volume_add_overlap_listener(void *listener);
 };
 #endif

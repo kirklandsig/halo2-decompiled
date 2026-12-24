@@ -10,15 +10,15 @@
 #include "closest_hit_301a00.h"
 
 // six vectors copied one at a time (0x2e7d80): where a body sits
-struct class_2e7d80
+struct s_havok_placement_vectors
 {
 	__m128 rows[6];
 
-	class_2e7d80(const class_2e7d80 &other);
+	s_havok_placement_vectors(const s_havok_placement_vectors &other);
 };
 
 // a shape: its type from its sixth slot
-class shape_2fe830
+class c_havok_cast_shape
 {
 public:
 	virtual void slot_0() {}
@@ -30,20 +30,20 @@ public:
 };
 
 // one side of a query: a shape, a key, where it sits, and its parent side
-struct body_2fe830
+struct s_havok_linear_cast_body
 {
-	shape_2fe830 const *shape;
+	c_havok_cast_shape const *shape;
 	long key;
-	class_2e7d80 const *placement;
-	body_2fe830 const *parent;
+	s_havok_placement_vectors const *placement;
+	s_havok_linear_cast_body const *parent;
 
-	body_2fe830(body_2fe830 const *parent_, class_2e7d80 const *placement_)
+	s_havok_linear_cast_body(s_havok_linear_cast_body const *parent_, s_havok_placement_vectors const *placement_)
 	{
 		parent = parent_;
 		placement = placement_;
 	}
 
-	void set_key(long key_, shape_2fe830 const *shape_)
+	void set_key(long key_, c_havok_cast_shape const *shape_)
 	{
 		key = key_;
 		shape = shape_;
@@ -51,11 +51,11 @@ struct body_2fe830
 };
 
 // a vector copied as a whole
-struct vector_2fe830
+struct s_havok_cast_hit_vector
 {
 	__m128 value;
 
-	vector_2fe830 &operator=(vector_2fe830 const &other)
+	s_havok_cast_hit_vector &operator=(s_havok_cast_hit_vector const &other)
 	{
 		value = other.value;
 		return *this;
@@ -64,30 +64,30 @@ struct vector_2fe830
 
 // a hit: its point, with the distance or fraction in the fourth lane, and
 // its normal
-class hit_2fe830
+class c_havok_linear_cast_hit
 {
 public:
-	vector_2fe830 position;
-	vector_2fe830 normal;
+	s_havok_cast_hit_vector position;
+	s_havok_cast_hit_vector normal;
 
-	hit_2fe830() {}
+	c_havok_linear_cast_hit() {}
 
 	float distance() const { return position.value.m128_f32[3]; }
-	void take_point(vector_2fe830 const &value) { position = value; }
+	void take_point(s_havok_cast_hit_vector const &value) { position = value; }
 	void take_point(__m128 const &value) { position.value = value; }
-	void set_normal(vector_2fe830 const &value) { normal = value; }
+	void set_normal(s_havok_cast_hit_vector const &value) { normal = value; }
 	void set_normal(__m128 const &value) { normal.value = value; }
 	void set_distance(float value) { position.value.m128_f32[3] = value; }
 };
 
 // a cast's result: the hit and the two sides
-struct cast_hit_2fe830
+struct s_havok_pair_cast_result
 {
-	hit_2fe830 hit;
-	body_2fe830 const &a;
-	body_2fe830 const &b;
+	c_havok_linear_cast_hit hit;
+	s_havok_linear_cast_body const &a;
+	s_havok_linear_cast_body const &b;
 
-	cast_hit_2fe830(body_2fe830 const &a_, body_2fe830 const &b_) :
+	s_havok_pair_cast_result(s_havok_linear_cast_body const &a_, s_havok_linear_cast_body const &b_) :
 		a(a_),
 		b(b_)
 	{
@@ -95,30 +95,30 @@ struct cast_hit_2fe830
 };
 
 // a collector of cast results that stops at its early-out fraction
-class cast_collector_2fe830
+class c_havok_cast_result_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_hit(cast_hit_2fe830 const *hit) {}
+	virtual void add_hit(s_havok_pair_cast_result const *hit) {}
 
 	float early_out;
 };
 
 // a collector of hits that stops at its early-out distance
-class hit_collector_2fe830
+class c_havok_cast_point_collector
 {
 public:
 	float early_out;
 
-	virtual ~hit_collector_2fe830() {}
-	virtual void add_hit(hit_2fe830 const *candidate) {}
+	virtual ~c_havok_cast_point_collector() {}
+	virtual void add_hit(c_havok_linear_cast_hit const *candidate) {}
 };
 
 // a collector that keeps the closest hit (0x301a00)
-class closest_collector_2fe830 : public class_301a00
+class c_havok_cast_nearest_collector : public c_havok_closest_hit_collector
 {
 public:
- closest_collector_2fe830() { reset(); }
+ c_havok_cast_nearest_collector() { reset(); }
  void reset()
  {
   has_hit = false;
@@ -127,39 +127,39 @@ public:
  }
 };
 
-struct query_header_2fe830;
-struct cast_table_2fe830;
+struct s_havok_cast_distance_query;
+struct s_havok_cast_dispatch_table;
 
-typedef void (__cdecl *closest_handler_2fe830)(body_2fe830 const *a, body_2fe830 const *b, query_header_2fe830 const *header, closest_collector_2fe830 *collector);
+typedef void (__cdecl *closest_handler_2fe830)(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector);
 
 // the dispatcher's table of handlers that find two shapes' closest points
-struct cast_table_2fe830
+struct s_havok_cast_dispatch_table
 {
 	char unknown0[0x218c];
 	closest_handler_2fe830 handlers[1][32];
 };
 
 // how close counts as touching, and how many moves to try
-struct cast_config_2fe830
+struct s_havok_linear_cast_limits
 {
 	char unknown0[0x18];
 	float tolerance;
 	long iterations;
 };
 
-struct query_header_2fe830
+struct s_havok_cast_distance_query
 {
-	cast_table_2fe830 const *table;
+	s_havok_cast_dispatch_table const *table;
 	long field_4;
 	float tolerance;
-	cast_config_2fe830 const *config;
+	s_havok_linear_cast_limits const *config;
 };
 
 // a cast: the closest-point query's header, the direction the first shape
 // moves along, and two more terms
-struct query_2fe830
+struct s_havok_linear_cast_input
 {
-	query_header_2fe830 header;
+	s_havok_cast_distance_query header;
 	__m128 direction;
 	float field_20;
 	float extra_tolerance;
@@ -174,16 +174,17 @@ inline float dot3_2fe830(__m128 const &a, __m128 const &b)
 	return result;
 }
 
+// Uses successive closest points to find a hit along a sweep and reports initial contacts separately.
 // @retail 0x2fe830
-void __cdecl function_2fe830(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
+void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
 {
-	body_2fe830 const *a = (body_2fe830 const *)a_;
-	body_2fe830 const *b = (body_2fe830 const *)b_;
-	query_2fe830 const *input = (query_2fe830 const *)input_;
-	cast_collector_2fe830 *collector = (cast_collector_2fe830 *)collector_;
-	cast_collector_2fe830 *second_collector = (cast_collector_2fe830 *)second_collector_;
-	closest_collector_2fe830 closest;
-	query_header_2fe830 header = input->header;
+	s_havok_linear_cast_body const *a = (s_havok_linear_cast_body const *)a_;
+	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)b_;
+	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)input_;
+	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)collector_;
+	c_havok_cast_result_collector *second_collector = (c_havok_cast_result_collector *)second_collector_;
+	c_havok_cast_nearest_collector closest;
+	s_havok_cast_distance_query header = input->header;
 	header.tolerance += input->extra_tolerance;
 	long const first_type = a->shape->type();
 	long const second_type = b->shape->type();
@@ -193,7 +194,7 @@ void __cdecl function_2fe830(void const *a_, void const *b_, void const *input_,
 	{
 		return;
 	}
-	cast_hit_2fe830 result(*a, *b);
+	s_havok_pair_cast_result result(*a, *b);
 	result.hit.set_normal(closest.hit.normal);
 	result.hit.take_point(closest.hit.position);
 	result.hit.set_distance(closest.hit.distance());
@@ -231,15 +232,15 @@ void __cdecl function_2fe830(void const *a_, void const *b_, void const *input_,
 	}
 	result.hit.set_distance(closest.hit.distance() / (closest.hit.distance() - end_distance));
 	{
-		closest_collector_2fe830 moved_closest;
-		class_2e7d80 const &source = *a->placement;
-		class_2e7d80 moved(source);
-		body_2fe830 moved_a(a, &moved);
+		c_havok_cast_nearest_collector moved_closest;
+		s_havok_placement_vectors const &source = *a->placement;
+		s_havok_placement_vectors moved(source);
+		s_havok_linear_cast_body moved_a(a, &moved);
 		moved_a.set_key(moved_a.parent->key, a->shape);
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{
 			moved_closest.reset();
-			class_2e7d80 const *placement = a->placement;
+			s_havok_placement_vectors const *placement = a->placement;
 			__m128 const single = _mm_set_ss(result.hit.distance());
 			moved.rows[5] = _mm_add_ps(placement->rows[5], _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
 			handler(&moved_a, b, &header, &moved_closest);
@@ -278,32 +279,33 @@ void __cdecl function_2fe830(void const *a_, void const *b_, void const *input_,
 
 // an object that finds the closest points of a pair of shapes itself, in its
 // third slot
-class closest_query_2fec10
+class c_havok_cast_proximity_query
 {
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void get_closest(body_2fe830 const *a, body_2fe830 const *b, query_header_2fe830 const *header, closest_collector_2fe830 *collector) {}
+	virtual void get_closest(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector) {}
 };
 
+// Advances one shape using the pair agent to find closest points and reports initial contacts separately.
 // @retail 0x2fec10
-void class_2fec10::function_2fec10(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
+void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
 {
-	closest_query_2fec10 *query = (closest_query_2fec10 *)this;
-	body_2fe830 const *a = (body_2fe830 const *)a_;
-	body_2fe830 const *b = (body_2fe830 const *)b_;
-	query_2fe830 const *input = (query_2fe830 const *)input_;
-	cast_collector_2fe830 *collector = (cast_collector_2fe830 *)collector_;
-	cast_collector_2fe830 *second_collector = (cast_collector_2fe830 *)second_collector_;
-	closest_collector_2fe830 closest;
-	query_header_2fe830 header = input->header;
+	c_havok_cast_proximity_query *query = (c_havok_cast_proximity_query *)this;
+	s_havok_linear_cast_body const *a = (s_havok_linear_cast_body const *)a_;
+	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)b_;
+	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)input_;
+	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)collector_;
+	c_havok_cast_result_collector *second_collector = (c_havok_cast_result_collector *)second_collector_;
+	c_havok_cast_nearest_collector closest;
+	s_havok_cast_distance_query header = input->header;
 	header.tolerance += input->extra_tolerance;
 	query->get_closest(a, b, &header, &closest);
 	if (!closest.has_hit)
 	{
 		return;
 	}
-	cast_hit_2fe830 result(*a, *b);
+	s_havok_pair_cast_result result(*a, *b);
 	result.hit.set_normal(closest.hit.normal);
 	result.hit.take_point(closest.hit.position);
 	result.hit.set_distance(closest.hit.distance());
@@ -341,10 +343,10 @@ void class_2fec10::function_2fec10(void const *a_, void const *b_, void const *i
 	}
 	result.hit.set_distance(closest.hit.distance() / (closest.hit.distance() - end_distance));
 	{
-		closest_collector_2fe830 moved_closest;
-		class_2e7d80 const &source = *a->placement;
-		class_2e7d80 moved(source);
-		body_2fe830 moved_a(a, &moved);
+		c_havok_cast_nearest_collector moved_closest;
+		s_havok_placement_vectors const &source = *a->placement;
+		s_havok_placement_vectors moved(source);
+		s_havok_linear_cast_body moved_a(a, &moved);
 		moved_a.set_key(moved_a.parent->key, a->shape);
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{

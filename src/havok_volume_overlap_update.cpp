@@ -7,7 +7,7 @@
 
 // drops the null entries from an array of pointers, the others kept in order
 // @retail 0x3158d0
-static void function_3158d0(pointers_312800 *array)
+static void havok_volume_compact_overlaps(s_havok_volume_pointer_array *array)
 {
 	for (int k = array->size - 1; k >= 0; k--)
 	{
@@ -23,27 +23,28 @@ static void function_3158d0(pointers_312800 *array)
 }
 
 // passes on the pairs that begin and end
-inline void __cdecl dispatch_315a10(dispatcher_3728c0 *dispatcher, pairs_30d870 const &added, pairs_30d870 const &removed, pair_listener_315a10 *listener)
+inline void __cdecl havok_volume_dispatch_pair_changes(c_havok_overlap_dispatcher *dispatcher, s_havok_stack_pair_array const &added, s_havok_stack_pair_array const &removed, c_havok_pair_filter_interface *listener)
 {
-	dispatcher->function_3728c0(added.data, added.size, removed.data, removed.size, listener);
+	dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, removed.data, removed.size, listener);
 }
 
+// Updates the broad phase bounds, dispatches sorted pair changes and clears gaps in the overlap list.
 // @retail 0x315a10
-void overlapped_312800::function_315a10(bounds_312800 const *bounds)
+void c_havok_overlap_volume::havok_volume_update_overlaps(s_havok_query_volume_bounds const *bounds)
 {
 	if (field_8)
 	{
-		pairs_30d870 added(((world_312590 *)field_8)->pair_capacity);
-		pairs_30d870 removed(((world_312590 *)field_8)->pair_capacity);
-		handle_315a10 *handle = (collidable_315a10 *)&body.shape;
-		((world_312590 *)field_8)->pair_finder->update_bounds((void **)&handle, bounds, 1, &added, &removed);
+		s_havok_stack_pair_array added(((s_havok_volume_overlap_world *)field_8)->pair_capacity);
+		s_havok_stack_pair_array removed(((s_havok_volume_overlap_world *)field_8)->pair_capacity);
+		s_havok_volume_broadphase_entry *handle = (s_havok_volume_collidable *)&body.shape;
+		((s_havok_volume_overlap_world *)field_8)->pair_finder->update_bounds((void **)&handle, bounds, 1, &added, &removed);
 		if (added.size != 0 || removed.size != 0)
 		{
-			function_372b50(added.data, added.size);
-			function_372b50(removed.data, removed.size);
-			world_312590 *world = (world_312590 *)field_8;
-			dispatch_315a10(world->dispatcher, added, removed, world->pair_listener);
-			function_3158d0(&field_3c);
+			havok_broadphase_prepare_pair_list(added.data, added.size);
+			havok_broadphase_prepare_pair_list(removed.data, removed.size);
+			s_havok_volume_overlap_world *world = (s_havok_volume_overlap_world *)field_8;
+			havok_volume_dispatch_pair_changes(world->dispatcher, added, removed, world->pair_listener);
+			havok_volume_compact_overlaps(&field_3c);
 		}
 	}
 }

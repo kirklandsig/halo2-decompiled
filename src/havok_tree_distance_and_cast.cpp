@@ -12,9 +12,9 @@
 #include "side_bounds_2e9140.h"
 #include <xmmintrin.h>
 
-__forceinline void timer_add_2ea940(char const *label)
+__forceinline void havok_timer_add_mark(char const *label)
 {
-	timer_mark_2ebc80 *mark = (timer_mark_2ebc80 *)g_480154;
+	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154;
 	bool const room = (char *)mark < g_480158;
 	if (room)
 	{
@@ -39,7 +39,7 @@ struct c_query_transform
 };
 
 // where a body sits: two vectors, then its transform
-struct placement_2ea940
+struct s_havok_distance_side_placement
 {
 	__m128 field_0;
 	__m128 field_10;
@@ -47,18 +47,18 @@ struct placement_2ea940
 };
 
 // a box given by its two corners
-typedef bounds_2e9140 bounds_2ea940;
+typedef s_havok_relative_bounds s_havok_part_search_box;
 
 // the keys of the parts a query found, held in place for up to 128 of them
-struct key_array_base_2ea940
+struct s_havok_key_array_base
 {
 	long *data;
 	long size;
 	long capacity_and_flags;
 
-	key_array_base_2ea940(long *buffer, unsigned long capacity)
+	s_havok_key_array_base(long *buffer, unsigned long capacity)
 		: data(buffer), size(0), capacity_and_flags(capacity | 0x80000000) {}
-	~key_array_base_2ea940()
+	~s_havok_key_array_base()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -68,14 +68,14 @@ struct key_array_base_2ea940
 	}
 };
 
-struct key_array_2ea940 : key_array_base_2ea940
+struct s_havok_key_array_with_buffer : s_havok_key_array_base
 {
 	long storage[128];
 
-	key_array_2ea940() : key_array_base_2ea940(storage, 128) {}
+	s_havok_key_array_with_buffer() : s_havok_key_array_base(storage, 128) {}
 };
 
-class shape_2ea940
+class c_havok_distance_shape_view
 {
 public:
 	virtual void slot_0() {}
@@ -86,67 +86,67 @@ public:
 	// the shape's kind
 	virtual long kind() const { return 0; }
 	// the shape's bounds under a transform, widened by a tolerance
-	virtual void bounds(c_query_transform const *transform, float tolerance, bounds_2ea940 *out) const {}
+	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_part_search_box *out) const {}
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	// the keys of the parts whose bounds overlap a box
-	virtual void overlapping_keys(bounds_2ea940 const *bounds, key_array_2ea940 *keys) const {}
+	virtual void overlapping_keys(s_havok_part_search_box const *bounds, s_havok_key_array_with_buffer *keys) const {}
 	// a container's part, built in the buffer given when it must be
-	virtual shape_2ea940 const *part(long key, char *buffer) const { return 0; }
+	virtual c_havok_distance_shape_view const *part(long key, char *buffer) const { return 0; }
 };
 
 // a shape holding a tree over the parts of a container
-class tree_shape_2ea940 : public shape_2ea940
+class c_havok_distance_tree_shape : public c_havok_distance_shape_view
 {
 public:
 	long field_4;
 	long field_8;
-	shape_2ea940 const *container;
+	c_havok_distance_shape_view const *container;
 };
 
 // the one-byte answer of a filter, returned through a hidden pointer
-class answer_2ea940
+class c_havok_part_filter_answer
 {
 public:
-	answer_2ea940() {}
+	c_havok_part_filter_answer() {}
 
 	char value;
 };
 
-struct input_2ea940;
+struct s_havok_distance_query_input;
 
 // whether one part of a container may meet the other side
-class filter_2ea940
+class c_havok_part_filter
 {
 public:
-	virtual answer_2ea940 accepts(input_2ea940 const *input, body_2ea940 const *other, body_2ea940 const *container_body, shape_2ea940 const *container, long key) const = 0;
+	virtual c_havok_part_filter_answer accepts(s_havok_distance_query_input const *input, s_havok_child_query_body const *other, s_havok_child_query_body const *container_body, c_havok_distance_shape_view const *container, long key) const = 0;
 };
 
-typedef void (__cdecl *pair_query_2ea940)(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, void *collector);
+typedef void (__cdecl *t_havok_closest_points_query)(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 // a query along a path, which also reports where the sides start touching
-typedef void (__cdecl *path_query_2ea640)(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, void *collector, void *second_collector);
+typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector, void *second_collector);
 
 // per-kind flags, then tables of query functions indexed by the kinds of the
 // two sides
-struct dispatcher_2ea940
+struct s_havok_distance_and_cast_table
 {
 	char unknown0[0x218c];
-	pair_query_2ea940 queries_218c[32][32];
-	path_query_2ea640 path_queries_318c[32][32];
+	t_havok_closest_points_query queries_218c[32][32];
+	t_havok_linear_cast_query path_queries_318c[32][32];
 };
 
 // a query's input: the dispatcher, the filter and the tolerance
-struct input_2ea940
+struct s_havok_distance_query_input
 {
-	dispatcher_2ea940 *dispatcher;
-	filter_2ea940 *filter;
+	s_havok_distance_and_cast_table *dispatcher;
+	c_havok_part_filter *filter;
 	float tolerance;
 };
 
-class tree_part_2ea830
+class c_havok_nearest_part_container
 {
 public:
 	virtual void slot_0() {}
@@ -163,11 +163,11 @@ public:
 	virtual void slot_11() {}
 	virtual void slot_12() {}
 	// a container's part, built in the buffer given when it must be
-	virtual tree_part_2ea830 const *part(long key, char *buffer) const { return 0; }
+	virtual c_havok_nearest_part_container const *part(long key, char *buffer) const { return 0; }
 };
 
 // runs the queries of one part of a pair
-class pair_agent_2ea410
+class c_havok_part_agent
 {
 public:
 	virtual void slot_0() {}
@@ -175,9 +175,9 @@ public:
 	virtual void slot_2(void const *a, void const *b, void const *input, void *collector) {}
 };
 
-struct part_body_2ea830
+struct s_havok_nearest_part_side
 {
-	tree_part_2ea830 const *shape;
+	c_havok_nearest_part_container const *shape;
 	long key;
 	void const *placement;
 	void const *parent;
@@ -187,23 +187,23 @@ struct part_body_2ea830
 // path, give the parts, and each part a filter accepts is passed on to the
 // path query for the two kinds
 // @retail 0x2ea640
-void __cdecl function_2ea640(void const *a_, void const *b_, void const *input_, void *collector, void *second_collector)
+void __cdecl havok_tree_query_linear_cast(void const *a_, void const *b_, void const *input_, void *collector, void *second_collector)
 {
-	body_2ea940 const *a = (body_2ea940 const *)a_;
-	body_2ea940 const *b = (body_2ea940 const *)b_;
-	input_2ea940 const *input = (input_2ea940 const *)input_;
-	timer_add_2ea940("LtBvTree");
-	bounds_2e9140 bounds;
-	function_2e9140(a, b, input, &bounds);
-	tree_shape_2ea940 const *tree = (tree_shape_2ea940 const *)b->shape;
-	key_array_2ea940 keys;
+	s_havok_child_query_body const *a = (s_havok_child_query_body const *)a_;
+	s_havok_child_query_body const *b = (s_havok_child_query_body const *)b_;
+	s_havok_distance_query_input const *input = (s_havok_distance_query_input const *)input_;
+	havok_timer_add_mark("LtBvTree");
+	s_havok_relative_bounds bounds;
+	havok_compute_swept_bounds(a, b, input, &bounds);
+	c_havok_distance_tree_shape const *tree = (c_havok_distance_tree_shape const *)b->shape;
+	s_havok_key_array_with_buffer keys;
 	tree->overlapping_keys(&bounds, &keys);
-	timer_add_2ea940("StNarrowPhase");
-	long const kind_a = ((shape_2ea940 const *)a->shape)->kind();
-	body_2ea940 child;
+	havok_timer_add_mark("StNarrowPhase");
+	long const kind_a = ((c_havok_distance_shape_view const *)a->shape)->kind();
+	s_havok_child_query_body child;
 	long const *key = keys.data;
 	long const *const end = key + keys.size;
-	shape_2ea940 const *container = tree->container;
+	c_havok_distance_shape_view const *container = tree->container;
 	child.parent = b;
 	child.placement = b->placement;
 	__declspec(align(16)) char buffer[0x100];
@@ -211,25 +211,25 @@ void __cdecl function_2ea640(void const *a_, void const *b_, void const *input_,
 	{
 		if (input->filter->accepts(input, a, b, container, *key).value)
 		{
-			shape_2ea940 const *shape = container->part(*key, buffer);
-			geometry_2ea640 const geometry = { shape, *key };
-			static_cast<geometry_2ea640 &>(child) = geometry;
+			c_havok_distance_shape_view const *shape = container->part(*key, buffer);
+			s_havok_child_shape_key const geometry = { shape, *key };
+			static_cast<s_havok_child_shape_key &>(child) = geometry;
 			long const kind_b = shape->kind();
-			path_query_2ea640 query = input->dispatcher->path_queries_318c[kind_a][kind_b];
+			t_havok_linear_cast_query query = input->dispatcher->path_queries_318c[kind_a][kind_b];
 			query(a, &child, input, collector, second_collector);
 		}
 	}
-	timer_add_2ea940("lt");
+	havok_timer_add_mark("lt");
 }
 // the agent entries and their count, as an array
-struct entries_2ea830
+struct s_havok_nearest_agent_array
 {
-	agent_entry_2ea410 *data;
+	s_havok_part_agent_entry *data;
 	long size;
 };
 
 // one past the last entry
-inline agent_entry_2ea410 *end_of_2ea830(entries_2ea830 &array)
+inline s_havok_part_agent_entry *havok_nearest_agents_end(s_havok_nearest_agent_array &array)
 {
 	return array.data + array.size;
 }
@@ -237,63 +237,64 @@ inline agent_entry_2ea410 *end_of_2ea830(entries_2ea830 &array)
 // the agents of the tree's parts brought up to date, then each runs its
 // query against its part
 // @retail 0x2ea830
-void class_2ea830::function_2ea830(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	timer_add_2ebc80("LtBvTree");
-	((class_2e96a0 *)this)->function_2e96a0(a, b, input, function_2e90f0);
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
 	timer_add_2ebc80("StNarrowPhase");
-	agent_entry_2ea410 const *entry = entries;
-	agent_entry_2ea410 const *const end = end_of_2ea830(*(entries_2ea830 *)&entries);
-	body_2ea940 const *container_body = (body_2ea940 const *)b;
-	body_2ea940 part;
+	s_havok_part_agent_entry const *entry = entries;
+	s_havok_part_agent_entry const *const end = havok_nearest_agents_end(*(s_havok_nearest_agent_array *)&entries);
+	s_havok_child_query_body const *container_body = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body part;
 	part.parent = container_body;
 	part.placement = container_body->placement;
-	tree_part_2ea830 const *container = (tree_part_2ea830 const *)((tree_shape_2ea940 const *)container_body->shape)->container;
+	c_havok_nearest_part_container const *container = (c_havok_nearest_part_container const *)((c_havok_distance_tree_shape const *)container_body->shape)->container;
 	__declspec(align(16)) char buffer[0x100];
 	for (; entry != end; entry++)
 	{
-		tree_part_2ea830 const *shape = container->part(entry->key, buffer);
-		geometry_2ea640 const geometry = { shape, entry->key };
-		static_cast<geometry_2ea640 &>(part) = geometry;
+		c_havok_nearest_part_container const *shape = container->part(entry->key, buffer);
+		s_havok_child_shape_key const geometry = { shape, entry->key };
+		static_cast<s_havok_child_shape_key &>(part) = geometry;
 		entry->agent->slot_2(a, &part, input, collector);
 	}
 	timer_add_2ebc80("lt");
 }
+// Finds closest points between a tree shape and another shape without a kept agent.
 // @retail 0x2ea940
-void __cdecl function_2ea940(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, void *collector)
+void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector)
 {
-	timer_add_2ea940("LtBvTree");
+	havok_timer_add_mark("LtBvTree");
 	c_query_transform a_in_b;
-	c_query_transform const *transform_b = &((placement_2ea940 const *)b->placement)->transform;
-	c_query_transform const *transform_a = &((placement_2ea940 const *)a->placement)->transform;
+	c_query_transform const *transform_b = &((s_havok_distance_side_placement const *)b->placement)->transform;
+	c_query_transform const *transform_a = &((s_havok_distance_side_placement const *)a->placement)->transform;
 	a_in_b.inverse_product(transform_b, transform_a);
-	bounds_2ea940 bounds;
-	((shape_2ea940 const *)a->shape)->bounds(&a_in_b, input->tolerance, &bounds);
-	tree_shape_2ea940 const *tree = (tree_shape_2ea940 const *)b->shape;
-	key_array_2ea940 keys;
+	s_havok_part_search_box bounds;
+	((c_havok_distance_shape_view const *)a->shape)->bounds(&a_in_b, input->tolerance, &bounds);
+	c_havok_distance_tree_shape const *tree = (c_havok_distance_tree_shape const *)b->shape;
+	s_havok_key_array_with_buffer keys;
 	tree->overlapping_keys(&bounds, &keys);
-	timer_add_2ea940("StNarrowPhase");
-	long const kind_a = ((shape_2ea940 const *)a->shape)->kind();
+	havok_timer_add_mark("StNarrowPhase");
+	long const kind_a = ((c_havok_distance_shape_view const *)a->shape)->kind();
 	{
-		body_2ea940 child;
+		s_havok_child_query_body child;
 		long const *key = keys.data;
 		long const *const end = key + keys.size;
 		child.parent = b;
 		child.placement = b->placement;
-		shape_2ea940 const *container = tree->container;
+		c_havok_distance_shape_view const *container = tree->container;
 		__declspec(align(16)) char buffer[0x100];
 		for (; key != end; ++key)
 		{
 			if (input->filter->accepts(input, a, b, container, *key).value)
 			{
-				shape_2ea940 const *shape = container->part(*key, buffer);
-				geometry_2ea640 const geometry = { shape, *key };
-				static_cast<geometry_2ea640 &>(child) = geometry;
+				c_havok_distance_shape_view const *shape = container->part(*key, buffer);
+				s_havok_child_shape_key const geometry = { shape, *key };
+				static_cast<s_havok_child_shape_key &>(child) = geometry;
 				long const kind_b = shape->kind();
-				pair_query_2ea940 query = input->dispatcher->queries_218c[kind_a][kind_b];
+				t_havok_closest_points_query query = input->dispatcher->queries_218c[kind_a][kind_b];
 				query(a, &child, input, collector);
 			}
 		}
 	}
-	timer_add_2ea940("lt");
+	havok_timer_add_mark("lt");
 }

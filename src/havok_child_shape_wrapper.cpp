@@ -1,19 +1,20 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
-#include "unknown_1efac0.h"
+#include "base_definitions.h"
+#include "havok_bsp_surface_keys.h"
 #include "havok_reference.h"
 
-#include "unknown_1c3b70.h"
+#include "havok_bsp_rigid_body.h"
 
+// Retains one child and forwards bounding box and ray queries to it.
 // @retail 0x1c5910
-c_1c5910::~c_1c5910()
+c_havok_child_shape_wrapper::~c_havok_child_shape_wrapper()
 {
 	havok_reference_remove(field_c);
 }
 
-// @retail 0x1c5970 deleting c_1c5910
+// @retail 0x1c5970 deleting c_havok_child_shape_wrapper
 
-void c_1c5910::get_bounds(void const *transform, float tolerance, bounds_2fbcc0 *out) const
+void c_havok_child_shape_wrapper::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
-	((shape_ray_2fbb70 const *)field_c)->bounds(transform, tolerance, out);
+	((c_havok_shape_ray_query const *)field_c)->bounds(transform, tolerance, out);
 }

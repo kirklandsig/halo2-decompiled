@@ -6,11 +6,11 @@
 # sign-in with one player: the lobby. There the second gamepad's A (a
 # controller not signed in) opens its own profile choice and its A signs it in
 # with the profile the list opens on (as lobby-join-in.txt). With two signed
-# in, the first player's B signs only that player out (function_2511b6: no
+# in, the first player's B signs only that player out (session_lobby_back_pressed: no
 # guest, more than one signed in, no other controller with the same online
-# user, function_1900ff, so function_251242), and the second player stays in
-# the lobby alone. Its B there leaves (function_251242: one signed in,
-# function_199e3c), its B on the sign-in goes back to the main menu, and its B
+# user, player_slot_count_guests, so session_lobby_remove_controller), and the second player stays in
+# the lobby alone. Its B there leaves (session_lobby_remove_controller: one signed in,
+# session_lobby_begin_leave), its B on the sign-in goes back to the main menu, and its B
 # there asks whether to sign out: the dialog for its own controller
 # (s_player_slot_profile's show_dialog takes the controller of the slot's
 # profile object, also for a player signed in from a lobby). Its B keeps the

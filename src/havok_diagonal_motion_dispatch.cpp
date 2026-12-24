@@ -4,28 +4,29 @@
 
 #include "motion_31ad80.h"
 
+// Advances a body with diagonal inertia and keeps the velocities averaged over solver iterations.
 // @retail 0x31a870
-class_31a870::class_31a870(void const *position, void const *orientation)
-	: class_31ad80(position, orientation)
+c_havok_mean_velocity_motion::c_havok_mean_velocity_motion(void const *position, void const *orientation)
+	: c_havok_diagonal_inertia_motion(position, orientation)
 {
 }
 
-void const *class_31ad80::read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result)
+void const *c_havok_diagonal_inertia_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
-	return function_31b4c0(&step->delta_time, scale, (solver_result_31a8c0 const *)result);
+	return havok_diagonal_motion_apply_solution(&step->delta_time, scale, (s_havok_solver_motion_result const *)result);
 }
 
-void const *class_31a870::read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result)
+void const *c_havok_mean_velocity_motion::read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
 {
-	return function_31a8c0(&step->delta_time, scale, (solver_result_31a8c0 const *)result);
+	return havok_mean_velocity_motion_advance(&step->delta_time, scale, (s_havok_solver_motion_result const *)result);
 }
 
-void class_31ad80::set_inertia(float const *rows)
+void c_havok_diagonal_inertia_motion::set_inertia(float const *rows)
 {
 	set_inertia_diagonal(*(hkRotation const *)rows);
 }
 
-void class_31ad80::set_inverse_inertia(info_319ab0 const *info)
+void c_havok_diagonal_inertia_motion::set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info)
 {
 	set_inverse_diagonal(*(hkRotation const *)info);
 }

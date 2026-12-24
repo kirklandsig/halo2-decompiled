@@ -1,10 +1,10 @@
 // @flags /O2 /Gr
-/* UNKNOWN_137DD0.CPP: the game options (0x1118 bytes, kept at +8 of the
+/* GAME_OPTIONS_DEFAULTS.CPP: the game options (0x1118 bytes, kept at +8 of the
    game globals g_4e6948): their defaults and starting a game with them */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_19d220.h"
+#include "game_variant_validation.h"
 #include <string.h>
 
 struct s_game_options
@@ -29,7 +29,7 @@ struct s_game_options
 };
 
 /* the game globals as this file sees them */
-struct s_game_globals_137dd0
+struct s_game_globals_options_view
 {
 	byte unknown00[8];
 	s_game_options options;
@@ -43,17 +43,18 @@ struct s_game_globals_137dd0
 	short value11fa;
 };
 
-bool function_19d650(s_game_variant *variant);
+bool game_variant_validate_or_reset(s_game_variant *variant);
 void transport_get_random_bytes(long count, byte *buffer);
 
 byte g_510c49;
-/* unknown_12b070.cpp */
+/* main_frame_timing.cpp */
 extern short g_485ac0;
 
-#define GAME_GLOBALS ((s_game_globals_137dd0 *)g_4e6948)
+#define GAME_GLOBALS ((s_game_globals_options_view *)g_4e6948)
 
+// Copies the options into the game globals, corrects the variant, sets the random seed and resets counts.
 // @retail 0x137dd0
-void function_137dd0(s_game_options const *options)
+void game_options_apply(s_game_options const *options)
 {
 	s_game_options const *const *options_reference = &options;
 
@@ -61,7 +62,7 @@ void function_137dd0(s_game_options const *options)
 	GAME_GLOBALS->options.unknown124 = false;
 	if (GAME_GLOBALS->options.state == 2 || g_4e6948->mode_180)
 	{
-		function_19d650(&GAME_GLOBALS->options.variant);
+		game_variant_validate_or_reset(&GAME_GLOBALS->options.variant);
 	}
 	g_4e7408->unknown0 = GAME_GLOBALS->options.field_8_4;
 	GAME_GLOBALS->flag1121 = false;
@@ -70,8 +71,9 @@ void function_137dd0(s_game_options const *options)
 	GAME_GLOBALS->value1130 = 0;
 }
 
+// Fills game options with the defaults of a campaign game: difficulty, tick rate, random id and seed.
 // @retail 0x138110
-void function_138110(s_game_options *options)
+void game_options_set_defaults(s_game_options *options)
 {
 	long ticks;
 

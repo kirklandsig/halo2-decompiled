@@ -1,5 +1,5 @@
 // the Bink library (third-party code)
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 // @stub 0x3e2820
 int __stdcall BinkSetMemory(void *(__stdcall *allocate)(unsigned long), void (__stdcall *free)(void *))
@@ -7,8 +7,8 @@ int __stdcall BinkSetMemory(void *(__stdcall *allocate)(unsigned long), void (__
 	return 0;
 }
 
-/* called by unknown_01e930.cpp with 0 */
-/* Bink library functions called by unknown_01e930.cpp */
+/* called by movie_player.cpp with 0 */
+/* Bink library functions called by movie_player.cpp */
 // @stub 0x3e2330
 int __stdcall function_3e2330(void *movie) { return 0; }
 // @stub 0x3e2870

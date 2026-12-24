@@ -4,8 +4,9 @@
 // its list's owner at itself.
 #include "world_object_30b340.h"
 
+// Retains a shape, initializes its broadphase type and links the property list back to the object.
 // @retail 0x30b340
-class_30b340::class_30b340(referenced_2d88a0 *object_, long value)
+c_havok_world_object::c_havok_world_object(c_havok_referenced_object *object_, long value)
 	: field_8(0), body(object_), handle(value)
 {
 	list.owner = this;

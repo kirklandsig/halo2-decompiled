@@ -14,9 +14,9 @@
 # opens its own change teams page, B back and B. Then the fourth player quits
 # through its pause screen's first entry and dialog: three players on two teams
 # are left and the game goes on; then the second player quits: two players are
-# left, both on one team, and the game ends by itself (function_158c00 counts
+# left, both on one team, and the game ends by itself (game_engine_count_teams_still_in_play counts
 # the teams with an active player, not the players: fewer than two ends the
-# round, function_158d20). The post-game statistics' B back to the lobby, the
+# round, game_engine_find_last_side_in_play). The post-game statistics' B back to the lobby, the
 # third player's B there (it signs out), B out to the main menu. Needs the
 # player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 1750 --game-start --cache menus-game

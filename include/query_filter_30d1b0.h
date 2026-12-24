@@ -3,14 +3,14 @@
 
 #include "reference_counted_2d88a0.h"
 
-class listeners_30d1b0;
+class c_havok_default_collision_filter;
 
 // The world's default filter has four query interfaces after its reference header.
-class part_a_30d250
+class c_havok_filter_reference_base
 {
 public:
-	part_a_30d250() : reference_count(1) {}
-	virtual listeners_30d1b0 *function_30d250(unsigned int flags) = 0;
+	c_havok_filter_reference_base() : reference_count(1) {}
+	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags) = 0;
 #if GAME_BUILD
 	/* The four slots every reference-counted object has: the whole game calls them through retail's table 0x4138dc.
 	   verified at 0x4138dc */
@@ -23,42 +23,42 @@ public:
 	unsigned short reference_count;
 };
 
-class listener_a_30d1b0
+class c_havok_object_collision_filter
 {
 public:
-	virtual void function_30d220(bool *, long, long) = 0;
+	virtual void havok_default_accept_body_pair(bool *, long, long) = 0;
 };
 
-class listener_b_30d1b0
+class c_havok_collection_collision_filter
 {
 public:
-	virtual void function_30d200(bool *, long, long, long, long, long) = 0;
-	virtual listeners_30d1b0 *function_30d250(unsigned int flags);
+	virtual void havok_default_accept_collection_collision(bool *, long, long, long, long, long) = 0;
+	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags);
 };
 
-class listener_c_30d1b0
+class c_havok_ray_child_filter
 {
 public:
-	virtual void function_30d210(bool *, long, long, long) = 0;
-	virtual listeners_30d1b0 *function_30d250(unsigned int flags);
+	virtual void havok_default_accept_collection_ray(bool *, long, long, long) = 0;
+	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags);
 };
 
-class listener_d_30d1b0
+class c_havok_ray_object_filter
 {
 public:
 	virtual void accept_ray(bool *, long, long) = 0;
 };
 
-class listeners_30d1b0 : public part_a_30d250, public listener_a_30d1b0,
-	public listener_b_30d1b0, public listener_c_30d1b0, public listener_d_30d1b0
+class c_havok_default_collision_filter : public c_havok_filter_reference_base, public c_havok_object_collision_filter,
+	public c_havok_collection_collision_filter, public c_havok_ray_child_filter, public c_havok_ray_object_filter
 {
 public:
 	REFERENCED_NEW_2D88A0(0x22)
-	listeners_30d1b0();
-	virtual listeners_30d1b0 *function_30d250(unsigned int flags);
-	virtual void function_30d220(bool *, long, long);
-	virtual void function_30d200(bool *, long, long, long, long, long);
-	virtual void function_30d210(bool *, long, long, long);
+	c_havok_default_collision_filter();
+	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags);
+	virtual void havok_default_accept_body_pair(bool *, long, long);
+	virtual void havok_default_accept_collection_collision(bool *, long, long, long, long, long);
+	virtual void havok_default_accept_collection_ray(bool *, long, long, long);
 	virtual void accept_ray(bool *, long, long);
 };
 

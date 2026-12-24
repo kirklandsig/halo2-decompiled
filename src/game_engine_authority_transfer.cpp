@@ -1,18 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_162060.CPP: the game engine's update after a round starts (part
-   of unknown_1523c0.cpp in the original): it refreshes the netgame entries and
+/* GAME_ENGINE_AUTHORITY_TRANSFER.CPP: the game engine's update after a round starts (part
+   of multiplayer_mode_classes.cpp in the original): it refreshes the netgame entries and
    the teams, creates the engine's simulation entities when the simulation
    world is the authority, then starts the round's timers and ends the game
    for teams or players already past the score limit */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
-#include "unknown_157450.h"
-#include "unknown_xa19f52.h"
+#include "game_engine_shared_rules.h"
+#include "simulation_world_entities.h"
 
-/* the players, as read here (0x21c bytes, unknown_157450.cpp) */
-struct s_162060_player
+/* the players, as read here (0x21c bytes, game_engine_shared_rules.cpp) */
+struct s_player_respawn_clock_view
 {
 	byte unknown000[0x2c];
 	long unit_index;
@@ -22,40 +22,40 @@ struct s_162060_player
 	long respawn_seconds;
 };
 
-struct s_162060_player_iterator
+struct s_round_recovery_player_iterator
 {
-	s_162060_player *player;
+	s_player_respawn_clock_view *player;
 	s_record_pool *data;
 	long datum_index;
 	long index;
 };
 
 /* the fields of the game options and the engine globals read here */
-struct s_162060_options_view
+struct s_round_time_limit_view
 {
 	byte unknown000[0x190];
 	long time_limit;
 };
 
-struct s_162060_globals_view
+struct s_round_start_time_view
 {
 	byte unknown00[0x70];
 	long round_start_time;
 };
 
-/* the entity table of the simulation world (unknown_08ad30.cpp) */
+/* the entity table of the simulation world (simulation_entity_table.cpp) */
 struct c_entry_table
 {
-	void function_08a400(dword identifier);
+	void capture_from_game(dword identifier);
 };
 
 long entity_table_new_entity(c_entry_table *table, long handler_index);
-void function_15adb0(s_netgame_entry_state *entries);
-void function_1579f0(void);
-void function_15c000(void);
-void function_a77c0(void);
-long function_1587f0(long team);
-void function_15b3a0(long team, bool a);
+void game_engine_rebind_map_items(s_netgame_entry_state *entries);
+void game_engine_refresh_teams(void);
+void game_engine_update_player_speeds(void);
+void game_engine_globals_create_entity(void);
+long statborg_get_team_score(long team);
+void game_engine_win_round(long team, bool a);
 bool player_iterator_next(long *iterator);
 
 /* the simulation world (g_4cf77c), read through a getter as the engine globals are */
@@ -82,7 +82,7 @@ static inline bool simulation_world_is_playing(void)
 static inline void simulation_entity_activate(c_entry_table *table, long *identifier_reference, long identifier)
 {
 	*identifier_reference = identifier;
-	table->function_08a400(identifier);
+	table->capture_from_game(identifier);
 }
 
 /* creates an entity of a type in the world's entity table */
@@ -105,8 +105,8 @@ static inline long simulation_entity_create(s_simulation_world_view *world, long
 
 static inline bool game_engine_round_in_progress(void)
 {
-	return game_engine_get() && function_xaee93d()->value6c == 1 &&
-		(g_4e6948->mode == 4 || function_xaee93d()->value_c04 == 1);
+	return game_engine_get() && game_engine_multiplayer_state()->value6c == 1 &&
+		(g_4e6948->mode == 4 || game_engine_multiplayer_state()->value_c04 == 1);
 }
 
 static inline bool engine_has_teams(void)
@@ -129,28 +129,29 @@ static inline bool engine_team_is_playing(long team)
 
 	if (engine_has_teams() && team >= 0 && team < 8)
 	{
-		result = (function_xaee93d()->playing_teams & (1 << team)) != 0;
+		result = (game_engine_multiplayer_state()->playing_teams & (1 << team)) != 0;
 	}
 	return result;
 }
 
+// Rebuilds entities, teams and timers and checks for winners when this machine takes over the game.
 // @retail 0x162060
-void __stdcall function_162060(void *engine)
+void __stdcall game_engine_on_authority_change(void *engine)
 {
 	long slot_index;
 
-	function_15adb0(function_xaee93d()->netgame_entries);
-	function_1579f0();
-	function_15c000();
+	game_engine_rebind_map_items(game_engine_multiplayer_state()->netgame_entries);
+	game_engine_refresh_teams();
+	game_engine_update_player_speeds();
 	game_engine_get()->p40();
-	if (!game_engine_get() || function_xaee93d()->index24 == NONE)
+	if (!game_engine_get() || game_engine_multiplayer_state()->index24 == NONE)
 	{
-		function_a77c0();
+		game_engine_globals_create_entity();
 	}
 
 	for (slot_index = 0; slot_index < 16; slot_index++)
 	{
-		if (!game_engine_get() || function_xaee93d()->slots[(short)slot_index] == NONE)
+		if (!game_engine_get() || game_engine_multiplayer_state()->slots[(short)slot_index] == NONE)
 		{
 			s_simulation_world_view *world = simulation_world_view_get();
 			long identifier = simulation_entity_create(world, 6);
@@ -158,41 +159,41 @@ void __stdcall function_162060(void *engine)
 			if (identifier != NONE)
 			{
 				simulation_entity_activate((c_entry_table *)&world->database->table,
-					&function_xaee93d()->slots[(short)slot_index], identifier);
+					&game_engine_multiplayer_state()->slots[(short)slot_index], identifier);
 			}
 		}
 	}
-	if (!game_engine_get() || function_xaee93d()->index28 == NONE)
+	if (!game_engine_get() || game_engine_multiplayer_state()->index28 == NONE)
 	{
 		long identifier = simulation_entity_create(simulation_world_view_get(), 7);
 
 		if (identifier != NONE)
 		{
 			simulation_entity_activate((c_entry_table *)&simulation_world_view_get()->database->table,
-				&function_xaee93d()->index28, identifier);
+				&game_engine_multiplayer_state()->index28, identifier);
 		}
 	}
 
-	if (game_engine_round_in_progress() && ((s_162060_options_view *)g_4e6948)->time_limit)
+	if (game_engine_round_in_progress() && ((s_round_time_limit_view *)g_4e6948)->time_limit)
 	{
-		long minutes = ((s_162060_options_view *)g_4e6948)->time_limit - function_xaee93d()->value_e0;
+		long minutes = ((s_round_time_limit_view *)g_4e6948)->time_limit - game_engine_multiplayer_state()->value_e0;
 
 		if (minutes < 1)
 		{
 			minutes = 1;
 		}
-		((s_162060_globals_view *)function_xaee93d())->round_start_time = g_510c54->game_time - g_510c54->field_2_3 * minutes;
+		((s_round_start_time_view *)game_engine_multiplayer_state())->round_start_time = g_510c54->game_time - g_510c54->field_2_3 * minutes;
 	}
 	if (game_engine_round_in_progress())
 	{
-		s_162060_player_iterator iterator;
+		s_round_recovery_player_iterator iterator;
 
 		iterator.data = g_4e8c24;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
-			s_162060_player *player = iterator.player;
+			s_player_respawn_clock_view *player = iterator.player;
 
 			if (player->unit_index == NONE)
 			{
@@ -210,15 +211,15 @@ void __stdcall function_162060(void *engine)
 			for (team = 0; team < 8; team++)
 			{
 				if (engine_team_is_playing(team) && g_4e6948->score_to_win &&
-					function_1587f0(team) >= g_4e6948->score_to_win)
+					statborg_get_team_score(team) >= g_4e6948->score_to_win)
 				{
-					function_15b3a0(team, 0);
+					game_engine_win_round(team, 0);
 				}
 			}
 		}
 		else
 		{
-			s_162060_player_iterator iterator;
+			s_round_recovery_player_iterator iterator;
 
 			iterator.data = g_4e8c24;
 			iterator.index = NONE;
@@ -236,7 +237,7 @@ void __stdcall function_162060(void *engine)
 
 					if (score >= score_to_win)
 					{
-						function_15b3a0(iterator.datum_index, 0);
+						game_engine_win_round(iterator.datum_index, 0);
 					}
 				}
 			}

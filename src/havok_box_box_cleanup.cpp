@@ -5,8 +5,9 @@
 #include "manifold_pair_2ef2f0.h"
 #include "single_contact_pair.h"
 
+// Hands back the id of every contact in the box manifold and deletes the agent.
 // @retail 0x2ef220
-void manifold_pair_2ef2f0::function_2ef220()
+void c_havok_box_pair_agent::havok_box_box_agent_cleanup()
 {
 	for (int i = 0; i < manifold.count; i++)
 	{

@@ -3,13 +3,13 @@
    friend requests and game invites, and the friend state as the game's
    flags (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_058ee0.h"
+#include "network_session_records.h"
+#include "party_and_match_sessions.h"
 #include "online_tasks.h"
 #include "online_friends.h"
 
@@ -17,7 +17,7 @@
 long online_friends_startup(void)
 {
 	long task_index = online_task_find(2, 0xff);
-	s_type_9df9da *task;
+	s_online_operation_record *task;
 
 	if (task_index != NONE)
 	{
@@ -47,7 +47,7 @@ long online_friends_startup(void)
 		}
 		else
 		{
-			function_6b640(task_index);
+			online_task_close(task_index);
 			task_index = NONE;
 		}
 	}
@@ -62,7 +62,7 @@ long online_friends_enumerate(DWORD controller_index)
 
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = online_task_try_get(task_index);
+		s_online_operation_record *task = online_task_try_get(task_index);
 		if (task)
 		{
 			if (SUCCEEDED(XOnlineFriendsEnumerate(controller_index, NULL, (PXONLINETASK_HANDLE)&task->handle)))
@@ -73,7 +73,7 @@ long online_friends_enumerate(DWORD controller_index)
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}
@@ -84,7 +84,7 @@ long online_friends_enumerate(DWORD controller_index)
 // @retail 0x8cd60
 short online_friends_get_latest(long task_index, XONLINE_FRIEND *friends)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	short count = 0;
 
 	if (task && online_logon_connected())
@@ -211,12 +211,12 @@ DWORD online_friend_flags_get_state(dword flags)
 
 /* retail inlines network_session_interface_get_data_4999 (0x64cf0; its file
    is built /Ob1) */
-static inline c_class_58d20 *online_session_get_live(void)
+static inline c_network_game_session *online_session_get_live(void)
 {
-	c_class_58d20 *result = 0;
+	c_network_game_session *result = 0;
 	if (g_527330.initialized)
 	{
-		c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
 		long state = session->state;
 		if (state && SESSION_STATE_IS_LIVE(state))
 			result = session;
@@ -224,7 +224,7 @@ static inline c_class_58d20 *online_session_get_live(void)
 	return result;
 }
 
-static inline s_long_pair *online_session_get_data_4999_of(c_class_58d20 *session)
+static inline s_long_pair *online_session_get_data_4999_of(c_network_game_session *session)
 {
 	s_long_pair *result = 0;
 	if (session->flag4998)
@@ -235,7 +235,7 @@ static inline s_long_pair *online_session_get_data_4999_of(c_class_58d20 *sessio
 static inline s_long_pair *online_session_get_data_4999(void)
 {
 	s_long_pair *result = 0;
-	c_class_58d20 *session = online_session_get_live();
+	c_network_game_session *session = online_session_get_live();
 	if (session)
 		result = online_session_get_data_4999_of(session);
 	return result;
@@ -244,7 +244,7 @@ static inline s_long_pair *online_session_get_data_4999(void)
 /* invites a friend to the current game session (retail reads the session
    id even when there is no session) */
 #pragma optimize("g", off)
-PRIVATE __forceinline s_long_pair *function_8cfe2(c_class_58d20 *arg_0, long arg_1)
+PRIVATE __forceinline s_long_pair *friend_invite_get_session_id(c_network_game_session *arg_0, long arg_1)
 {
  s_long_pair *local_0 = 0;
  if (arg_1 > 2 && arg_1 <= 8)
@@ -255,14 +255,14 @@ PRIVATE __forceinline s_long_pair *function_8cfe2(c_class_58d20 *arg_0, long arg
  return local_0;
 }
 #pragma optimize("", on)
-PRIVATE __forceinline s_long_pair *function_8cfe3(void)
+PRIVATE __forceinline s_long_pair *friend_invite_get_current_session_id(void)
 {
  s_long_pair *local_0 = 0;
  if (g_527330.initialized)
  {
-  c_class_58d20 *local_1 = (c_class_58d20 *)g_527330.session_a;
+  c_network_game_session *local_1 = (c_network_game_session *)g_527330.session_a;
   long local_2 = local_1->state;
-  if (local_2) local_0 = function_8cfe2(local_1, local_2);
+  if (local_2) local_0 = friend_invite_get_session_id(local_1, local_2);
  }
  return local_0;
 }
@@ -271,7 +271,7 @@ void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_)
 {
 	if (online_logon_connected())
 	{
-		XNKID *session_id = (XNKID *)function_8cfe3();
+		XNKID *session_id = (XNKID *)friend_invite_get_current_session_id();
 		XOnlineFriendsGameInvite(controller_index, *session_id, 1, friend_);
 	}
 }
@@ -298,9 +298,9 @@ struct s_online_game_invite
 };
 #pragma pack(pop)
 
-/* the online task screens (src/unknown_147f6d.cpp, src/unknown_1a2ca7.cpp) */
+/* the online task screens (src/window_manager.cpp, src/friends_and_clan_lists.cpp) */
 class c_online_task_screen;
-void function_1487c3(long controller_index, long task_index, long callback, long value, long context);
+void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context);
 void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen);
 
 /* answers a game invite through an online task (type 37) that a task
@@ -313,7 +313,7 @@ void online_game_invite_answer(DWORD controller_index, const s_online_game_invit
 	if (online_logon_connected())
 	{
 		long task_index = online_task_new_if_logged_on();
-		s_type_9df9da *task = function_6b910(task_index);
+		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
 			XONLINE_GAMEINVITE_ANSWER_INFO info;
@@ -327,7 +327,7 @@ void online_game_invite_answer(DWORD controller_index, const s_online_game_invit
 				task->flags = 1;
 				task->type = 37;
 				task->controller_index = controller_index;
-				function_1487c3(controller_index, task_index, (long)online_task_screen_end_with_error, 0, 0);
+				online_task_screen_open(controller_index, task_index, (long)online_task_screen_end_with_error, 0, 0);
 			}
 		}
 	}
@@ -369,8 +369,9 @@ struct s_friend_presence_status
 	word time0e;
 };
 
+// Decodes the state data a friend in this title publishes: activity, minutes and two small values.
 // @retail 0x8d230
-bool function_8d230(const XONLINE_FRIEND *friend_, s_friend_presence_status *status)
+bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_presence_status *status)
 {
 	bool result = false;
 	memset(status, 0, sizeof(*status));

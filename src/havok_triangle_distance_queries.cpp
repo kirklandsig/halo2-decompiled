@@ -18,7 +18,7 @@ inline void dot3_308830(float *result, __m128 const &a, __m128 const &b)
 // out: start (returns 8) when the point projects before it, end (returns 4)
 // when it projects past it, else the projection itself (returns 0)
 // @retail 0x308830
-long __cdecl function_308830(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
+long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
 {
 	__m128 const b = start;
 	__m128 const direction = _mm_sub_ps(end, b);
@@ -65,7 +65,7 @@ inline float first_term_308910(__m128 v)
 // schedules a parenthesised float term as written, and retail's divide and
 // first store follow that order)
 // @retail 0x308910
-void __cdecl function_308910(__m128 const *corners, float *out)
+void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out)
 {
 	float length_b_squared;
 	float edges_dot;
@@ -84,7 +84,7 @@ void __cdecl function_308910(__m128 const *corners, float *out)
 	out[3] = 1.0f / first_term_308910(_mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
 }
 
-struct triangle_measures_308a50
+struct s_havok_triangle_measures
 {
 	float inverse_edge_lengths[3];
 	float inverse_double_area;
@@ -93,7 +93,7 @@ struct triangle_measures_308a50
 
 // each inverse length is the estimate refined by one Newton step
 // @retail 0x308a50
-void __cdecl function_308a50(__m128 const *vertices, triangle_measures_308a50 *measures)
+void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures)
 {
 	__m128 const edge_0 = _mm_sub_ps(vertices[2], vertices[1]);
 	__m128 const edge_2 = _mm_sub_ps(vertices[0], vertices[2]);
@@ -159,7 +159,7 @@ inline void swap_308c20(float &a, float &b)
 }
 
 // the weight of each edge, of the normal, and of the last row
-struct weights_308c20
+struct s_havok_triangle_plane_weights
 {
 	float edges[3];
 	float normal;
@@ -167,22 +167,23 @@ struct weights_308c20
 };
 
 // a vector set in place
-struct vector_308c20
+struct s_havok_triangle_plane_row
 {
 	__m128 value;
 
 	void set_cross(__m128 const &a, __m128 const &b) { value = cross_308c20(a, b); }
 };
 
-struct matrix_308c20
+struct s_havok_triangle_planes
 {
-	vector_308c20 rows[4];
+	s_havok_triangle_plane_row rows[4];
 
-	vector_308c20 &column(int index) { return rows[index]; }
+	s_havok_triangle_plane_row &column(int index) { return rows[index]; }
 };
 
+// Builds the matrix of edge and face distances and writes the scaled triangle normal.
 // @retail 0x308c20
-void __cdecl function_308c20(__m128 const *corners, weights_308c20 const *weights, matrix_308c20 *out, __m128 *normal)
+void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_triangle_plane_weights const *weights, s_havok_triangle_planes *out, __m128 *normal)
 {
 	__m128 const edge_0 = _mm_sub_ps(corners[2], corners[1]);
 	__m128 const edge_1 = _mm_sub_ps(corners[0], corners[2]);
@@ -211,7 +212,7 @@ void __cdecl function_308c20(__m128 const *corners, weights_308c20 const *weight
 extern const unsigned short g_413690[7] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
 extern __declspec(align(16)) const unsigned long g_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-/* the sign mask retail keeps once (verified at 0x4124a0), shared with src/unknown_306e70.cpp */
+/* the sign mask retail keeps once (verified at 0x4124a0), shared with src/havok_box_edge_normals.cpp */
 extern __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a vector of four copies of a float
@@ -258,7 +259,7 @@ __forceinline __m128 inverse_sqrt_308d90(__m128 const &value)
 // 0 when the point lies over the triangle (the normal faces the point), 1
 // when it is nearest an edge or a corner
 // @retail 0x308d90
-int __cdecl function_308d90(__m128 const *point, __m128 const *corners, float const *terms, closest_308d90 *out)
+int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out)
 {
 	__m128 const edge_0 = _mm_sub_ps(corners[0], corners[1]);
 	__m128 const to_corner = _mm_sub_ps(corners[1], *point);
@@ -300,7 +301,7 @@ int __cdecl function_308d90(__m128 const *point, __m128 const *corners, float co
 	{
 		index += 8;
 		__m128 nearest;
-		function_308830(*point, corners[g_4136b0[index + 2]], corners[g_4136b0[index]], nearest);
+		havok_segment_find_closest_point(*point, corners[g_4136b0[index + 2]], corners[g_4136b0[index]], nearest);
 		__m128 const offset = _mm_sub_ps(*point, nearest);
 		__m128 const squares = _mm_mul_ps(offset, offset);
 		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
@@ -310,9 +311,9 @@ int __cdecl function_308d90(__m128 const *point, __m128 const *corners, float co
 		return 1;
 	}
 	__m128 first;
-	function_308830(*point, corners[index], corners[g_4136b0[index + 2]], first);
+	havok_segment_find_closest_point(*point, corners[index], corners[g_4136b0[index + 2]], first);
 	__m128 second;
-	function_308830(*point, corners[g_4136b0[index]], corners[index], second);
+	havok_segment_find_closest_point(*point, corners[g_4136b0[index]], corners[index], second);
 	__m128 const first_offset = _mm_sub_ps(*point, first);
 	__m128 const second_offset = _mm_sub_ps(*point, second);
 	float const first_squared = dot3_308d90(first_offset, first_offset);

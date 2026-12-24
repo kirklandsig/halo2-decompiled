@@ -1,13 +1,13 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "crc.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
-struct s_type_1a7926
+struct s_physics_node_matrices
 {
 	byte unknown00[8];
 	transform4x3f root_matrix;
@@ -17,10 +17,11 @@ struct s_type_1a7926
 	transform4x3f *field_50;
 };
 
-transform4x3f *function_ba160(long object_index, transform4x3f *matrix);
+transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
+// Gets the root transform, node matrices and model references for an object with a physics model.
 // @retail 0x20a9a0
-bool function_20a9a0(s_type_1a7926 *matrices, long object_index)
+bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index)
 {
 	bool result = false;
 	byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
@@ -38,7 +39,7 @@ bool function_20a9a0(s_type_1a7926 *matrices, long object_index)
 			byte *transforms = object + *(short *)(object + 0x116);
 			*(long *)&matrices->unknown00[0] = object_index;
 			*(long *)&matrices->unknown00[4] = *(long *)(object + 0xb4);
-			function_ba160(object_index, &matrices->root_matrix);
+			object_compute_world_transform(object_index, &matrices->root_matrix);
 			*(long *)&matrices->unknown3c[0] = *(long *)(definition + 0x38);
 			*(long *)&matrices->unknown3c[4] = *(long *)(model + 0x24);
 			*(byte **)&matrices->unknown3c[8] = model;
@@ -84,7 +85,7 @@ struct real_vector2d_copy
 };
 
 
-PRIVATE __forceinline void function_20aa71(vector3f *arg_0, byte const *arg_1)
+PRIVATE __forceinline void animation_copy_movement_vector(vector3f *arg_0, byte const *arg_1)
 {
 	((dword *)arg_0)[0] = ((dword const *)arg_1)[0];
 	((dword *)arg_0)[1] = ((dword const *)arg_1)[1];
@@ -118,13 +119,14 @@ void s_anim_data::movement_get(vector3f *out, long index_, real *w)
 	case 3:
 		h = header;
 		p = base + h->unknown6 + h->unknown1 + index * 16 + h->unknownc + h->unknown0;
-		function_20aa71(out, p);
+		animation_copy_movement_vector(out, p);
 		*w = ((real *)p)[3];
 		break;
 	}
 }
+// Averages translation over frame intervals and turn over frames, leaving a single sample unchanged.
 // @retail 0x20ab60
-void function_20ab60(s_anim_data *data, vector3f *sum, real *w)
+void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *w)
 {
 	byte *p;
 	long i;
@@ -183,8 +185,9 @@ void function_20ab60(s_anim_data *data, vector3f *sum, real *w)
 	}
 }
 
+// Reads the frame position and its change to the next frame, leaving the change zero at the last frame.
 // @retail 0x20ad40
-void function_20ad40(s_anim_data *data, vector3f *a, vector3f *b, long index)
+void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, long index)
 {
 	s_anim_header *h;
 
@@ -204,8 +207,9 @@ void function_20ad40(s_anim_data *data, vector3f *a, vector3f *b, long index)
 	}
 }
 
+// Adds nodes with static or animated rotation, translation or scale to the destination mask.
 // @retail 0x20adf0
-void function_20adf0(s_anim_data *data, byte *dest)
+void animation_merge_node_flags(s_anim_data *data, byte *dest)
 {
 	if (data->header->unknown1)
 	{
@@ -235,13 +239,14 @@ void function_20adf0(s_anim_data *data, byte *dest)
 		}
 	}
 }
+// Reserves game state space and allocates a separate buffer for sound permutation history and timers.
 // @retail 0x20aee0
-void function_20aee0(void)
+void sound_permutation_history_initialize(void)
 {
 	long size = 0x1880;
 	dword offset = (dword)game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 	game_state_globals.cpu_allocation_size += 0x1880;
-	function_163ba0(&game_state_globals.allocation_size_checksum, &size, 4);
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, 4);
 	g_51e9f0 = offset;
 	void *memory = VirtualAlloc(NULL, 0x1880, 0x101000, PAGE_READWRITE);
 	if (!memory)
@@ -252,8 +257,9 @@ void function_20aee0(void)
 	g_51e9ec = (byte *)memory;
 }
 
+// Frees the sound permutation buffer and clears its pointers and game state location.
 // @retail 0x20af50
-void function_20af50(void)
+void sound_permutation_history_dispose(void)
 {
 	if (!VirtualFree(g_51e9f4, 0, MEM_RELEASE))
 	{
@@ -264,8 +270,9 @@ void function_20af50(void)
 	g_51e9ec = NULL;
 }
 
+// Clears the used permutations, previous choices and sound timers for a new map.
 // @retail 0x20af90
-void function_20af90(void)
+void sound_permutation_history_reset(void)
 {
 	memset(g_51e9ec, 0, 0x1880);
 }

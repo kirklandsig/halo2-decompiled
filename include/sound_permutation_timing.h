@@ -1,10 +1,10 @@
-/* UNKNOWN_218AC0.H: a sound tag's definition and the tables of the sound
+/* SOUND_PERMUTATION_TIMING.H: a sound tag's definition and the tables of the sound
    globals (g_51ebd4) it indexes: playback parameters, pitch ranges and their
-   bounds, rate limits (src/unknown_218ac0.cpp, src/unknown_124f90.cpp) */
-#ifndef UNKNOWN_218AC0_H
-#define UNKNOWN_218AC0_H
+   bounds, rate limits (src/sound_permutation_timing.cpp, src/sound_playback.cpp) */
+#ifndef SOUND_PERMUTATION_TIMING_H
+#define SOUND_PERMUTATION_TIMING_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* a sound tag's definition */

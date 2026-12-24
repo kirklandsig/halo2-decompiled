@@ -5,7 +5,7 @@
 #include "buffered_writer_2d9e40.h"
 
 // @retail 0x2fe820
-void stream_writer_2d9e40::query(bool *result)
+void c_havok_stream_writer::query(bool *result)
 {
     *result = false;
 }

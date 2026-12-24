@@ -8,37 +8,37 @@ extern __declspec(align(16)) const unsigned long g_4124a0[4];
 #define sign_mask_2db630 g_4124a0
 
 // a vector of four copies of a float
-inline __m128 splat_2db630(float value)
+inline __m128 havok_vector_from_one_number(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-struct rotation_2db630
+struct s_havok_quaternion
 {
 	__m128 v;
 
-	void function_2db630(rotation_2db630 const &a, rotation_2db630 const &b);
-	void function_2db6f0(rotation_2db630 &out) const;
+	void havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b);
+	void havok_quaternion_get_axis(s_havok_quaternion &out) const;
 };
 
-struct vector_2db7a0
+struct s_havok_quaternion_rotated_vector
 {
 	__m128 v;
 
-	void function_2db7a0(rotation_2db630 const &rotation, vector_2db7a0 const &vector);
+	void havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
 };
 
 // the axis part: b's cross a, less a's scalar times b, plus b's scalar times
 // a; the scalar part: the four-term dot product of a and b
 // @retail 0x2db630
-void rotation_2db630::function_2db630(rotation_2db630 const &a, rotation_2db630 const &b)
+void s_havok_quaternion::havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b)
 {
 	v = _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(b.v, b.v, 0xc9), _mm_shuffle_ps(a.v, a.v, 0xd2)),
 		_mm_mul_ps(_mm_shuffle_ps(b.v, b.v, 0xd2), _mm_shuffle_ps(a.v, a.v, 0xc9)));
-	v = _mm_add_ps(v, _mm_mul_ps(splat_2db630(-a.v.m128_f32[3]), b.v));
-	v = _mm_add_ps(v, _mm_mul_ps(splat_2db630(b.v.m128_f32[3]), a.v));
+	v = _mm_add_ps(v, _mm_mul_ps(havok_vector_from_one_number(-a.v.m128_f32[3]), b.v));
+	v = _mm_add_ps(v, _mm_mul_ps(havok_vector_from_one_number(b.v.m128_f32[3]), a.v));
 	__m128 const product = _mm_mul_ps(a.v, b.v);
 	__m128 sum = _mm_add_ps(_mm_shuffle_ps(product, product, 0x4e), product);
 	sum = _mm_add_ps(sum, _mm_shuffle_ps(sum, sum, 0xb1));
@@ -50,7 +50,7 @@ void rotation_2db630::function_2db630(rotation_2db630 const &a, rotation_2db630 
 // out: this rotation scaled by the inverse length of its axis part, negated
 // when the scalar part is negative
 // @retail 0x2db6f0
-void rotation_2db630::function_2db6f0(rotation_2db630 &out) const
+void s_havok_quaternion::havok_quaternion_get_axis(s_havok_quaternion &out) const
 {
 	out.v = v;
 	__m128 const value = out.v;
@@ -69,16 +69,16 @@ void rotation_2db630::function_2db6f0(rotation_2db630 &out) const
 // the vector rotated: (2w^2 - 1) v + 2 (q . v) q + 2 w (q x v), for the axis
 // part q and scalar part w
 // @retail 0x2db7a0
-void vector_2db7a0::function_2db7a0(rotation_2db630 const &rotation, vector_2db7a0 const &vector)
+void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector)
 {
 	__m128 const b = vector.v;
 	float const w = rotation.v.m128_f32[3];
 #if GAME_BUILD
 	/* retail works this factor out on its float unit and rounds it once, when it is stored (port/README.md, "Host
 	   differences") */
-	v = _mm_mul_ps(splat_2db630((float)((double)w * w * 2.0 - 1.0)), b);
+	v = _mm_mul_ps(havok_vector_from_one_number((float)((double)w * w * 2.0 - 1.0)), b);
 #else
-	v = _mm_mul_ps(splat_2db630(w * w * 2.0f - 1.0f), b);
+	v = _mm_mul_ps(havok_vector_from_one_number(w * w * 2.0f - 1.0f), b);
 #endif
 	__m128 axis = rotation.v;
 	axis.m128_f32[3] = 0.0f;
@@ -88,6 +88,6 @@ void vector_2db7a0::function_2db7a0(rotation_2db630 const &rotation, vector_2db7
 	__m128 const cross = _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(axis, axis, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
 		_mm_mul_ps(_mm_shuffle_ps(axis, axis, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
-	v = _mm_add_ps(v, _mm_mul_ps(splat_2db630(dot * 2.0f), axis));
-	v = _mm_add_ps(v, _mm_mul_ps(splat_2db630(w * 2.0f), cross));
+	v = _mm_add_ps(v, _mm_mul_ps(havok_vector_from_one_number(dot * 2.0f), axis));
+	v = _mm_add_ps(v, _mm_mul_ps(havok_vector_from_one_number(w * 2.0f), cross));
 }

@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1EFF40.CPP: casts a ray against each shape of a lookup (built with
-   SSE, apart from its neighbours in unknown_1efac0.cpp) */
+/* COLLISION_MODEL_SEGMENT_TRACE.CPP: casts a ray against each shape of a lookup (built with
+   SSE, apart from its neighbours in havok_bsp_surface_keys.cpp) */
 
 #include <string.h>
 #include <float.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1efac0.h"
-#include "unknown_1c3b70.h"
+#include "havok_bsp_surface_keys.h"
+#include "havok_bsp_rigid_body.h"
 
 struct s_table;
 struct s_iterator
@@ -32,10 +32,10 @@ struct s_iterator
 
 struct s_mix_output;
 struct s_mix_source;
-void function_1efbd0(dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
+void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
 
-struct s_1de6d2;
-struct s_1de6d3
+struct s_bsp_collision_tree;
+struct s_bsp_trace_result
 {
  real field_0;
  plane3f const *field_4;
@@ -49,15 +49,15 @@ struct s_1de6d3
  long field_1c[256];
 };
 
-struct s_1de6d0
+struct s_bsp_trace_context
 {
  dword field_0;
- s_1de6d2 const *field_4;
+ s_bsp_collision_tree const *field_4;
  short field_8;
  dword const *field_c;
  point3f const *field_10;
  vector3f const *field_14;
- s_1de6d3 *field_18;
+ s_bsp_trace_result *field_18;
  long field_1c;
  byte field_20;
  long field_24;
@@ -68,14 +68,14 @@ struct s_lookup_ray_result
  dword position;
  short node;
  short item;
- s_1de6d3 hit;
+ s_bsp_trace_result hit;
 };
 
-void function_141590(const transform4x3f *matrix, transform4x3f *inverse);
-bool __stdcall function_1de6d0(s_1de6d0 *query, long root, real start, real end);
+void matrix4x3_invert(const transform4x3f *matrix, transform4x3f *inverse);
+bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *query, long root, real start, real end);
 
 /* the point and the vector in the matrix's frame; the point's x row is
-   summed term by term, as unknown_11c380.cpp's transform4x3f_apply_point
+   summed term by term, as trigger_volumes.cpp's transform4x3f_apply_point
    does, which keeps retail's order of the products */
 static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
@@ -108,29 +108,30 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
  result->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 }
 
+// Traces a segment through each active collision BSP and saves the closest hit with its node and region.
 // @retail 0x1eff40
-bool function_1eff40(s_lookup *lookup, long flags, const point3f *point,
+bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *point,
  const vector3f *direction, s_lookup_ray_result *result)
 {
- s_1de6d3 *hit = &result->hit;
+ s_bsp_trace_result *hit = &result->hit;
  bool found = false;
  s_iterator iterator;
  hit->field_0 = FLT_MAX;
- function_1efbd0((dword)lookup->tag_b, (s_mix_output *)&iterator,
+ collision_model_bsp_iterator_initialize((dword)lookup->tag_b, (s_mix_output *)&iterator,
   (s_mix_source *)lookup->tag_a, (signed char *)lookup->pointer_a);
  while (iterator.advance())
  {
   dword position = iterator.position;
   long node = iterator.position & 0xff;
   transform4x3f inverse;
-  function_141590((const transform4x3f *)lookup->pointer_b + node, &inverse);
+  matrix4x3_invert((const transform4x3f *)lookup->pointer_b + node, &inverse);
   point3f local_point;
   transform4x3f_apply_point(&inverse, point, &local_point);
   vector3f local_direction;
   transform4x3f_apply_vector(&inverse, direction, &local_direction);
-  s_1de6d0 query;
+  s_bsp_trace_context query;
   query.field_0 = flags;
-  query.field_4 = (s_1de6d2 const *)iterator.current;
+  query.field_4 = (s_bsp_collision_tree const *)iterator.current;
   query.field_8 = 0;
   query.field_c = NULL;
   query.field_10 = &local_point;
@@ -142,7 +143,7 @@ bool function_1eff40(s_lookup *lookup, long flags, const point3f *point,
   query.field_1c = NONE;
   query.field_20 = 0;
   query.field_24 = NONE;
-  if (function_1de6d0(&query, 0, 0.0f, fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction))
+  if (collision_bsp_trace_node(&query, 0, 0.0f, fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction))
   {
    result->position = position;
    result->node = (short)node;

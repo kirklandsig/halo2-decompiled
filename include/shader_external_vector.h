@@ -1,12 +1,12 @@
-/* UNKNOWN_033A0B.H: the view whose vectors 0x33980 copies out and 0x336f0 reads as two colours */
+/* SHADER_EXTERNAL_VECTOR.H: the view whose vectors 0x33980 copies out and 0x336f0 reads as two colours */
 
-#ifndef UNKNOWN_033A0B_H
-#define UNKNOWN_033A0B_H
+#ifndef SHADER_EXTERNAL_VECTOR_H
+#define SHADER_EXTERNAL_VECTOR_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-struct s_33a0b_view
+struct s_shader_external_vectors
 {
 	byte unknown00[0x10];
 	vector3f vector10;
@@ -17,6 +17,6 @@ struct s_33a0b_view
 	vector3f vector54;
 };
 
-extern s_33a0b_view *g_485a58;
+extern s_shader_external_vectors *g_485a58;
 
 #endif

@@ -1,4 +1,4 @@
-/* UNKNOWN_0259A0.H: game functions outside 0x1c0000..0x1cffff that lane C's
+/* ACTOR_SHARED_RECORDS.H: game functions outside 0x1c0000..0x1cffff that lane C's
    sources call and nobody has decompiled yet. src/stubs/lane_c.cpp defines
    them (the ones lane B calls too are in slot_handler.h); whoever decompiles one moves its prototype to the callee's own header
    and deletes the stub. Functions retail calls with stack arguments only
@@ -6,22 +6,22 @@
    match; the rest take LTCG register conventions retail chose from their
    bodies, which a stub can't reproduce. */
 
-#ifndef UNKNOWN_0259A0_H
-#define UNKNOWN_0259A0_H
+#ifndef ACTOR_SHARED_RECORDS_H
+#define ACTOR_SHARED_RECORDS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "object_markers.h"
 #include "slot_handler.h"
-#include "unknown_2605d0.h"
-#include "unknown_2626b0.h"
-#include "unknown_1fa590.h"
-#include "unknown_26c380.h"
+#include "actor_firing_position_request.h"
+#include "firing_position_ownership.h"
+#include "pathfinding_surfaces.h"
+#include "path_sector_traces.h"
 #include "path.h"
-#include "unknown_1f9240.h"
+#include "actor_path_settings.h"
 
-/* the actor's tag entry function_1e4f90 returns (0x40 bytes) */
-struct s_actor_tag_entry_1e4f90
+/* the actor's tag entry actor_get_character_melee_settings returns (0x40 bytes) */
+struct s_character_melee_settings
 {
 	long unknown00;
 	real unknown04;
@@ -33,8 +33,8 @@ struct s_actor_tag_entry_1e4f90
 	byte unknown1c[0x40 - 0x1c];
 };
 
-/* a collision result (0x5c bytes, all of which function_1697c0 writes) */
-struct s_collision_result_1697c0
+/* a collision result (0x5c bytes, all of which collision_trace_line writes) */
+struct s_collision_test_result
 {
 	byte unknown00[8];
 	point3f point;
@@ -86,7 +86,7 @@ inline s_firing_position *firing_position_get(long reference)
 	return &scenario->zone_sets->zones[(reference >> 16) & 0xffff].positions[reference & 0xffff];
 }
 
-/* the prop search (0x758 bytes) of function_261280 and function_2605d0 */
+/* the prop search (0x758 bytes) of firing_position_search_with_fallback and actor_find_firing_position */
 struct s_prop_search_point
 {
 	real weight;
@@ -108,19 +108,19 @@ struct s_prop_search
 	byte unknown274[0x758 - 0x274];
 };
 
-real function_259a0(dword *seed);
-void *function_1e4f90(long actor_index);
-long function_1469f0(real seconds);
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result);
-bool __stdcall function_1f8a70(long actor_index, long unknown);
-void function_1f90f0(long actor_index, s_path_source *source);
-bool function_2715a0(byte *buffer);
-bool function_270750(byte *buffer, long unknown, s_actor_point_target const *target, real *distance, long a, long b);
-s_reference function_261280(s_prop_search *search, long actor_index, s_261d20_entry *entry, long *b, byte *buffer, bool *c);
-void function_265cb0(long actor_index);
+real random_draw_fraction(dword *seed);
+void *actor_get_character_melee_settings(long actor_index);
+long game_time_seconds_to_ticks(real seconds);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
+bool __stdcall actor_plan_path(long actor_index, long unknown);
+void actor_initialize_path_source(long actor_index, s_path_source *source);
+bool path_search_run(byte *buffer);
+bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target const *target, real *distance, long a, long b);
+s_reference firing_position_search_with_fallback(s_prop_search *search, long actor_index, s_firing_position_candidate_view *entry, long *b, byte *buffer, bool *c);
+void actor_refresh_target_scores(long actor_index);
 
-long function_26d100(vector3f const *up, point3f const *point, long *unknown, s_collision_result_1697c0 *collision);
-short function_272700(s_type_f17a25 *state, long node_index);
+long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision);
+short path_find_search_node(s_path_search_state *state, long node_index);
 
 #endif

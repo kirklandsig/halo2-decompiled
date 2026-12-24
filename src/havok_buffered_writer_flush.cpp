@@ -7,7 +7,7 @@
 #include "buffered_writer_2d9e40.h"
 
 // @retail 0x2d9ce0
-inline int buffered_writer_2d9e40::flush()
+inline int c_havok_buffered_writer::flush()
 {
 	if (stream)
 	{

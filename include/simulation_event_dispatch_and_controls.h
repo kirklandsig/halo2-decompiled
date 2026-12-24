@@ -1,14 +1,14 @@
-/* UNKNOWN_08B110.H: the classes whose vtables are at 0x450c94..0x450d5c (batch 19-2).
+/* SIMULATION_EVENT_DISPATCH_AND_CONTROLS.H: the classes whose vtables are at 0x450c94..0x450d5c (batch 19-2).
    The table holds seven vtables: 0x450c94 (9 slots), 0x450cb8 (6), 0x450cd0 (9),
    0x450cf4 (8), 0x450d14 (2), 0x450d1c (9) and 0x450d40 (8). The ones at 0x450c94
-   and 0x450d1c share the same interface (c_interface_450c94, which supplies slots 2 and 4). */
+   and 0x450d1c share the same interface (c_view_replicator, which supplies slots 2 and 4). */
 
-#ifndef UNKNOWN_08B110_H
-#define UNKNOWN_08B110_H
+#ifndef SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
+#define SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
 
 #include <xtl.h>
-#include "unknown_11c920.h"
-#include "unknown_0662e0.h"
+#include "base_definitions.h"
+#include "network_configuration_records.h"
 #include "globals.h"
 #include "bitstream.h"
 
@@ -16,7 +16,7 @@
 
 /* a block of the interface: x04 is the index of the target, the data pointers
    start at x40 (two dwords per entry) */
-struct s_block_450c94
+struct s_replication_receive_block
 {
 	long unknown00;
 	long index;
@@ -25,14 +25,14 @@ struct s_block_450c94
 	void *data[16];
 };
 
-struct s_counter_450c94
+struct s_replication_stream_cursor
 {
 	byte unknown00[0x10];
 	long count;
 };
 
 /* a record in a message: 8 bytes (size, type, data) */
-struct s_item_450cb8
+struct s_replication_payload_item
 {
 	short size;
 	short type;
@@ -41,24 +41,24 @@ struct s_item_450cb8
 
 /* ---- the interface of 0x450c94 and 0x450d1c ---- */
 
-struct s_node_450d1c;
+struct s_replication_event_node;
 
-class c_interface_450c94
+class c_view_replicator
 {
 public:
 	virtual bool v0() { return false; }
 	virtual long v1(long a1, long max_count, void *entries) { return 0; }
 	virtual long v2();
-	virtual void v3(s_node_450d1c *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits) {}
-	virtual void v4(long a1, s_counter_450c94 *a2);
-	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_block_450c94 *blocks, long *count) { return 0; }
-	virtual void v6(s_block_450c94 *block) {}
+	virtual void v3(s_replication_event_node *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits) {}
+	virtual void v4(long a1, s_replication_stream_cursor *a2);
+	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count) { return 0; }
+	virtual void v6(s_replication_receive_block *block) {}
 	virtual void v7(void *a1) {}
 	virtual void v8(long a1, bool a2) {}
 };
 
 /* the entries v1 of the 0x450c94 class writes (20 bytes) */
-struct s_entry_450c94
+struct s_replication_update_candidate
 {
 	long unknown00;
 	real unknown04;
@@ -68,7 +68,7 @@ struct s_entry_450c94
 };
 
 /* the object used to look up the three tunables per entry */
-class c_source_450c94
+class c_control_relevance_source
 {
 public:
 	virtual void v0() {}
@@ -86,25 +86,25 @@ struct s_dword40
 };
 
 /* the 0x450c94 class */
-class c_vtable_450c94 : public c_interface_450c94
+class c_control_replicator : public c_view_replicator
 {
 public:
-	c_vtable_450c94() : initialized(false) {}
-	~c_vtable_450c94();
+	c_control_replicator() : initialized(false) {}
+	~c_control_replicator();
 	virtual bool v0();
 	virtual long v1(long a1, long max_count, void *entries);
-	virtual void v3(s_node_450d1c *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits);
-	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_block_450c94 *blocks, long *count);
-	virtual void v6(s_block_450c94 *block);
+	virtual void v3(s_replication_event_node *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits);
+	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count);
+	virtual void v6(s_replication_receive_block *block);
 
-	void reset(c_source_450c94 *new_source);
+	void reset(c_control_relevance_source *new_source);
 	bool take_data18(long index, s_dword34 *data);
 	void set_data720(long index, s_dword40 const *data);
 
 	long unknown04;
 	bool initialized;
 	byte unknown09[3];
-	c_source_450c94 *source;
+	c_control_relevance_source *source;
 	dword active_mask;
 	dword mask14;
 	s_dword34 data18[32];
@@ -116,7 +116,7 @@ public:
 
 /* ---- the 0x450cb8 class: dispatches to a handler per message type ---- */
 
-struct s_message_450cb8
+struct s_simulation_event_header
 {
 	long unknown00;
 	long type;
@@ -124,7 +124,7 @@ struct s_message_450cb8
 	long handles[2];
 };
 
-struct s_slot_450cb8
+struct s_replication_entity_state_slot
 {
 	long handle;
 	long unknown04;
@@ -132,52 +132,52 @@ struct s_slot_450cb8
 	byte unknown0a[10];
 };
 
-struct s_flag_450cb8
+struct s_replication_entity_flag_entry
 {
 	byte flags;
 	byte unknown01[7];
 };
 
-struct s_flags_450cb8
+struct s_replication_entity_flag_table
 {
 	byte unknown00[0x44];
-	s_flag_450cb8 entries[0x400];
+	s_replication_entity_flag_entry entries[0x400];
 };
 
-struct s_table_450cb8
+struct s_replication_entity_channel_view
 {
 	byte unknown00[0x14];
-	s_flags_450cb8 *flags;
+	s_replication_entity_flag_table *flags;
 	byte unknown18[0xc];
-	s_slot_450cb8 slots[0x400];
+	s_replication_entity_state_slot slots[0x400];
 };
 
-struct s_block_a_450cb8
+struct s_event_replication_storage
 {
 	byte unknown00[0x30];
-	s_table_450cb8 table;
+	s_replication_entity_channel_view table;
 };
 
-struct s_world_a_450cb8
+struct s_event_recipient_view
 {
 	byte unknown00[8];
-	s_block_a_450cb8 *block;
+	s_event_replication_storage *block;
 };
 
-struct s_world_450cb8
+struct s_event_relevance_source
 {
 	byte unknown00[4];
-	s_world_a_450cb8 *a;
+	s_event_recipient_view *a;
 };
 
-struct s_context_450cb8
+struct s_simulation_event_context
 {
-	s_world_450cb8 *world;
+	s_event_relevance_source *world;
 };
 
-bool function_979f0(s_world_450cb8 *world, long handle);
+bool replication_entity_is_being_deleted(s_event_relevance_source *world, long handle);
 
-class c_handler_450cb8
+class c_simulation_event_definition
 {
 public:
 	virtual long v0() { return 0; }
@@ -185,23 +185,23 @@ public:
 	virtual long v2() { return 0; }
 	virtual long v3() { return 0; }
 	virtual bool v4() { return false; }
-	virtual bool v5(s_message_450cb8 *a1, s_context_450cb8 *a2) { return false; }
-	virtual void v6(s_message_450cb8 *a1, s_context_450cb8 *a2, long *a3) {}
-	virtual real v7(s_message_450cb8 *a1, s_context_450cb8 *a2, long a3) { return 0.0f; }
-	virtual void v8(s_message_450cb8 *a1, long a2, long a3, long a4, long a5) {}
+	virtual bool v5(s_simulation_event_header *a1, s_simulation_event_context *a2) { return false; }
+	virtual void v6(s_simulation_event_header *a1, s_simulation_event_context *a2, long *a3) {}
+	virtual real v7(s_simulation_event_header *a1, s_simulation_event_context *a2, long a3) { return 0.0f; }
+	virtual void v8(s_simulation_event_header *a1, long a2, long a3, long a4, long a5) {}
 	virtual void v9(long a1, long a2, long a3) {}
 	virtual bool v10(long a1, void *a2, void *a3) { return false; }
 	virtual void v11(long a1, long a2, long a3, void *a4) {}
 };
 
-struct s_handlers_450cb8
+struct s_simulation_event_definitions
 {
 	byte unknown00[0x84];
 	long count;
-	c_handler_450cb8 *handlers[1];
+	c_simulation_event_definition *handlers[1];
 };
 
-struct s_datum_450cb8
+struct s_simulation_event_entity
 {
 	long handle;
 	byte unknown04[3];
@@ -209,30 +209,30 @@ struct s_datum_450cb8
 	byte unknown08[0x18];
 };
 
-struct s_datums_450cb8
+struct s_simulation_event_entity_table
 {
 	byte unknown00[0x14];
-	s_datum_450cb8 data[0x400];
+	s_simulation_event_entity data[0x400];
 };
 
-inline s_datum_450cb8 *datum_try_get_450cb8(s_datums_450cb8 *datums, long handle)
+inline s_simulation_event_entity *datum_try_get_450cb8(s_simulation_event_entity_table *datums, long handle)
 {
 	return datums->data[handle & 0x3ff].handle == handle ? &datums->data[handle & 0x3ff] : 0;
 }
 
-class c_vtable_450cb8
+class c_simulation_event_dispatcher
 {
 public:
-	virtual long v0(long index, long a2, long a3, long *count, s_item_450cb8 *items, void *a6);
-	virtual void v1(long index, long a2, long a3, s_item_450cb8 *item);
+	virtual long v0(long index, long a2, long a3, long *count, s_replication_payload_item *items, void *a6);
+	virtual void v1(long index, long a2, long a3, s_replication_payload_item *item);
 	virtual void v2(long index, long a2, long a3, long a4);
-	virtual void v3(s_message_450cb8 *a1);
-	virtual void v4(s_message_450cb8 *a1, s_context_450cb8 *a2, real *a3, long *a4);
-	virtual void v5(s_message_450cb8 *a1, long a2, long a3, long a4);
+	virtual void v3(s_simulation_event_header *a1);
+	virtual void v4(s_simulation_event_header *a1, s_simulation_event_context *a2, real *a3, long *a4);
+	virtual void v5(s_simulation_event_header *a1, long a2, long a3, long a4);
 
 	byte unknown04[0xc];
-	s_handlers_450cb8 *handlers;
-	s_datums_450cb8 *datums;
+	s_simulation_event_definitions *handlers;
+	s_simulation_event_entity_table *datums;
 };
 
 #define g_4ced44 (g_network_configuration.reald04)
@@ -251,16 +251,16 @@ inline long time_now()
 	return GetTickCount();
 }
 
-void *function_96e90(long size);
+void *network_heap_allocate(long size);
 
 /* ---- the bit stream (0x1959c0 reads, 0x195720 writes) ---- */
 
 
 /* ---- the 0x450d1c class: a sibling of 0x450c94 that serves queued nodes ---- */
 
-struct s_entry_450d1c;
+struct s_replication_event_candidate;
 
-struct s_node_450d1c
+struct s_replication_event_node
 {
 	long unknown00;
 	long unknown04;
@@ -272,78 +272,78 @@ struct s_node_450d1c
 	long size;
 	dword active_mask;
 	dword done_mask;
-	s_node_450d1c *next;
+	s_replication_event_node *next;
 };
 
-struct s_entry_450d1c
+struct s_replication_event_candidate
 {
 	long unknown00;
 	real unknown04;
 	long size;
 	long unknown0c;
-	s_node_450d1c *node;
+	s_replication_event_node *node;
 };
 
-class c_manager_450d1c
+class c_replication_event_dispatch
 {
 public:
 	virtual long v0(long type, dword *items, long count, long *produced, dword *data, s_bitstream *stream) { return 0; }
 	virtual void v1(long type, dword *items, long count, dword *data) {}
 	virtual void v2(long type, long size, void const *data, s_bitstream *stream) {}
-	virtual void v3(s_node_450d1c *node) {}
-	virtual void v4(s_node_450d1c *node, long a1, real *a2, long *a3) {}
+	virtual void v3(s_replication_event_node *node) {}
+	virtual void v4(s_replication_event_node *node, long a1, real *a2, long *a3) {}
 };
 
-struct s_owner_450d1c
+struct s_replication_event_queue
 {
 	byte unknown00[4];
-	c_manager_450d1c *manager;
+	c_replication_event_dispatch *manager;
 	byte unknown08[0x40];
 	long count;
-	s_node_450d1c *head;
+	s_replication_event_node *head;
 };
 
-void function_89e70(s_owner_450d1c *owner, s_node_450d1c *node);
-s_node_450d1c *function_89eb0(s_node_450d1c *node, long flags);
-class c_vtable_450d1c;
+void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node);
+s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags);
+class c_replication_event_channel;
 
 /* a pending request: the nodes it waits on hang off x04 */
-struct s_link_450d1c
+struct s_replication_packet_event_link
 {
-	s_node_450d1c *node;
-	s_link_450d1c *next;
+	s_replication_event_node *node;
+	s_replication_packet_event_link *next;
 };
 
-struct s_request_450d1c
+struct s_replication_packet_events
 {
 	long key;
-	s_link_450d1c *links;
-	s_request_450d1c *next;
+	s_replication_packet_event_link *links;
+	s_replication_packet_events *next;
 };
 
-class c_vtable_450d1c : public c_interface_450c94
+class c_replication_event_channel : public c_view_replicator
 {
 public:
-	c_vtable_450d1c() : unknown08(0) {}
-	~c_vtable_450d1c();
+	c_replication_event_channel() : unknown08(0) {}
+	~c_replication_event_channel();
 	virtual bool v0();
 	virtual long v1(long a1, long max_count, void *entries);
-	virtual void v3(s_node_450d1c *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits);
-	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_block_450c94 *blocks, long *count);
-	virtual void v6(s_block_450c94 *block);
+	virtual void v3(s_replication_event_node *node, long a2, long a3, long key, s_bitstream *stream, long reserved_bits);
+	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count);
+	virtual void v6(s_replication_receive_block *block);
 	virtual void v7(void *a1);
 	virtual void v8(long a1, bool a2);
 
-	void function_976f0(long key, bool flag);
+	void settle_packet_events(long key, bool flag);
 
 	long unknown04;
 	byte unknown08;
 	byte unknown09;
 	byte unknown0a[2];
 	long player;
-	s_request_450d1c *requests;
+	s_replication_packet_events *requests;
 	long request_count;
-	s_owner_450d1c *owner;
+	s_replication_event_queue *owner;
 	long unknown1c;
 	long pending;
 	long unknown24;
@@ -356,22 +356,22 @@ struct s_request;
 /* a connection's client, the eight slots the link connection calls
    (c_connection_client in src/link_connection.cpp). The vtable at 0x450d40
    is a link connection's own client (s_link_connection::own_client,
-   include/unknown_0820f0.h; 0x81390 stores it); 0x450cf4 overrides slots 2
+   include/link_connection.h; 0x81390 stores it); 0x450cf4 overrides slots 2
    to 7 */
-class c_base_450d40
+class c_link_connection_own_client
 {
 public:
-	// Trivial folded default; canonical 0x99810 is marked in src/unknown_072c70.cpp.
+	// Trivial folded default; canonical 0x99810 is marked in src/game_engine_defaults.cpp.
 	virtual long v0() { return 0; }
-	// Trivial folded default; canonical 0x2bcc80 is marked in src/unknown_09fe30.cpp.
+	// Trivial folded default; canonical 0x2bcc80 is marked in src/simulation_vehicle_entity.cpp.
 	virtual bool v1(long) { return false; }
 	virtual bool v2(bool *a1) { return false; }
 	// 0x450d4c: 0x2d9840, folded (`mov eax, 1; ret 8`): the bits reserved
 	// for the client in each packet
 	virtual long v3(long a1, long a2) { return 1; }
-	// 0x450d50: 0x89340 (src/unknown_08ad30.cpp), ret 0x10
+	// 0x450d50: 0x89340 (src/simulation_entity_table.cpp), ret 0x10
 	virtual bool v4(long a1, s_bitstream *out, long a3, long reserved_bits);
-	// 0x450d54: 0x89390 (src/unknown_08ad30.cpp), ret 8
+	// 0x450d54: 0x89390 (src/simulation_entity_table.cpp), ret 8
 	virtual long v5(dword *source, s_request *request);
 	// 0x450d58 and 0x450d5c: 0x1edf40, folded (one `int 3`); the own client
 	// is added for packets only (src/link_connection.cpp), so the delivered
@@ -380,13 +380,13 @@ public:
 	virtual void v7(long a, long b) {}
 };
 
-class c_vtable_450d14;
+class c_replication_relevance_source;
 
-class c_vtable_450cf4 : public c_base_450d40
+class c_replication_packet_client : public c_link_connection_own_client
 {
 public:
-	c_vtable_450cf4() { unknown04[0] = 0; }
-	~c_vtable_450cf4();
+	c_replication_packet_client() { unknown04[0] = 0; }
+	~c_replication_packet_client();
 	virtual bool v2(bool *a1);
 	virtual long v3(long a1, long a2);
 	virtual bool v4(long a1, s_bitstream *out, long a3, long reserved_bits);
@@ -395,47 +395,47 @@ public:
 	virtual void v7(long a, long b);
 
 	byte unknown04[8];
-	c_interface_450c94 *children[3];
+	c_view_replicator *children[3];
 	byte unknown18[0xc];
 	long unknown24;
-	c_vtable_450d14 *source;
+	c_replication_relevance_source *source;
 };
 
 /* ---- the 0x450d14 class ---- */
 
-struct s_vector_450d14
+struct s_relevance_vector
 {
 	real v[3];
 };
 
-struct s_entry_450d14
+struct s_replication_observer
 {
 	long unknown00;
 	long unknown04;
-	s_vector_450d14 unknown08;
-	s_vector_450d14 unknown14;
+	s_relevance_vector unknown08;
+	s_relevance_vector unknown14;
 	byte unknown20;
 	byte unknown21[3];
 };
 
-struct s_key_450d14
+struct s_replication_machine_address
 {
 	word v[3];
 };
 
-struct s_object_450d14
+struct s_relevance_object_view
 {
 	byte unknown00[0x64];
-	s_vector_450d14 unknown64;
+	s_relevance_vector unknown64;
 	byte unknown70[0xd4 - 0x70];
 	long unknownd4;
 	byte unknownd8[0x15c - 0xd8];
-	s_vector_450d14 unknown15c;
+	s_relevance_vector unknown15c;
 	byte unknown168[0x241 - 0x168];
 	byte unknown241;
 };
 
-struct s_player_450d14
+struct s_relevance_player_view
 {
 	byte unknown00[0x1a];
 	short unknown1a;
@@ -446,82 +446,82 @@ struct s_player_450d14
 	byte unknown34[0x21c - 0x34];
 };
 
-struct s_header_450d14
+struct s_relevance_object_header
 {
 	byte unknown00[8];
-	s_object_450d14 *object;
+	s_relevance_object_view *object;
 };
 
-struct s_world_450d14
+struct s_replication_relevance_view
 {
 	byte unknown00[2];
 	byte kind;
 	byte unknown03[9];
 	void *unknown0c;
 	byte unknown10[4];
-	s_key_450d14 key;
+	s_replication_machine_address key;
 	byte unknown1a[0x78 - 0x1a];
 	byte unknown78;
 	byte unknown79[3];
 	long unknown7c;
 };
 
-class c_vtable_450d14;
+class c_replication_relevance_source;
 
-struct s_sub_450d14
+struct s_replication_observer_set
 {
-	c_vtable_450d14 *owner;
+	c_replication_relevance_source *owner;
 	byte flag;
 	byte unknown05[3];
 	long value;
 	long count;
-	s_entry_450d14 entries[4];
+	s_replication_observer entries[4];
 };
 
-class c_vtable_450d14
+class c_replication_relevance_source
 {
 public:
-	virtual s_sub_450d14 *v0();
+	virtual s_replication_observer_set *v0();
 	virtual void v1(long a1, long a2, real *a3, long *a4);
 
-	s_world_450d14 *world;
-	s_sub_450d14 sub;
+	s_replication_relevance_view *world;
+	s_replication_observer_set sub;
 };
 
-struct s_match_450d14
+struct s_replication_world_player
 {
 	long unknown00;
 	long unknown04;
 };
 
-s_match_450d14 *__stdcall function_6a3b0(void *table, s_key_450d14 *key, long index);
-long function_699a0(void *table, long index);
-void __stdcall function_82a40(long object_index, struct s_relevance_observers const *observers, real *relevance, long *value);
+s_replication_world_player *__stdcall simulation_world_find_player_by_controller(void *table, s_replication_machine_address *key, long index);
+long simulation_world_get_controlled_unit(void *table, long index);
+void __stdcall simulation_object_get_update_interval(long object_index, struct s_relevance_observers const *observers, real *relevance, long *value);
 
 
 
-/* ---- the 0x450cd0 class: the handle table of unknown_096ed0.h ---- */
+/* ---- the 0x450cd0 class: the handle table of replication_entity_channel.h ---- */
 
-class c_handle_table_450cd0;
+class c_replication_entity_channel;
 struct s_bitstream;
-bool function_98620(c_handle_table_450cd0 *self, s_bitstream *stream, long index, long a3, long reserved_bits);
-bool function_986d0(c_handle_table_450cd0 *self, long index, s_bitstream *stream, long reserved_bits);
-bool function_98750(c_handle_table_450cd0 *self, s_bitstream *stream, long index, long a3, long reserved_bits);
-bool function_988f0(c_handle_table_450cd0 *self, long index, s_bitstream *stream, long reserved_bits);
-bool function_989f0(c_handle_table_450cd0 *self, s_bitstream *stream, long index, long a3, long reserved_bits);
+bool replication_entity_write_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long a3, long reserved_bits);
+bool replication_entity_write_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
+bool replication_entity_write_chain_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long a3, long reserved_bits);
+bool replication_entity_write_chain_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
+bool replication_entity_write_update(c_replication_entity_channel *self, s_bitstream *stream, long index, long a3, long reserved_bits);
 
-#include "unknown_096ed0.h"
+#include "replication_entity_channel.h"
 
 class c_replication_view_storage
 {
 public:
 	c_replication_view_storage();
 	long unknown00;
-	c_vtable_450cf4 aggregate;
-	c_handle_table_450cd0 handles;
-	c_vtable_450d1c sender;
-	c_vtable_450c94 updates;
-	c_vtable_450d14 source;
+	c_replication_packet_client aggregate;
+	c_replication_entity_channel handles;
+	c_replication_event_channel sender;
+	c_control_replicator updates;
+	c_replication_relevance_source source;
 };
 
 #endif

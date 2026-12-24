@@ -1,20 +1,20 @@
 // @flags /O2 /Gr
-/* UNKNOWN_1A0120.CPP: the strings of unicode string list tags. A string list
+/* LOCALIZED_STRING_TABLES.CPP: the strings of unicode string list tags. A string list
    gives, per language, a range of the strings in that language's string
    table; the tables (UTF-8, one per language) live in the globals tag. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <wchar.h>
 #include "globals.h"
-#include "unknown_12b400.h"
-#include "unknown_122870.h"
+#include "physical_memory_stages.h"
+#include "map_tags_and_load_progress.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-long function_11ca80(long value);
+long language_from_console_setting(long value);
 void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
-bool function_122d60(unsigned __int64 location, long size, void *buffer);
+bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 
 /* a string of a table: its id and the offset of its text */
 struct s_string_reference
@@ -60,7 +60,7 @@ static inline long current_language()
 {
 	if (g_47ff38 == NONE)
 	{
-		g_47ff38 = function_11ca80(XGetLanguage());
+		g_47ff38 = language_from_console_setting(XGetLanguage());
 	}
 	return g_47ff38;
 }
@@ -136,7 +136,7 @@ bool unicode_string_list_has_string(long tag_index, long string_handle)
 /* copies a string of a string list, in the current language, into a buffer
    of 0x100 characters */
 // @retail 0x1a0180
-void function_1a0180(long tag_index, long string_handle, word *buffer)
+void localized_text_copy(long tag_index, long string_handle, word *buffer)
 {
 	if (tag_index != NONE)
 	{
@@ -159,13 +159,13 @@ bool string_table_load(s_string_table *table)
 	size = table->count * sizeof(s_string_reference);
 	if (size & 0x1ff)
 		size = (size | 0x1ff) + 1;
-	function_122d60(cache_file_location_make(NONE, table->references_offset), size, table->references);
+	cache_file_read_and_wait(cache_file_location_make(NONE, table->references_offset), size, table->references);
 
 	table->data = (char *)physical_memory_malloc_fixed(table->data_size, PAGE_READWRITE);
 	size = table->data_size;
 	if (size & 0x1ff)
 		size = (size | 0x1ff) + 1;
-	function_122d60(cache_file_location_make(NONE, table->data_offset), size, table->data);
+	cache_file_read_and_wait(cache_file_location_make(NONE, table->data_offset), size, table->data);
 
 	table->loaded = true;
 	return true;

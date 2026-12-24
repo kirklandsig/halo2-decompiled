@@ -4,7 +4,7 @@
 
 #include "convex_hull_shape.h"
 
-struct s_2fd230_source
+struct s_havok_hull_coordinate_rows
 {
 	long field_0;
 	long unknown4[3];
@@ -13,7 +13,7 @@ struct s_2fd230_source
 	long field_20;
 };
 
-struct s_2fd230
+struct s_havok_first_shape_vertex
 {
 	long field_0;
 	long field_4;
@@ -21,17 +21,17 @@ struct s_2fd230
 	long field_c;
 };
 
-class class_2fd230
+class c_havok_hull_first_vertex
 {
 public:
 	char unknown0[0x30];
-	s_2fd230_source *source;
+	s_havok_hull_coordinate_rows *source;
 
-	void get(s_2fd230 *out) const;
+	void get(s_havok_first_shape_vertex *out) const;
 };
 
 // @retail 0x2fd230
-void class_2fd230::get(s_2fd230 *out) const
+void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const
 {
 	out->field_0 = source->field_0;
 	out->field_4 = source->field_10;
@@ -39,26 +39,26 @@ void class_2fd230::get(s_2fd230 *out) const
 	out->field_c = 0;
 }
 
-struct vertex_block_2fd260
+struct s_havok_support_vertex_block
 {
 	__m128 coordinates[3];
 };
 
-class convex_vertices_2fd260
+class c_havok_hull_vertex_queries
 {
 public:
 	char unknown0[0x30];
-	vertex_block_2fd260 const *blocks;
+	s_havok_support_vertex_block const *blocks;
 	int block_count;
 
-	void function_2fd260(__m128 const *direction, __m128 *support) const;
-	void function_2fd430(unsigned short const *indices, int count, __m128 *vertices) const;
+	void havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const;
+	void havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const;
 
 	// a vertex by index, with its index in the fourth term tagged with the
 	// bits of 0.5
 	void fetch_vertex(int index, __m128 *const &vertex) const
 	{
-		vertex_block_2fd260 const *block = &blocks[index >> 2];
+		s_havok_support_vertex_block const *block = &blocks[index >> 2];
 		int const lane = index & 3;
 		vertex->m128_f32[0] = block->coordinates[0].m128_f32[lane];
 		vertex->m128_f32[1] = block->coordinates[1].m128_f32[lane];
@@ -68,14 +68,14 @@ public:
 };
 
 typedef char assert_hull_support_blocks[
-	(offsetof(convex_vertices_2fd260, blocks) == offsetof(c_shape_array_members, vertices)) ? 1 : -1];
+	(offsetof(c_havok_hull_vertex_queries, blocks) == offsetof(c_shape_array_members, vertices)) ? 1 : -1];
 
 void c_shape_array_members::get_support(__m128 const *direction, __m128 *out) const
 {
-	((convex_vertices_2fd260 const *)this)->function_2fd260(direction, out);
+	((c_havok_hull_vertex_queries const *)this)->havok_hull_get_support_vertex(direction, out);
 }
 
 void c_shape_array_members::gather(unsigned short const *indices, int count, __m128 *out) const
 {
-	((convex_vertices_2fd260 const *)this)->function_2fd430(indices, count, out);
+	((c_havok_hull_vertex_queries const *)this)->havok_hull_gather_indexed_vertices(indices, count, out);
 }

@@ -1,24 +1,25 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr /GL-
-/* UNKNOWN_059570.CPP: the session manager's state as the menus read it:
+/* NETWORK_SESSION_MANAGER_STAGE.CPP: the session manager's state as the menus read it:
    the matchmaking state's own answer while matchmaking, 5 in the next
    state, 0 otherwise. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_058dd0.h"
-#include "unknown_058ee0.h"
+#include "network_session_records.h"
+#include "session_states.h"
+#include "party_and_match_sessions.h"
 
-long function_70570(c_session_state_matchmaking *state);
+long matchmaking_get_stage(c_session_state_matchmaking *state);
 
+// Returns the matchmaking step for the menus, 5 while a match starts, 0 outside matchmaking.
 // @retail 0x59570
-long function_59570(void)
+long network_session_manager_matchmaking_stage(void)
 {
 	long result = 0;
 	switch (g_527330.state)
 	{
-	case 6: return function_70570(&g_527330.state_matchmaking);
+	case 6: return matchmaking_get_stage(&g_527330.state_matchmaking);
 	case 7: result = 5; break;
 	}
 	return result;

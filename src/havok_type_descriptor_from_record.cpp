@@ -3,8 +3,9 @@
 // structure, with its second and third values swapped.
 #include "eight_values_2d96c0.h"
 
+// Describes a type by name, parent, callbacks, size and members and includes inherited entries in lookups.
 // @retail 0x2d96c0
-eight_values_2d96c0::eight_values_2d96c0(values_2d96c0 const &values)
+c_havok_type_descriptor::c_havok_type_descriptor(s_havok_type_descriptor_settings const &values)
 {
 	field_8 = values.value_0;
 	field_c = values.value_8;

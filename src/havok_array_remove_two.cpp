@@ -2,7 +2,7 @@
 // Havok (third-party physics library): taking two entries out of an array,
 // keeping the order of the rest.
 
-class array_2dffa0
+class c_havok_endpoint_array_view
 {
 public:
 	long *data;
@@ -12,7 +12,7 @@ public:
 };
 
 // @retail 0x2dffa0
-void array_2dffa0::remove_two(int first, int second)
+void c_havok_endpoint_array_view::remove_two(int first, int second)
 {
 	long *p = data + first;
 	long *end = data + second - 1;

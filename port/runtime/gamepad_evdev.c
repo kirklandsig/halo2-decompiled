@@ -6,17 +6,17 @@
    host system.
 
    The game's side of the mapping comes from the game's code:
-   - function_124c00 (unknown_1248b0.cpp) reads analog button j from byte j
+   - input_read_gamepads (input_gamepads.cpp) reads analog button j from byte j
      of the state's analog buttons (g_440c38) and digital button j from bit
      1 << j of its buttons (g_440c40);
    - the game numbers its buttons with the analog ones first: the text
      parser's button names (user_interface_text_parser.cpp) run a, b, x, y,
      black, white, left trigger, right trigger, dpad up, down, left, right,
-     start, back, left thumb, right thumb; function_6c850 (unknown_06b590.cpp)
+     start, back, left thumb, right thumb; online_passcode_from_button (online_logon.cpp)
      agrees (2 is X, 6 the left trigger, 8 dpad up, 11 dpad right), and so
-     does the menu input (unknown_190001.cpp: digital 0 moves up, 1 down,
+     does the menu input (player_slot_state.cpp: digital 0 moves up, 1 down,
      2 left, 3 right; digital 4 is event 12, start);
-   - a stick's y is positive up (unknown_190001.cpp treats dpad up and a
+   - a stick's y is positive up (player_slot_state.cpp treats dpad up and a
      stick pushed to +y alike).
 
    The host's side is the kernel's gamepad layout, as the common pad
@@ -46,7 +46,7 @@
 
    Values. A stick's place is handed on as the console's pad reports it:
    -32768 to 32767 over the device's own range, with no dead zone, since the
-   game has one (function_124c00). The kernel's y counts down, and the
+   game has one (input_read_gamepads). The kernel's y counts down, and the
    driver of the Xbox pads makes it by turning every bit over, so it is
    turned back the same way and an Xbox pad's y is exact. A trigger with a
    finer range than 256 steps loses its lowest bits, as in Windows' library.

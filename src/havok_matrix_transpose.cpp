@@ -2,16 +2,16 @@
 // Havok (third-party physics library): setting a 3x3 matrix (rows of four
 // floats) to the transpose of another.
 
-class class_2da7a0
+class c_havok_transposed_matrix
 {
 public:
 	float rows[3][4];
 
-	void set_transpose(const class_2da7a0 &other);
+	void set_transpose(const c_havok_transposed_matrix &other);
 };
 
 // @retail 0x2da7a0
-void class_2da7a0::set_transpose(const class_2da7a0 &other)
+void c_havok_transposed_matrix::set_transpose(const c_havok_transposed_matrix &other)
 {
 	rows[0][0] = other.rows[0][0];
 	rows[1][1] = other.rows[1][1];

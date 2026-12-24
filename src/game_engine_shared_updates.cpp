@@ -1,8 +1,8 @@
 #include <string.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
-#include "unknown_1523c0.h"
+#include "multiplayer_mode_classes.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -10,14 +10,14 @@
    engine's vtable, as the peer view sees it ---- */
 
 // @retail 0x2bcdd0
-void c_game_engine_2bcdd0::v14(long, s_stats *stats)
+void c_game_engine_shared_updates::v14(long, s_stats *stats)
 {
 	memset(stats, 0, sizeof(s_stats));
 	((c_engine_peer *)this)->p41(stats);
 }
 
 // @retail 0x2bce00
-void c_game_engine_2bcdd0::v15(dword *value, long, long c)
+void c_game_engine_shared_updates::v15(dword *value, long, long c)
 {
 	long decoded_peer_bits = 0;
 	dword m = *value & 0x1f;
@@ -28,7 +28,7 @@ void c_game_engine_2bcdd0::v15(dword *value, long, long c)
 }
 
 // @retail 0x2bce40
-bool c_game_engine_2bcdd0::v16(dword a, long, long c)
+bool c_game_engine_shared_updates::v16(dword a, long, long c)
 {
 	dword m = a & 0x1f;
 	bool result = true;

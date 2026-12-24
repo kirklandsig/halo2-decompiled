@@ -1,34 +1,36 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_11CC90.CPP: angles between vectors */
+/* VECTOR_ANGLE_AND_PERPENDICULAR.CPP: angles between vectors */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_11cc90.h"
+#include "vector_magnitudes.h"
 #include <math.h>
 
 
-PRIVATE __forceinline real function_11cd21(real arg_0);
+PRIVATE __forceinline real arccosine_pinned(real arg_0);
 
+// Returns the angle from one flat unit vector to another, negative when it turns clockwise.
 // @retail 0x11cc90
-real function_11cc90(
+real vector2f_signed_angle_between(
 	vector2f const *a,
 	vector2f const *b)
 {
 	real d = a->i * b->i + a->j * b->j;
 	real c = d < -1.f ? -1.f : d > 1.f ? 1.f : d;
-	real angle = function_11cd21(c);
+	real angle = arccosine_pinned(c);
 	if (a->i * b->j - a->j * b->i < 0.f)
 		angle = 0.f - angle;
 	return angle;
 }
 
-PRIVATE __forceinline real function_11cd21(real arg_0)
+PRIVATE __forceinline real arccosine_pinned(real arg_0)
 {
 	return (real)acos(arg_0 < -1.f ? -1.f : arg_0 > 1.f ? 1.f : arg_0);
 }
 
+// Returns the angle between two flat vectors of any length, or 0 when one has no length.
 // @retail 0x11cd20
-real function_11cd20(
+real vector2f_angle_between(
 	vector2f const *a,
 	vector2f const *b)
 {
@@ -39,15 +41,16 @@ real function_11cd20(
 		real d = b->i * a->i + b->j * a->j;
 		real c = d / l * d * 2.f - 1.f;
 		c = c < -1.f ? -1.f : c > 1.f ? 1.f : c;
-		result = function_11cd21(c) * 0.5f;
+		result = arccosine_pinned(c) * 0.5f;
 		if (d < 0.f)
 			result = g_5476c4 - result;
 	}
 	return result;
 }
 
+// Returns the angle between two vectors of any length, or 0 when one has no length.
 // @retail 0x11ce20
-real function_11ce20(
+real vector3f_angle_between(
 	vector3f const *a,
 	vector3f const *b)
 {
@@ -58,15 +61,16 @@ real function_11ce20(
 		real d = b->k * a->k + b->j * a->j + b->i * a->i;
 		real c = d / l * d * 2.f - 1.f;
 		c = c < -1.f ? -1.f : c > 1.f ? 1.f : c;
-		result = function_11cd21(c) * 0.5f;
+		result = arccosine_pinned(c) * 0.5f;
 		if (d < 0.f)
 			result = g_5476c4 - result;
 	}
 	return result;
 }
 
+// Returns the angle between two unit vectors, and exactly 0 when they are equal.
 // @retail 0x11cf50
-real function_11cf50(vector3f const *a, vector3f const *b)
+real unit_vector3f_angle_between(vector3f const *a, vector3f const *b)
 {
 	real local_0;
 	if (((long const *)a)[0] == ((long const *)b)[0] && ((long const *)a)[1] == ((long const *)b)[1] && ((long const *)a)[2] == ((long const *)b)[2])
@@ -75,13 +79,14 @@ real function_11cf50(vector3f const *a, vector3f const *b)
 	{
 		real d = a->k * b->k + a->j * b->j + a->i * b->i;
 		real c = d < -1.f ? -1.f : d > 1.f ? 1.f : d;
-		local_0 = function_11cd21(c);
+		local_0 = arccosine_pinned(c);
 	}
 	return local_0;
 }
 
+// Gives some vector perpendicular to the one given, not normalized.
 // @retail 0x11d000
-vector3f *function_11d000(
+vector3f *vector3f_get_any_perpendicular(
 	vector3f const *v,
 	vector3f *out)
 {
@@ -109,8 +114,9 @@ vector3f *function_11d000(
 	return out;
 }
 
+// Gives the up vector that goes with a forward vector and is as near to vertical as possible.
 // @retail 0x11d090
-vector3f *function_11d090(
+vector3f *vector3f_get_up_for_forward(
 	vector3f const *v,
 	vector3f *out)
 {

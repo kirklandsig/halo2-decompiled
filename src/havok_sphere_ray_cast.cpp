@@ -19,7 +19,7 @@ inline float dot3_2deda0(__m128 const &a, __m128 const &b)
 // a long segment is first moved to the point nearest the centre, which keeps
 // the quadratic well conditioned; the hit must lie within the segment
 // @retail 0x2deda0
-answer_2deda0 sphere_2deda0::function_2deda0(segment_2deda0 const *segment, hit_2deda0 *hit) const
+s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	float radius_squared = radius * radius;
 	__m128 start = segment->start;
@@ -28,13 +28,13 @@ answer_2deda0 sphere_2deda0::function_2deda0(segment_2deda0 const *segment, hit_
 	float projection = dot3_2deda0(direction, start);
 	float coefficient = projection;
 	if (projection >= 0.0f)
-		return answer_2deda0(false);
+		return s_havok_sphere_cast_answer(false);
 	float length_squared = dot3_2deda0(direction, direction);
 	__m128 origin;
 	if (projection * projection > length_squared * radius_squared * 100.0f)
 	{
 		if (length_squared < radius_squared)
-			return answer_2deda0(false);
+			return s_havok_sphere_cast_answer(false);
 		projection = -projection;
 		float fraction = projection / length_squared;
 		__m128 scale = _mm_set_ps1(fraction);
@@ -49,12 +49,12 @@ answer_2deda0 sphere_2deda0::function_2deda0(segment_2deda0 const *segment, hit_
 	float origin_squared = dot3_2deda0(origin, origin);
 	float discriminant = coefficient * coefficient - (origin_squared - radius_squared) * length_squared;
 	if (discriminant <= 0.0f)
-		return answer_2deda0(false);
+		return s_havok_sphere_cast_answer(false);
 	coefficient = -coefficient;
 	float numerator = coefficient - sqrt(discriminant);
 	numerator += projection;
 	if (numerator >= length_squared || numerator < 0.0f)
-		return answer_2deda0(false);
+		return s_havok_sphere_cast_answer(false);
 	float fraction = numerator / length_squared;
 	hit->fraction = fraction;
 	__m128 scale = _mm_set_ps1(fraction);
@@ -65,5 +65,5 @@ answer_2deda0 sphere_2deda0::function_2deda0(segment_2deda0 const *segment, hit_
 	__m128 inverse_scalar = _mm_set_ss(inverse_radius);
 	__m128 inverse_scale = _mm_shuffle_ps(inverse_scalar, inverse_scalar, 0);
 	hit->normal = _mm_mul_ps(inverse_scale, point);
-	return answer_2deda0(true);
+	return s_havok_sphere_cast_answer(true);
 }

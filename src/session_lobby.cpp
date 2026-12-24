@@ -1,25 +1,25 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_19987F.CPP: the menus' view of the network session: the network
+/* SESSION_LOBBY.CPP: the menus' view of the network session: the network
    state the interface shows, the session members and the session queries
    (lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
-#include "unknown_120d80.h"
+#include "saved_preferences.h"
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_058ee0.h"
-#include "unknown_19c1d0.h"
-#include "unknown_19d220.h"
+#include "network_session_records.h"
+#include "party_and_match_sessions.h"
+#include "level_catalog.h"
+#include "game_variant_validation.h"
 #include "screen_widgets.h"
-#include "unknown_19b516.h"
+#include "ui_widget_base.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* the membership block at +0x4c of the session (unknown_059670.cpp) */
+/* the membership block at +0x4c of the session (network_session_leader_query.cpp) */
 struct s_network_session_membership
 {
 	long value4c;
@@ -31,12 +31,12 @@ struct s_network_session_membership
 	s_network_session_player players[16];
 };
 
-bool function_59670(c_class_58d20 **session);
-bool function_596a0(c_class_58d20 **session);
-bool function_592f0(void);
-s_network_session_membership *function_5a680(c_class_58d20 *session, long *current_member, long *member_index);
-bool function_058d70(c_class_58d20 *s);
-dword function_0592d0(void);
+bool network_session_manager_get_party(c_network_game_session **session);
+bool network_session_manager_get_match(c_network_game_session **session);
+bool network_session_manager_is_leader(void);
+s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *current_member, long *member_index);
+bool network_session_is_established(c_network_game_session *s);
+dword network_session_manager_current_state(void);
 
 long network_session_interface_get_value_18(void);
 long network_session_interface_get_value_49a4(void);
@@ -48,26 +48,28 @@ long network_session_interface_get_value_49b0(void);
 bool network_session_interface_can_add_player(void);
 long player_slot_iterate_next(long value);
 
-bool network_session_get_membership(c_class_58d20 *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players);
+bool network_session_get_membership(c_network_game_session *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players);
 
-extern bool g_4d8ba0; /* unknown_0820f0.cpp */
+extern bool g_4d8ba0; /* link_connection.cpp */
 
 bool network_session_interface_set_value49a1(const byte *value);
 bool network_session_interface_set_value498c(long value);
 bool network_session_interface_set_value49c4(void);
 bool network_session_interface_set_value4d08_and_stop_countdown(long value4d08, long value4d0c, const char *string);
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
-const char *function_19c970(long campaign_id, long map_id);
+const char *level_get_scenario_path(long campaign_id, long map_id);
 
+// Gets the campaign and map identifiers of the current session.
 // @retail 0x19a84e
-bool function_19a84e(long *a, long *b)
+bool session_lobby_get_map(long *a, long *b)
 {
 	byte *c;
 	return network_session_interface_get_values_4d08(a, b, &c);
 }
 
+// Identifies the network and game type shown in the lobby, or returns -1 if no combination applies.
 // @retail 0x19989d
-long function_19989d(void)
+long session_lobby_get_mode(void)
 {
 	long default_result = NONE;
 	long result;
@@ -76,7 +78,7 @@ long function_19989d(void)
 	long a;
 	long b;
 
-	if (!function_19a84e(&a, &b))
+	if (!session_lobby_get_map(&a, &b))
 	{
 		a = NONE;
 	}
@@ -129,74 +131,86 @@ done:
 	return result;
 }
 
+// Tells whether the given lobby mode is a local, system link or online custom game.
 // @retail 0x199951
-bool function_199951(long state)
+bool session_mode_is_custom_game(long state)
 {
 	return state == 1 || state == 3 || state == 5;
 }
 
+// Tells whether the current lobby is for a custom game.
 // @retail 0x199967
-bool function_199967(void)
+bool session_lobby_is_custom_game(void)
 {
-	return function_199951(function_19989d());
+	return session_mode_is_custom_game(session_lobby_get_mode());
 }
 
+// Checks whether the current lobby is set to online matchmaking.
 // @retail 0x199971
-bool function_199971(void)
+bool session_lobby_is_matchmaking(void)
 {
-	return function_19989d() == 6;
+	return session_lobby_get_mode() == 6;
 }
 
+// Tells whether the given lobby mode is a local, system link or online campaign.
 // @retail 0x19997f
-bool function_19997f(long state)
+bool session_mode_is_campaign(long state)
 {
 	return state == 0 || state == 2 || state == 4;
 }
 
+// Tells whether the current lobby is for a campaign.
 // @retail 0x199994
-bool function_199994(void)
+bool session_lobby_is_campaign(void)
 {
-	return function_19997f(function_19989d());
+	return session_mode_is_campaign(session_lobby_get_mode());
 }
 
+// Tells whether the given mode is a local campaign or split screen game.
 // @retail 0x19999e
-bool function_19999e(long state)
+bool session_mode_is_offline(long state)
 {
 	return state == 0 || state == 1;
 }
 
+// Tells whether the current lobby is for play on one machine.
 // @retail 0x1999b3
-bool function_1999b3(void)
+bool session_lobby_is_offline(void)
 {
-	return function_19999e(function_19989d());
+	return session_mode_is_offline(session_lobby_get_mode());
 }
 
+// Tells whether the given mode is a system link campaign or custom game.
 // @retail 0x1999bf
-bool function_1999bf(long state)
+bool session_mode_is_system_link(long state)
 {
 	return state == 2 || state == 3;
 }
 
+// Tells whether the current lobby uses system link.
 // @retail 0x1999d7
-bool function_1999d7(void)
+bool session_lobby_is_system_link(void)
 {
-	return function_1999bf(function_19989d());
+	return session_mode_is_system_link(session_lobby_get_mode());
 }
 
+// Tells whether the given mode is an online campaign, custom game or matchmaking lobby.
 // @retail 0x1999e3
-bool function_1999e3(long state)
+bool session_mode_is_online(long state)
 {
 	return state == 4 || state == 5 || state == 6;
 }
 
+// Tells whether the current lobby is one of the Xbox Live game modes.
 // @retail 0x1999f9
-bool function_1999f9(void)
+bool session_lobby_is_online(void)
 {
-	return function_1999e3(function_19989d());
+	return session_mode_is_online(session_lobby_get_mode());
 }
 
+// Tells whether the party leader has the settings screen open.
 // @retail 0x199eaa
-byte function_199eaa(void)
+byte session_leader_is_in_settings(void)
 {
 	byte result = 0;
 	byte *data = network_session_interface_get_data_49a1();
@@ -207,70 +221,76 @@ byte function_199eaa(void)
 	return result;
 }
 
+// Returns the number of players in the party, or zero without a party session.
 // @retail 0x199ebc
-long function_199ebc(void)
+long session_party_player_count(void)
 {
 	long result = 0;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, &result, NULL, NULL);
 	}
 	return result;
 }
 
+// Returns the number of players in the match session, or zero without a match.
 // @retail 0x199ef8
-long function_199ef8(void)
+long session_match_player_count(void)
 {
 	long result = 0;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_596a0(&session))
+	if (network_session_manager_get_match(&session))
 	{
 		network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, &result, NULL, NULL);
 	}
 	return result;
 }
 
+// Returns the number of machines in the party, or zero without a party session.
 // @retail 0x199f34
-long function_199f34(void)
+long session_party_machine_count(void)
 {
 	long result = 0;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		network_session_get_membership(session, NULL, NULL, NULL, NULL, &result, NULL, NULL, NULL, NULL);
 	}
 	return result;
 }
 
+// Returns how many of the sixteen party player slots are unused.
 // @retail 0x199fd6
-long function_199fd6(void)
+long session_party_free_slots(void)
 {
 	long count = 0;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, &count, NULL, NULL);
 	}
 	return 16 - count;
 }
 
+// Tells whether the session permits another player and the party has an unused slot.
 // @retail 0x19a015
-bool function_19a015(void)
+bool session_party_can_add_player(void)
 {
-	if (network_session_interface_can_add_player() && function_199fd6() > 0)
+	if (network_session_interface_can_add_player() && session_party_free_slots() > 0)
 	{
 		return true;
 	}
 	return false;
 }
 
+// Returns the menu choice for who may join the party, using the third choice as the default.
 // @retail 0x19a161
-long function_19a161(void)
+long session_lobby_get_privacy(void)
 {
 	switch (network_session_interface_get_value_498c())
 	{
@@ -282,14 +302,15 @@ long function_19a161(void)
 	return 2;
 }
 
+// Tells whether the network state allows the menu to offer joining another player.
 // @retail 0x19a250
-bool function_19a250(void)
+bool session_lobby_can_join_friend(void)
 {
 	bool result = false;
 
 	if (g_4d8ba0)
 	{
-		long mode = function_0592d0();
+		long mode = network_session_manager_current_state();
 
 		if (mode <= 1 || mode != 2 && (mode <= 4 || mode > 8))
 			result = true;
@@ -299,14 +320,15 @@ bool function_19a250(void)
 	return result;
 }
 
+// Maps the session state to the menu for the lobby, joining, matchmaking, play or results.
 // @retail 0x19a279
-long function_19a279(void)
+long session_lobby_get_menu_state(void)
 {
 	long result = 0;
 
 	if (g_4d8ba0)
 	{
-		switch (function_0592d0())
+		switch (network_session_manager_current_state())
 		{
 		case 0:
 			result = 0;
@@ -337,8 +359,9 @@ long function_19a279(void)
 	return result;
 }
 
+// Tells whether the countdown is waiting at one second for all session members to be ready.
 // @retail 0x19a8ef
-bool function_19a8ef(void)
+bool session_countdown_is_waiting(void)
 {
 	bool result = false;
 	if (network_session_interface_get_value_49b0() == 2)
@@ -348,22 +371,23 @@ bool function_19a8ef(void)
 	return result;
 }
 
+// Tells whether the network type is Xbox Live even before a game has been selected.
 // @retail 0x19a935
-bool function_19a935(void)
+bool session_network_is_xbox_live(void)
 {
 	return network_session_interface_get_value_18() == 2;
 }
 
-bool network_session_manager_get_session(c_class_58d20 **session);
+bool network_session_manager_get_session(c_network_game_session **session);
 bool network_session_interface_get_id(s_session_id *id, byte *key);
-void __fastcall function_805d0(s_network_session_player *player);
+void __fastcall player_configuration_cache_record_session_player(s_network_session_player *player);
 
 /* when the session or the local member changed, refreshes the properties of
    the players on the other machines */
 // @retail 0x19b304
-void function_19b304(void)
+void session_refresh_recent_players(void)
 {
-	c_class_58d20 *session;
+	c_network_game_session *session;
 	long host_member_index;
 	long member_value;
 	dword player_mask;
@@ -384,7 +408,7 @@ void function_19b304(void)
 
 				if ((player_mask & (1 << index)) && player->member_index != host_member_index && !(player->user_flags & 3) && player->user_flags != 0xbad00000)
 				{
-					function_805d0(player);
+					player_configuration_cache_record_session_player(player);
 				}
 			}
 		}
@@ -397,8 +421,9 @@ void function_19b304(void)
 		g_4ee4c4.field_1_2 = false;
 	}
 }
+// Counts the local controllers with a signed-in player.
 // @retail 0x19b3e3
-long function_19b3e3(void)
+long session_count_signed_in_controllers(void)
 {
 	long count = 0;
 	long index;
@@ -424,10 +449,10 @@ struct s_presence_scenario_view
 extern dword g_54d5b8;
 #endif
 bool network_session_manager_session_unready(void);
-long function_19a161(void);
-bool function_19a0c5(void);
-bool function_19a0e6(void);
-void function_19034d(long index, long state, long unknown08, long unknown04, short minutes_a, short minutes_b);
+long session_lobby_get_privacy(void);
+bool session_hopper_has_party_limits(void);
+bool session_hopper_is_party_unrestricted(void);
+void player_slot_set_presence(long index, long state, long unknown08, long unknown04, short minutes_a, short minutes_b);
 
 inline long presence_controller_next(long index)
 {
@@ -443,7 +468,7 @@ inline long presence_controller_next(long index)
 /* publishes each controller's presence: in a menu, a campaign or a
    multiplayer game, for how many minutes, and how full the session is */
 // @retail 0x19b40b
-void function_19b40b(void)
+void session_update_controller_presence(void)
 {
 	long state;
 	dword minutes;
@@ -484,7 +509,7 @@ void function_19b40b(void)
 	minutes = (g_54d5b8 - g_4ee4c4.presence_start_time) / 60000;
 	if (network_session_manager_session_unready())
 	{
-		players = function_19a161() + 1;
+		players = session_lobby_get_privacy() + 1;
 	}
 	else
 	{
@@ -492,13 +517,13 @@ void function_19b40b(void)
 	}
 	if (state == 6)
 	{
-		if (function_19a0c5())
+		if (session_hopper_has_party_limits())
 		{
 			mode = 2;
 		}
 		else
 		{
-			mode = function_19a0e6() ? 3 : 1;
+			mode = session_hopper_is_party_unrestricted() ? 3 : 1;
 		}
 	}
 	else
@@ -507,20 +532,21 @@ void function_19b40b(void)
 	}
 	for (index = 0; index != NONE; index = presence_controller_next(index))
 	{
-		function_19034d(index, state, mode, players, (short)minutes, 0);
+		player_slot_set_presence(index, state, mode, players, (short)minutes, 0);
 	}
 	g_4ee4c4.unknown16 = 0;
 	g_4ee4c4.presence_state = state;
 	g_4ee4c4.presence_minutes = (short)minutes;
 }
 
+// Counts the party players on this machine.
 // @retail 0x199f6d
-long function_199f6d(void)
+long session_party_local_player_count(void)
 {
 	long count = 0;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		long host_member_index;
 		dword player_mask;
@@ -542,19 +568,20 @@ long function_199f6d(void)
 	return count;
 }
 
+// Tells whether the player index refers to an occupied slot in the party.
 // @retail 0x19a951
-bool function_19a951(long player_index)
+bool session_party_has_player(long player_index)
 {
 	bool result = false;
 
 	if (player_index != NONE)
 	{
-		c_class_58d20 *session = NULL;
+		c_network_game_session *session = NULL;
 		long index = player_index & 0xffff;
 
 		dword player_mask;
 
-		if (function_59670(&session) && network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, NULL))
+		if (network_session_manager_get_party(&session) && network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, NULL))
 		{
 			if (index >= 0 && index < 16 && (player_mask & (1 << index)))
 			{
@@ -569,19 +596,20 @@ bool function_19a951(long player_index)
 	return result;
 }
 
+// Tells whether the player index refers to an occupied slot in the match.
 // @retail 0x19a9b4
-bool function_19a9b4(long player_index)
+bool session_match_has_player(long player_index)
 {
 	bool result = false;
 
 	if (player_index != NONE)
 	{
-		c_class_58d20 *session = NULL;
+		c_network_game_session *session = NULL;
 		long index = player_index & 0xffff;
 
 		dword player_mask;
 
-		if (function_596a0(&session) && network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, NULL))
+		if (network_session_manager_get_match(&session) && network_session_get_membership(session, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &player_mask, NULL))
 		{
 			if (index >= 0 && index < 16 && (player_mask & (1 << index)))
 			{
@@ -596,13 +624,14 @@ bool function_19a9b4(long player_index)
 	return result;
 }
 
+// Finds the party player for a local controller or returns -1.
 // @retail 0x19aa17
-long function_19aa17(long value)
+long session_party_find_controller_player(long value)
 {
 	long result = NONE;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		long host_member_index;
 		long member_count;
@@ -629,14 +658,15 @@ long function_19aa17(long value)
 	return result;
 }
 
+// Gets the properties of a party player or returns null for an empty slot.
 // @retail 0x19aaa5
-byte *function_19aaa5(long player_index)
+byte *session_party_get_player_properties(long player_index)
 {
 	long index = player_index & 0xffff;
 	byte *result = NULL;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		dword player_mask;
 		s_network_session_player *players;
@@ -649,14 +679,15 @@ byte *function_19aaa5(long player_index)
 	return result;
 }
 
+// Gets the properties of a match player or returns null for an empty slot.
 // @retail 0x19ab0e
-byte *function_19ab0e(long player_index)
+byte *session_match_get_player_properties(long player_index)
 {
 	long index = player_index & 0xffff;
 	byte *result = NULL;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_596a0(&session))
+	if (network_session_manager_get_match(&session))
 	{
 		dword player_mask;
 		s_network_session_player *players;
@@ -669,14 +700,15 @@ byte *function_19ab0e(long player_index)
 	return result;
 }
 
+// Tells whether the given party player belongs to this machine.
 // @retail 0x19ab77
-bool function_19ab77(long player_index)
+bool session_party_player_is_local(long player_index)
 {
 	bool result = false;
 	long index = player_index & 0xffff;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		long host_member_index;
 		dword player_mask;
@@ -691,14 +723,15 @@ bool function_19ab77(long player_index)
 	return result;
 }
 
+// Tells whether the given party player belongs to the machine that leads the party.
 // @retail 0x19abe4
-bool function_19abe4(long player_index)
+bool session_leader_has_player(long player_index)
 {
 	bool result = false;
 	long index = player_index & 0xffff;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		long value50;
 		dword player_mask;
@@ -713,13 +746,14 @@ bool function_19abe4(long player_index)
 	return result;
 }
 
+// Returns the first player index on the machine that leads the party, or -1 if none is present.
 // @retail 0x19ac53
-short function_19ac53(void)
+short session_party_get_leader(void)
 {
 	short result = NONE;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		long value50;
 		dword player_mask;
@@ -742,15 +776,16 @@ short function_19ac53(void)
 	return result;
 }
 
+// Finds the first party player on another machine or returns -1 if all players are local.
 // @retail 0x19b4e4
-long function_19b4e4(void)
+long session_party_first_remote_player(void)
 {
 	long result = NONE;
 	long index;
 
 	for (index = 0; index < 16; index++)
 	{
-		if (function_19a951(index) && !function_19ab77(index))
+		if (session_party_has_player(index) && !session_party_player_is_local(index))
 		{
 			result = index;
 			break;
@@ -759,59 +794,62 @@ long function_19b4e4(void)
 	return result;
 }
 
-/* the game variants (unknown_1932c0.cpp) */
+/* the game variants (matchmaking_hopper_list.cpp) */
 struct s_surface_description;
 long network_session_interface_get_value_49c8(void);
-s_surface_description *function_192e60(long index);
-bool function_193470(s_surface_description *p);
-bool function_193490(s_surface_description *p);
-bool function_1934b0(s_surface_description *p);
+s_surface_description *matchmaking_hopper_get(long index);
+bool matchmaking_hopper_is_party_limited(s_surface_description *p);
+bool matchmaking_hopper_allows_any_party(s_surface_description *p);
+bool matchmaking_hopper_has_teams(s_surface_description *p);
 bool network_session_interface_kick_player(long player_index);
 bool network_session_interface_ban_player(long player_index);
 
+// Tells whether the selected hopper restricts parties to one player, a size range or one team.
 // @retail 0x19a0c5
-bool function_19a0c5(void)
+bool session_hopper_has_party_limits(void)
 {
 	bool result = false;
 	long index = network_session_interface_get_value_49c8();
 
 	if (index != NONE)
 	{
-		s_surface_description *variant = function_192e60(index);
+		s_surface_description *variant = matchmaking_hopper_get(index);
 		if (variant)
 		{
-			result = function_193470(variant);
+			result = matchmaking_hopper_is_party_limited(variant);
 		}
 	}
 	return result;
 }
 
+// Tells whether the selected hopper accepts parties up to the full game size.
 // @retail 0x19a0e6
-bool function_19a0e6(void)
+bool session_hopper_is_party_unrestricted(void)
 {
 	bool result = false;
 	long index = network_session_interface_get_value_49c8();
 
 	if (index != NONE)
 	{
-		s_surface_description *variant = function_192e60(index);
+		s_surface_description *variant = matchmaking_hopper_get(index);
 		if (variant)
 		{
-			result = function_193490(variant);
+			result = matchmaking_hopper_allows_any_party(variant);
 		}
 	}
 	return result;
 }
 
+// Tells whether the selected hopper limits a party to the size of one team.
 // @retail 0x19a107
-bool function_19a107(void)
+bool session_hopper_is_team_limited(void)
 {
 	bool result = false;
 	long index = network_session_interface_get_value_49c8();
 
 	if (index != NONE)
 	{
-		s_surface_description *variant = function_192e60(index);
+		s_surface_description *variant = matchmaking_hopper_get(index);
 		if (variant)
 		{
 			result = *(long *)variant == 5;
@@ -820,31 +858,33 @@ bool function_19a107(void)
 	return result;
 }
 
+// Tells whether the selected matchmaking hopper groups players into teams.
 // @retail 0x19a127
-bool function_19a127(void)
+bool session_hopper_has_teams(void)
 {
 	bool result = false;
 	long index = network_session_interface_get_value_49c8();
 
 	if (index != NONE)
 	{
-		s_surface_description *variant = function_192e60(index);
+		s_surface_description *variant = matchmaking_hopper_get(index);
 		if (variant)
 		{
-			result = function_1934b0(variant);
+			result = matchmaking_hopper_has_teams(variant);
 		}
 	}
 	return result;
 }
 
+// Checks whether local leadership, session state and matchmaking rules allow removing a player.
 // @retail 0x19a203
-bool function_19a203(void)
+bool session_party_can_boot_player(void)
 {
 	bool result = false;
 
-	if (g_4d8ba0 && function_592f0())
+	if (g_4d8ba0 && network_session_manager_is_leader())
 	{
-		switch ((long)function_0592d0())
+		switch ((long)network_session_manager_current_state())
 		{
 		case 0:
 		case 2:
@@ -857,7 +897,7 @@ bool function_19a203(void)
 			result = true;
 			break;
 		case 8:
-			result = !function_19a0c5();
+			result = !session_hopper_has_party_limits();
 			break;
 		default:
 			result = true;
@@ -867,30 +907,32 @@ bool function_19a203(void)
 	return result;
 }
 
+// Asks to remove the machine of a remote party player if the leader may do so.
 // @retail 0x19a1d4
-bool function_19a1d4(long player_index)
+bool session_party_boot_player(long player_index)
 {
 	bool result = false;
 
-	if (function_19a203() && function_19a951(player_index) && !function_19ab77(player_index))
+	if (session_party_can_boot_player() && session_party_has_player(player_index) && !session_party_player_is_local(player_index))
 	{
 		result = network_session_interface_ban_player(player_index);
 	}
 	return result;
 }
 
+// Passes leadership to the chosen remote player or to the first remote player if none was specified.
 // @retail 0x19a179
-bool function_19a179(long player_index)
+bool session_party_transfer_leadership(long player_index)
 {
 	bool result = false;
 
-	if (function_592f0())
+	if (network_session_manager_is_leader())
 	{
 		if (player_index == NONE)
 		{
-			player_index = function_19b4e4();
+			player_index = session_party_first_remote_player();
 		}
-		if (player_index != NONE && function_19a951(player_index) && !function_19ab77(player_index))
+		if (player_index != NONE && session_party_has_player(player_index) && !session_party_player_is_local(player_index))
 		{
 			result = network_session_interface_kick_player(player_index);
 		}
@@ -903,7 +945,7 @@ bool function_19a179(long player_index)
 
 s_peer_list_globals g_4ee4c4;
 
-/* the user interface's allocator (unknown_1a4742.cpp) */
+/* the user interface's allocator (user_interface_allocator.cpp) */
 class c_user_interface_allocator : public c_data_allocator
 {
 public:
@@ -913,36 +955,40 @@ public:
 
 extern c_user_interface_allocator g_47d92c;
 
-/* unknown_0b3570.cpp */
-bool function_b3570(long count, c_data_allocator *allocator, bool flag);
-void function_b35a0(void);
-void function_b35d0(bool start);
+/* session_search_lists.cpp */
+bool session_search_open(long count, c_data_allocator *allocator, bool flag);
+void session_search_close(void);
+void session_search_set_running(bool start);
 
+// Opens a search for up to 32 sessions with the menu allocator and remembers whether it succeeded.
 // @retail 0x199b33
-void function_199b33(bool flag)
+void session_search_menu_open(bool flag)
 {
-	g_4ee4c4.active = function_b3570(0x20, &g_47d92c, flag);
+	g_4ee4c4.active = session_search_open(0x20, &g_47d92c, flag);
 }
 
+// Closes the session search if the menu has it open.
 // @retail 0x199b45
-void function_199b45(void)
+void session_search_menu_close(void)
 {
 	if (g_4ee4c4.active)
 	{
-		function_b35a0();
+		session_search_close();
 		g_4ee4c4.active = false;
 	}
 }
 
+// Starts or pauses the search while the menu has it open.
 // @retail 0x199b5b
-void function_199b5b(bool start)
+void session_search_menu_set_running(bool start)
 {
 	if (g_4ee4c4.active)
-		function_b35d0(start);
+		session_search_set_running(start);
 }
 
+// Finds the next occupied search slot, starting at the beginning for -1, or returns -1 if none remain.
 // @retail 0x199b6a
-long function_199b6a(long start)
+long session_search_menu_next(long start)
 {
 	long result = NONE;
 
@@ -962,8 +1008,9 @@ long function_199b6a(long start)
 	return result;
 }
 
+// Tells whether the menu has an open search with a result at this index.
 // @retail 0x199ba5
-bool function_199ba5(long index)
+bool session_search_menu_has_result(long index)
 {
 	bool result = false;
 
@@ -974,8 +1021,9 @@ bool function_199ba5(long index)
 	return result;
 }
 
+// Gets the listed session description if its player count is between zero and sixteen.
 // @retail 0x199bbf
-byte *function_199bbf(long index)
+byte *session_search_menu_get_description(long index)
 {
 	byte *result = NULL;
 
@@ -999,8 +1047,9 @@ void unicode_string_copy(word *destination, const word *source, long maximum_cou
 void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
 void network_session_interface_set_local_name(const wchar_t *machine_name, const wchar_t *session_name);
 
+// Sets the local machine and session names when networking is active, allowing an empty machine name.
 // @retail 0x199bef
-bool function_199bef(const word *machine_name, const word *session_name)
+bool session_lobby_set_names(const word *machine_name, const word *session_name)
 {
 	bool result = false;
 
@@ -1030,18 +1079,18 @@ void network_session_manager_join_description(const s_session_description *descr
 bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key);
 bool network_session_manager_host_offline(void);
 bool network_session_manager_host_online(void);
-void function_24f9d4();
-void function_199e2e(bool close);
+void session_join_status_screen_open();
+void session_lobby_leave_both(bool close);
 void network_session_manager_check_joining_leader(void);
 
 typedef bool (__stdcall *dialog_choice_callback)(long controller_index);
-class c_class_1473c9;
-typedef bool (__stdcall *dialog_closed_callback)(c_class_1473c9 *screen, long dialog_id);
+class c_ui_screen;
+typedef bool (__stdcall *dialog_closed_callback)(c_ui_screen *screen, long dialog_id);
 void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 
 /* joins the session the search found at the index, with the local users */
 // @retail 0x199c47
-void function_199c47(long index)
+void session_search_menu_join(long index)
 {
 	byte *description;
 	XUID users[4];
@@ -1049,7 +1098,7 @@ void function_199c47(long index)
 	long i;
 
 	network_session_manager_check_joining_leader();
-	description = function_199bbf(index);
+	description = session_search_menu_get_description(index);
 	count = 0;
 	for (i = 0; i < 4; i++)
 	{
@@ -1057,14 +1106,14 @@ void function_199c47(long index)
 			count++;
 	}
 	network_session_manager_join_description((s_session_description *)description, count, users);
-	function_24f9d4();
+	session_join_status_screen_open();
 }
 
 /* joins the target with the local users, or says there are none */
 // @retail 0x199c94
-void function_199c94(const void *target, long controller, bool flag)
+void session_lobby_join_target(const void *target, long controller, bool flag)
 {
-	if (function_19b3e3() > 0)
+	if (session_count_signed_in_controllers() > 0)
 	{
 		XUID users[4];
 		long count = 0;
@@ -1077,7 +1126,7 @@ void function_199c94(const void *target, long controller, bool flag)
 				count++;
 		}
 		network_session_manager_join(target, count, users, flag);
-		function_24f9d4();
+		session_join_status_screen_open();
 	}
 	else
 	{
@@ -1086,12 +1135,12 @@ void function_199c94(const void *target, long controller, bool flag)
 }
 
 long network_session_manager_get_match_mode(void);
-long function_59570(void);
-bool __stdcall function_594a0(long a, long b, long c);
+long network_session_manager_matchmaking_stage(void);
+bool __stdcall network_session_manager_player_counts(long a, long b, long c);
 
 /* the session state as the user interface shows it */
 // @retail 0x199d7c
-long function_199d7c(void)
+long session_matchmaking_get_stage(void)
 {
 	switch (network_session_manager_get_match_mode())
 	{
@@ -1107,7 +1156,7 @@ long function_199d7c(void)
 		return 0;
 	}
 	long result;
-	switch (function_59570())
+	switch (network_session_manager_matchmaking_stage())
 	{
 	case 0:
 		return 0;
@@ -1132,53 +1181,55 @@ long function_199d7c(void)
 	return result;
 }
 
+// Gets the current player count and limits during the matchmaking stages that gather players.
 // @retail 0x199dc9
-bool function_199dc9(long a, long b, long c)
+bool session_matchmaking_get_counts(long a, long b, long c)
 {
 	bool result = false;
 
-	if (function_199d7c() == 4 || function_199d7c() == 6)
+	if (session_matchmaking_get_stage() == 4 || session_matchmaking_get_stage() == 6)
 	{
-		result = function_594a0(a, b, c);
+		result = network_session_manager_player_counts(a, b, c);
 	}
 	return result;
 }
 
-void function_1487c3(long a, long b, long load, long c, long d);
+void online_task_screen_open(long a, long b, long load, long c, long d);
 class c_online_task_screen;
 void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen);
 
 /* leaves the sessions and goes back to the main menu. Retail keeps close in
    a stack slot and pushes it from there, as its address being taken does */
 // @retail 0x199e3c
-void function_199e3c(long controller)
+void session_lobby_begin_leave(long controller)
 {
-	bool close = function_199f34() <= 1;
+	bool close = session_party_machine_count() <= 1;
 	bool const *close_reference = &close;
 
-	function_199e2e(close);
-	function_1487c3(controller, NONE, (long)session_leave_task_screen_begin, 0, 0);
+	session_lobby_leave_both(close);
+	online_task_screen_open(controller, NONE, (long)session_leave_task_screen_begin, 0, 0);
 }
 
-long __stdcall function_63e90(long index);
+long __stdcall network_session_interface_check_hopper(long index);
 
+// Tells whether the party meets the entry requirements of the given matchmaking hopper.
 // @retail 0x199e6d
-bool function_199e6d(long index)
+bool session_lobby_can_enter_hopper(long index)
 {
-	return function_63e90(index) == 0;
+	return network_session_interface_check_hopper(index) == 0;
 }
 
-bool function_641a0(long value);
-void function_121040(long value);
+bool network_session_interface_set_hopper(long value);
+void global_preferences_set_playlist(long value);
 
-long function_687e0(void);
+long simulation_get_connection_stage(void);
 
 /* the string and progress the joining screen shows for the session's
    state */
 // @retail 0x19a02d
-void __stdcall function_19a02d(long *string_handle, real *progress)
+void __stdcall session_join_get_progress(long *string_handle, real *progress)
 {
-	switch (function_687e0())
+	switch (simulation_get_connection_stage())
 	{
 	case 2:
 		*string_handle = 0x1300079e;
@@ -1211,44 +1262,46 @@ void __stdcall function_19a02d(long *string_handle, real *progress)
 	}
 	*progress = 0.0f;
 }
+// Selects the matchmaking hopper and remembers the selection if the session accepts it.
 // @retail 0x19a0af
-void function_19a0af(long value)
+void session_lobby_set_hopper(long value)
 {
-	if (function_641a0(value))
-		function_121040(value);
+	if (network_session_interface_set_hopper(value))
+		global_preferences_set_playlist(value);
 }
 
-void __stdcall function_7f0d0(const byte *data);
+void __stdcall bandwidth_estimate_add_probe_result(const byte *data);
 void network_session_interface_set_unknown64(const byte *data, long unknown84);
 
+// Updates the bandwidth estimate and gives the session interface the probe result and NAT type.
 // @retail 0x19adf6
-void function_19adf6(const byte *data, long value)
+void session_record_connection_probe(const byte *data, long value)
 {
-	function_7f0d0(data);
+	bandwidth_estimate_add_probe_result(data);
 	network_session_interface_set_unknown64(data, value);
 }
 
 /* the menu mode remembered for the next session change, NONE when none */
 long g_47ff90 = NONE;
 
-word function_1901fc(void);
-bool function_0682c0();
-bool function_138840();
-bool function_6c7e0();
-void __stdcall function_18f1c0(long a);
+word player_slots_signed_in_mask(void);
+bool simulation_is_halted();
+bool game_mode_uses_network();
+bool online_is_logged_on();
+void __stdcall main_menu_request(long a);
 void network_session_manager_request_mode_acknowledge(void);
-bool function_148044(long channel, long index, long value);
+bool window_manager_return_to_screen(long channel, long index, long value);
 bool window_manager_window_has_dialog(long channel, long index, long dialog_id);
-void function_1906b4(void);
-void __stdcall function_1483c3(long reason);
+void player_slots_sign_out_all(void);
+void __stdcall window_manager_open_initial_screen(long reason);
 void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed);
 bool __stdcall dialog_callback_return_to_main_menu(long controller);
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller_index);
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller);
-c_class_1473c9 *__stdcall function_2524a8(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_25240c(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_253185(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *parameters);
+c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *parameters);
+c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters);
+c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
 extern bool g_4ed39d;
 
 /* reacts to a change of the network session: remembers the menu mode while
@@ -1256,13 +1309,13 @@ extern bool g_4ed39d;
    Retail passes all three arguments on the stack: reading the screen id
    through its address keeps it there */
 // @retail 0x19ae0f
-void function_19ae0f(long change, long pending, long error)
+void session_lobby_on_state_change(long change, long pending, long error)
 {
 	long const volatile *error_reference = &error;
 
 	if (pending)
 	{
-		long mode = function_19989d();
+		long mode = session_lobby_get_mode();
 
 		if (mode != NONE)
 		{
@@ -1271,7 +1324,7 @@ void function_19ae0f(long change, long pending, long error)
 	}
 	else if (!g_4ed39d)
 	{
-		word user_flags = function_1901fc();
+		word user_flags = player_slots_signed_in_mask();
 		long mode = g_47ff90;
 		bool show_game_menu = false;
 		bool show_lobby = false;
@@ -1289,7 +1342,7 @@ void function_19ae0f(long change, long pending, long error)
 			break;
 		case 2:
 			network_session_manager_request_mode_acknowledge();
-			if (function_148044(5, 4, 0xba))
+			if (window_manager_return_to_screen(5, 4, 0xba))
 			{
 				return;
 			}
@@ -1315,7 +1368,7 @@ void function_19ae0f(long change, long pending, long error)
 			case 3:
 				if (*error_reference == 0xe)
 				{
-					if (function_148044(5, 4, 0xd) || function_148044(5, 4, 0x1e))
+					if (window_manager_return_to_screen(5, 4, 0xd) || window_manager_return_to_screen(5, 4, 0x1e))
 					{
 						return;
 					}
@@ -1336,7 +1389,7 @@ void function_19ae0f(long change, long pending, long error)
 
 				if (error_code == 0xe)
 				{
-					handled = function_148044(5, 4, 0xba);
+					handled = window_manager_return_to_screen(5, 4, 0xba);
 				}
 				else if (error_code == 0xdb || error_code == 0xed || error_code == 0xdc)
 				{
@@ -1378,13 +1431,13 @@ void function_19ae0f(long change, long pending, long error)
 		{
 			long dialog_id = NONE;
 
-			if (!function_0682c0() && !function_138840())
+			if (!simulation_is_halted() && !game_mode_uses_network())
 			{
 				return;
 			}
 			if (g_4ee4c4.unknown1c)
 			{
-				function_18f1c0(0);
+				main_menu_request(0);
 				return;
 			}
 			bool choice = false;
@@ -1401,7 +1454,7 @@ void function_19ae0f(long change, long pending, long error)
 				{
 				case 0:
 				case 1:
-					function_18f1c0(0);
+					main_menu_request(0);
 					break;
 				case 2:
 				case 3:
@@ -1410,7 +1463,7 @@ void function_19ae0f(long change, long pending, long error)
 				case 4:
 				case 5:
 				case 6:
-					if (function_6c7e0())
+					if (online_is_logged_on())
 					{
 						dialog_id = 2;
 					}
@@ -1428,11 +1481,11 @@ void function_19ae0f(long change, long pending, long error)
 			{
 				if (choice)
 				{
-					dialog_choice_show(1, dialog_id, 4, function_1901fc(), first_chosen, second_chosen, 0);
+					dialog_choice_show(1, dialog_id, 4, player_slots_signed_in_mask(), first_chosen, second_chosen, 0);
 				}
 				else
 				{
-					dialog_ok_show(1, dialog_id, 4, function_1901fc(), first_chosen, 0);
+					dialog_ok_show(1, dialog_id, 4, player_slots_signed_in_mask(), first_chosen, 0);
 				}
 			}
 			return;
@@ -1440,28 +1493,28 @@ void function_19ae0f(long change, long pending, long error)
 		}
 		if (show_game_menu)
 		{
-			load = function_19997f(mode) ? function_2524a8 : function_25240c;
-			function_149f49((s_message *)&parameters, 7, 0, user_flags, 5, 4, (long)load);
+			load = session_mode_is_campaign(mode) ? signin_screen_load_campaign : signin_screen_load_split_screen;
+			screen_parameters_initialize((s_message *)&parameters, 7, 0, user_flags, 5, 4, (long)load);
 			parameters.load(&parameters);
 		}
 		else if (show_lobby)
 		{
-			load = function_253185;
-			function_149f49((s_message *)&parameters, 7, 0, user_flags, 5, 4, (long)load);
+			load = network_squad_browser_screen_load_system_link;
+			screen_parameters_initialize((s_message *)&parameters, 7, 0, user_flags, 5, 4, (long)load);
 			parameters.load(&parameters);
 		}
 		else if (show_main_menu)
 		{
-			if (function_6c7e0())
+			if (online_is_logged_on())
 			{
-				load = function_2310b7;
-				function_149f49((s_message *)&parameters, 7, 0, user_flags, 5, 4, (long)load);
+				load = xbox_live_menu_screen_load;
+				screen_parameters_initialize((s_message *)&parameters, 7, 0, user_flags, 5, 4, (long)load);
 				parameters.load(&parameters);
 			}
 			else
 			{
-				function_1906b4();
-				function_1483c3(0);
+				player_slots_sign_out_all();
+				window_manager_open_initial_screen(0);
 			}
 		}
 		else
@@ -1475,7 +1528,7 @@ bool game_loop_running();
 
 /* which of the network menus a screen belongs to */
 // @retail 0x19b0e1
-long function_19b0e1(long screen_id)
+long session_lobby_classify_screen(long screen_id)
 {
 	long result = 0;
 
@@ -1485,7 +1538,7 @@ long function_19b0e1(long screen_id)
 	}
 	else
 	{
-		long mode = function_19989d();
+		long mode = session_lobby_get_mode();
 
 		switch (screen_id)
 		{
@@ -1545,35 +1598,35 @@ long function_19b0e1(long screen_id)
 	return result;
 }
 
-bool function_68290(void);
+bool simulation_is_waiting_to_run(void);
 short player_slot_count_active(void);
-void function_1484f4(void);
-long function_147f4f();
+void window_manager_open_postgame_statistics(void);
+long window_manager_focused_screen_id();
 void network_session_manager_leave_session_a(bool close);
 void network_session_manager_leave_session_b(bool close);
-c_class_1473c9 *window_manager_open_channel_5_screen(short user_flags, long load);
-c_class_1473c9 *__stdcall session_joining_screen_load(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_2519bb(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall session_lobby_screen_load(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_24f8c6(s_screen_parameters *parameters);
+c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load);
+c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters);
 
 /* when the session state no longer fits the menu a screen belongs to, opens
    the menu that does, or leaves the sessions */
 // @retail 0x19b1c9
-void function_19b1c9(long screen_id, long menu, long state)
+void session_lobby_sync_menu(long screen_id, long menu, long state)
 {
-	if (menu == 4 && function_68290() && function_138840())
+	if (menu == 4 && simulation_is_waiting_to_run() && game_mode_uses_network())
 	{
 		if (screen_id != 0xe7)
 		{
-			window_manager_open_channel_5_screen(function_1901fc(), (long)session_joining_screen_load);
+			window_manager_open_channel_5_screen(player_slots_signed_in_mask(), (long)session_joining_screen_load);
 		}
 	}
 	else if (!state || state == menu)
 	{
 		if (screen_id != 9 && screen_id != 0x1e && game_loop_running() && g_4e6948->state == 3 && !player_slot_count_active())
 		{
-			function_18f1c0(0);
+			main_menu_request(0);
 		}
 	}
 	else if (menu == 4)
@@ -1583,10 +1636,10 @@ void function_19b1c9(long screen_id, long menu, long state)
 		case 5:
 			break;
 		case 6:
-			function_18f1c0(6);
+			main_menu_request(6);
 			break;
 		default:
-			function_18f1c0(0);
+			main_menu_request(0);
 			break;
 		}
 	}
@@ -1605,7 +1658,7 @@ void function_19b1c9(long screen_id, long menu, long state)
 				break;
 			case 2:
 				if (menu != 2)
-					stay = window_manager_open_channel_5_screen(function_1901fc(), (long)function_2519bb) != 0;
+					stay = window_manager_open_channel_5_screen(player_slots_signed_in_mask(), (long)matchmaking_screen_load) != 0;
 				break;
 			case 3:
 			{
@@ -1640,12 +1693,12 @@ void function_19b1c9(long screen_id, long menu, long state)
 			case 5:
 				return;
 			case 6:
-				function_1484f4();
+				window_manager_open_postgame_statistics();
 				return;
 			case 7:
 				if (screen_id != 0xcc)
 				{
-					window_manager_open_channel_5_screen(function_1901fc(), (long)function_24f8c6);
+					window_manager_open_channel_5_screen(player_slots_signed_in_mask(), (long)session_join_status_screen_load);
 				}
 				return;
 			default:
@@ -1662,21 +1715,21 @@ void function_19b1c9(long screen_id, long menu, long state)
 
 /* follows the session for the screen on top */
 // @retail 0x199b08
-void function_199b08(void)
+void session_lobby_update_screen(void)
 {
-	long screen_id = function_147f4f();
-	long menu = function_19b0e1(screen_id);
-	long state = function_19a279();
+	long screen_id = window_manager_focused_screen_id();
+	long menu = session_lobby_classify_screen(screen_id);
+	long state = session_lobby_get_menu_state();
 
-	function_19b1c9(screen_id, menu, state);
-	function_19ae0f(menu, state, screen_id);
+	session_lobby_sync_menu(screen_id, menu, state);
+	session_lobby_on_state_change(menu, state, screen_id);
 }
 
-bool __stdcall function_64060(s_game_variant *variant);
+bool __stdcall network_session_interface_set_variant(s_game_variant *variant);
 bool network_session_interface_set_value5dd0(short value);
-void function_120e40(wchar_t const *name);
-bool function_19a76d(short index);
-bool __stdcall function_19a728(s_game_variant *variant);
+void global_preferences_set_game_variant_name(wchar_t const *name);
+bool session_lobby_set_difficulty(short index);
+bool __stdcall session_lobby_set_variant(s_game_variant *variant);
 
 /* makes the variant the session's, if it is valid.
    Standard convention (see docs/DECOMPILING.md):
@@ -1689,77 +1742,80 @@ bool __stdcall function_19a728(s_game_variant *variant);
    3. Tried: taking the variant's address (it still arrives in ecx, the body
       unchanged), and the order of its mutually recursive caller 0x19a76d. */
 // @retail 0x19a728 standard
-bool __stdcall function_19a728(s_game_variant *variant)
+bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 {
 	bool result = false;
 
-	if (!variant || !variant->field_xcb8724 || function_19d620(variant))
+	if (!variant || !variant->field_xcb8724 || game_variant_is_valid(variant))
 	{
-		result = function_64060(variant);
+		result = network_session_interface_set_variant(variant);
 		if (result && variant)
 		{
-			function_19a76d(NONE);
-			function_120e40(variant->name);
+			session_lobby_set_difficulty(NONE);
+			global_preferences_set_game_variant_name(variant->name);
 		}
 	}
 	return result;
 }
 
+// Sets the campaign difficulty and clears the game variant when a difficulty is selected.
 // @retail 0x19a76d
-bool function_19a76d(short index)
+bool session_lobby_set_difficulty(short index)
 {
 	bool result = network_session_interface_set_value5dd0(index);
 
 	if (result && index != NONE)
 	{
-		function_19a728(NULL);
+		session_lobby_set_variant(NULL);
 	}
 	return result;
 }
 
-long function_19c580(void);
-bool function_19a6f2(long campaign_id, long map_id);
-long __stdcall function_120e70(byte *buffer);
+long level_first_multiplayer_map(void);
+bool session_lobby_set_map(long campaign_id, long map_id);
+long __stdcall global_preferences_get_game_variant(byte *buffer);
 
 /* opens the last chosen map, or the first one, with the saved variant or a
    default one */
 // @retail 0x19a864
-void function_19a864(void)
+void session_lobby_restore_custom_game(void)
 {
 	s_game_variant variant;
 	long map_id = global_preferences_globals.current.unknown16c;
 
-	if (map_id == NONE || !function_19a6f2(NONE, map_id))
+	if (map_id == NONE || !session_lobby_set_map(NONE, map_id))
 	{
-		map_id = function_19c580();
-		function_19a6f2(NONE, map_id);
+		map_id = level_first_multiplayer_map();
+		session_lobby_set_map(NONE, map_id);
 	}
-	if (function_120e70((byte *)&variant) == NONE || !function_19a728(&variant))
+	if (global_preferences_get_game_variant((byte *)&variant) == NONE || !session_lobby_set_variant(&variant))
 	{
-		function_19d220(&variant, 0);
-		function_19a728(&variant);
+		game_variant_initialize_defaults(&variant, 0);
+		session_lobby_set_variant(&variant);
 	}
 }
 
-#include "unknown_234c64.h"
+#include "window_channels.h"
 
+// Resets campaign choices, clears the variant for the leader and deselects the matchmaking hopper.
 // @retail 0x199a57
-void function_199a57(void)
+void session_lobby_reset_settings(void)
 {
 	g_54e7bc = NONE;
 	g_54e7c0 = NONE;
 	g_54e7c4 = NONE;
 	g_54e7c8 = 0;
 	g_54e7b8 = false;
-	if (function_592f0())
+	if (network_session_manager_is_leader())
 	{
-		function_19a728(NULL);
+		session_lobby_set_variant(NULL);
 	}
-	function_19a0af(NONE);
+	session_lobby_set_hopper(NONE);
 }
 
+// Translates the join result into a status that tells the screen which error to show or when to close.
 // @retail 0x199cfc
-long function_199cfc(void)
+long session_join_get_result(void)
 {
 	switch (g_527330.state_joining.unknown104)
 	{
@@ -1798,7 +1854,7 @@ long function_199cfc(void)
 
 /* the string id that names each network session state */
 // @retail 0x19a50f
-long function_19a50f(long state)
+long session_lobby_status_string(long state)
 {
 	long result = 0;
 
@@ -1874,9 +1930,9 @@ long function_19a50f(long state)
 long network_session_interface_get_members_status(long *progress);
 long network_session_interface_get_value_90(long *value94);
 long network_session_interface_get_value_49ac(void);
-long function_19a5fd(long state);
+long session_lobby_hopper_status(long state);
 struct s_entry_c;
-s_entry_c *function_19c5f0(long key);
+s_entry_c *level_find_multiplayer_map(long key);
 
 /* a map's entry as the session state sees it: the most players for each
    of its player count settings */
@@ -1891,18 +1947,18 @@ struct s_session_map_view
    states; the members' progress goes to progress. Retail keeps progress on
    the stack: reading it through its address keeps it there */
 // @retail 0x19a2ce
-long function_19a2ce(real *progress)
+long session_lobby_get_status(real *progress)
 {
 	real *const *progress_reference = &progress;
-	long state = function_19a279();
+	long state = session_lobby_get_menu_state();
 	long result;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
 	if (*progress_reference)
 	{
 		**progress_reference = 0.0f;
 	}
-	if (!state || !function_59670(&session) || !function_058d70(session))
+	if (!state || !network_session_manager_get_party(&session) || !network_session_is_established(session))
 	{
 		result = 0;
 		goto done;
@@ -1913,13 +1969,13 @@ long function_19a2ce(real *progress)
 		goto done;
 	}
 	result = 9;
-	if (function_199971())
+	if (session_lobby_is_matchmaking())
 	{
-		result = function_19a5fd(function_63e90(network_session_interface_get_value_49c8()));
+		result = session_lobby_hopper_status(network_session_interface_check_hopper(network_session_interface_get_value_49c8()));
 	}
 	else
 	{
-		long mode = function_19989d();
+		long mode = session_lobby_get_mode();
 		bool host = mode == 0 || mode == 2 || mode == 4;
 		long percent;
 		long status = network_session_interface_get_members_status(&percent);
@@ -1955,10 +2011,10 @@ long function_19a2ce(real *progress)
 
 			for (index = 0; index < 16; index++)
 			{
-				if (function_19a951(index))
+				if (session_party_has_player(index))
 				{
 					present++;
-					if (function_19ab77(index))
+					if (session_party_player_is_local(index))
 					{
 						ready++;
 					}
@@ -1984,8 +2040,8 @@ long function_19a2ce(real *progress)
 				s_session_map_view *map;
 				long index;
 
-				function_19a84e(&a, &b);
-				map = (s_session_map_view *)function_19c5f0(b);
+				session_lobby_get_map(&a, &b);
+				map = (s_session_map_view *)level_find_multiplayer_map(b);
 				if (map)
 				{
 					long setting = *(long *)(data + 0x44);
@@ -1999,9 +2055,9 @@ long function_19a2ce(real *progress)
 				}
 				for (index = 0; index < 16; index++)
 				{
-					if (function_19a951(index))
+					if (session_party_has_player(index))
 					{
-						byte *player = function_19aaa5(index);
+						byte *player = session_party_get_player_properties(index);
 
 						if (player)
 						{
@@ -2029,7 +2085,7 @@ long function_19a2ce(real *progress)
 		{
 			result = 10;
 		}
-		else if (function_592f0())
+		else if (network_session_manager_is_leader())
 		{
 			result = 9;
 		}
@@ -2042,7 +2098,7 @@ done:
 	return result;
 }
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long mode);
-long function_19a8d0(void);
+long session_lobby_countdown_seconds(void);
 
 /* a controller's session user (the controllers are 0xc70 bytes apart) */
 struct s_countdown_controller_view
@@ -2055,24 +2111,24 @@ struct s_countdown_controller_view
 /* starts the countdown for the controller's user: when ready, from the
    given seconds; while it runs, one second down when above the minimum */
 // @retail 0x19a78e
-bool function_19a78e(long controller, long countdown, long minimum)
+bool session_lobby_advance_countdown(long controller, long countdown, long minimum)
 {
 	bool result = false;
-	long state = function_19a2ce(NULL);
+	long state = session_lobby_get_status(NULL);
 	long user = ((s_countdown_controller_view *)g_54e8e0)[controller].session_user;
 
 	if (user != NONE)
 	{
 		if (state == 9)
 		{
-			if (function_592f0() && network_session_interface_start_countdown(user, true, countdown, 0))
+			if (network_session_manager_is_leader() && network_session_interface_start_countdown(user, true, countdown, 0))
 			{
 				result = true;
 			}
 		}
 		else if (state == 10)
 		{
-			long seconds = function_19a8d0();
+			long seconds = session_lobby_countdown_seconds();
 
 			if (seconds > minimum && network_session_interface_start_countdown(user, true, seconds - 1, 0))
 			{
@@ -2086,7 +2142,7 @@ bool function_19a78e(long controller, long countdown, long minimum)
 /* stops the countdown for the controller's user (or starts it while it
    runs) */
 // @retail 0x19a7e9
-bool function_19a7e9(long controller, long value)
+bool session_lobby_interrupt_countdown(long controller, long value)
 {
 	bool result = false;
 	long user = ((s_countdown_controller_view *)g_54e8e0)[controller].session_user;
@@ -2096,13 +2152,13 @@ bool function_19a7e9(long controller, long value)
 		bool start;
 		long mode = 0;
 
-		if (function_592f0())
+		if (network_session_manager_is_leader())
 		{
 			start = false;
 		}
 		else
 		{
-			if (function_19a2ce(NULL) != 10)
+			if (session_lobby_get_status(NULL) != 10)
 			{
 				goto done;
 			}
@@ -2119,11 +2175,11 @@ done:
 }
 /* the seconds of the host's countdown, while it runs */
 // @retail 0x19a8d0
-long function_19a8d0(void)
+long session_lobby_countdown_seconds(void)
 {
 	long result = 0;
 
-	if (function_19a2ce(NULL) == 10)
+	if (session_lobby_get_status(NULL) == 10)
 	{
 		result = network_session_interface_get_value_49ac();
 		if (result <= 0)
@@ -2136,15 +2192,15 @@ long function_19a8d0(void)
 
 /* whether the countdown runs, or the session's mode is 2 or 3 */
 // @retail 0x19a902
-bool function_19a902(void)
+bool session_lobby_is_starting(void)
 {
 	long mode = 0;
-	long state = function_19a2ce(NULL);
+	long state = session_lobby_get_status(NULL);
 	bool result = false;
 
 	if (g_4d8ba0)
 	{
-		mode = function_0592d0();
+		mode = network_session_manager_current_state();
 	}
 	if (state == 10)
 		result = true;
@@ -2154,7 +2210,7 @@ bool function_19a902(void)
 }
 /* the interface state for each network session state */
 // @retail 0x19a5fd
-long function_19a5fd(long state)
+long session_lobby_hopper_status(long state)
 {
 	long result = 0;
 	long table[16][2] =
@@ -2187,8 +2243,9 @@ long function_19a5fd(long state)
 	return result;
 }
 
+// Sets or clears the session flag that tells other players the leader is changing settings.
 // @retail 0x199e7e
-bool function_199e7e(byte value)
+bool session_leader_set_editing(byte value)
 {
 	bool result = false;
 
@@ -2202,8 +2259,9 @@ bool function_199e7e(byte value)
 	return result;
 }
 
+// Sets who may join the party, mapping all but the first two menu choices to the third setting.
 // @retail 0x19a148
-bool function_19a148(long privacy)
+bool session_lobby_set_privacy(long privacy)
 {
 	long value;
 
@@ -2222,21 +2280,23 @@ bool function_19a148(long privacy)
 	return network_session_interface_set_value498c(value);
 }
 
+// Asks to end the game if this machine leads the party.
 // @retail 0x19a1bd
-bool function_19a1bd(void)
+bool session_party_request_game_end(void)
 {
 	bool result = false;
 
-	if (function_592f0())
+	if (network_session_manager_is_leader())
 		result = network_session_interface_set_value49c4();
 	return result;
 }
 
+// Sets the session map by its path, stops the countdown and remembers the map selection on success.
 // @retail 0x19a6f2
-bool function_19a6f2(long campaign_id, long map_id)
+bool session_lobby_set_map(long campaign_id, long map_id)
 {
 	bool result = false;
-	const char *path = function_19c970(campaign_id, map_id);
+	const char *path = level_get_scenario_path(campaign_id, map_id);
 
 	if (path)
 	{
@@ -2250,13 +2310,14 @@ bool function_19a6f2(long campaign_id, long map_id)
 	return result;
 }
 
+// Tells whether the party includes the specified user, distinguishing guests on the same account.
 // @retail 0x19acc6
-bool function_19acc6(XUID const *xuid)
+bool session_party_has_xuid(XUID const *xuid)
 {
 	bool found = false;
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 
-	if (function_59670(&session))
+	if (network_session_manager_get_party(&session))
 	{
 		dword player_mask;
 		s_network_session_player *players;
@@ -2277,12 +2338,13 @@ bool function_19acc6(XUID const *xuid)
 	return found;
 }
 
+// Finds the player with the specified user and guest number in an established session, or returns -1.
 // @retail 0x19ad39
-long function_19ad39(c_class_58d20 *session, XUID const *xuid)
+long network_session_find_xuid(c_network_game_session *session, XUID const *xuid)
 {
 	long result = NONE;
 
-	if (session && xuid && function_058d70(session))
+	if (session && xuid && network_session_is_established(session))
 	{
 		long index;
 
@@ -2297,32 +2359,34 @@ long function_19ad39(c_class_58d20 *session, XUID const *xuid)
 	}
 	return result;
 }
-/* unknown_01cf50.cpp's view of the session */
-struct s_597d0_object;
-bool function_597d0(s_597d0_object **out);
+/* render_device.cpp's view of the session */
+struct s_network_session_state_view;
+bool network_session_manager_get_active(s_network_session_state_view **out);
 
+// Finds a user in the active session and returns the player index or -1.
 // @retail 0x19ad9c
-long function_19ad9c(XUID const *xuid)
+long session_active_find_xuid(XUID const *xuid)
 {
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 	long result = NONE;
 
-	if (function_597d0((s_597d0_object **)&session))
-		result = function_19ad39(session, xuid);
+	if (network_session_manager_get_active((s_network_session_state_view **)&session))
+		result = network_session_find_xuid(session, xuid);
 	return result;
 }
 
+// Finds a user in the party and returns the player index or -1.
 // @retail 0x19adca
-long function_19adca(XUID const *xuid)
+long session_party_find_xuid(XUID const *xuid)
 {
-	c_class_58d20 *session = NULL;
+	c_network_game_session *session = NULL;
 	long result = NONE;
 
-	if (function_59670(&session))
-		result = function_19ad39(session, xuid);
+	if (network_session_manager_get_party(&session))
+		result = network_session_find_xuid(session, xuid);
 	return result;
 }
-/* the session manager (unknown_058ee0.cpp) */
+/* the session manager (party_and_match_sessions.cpp) */
 void network_session_manager_check_joining_leader(void);
 void network_session_manager_leave_session_a(bool close);
 void network_session_manager_leave_session_b(bool close);
@@ -2330,33 +2394,34 @@ bool network_session_manager_set_mode(void);
 
 /* resets the peer list's state */
 // @retail 0x19987f
-void function_19987f(void)
+void session_lobby_reset_tracking(void)
 {
 	network_session_manager_check_joining_leader();
 	memset(&g_4ee4c4, 0, sizeof(g_4ee4c4));
 }
 
-void function_19b304(void);
-void function_19b40b(void);
+void session_refresh_recent_players(void);
+void session_update_controller_presence(void);
 
 /* the peer list's update: the remote players' properties, then the presence */
 // @retail 0x199893
-void function_199893(void)
+void session_lobby_update_presence(void)
 {
-	function_19b304();
-	function_19b40b();
+	session_refresh_recent_players();
+	session_update_controller_presence();
 }
 
 
+// Asks the session to return to the pregame lobby if this machine leads the party.
 // @retail 0x19a942
-void function_19a942(void)
+void session_party_return_to_lobby(void)
 {
-	if (function_592f0())
+	if (network_session_manager_is_leader())
 		network_session_manager_set_mode();
 }
-long function_1910d9(void);
-s_record_pool *function_19c670();
-void function_148d42(long value);
+long player_slots_get_campaign_level(void);
+s_record_pool *level_get_campaign_list();
+void window_manager_set_campaign_difficulty(long value);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 bool g_54e7cc;
 #endif
@@ -2364,62 +2429,62 @@ bool g_54e7cc;
 /* picks the campaign map to play: the signed in profile's, at least the
    first one (0x69), and makes it the session's */
 // @retail 0x199a92
-void function_199a92(void)
+void session_lobby_select_campaign(void)
 {
 	g_54e7c0 = 1;
-	if (function_19c670())
+	if (level_get_campaign_list())
 	{
-		long map_id = function_1910d9();
+		long map_id = player_slots_get_campaign_level();
 		s_entry_a *level;
 
 		if (map_id < 0x69)
 			map_id = 0x69;
-		if (!function_19c270(1, map_id))
+		if (!level_find_campaign_scenario(1, map_id))
 			map_id = 0x69;
-		level = function_19c270(1, map_id);
+		level = level_find_campaign_scenario(1, map_id);
 		if (level)
 		{
 			g_54e7c4 = level->key1;
-			function_148d42(g_54e7c8);
+			window_manager_set_campaign_difficulty(g_54e7c8);
 			g_54e7cc = false;
-			if (function_592f0())
+			if (network_session_manager_is_leader())
 			{
-				function_19a6f2(1, level->key1);
-				function_19a76d(1);
+				session_lobby_set_map(1, level->key1);
+				session_lobby_set_difficulty(1);
 			}
 		}
 	}
 }
 
-word *function_1902c1(long index);
+word *player_slot_get_name(long index);
 bool network_session_interface_set_value49a4(long value);
-void function_19a864(void);
+void session_lobby_restore_custom_game(void);
 
 /* names the session after the first signed in controller and opens the
    campaign (0) or the matchmaking (2) lobby */
 // @retail 0x199a03
-void function_199a03(long mode)
+void session_lobby_initialize_game(long mode)
 {
 	long index;
 
 	for (index = 0; index != NONE; index = player_slot_iterate_next(index))
 	{
-		word *name = function_1902c1(index);
+		word *name = player_slot_get_name(index);
 
 		if (name)
 		{
-			function_199bef(name, name);
+			session_lobby_set_names(name, name);
 			break;
 		}
 	}
 	if (mode == 0)
 	{
 		network_session_interface_set_value49a4(1);
-		function_199a92();
+		session_lobby_select_campaign();
 	}
 	else if (mode == 2)
 	{
 		network_session_interface_set_value49a4(1);
-		function_19a864();
+		session_lobby_restore_custom_game();
 	}
 }

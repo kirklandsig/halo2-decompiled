@@ -1,46 +1,47 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1F38C0.CPP: an actor's movement update: it picks the path point or
+/* ACTOR_MOVEMENT.CPP: an actor's movement update: it picks the path point or
    the plane it moves toward, runs the mover for the kind of thing it drives,
    notices when it stays in one place and chooses its movement speed */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_1e3920.h"
+#include "real_math_types.h"
+#include "actor_path_movement.h"
 #include "slot_handler.h"
 
-void function_296580(long actor_index);
-long function_1e1f20(long actor_index);
-void *function_1e5280(long actor_index, long key);
-long function_1e4a50(long character_index);
-bool function_1a8220(long index, short a, short b, long unknown, short c, short d, short e);
-void function_1f3640(long actor_index);
-void function_29a190(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
+void actor_update_movement_aim(long actor_index);
+long actor_find_active_weapon(long actor_index);
+void *actor_get_character_weapon_settings(long actor_index, long key);
+long character_movement_settings_get(long character_index);
+bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
+void actor_update_idle_animation(long actor_index);
+void actor_vehicle_steer_by_arc(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, real *arg_5, bool *arg_6, bool *arg_7, short arg_8);
-void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
+void __stdcall actor_update_forward_flight(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8);
-void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
+void __stdcall actor_update_flight_movement(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8);
-void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
+void actor_update_strafing_vehicle(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8);
-void __stdcall function_1f5ab0(long actor_index, vector3f const *input, vector3f *movement_out,
+void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *movement_out,
 	short *type_out, vector3f *facing_out, bool *blocked);
-void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
+void __stdcall actor_update_biped_movement(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached);
 
+// Steers the actor or its vehicle toward the next path point and checks for a lack of progress.
 // @retail 0x1f38c0
-void function_1f38c0(long actor_index)
+void actor_update_movement(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short pass = 0;
 
-	function_296580(actor_index);
+	actor_update_movement_aim(actor_index);
 	actor->unknown6d4 = actor->unknown290;
 	actor->unknown6d2 = false;
 	actor->unknown6d1 = true;
 
 	vector3f normal;
-	if (actor->unknown605 && function_1f3540(actor_index, &normal))
+	if (actor->unknown605 && actor_get_movement_override(actor_index, &normal))
 	{
 		actor->unknown456 = true;
 		actor->unknown458 = normal;
@@ -63,10 +64,10 @@ void function_1f38c0(long actor_index)
 	}
 	else
 	{
-		long weapon_index = function_1e1f20(actor_index);
+		long weapon_index = actor_find_active_weapon(actor_index);
 		if (weapon_index != NONE)
 		{
-			byte const *properties = (byte const *)function_1e5280(actor_index, object_get(weapon_index)->tag_index);
+			byte const *properties = (byte const *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
 			if (properties && (*properties & 1) && *(short *)((byte *)actor + 0x6fe) == 2)
 				actor->unknown5d0 = false;
 		}
@@ -77,25 +78,25 @@ void function_1f38c0(long actor_index)
 		switch (actor->unknown270)
 		{
 		case 5:
-			function_29a190(actor_index, actor->unknown26c, &actor->unknown5ec, &actor->unknown6d4,
+			actor_vehicle_steer_by_arc(actor_index, actor->unknown26c, &actor->unknown5ec, &actor->unknown6d4,
 				&actor->unknown5d6, (real *)&actor->unknown814, &actor->unknown5d3, &actor->unknown5d2, pass);
 			break;
 		case 4:
-			function_29ab90(actor_index, actor->unknown26c, &actor->unknown5ec, &actor->unknown6d4,
+			actor_update_forward_flight(actor_index, actor->unknown26c, &actor->unknown5ec, &actor->unknown6d4,
 				&actor->unknown5d6, &actor->unknown814, &actor->unknown5d3, &actor->unknown5d2, pass);
 			break;
 		case 2:
-			function_29bab0(actor_index, actor->unknown26c, &actor->unknown5ec, &actor->unknown6d4,
+			actor_update_flight_movement(actor_index, actor->unknown26c, &actor->unknown5ec, &actor->unknown6d4,
 				&actor->unknown5d6, &actor->unknown814, &actor->unknown5d3, &actor->unknown5d2, pass);
 			break;
 		case 3:
-			function_29cbb0(actor_index, actor->unknown26c, &actor->unknown5ec, &actor->unknown6d4,
+			actor_update_strafing_vehicle(actor_index, actor->unknown26c, &actor->unknown5ec, &actor->unknown6d4,
 				&actor->unknown5d6, &actor->unknown814, &actor->unknown5d3, &actor->unknown5d2, pass);
 			break;
 		case 0:
 			if (actor->unknown229)
 			{
-				function_29bab0(actor_index, actor->unknown018, &actor->unknown5ec, &actor->unknown6d4,
+				actor_update_flight_movement(actor_index, actor->unknown018, &actor->unknown5ec, &actor->unknown6d4,
 					&actor->unknown5d6, &actor->unknown814, &actor->unknown5d3, &actor->unknown5d2, pass);
 			}
 			else
@@ -107,15 +108,15 @@ void function_1f38c0(long actor_index)
 					switch (unit[0x3dc])
 					{
 					case 2:
-						function_29bab0(actor_index, unit_index, &actor->unknown5ec, &actor->unknown6d4,
+						actor_update_flight_movement(actor_index, unit_index, &actor->unknown5ec, &actor->unknown6d4,
 							&actor->unknown5d6, &actor->unknown814, &actor->unknown5d3, &actor->unknown5d2, pass);
 						break;
 					case 5:
-						function_1f5ab0(actor_index, &actor->unknown5ec, &actor->unknown6d4,
+						actor_update_vertical_movement(actor_index, &actor->unknown5ec, &actor->unknown6d4,
 							&actor->unknown5d6, &actor->unknown814, &actor->unknown5d2);
 						break;
 					default:
-						function_1f6090(actor_index, &actor->unknown5ec, &actor->unknown6d4,
+						actor_update_biped_movement(actor_index, &actor->unknown5ec, &actor->unknown6d4,
 							&actor->unknown5d6, &actor->unknown814, &actor->unknown5d3, &actor->unknown5d2);
 						break;
 					}
@@ -129,7 +130,7 @@ void function_1f38c0(long actor_index)
 			break;
 		}
 		pass++;
-	} while (!actor->unknown456 && actor->unknown5d2 && function_1f3100(actor_index) && actor->unknown5d0);
+	} while (!actor->unknown456 && actor->unknown5d2 && actor_path_advance(actor_index) && actor->unknown5d0);
 	if (actor->unknown5d2)
 		actor->unknown5d0 = false;
 
@@ -152,7 +153,7 @@ void function_1f38c0(long actor_index)
 		if (actor->unknown5da * g_510c54->rate > 2.0f)
 		{
 			actor->unknown5d8 = true;
-			if (function_1f8660(actor_index))
+			if (actor_is_following_path(actor_index))
 			{
 				if (++actor->unknown5b4 > 32)
 					actor->unknown5b4 = 0;
@@ -169,13 +170,13 @@ void function_1f38c0(long actor_index)
 
 	if (actor->unknown5e8 > 5)
 	{
-		function_1a8220(actor_index, 0x81, (short)real_to_long((real)g_510c54->field_2_3), 3, 1, 0x2f, 3);
+		actor_behavior_queue_request(actor_index, 0x81, (short)real_to_long((real)g_510c54->field_2_3), 3, 1, 0x2f, 3);
 		actor->unknown5e8 = 0;
 	}
 	if (actor->unknown5d0)
 		actor->unknown6d1 = false;
 
-	byte const *character = (byte const *)function_1e4a50(actor->unknown054);
+	byte const *character = (byte const *)character_movement_settings_get(actor->unknown054);
 	bool value = false;
 	if ((!character || !(*character & 0x40)) && !actor->unknown267)
 	{
@@ -191,5 +192,5 @@ void function_1f38c0(long actor_index)
 	else
 		current->flags810 &= ~1;
 
-	function_1f3640(actor_index);
+	actor_update_idle_animation(actor_index);
 }

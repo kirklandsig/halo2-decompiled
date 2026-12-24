@@ -1,6 +1,6 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_16d180.h"
+#include "model_name_lookup.h"
 
 // @flags /O2 /Gr
 
@@ -24,7 +24,7 @@ struct s_model_region
 	s_model_permutation *permutations;
 };
 
-struct s_type_d42621
+struct s_model_name_lookup_view
 {
 	byte unknown00[0x50];
 	long variant_count;
@@ -34,14 +34,15 @@ struct s_type_d42621
 	s_model_region *regions;
 };
 
+// Returns the named variant index, the first variant if no name is given, or -1 if none is found.
 // @retail 0x16d180
-long function_16d180(long model_index, string_handle name)
+long model_find_variant(long model_index, string_handle name)
 {
 	long variant_slot_found = NONE;
 
 	if (model_index != NONE)
 	{
-		s_type_d42621 *model = (s_type_d42621 *)g_4e3b44[model_index & 0xffff].bytes;
+		s_model_name_lookup_view *model = (s_model_name_lookup_view *)g_4e3b44[model_index & 0xffff].bytes;
 
 		if (name == _string_id_none)
 		{
@@ -66,14 +67,15 @@ long function_16d180(long model_index, string_handle name)
 	return variant_slot_found;
 }
 
+// Finds the index of a named model region or returns -1.
 // @retail 0x16d1d0
-long function_16d1d0(long model_index, string_handle name)
+long model_find_region(long model_index, string_handle name)
 {
 	long result = NONE;
 
 	if (model_index != NONE && name != _string_id_none)
 	{
-		s_type_d42621 *model = (s_type_d42621 *)g_4e3b44[model_index & 0xffff].bytes;
+		s_model_name_lookup_view *model = (s_model_name_lookup_view *)g_4e3b44[model_index & 0xffff].bytes;
 
 		for (long i = 0; i < model->region_count; i++)
 		{
@@ -88,14 +90,15 @@ long function_16d1d0(long model_index, string_handle name)
 	return result;
 }
 
+// Finds the index of a named permutation within a model region or returns -1.
 // @retail 0x16d220
-long function_16d220(long region_index, long model_index, string_handle name)
+long model_region_find_permutation(long region_index, long model_index, string_handle name)
 {
 	long result = NONE;
 
 	if (model_index != NONE && region_index != NONE && name != _string_id_none)
 	{
-		s_type_d42621 *model = (s_type_d42621 *)g_4e3b44[model_index & 0xffff].bytes;
+		s_model_name_lookup_view *model = (s_model_name_lookup_view *)g_4e3b44[model_index & 0xffff].bytes;
 		s_model_region *region = &model->regions[region_index];
 
 		for (long i = 0; i < region->permutation_count; i++)

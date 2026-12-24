@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_182180.CPP: Havok shape queries */
+/* HAVOK_CONVEX_SHAPE_TEST.CPP: Havok shape queries */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* Havok's collision shape: the virtual slots the game calls (the others are
    placeholders) */
@@ -16,8 +16,9 @@ public:
 	virtual long kind_code(void) const { return 0; }
 };
 
+// Checks whether the shape kind supports direct convex collision tests.
 // @retail 0x182180
-bool function_182180(hkShape const *shape)
+bool havok_shape_is_convex(hkShape const *shape)
 {
 	bool result = false;
 

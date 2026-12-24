@@ -1,22 +1,22 @@
 // @flags /O2 /Gr
-/* UNKNOWN_0B3570.CPP: the reference counted start and stop of the session
+/* SESSION_SEARCH_LISTS.CPP: the reference counted start and stop of the session
    search list of unknown_0b35e0.cpp (its entries are allocated through the
    allocator given at the first start) (lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "globals.h"
-#include "unknown_059ad0.h"
+#include "network_session_records.h"
 #include "online_attributes.h"
-#include "unknown_07aec0.h"
+#include "network_address_checks.h"
 #include "network_qos.h"
 #include "session_search_results.h"
 #include <xtl.h>
 #include <string.h>
 
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 void qos_release(long handle);
-void function_07ad50(byte *buffer);
+void transport_get_random_identifier(byte *buffer);
 long online_match_search(s_range_input const *input);
 
 struct s_system_link_globals
@@ -35,7 +35,7 @@ struct s_network_message_session_query
 	s_session_id session_id;
 };
 
-bool __stdcall function_07b140(void *link, long address, long type, long size, void *message);
+bool __stdcall network_message_of_band_queue(void *link, long address, long type, long size, void *message);
 
 PRIVATE __forceinline long search_time(void)
 {
@@ -63,14 +63,15 @@ s_online_search_globals g_4d8ecc = { 0 };
 #define g_4d8efc g_4d8ecc.entries
 #define g_4d8f00 g_4d8ecc.start_time
 
-__declspec(noinline) void function_b31b0(void);
+__declspec(noinline) void online_search_stop(void);
 
+// Ends the online search: closes its task and its quality probes and forgets the list.
 // @retail 0xb31b0
-void function_b31b0(void)
+void online_search_stop(void)
 {
 	if (g_4d8ef0 != NONE)
 	{
-		function_6b640(g_4d8ef0);
+		online_task_close(g_4d8ef0);
 		g_4d8ef0 = NONE;
 	}
 	if (g_4d8ef4 != NONE)
@@ -83,15 +84,16 @@ void function_b31b0(void)
 	g_4d8efc = NULL;
 }
 
+// Starts looking for sessions on the system link into an emptied list; returns whether a search is active.
 // @retail 0xb2e30
-bool function_b2e30(void *entries, long count)
+bool system_link_search_start(void *entries, long count)
 {
 	if (!g_4d8eb4.active && g_transport_globals.initialized && g_transport_globals.started)
 	{
 		g_4d8eb4.active = true;
 		g_4d8eb4.unknown01[0] = 0;
 		*(dword *)&g_4d8eb4.unknown01[3] = 0;
-		function_07ad50((byte *)&g_4d8eb4.session_id);
+		transport_get_random_identifier((byte *)&g_4d8eb4.session_id);
 		g_4d8ec4 = count;
 		g_4d8ec8 = entries;
 		// Re-read the stored count so its global write stays ahead of the entry clear.
@@ -100,8 +102,9 @@ bool function_b2e30(void *entries, long count)
 	return g_4d8eb4.active;
 }
 
+// Starts looking for sessions online into an emptied list; returns whether a search is active.
 // @retail 0xb3100
-bool function_b3100(void *entries, long count)
+bool online_search_start(void *entries, long count)
 {
 	if (!g_4d8ecc.active)
 	{
@@ -120,8 +123,9 @@ bool function_b3100(void *entries, long count)
 	return g_4d8ecc.active;
 }
 
+// Broadcasts a query every 1.5 seconds and drops sessions not heard from for 2 seconds.
 // @retail 0xb2ea0
-void function_b2ea0(void)
+void system_link_search_update(void)
 {
 	if (g_4d8eb4.active)
 	{
@@ -132,11 +136,11 @@ void function_b2ea0(void)
 			memset(&query, 0, sizeof(query));
 			query.identifier = 2;
 			query.session_id = g_4d8eb4.session_id;
-			s_type_99af70 address;
+			s_network_address_and_port address;
 			address.address_length = 4;
 			address.ipv4_address = 0xffffffff;
 			address.port = 1001;
-			function_07b140(g_4d8eb0, (long)&address, 2, sizeof(query), &query);
+			network_message_of_band_queue(g_4d8eb0, (long)&address, 2, sizeof(query), &query);
 			long now = search_time();
 			*(long *)&g_4d8eb4.unknown01[3] = now;
 		}
@@ -157,8 +161,9 @@ void function_b2ea0(void)
 	}
 }
 
+// Puts the session of a reply into its own list entry, a free one, or one it may replace.
 // @retail 0xb2fc0
-void __stdcall function_0b2fc0(s_network_message_session_query const *message)
+void __stdcall system_link_search_store_reply(s_network_message_session_query const *message)
 {
 	if (g_4d8eb4.active)
 	{
@@ -202,31 +207,33 @@ void __stdcall function_0b2fc0(s_network_message_session_query const *message)
 	}
 }
 
-bool function_b3610(void);
-__declspec(noinline) void function_b3670(void);
+bool session_search_begin(void);
+__declspec(noinline) void session_search_end(void);
 
+// Allocates the list of found sessions if needed and starts the online or the system link search.
 // @retail 0xb3610
-bool function_b3610(void)
+bool session_search_begin(void)
 {
 	bool result = false;
 	if (!g_4d8f18)
-		g_4d8f18 = (s_0b35e0_entry *)g_4d8f10->allocate(g_4d8f0c * 0x784);
+		g_4d8f18 = (s_session_search_result *)g_4d8f10->allocate(g_4d8f0c * 0x784);
 	if (g_4d8f18)
 	{
 		g_4d8f14 = g_4d8f0c;
 		if (g_4d8f08)
-			result = function_b3100(g_4d8f18, g_4d8f0c);
+			result = online_search_start(g_4d8f18, g_4d8f0c);
 		else
-			result = function_b2e30(g_4d8f18, g_4d8f0c);
+			result = system_link_search_start(g_4d8f18, g_4d8f0c);
 	}
 	return result;
 }
 
+// Stops the search that is running and frees the list of found sessions.
 // @retail 0xb3670
-void function_b3670(void)
+void session_search_end(void)
 {
 	if (g_4d8f08)
-		function_b31b0();
+		online_search_stop();
 	else if (g_4d8eb4.active)
 		g_4d8eb4.active = false;
 	if (g_4d8f18)
@@ -269,8 +276,8 @@ struct s_qos_handle
 };
 
 struct s_online_match_session_info;
-void session_search_result_initialize(s_online_match_session_info const *record, s_0b35e0_entry *entry);
-void function_8fb30(long task_index, s_online_match_result *output, word *capacity);
+void session_search_result_initialize(s_online_match_session_info const *record, s_session_search_result *entry);
+void online_match_search_get_results(long task_index, s_online_match_result *output, word *capacity);
 long online_task_poll(long task_index);
 long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets);
 long qos_target_status(long handle, long index);
@@ -294,8 +301,9 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 	return result;
 }
 
+// Moves finished search results into the list, then stores the probe result and description of each session.
 // @retail 0xb3200
-void function_b3200(void)
+void online_search_update(void)
 {
 	union
 	{
@@ -314,12 +322,12 @@ void function_b3200(void)
 		case 2:
 		{
 			long capacity = g_4d8ef8;
-			function_8fb30(g_4d8ef0, buffer.results, (word *)&capacity);
+			online_match_search_get_results(g_4d8ef0, buffer.results, (word *)&capacity);
 			memset(g_4d8efc, 0, g_4d8ef8 * 0x784);
 			long count = (word)capacity;
 			for (long i = 0; i < count; i++)
 				session_search_result_initialize((s_online_match_session_info const *)&buffer.results[i],
-					(s_0b35e0_entry *)((byte *)g_4d8efc + i * 0x784));
+					(s_session_search_result *)((byte *)g_4d8efc + i * 0x784));
 			if (g_4d8ef4 != NONE)
 			{
 				qos_release(g_4d8ef4);
@@ -340,7 +348,7 @@ void function_b3200(void)
 		default:
 			if (g_4d8ef0 != NONE)
 			{
-				function_6b640(g_4d8ef0);
+				online_task_close(g_4d8ef0);
 				g_4d8ef0 = NONE;
 			}
 			break;
@@ -355,7 +363,7 @@ void function_b3200(void)
 		for (long i = 0; i < count; i++)
 		{
 			long status = qos_target_status(g_4d8ef4, i);
-			s_0b35e0_entry *entry = (s_0b35e0_entry *)((byte *)g_4d8efc + i * 0x784);
+			s_session_search_result *entry = (s_session_search_result *)((byte *)g_4d8efc + i * 0x784);
 			if (status != entry->qos_status)
 			{
 				entry->qos_status = status;
@@ -389,8 +397,9 @@ void function_b3200(void)
 	}
 }
 
+// Starts the session search for one more user of it; the first sets the list size, allocator and kind.
 // @retail 0xb3570
-bool function_b3570(long count, c_data_allocator *allocator, bool flag)
+bool session_search_open(long count, c_data_allocator *allocator, bool flag)
 {
 	bool result;
 
@@ -400,29 +409,31 @@ bool function_b3570(long count, c_data_allocator *allocator, bool flag)
 		g_4d8f08 = flag;
 		g_4d8f10 = allocator;
 	}
-	result = function_b3610();
+	result = session_search_begin();
 	if (result)
 		g_4d8f04++;
 	return result;
 }
 
+// Counts one user of the session search less, and ends the search with the last one.
 // @retail 0xb35a0
-void function_b35a0(void)
+void session_search_close(void)
 {
 	g_4d8f04--;
 	if (g_4d8f04 <= 0)
 	{
-		function_b3670();
+		session_search_end();
 		g_4d8f0c = 0;
 		g_4d8f10 = NULL;
 	}
 }
 
+// Starts the session search again or stops it, without changing the count of its users.
 // @retail 0xb35d0
-void function_b35d0(bool start)
+void session_search_set_running(bool start)
 {
 	if (start)
-		function_b3610();
+		session_search_begin();
 	else
-		function_b3670();
+		session_search_end();
 }

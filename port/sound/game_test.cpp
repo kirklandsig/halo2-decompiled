@@ -14,17 +14,17 @@ struct s_looping_impulse_parameters {
     const s_tag_data *curve;
     long identifier;
 };
-struct s_47f0d0;
+struct s_sound_wma_codec_view;
 class c_wma_codec;
 extern c_wma_codec g_47f0d0;
-bool function_21e4b0(const s_sound_driver_counts *);
-void function_21eae0();
-void function_21ec00();
-void function_21f570();
-void function_21f5a0();
-void __stdcall function_21f720(const s_looping_impulse_parameters *);
-void function_2ae1d0(s_47f0d0 *codec);
-void function_21f960(dword size, const dword *data);
+bool sound_driver_initialize(const s_sound_driver_counts *);
+void sound_driver_dispose();
+void sound_driver_begin_frame();
+void sound_driver_pause_impulses();
+void sound_driver_resume_impulses();
+void __stdcall sound_driver_trigger_impulse(const s_looping_impulse_parameters *);
+void sound_wma_allocate_packets(s_sound_wma_codec_view *codec);
+void sound_driver_apply_effect_blocks(dword size, const dword *data);
 
 /* Storage normally installed by the surrounding game's startup. */
 s_pool_storage g_pool_storage;
@@ -43,13 +43,13 @@ static s_sound_cache_allocator cache;
 
 /* Cache pages in this test are already resident. These three calls belong
    to the miss path that loads a page from a map. */
-long __stdcall function_13d370(s_physical_object *, long, long) { __builtin_trap(); }
+long __stdcall physical_memory_allocator_reserve(s_physical_object *, long, long) { __builtin_trap(); }
 long datum_new_at_index_with_salt(s_record_pool *, long) { __builtin_trap(); }
-long function_213760(dword, long, void *, dword *, bool *, long, long) { __builtin_trap(); }
+long cache_file_queue_location_read(dword, long, void *, dword *, bool *, long, long) { __builtin_trap(); }
 
 /* The frame pump may restart network voice after a processor reset. The
    native device holds the reset counter at zero. Fail if that path runs. */
-extern "C" void __cdecl unexpected_reset() __asm__("__wrap_?function_1915f0@@YIXXZ");
+extern "C" void __cdecl unexpected_reset() __asm__("__wrap_?sound_effects_reload_image@@YIXXZ");
 extern "C" void __cdecl unexpected_reset() { __builtin_trap(); }
 
 static void cache_setup()
@@ -71,7 +71,7 @@ static bool stream_drained(s_sound_stream *stream)
 {
     DWORD start = GetTickCount();
     do {
-        function_21ec00();
+        sound_driver_begin_frame();
         if (!stream->state)
             return true;
         Sleep(2);
@@ -83,15 +83,15 @@ static void impulse_playback(s_sound_driver_globals *driver, bool capture)
 {
     LPDIRECTSOUNDBUFFER b = driver->impulse_buffers[0];
     CHECK(test.impulse, b && buffer_status(b) == DSBSTATUS_PLAYING);
-    function_21f570();
+    sound_driver_pause_impulses();
     CHECK(test.impulse, !buffer_status(b) && !buffer_status(driver->impulse_buffers[1]));
-    function_21f5a0();
+    sound_driver_resume_impulses();
 
     struct { byte type, flags, curves[2]; real low, high; dword unused[2]; } identity = {};
     identity.high = 1.0f;
     s_tag_data curve = {sizeof(identity), (byte *)&identity};
     s_looping_impulse_parameters params = {0, 14, 0, &curve, 27};
-    function_21f720(&params);
+    sound_driver_trigger_impulse(&params);
     void *data;
     DWORD size;
     IDirectSoundBuffer_Lock(b, 0, 1000, &data, &size, NULL, NULL, 0);
@@ -101,13 +101,13 @@ static void impulse_playback(s_sound_driver_globals *driver, bool capture)
     DWORD initial = test_cursor(b), start = GetTickCount();
     do {
         Sleep(2);
-        function_21ec00();
+        sound_driver_begin_frame();
     } while (test_cursor(b) == initial && GetTickCount() - start < 2000);
     CHECK(test.impulse, buffer_status(b) == DSBSTATUS_PLAYING && test_cursor(b) != initial);
     if (capture) {
         DWORD begin = test_mix_frame();
         Sleep(1030);
-        function_21ec00();
+        sound_driver_begin_frame();
         printf("IMPULSE %lu %lu\n", begin, test_mix_frame());
     }
 }
@@ -162,11 +162,11 @@ static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool captur
     CHECK(test.cached_packet, channel->started_count == 1 && entries[0].lock_count == 1 &&
           entries[0].reference_count == 1);
     test_advance(200);
-    function_21ec00();
+    sound_driver_begin_frame();
     CHECK(test.cached_packet, channel->chunk_count == 1 && entries[0].reference_count == 1 &&
           entries[0].lock_count == 1);
     test_advance(15);
-    function_21ec00();
+    sound_driver_begin_frame();
     CHECK(test.cached_packet, !channel->chunk_count && !channel->started_count &&
           !entries[0].reference_count && !entries[0].lock_count);
     if (capture)
@@ -202,7 +202,7 @@ static bool repeated_stream_endings(s_sound_stream *channels)
             }
             unsigned tick = base + step;
             test_advance((tick + 1) * 1000 / ticks_per_second - tick * 1000 / ticks_per_second);
-            function_21ec00();
+            sound_driver_begin_frame();
             for (unsigned i = 0; i < 2; ++i) {
                 const s_sound_stream &channel = channels[i];
                 if (active[i] && !channel.state && !channel.chunk_count &&
@@ -233,7 +233,7 @@ static void decoded_stream(s_sound_stream *channel)
     XPhysicalAlloc(bytes, base, 0, PAGE_READWRITE);
     g_global_f9ae07.field_c_6[0] = base;
     g_global_f9ae07.field_20[0] = base + bytes;
-    function_2ae1d0((s_47f0d0 *)&g_47f0d0);
+    sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_47f0d0);
     byte *decoded = (byte *)(base | 0x80000000ul);
     memset(decoded, 0x7f, bytes);
     s_sound_chunk chunk = {0, 31, 2};
@@ -253,7 +253,7 @@ int main(int argc, char **)
     g_pool_storage.base = (dword)pool;
     cache_setup();
     s_sound_driver_counts counts = {{40, 41, 1}, {36, 0, 36, 0, 1, 0}, 51};
-    bool started = function_21e4b0(&counts);
+    bool started = sound_driver_initialize(&counts);
     CHECK(test.driver, started && g_51ebe4);
     if (!started) return finish();
     s_sound_driver_globals *driver = SOUND_DRIVER_GLOBALS;
@@ -263,7 +263,7 @@ int main(int argc, char **)
           test_buffer_count() == 68 && g_pool_storage.size < (long)sizeof(pool));
     CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == 0x20000000);
     DWORD block[] = {0, 1ul << 4, 0, 0x00040020, 0x31570246};
-    function_21f960(sizeof(block), block);
+    sound_driver_apply_effect_blocks(sizeof(block), block);
     DWORD readback;
     IDirectSound_GetEffectData(driver->direct_sound, 4, 0x20, &readback, 4);
     CHECK(test.effects, readback == block[4] &&
@@ -271,14 +271,14 @@ int main(int argc, char **)
     impulse_playback(driver, argc > 1);
     cached_stream(&driver->channels[0]);
     decoded_stream(&driver->channels[81]);
-    function_21f570();
+    sound_driver_pause_impulses();
     test_clock(0);
-    function_21ec00();
+    sound_driver_begin_frame();
     cached_adpcm(&driver->channels[driver->unknown1a0c[1]], 2, argc > 1);
     cached_adpcm(&driver->channels[driver->unknown1a0c[0] + 1], 1, argc > 1);
     if (argc == 1)
         CHECK(test.long_lifetimes, repeated_stream_endings(driver->channels));
-    function_21eae0();
+    sound_driver_dispose();
     CHECK(test.shutdown, !driver->unknown0000 && !driver->direct_sound && !driver->channel_count &&
           !test_device_count() && !test_buffer_count() && !test_stream_count());
     return finish();

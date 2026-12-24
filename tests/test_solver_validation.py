@@ -38,7 +38,7 @@ def execute(uc, entry, args=()):
 
 def test_validation_hash_against_retail(solver_images):
     retail, compiled, symbols = solver_images
-    entry = address(symbols, 'function_31c540')
+    entry = address(symbols, 'havok_solver_startup_value_from_text')
     salt_address = address(symbols, 'g_415448')
     for seed in range(256):
         rng = random.Random(seed)
@@ -60,10 +60,10 @@ def test_validation_gate_against_retail(solver_images):
     retail, compiled, symbols = solver_images
     globals_ = [0x445470, 0x46fbf0, 0x415440, 0x415444, 0x415448, 0x480c60]
     mapped = {va: address(symbols, 'g_' + hex(va)[2:]) for va in globals_}
-    function = address(symbols, 'function_31c7d0')
-    notice = address(symbols, 'function_2d97d0')
-    clock = address(symbols, 'function_3724f0')
-    hash_entry = address(symbols, 'function_31c540')
+    function = address(symbols, 'havok_solver_startup')
+    notice = address(symbols, 'havok_report_error_message')
+    clock = address(symbols, 'havok_get_current_time')
+    hash_entry = address(symbols, 'havok_solver_startup_value_from_text')
     warnings = {address(symbols, 'g_415460'): 0x415460,
                 address(symbols, 'g_4154d8'): 0x4154d8}
     for seed in range(256):

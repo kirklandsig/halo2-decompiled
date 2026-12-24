@@ -8,16 +8,16 @@
 
 // the query with the two sides the other way round, its pairs passed on swapped back
 // @retail 0x2ed3a0
-void class_2ecf20::function_2ed3a0(void const *a, void const *b, void const *input, void *collector)
+void c_havok_transform_overlap_view::havok_transform_agent_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
 {
 	swapped_collector_2eb1d0 swapped(collector);
-	function_2ecf20(b, a, input, &swapped);
+	havok_transform_agent_penetrations(b, a, input, &swapped);
 }
 
 // the query with the two sides the other way round, its hits passed on as seen from the other side
 // @retail 0x2ed400
-void class_2ece10::function_2ed400(void const *a, void const *b, void const *input, void *collector)
+void c_havok_transform_distance_view::havok_transform_agent_closest_points_swapped(void const *a, void const *b, void const *input, void *collector)
 {
 	flipped_collector_2ed110 flipped(collector);
-	function_2ece10(b, a, input, &flipped);
+	havok_transform_agent_closest_points(b, a, input, &flipped);
 }

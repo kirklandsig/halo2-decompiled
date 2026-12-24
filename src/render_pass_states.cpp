@@ -1,9 +1,9 @@
 // @flags /O2 /Op /arch:SSE /Gr
 #include "render_source_storage.h"
 #include "render_state_cache.h"
-/* UNKNOWN_0494B0.CPP: rasterizer render state helpers */
+/* RENDER_PASS_STATES.CPP: rasterizer render state helpers */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "reset_storage.h"
 #include "camera_storage.h"
 #include <xtl.h>
@@ -33,21 +33,22 @@ dword g_4b8348;
 #endif
 long g_4c1a14;
 byte g_509416;
-/* the cache-flush request flag: byte +0x27038 of the arena g_487b10 (src/unknown_023540.cpp), inside the 0x20 bytes
+/* the cache-flush request flag: byte +0x27038 of the arena g_487b10 (src/fullscreen_passes.cpp), inside the 0x20 bytes
    after its field_2701c that its own code never names (retail's 0x35aa0 reads and clears 0x4aeb48 = 0x487b10 +
    0x27038, verified at 0x35ac4 and 0x35ad0) */
-struct s_487b10_arena;
-extern s_487b10_arena g_487b10;
+struct s_render_memory_arena;
+extern s_render_memory_arena g_487b10;
 #define g_4aeb48 (*(bool *)((byte *)&g_487b10 + 0x27038))
 extern long g_4858b8;
-void function_14bc0(short index, short element, bool use_depth);
+void surface_select_with_viewport(short index, short element, bool use_depth);
 
+// Sets the render target and stipple state before the depth sorted records are drawn.
 // @retail 0x35aa0
-void function_35aa0(void)
+void sorted_records_draw_begin(void)
 {
     g_4c1a14 = 0;
     g_509416 = 0;
-    function_14bc0((short)g_4858b8, 0, true);
+    surface_select_with_viewport((short)g_4858b8, 0, true);
     if (g_4aeb48)
     {
         __asm wbinvd
@@ -64,8 +65,9 @@ dword const g_4506b8[12] = {32774,32774,32774,32774,32779,32775,32776,32774,3277
 dword const g_4506e8[12] = {771,0,768,1,1,1,1,771,32770,32769,0xffffffff,0xffffffff};
 dword const g_450718[12] = {770,774,774,1,1,1,1,1,32769,32770,0xffffffff,0xffffffff};
 
+// Sets source, destination and operation of alpha blending for a blend mode, or turns it off for mode 10.
 // @retail 0x142f0
-void function_142f0(short mode)
+void render_state_set_blend_mode(short mode)
 {
     dword enabled = mode != 10;
     g_4b82e8 = enabled;
@@ -85,8 +87,9 @@ void function_142f0(short mode)
 }
 
 #pragma auto_inline(off)
+// Writes the color of the vertices that follow, given as alpha, red, green, blue.
 // @retail 0x48010
-void function_48010(real const *color)
+void immediate_vertex_set_color(real const *color)
 {
     D3DDevice_SetVertexData4f(9, color[1], color[2], color[3], color[0]);
 }
@@ -100,9 +103,9 @@ dword g_4b8330;
 
 
 real g_4c9798[36];
-/* fields of entry 9 of the 0x98-byte entries at 0x4b4b58 (src/unknown_01dcc0.cpp), which retail's 0x494b0
+/* fields of entry 9 of the 0x98-byte entries at 0x4b4b58 (src/render_targets.cpp), which retail's 0x494b0
    writes in place: 0x4b50c4, 0x4b50d8, 0x4b5130, 0x4b5134 and 0x4b5144 */
-struct s_unknown_01dcc0
+struct s_render_target
 {
     byte unknown00[4];
     long sub_header[5];
@@ -116,7 +119,7 @@ struct s_unknown_01dcc0
     byte flag95;
     byte unknown96[2];
 };
-extern s_unknown_01dcc0 g_4b4b58[39];
+extern s_render_target g_4b4b58[39];
 #define g_4b5144 (*(byte *)&g_4b4b58[9].flag94)
 #define g_4b50c4 (*(dword *)&g_4b4b58[9].sub_header[4])
 #define g_4b50d8 (*(dword *)&g_4b4b58[9].elements[0][4])
@@ -128,8 +131,9 @@ PRIVATE real normalize(real value, real lower, real upper)
 	return (value - lower) / (upper - lower);
 }
 
+// Sets the constants that stretch a window of the view over the whole 512 by 512 shadow map.
 // @retail 0x494b0
-void function_0494b0(real const *window, real const *bounds)
+void shadow_map_fit_window(real const *window, real const *bounds)
 {
 	real width = bounds[1] - bounds[0];
 	real left = 1.0f - (window[0] - bounds[0]) / width;
@@ -154,8 +158,9 @@ void function_0494b0(real const *window, real const *bounds)
 	D3DDevice_SetVertexShaderConstantFast(-56, g_4c9798, 9);
 }
 
+// Sets the depth clip, multisample and polygon offset states for drawing into the shadow map.
 // @retail 0x495e0
-void function_0495e0(void)
+void shadow_map_states_begin(void)
 {
 	dword value = test_bit(g_4ba014, 4) ? 16 : 1;
 	g_4b8344 = value;
@@ -173,8 +178,9 @@ void function_0495e0(void)
 	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&z_slope);
 }
 
+// Turns the depth clip, polygon offset, multisample and depth bias states of the shadow map off again.
 // @retail 0x496a0
-void function_0496a0(void)
+void shadow_map_states_end(void)
 {
 	g_4b8344 = 0;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
@@ -186,8 +192,9 @@ void function_0496a0(void)
 	D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
 }
 
+// Sets the shadow comparison, depth clip and culling for drawing surfaces lit through the shadow map.
 // @retail 0x496f0
-void function_0496f0(void)
+void shadow_compare_states_begin(void)
 {
 	g_4b846c = 0x204;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x204);
@@ -197,8 +204,9 @@ void function_0496f0(void)
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, g_5093b4);
 }
 
+// Turns the shadow comparison off again and lets all color channels be written.
 // @retail 0x49740
-void function_049740(void)
+void shadow_compare_states_end(void)
 {
 	g_4b846c = 0x200;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x200);
@@ -208,12 +216,13 @@ void function_049740(void)
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 }
 
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 real g_485b28[7];
 
+// Sets the factor of each detail level from the view height, used to pick a pass of a material by distance.
 // @retail 0x1beb0
-void function_1beb0(void)
+void material_detail_update_scales(void)
 {
     real height = (real)(g_4b9dd4 - g_4b9dd0);
     g_485b28[0] = 1.0f / height;
@@ -227,8 +236,9 @@ void function_1beb0(void)
         g_485b28[6] *= 2.0f;
 }
 
+// Sets a texture stage to border or wrap addressing and to point or linear filtering by two flags.
 // @retail 0x47ea0
-void function_47ea0(short stage, byte flags)
+void texture_stage_set_sampler_flags(short stage, byte flags)
 {
 	byte const *flags_reference = &flags;
 	if (*flags_reference & 1)
@@ -261,18 +271,18 @@ void function_47ea0(short stage, byte flags)
 }
 
 extern byte *g_485a80;
-bool function_14560(short stage, long tag, long fallback, short fallback_index, short index);
-bool function_14480(long tag, short stage, short index);
+bool texture_stage_try_typed_bitmap(short stage, long tag, long fallback, short fallback_index, short index);
+bool texture_stage_try_tag_bitmap(long tag, short stage, short index);
 
 /* sets a texture stage's bitmap from the tag (or the default one), then its
    sampler states unless the bitmap call reports a skip */
 // @retail 0x47fd0
-bool function_47fd0(long tag, short stage, short index, byte flags)
+bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
 {
-    bool result = tag != NONE ? function_14560(stage, tag, 0, 1, index) :
-        function_14480(*(long *)(g_485a80 + 0x34), stage, index);
+    bool result = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, 0, 1, index) :
+        texture_stage_try_tag_bitmap(*(long *)(g_485a80 + 0x34), stage, index);
     if (!result)
-        function_47ea0(stage, flags);
+        texture_stage_set_sampler_flags(stage, flags);
     return result;
 }
 

@@ -1,38 +1,41 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1FB350.CPP: the recorded animations of objects (entries 55.. of the
+/* SCENARIO_UNIT_PLAYBACK.CPP: the recorded animations of objects (entries 55.. of the
    subsystem table at 0x441594) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "data_array.h"
 #include "data_slot_walk.h"
 #include "data_iterator.h"
-#include "unknown_1fb360.h"
+#include "unit_recording_playback.h"
 
 s_record_pool *g_4f5724;
 
+// Allocates the pool for recorded animation playback.
 // @retail 0x1fb2f0
-void function_1fb2f0(void)
+void recorded_animation_allocate_pool(void)
 {
 	g_4f5724 = data_new_inlined("recorded animations", 1, sizeof(s_recorded_animation), 0, g_510c2c);
 }
 
+// Enables the recorded animation pool and clears its entries at map start.
 // @retail 0x1fb330
-void function_1fb330(void)
+void recorded_animation_map_begin(void)
 {
 	g_4f5724->valid = true;
 	record_pool_release_all(g_4f5724);
 }
 
+// Marks the recorded animation pool invalid when the map ends.
 // @retail 0x1fb350
-void function_1fb350(void)
+void recorded_animation_map_end(void)
 {
 	g_4f5724->valid = false;
 }
 
 /* whether a recorded animation that has not finished plays on the object */
-PRIVATE __forceinline byte *function_1fb762(s_record_pool_iterator *arg_0, s_record_pool *pool);
+PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *arg_0, s_record_pool *pool);
 
 // @retail 0x1fb6f0
 bool recorded_animation_playing(long object_index)
@@ -44,7 +47,7 @@ bool recorded_animation_playing(long object_index)
 	iterator.data = g_4f5724;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	while ((animation = (s_recorded_animation *)function_1fb762(&iterator, g_4f5724)) != 0)
+	while ((animation = (s_recorded_animation *)recorded_animation_iterator_next(&iterator, g_4f5724)) != 0)
 	{
 		if (animation->object_index == object_index && !(animation->flags & 1))
 		{
@@ -58,7 +61,7 @@ bool recorded_animation_playing(long object_index)
 
 /* the next datum: the scan reads the iterator's pool and the element reads `pool`, as retail's two
    pool homes in 0x1fb510 show */
-PRIVATE __forceinline byte *function_1fb762(s_record_pool_iterator *arg_0, s_record_pool *pool)
+PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *arg_0, s_record_pool *pool)
 {
 	long local_1 = slot_walk_find_used(arg_0->data, arg_0->index + 1);
 	byte *local_2;
@@ -88,7 +91,7 @@ s_recorded_animation *recorded_animation_find(long *datum_index, long object_ind
 	iterator.data = g_4f5724;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	while ((animation = (s_recorded_animation *)function_1fb762(&iterator, iterator.data)) != 0)
+	while ((animation = (s_recorded_animation *)recorded_animation_iterator_next(&iterator, iterator.data)) != 0)
 	{
 		if (animation->object_index == object_index)
 		{
@@ -166,8 +169,8 @@ struct s_recorded_animation_object_header
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-bool function_cbf40(long unit_index);
-void __stdcall function_cbf60(long unit_index, bool active);
+bool unit_is_active(long unit_index);
+void __stdcall unit_set_active(long unit_index, bool active);
 
 inline void recorded_animation_object_set_flag(long object_index, long bit, bool value)
 {
@@ -179,8 +182,9 @@ inline void recorded_animation_object_set_flag(long object_index, long bit, bool
 		*flags &= ~FLAG(bit);
 }
 
+// Starts a scenario recording on a unit without active playback and initializes the appropriate decoder.
 // @retail 0x1fb360
-bool function_1fb360(long unit_index, short recording_index, long flags)
+bool recorded_animation_start(long unit_index, short recording_index, long flags)
 {
 	bool result = false;
 
@@ -212,10 +216,10 @@ bool function_1fb360(long unit_index, short recording_index, long flags)
 					animation->cursor = recording->field_30_2;
 					animation->version = recording->version - 1;
 					animation->flags &= ~1;
-					g_46fd5c[animation->version]->initialize((s_type_339e8b *)animation->controller,
+					g_46fd5c[animation->version]->initialize((s_recorded_animation_directions *)animation->controller,
 						(playback_unit_control_view *)animation->control, &animation->cursor, recording->control_version);
-					function_cbf60(unit_index, true);
-					SET_FLAG(animation->flags, 2, function_cbf40(unit_index));
+					unit_set_active(unit_index, true);
+					SET_FLAG(animation->flags, 2, unit_is_active(unit_index));
 					long object_offset = (unit_index & 0xffff) * sizeof(s_recorded_animation_object_header);
 					dword *object_flags = &((s_recorded_animation_object_header *)(g_4e0300->data + object_offset))->object->flags;
 					*object_flags &= ~1;
@@ -254,15 +258,15 @@ static inline s_recorded_animation_object_datum *recorded_animation_unit_datum_t
 	return result;
 }
 
-bool __stdcall function_beb30(long object_index);
-void __stdcall function_b8540(long a);
-void function_c6de0(long object_index, void *control);
-void function_f0fd0(long vehicle_index, bool set);
+bool __stdcall object_is_tied_to_player(long object_index);
+void __stdcall object_request_deletion(long a);
+void unit_apply_control_state(long object_index, void *control);
+void vehicle_set_fixed_motion(long vehicle_index, bool set);
 
 /* advances every recorded animation by a tick; finished ones restore the
    unit's flags and are deleted, and so is one whose unit is gone */
 // @retail 0x1fb510
-void function_1fb510(void)
+void recorded_animation_update(void)
 {
 	s_data_datum_iterator iterator;
 	iterator.data = g_4f5724;
@@ -283,26 +287,26 @@ void function_1fb510(void)
 				bool finished;
 
 				animation->ticks--;
-				finished = !g_46fd5c[animation->version]->apply((s_type_339e8b *)animation->controller,
+				finished = !g_46fd5c[animation->version]->apply((s_recorded_animation_directions *)animation->controller,
 					(playback_unit_control_view *)animation->control, &animation->remaining_ticks, &animation->cursor);
 				animation->remaining_ticks++;
-				function_c6de0(animation->object_index, animation->control);
+				unit_apply_control_state(animation->object_index, animation->control);
 				SET_FLAG(animation->flags, 0, finished);
 			}
 			else
 			{
 				recorded_animation_object_set_flag(animation->object_index, 0, (animation->flags & 4) != 0);
 				recorded_animation_object_set_flag(animation->object_index, 22, false);
-				function_cbf60(animation->object_index, false);
+				unit_set_active(animation->object_index, false);
 				if (animation->flags & 8)
 				{
 					long object_index = animation->object_index;
 
-					if (object_index != NONE && !function_beb30(object_index))
-						function_b8540(object_index);
+					if (object_index != NONE && !object_is_tied_to_player(object_index))
+						object_request_deletion(object_index);
 				}
 				if (animation->flags & 0x10)
-					function_f0fd0(animation->object_index, true);
+					vehicle_set_fixed_motion(animation->object_index, true);
 				record_pool_release(g_4f5724, iterator.datum_index);
 			}
 		}

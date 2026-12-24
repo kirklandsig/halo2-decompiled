@@ -1,22 +1,23 @@
-#include "unknown_11c920.h"
-#include "unknown_13927e.h"
+#include "base_definitions.h"
+#include "map_marker_lists.h"
 
 // @flags /O1 /Gr
 
-/* UNKNOWN_13927E.CPP: the color of a player's markers, the second marker
+/* PLAYER_MARKER_COLOR.CPP: the color of a player's markers, the second marker
    color when 0x22acb4 holds for the player */
 
 /* not decompiled yet (src/stubs/lane_h.cpp) */
-bool function_22acb4(long player_index);
+bool new_hud_is_alternate_style(long player_index);
 
-__declspec(noinline) s_color_bits *function_13927e(long player_index);
+__declspec(noinline) s_color_bits *player_get_marker_color(long player_index);
 
+// Gets the color of the HUD markers of a local player, one of two by the kind of character played.
 // @retail 0x13927e
-s_color_bits *function_13927e(long player_index)
+s_color_bits *player_get_marker_color(long player_index)
 {
 	s_color_bits *color = (s_color_bits *)&g_468c80[0].red;
 
-	if (function_22acb4(player_index))
+	if (new_hud_is_alternate_style(player_index))
 		color = (s_color_bits *)&g_468c80[1].red;
 
 	return color;

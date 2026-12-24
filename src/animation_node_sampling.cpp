@@ -1,22 +1,22 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_279D80.CPP: sampling an animation's nodes, and 256-bit node masks.
+/* ANIMATION_NODE_SAMPLING.CPP: sampling an animation's nodes, and 256-bit node masks.
 
-   function_2798a0 fills the sampling state (0x504450..0x5044b0) the codecs'
+   animation_sample_clip_nodes fills the sampling state (0x504450..0x5044b0) the codecs'
    channel decoders read, then runs the decoders of the animation's static
-   and animated data through function_279860. */
+   and animated data through animation_dispatch_node_sampler. */
 
-#include "unknown_11c920.h"
-#include "unknown_1dacb0.h"
-#include "unknown_xd56787.h"
-#include "unknown_0259d0.h"
-#include "unknown_11cb00.h"
+#include "base_definitions.h"
+#include "animation_graph_lookups.h"
+#include "animation_node_decoders.h"
+#include "real_math_types.h"
+#include "quaternion_and_segment_math.h"
 #include <math.h>
 #include <string.h>
 #include <xmmintrin.h>
 
 
 /* the codecs' channel decoders (animation_channel_decoders.cpp,
-   animation_keyframe_decoders.cpp, unknown_2c4d60.cpp) */
+   animation_keyframe_decoders.cpp, animation_uncompressed_decoders.cpp) */
 void animation_codec_static_rotation_sample(void);
 void animation_codec_static_translation_sample(void);
 void animation_codec_static_scale_sample(void);
@@ -40,9 +40,9 @@ void animation_codec_word_keyframe_scale_interpolate(void);
 void animation_codec_word_keyframe_rotation_sample(void);
 void animation_codec_word_keyframe_translation_sample(void);
 void animation_codec_word_keyframe_scale_sample(void);
-void function_2c4d60(void);
-void function_2c4da0(void);
-void function_2c4de0(void);
+void animation_codec_uncompressed_rotation_sample(void);
+void animation_codec_uncompressed_translation_sample(void);
+void animation_codec_uncompressed_scale_sample(void);
 char __stdcall function_28d170(long a, long b, long c, long d);
 
 extern char const g_45a8c4[] = "_blend_screen_codec";
@@ -62,10 +62,10 @@ s_animation_codec const g_47fb18[9] =
 		{ { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample }, { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample } },
 		function_28d170 },
 	{ g_45a7e8, 1, 0,
-		{ { function_2c4d60, function_2c4da0, function_2c4de0 }, { function_2c4d60, function_2c4da0, function_2c4de0 } },
+		{ { animation_codec_uncompressed_rotation_sample, animation_codec_uncompressed_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_uncompressed_rotation_sample, animation_codec_uncompressed_translation_sample, animation_codec_uncompressed_scale_sample } },
 		function_28d170 },
 	{ g_45a80c, 1, 0,
-		{ { animation_codec_quantized_rotation_sample, animation_codec_translation_sample, function_2c4de0 }, { animation_codec_quantized_rotation_interpolate, animation_codec_quantized_translation_interpolate, animation_codec_scale_interpolate } },
+		{ { animation_codec_quantized_rotation_sample, animation_codec_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_quantized_rotation_interpolate, animation_codec_quantized_translation_interpolate, animation_codec_scale_interpolate } },
 		function_28d170 },
 	{ g_45a834, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
@@ -80,7 +80,7 @@ s_animation_codec const g_47fb18[9] =
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
 		function_28d170 },
 	{ g_45a8c4, 1, 0,
-		{ { animation_codec_blend_screen_rotation_sample, animation_codec_translation_sample, function_2c4de0 }, { animation_codec_blend_screen_rotation_interpolate, animation_codec_blend_screen_translation_interpolate, animation_codec_scale_interpolate } },
+		{ { animation_codec_blend_screen_rotation_sample, animation_codec_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_blend_screen_rotation_interpolate, animation_codec_blend_screen_translation_interpolate, animation_codec_scale_interpolate } },
 		function_28d170 },
 };
 
@@ -97,8 +97,8 @@ dword g_55e570[8];
 dword g_55e590[8];
 
 /* the samplers' dispatcher (below) */
-void function_279860(void);
-bool __stdcall function_27a100(s_graph_tag *graph, s_animation *animation, s_graph_inheritance *inheritance,
+void animation_dispatch_node_sampler(void);
+bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animation *animation, s_graph_inheritance *inheritance,
 	long node_count, real_quaternion_transform *transforms);
 
 void node_mask_and(dword *mask, dword const *other);
@@ -120,8 +120,9 @@ PRIVATE inline void node_mask_clear(dword *mask)
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
+// Sets up the frames, node mapping and blend weights, then samples the static and animated channels.
 // @retail 0x2798a0
-void function_2798a0(s_animation_data *data, real frame, real weight, s_graph_tag *graph, s_animation *animation,
+void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight, s_graph_tag *graph, s_animation *animation,
 	long node_count, s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms,
 	bool interpolate, bool blend, real blend_frame, real blend_weight)
 {
@@ -226,14 +227,14 @@ void function_2798a0(s_animation_data *data, real frame, real weight, s_graph_ta
 			flags_size = ((data->node_count + 31) >> 3) & ~3;
 			g_sampling_settings.scale_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size + flags_size * 2;
 			g_sampling_settings.interpolated_decompressors = false;
-			function_279860();
+			animation_dispatch_node_sampler();
 		}
 		if (data->sizes->animated_data_size != 0)
 		{
 			byte *animated_data;
 			long flags_size;
 
-			if (g_sampling_settings.blend_method == 0 && function_27a100(graph, animation, inheritance, node_count, transforms))
+			if (g_sampling_settings.blend_method == 0 && animation_prepare_parent_corrections(graph, animation, inheritance, node_count, transforms))
 			{
 				g_sampling_settings.blend_method = 4;
 			}
@@ -249,7 +250,7 @@ void function_2798a0(s_animation_data *data, real frame, real weight, s_graph_ta
 			g_sampling_settings.scale_bit_flags = data->data + data->sizes->static_data_size + data->sizes->animated_data_size +
 				data->sizes->static_node_flags_size + flags_size * 2;
 			g_sampling_settings.interpolated_decompressors = interpolate;
-			function_279860();
+			animation_dispatch_node_sampler();
 		}
 	}
 }
@@ -281,32 +282,34 @@ dword const *node_masks_combine(dword const *mask, dword const *other)
 }
 #pragma inline_depth(255)
 
+// Loads a clip and samples its nodes at the requested frame position with optional interpolation.
 // @retail 0x279d80
-void function_279d80(s_graph_tag *graph, c_type_709360 animation_id, long node_count, real frame, real weight,
+void animation_graph_sample_frame(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms, bool interpolate)
 {
-	s_animation *animation = function_1daea0(graph, animation_id);
+	s_animation *animation = animation_graph_resolve_and_request(graph, animation_id);
 	s_animation_data data;
 	long size;
 	byte *address;
 
-	function_1ddb40(&data, graph, animation_id);
+	animation_graph_get_codec_input(&data, graph, animation_id);
 	address = data.data;
 	size = MIN(animation_data_size(data.sizes), 0x400);
 	for (; address < data.data + size; address += 0x20)
 	{
 		_mm_prefetch((char const *)address, _MM_HINT_T0);
 	}
-	function_2798a0(&data, frame, weight, graph, animation, node_count, inheritance, node_mask, transforms, interpolate,
+	animation_sample_clip_nodes(&data, frame, weight, graph, animation, node_count, inheritance, node_mask, transforms, interpolate,
 		false, 0.0f, 0.0f);
 }
 
+// Maps yaw and pitch to frames on the aiming screen and blends between adjacent rows as needed.
 // @retail 0x279e40
-void function_279e40(s_aiming_screen const *screen, s_graph_tag *graph, c_type_709360 animation_id, long node_count,
+void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph, c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
 	real_quaternion_transform *transforms)
 {
-	s_animation *animation = function_1daea0(graph, animation_id);
+	s_animation *animation = animation_graph_resolve_and_request(graph, animation_id);
 	s_animation_data data;
 	long right_frame_count;
 	long left_frame_count;
@@ -325,7 +328,7 @@ void function_279e40(s_aiming_screen const *screen, s_graph_tag *graph, c_type_7
 	real upper_frame;
 	real fraction;
 
-	function_1ddb40(&data, graph, animation_id);
+	animation_graph_get_codec_input(&data, graph, animation_id);
 	left_frame_count = screen->left_frame_count;
 	right_frame_count = screen->right_frame_count;
 	yaw_frame_count = right_frame_count + left_frame_count + 1;
@@ -351,33 +354,34 @@ void function_279e40(s_aiming_screen const *screen, s_graph_tag *graph, c_type_7
 	fraction = pitch_frame - lower_row;
 	if (fraction < 0.0001f)
 	{
-		function_2798a0(&data, lower_frame, weight, graph, animation, node_count, inheritance, node_mask, transforms,
+		animation_sample_clip_nodes(&data, lower_frame, weight, graph, animation, node_count, inheritance, node_mask, transforms,
 			true, false, 0.0f, 0.0f);
 	}
 	else if (upper_row - pitch_frame < 0.0001f)
 	{
-		function_2798a0(&data, upper_frame, weight, graph, animation, node_count, inheritance, node_mask, transforms,
+		animation_sample_clip_nodes(&data, upper_frame, weight, graph, animation, node_count, inheritance, node_mask, transforms,
 			true, false, 0.0f, 0.0f);
 	}
 	else
 	{
-		function_2798a0(&data, lower_frame, weight, graph, animation, node_count, inheritance, node_mask, transforms,
+		animation_sample_clip_nodes(&data, lower_frame, weight, graph, animation, node_count, inheritance, node_mask, transforms,
 			true, true, upper_frame, fraction);
 	}
 }
 
+// Converts a fraction of the clip to a frame position and samples it with interpolation.
 // @retail 0x27a060
-void function_27a060(s_graph_tag *graph, c_type_709360 animation_id, long node_count, real ratio, real weight,
+void animation_sample_by_ratio(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real ratio, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms)
 {
-	s_animation *animation = function_1daea0(graph, animation_id);
+	s_animation *animation = animation_graph_resolve_and_request(graph, animation_id);
 	s_animation_data data;
 	real last_frame;
 
-	function_1ddb40(&data, graph, animation_id);
+	animation_graph_get_codec_input(&data, graph, animation_id);
 	last_frame = (real)(animation->frame_count - 1) + 0.0001f;
 	real const frame = PIN(last_frame * ratio, 0.0f, last_frame);
-	function_2798a0(&data, frame, weight, graph, animation, node_count,
+	animation_sample_clip_nodes(&data, frame, weight, graph, animation, node_count,
 		inheritance, node_mask, transforms, true,
 		false, 0.0f, 0.0f);
 }
@@ -444,10 +448,10 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 /* 16-byte aligned, as retail places it (0x502430): the animation pass reads it with aligned SSE loads */
 __declspec(align(16)) real_quaternion_transform g_502430[255];
 
-/* the transform helpers (unknown_11cb00.cpp) */
-void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
+/* the transform helpers (quaternion_and_segment_math.cpp) */
+void quaternion_transform_multiply(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
-void function_11dd80(real_quaternion_transform const *in, real_quaternion_transform *out);
+void quaternion_transform_invert(real_quaternion_transform const *in, real_quaternion_transform *out);
 
 #define NODE_MASK_SET(mask, index, value) \
 	if (value) \
@@ -459,8 +463,9 @@ void function_11dd80(real_quaternion_transform const *in, real_quaternion_transf
 		(mask)[(index) >> 5] &= ~(1 << ((index) & 31)); \
 	}
 
+// Builds child transform offsets and channel masks for object-space parents and reports whether any were set.
 // @retail 0x27a100
-bool __stdcall function_27a100(s_graph_tag *graph, s_animation *animation, s_graph_inheritance *inheritance,
+bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animation *animation, s_graph_inheritance *inheritance,
 	long node_count, real_quaternion_transform *transforms)
 {
 	bool result = false;
@@ -493,12 +498,12 @@ bool __stdcall function_27a100(s_graph_tag *graph, s_animation *animation, s_gra
 
 			while (parent_index != NONE)
 			{
-				function_11dbb0(&transforms[parent_index], &parent, &parent);
+				quaternion_transform_multiply(&transforms[parent_index], &parent, &parent);
 				parent_index = graph->nodes[parent_index].parent_index;
 			}
-			function_11dd80(&parent, &inverse);
+			quaternion_transform_invert(&parent, &inverse);
 			quantized_transform_decompress(&entry->transform, &local);
-			function_11dbb0(&inverse, &object_space, &local);
+			quaternion_transform_multiply(&inverse, &object_space, &local);
 			for (child_index = node->first_child_index; child_index >= 0;
 				child_index = graph->nodes[child_index].next_sibling_index)
 			{
@@ -530,204 +535,210 @@ inline void node_mask_and(dword *mask, dword const *other)
 
 /* the samplers of each blend method, node kind, node mask and interpolation
    (0x27a6e0..0x28c090, below) */
-void function_27a6e0(void);
-void function_27aac0(void);
-void function_27ace0(void);
-void function_27b020(void);
-void function_27b1d0(void);
-void function_27b660(void);
-void function_27b920(void);
-void function_27bd60(void);
-void function_27bfe0(void);
-void function_27c490(void);
-void function_27c750(void);
-void function_27cb90(void);
-void function_27ce20(void);
-void function_27d420(void);
-void function_27d770(void);
-void function_27dd10(void);
-void function_27dff0(void);
-void function_27e6b0(void);
-void function_27eae0(void);
-void function_27f160(void);
-void function_27f530(void);
-void function_27fc10(void);
-void function_280050(void);
-void function_2806e0(void);
-void function_280ac0(void);
-void function_281090(void);
-void function_281370(void);
-void function_2818e0(void);
-void function_281b60(void);
-void function_2821f0(void);
-void function_2825b0(void);
-void function_282be0(void);
-void function_282f60(void);
-void function_283600(void);
-void function_2839d0(void);
-void function_284010(void);
-void function_2843a0(void);
-void function_284a20(void);
-void function_284de0(void);
-void function_285400(void);
-void function_285750(void);
-void function_285e90(void);
-void function_286320(void);
-void function_286a00(void);
-void function_286e40(void);
-void function_287590(void);
-void function_287a30(void);
-void function_288120(void);
-void function_288570(void);
-void function_288bd0(void);
-void function_288f80(void);
-void function_289580(void);
-void function_2898b0(void);
-void function_289fa0(void);
-void function_28a3e0(void);
-void function_28aaa0(void);
-void function_28ae70(void);
-void function_28b570(void);
-void function_28b9c0(void);
-void function_28c090(void);
+void animation_interpolate_masked_pose(void);
+void animation_write_masked_pose(void);
+void animation_interpolate_pose(void);
+void animation_write_pose(void);
+void animation_interpolate_masked_inherited_pose(void);
+void animation_write_masked_inherited_pose(void);
+void animation_interpolate_inherited_pose(void);
+void animation_write_inherited_pose(void);
+void animation_interpolate_masked_restricted_pose(void);
+void animation_write_masked_restricted_pose(void);
+void animation_interpolate_restricted_pose(void);
+void animation_write_restricted_pose(void);
+void animation_blend_masked_frames(void);
+void animation_blend_masked_pose(void);
+void animation_blend_frames(void);
+void animation_blend_pose(void);
+void animation_blend_masked_inherited_frames(void);
+void animation_blend_masked_inherited_pose(void);
+void animation_blend_inherited_frames(void);
+void animation_blend_inherited_pose(void);
+void animation_blend_masked_restricted_frames(void);
+void animation_blend_masked_restricted_pose(void);
+void animation_blend_restricted_frames(void);
+void animation_blend_restricted_pose(void);
+void animation_overlay_masked_frames(void);
+void animation_overlay_masked_pose(void);
+void animation_overlay_frames(void);
+void animation_overlay_pose(void);
+void animation_overlay_masked_inherited_frames(void);
+void animation_overlay_masked_inherited_pose(void);
+void animation_overlay_inherited_frames(void);
+void animation_overlay_inherited_pose(void);
+void animation_overlay_masked_restricted_frames(void);
+void animation_overlay_masked_restricted_pose(void);
+void animation_overlay_restricted_frames(void);
+void animation_overlay_restricted_pose(void);
+void animation_crossfade_masked_overlays(void);
+void animation_weight_masked_overlay(void);
+void animation_crossfade_overlays(void);
+void animation_weight_overlay(void);
+void animation_crossfade_masked_inherited_overlays(void);
+void animation_weight_masked_inherited_overlay(void);
+void animation_crossfade_inherited_overlays(void);
+void animation_weight_inherited_overlay(void);
+void animation_crossfade_masked_restricted_overlays(void);
+void animation_weight_masked_restricted_overlay(void);
+void animation_crossfade_restricted_overlays(void);
+void animation_weight_restricted_overlay(void);
+void animation_rebase_masked_frames(void);
+void animation_rebase_masked_pose(void);
+void animation_rebase_frames(void);
+void animation_rebase_pose(void);
+void animation_rebase_masked_inherited_frames(void);
+void animation_rebase_masked_inherited_pose(void);
+void animation_rebase_inherited_frames(void);
+void animation_rebase_inherited_pose(void);
+void animation_rebase_masked_restricted_frames(void);
+void animation_rebase_masked_restricted_pose(void);
+void animation_rebase_restricted_frames(void);
+void animation_rebase_restricted_pose(void);
 
+// Selects a pose writer for inherited rotations with translation and scale limited to the root.
 // @retail 0x27a5f0
-void function_27a5f0(void)
+void animation_dispatch_restricted_write(void)
 {
 	if (g_sampling_settings.destination_node_mask)
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_27bfe0();
+			animation_interpolate_masked_restricted_pose();
 		}
 		else
 		{
-			function_27c490();
+			animation_write_masked_restricted_pose();
 		}
 	}
 	else
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_27c750();
+			animation_interpolate_restricted_pose();
 		}
 		else
 		{
-			function_27cb90();
+			animation_write_restricted_pose();
 		}
 	}
 }
 
+// Selects a pose blend for inherited rotations with translation and scale limited to the root.
 // @retail 0x27a620
-void function_27a620(void)
+void animation_dispatch_restricted_blend(void)
 {
 	if (g_sampling_settings.destination_node_mask)
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_27f530();
+			animation_blend_masked_restricted_frames();
 		}
 		else
 		{
-			function_27fc10();
+			animation_blend_masked_restricted_pose();
 		}
 	}
 	else
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_280050();
+			animation_blend_restricted_frames();
 		}
 		else
 		{
-			function_2806e0();
+			animation_blend_restricted_pose();
 		}
 	}
 }
 
+// Selects a full overlay for inherited rotations with translation and scale limited to the root.
 // @retail 0x27a650
-void function_27a650(void)
+void animation_dispatch_restricted_overlay(void)
 {
 	if (g_sampling_settings.destination_node_mask)
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_282f60();
+			animation_overlay_masked_restricted_frames();
 		}
 		else
 		{
-			function_283600();
+			animation_overlay_masked_restricted_pose();
 		}
 	}
 	else
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_2839d0();
+			animation_overlay_restricted_frames();
 		}
 		else
 		{
-			function_284010();
+			animation_overlay_restricted_pose();
 		}
 	}
 }
 
+// Selects a weighted overlay for inherited rotations with translation and scale limited to the root.
 // @retail 0x27a680
-void function_27a680(void)
+void animation_dispatch_restricted_weighted_overlay(void)
 {
 	if (g_sampling_settings.destination_node_mask)
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_286e40();
+			animation_crossfade_masked_restricted_overlays();
 		}
 		else
 		{
-			function_287590();
+			animation_weight_masked_restricted_overlay();
 		}
 	}
 	else
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_287a30();
+			animation_crossfade_restricted_overlays();
 		}
 		else
 		{
-			function_288120();
+			animation_weight_restricted_overlay();
 		}
 	}
 }
 
+// Selects a parent correction for inherited rotations with translation and scale limited to the root.
 // @retail 0x27a6b0
-void function_27a6b0(void)
+void animation_dispatch_restricted_parent_correction(void)
 {
 	if (g_sampling_settings.destination_node_mask)
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_28ae70();
+			animation_rebase_masked_restricted_frames();
 		}
 		else
 		{
-			function_28b570();
+			animation_rebase_masked_restricted_pose();
 		}
 	}
 	else
 	{
 		if (g_sampling_settings.blend_frames)
 		{
-			function_28b9c0();
+			animation_rebase_restricted_frames();
 		}
 		else
 		{
-			function_28c090();
+			animation_rebase_restricted_pose();
 		}
 	}
 }
 
+// Chooses how to write the pose by node mapping, destination mask and frame blending.
 // @retail 0x27a3c0
-void function_27a3c0(void)
+void animation_dispatch_pose_write(void)
 {
 	if (g_sampling_settings.node_kind == 0)
 	{
@@ -735,22 +746,22 @@ void function_27a3c0(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_27a6e0();
+				animation_interpolate_masked_pose();
 			}
 			else
 			{
-				function_27aac0();
+				animation_write_masked_pose();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_27ace0();
+				animation_interpolate_pose();
 			}
 			else
 			{
-				function_27b020();
+				animation_write_pose();
 			}
 		}
 	}
@@ -760,33 +771,34 @@ void function_27a3c0(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_27b1d0();
+				animation_interpolate_masked_inherited_pose();
 			}
 			else
 			{
-				function_27b660();
+				animation_write_masked_inherited_pose();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_27b920();
+				animation_interpolate_inherited_pose();
 			}
 			else
 			{
-				function_27bd60();
+				animation_write_inherited_pose();
 			}
 		}
 	}
 	else if (g_sampling_settings.node_kind == 2)
 	{
-		function_27a5f0();
+		animation_dispatch_restricted_write();
 	}
 }
 
+// Chooses how to blend toward a pose by node mapping, destination mask and frame blending.
 // @retail 0x27a430
-void function_27a430(void)
+void animation_dispatch_pose_blend(void)
 {
 	if (g_sampling_settings.node_kind == 0)
 	{
@@ -794,22 +806,22 @@ void function_27a430(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_27ce20();
+				animation_blend_masked_frames();
 			}
 			else
 			{
-				function_27d420();
+				animation_blend_masked_pose();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_27d770();
+				animation_blend_frames();
 			}
 			else
 			{
-				function_27dd10();
+				animation_blend_pose();
 			}
 		}
 	}
@@ -819,33 +831,34 @@ void function_27a430(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_27dff0();
+				animation_blend_masked_inherited_frames();
 			}
 			else
 			{
-				function_27e6b0();
+				animation_blend_masked_inherited_pose();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_27eae0();
+				animation_blend_inherited_frames();
 			}
 			else
 			{
-				function_27f160();
+				animation_blend_inherited_pose();
 			}
 		}
 	}
 	else if (g_sampling_settings.node_kind == 2)
 	{
-		function_27a620();
+		animation_dispatch_restricted_blend();
 	}
 }
 
+// Chooses how to apply a full overlay by node mapping, destination mask and frame blending.
 // @retail 0x27a4a0
-void function_27a4a0(void)
+void animation_dispatch_overlay(void)
 {
 	if (g_sampling_settings.node_kind == 0)
 	{
@@ -853,22 +866,22 @@ void function_27a4a0(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_280ac0();
+				animation_overlay_masked_frames();
 			}
 			else
 			{
-				function_281090();
+				animation_overlay_masked_pose();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_281370();
+				animation_overlay_frames();
 			}
 			else
 			{
-				function_2818e0();
+				animation_overlay_pose();
 			}
 		}
 	}
@@ -878,33 +891,34 @@ void function_27a4a0(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_281b60();
+				animation_overlay_masked_inherited_frames();
 			}
 			else
 			{
-				function_2821f0();
+				animation_overlay_masked_inherited_pose();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_2825b0();
+				animation_overlay_inherited_frames();
 			}
 			else
 			{
-				function_282be0();
+				animation_overlay_inherited_pose();
 			}
 		}
 	}
 	else if (g_sampling_settings.node_kind == 2)
 	{
-		function_27a650();
+		animation_dispatch_restricted_overlay();
 	}
 }
 
+// Chooses how to apply a weighted overlay by node mapping, destination mask and frame blending.
 // @retail 0x27a510
-void function_27a510(void)
+void animation_dispatch_weighted_overlay(void)
 {
 	if (g_sampling_settings.node_kind == 0)
 	{
@@ -912,22 +926,22 @@ void function_27a510(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_2843a0();
+				animation_crossfade_masked_overlays();
 			}
 			else
 			{
-				function_284a20();
+				animation_weight_masked_overlay();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_284de0();
+				animation_crossfade_overlays();
 			}
 			else
 			{
-				function_285400();
+				animation_weight_overlay();
 			}
 		}
 	}
@@ -937,33 +951,34 @@ void function_27a510(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_285750();
+				animation_crossfade_masked_inherited_overlays();
 			}
 			else
 			{
-				function_285e90();
+				animation_weight_masked_inherited_overlay();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_286320();
+				animation_crossfade_inherited_overlays();
 			}
 			else
 			{
-				function_286a00();
+				animation_weight_inherited_overlay();
 			}
 		}
 	}
 	else if (g_sampling_settings.node_kind == 2)
 	{
-		function_27a680();
+		animation_dispatch_restricted_weighted_overlay();
 	}
 }
 
+// Chooses a sampler that applies parent offsets according to node mapping, masking and frame blending.
 // @retail 0x27a580
-void function_27a580(void)
+void animation_dispatch_parent_correction(void)
 {
 	if (g_sampling_settings.node_kind == 0)
 	{
@@ -971,22 +986,22 @@ void function_27a580(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_288570();
+				animation_rebase_masked_frames();
 			}
 			else
 			{
-				function_288bd0();
+				animation_rebase_masked_pose();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_288f80();
+				animation_rebase_frames();
 			}
 			else
 			{
-				function_289580();
+				animation_rebase_pose();
 			}
 		}
 	}
@@ -996,53 +1011,54 @@ void function_27a580(void)
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_2898b0();
+				animation_rebase_masked_inherited_frames();
 			}
 			else
 			{
-				function_289fa0();
+				animation_rebase_masked_inherited_pose();
 			}
 		}
 		else
 		{
 			if (g_sampling_settings.blend_frames)
 			{
-				function_28a3e0();
+				animation_rebase_inherited_frames();
 			}
 			else
 			{
-				function_28aaa0();
+				animation_rebase_inherited_pose();
 			}
 		}
 	}
 	else if (g_sampling_settings.node_kind == 2)
 	{
-		function_27a6b0();
+		animation_dispatch_restricted_parent_correction();
 	}
 }
 
+// Runs the node sampler for the current blend method.
 // @retail 0x279860
-void function_279860(void)
+void animation_dispatch_node_sampler(void)
 {
 	if (g_sampling_settings.blend_method == 0)
 	{
-		function_27a3c0();
+		animation_dispatch_pose_write();
 	}
 	else if (g_sampling_settings.blend_method == 1)
 	{
-		function_27a430();
+		animation_dispatch_pose_blend();
 	}
 	else if (g_sampling_settings.blend_method == 2)
 	{
-		function_27a4a0();
+		animation_dispatch_overlay();
 	}
 	else if (g_sampling_settings.blend_method == 3)
 	{
-		function_27a510();
+		animation_dispatch_weighted_overlay();
 	}
 	else if (g_sampling_settings.blend_method == 4)
 	{
-		function_27a580();
+		animation_dispatch_parent_correction();
 	}
 }
 
@@ -1472,7 +1488,7 @@ __forceinline void compute_orientations(long blend_method, long node_kind, bool 
 	compute_component_orientations(blend_method, node_kind, destination_mask, interpolate, 2, bit_flags, node_index, node_count, g_sampling_settings.inheritance);
 }
 
-__forceinline void function_288573(long arg_0, long arg_1, s_animation_output *arg_2, long arg_3)
+__forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_animation_output *arg_2, long arg_3)
 {
 	if (arg_0 == 1)
 	{
@@ -1636,7 +1652,7 @@ __forceinline void function_288573(long arg_0, long arg_1, s_animation_output *a
 							{ \
 								root_offset_scale(node_kind, component, node_index); \
 							} \
-							function_288573(blend_method, component, destination, node_kind == 0 ? node_index : destination_index); \
+							animation_apply_decoded_component(blend_method, component, destination, node_kind == 0 ? node_index : destination_index); \
 							g_sampling_settings.frame_index = saved_frame_index; \
 							g_sampling_settings.next_frame_index = saved_next_frame_index; \
 							g_sampling_settings.frame_fraction = saved_frame_fraction; \
@@ -1644,7 +1660,7 @@ __forceinline void function_288573(long arg_0, long arg_1, s_animation_output *a
 						} \
 						else \
 						{ \
-							function_288573(blend_method, component, destination, node_kind == 0 ? node_index : destination_index); \
+							animation_apply_decoded_component(blend_method, component, destination, node_kind == 0 ? node_index : destination_index); \
 						} \
 					} \
 					if (component == 0) \
@@ -1680,7 +1696,7 @@ __forceinline void function_288573(long arg_0, long arg_1, s_animation_output *a
 /* compute_orientations with the decoded orientation applied in each arm of
    the interpolation test (compute_component_orientations applies it once,
    after the test) */
-__forceinline void function_288571(long arg_0, long arg_1, bool arg_2, bool arg_3)
+__forceinline void animation_sample_transform_channels(long arg_0, long arg_1, bool arg_2, bool arg_3)
 {
 	long local_0;
 	byte const *local_1;
@@ -1879,206 +1895,240 @@ __forceinline void compute_orientations_component_count(long blend_method, long 
 
 __forceinline void compute_orientations_inheritance_mapping(long blend_method, long node_kind, bool destination_mask, bool interpolate);
 
+// Interpolates two frame samples for masked nodes.
 // @retail 0x27a6e0
-void function_27a6e0(void)
+void animation_interpolate_masked_pose(void)
 {
 	compute_orientations(0, 0, true, true);
 }
 
+// Writes one sampled pose to masked nodes.
 // @retail 0x27aac0
-void function_27aac0(void)
+void animation_write_masked_pose(void)
 {
 	compute_orientations(0, 0, true, false);
 }
 
+// Interpolates two frame samples directly for the corresponding nodes.
 // @retail 0x27ace0
-void function_27ace0(void)
+void animation_interpolate_pose(void)
 {
 	compute_orientations(0, 0, false, true);
 }
 
+// Writes the sampled channels directly to the corresponding nodes.
 // @retail 0x27b020
-void function_27b020(void)
+void animation_write_pose(void)
 {
 	compute_orientations(0, 0, false, false);
 }
 
+// Interpolates two frame samples for masked inherited nodes.
 // @retail 0x27b1d0
-void function_27b1d0(void)
+void animation_interpolate_masked_inherited_pose(void)
 {
 	compute_orientations_inheritance_mapping(0, 1, true, true);
 }
 
+// Writes one sampled pose to masked inherited nodes.
 // @retail 0x27b660
-void function_27b660(void)
+void animation_write_masked_inherited_pose(void)
 {
 	compute_orientations(0, 1, true, false);
 }
 
+// Interpolates two frame samples for inherited nodes.
 // @retail 0x27b920
-void function_27b920(void)
+void animation_interpolate_inherited_pose(void)
 {
 	compute_orientations_inheritance_mapping(0, 1, false, true);
 }
 
+// Writes one sampled pose to inherited nodes.
 // @retail 0x27bd60
-void function_27bd60(void)
+void animation_write_inherited_pose(void)
 {
 	compute_orientations(0, 1, false, false);
 }
 
+// Interpolates masked mapped rotations from two frames, with translation and scale only at the root.
 // @retail 0x27bfe0
-void function_27bfe0(void)
+void animation_interpolate_masked_restricted_pose(void)
 {
 	compute_orientations_inheritance_mapping(0, 2, true, true);
 }
 
+// Writes masked mapped rotations and samples translation and scale only at the root.
 // @retail 0x27c490
-void function_27c490(void)
+void animation_write_masked_restricted_pose(void)
 {
 	compute_orientations(0, 2, true, false);
 }
 
+// Interpolates mapped rotations from two frames, with translation and scale only at the root.
 // @retail 0x27c750
-void function_27c750(void)
+void animation_interpolate_restricted_pose(void)
 {
 	compute_orientations_inheritance_mapping(0, 2, false, true);
 }
 
+// Writes mapped rotations and samples translation and scale only at the root.
 // @retail 0x27cb90
-void function_27cb90(void)
+void animation_write_restricted_pose(void)
 {
 	compute_orientations(0, 2, false, false);
 }
 
+// Interpolates two frame samples and blends masked nodes toward the result by weight.
 // @retail 0x27ce20
-void function_27ce20(void)
+void animation_blend_masked_frames(void)
 {
 	compute_orientations(1, 0, true, true);
 }
 
+// Blends masked nodes toward the sampled pose by the animation weight.
 // @retail 0x27d420
-void function_27d420(void)
+void animation_blend_masked_pose(void)
 {
 	compute_orientations(1, 0, true, false);
 }
 
+// Interpolates two frame samples and blends nodes toward the result by weight.
 // @retail 0x27d770
-void function_27d770(void)
+void animation_blend_frames(void)
 {
 	compute_orientations(1, 0, false, true);
 }
 
+// Blends nodes toward the sampled pose by the animation weight.
 // @retail 0x27dd10
-void function_27dd10(void)
+void animation_blend_pose(void)
 {
 	compute_orientations(1, 0, false, false);
 }
 
+// Interpolates two frame samples and blends masked inherited nodes toward the result by weight.
 // @retail 0x27dff0
-void function_27dff0(void)
+void animation_blend_masked_inherited_frames(void)
 {
-	function_288571(1, 1, true, true);
+	animation_sample_transform_channels(1, 1, true, true);
 }
 
+// Blends masked inherited nodes toward the sampled pose by the animation weight.
 // @retail 0x27e6b0
-void function_27e6b0(void)
+void animation_blend_masked_inherited_pose(void)
 {
 	compute_orientations(1, 1, true, false);
 }
 
+// Interpolates two frame samples and blends inherited nodes toward the result by weight.
 // @retail 0x27eae0
-void function_27eae0(void)
+void animation_blend_inherited_frames(void)
 {
 	compute_orientations(1, 1, false, true);
 }
 
+// Blends inherited nodes toward the sampled pose by the animation weight.
 // @retail 0x27f160
-void function_27f160(void)
+void animation_blend_inherited_pose(void)
 {
 	compute_orientations(1, 1, false, false);
 }
 
+// Blends masked mapped rotations toward two interpolated frames, with translation and scale only at the root.
 // @retail 0x27f530
-void function_27f530(void)
+void animation_blend_masked_restricted_frames(void)
 {
 	compute_orientations(1, 2, true, true);
 }
 
+// Blends masked mapped rotations by weight, limiting translation and scale to the root.
 // @retail 0x27fc10
-void function_27fc10(void)
+void animation_blend_masked_restricted_pose(void)
 {
 	compute_orientations(1, 2, true, false);
 }
 
+// Blends mapped rotations toward two interpolated frames, with translation and scale only at the root.
 // @retail 0x280050
-void function_280050(void)
+void animation_blend_restricted_frames(void)
 {
 	compute_orientations(1, 2, false, true);
 }
 
+// Blends mapped rotations by weight, limiting translation and scale to the root.
 // @retail 0x2806e0
-void function_2806e0(void)
+void animation_blend_restricted_pose(void)
 {
 	compute_orientations(1, 2, false, false);
 }
 
+// Interpolates two samples and overlays the result at full weight on masked nodes.
 // @retail 0x280ac0
-void function_280ac0(void)
+void animation_overlay_masked_frames(void)
 {
 	compute_orientations_component_count(2, 0, true, true);
 }
 
+// Overlays one sample on masked nodes by composing rotations and scales and adding translations.
 // @retail 0x281090
-void function_281090(void)
+void animation_overlay_masked_pose(void)
 {
 	compute_orientations_component_count(2, 0, true, false);
 }
 
+// Interpolates two samples and overlays the result at full weight on nodes.
 // @retail 0x281370
-void function_281370(void)
+void animation_overlay_frames(void)
 {
 	compute_orientations_component_count(2, 0, false, true);
 }
 
+// Overlays one sample on nodes by composing rotations and scales and adding translations.
 // @retail 0x2818e0
-void function_2818e0(void)
+void animation_overlay_pose(void)
 {
 	compute_orientations_component_count(2, 0, false, false);
 }
 
+// Interpolates two samples and overlays the result at full weight on masked inherited nodes.
 // @retail 0x281b60
-void function_281b60(void)
+void animation_overlay_masked_inherited_frames(void)
 {
-	function_288571(2, 1, true, true);
+	animation_sample_transform_channels(2, 1, true, true);
 }
 
+// Overlays one sample on masked inherited nodes by composing rotations and scales and adding translations.
 // @retail 0x2821f0
-void function_2821f0(void)
+void animation_overlay_masked_inherited_pose(void)
 {
 	compute_orientations_split(2, 1, true, false);
 }
 
+// Interpolates two samples and overlays the result at full weight on inherited nodes.
 // @retail 0x2825b0
-void function_2825b0(void)
+void animation_overlay_inherited_frames(void)
 {
 	compute_orientations(2, 1, false, true);
 }
 
+// Overlays one sample on inherited nodes by composing rotations and scales and adding translations.
 // @retail 0x282be0
-void function_282be0(void)
+void animation_overlay_inherited_pose(void)
 {
 	compute_orientations(2, 1, false, false);
 }
 
+// Overlays masked mapped rotations from two blended frames, with translation and scale only at the root.
 // @retail 0x282f60
-void function_282f60(void)
+void animation_overlay_masked_restricted_frames(void)
 {
 	compute_orientations(2, 2, true, true);
 }
 
+// Overlays masked mapped rotations at full weight, limiting translation and scale to the root.
 // @retail 0x283600
-void function_283600(void)
+void animation_overlay_masked_restricted_pose(void)
 {
 	compute_orientations_split_index_last(2, 2, true, false);
 }
@@ -2088,7 +2138,7 @@ void function_283600(void)
    translation and scale passes' node counts (only the root's) in their own
    variables */
 // @retail 0x2839d0
-void function_2839d0(void)
+void animation_overlay_restricted_frames(void)
 {
 	long node_index;
 	byte const *bit_flags;
@@ -2117,112 +2167,129 @@ void function_2839d0(void)
 	compute_component_orientations_shared(2, 2, false, true, 2, scale_count, node_index, bit_flags, scale_destination_index, scale_flags, scale_last);
 }
 
+// Overlays mapped rotations at full weight, limiting translation and scale to the root.
 // @retail 0x284010
-void function_284010(void)
+void animation_overlay_restricted_pose(void)
 {
 	compute_orientations_split(2, 2, false, false);
 }
 
+// Interpolates two overlays and applies the result by weight to masked nodes.
 // @retail 0x2843a0
-void function_2843a0(void)
+void animation_crossfade_masked_overlays(void)
 {
 	compute_orientations_component_count(3, 0, true, true);
 }
 
+// Scales one overlay by the animation weight and applies it to masked nodes.
 // @retail 0x284a20
-void function_284a20(void)
+void animation_weight_masked_overlay(void)
 {
 	compute_orientations(3, 0, true, false);
 }
 
+// Interpolates two overlays and applies the result by weight to the corresponding nodes.
 // @retail 0x284de0
-void function_284de0(void)
+void animation_crossfade_overlays(void)
 {
 	compute_orientations(3, 0, false, true);
 }
 
+// Scales one overlay by the animation weight and applies it to nodes.
 // @retail 0x285400
-void function_285400(void)
+void animation_weight_overlay(void)
 {
 	compute_orientations(3, 0, false, false);
 }
 
+// Interpolates two overlays and applies the result by weight to masked inherited nodes.
 // @retail 0x285750
-void function_285750(void)
+void animation_crossfade_masked_inherited_overlays(void)
 {
-	function_288571(3, 1, true, true);
+	animation_sample_transform_channels(3, 1, true, true);
 }
 
+// Scales one overlay by the animation weight and applies it to masked inherited nodes.
 // @retail 0x285e90
-void function_285e90(void)
+void animation_weight_masked_inherited_overlay(void)
 {
 	compute_orientations(3, 1, true, false);
 }
 
+// Interpolates two overlays and applies the result by weight to inherited nodes.
 // @retail 0x286320
-void function_286320(void)
+void animation_crossfade_inherited_overlays(void)
 {
 	compute_orientations(3, 1, false, true);
 }
 
+// Scales one overlay by the animation weight and applies it to inherited nodes.
 // @retail 0x286a00
-void function_286a00(void)
+void animation_weight_inherited_overlay(void)
 {
 	compute_orientations(3, 1, false, false);
 }
 
+// Applies a weighted frame blend to masked mapped rotations, with translation and scale only at the root.
 // @retail 0x286e40
-void function_286e40(void)
+void animation_crossfade_masked_restricted_overlays(void)
 {
 	compute_orientations(3, 2, true, true);
 }
 
+// Applies a weighted overlay to masked mapped rotations, with translation and scale only at the root.
 // @retail 0x287590
-void function_287590(void)
+void animation_weight_masked_restricted_overlay(void)
 {
 	compute_orientations(3, 2, true, false);
 }
 
+// Applies a weighted frame blend to mapped rotations, with translation and scale only at the root.
 // @retail 0x287a30
-void function_287a30(void)
+void animation_crossfade_restricted_overlays(void)
 {
 	compute_orientations(3, 2, false, true);
 }
 
+// Applies a weighted overlay to mapped rotations, with translation and scale only at the root.
 // @retail 0x288120
-void function_288120(void)
+void animation_weight_restricted_overlay(void)
 {
 	compute_orientations(3, 2, false, false);
 }
 
+// Samples two frames for masked nodes with interpolation and object-space parent corrections.
 // @retail 0x288570
-void function_288570(void)
+void animation_rebase_masked_frames(void)
 {
-	function_288571(4, 0, true, true);
+	animation_sample_transform_channels(4, 0, true, true);
 }
 
+// Decodes masked nodes and applies the flagged object-space parent offsets.
 // @retail 0x288bd0
-void function_288bd0(void)
+void animation_rebase_masked_pose(void)
 {
 	compute_orientations(4, 0, true, false);
 }
 
+// Samples two frames for corresponding nodes with interpolation and object-space parent corrections.
 // @retail 0x288f80
-void function_288f80(void)
+void animation_rebase_frames(void)
 {
 	compute_orientations(4, 0, false, true);
 }
 
+// Decodes nodes and applies the flagged object-space parent offsets.
 // @retail 0x289580
-void function_289580(void)
+void animation_rebase_pose(void)
 {
-	function_288571(4, 0, false, false);
+	animation_sample_transform_channels(4, 0, false, false);
 }
 
 /* compute_orientations(4, 1, true, true) with the destination index, the flags
    and the last node of each group of eight kept per component pass */
 // @retail 0x2898b0
-void function_2898b0(void)
+void animation_rebase_masked_inherited_frames(void)
 {
 	long node_index;
 	byte const *bit_flags;
@@ -2245,44 +2312,51 @@ void function_2898b0(void)
 	compute_component_orientations_shared(4, 1, true, true, 2, node_count, node_index, bit_flags, scale_destination_index, scale_flags, scale_last);
 }
 
+// Decodes masked inherited nodes and applies the flagged object-space parent offsets.
 // @retail 0x289fa0
-void function_289fa0(void)
+void animation_rebase_masked_inherited_pose(void)
 {
 	compute_orientations(4, 1, true, false);
 }
 
+// Samples two frames for inherited nodes with interpolation and object-space parent corrections.
 // @retail 0x28a3e0
-void function_28a3e0(void)
+void animation_rebase_inherited_frames(void)
 {
 	compute_orientations(4, 1, false, true);
 }
 
+// Decodes inherited nodes and applies the flagged object-space parent offsets.
 // @retail 0x28aaa0
-void function_28aaa0(void)
+void animation_rebase_inherited_pose(void)
 {
-	function_288571(4, 1, false, false);
+	animation_sample_transform_channels(4, 1, false, false);
 }
 
+// Corrects masked mapped rotations from two frames for parent offsets, with root-only translation and scale.
 // @retail 0x28ae70
-void function_28ae70(void)
+void animation_rebase_masked_restricted_frames(void)
 {
 	compute_orientations(4, 2, true, true);
 }
 
+// Applies parent offsets to masked mapped rotations and to translation and scale at the root only.
 // @retail 0x28b570
-void function_28b570(void)
+void animation_rebase_masked_restricted_pose(void)
 {
 	compute_orientations(4, 2, true, false);
 }
 
+// Corrects mapped rotations from two frames for parent offsets, with root-only translation and scale.
 // @retail 0x28b9c0
-void function_28b9c0(void)
+void animation_rebase_restricted_frames(void)
 {
 	compute_orientations(4, 2, false, true);
 }
 
+// Applies parent offsets to mapped rotations and to translation and scale at the root only.
 // @retail 0x28c090
-void function_28c090(void)
+void animation_rebase_restricted_pose(void)
 {
 	compute_orientations(4, 2, false, false);
 }

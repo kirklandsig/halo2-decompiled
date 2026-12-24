@@ -4,15 +4,15 @@
 // taken from the description's second value.
 #include "physics_part_tables.h"
 
-struct class_2df1f0
+struct c_havok_shape_user_value
 {
 	char unknown0[8];
 	long field_8;
 
-	void function_2df200(long const *value);
+	void havok_shape_set_user_value(long const *value);
 };
 
-struct s_2ddd00
+struct s_havok_capsule_input
 {
 	long field_0;
 	long field_4;
@@ -21,20 +21,21 @@ struct s_2ddd00
 	__m128 field_20;
 };
 
-class class_2ddd00
+class c_havok_capsule_target_view
 {
 public:
 	char field_0[0x10];
 	__m128 field_10;
 	__m128 field_20;
 
-	void function_2ddd00(s_2ddd00 const *arg_0);
+	void havok_capsule_set_description(s_havok_capsule_input const *arg_0);
 };
 
+// Sets the user value and both end points of a capsule, with the radius kept beside each point.
 // @retail 0x2ddd00
-void class_2ddd00::function_2ddd00(s_2ddd00 const *arg_0)
+void c_havok_capsule_target_view::havok_capsule_set_description(s_havok_capsule_input const *arg_0)
 {
-	((class_2df1f0 *)this)->function_2df200(&arg_0->field_0);
+	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&arg_0->field_0);
 	field_10 = arg_0->field_10;
 	((long *)&field_10)[3] = arg_0->field_4;
 	field_20 = arg_0->field_20;

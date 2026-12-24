@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
 struct s_player_status_source
@@ -20,8 +20,9 @@ struct s_player_status_values
 	long unknown0c;
 };
 
+// Fills an appearance with the colors, model and emblem of a cached player.
 // @retail 0x80de0
-void function_080de0(s_player_status_values *values, const s_player_status_source *source)
+void player_configuration_get_appearance(s_player_status_values *values, const s_player_status_source *source)
 {
 	memset(values, 0, sizeof(*values));
 	values->value = source->value4c;

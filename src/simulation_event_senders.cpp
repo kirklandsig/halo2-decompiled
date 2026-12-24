@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_0662e0.h"
+#include "base_definitions.h"
+#include "network_configuration_records.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
@@ -8,10 +8,10 @@
 
 /* Sends a game engine event to the clients (as a simulation event of type 7,
    with the player indices made absolute). Decompiled by lane O because the
-   engines (unknown_2420a0.cpp, juggernaut.cpp, unknown_19de80.cpp) pass the
+   engines (ctf_assault.cpp, juggernaut.cpp, game_engine_event_responses.cpp) pass the
    event in a register. */
 
-void __stdcall function_b5a70(long a, long type, long b, long c, long size, void const *data, long d);
+void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
 
 PRIVATE inline bool event_mode_sends(long mode)
 {
@@ -25,8 +25,9 @@ PRIVATE inline bool event_mode_sends(long mode)
     }
 }
 
+// Sends a game engine event to the clients, with the player indices made absolute.
 // @retail 0xa7c50
-void function_a7c50(s_event *event)
+void simulation_event_send_game_engine(s_event *event)
 {
 	long mode = g_4e6948->mode;
 
@@ -40,66 +41,71 @@ void function_a7c50(s_event *event)
 			copy.cause_player_index &= 0xffff;
 		if (copy.effect_player_index != NONE)
 			copy.effect_player_index &= 0xffff;
-		function_b5a70(NONE, 7, 0, 0, sizeof(copy), &copy, g_4cedf0);
+		simulation_event_send_excluding_player(NONE, 7, 0, 0, sizeof(copy), &copy, g_4cedf0);
 	}
 }
 
-void function_b58c0(long index, dword mask);
-long function_184400(long a, long b);
+void simulation_entity_mark_changed(long index, dword mask);
+long breakable_surface_get_group_entity(long a, long b);
 
+// Marks parts of the game engine globals as changed, so that the host sends them.
 // @retail 0xa7810
-void __stdcall function_a7810(dword mask)
+void __stdcall game_engine_globals_mark_changed(dword mask)
 {
 	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->value24 != NONE)
-		function_b58c0(g_4e9ae8->value24, mask);
+		simulation_entity_mark_changed(g_4e9ae8->value24, mask);
 }
 
+// Marks parts of the game engine state of a player as changed, so that the host sends them.
 // @retail 0xa7840
-void __stdcall function_a7840(short index, dword mask)
+void __stdcall game_engine_player_mark_changed(short index, dword mask)
 {
 	if (g_55e4d0[g_4e9ae8->engine_index] && g_4e9ae8->slots[index] != NONE)
-		function_b58c0(g_4e9ae8->slots[index], mask);
+		simulation_entity_mark_changed(g_4e9ae8->slots[index], mask);
 }
 
+// Marks the group of a breakable surface as changed, so that the host sends which surfaces are left.
 // @retail 0xa8ee0
-void function_a8ee0(long a, long b)
+void breakable_surface_mark_changed(long a, long b)
 {
 	long mode = g_4e6948->mode;
 	if (mode >= 4 && mode <= 5 && mode != 4)
 	{
-		long identifier = function_184400(a, b);
+		long identifier = breakable_surface_get_group_entity(a, b);
 		if (identifier != NONE)
-			function_b58c0(identifier, 1);
+			simulation_entity_mark_changed(identifier, 1);
 	}
 }
 
 
-bool function_a76b0(long index, long which);
-bool function_a7700(long index, long which, long *player_out);
-void __stdcall function_b5ba0(long player_index, long type, long count, long object_indices,
+bool simulation_unit_is_local_on_client(long index, long which);
+bool simulation_unit_get_controlling_player(long index, long which, long *player_out);
+void __stdcall simulation_event_send_to_player(long player_index, long type, long count, long object_indices,
     long size, void const *data, long timeout);
 
+// Asks the host to let the unit of a local player turn a vehicle over.
 // @retail 0xa90e0
-void function_a90e0(long first, long second)
+void simulation_event_request_vehicle_flip(long first, long second)
 {
     long objects[2];
-    if (function_a76b0(first, 0))
+    if (simulation_unit_is_local_on_client(first, 0))
     {
         objects[0] = second;
         objects[1] = first;
-        function_b5a70(NONE, 0x13, 2, (long)objects, 0, 0, g_4ceee0);
+        simulation_event_send_excluding_player(NONE, 0x13, 2, (long)objects, 0, 0, g_4ceee0);
     }
 }
 
+// Asks the host to let the unit of a local player use a device.
 // @retail 0xa9180
-void function_a9180(long first, long second)
+void simulation_event_request_device_touch(long first, long second)
 {
     long objects[2];
-    if (function_a76b0(first, 0))
+    if (simulation_unit_is_local_on_client(first, 0))
     {
         objects[0] = second;
         objects[1] = first;
-        function_b5a70(NONE, 0x15, 2, (long)objects, 0, 0, g_4cef08);
+        simulation_event_send_excluding_player(NONE, 0x15, 2, (long)objects, 0, 0, g_4cef08);
     }
 }
 
@@ -110,26 +116,28 @@ struct s_player_pair_event_data
     s_player_pair_event_data() { memset(&second, 0, sizeof(second)); }
 };
 
+// Asks the host to remove a player from the game at the wish of another.
 // @retail 0xa9400
-void function_a9400(long first, long second)
+void simulation_event_request_player_boot(long first, long second)
 {
     s_player_pair_event_data data;
     data.first = first & 0xffff;
     data.second = second & 0xffff;
-    function_b5a70(NONE, 0x19, 0, 0, sizeof(data), &data, g_4cef58);
+    simulation_event_send_excluding_player(NONE, 0x19, 0, 0, sizeof(data), &data, g_4cef58);
 }
 
+// Asks the host to let the unit of a local player enter a seat of a vehicle.
 // @retail 0xa9340
-void function_a9340(long first, long second, short seat)
+void simulation_event_request_vehicle_entry(long first, long second, short seat)
 {
     long objects[2];
-    if (function_a76b0(first, 0))
+    if (simulation_unit_is_local_on_client(first, 0))
     {
         long data;
         objects[0] = first;
         objects[1] = second;
         data = seat;
-        function_b5a70(NONE, 0x18, 2, (long)objects, sizeof(data), &data, g_4cef44);
+        simulation_event_send_excluding_player(NONE, 0x18, 2, (long)objects, sizeof(data), &data, g_4cef44);
     }
 }
 
@@ -140,38 +148,40 @@ struct s_event_object_header
 };
 #define EVENT_OBJECT(index) (((s_event_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 
+// Sends that a vehicle does a trick: from the host to the others, or from the client that drives it.
 // @retail 0xa9120
-void __stdcall function_a9120(long index, long trick)
+void __stdcall simulation_event_send_vehicle_trick(long index, long trick)
 {
     long player = NONE;
     bool send = true;
     if (g_4e6948->mode != 4)
-        function_a7700(index, 0, &player);
+        simulation_unit_get_controlling_player(index, 0, &player);
     else
     {
-        send = function_a76b0(index, 0);
+        send = simulation_unit_is_local_on_client(index, 0);
         player = NONE;
     }
     if (send)
     {
         long data = trick;
-        function_b5a70(player, 0x14, 1, (long)&index, sizeof(data), &data, g_4ceef4);
+        simulation_event_send_excluding_player(player, 0x14, 1, (long)&index, sizeof(data), &data, g_4ceef4);
     }
 }
 
+// Asks the host to let the unit of a local player leave its seat.
 // @retail 0xa9390
-void function_a9390(long index)
+void simulation_event_request_vehicle_exit(long index)
 {
     byte *object = EVENT_OBJECT(index);
     long objects[2];
     long seat;
-    if (function_a76b0(index, 0))
+    if (simulation_unit_is_local_on_client(index, 0))
     {
         long parent = *(long *)(object + 0x14);
         seat = *(short *)(object + 0x1fc);
         objects[0] = index;
         objects[1] = parent;
-        function_b5a70(NONE, 0xb, 2, (long)objects, sizeof(seat), &seat, g_4cee40);
+        simulation_event_send_excluding_player(NONE, 0xb, 2, (long)objects, sizeof(seat), &seat, g_4cee40);
     }
 }
 
@@ -185,8 +195,9 @@ struct s_player_event_data
     s_player_event_data() { memset(&definition, 0, 8); }
 };
 
+// Tells the player of a unit that the exit of the teleporter is blocked.
 // @retail 0xa8aa0
-void function_a8aa0(long index)
+void simulation_event_send_teleporter_blocked(long index)
 {
     if (index != NONE)
     {
@@ -197,13 +208,14 @@ void function_a8aa0(long index)
             s_player_event_data data;
             data.definition = NONE;
             data.type = 4;
-            function_b5ba0(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
         }
     }
 }
 
+// Tells the player of a unit that the unit has picked up a weapon.
 // @retail 0xa8a30
-void function_a8a30(long index, long definition)
+void simulation_event_send_pickup_weapon(long index, long definition)
 {
     if (index != NONE && definition != NONE)
     {
@@ -214,13 +226,14 @@ void function_a8a30(long index, long definition)
             s_player_event_data data;
             data.type = 0;
             data.definition = definition;
-            function_b5ba0(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
         }
     }
 }
 
+// Tells the player of a unit that the unit has picked up a grenade.
 // @retail 0xa8950
-void function_a8950(long index, long definition)
+void simulation_event_send_pickup_grenade(long index, long definition)
 {
     if (index != NONE && definition != NONE)
     {
@@ -231,13 +244,14 @@ void function_a8950(long index, long definition)
             s_player_event_data data;
             data.type = 2;
             data.definition = definition;
-            function_b5ba0(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
         }
     }
 }
 
+// Tells the player of a unit that the unit has picked up equipment that acts at once.
 // @retail 0xa89c0
-void function_a89c0(long index, long definition)
+void simulation_event_send_pickup_powerup(long index, long definition)
 {
     if (index != NONE && definition != NONE)
     {
@@ -248,16 +262,17 @@ void function_a89c0(long index, long definition)
             s_player_event_data data;
             data.type = 3;
             data.definition = definition;
-            function_b5ba0(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
         }
     }
 }
 
-long function_a5930(long index);
-short function_101280(long index);
+long simulation_object_get_owned_entity(long index);
+short weapon_get_special_kind(long index);
 
+// Asks the host to let the unit of a local player pick up a weapon in the given way.
 // @retail 0xa8f10
-void function_a8f10(long index, long target, short value)
+void simulation_event_request_weapon_pickup(long index, long target, short value)
 {
     struct s_pair_message
     {
@@ -271,10 +286,10 @@ void function_a8f10(long index, long target, short value)
             data[1] = value;
         }
     };
-    if (function_a76b0(index, 1))
+    if (simulation_unit_is_local_on_client(index, 1))
     {
         s_pair_message message(index, target, value);
-        function_b5a70(NONE, 0x10, 2, (long)message.objects, sizeof(message.data), message.data, g_4ceea4);
+        simulation_event_send_excluding_player(NONE, 0x10, 2, (long)message.objects, sizeof(message.data), message.data, g_4ceea4);
     }
 }
 
@@ -286,23 +301,25 @@ struct s_region_event_data
     s_region_event_data() { memset(&permutation, 0, 8); }
 };
 
+// Sends that a damage region of an object was destroyed, with the permutation of the region.
 // @retail 0xa8360
-void function_a8360(long index, long region, long permutation, long active)
+void simulation_event_send_section_damage(long index, long region, long permutation, long active)
 {
     long mode = g_4e6948->mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode) && function_a5930(index) != NONE)
+    if (mode >= 4 && mode <= 5 && event_mode_sends(mode) && simulation_object_get_owned_entity(index) != NONE)
     {
         long object = index;
         s_region_event_data data;
         data.region = region;
         data.permutation = permutation;
         data.active = active;
-        function_b5a70(NONE, 1, 1, (long)&object, sizeof(data), &data, g_4ced78);
+        simulation_event_send_excluding_player(NONE, 1, 1, (long)&object, sizeof(data), &data, g_4ced78);
     }
 }
 
+// Sends from the host that a unit leaves its seat in a vehicle.
 // @retail 0xa8b10
-void function_a8b10(long index)
+void simulation_event_send_vehicle_exit(long index)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
@@ -316,13 +333,14 @@ void function_a8b10(long index)
             objects[0] = index;
             objects[1] = parent;
             seat = *(short *)(object + 0x1fc);
-            function_b5a70(NONE, 11, 2, (long)objects, sizeof(seat), &seat, g_4cee40);
+            simulation_event_send_excluding_player(NONE, 11, 2, (long)objects, sizeof(seat), &seat, g_4cee40);
         }
     }
 }
 
+// Sends from the host that a unit boards a vehicle.
 // @retail 0xa8b90
-void __stdcall function_a8b90(long index)
+void __stdcall simulation_event_send_vehicle_board(long index)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
@@ -336,7 +354,7 @@ void __stdcall function_a8b90(long index)
             objects[0] = index;
             objects[1] = parent;
             seat = *(short *)(object + 0x1fc);
-            function_b5a70(NONE, 8, 2, (long)objects, sizeof(seat), &seat, g_4cee04);
+            simulation_event_send_excluding_player(NONE, 8, 2, (long)objects, sizeof(seat), &seat, g_4cee04);
         }
     }
 }
@@ -349,12 +367,13 @@ struct s_direction_event_data
     vector3f direction;
 };
 
+// Tells the host the type, origin and direction of the grenade a local player lets go of.
 // @retail 0xa91c0
-void function_a91c0(long index, short value, point3f const *origin, vector3f const *direction)
+void simulation_event_request_grenade_release(long index, short value, point3f const *origin, vector3f const *direction)
 {
     s_direction_event_data data;
     long current = index;
-    if (function_a76b0(current, 1))
+    if (simulation_unit_is_local_on_client(current, 1))
     {
         byte *object = EVENT_OBJECT(current);
         if (*(signed char *)(object + 0x23c) >= 0 && *(signed char *)(object + 0x23c) < 2)
@@ -362,7 +381,7 @@ void function_a91c0(long index, short value, point3f const *origin, vector3f con
             data.value = value;
             data.origin = *origin;
             data.direction = *direction;
-            function_b5a70(NONE, 0x16, 1, (long)&index, sizeof(data), &data, g_4cef1c);
+            simulation_event_send_excluding_player(NONE, 0x16, 1, (long)&index, sizeof(data), &data, g_4cef1c);
         }
     }
 }
@@ -374,12 +393,13 @@ struct s_slot_event_data
     long definition;
 };
 
+// Asks the host to let the unit of a local player put away the weapon in one hand.
 // @retail 0xa8f80
-void function_a8f80(long index, short slot)
+void simulation_event_request_weapon_put_away(long index, short slot)
 {
     s_slot_event_data data;
     long current = index;
-    if (function_a76b0(current, 1))
+    if (simulation_unit_is_local_on_client(current, 1))
     {
         byte *unit = EVENT_OBJECT(current);
         short selected = *(signed char *)(EVENT_OBJECT(current) + slot + 0x212);
@@ -391,18 +411,19 @@ void function_a8f80(long index, short slot)
                 data.selected = *(signed char *)(unit + slot + 0x212);
                 data.definition = *(long *)EVENT_OBJECT(item);
                 data.slot = slot;
-                function_b5a70(NONE, 17, 1, (long)&index, sizeof(data), &data, g_4ceeb8);
+                simulation_event_send_excluding_player(NONE, 17, 1, (long)&index, sizeof(data), &data, g_4ceeb8);
             }
         }
     }
 }
 
+// Asks the host to let the unit of a local player drop the weapon in one hand.
 // @retail 0xa9030
-void function_a9030(long index, short slot)
+void simulation_event_request_weapon_drop(long index, short slot)
 {
     s_slot_event_data data;
     long current = index;
-    if (function_a76b0(current, 1))
+    if (simulation_unit_is_local_on_client(current, 1))
     {
         byte *unit = EVENT_OBJECT(current);
         short selected = *(signed char *)(EVENT_OBJECT(current) + slot + 0x212);
@@ -414,7 +435,7 @@ void function_a9030(long index, short slot)
                 data.selected = *(signed char *)(unit + slot + 0x212);
                 data.definition = *(long *)EVENT_OBJECT(item);
                 data.slot = slot;
-                function_b5a70(NONE, 18, 1, (long)&index, sizeof(data), &data, g_4ceecc);
+                simulation_event_send_excluding_player(NONE, 18, 1, (long)&index, sizeof(data), &data, g_4ceecc);
             }
         }
     }
@@ -427,23 +448,25 @@ struct s_position_event_data
     s_position_event_data() { memset(&position, 0, sizeof(position)); }
 };
 
+// Sends the effect that a flag shows at a position when it is captured or reset.
 // @retail 0xa8040
-void function_a8040(long index, long value, point3f const *position)
+void simulation_event_send_weapon_effect(long index, long value, point3f const *position)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode) &&
-        *(long *)(EVENT_OBJECT(index) + 0xd4) != NONE && function_101280(index) == 1)
+        *(long *)(EVENT_OBJECT(index) + 0xd4) != NONE && weapon_get_special_kind(index) == 1)
     {
         long object = index;
         s_position_event_data data;
         data.position = *position;
         data.value = value;
-        function_b5a70(NONE, 0xa, 1, (long)&object, sizeof(data), &data, g_4cee2c);
+        simulation_event_send_excluding_player(NONE, 0xa, 1, (long)&object, sizeof(data), &data, g_4cee2c);
     }
 }
 
+// Tells the player of a unit how many rounds the unit has picked up, and for which weapon.
 // @retail 0xa88a0
-void function_a88a0(long index, long first_definition, long second_definition, long count)
+void simulation_event_send_pickup_ammunition(long index, long first_definition, long second_definition, long count)
 {
     if (index != NONE && first_definition != NONE && second_definition != NONE)
     {
@@ -456,7 +479,7 @@ void function_a88a0(long index, long first_definition, long second_definition, l
             data.definition = (type_mask & 4) ? first_definition : second_definition;
             data.count = count;
             data.type = 1;
-            function_b5ba0(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
+            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_4cee18);
         }
     }
 }
@@ -478,8 +501,9 @@ PRIVATE __forceinline long event_player(long index)
     return player;
 }
 
+// Sends that a unit reloads its weapon: from the host to the others, or from the client of its player.
 // @retail 0xa8dd0
-void function_a8dd0(long index)
+void simulation_event_send_weapon_reload(long index)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5)
@@ -490,12 +514,12 @@ void function_a8dd0(long index)
             player = event_player(index);
         else
         {
-            send = function_a76b0(index, 1);
+            send = simulation_unit_is_local_on_client(index, 1);
             player = NONE;
         }
         if (send)
         {
-            function_b5a70(player, 0xd, 1, (long)&index, 0, 0, g_4cee68);
+            simulation_event_send_excluding_player(player, 0xd, 1, (long)&index, 0, 0, g_4cee68);
         }
     }
 }
@@ -505,8 +529,9 @@ struct s_short_event_data
     short value;
 };
 
+// Sends that a unit starts a melee attack on a target: from the host, or from the client of its player.
 // @retail 0xa8cf0
-void __stdcall function_a8cf0(long index, long target, long value)
+void __stdcall simulation_event_send_melee_start(long index, long target, long value)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5)
@@ -517,7 +542,7 @@ void __stdcall function_a8cf0(long index, long target, long value)
             player = event_player(index);
         else
         {
-            send = function_a76b0(index, 1);
+            send = simulation_unit_is_local_on_client(index, 1);
             player = NONE;
         }
         if (send)
@@ -527,13 +552,14 @@ void __stdcall function_a8cf0(long index, long target, long value)
             objects[1] = target;
             data.value = (short)value;
             objects[0] = index;
-            function_b5a70(player, 0xf, 2, (long)objects, sizeof(data), &data, g_4cee90);
+            simulation_event_send_excluding_player(player, 0xf, 2, (long)objects, sizeof(data), &data, g_4cee90);
         }
     }
 }
 
+// Sends that a unit starts to throw a grenade: from the host, or from the client of its player.
 // @retail 0xa8c10
-void __stdcall function_a8c10(long index)
+void __stdcall simulation_event_send_grenade_start(long index)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5)
@@ -548,14 +574,14 @@ void __stdcall function_a8c10(long index)
                 player = event_player(index);
             else
             {
-                send = function_a76b0(index, 1);
+                send = simulation_unit_is_local_on_client(index, 1);
                 player = NONE;
             }
             if (send)
             {
                 s_short_event_data data;
                 data.value = *(signed char *)(object + 0x23c);
-                function_b5a70(player, 0xe, 1, (long)&index, sizeof(data), &data, g_4cee7c);
+                simulation_event_send_excluding_player(player, 0xe, 1, (long)&index, sizeof(data), &data, g_4cee7c);
             }
         }
     }
@@ -571,11 +597,12 @@ struct s_object_event_data
     short material;
     short unknown2e;
 };
-point3f *function_b9dd0(long object_index, point3f *position);
-void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
+point3f *object_get_world_position(long object_index, point3f *position);
+void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
+// Sends the effect of a projectile with its place, direction and, if flagged, the material it hit.
 // @retail 0xa84e0
-void __stdcall function_a84e0(long index, short *material, vector3f const *vector, dword flags)
+void __stdcall simulation_event_send_projectile_effect(long index, short *material, vector3f const *vector, dword flags)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
@@ -586,16 +613,16 @@ void __stdcall function_a84e0(long index, short *material, vector3f const *vecto
             s_object_event_data data;
             memset(&data, 0, sizeof(data));
             data.definition = *(long *)object;
-            function_b9dd0(index, &data.position);
+            object_get_world_position(index, &data.position);
             vector3f up;
-            function_b9fc0(index, &data.forward, &up);
+            object_get_facing_in_world(index, &data.forward, &up);
             data.flags = flags;
             if (flags & 4)
             {
                 data.material = *material;
                 data.vector = *vector;
             }
-            function_b5a70(NONE, 4, 0, 0, sizeof(data), &data, g_4cedb4);
+            simulation_event_send_excluding_player(NONE, 4, 0, 0, sizeof(data), &data, g_4cedb4);
         }
     }
 }
@@ -615,8 +642,9 @@ struct s_attachment_event_data
     }
 };
 
+// Sends that a projectile sticks to an object or to the world, and at which point.
 // @retail 0xa83e0
-void function_a83e0(long index, long parent, point3f const *point, short node, vector3f const *reference)
+void simulation_event_send_projectile_attached(long index, long parent, point3f const *point, short node, vector3f const *reference)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
@@ -638,7 +666,7 @@ void function_a83e0(long index, long parent, point3f const *point, short node, v
                 data.region = NONE;
                 data.material = g_4686c4;
             }
-            function_b5a70(NONE, 3, 2, (long)objects, sizeof(data), &data, g_4ceda0);
+            simulation_event_send_excluding_player(NONE, 3, 2, (long)objects, sizeof(data), &data, g_4ceda0);
         }
     }
 }
@@ -657,8 +685,9 @@ struct s_effect_event_data
     long field30;
 };
 
+// Sends the damage that broke a surface, with its position and direction.
 // @retail 0xa87a0
-void function_a87a0(long first, long second, long third, byte const *input)
+void simulation_event_send_surface_damage(long first, long second, long third, byte const *input)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
@@ -679,11 +708,11 @@ void function_a87a0(long first, long second, long third, byte const *input)
         data.position = *(point3f const *)(input + 0x30);
         data.field0c = *(long *)(input + 0x1c);
         data.field10 = *(long *)(input + 0x20);
-        function_b5a70(NONE, 2, 0, 0, sizeof(data), &data, g_4ced8c);
+        simulation_event_send_excluding_player(NONE, 2, 0, 0, sizeof(data), &data, g_4ced8c);
     }
 }
 
-struct s_collision_result_1697c0;
+struct s_collision_test_result;
 struct s_collision_event_data
 {
     long definition;
@@ -706,8 +735,8 @@ struct s_collision_target_event_data : s_collision_event_data
 
 struct s_damage_report;
 struct s_object;
-s_object *function_badc0(long index, dword mask);
-real function_30bf0(vector3f *vector);
+s_object *object_try_get(long index, dword mask);
+real vector3f_normalize_get_length(vector3f *vector);
 struct s_damage_event_data
 {
     long definition;
@@ -731,7 +760,7 @@ struct s_damage_event_data
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* the unit flags word at +0x10a that 0xa80f0 tests */
-struct s_a80f0_unit_flags
+struct s_unit_state_bit_view
 {
     byte unknown000[0x10a];
     word unknown0 : 2;
@@ -739,8 +768,9 @@ struct s_a80f0_unit_flags
     word unknown3 : 13;
 };
 
+// Sends the damage an object took, when it pushes the object, hurts it or comes from another player.
 // @retail 0xa80f0
-void function_a80f0(long index, s_damage_report const *report)
+void simulation_event_send_damage_aftermath(long index, s_damage_report const *report)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
@@ -760,22 +790,22 @@ void function_a80f0(long index, s_damage_report const *report)
         {
             real strength = *(real *)(local_446d88 + 0x40) * *(real *)(definition + 0x14);
             bool send = strength > 0.0001f;
-            if (!send && (mask & 3) && !TEST_FIELD_BIT(((s_a80f0_unit_flags *)object)->suppressed))
+            if (!send && (mask & 3) && !TEST_FIELD_BIT(((s_unit_state_bit_view *)object)->suppressed))
                 send = *(real const *)(input + 0x44) > 0.0f || *(real const *)(input + 0x48) > 0.0f;
             if (!send)
                 send = player != NONE && *(long const *)(input + 0xc) != NONE && *(long const *)(input + 0xc) != player;
-            if (send && function_a5930(index) != NONE)
+            if (send && simulation_object_get_owned_entity(index) != NONE)
             {
                 long objects[2];
                 objects[0] = index;
                 long other = *(long const *)(input + 0x10);
-                objects[1] = other != NONE && function_badc0(other, (dword)NONE) ? other : NONE;
+                objects[1] = other != NONE && object_try_get(other, (dword)NONE) ? other : NONE;
                 s_damage_event_data data;
                 memset(&data, 0, sizeof(data));
                 data.definition = definition_index;
                 data.player = *(short const *)(input + 0xc);
                 data.direction = *(vector3f const *)(input + 0x18);
-                if (function_30bf0(&data.direction) > 0.0001f)
+                if (vector3f_normalize_get_length(&data.direction) > 0.0001f)
                     data.has_direction = true;
                 data.scale = PIN(*(real const *)(input + 0x34), 0.0f, 2.0f);
                 data.field1c = PIN(*(real const *)(input + 0x38), 0.0f, 2.0f);
@@ -786,7 +816,7 @@ void function_a80f0(long index, s_damage_report const *report)
                 data.field2c = *(short const *)(input + 0x3c);
                 data.field2e = *(short const *)(input + 0x40);
                 data.field34 = input[0];
-                function_b5a70(NONE, 0, 2, (long)objects, sizeof(data), &data, g_4ced64);
+                simulation_event_send_excluding_player(NONE, 0, 2, (long)objects, sizeof(data), &data, g_4ced64);
             }
         }
     }
@@ -800,12 +830,12 @@ struct s_object_relevance_result
     long object_index;
     long identifier;
 };
-void function_82ac0(s_object_relevance_source *source, s_object_relevance_result *result);
-void function_cb7e0(long index, vector3f *vector);
-long function_101f50(long index);
-long function_1b8c80(long index);
-long function_a5980(long index);
-bool function_138880();
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
+void unit_get_aim_direction(long index, vector3f *vector);
+long weapon_get_inventory_slot(long index);
+long vehicle_get_outermost(long index);
+long simulation_object_get_received_entity(long index);
+bool game_is_distributed_client();
 
 struct s_action_event_data
 {

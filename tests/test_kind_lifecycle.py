@@ -116,12 +116,12 @@ def test_kind_object_lifetime_matches_retail(solver_images,factory,deleting):
         hits={s.va for s in symbols.symbols if s.name=='??_7'+name+'@@6B@'}
         assert len(hits)==1
         return hits.pop()
-    ca=dict(constructor=address(symbols,'kind_object_3192b0::kind_object_3192b0'),
-            factory=address(symbols,'function_31c4f0'),
-            destructor=address(symbols,'kind_reference_3192b0::~kind_reference_3192b0'),
-            deleting=address(symbols,"kind_object_3192b0::`deleting destructor'"),
+    ca=dict(constructor=address(symbols,'c_havok_shared_deactivator::c_havok_shared_deactivator'),
+            factory=address(symbols,'havok_deactivator_create_no_sleep'),
+            destructor=address(symbols,'c_havok_typed_reference_base::~c_havok_typed_reference_base'),
+            deleting=address(symbols,"c_havok_shared_deactivator::`deleting destructor'"),
             allocator=address(symbols,'g_480118'),unregister=address(symbols,'c_a::v2'),
-            table=table('kind_object_3192b0'),base_table=table('c_sized_reference'))
+            table=table('c_havok_shared_deactivator'),base_table=table('c_sized_reference'))
     for seed in range(96):
         expected=run(retail,ra,seed,factory,deleting)
         actual=run(compiled,ca,seed,factory,deleting)

@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0DE080.CPP: a unit's camera, moved towards its definition's offset
+/* BIPED_CAMERA_PITCH.CPP: a unit's camera, moved towards its definition's offset
    as the unit looks down (lane M, for 0xcafc0) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_11cc90.h"
+#include "real_math_types.h"
+#include "vector_magnitudes.h"
 #include "slot_handler.h"
 #include <math.h>
 
@@ -44,8 +44,8 @@ struct s_unit_camera_definition
 
 extern vector2f *g_468778;
 
-bool function_a74c0(vector3f const *forward, vector3f const *up);
-real function_17ca10(real x, short curve);
+bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
+real curve_evaluate_transition(real x, short curve);
 
 static inline real normalize2d(vector2f *v)
 {
@@ -65,8 +65,9 @@ static inline real dot_product2d(vector2f const *a, vector2f const *b)
 	return a->i * b->i + a->j * b->j;
 }
 
+// Finds horizontal forward and left vectors, using the up vector when looking straight up or down.
 // @retail 0xde080
-void function_de080(vector3f const *forward, vector3f const *up, vector2f *forward2d, vector2f *left2d)
+void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *up, vector2f *forward2d, vector2f *left2d)
 {
 	*forward2d = *(vector2f const *)forward;
 	if (normalize2d(forward2d) == 0.0f)
@@ -84,13 +85,14 @@ void function_de080(vector3f const *forward, vector3f const *up, vector2f *forwa
 	left2d->j = forward2d->i;
 }
 
+// Moves the eye toward the saved head offset according to downward pitch and the camera movement scales.
 // @retail 0xdf380
-void function_df380(long unit_index, point3f *position, vector3f *forward, vector3f *up)
+void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3f *forward, vector3f *up)
 {
 	s_unit_camera_object *unit = CAMERA_OBJECT(unit_index);
 	s_unit_camera_definition *definition = CAMERA_DEFINITION(unit->definition_index);
 
-	function_a74c0(forward, up);
+	vectors_are_orthonormal(forward, up);
 	if (definition->pitch_maximum > definition->pitch_minimum)
 	{
 		real range = definition->pitch_maximum - definition->pitch_minimum;
@@ -109,7 +111,7 @@ void function_df380(long unit_index, point3f *position, vector3f *forward, vecto
 			t = 0.0f;
 		else if (t > 1.0f)
 			t = 1.0f;
-		t = function_17ca10(t, 5);
+		t = curve_evaluate_transition(t, 5);
 
 		if (t > 0.0f && unit->unknown3c8)
 		{
@@ -121,7 +123,7 @@ void function_df380(long unit_index, point3f *position, vector3f *forward, vecto
 			point3f target;
 			vector3f delta;
 
-			function_de080(forward, up, &forward2d, &left2d);
+			biped_camera_get_horizontal_axes(forward, up, &forward2d, &left2d);
 			origin = &object_node_matrix(object_get(unit_index), 0)->position;
 			offset.i = position->x - origin->x;
 			offset.j = position->y - origin->y;
@@ -144,5 +146,5 @@ void function_df380(long unit_index, point3f *position, vector3f *forward, vecto
 			position->z += delta.k;
 		}
 	}
-	function_a74c0(forward, up);
+	vectors_are_orthonormal(forward, up);
 }

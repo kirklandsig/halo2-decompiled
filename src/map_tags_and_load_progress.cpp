@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_122870.CPP: the map cache file: its header (0x800 bytes between 'head'
+/* MAP_TAGS_AND_LOAD_PROGRESS.CPP: the map cache file: its header (0x800 bytes between 'head'
    and 'foot'), the tag index read from it, tag lookups by group and the
    structure bsp it loads. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "async.h"
-#include "unknown_122870.h"
+#include "map_tags_and_load_progress.h"
 #include <xtl.h>
 #include <string.h>
 #include "cache_copy_globals.h"
@@ -45,9 +45,9 @@ struct s_tag_iterator
 	long group_tag;
 };
 
-long function_13ddd0(const void *key, const void *base, long count, long element_size, long (__stdcall *compare)(const void *, const void *, const void *), const void *context);
-long function_213760(dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
-void function_213890(void);
+long binary_search_elements(const void *key, const void *base, long count, long element_size, long (__stdcall *compare)(const void *, const void *, const void *), const void *context);
+long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
+void cache_files_wait_for_reads(void);
 long cache_file_get_maximum_size(long type);
 
 
@@ -75,7 +75,7 @@ bool cache_header_verify(s_cache_header const *header)
 	return result;
 }
 
-/* the open cache files (0x804 bytes each, unknown_213760.cpp): a handle and
+/* the open cache files (0x804 bytes each, disc_error_overlay.cpp): a handle and
    the file's header */
 struct s_cache_file
 {
@@ -86,12 +86,12 @@ struct s_cache_file
 #include "cache_file_table.h"
 
 long cache_file_find(char const *map_name);
-bool function_122d60(unsigned __int64 location, long size, void *buffer);
+bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 bool __stdcall version_is_compatible(char const *version);
 
 /* set when a map fails to load (the main loop shows the error) */
 #if GAME_BUILD // fields of the saved preferences in the whole game
-#include "unknown_120d80.h"
+#include "saved_preferences.h"
 #else
 long g_510a08;
 extern bool g_510819;
@@ -150,7 +150,7 @@ bool cache_files_load_map(char const *map_name)
 		result = cache_file_globals.field_4_7 != NULL;
 		if (result)
 		{
-			result = function_122d60(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset),
+			result = cache_file_read_and_wait(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset),
 				cache_file_sector_align(cache_file_globals.header.tag_data_size), cache_file_globals.field_4_7);
 			if (!result)
 			{
@@ -159,7 +159,7 @@ bool cache_files_load_map(char const *map_name)
 			}
 			else
 			{
-				result = function_122d60(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset + cache_file_globals.header.tag_data_size),
+				result = cache_file_read_and_wait(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset + cache_file_globals.header.tag_data_size),
 					cache_file_sector_align(cache_file_globals.header.unknown18),
 					(byte *)cache_file_globals.field_4_7 - cache_file_globals.header.unknown18 + cache_file_globals.header.unknown1c);
 				if (!result)
@@ -196,7 +196,7 @@ bool cache_files_load_map(char const *map_name)
 			cache_file_globals.field_4_7 = NULL;
 		if (g_557c90.current != NONE)
 		{
-			function_213890();
+			cache_files_wait_for_reads();
 			g_557c90.current = NONE;
 		}
 		/* a statement the release build compiles out: retail keeps the
@@ -218,7 +218,7 @@ void cache_files_dispose_map(void)
 {
 	if (g_557c90.current != NONE)
 	{
-		function_213890();
+		cache_files_wait_for_reads();
 		g_557c90.current = NONE;
 	}
 	cache_file_globals.loaded = false;
@@ -229,7 +229,7 @@ void cache_files_dispose_map(void)
 	cache_file_globals.bsp = NULL;
 }
 
-bool function_122d60(unsigned __int64 location, long size, void *buffer);
+bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 
 // @retail 0x122b40
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
@@ -239,7 +239,7 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 
 	if (size & 0x1ff)
 		size = (size | 0x1ff) + 1;
-	if (function_122d60(cache_file_location_make(NONE, bsp->offset), size, bsp->address) && bsp->address->signature == 'sbsp')
+	if (cache_file_read_and_wait(cache_file_location_make(NONE, bsp->offset), size, bsp->address) && bsp->address->signature == 'sbsp')
 	{
 		cache_file_globals.bsp = bsp->address;
 		CACHE_TAG_INSTANCES[(short)bsp->bsp_tag_index].address = cache_file_globals.bsp->bsp_address;
@@ -251,15 +251,15 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 	return result;
 }
 
-/* geometry_cache: forgets the streamed blocks of a tag (unknown_12de70.cpp) */
-void function_12e150(long tag_index);
+/* geometry_cache: forgets the streamed blocks of a tag (geometry_cache_blocks.cpp) */
+void geometry_cache_unload_tag_blocks(long tag_index);
 
 static inline void cache_files_unload_tag(long const &tag_index)
 {
 	long index = tag_index;
 	s_cache_tag_instance *instance = &CACHE_TAG_INSTANCES[(short)index];
 
-	function_12e150(tag_index);
+	geometry_cache_unload_tag_blocks(tag_index);
 	instance->address = NULL;
 }
 
@@ -282,10 +282,11 @@ static inline bool cache_tag_group_is(s_cache_tag_group const *group, long group
 	return group->group_tag == group_tag || group->parent_group_tags[0] == group_tag || group->parent_group_tags[1] == group_tag;
 }
 
-__declspec(noinline) void *function_122c10(long group_tag, long tag_index);
+__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
 
+// Gets the data of a tag, or null when the tag is missing or not of the wanted group.
 // @retail 0x122c10
-void *function_122c10(long group_tag, long tag_index)
+void *cache_tag_get_in_group(long group_tag, long tag_index)
 {
 	s_cache_tag_instance *instance = NULL;
 	if ((short)tag_index >= 0)
@@ -305,8 +306,9 @@ void *function_122c10(long group_tag, long tag_index)
 	return result;
 }
 
+// Moves to the next tag of the wanted group, or of any group, and returns its index or -1.
 // @retail 0x122c70
-long function_122c70(s_tag_iterator *iterator)
+long cache_list_find_next(s_tag_iterator *iterator)
 {
 
 	long local_0 = NONE;
@@ -343,15 +345,16 @@ s_cache_tag_group *cache_tag_group_get(long group_tag)
 	if (cache_file_globals.tags)
 	{
 		s_cache_tag_group key = { group_tag, NONE, NONE };
-		long index = function_13ddd0(&key, cache_file_globals.tags->groups, cache_file_globals.tags->group_count, sizeof(s_cache_tag_group), cache_tag_group_compare, NULL);
+		long index = binary_search_elements(&key, cache_file_globals.tags->groups, cache_file_globals.tags->group_count, sizeof(s_cache_tag_group), cache_tag_group_compare, NULL);
 		if (index != NONE)
 			result = &cache_file_globals.tags->groups[index];
 	}
 	return result;
 }
 
+// Reads part of a map file into memory, waits for it, and tells whether all of it was read.
 // @retail 0x122d60
-bool function_122d60(unsigned __int64 location, long size, void *buffer)
+bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer)
 {
 	/* the read's completion flag lives in the offset's half once the offset
 	   is read */
@@ -359,8 +362,8 @@ bool function_122d60(unsigned __int64 location, long size, void *buffer)
 	bool *done = (bool *)&parts->offset;
 	bool result = false;
 	dword bytes_read;
-	function_213760(parts->offset, size, buffer, &bytes_read, done, 2, 6);
-	function_120d50(done, false);
+	cache_file_queue_location_read(parts->offset, size, buffer, &bytes_read, done, 2, 6);
+	async_wait_until_done(done, false);
 	if (bytes_read == size)
 		result = true;
 	return result;
@@ -368,7 +371,7 @@ bool function_122d60(unsigned __int64 location, long size, void *buffer)
 
 long map_location_get(char const *map_name);
 bool map_names_equal(char const *map_name, char const *other_map_name);
-bool function_2148b0(real *progress);
+bool cache_copy_is_pending(real *progress);
 extern char const *g_4687fc;
 extern char const *g_468800;
 extern char const *g_468804;
@@ -385,7 +388,7 @@ static __forceinline void cache_map_progress(char const *name, real *output)
 	else if (location == 2)
 	{
 		if (map_names_equal(g_55b4f0.path, name))
-			function_2148b0(output);
+			cache_copy_is_pending(output);
 	}
 	else
 	{
@@ -393,8 +396,9 @@ static __forceinline void cache_map_progress(char const *name, real *output)
 	}
 }
 
+// Weighs how far a map and the shared maps it needs are copied, as a fraction or as the work left.
 // @retail 0x122dd0
-real __stdcall function_122dd0(byte *map_name, long mode, long type)
+real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 {
 	real map_weight = 100.0f;
 	real progress = 0.0f;
@@ -464,8 +468,9 @@ real __stdcall function_122dd0(byte *map_name, long mode, long type)
 	return progress;
 }
 
+// Estimates how many milliseconds it still takes until a map and the maps it needs are copied.
 // @retail 0x122db0
-long function_122db0(long type, char const *map_name)
+long map_load_get_remaining_time(long type, char const *map_name)
 {
-	return ((long)function_122dd0((byte *)map_name, 1, type) / 4) * 1000;
+	return ((long)map_load_get_progress((byte *)map_name, 1, type) / 4) * 1000;
 }

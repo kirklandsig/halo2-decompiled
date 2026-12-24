@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 struct s_player_unit_state
@@ -25,10 +25,11 @@ struct s_unit_motion_header
 	s_unit_motion_state *unit;
 };
 
-bool function_e4050(long object_index);
+bool biped_is_airborne(long object_index);
 
+// Tells whether the unit of the player is a biped that walks: not riding, flying, dead or in the air.
 // @retail 0x150380
-byte function_150380(long player_index)
+byte player_is_walking(long player_index)
 {
 	s_player_unit_state *player = (s_player_unit_state *)g_4e8c24->data + (player_index & 0xffff);
 	byte result = 0;
@@ -39,7 +40,7 @@ byte function_150380(long player_index)
 		if ((1 << header->type) & 1)
 		{
 			s_unit_motion_state *unit = header->unit;
-			result = unit->parent_index == NONE && unit->state == 1 && !function_e4050(player->unit_index);
+			result = unit->parent_index == NONE && unit->state == 1 && !biped_is_airborne(player->unit_index);
 		}
 	}
 	return result;

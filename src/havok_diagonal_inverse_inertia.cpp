@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 
 // @retail 0x31ab30
-void class_31ad80::inertia_world(__m128 *rows) const
+void c_havok_diagonal_inertia_motion::inertia_world(__m128 *rows) const
 {
 	int z = *((int *)&diagonal[2]);
 	float x = diagonal[0];

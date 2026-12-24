@@ -1,13 +1,14 @@
 // @flags /O2 /Gr
-/* UNKNOWN_067EB0.CPP: lifecycle callbacks (entry 23) */
+/* SIMULATION_SETUP.CPP: lifecycle callbacks (entry 23) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 long g_4cf784;
 
+// Clears the pointers to the world, the watcher and the definitions and marks the simulation unused.
 // @retail 0x67eb0
-void function_067eb0(void)
+void simulation_dispose(void)
 {
 	if (g_4cf770)
 	{
@@ -19,21 +20,21 @@ void function_067eb0(void)
 }
 
 #include <string.h>
-#include "unknown_067e10.h"
+#include "simulation_view_records.h"
 #include "network_lifecycle.h"
 
 
-void __stdcall function_82240(s_simulation_definition_registry *registry,
+void __stdcall simulation_definitions_register(s_simulation_definition_registry *registry,
 	long *entity_count, long *event_count);
 
 // The three pointer globals are written and read through their addresses, with their real
 // types: retail treats them as address-taken (it stores them ahead of the clears and reloads the
 // registry pointer on both sides of the call), and the registry is cleared through that pointer.
 // @retail 0x67e30
-void function_67e30(void)
+void simulation_initialize(void)
 {
 	*(s_simulation_definition_registry **)&g_4cf784 = &g_528000.registry;
-	*(c_class_6a600 **)&g_4cf77c = &g_528000.world;
+	*(c_simulation_world_state **)&g_4cf77c = &g_528000.world;
 	*(s_simulation_world_owner **)&g_4cf780 = (s_simulation_world_owner *)&g_528000.watcher;
 	s_simulation_definition_registry *registry = *(s_simulation_definition_registry *const *)&g_4cf784;
 	registry->entity_count = NONE;
@@ -42,7 +43,7 @@ void function_67e30(void)
 	memset(registry->events, 0, sizeof(registry->events));
 	long entity_count;
 	long event_count;
-	function_82240(*(s_simulation_definition_registry *const *)&g_4cf784, &entity_count, &event_count);
+	simulation_definitions_register(*(s_simulation_definition_registry *const *)&g_4cf784, &entity_count, &event_count);
 	registry = *(s_simulation_definition_registry *const *)&g_4cf784;
 	registry->entity_count = entity_count;
 	registry->event_count = event_count;

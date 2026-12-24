@@ -3,7 +3,7 @@
    table: the team's score when the game is played by team. Moved here from
    unknown_19fc70.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "game_engine_points.h"

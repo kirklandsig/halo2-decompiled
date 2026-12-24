@@ -7,9 +7,9 @@
 typedef char snapshot3_size[(sizeof(c_component_joint_snapshot_3) == 0x40) ? 1 : -1];
 typedef char snapshot4_size[(sizeof(c_component_joint_snapshot_4) == 0x30) ? 1 : -1];
 typedef char snapshot5_size[(sizeof(c_component_joint_snapshot_5) == 0xa0) ? 1 : -1];
-typedef char motion_description_size[(sizeof(s_314320) == 0x14) ? 1 : -1];
-typedef char motion_object_size[(sizeof(c_314710) == 0x60) ? 1 : -1];
-typedef char motion_distance_offset[(offsetof(c_314710, distance_a) == 0x50) ? 1 : -1];
+typedef char motion_description_size[(sizeof(s_havok_deactivation_settings) == 0x14) ? 1 : -1];
+typedef char motion_object_size[(sizeof(c_havok_motion_deactivator) == 0x60) ? 1 : -1];
+typedef char motion_distance_offset[(offsetof(c_havok_motion_deactivator, distance_a) == 0x50) ? 1 : -1];
 typedef char ball_results_offset[(offsetof(lane_a_ball_socket, results) == 0x40) ? 1 : -1];
 typedef char spring_results_offset[(offsetof(lane_a_spring, results) == 0x44) ? 1 : -1];
 typedef char prismatic_results_offset[(offsetof(lane_a_prismatic, results) == 0xac) ? 1 : -1];
@@ -76,7 +76,7 @@ void lane_a_spring::import_description(c_component_joint_snapshot_3 const *descr
 // @retail 0x314950
 lane_a_solver_result *lane_a_spring::runtime() { return results; }
 // @retail 0x314960
-bool_result_2da7f0 lane_a_spring::valid() const
+s_havok_matrix_comparison_result lane_a_spring::valid() const
 {
 	if (length <= 0.0f) return false;
 	return true;
@@ -139,7 +139,7 @@ void lane_a_prismatic::info(lane_a_constraint_info *output) const
 	output->result_count = 7;
 }
 // @retail 0x314450
-void c_314710::export_description(s_314320 *description) const
+void c_havok_motion_deactivator::export_description(s_havok_deactivation_settings *description) const
 {
 	description->field_4 = distance_a;
 	description->field_8 = angle_a;
@@ -148,7 +148,7 @@ void c_314710::export_description(s_314320 *description) const
 	description->field_0 = *(long const *)&radius_squared;
 }
 // @retail 0x314480
-void c_314710::import_description(s_314320 const *description)
+void c_havok_motion_deactivator::import_description(s_havok_deactivation_settings const *description)
 {
 	distance_a = description->field_4;
 	angle_a = description->field_8;
@@ -159,31 +159,38 @@ void c_314710::import_description(s_314320 const *description)
 
 // Serialization callbacks use the standard cdecl convention.
 // @retail 0x314090
-void __cdecl export_ball_socket_314090(lane_a_ball_socket *object, c_component_joint_snapshot_4 *description)
+void __cdecl havok_ball_socket_export(lane_a_ball_socket *object, c_component_joint_snapshot_4 *description)
 { object->export_description(description); }
+// Applies the base constraint settings and both pivots to a ball and socket joint.
 // @retail 0x3140a0
-void __cdecl import_ball_socket_3140a0(lane_a_ball_socket *object, c_component_joint_snapshot_4 const *description)
+void __cdecl havok_ball_socket_import(lane_a_ball_socket *object, c_component_joint_snapshot_4 const *description)
 { object->import_description(description); }
+// Copies the squared radius and both sets of motion thresholds into a deactivation description.
 // @retail 0x314350
-void __cdecl export_motion_limits_314350(c_314710 *object, s_314320 *description)
+void __cdecl havok_deactivator_export_settings(c_havok_motion_deactivator *object, s_havok_deactivation_settings *description)
 { object->export_description(description); }
+// Sets the squared radius and both pairs of distance and rotation limits from a description.
 // @retail 0x314360
-void __cdecl import_motion_limits_314360(c_314710 *object, s_314320 const *description)
+void __cdecl havok_deactivator_import_settings(c_havok_motion_deactivator *object, s_havok_deactivation_settings const *description)
 { object->import_description(description); }
+// Copies the spring pivots, length and base joint settings into a description.
 // @retail 0x314830
-void __cdecl export_spring_314830(lane_a_spring *object, c_component_joint_snapshot_3 *description)
+void __cdecl havok_spring_export_description(lane_a_spring *object, c_component_joint_snapshot_3 *description)
 { object->export_description(description); }
+// Applies the base constraint settings, both pivots and the spring length from a description.
 // @retail 0x314840
-void __cdecl import_spring_314840(lane_a_spring *object, c_component_joint_snapshot_3 const *description)
+void __cdecl havok_spring_import_description(lane_a_spring *object, c_component_joint_snapshot_3 const *description)
 { object->import_description(description); }
+// Copies pivots, axes, frame, travel limits and friction from a prismatic joint into a description.
 // @retail 0x314b80
-void __cdecl export_prismatic_314b80(lane_a_prismatic *object, c_component_joint_snapshot_5 *description)
+void __cdecl havok_prismatic_export_description(lane_a_prismatic *object, c_component_joint_snapshot_5 *description)
 { object->export_description(description); }
+// Applies a prismatic joint description and checks the axes and travel limits.
 // @retail 0x314b90
-void __cdecl import_prismatic_314b90(lane_a_prismatic *object, c_component_joint_snapshot_5 const *description)
+void __cdecl havok_prismatic_import_description(lane_a_prismatic *object, c_component_joint_snapshot_5 const *description)
 { object->import_description(description); }
 
-static __forceinline float dot3_314e00(__m128 a, __m128 b)
+static __forceinline float havok_vector_dot_xyz(__m128 a, __m128 b)
 {
 	__m128 product = _mm_mul_ps(a, b);
 	__m128 y = _mm_shuffle_ps(product, product, 0x55);
@@ -195,28 +202,28 @@ static __forceinline float dot3_314e00(__m128 a, __m128 b)
 	return value;
 }
 // @retail 0x314e00
-bool_result_2da7f0 lane_a_prismatic::valid() const
+s_havok_matrix_comparison_result lane_a_prismatic::valid() const
 {
-	if (!(fabs(fabs(dot3_314e00(axis_b, perpendicular_b))) < 1.0e-5f)) return false;
-	if (!(fabs(dot3_314e00(perpendicular_b, perpendicular_b) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(dot3_314e00(axis_b, axis_b) - 1.0f) < 1.0e-5f)) return false;
+	if (!(fabs(fabs(havok_vector_dot_xyz(axis_b, perpendicular_b))) < 1.0e-5f)) return false;
+	if (!(fabs(havok_vector_dot_xyz(perpendicular_b, perpendicular_b) - 1.0f) < 1.0e-5f)) return false;
+	if (!(fabs(havok_vector_dot_xyz(axis_b, axis_b) - 1.0f) < 1.0e-5f)) return false;
 	if (minimum > maximum) return false;
 	return true;
 }
 
-struct motion_frame_3144b0
+struct s_havok_deactivation_pose
 {
 	byte unknown00[0x30];
 	__m128 rotation;
 	byte unknown40[0x70];
 	__m128 position;
 };
-struct motion_body_3144b0
+struct s_havok_deactivation_body
 {
 	byte unknown00[0x3c];
-	motion_frame_3144b0 *frame;
+	s_havok_deactivation_pose *frame;
 };
-static __forceinline float length4_squared_3144b0(__m128 delta)
+static __forceinline float havok_vector_length_squared(__m128 delta)
 {
 	__m128 squared = _mm_mul_ps(delta, delta);
 	__m128 sum = _mm_add_ps(_mm_shuffle_ps(squared, squared, 0x4e), squared);
@@ -225,14 +232,15 @@ static __forceinline float length4_squared_3144b0(__m128 delta)
 	_mm_store_ss(&value, sum);
 	return value;
 }
+// Checks pose changes against the tighter motion limits unless an override keeps the body awake.
 // @retail 0x3144b0
-s_1d1870 c_314710::function_3144b0(void *body)
+s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_strict(void *body)
 {
-	motion_body_3144b0 *input = (motion_body_3144b0 *)body;
+	s_havok_deactivation_body *input = (s_havok_deactivation_body *)body;
 	__m128 delta = _mm_sub_ps(position_a, input->frame->position);
-	float distance_squared = dot3_314e00(delta, delta);
+	float distance_squared = havok_vector_dot_xyz(delta, delta);
 	__m128 rotation = input->frame->rotation;
-	float angle_squared = length4_squared_3144b0(_mm_sub_ps(rotation_a, rotation));
+	float angle_squared = havok_vector_length_squared(_mm_sub_ps(rotation_a, rotation));
 	if (distance_squared < distance_a * distance_a &&
 		angle_squared * radius_squared < angle_a * angle_a)
 		return true;
@@ -240,14 +248,15 @@ s_1d1870 c_314710::function_3144b0(void *body)
 	position_a = input->frame->position;
 	return false;
 }
+// Checks pose changes against the looser motion limits unless an override keeps the body awake.
 // @retail 0x314580
-s_1d1870 c_314710::function_314580(void *body)
+s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_relaxed(void *body)
 {
-	motion_body_3144b0 *input = (motion_body_3144b0 *)body;
+	s_havok_deactivation_body *input = (s_havok_deactivation_body *)body;
 	__m128 delta = _mm_sub_ps(position_b, input->frame->position);
-	float distance_squared = dot3_314e00(delta, delta);
+	float distance_squared = havok_vector_dot_xyz(delta, delta);
 	__m128 rotation = input->frame->rotation;
-	float angle_squared = length4_squared_3144b0(_mm_sub_ps(rotation_b, rotation));
+	float angle_squared = havok_vector_length_squared(_mm_sub_ps(rotation_b, rotation));
 	if (distance_squared < distance_b * distance_b &&
 		angle_squared * radius_squared < angle_b * angle_b)
 		return true;
@@ -256,11 +265,11 @@ s_1d1870 c_314710::function_314580(void *body)
 	return false;
 }
 
-struct bounds_314650
+struct s_havok_deactivation_bounds
 {
 	__m128 minimum, maximum;
 };
-class shape_bounds_314650
+class c_havok_deactivation_shape
 {
 public:
 	virtual void slot0() = 0;
@@ -269,7 +278,7 @@ public:
 	virtual void slot3() = 0;
 	virtual void slot4() = 0;
 	virtual void slot5() = 0;
-	virtual void bounds(void const *transform, float tolerance, bounds_314650 *output) const = 0;
+	virtual void bounds(void const *transform, float tolerance, s_havok_deactivation_bounds *output) const = 0;
 };
 // the identity transform, including the homogeneous position lane; the
 // result uses only the three spatial axes
@@ -277,11 +286,11 @@ extern __declspec(align(16)) const float g_461ea0[16];
 
 // Store the squared half-diagonal of the shape's bounds, or -1 without a shape.
 // @retail 0x314650
-float c_314710::update_radius_squared(shape_bounds_314650 const *shape)
+float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_shape const *shape)
 {
 	if (shape)
 	{
-		bounds_314650 box;
+		s_havok_deactivation_bounds box;
 		shape->bounds(g_461ea0, 0.0f, &box);
 		__m128 extent = _mm_sub_ps(box.maximum, box.minimum);
 		__m128 scale = _mm_set_ss(0.5f);
@@ -301,16 +310,16 @@ float c_314710::update_radius_squared(shape_bounds_314650 const *shape)
 	return radius_squared;
 }
 // @retail 0x3155f0
-void contact_sizes_3155f0::info(lane_a_constraint_info *output) const
+void c_havok_velocity_bias_contact::info(lane_a_constraint_info *output) const
 {
 	lane_b_constraint_sizes *sizes = (lane_b_constraint_sizes *)output;
-	contact_default_31c000::info((lane_a_constraint_info *)sizes);
+	c_havok_default_contact_constraint::info((lane_a_constraint_info *)sizes);
 	sizes->op_bytes += 0x28;
 }
 // @retail 0x315720
-void contact_sizes_315720::info(lane_a_constraint_info *output) const
+void c_havok_mass_scaled_contact::info(lane_a_constraint_info *output) const
 {
 	lane_b_constraint_sizes *sizes = (lane_b_constraint_sizes *)output;
-	contact_default_31c000::info((lane_a_constraint_info *)sizes);
+	c_havok_default_contact_constraint::info((lane_a_constraint_info *)sizes);
 	sizes->op_bytes += 0x88;
 }

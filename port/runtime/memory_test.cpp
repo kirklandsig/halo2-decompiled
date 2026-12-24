@@ -1,10 +1,10 @@
 /* port/runtime/memory_test.cpp: tests of the memory calls through the
    game's declarations: VirtualAlloc's zero-filled pages and VirtualFree's
-   result (unknown_01cf50.cpp, unknown_136490.cpp), the physical memory map
-   at 0x80061000 (function_12b400, physical_memory_malloc_low) and its
+   result (render_device.cpp, bitmap_pixels.cpp), the physical memory map
+   at 0x80061000 (physical_memory_reserve_game_range, physical_memory_malloc_low) and its
    range held from the start, protection
    changes (game_state_lifecycle.cpp), the free memory Bink reads
-   (bink_update_memory_available), the default heap (unknown_012280.cpp),
+   (bink_update_memory_available), the default heap (xmemalloc_overrides.cpp),
    and the port's own twin views (host_memory.h) where the graphics memory
    has them, right above the physical memory. The test gives the runtime
    the call through which XPhysicalProtect tells host code of memory with
@@ -323,7 +323,7 @@ int main()
 		BYTE *small = (BYTE *)VirtualAlloc(NULL, 12, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 		BYTE *pool = (BYTE *)VirtualAlloc(0, 0x23000, MEM_COMMIT, PAGE_READWRITE);
 		TEST_CHECK("VirtualAlloc", "small blocks and MEM_COMMIT alone", small != NULL && pool != NULL && small != pool);
-		/* the game's block allocator compares such an address as a signed number (function_13d370) */
+		/* the game's block allocator compares such an address as a signed number (physical_memory_allocator_reserve) */
 		TEST_CHECK("VirtualAlloc", "memory asked for without an address lies below 0x80000000",
 			(long)block > 0 && (long)small > 0 && (long)pool > 0);
 		TEST_CHECK("VirtualFree", "frees each", VirtualFree(small, 0, MEM_RELEASE) && VirtualFree(pool, 0, MEM_RELEASE));
@@ -379,7 +379,7 @@ int main()
 #endif
 	}
 
-	/* the physical memory's range (0x80061000 to 0x83145000, function_12b400)
+	/* the physical memory's range (0x80061000 to 0x83145000, physical_memory_reserve_game_range)
 	   is held from the start: the host cannot map there, and the game's
 	   other allocations never land there, even when they fill the address
 	   space before XPhysicalAlloc */

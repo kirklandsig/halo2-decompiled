@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* UNKNOWN_084A90.CPP: the player collections the simulation watcher keeps
+/* SIMULATION_PLAYER_UPDATES.CPP: the player collections the simulation watcher keeps
    (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include "data_array.h"
 #include "globals.h"
-#include "unknown_067e10.h"
+#include "simulation_view_records.h"
 
 /* a game player (g_4e8c24, 0x21c bytes), as the collection reads it */
 struct s_simulation_player_datum
@@ -47,7 +47,7 @@ static inline s_simulation_player_datum *simulation_player_at_index(s_record_poo
 	return result;
 }
 
-void function_14c540(long player_index);
+void player_release_slot(long player_index);
 
 // @retail 0x850c0
 bool simulation_player_remove_if_left(const s_simulation_player_identity *identity)
@@ -60,7 +60,7 @@ bool simulation_player_remove_if_left(const s_simulation_player_identity *identi
 	{
 		if (memcmp(player->key, identity->key, sizeof(player->key)) == 0 && player->field_2_2)
 		{
-			function_14c540(data_datum_index(g_4e8c24, index));
+			player_release_slot(data_datum_index(g_4e8c24, index));
 			result = true;
 		}
 	}
@@ -68,7 +68,7 @@ bool simulation_player_remove_if_left(const s_simulation_player_identity *identi
 }
 
 // @retail 0x84a90
-void simulation_player_collection_clear(s_type_c67652 *collection)
+void simulation_player_collection_clear(s_simulation_player_collection *collection)
 {
 	memset(collection, 0, sizeof(*collection));
 	for (long i = 0; i < 16; i++)
@@ -105,7 +105,7 @@ static inline bool player_iterator_next(s_data_datum_iterator *iterator)
 }
 
 // @retail 0x84ad0
-void simulation_player_collection_build(s_type_c67652 *collection)
+void simulation_player_collection_build(s_simulation_player_collection *collection)
 {
 	s_data_datum_iterator iterator;
 	iterator.data = g_4e8c24;
@@ -140,7 +140,7 @@ void simulation_player_collection_build(s_type_c67652 *collection)
 }
 
 // @retail 0x84c90
-void simulation_player_collection_apply_update(s_type_c67652 *collection, const s_simulation_player_update *update)
+void simulation_player_collection_apply_update(s_simulation_player_collection *collection, const s_simulation_player_update *update)
 {
 	s_simulation_owner_player *player = &collection->players[update->player_index];
 
@@ -215,7 +215,7 @@ void simulation_player_collection_apply_update(s_type_c67652 *collection, const 
 
 /* swaps two players' slots */
 // @retail 0x84e90
-void simulation_player_collection_swap(s_type_c67652 *collection, long player_index, s_simulation_player_update *update, long other_index)
+void simulation_player_collection_swap(s_simulation_player_collection *collection, long player_index, s_simulation_player_update *update, long other_index)
 {
 	update->type = 1;
 	update->player_index = player_index;
@@ -231,8 +231,9 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 	simulation_player_collection_apply_update(collection, update);
 }
 
+// Gets the mask of the players in the collection that have not left the game.
 // @retail 0x84be0
-dword function_84be0(const s_type_c67652 *collection)
+dword simulation_player_collection_get_active_mask(const s_simulation_player_collection *collection)
 {
 	dword mask = 0;
 	for (long i = 0; i < 16; i++)
@@ -248,10 +249,11 @@ dword function_84be0(const s_type_c67652 *collection)
 	return mask;
 }
 
-void function_152df0(long player_index);
+void player_leave_game(long player_index);
 
+// Marks the player of an update as having left the game, if the key matches and the player is still in it.
 // @retail 0x84f30
-bool function_84f30(const s_simulation_player_identity *identity)
+bool simulation_player_leave_if_present(const s_simulation_player_identity *identity)
 {
 	s_simulation_player_datum *player;
 	long index = identity->index;
@@ -261,7 +263,7 @@ bool function_84f30(const s_simulation_player_identity *identity)
 	{
 		if (memcmp(player->key, identity->key, sizeof(player->key)) == 0 && !player->field_2_2)
 		{
-			function_152df0(data_datum_index(g_4e8c24, index));
+			player_leave_game(data_datum_index(g_4e8c24, index));
 			result = true;
 		}
 	}
@@ -269,10 +271,11 @@ bool function_84f30(const s_simulation_player_identity *identity)
 }
 
 
-void function_14c320(long first, long second);
+void players_swap_slots(long first, long second);
 
+// Swaps two player slots whose players have left or that are empty, if both keys match the update.
 // @retail 0x84fb0
-bool function_84fb0(const s_simulation_player_update *update)
+bool simulation_player_swap_slots(const s_simulation_player_update *update)
 {
  long first_index = update->player_index;
  s_simulation_player_datum *first = simulation_player_at_index(g_4e8c24, first_index);
@@ -295,17 +298,18 @@ bool function_84fb0(const s_simulation_player_update *update)
   if (!memcmp(first_key, update->key, sizeof(first_key)) &&
    !memcmp(second_key, update->other_key, sizeof(second_key)))
   {
-   function_14c320(first_index, second_index);
+   players_swap_slots(first_index, second_index);
    result = true;
   }
  }
  return result;
 }
 
-void __stdcall function_14be90(long player_index, const dword *configuration);
+void __stdcall player_set_configuration(long player_index, const dword *configuration);
 
+// Gives the player of an update its new configuration, if the key matches.
 // @retail 0x854c0
-bool __stdcall function_854c0(const s_simulation_player_update *update)
+bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update)
 {
  const s_simulation_player_update *const *update_reference = &update;
  update = *update_reference;
@@ -315,7 +319,7 @@ bool __stdcall function_854c0(const s_simulation_player_update *update)
  bool result = false;
  if (player && !memcmp(player->key, update->key, sizeof(player->key)))
  {
-  function_14be90(data_datum_index(data, index), update->configuration);
+  player_set_configuration(data_datum_index(data, index), update->configuration);
   result = true;
  }
  return result;
@@ -343,8 +347,8 @@ struct s_player_machine_table
  s_machine_address machines[16];
 };
 
-long function_14bc00(long player_index, const s_player_creation_record *record);
-void __stdcall function_14bf80(long player_index, const s_player_creation_record *record);
+long player_create(long player_index, const s_player_creation_record *record);
+void __stdcall player_rejoin(long player_index, const s_player_creation_record *record);
 
 /* the team a new player's record keeps: pinned to the eight teams in a team
    game, the player's own index otherwise */
@@ -371,8 +375,9 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
  *team = value;
 }
 
+// Adds the player of an update to the game, or brings back one who left, once machine and key are checked.
 // @retail 0x85140
-bool __stdcall function_85140(const s_simulation_player_update *update)
+bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update)
 {
  const s_simulation_player_update *const *update_reference = &update;
  update = *update_reference;
@@ -442,7 +447,7 @@ bool __stdcall function_85140(const s_simulation_player_update *update)
  creation_record_set_team((char *)record.configuration + 0x7c, update);
  if (!existing)
  {
-  if (function_14bc00(index, &record) != NONE)
+  if (player_create(index, &record) != NONE)
    result = true;
  }
  else if (!memcmp(existing->key, record.key, sizeof(record.key)) && existing->field_2_2)
@@ -450,7 +455,7 @@ bool __stdcall function_85140(const s_simulation_player_update *update)
   long datum = NONE;
   if (index != NONE)
    datum = (((short *)(data->data + data->size * index))[0] << 16) | index;
-  function_14bf80(datum, &record);
+  player_rejoin(datum, &record);
   result = true;
  }
  return result;

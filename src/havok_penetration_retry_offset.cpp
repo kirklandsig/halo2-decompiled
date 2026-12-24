@@ -2,14 +2,15 @@
 // Havok (third-party physics library): three pseudo-random values from a
 // linear congruential sequence, mapped by a lower value and a range.
 
-class random_309270
+class c_havok_random_vector_generator
 {
 public:
-	void function_309270(long seed, float low, float high, float *out);
+	void havok_penetration_generate_retry_offset(long seed, float low, float high, float *out);
 };
 
+// Generates three repeatable offsets from a seed to shift the second shape before retrying the search.
 // @retail 0x309270
-void random_309270::function_309270(long seed, float low, float high, float *out)
+void c_havok_random_vector_generator::havok_penetration_generate_retry_offset(long seed, float low, float high, float *out)
 {
 	float const range = high - low;
 	for (int i = 0; i < 3; i++)

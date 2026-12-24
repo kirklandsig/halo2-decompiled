@@ -4,12 +4,12 @@
 // eight values, built from a structure or from eight arguments.
 #include "kind_object_3192b0.h"
 
-struct s_2da050;
-void __cdecl function_2da050(s_2da050 *block);
+struct s_havok_type_descriptor_block;
+void __cdecl havok_type_descriptor_free_block(s_havok_type_descriptor_block *block);
 
 typedef void (__cdecl *descriptor_callback)();
 
-struct values_2d96c0
+struct s_havok_type_descriptor_settings
 {
 	long value_0;
 	descriptor_callback const *value_4;
@@ -21,42 +21,42 @@ struct values_2d96c0
 	long value_1c;
 };
 
-struct object_4801ac;
-struct s_2d95e0_entry;
+struct s_havok_descriptor_own_type;
+struct s_havok_type_member;
 
 // Both constructors install the ten-slot descriptor table at 0x411e40.
-class eight_values_2d96c0 : public kind_reference_3192b0
+class c_havok_type_descriptor : public c_havok_typed_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x19, s_2da050, function_2da050)
+	REFERENCED_NEW_WITH_RELEASE(0x19, s_havok_type_descriptor_block, havok_type_descriptor_free_block)
 
-	virtual unsigned int v1(char *buffer, unsigned int size) { return function_2d95a0(buffer, size); }
+	virtual unsigned int v1(char *buffer, unsigned int size) { return havok_type_descriptor_copy_name(buffer, size); }
 	virtual void v2(char const *) {}
-	virtual void *v3() { return function_2da040(); }
+	virtual void *v3() { return havok_type_descriptor_get_own_type(); }
 	virtual void v4(dword) {}
-	virtual long function_2d95d0() const;
+	virtual long havok_type_descriptor_get_name() const;
 	virtual long item_at(int index);
 	virtual int get_item_count();
-	virtual s_2d95e0_entry *get_entry(int index);
+	virtual s_havok_type_member *get_entry(int index);
 	virtual int get_entry_count();
 
-	unsigned int function_2d95a0(char *buffer, unsigned int size) const;
-	object_4801ac *function_2da040();
+	unsigned int havok_type_descriptor_copy_name(char *buffer, unsigned int size) const;
+	s_havok_descriptor_own_type *havok_type_descriptor_get_own_type();
 
 	union { long field_8; char const *text; };
-	union { long field_c; eight_values_2d96c0 *parent; };
+	union { long field_c; c_havok_type_descriptor *parent; };
 	descriptor_callback const *field_10;
 	long field_14;
 	union { long field_18; long *items; };
 	union { long field_1c; int item_count; };
-	union { long field_20; s_2d95e0_entry *entries; };
+	union { long field_20; s_havok_type_member *entries; };
 	union { long field_24; int entry_count; };
 
-	eight_values_2d96c0(values_2d96c0 const &values);
-	eight_values_2d96c0(long a, long b, descriptor_callback const *c, long d, long e, long f, long g, long h);
+	c_havok_type_descriptor(s_havok_type_descriptor_settings const &values);
+	c_havok_type_descriptor(long a, long b, descriptor_callback const *c, long d, long e, long f, long g, long h);
 };
 
-struct s_2d95e0_entry
+struct s_havok_type_member
 {
 	char const *name;
 	void const *type_info;
@@ -66,6 +66,6 @@ struct s_2d95e0_entry
 	unsigned short offset;
 };
 
-typedef char assert_descriptor_entry_size[sizeof(s_2d95e0_entry) == 16 ? 1 : -1];
+typedef char assert_descriptor_entry_size[sizeof(s_havok_type_member) == 16 ? 1 : -1];
 
 #endif

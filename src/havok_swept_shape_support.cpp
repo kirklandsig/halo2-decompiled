@@ -6,7 +6,7 @@
 #include <xmmintrin.h>
 #include "child_shape_2dbfc0.h"
 
-class convex_2dbd40
+class c_havok_support_vertex_shape
 {
 public:
 	virtual void slot_0() {}
@@ -25,7 +25,7 @@ public:
 	virtual void support_batch(__m128 const *directions, int count, __m128 *out) const {}
 };
 
-static inline void add_keeping_w_2dbd40(__m128 *vertex, __m128 const &offset)
+static inline void havok_vertex_move_keep_id(__m128 *vertex, __m128 const &offset)
 {
 	float w = vertex->m128_f32[3];
 	*vertex = _mm_add_ps(*vertex, offset);
@@ -33,25 +33,25 @@ static inline void add_keeping_w_2dbd40(__m128 *vertex, __m128 const &offset)
 }
 
 // @retail 0x2dbd40
-void c_2dbfc0::get_support(__m128 const *direction, __m128 *out) const
+void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) const
 {
-	((convex_2dbd40 *)child)->support(direction, out);
+	((c_havok_support_vertex_shape *)child)->support(direction, out);
 	__m128 d = _mm_mul_ps(field_10, *direction);
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d)));
 	if (dot > 0.0f)
 	{
-		add_keeping_w_2dbd40(out, field_10);
+		havok_vertex_move_keep_id(out, field_10);
 	}
 }
 
 // @retail 0x2dbdb0
-void c_2dbfc0::support_batch(__m128 const *directions, int count, __m128 *out) const
+void c_havok_swept_shape::support_batch(__m128 const *directions, int count, __m128 *out) const
 {
-	((convex_2dbd40 *)child)->support_batch(directions, count, out);
+	((c_havok_support_vertex_shape *)child)->support_batch(directions, count, out);
 	for (int i = count - 1; i >= 0; i--)
 	{
-		add_keeping_w_2dbd40(out, field_10);
+		havok_vertex_move_keep_id(out, field_10);
 		out++;
 	}
 }

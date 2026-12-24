@@ -4,8 +4,9 @@
 // free function.
 #include "allocated_primitive_shapes.h"
 
+// Stores up to eight sphere centers and radii in a single allocated collision shape.
 // @retail 0x2fca10
-points_2fca10::points_2fca10(points_info_2fca10 const &info) : shape_2de750(info)
+c_havok_allocated_sphere_set::c_havok_allocated_sphere_set(s_havok_sphere_set_info const &info) : c_havok_shape_base(info)
 {
 	count = info.count;
 	for (int i = 0; i < count; i++)
@@ -14,50 +15,51 @@ points_2fca10::points_2fca10(points_info_2fca10 const &info) : shape_2de750(info
 	}
 }
 
-struct s_2fcb70;
+struct s_havok_triangle_description;
 
-class triangle_2fcb70
+class c_havok_triangle_description_source
 {
 public:
-	void function_2fcb70(s_2fcb70 *out) const;
+	void havok_triangle_export_description(s_havok_triangle_description *out) const;
 };
 
+// Copies the user value, radius and vertices of a triangle into its description.
 // @retail 0x2fca60
-void __cdecl function_2fca60(triangle_2fcb70 const *object, s_2fcb70 *out)
+void __cdecl havok_triangle_type_get_description(c_havok_triangle_description_source const *object, s_havok_triangle_description *out)
 {
-	object->function_2fcb70(out);
+	object->havok_triangle_export_description(out);
 }
 
-void *points_2fca10::v3()
+void *c_havok_allocated_sphere_set::v3()
 {
 	return ((c_sphere_set_shape *)this)->c_sphere_set_shape::v3();
 }
 
-void points_2fca10::get_bounds(void const *transform, float tolerance, bounds_2fbcc0 *out) const
+void c_havok_allocated_sphere_set::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
 	((c_sphere_set_shape const *)this)->c_sphere_set_shape::get_bounds(
-		(transform_2fc890 const *)transform, tolerance, (bounds_2fc890 *)out);
+		(s_havok_multisphere_transform const *)transform, tolerance, (s_havok_multisphere_bounds *)out);
 }
 
-answer_2fbb70 points_2fca10::cast_ray(ray_2fbb70 const *ray, hit_2fbb70 *out) const
+c_havok_ray_test_result c_havok_allocated_sphere_set::cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *out) const
 {
-	answer_2fbb70 result;
+	c_havok_ray_test_result result;
 	result.value = ((c_sphere_set_shape const *)this)->c_sphere_set_shape::find_point(ray, (__m128 *)out).value;
 	return result;
 }
 
-void points_2fca10::collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const
+void c_havok_allocated_sphere_set::collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const
 {
 	((c_sphere_set_shape const *)this)->c_sphere_set_shape::collect_hit(
-		ray, (body_2fc980 const *)body, (collector_2fc980 *)collector);
+		ray, (s_havok_multisphere_ray_body const *)body, (c_havok_multisphere_hit_collector *)collector);
 }
 
-descriptor_2fcb50 points_2fca10::get_descriptor() const
+s_havok_shape_vertex_layout c_havok_allocated_sphere_set::get_descriptor() const
 {
 	return ((c_sphere_set_shape const *)this)->c_sphere_set_shape::get_descriptor();
 }
 
-long *points_2fca10::get_vertex_storage(long index)
+long *c_havok_allocated_sphere_set::get_vertex_storage(long index)
 {
 	return ((c_shape_first_vector *)this)->get_vertex_storage(index);
 }

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_17CA10.CPP: lookup-table curve evaluation */
+/* CURVE_TABLES.CPP: lookup-table curve evaluation */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include <math.h>
 
@@ -664,10 +664,11 @@ byte g_46bd48[8][1024] =
 	},
 };
 
-__declspec(noinline) real function_17c900(short function_type, real input);
+__declspec(noinline) real curve_evaluate_periodic(short function_type, real input);
 
+// Interpolates a periodic curve at the given phase and accounts for wraparound on rising ramps.
 // @retail 0x17c900
-real function_17c900(short function_type, real input)
+real curve_evaluate_periodic(short function_type, real input)
 {
 	if (function_type == 0)
 		return 1.0f;
@@ -695,8 +696,9 @@ real function_17c900(short function_type, real input)
 
 	return (1.0f - fraction) * a + b * fraction;
 }
+// Clamps the input to the unit interval and maps it through the selected transition curve.
 // @retail 0x17ca10
-real function_17ca10(real x, short curve)
+real curve_evaluate_transition(real x, short curve)
 {
 	if (0.0f > x)
 		x = 0.0f;

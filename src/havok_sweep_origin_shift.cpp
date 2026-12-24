@@ -8,7 +8,7 @@
 
 extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
-class solver_2e0120
+class c_havok_sweep_origin_view
 {
 public:
 	virtual void slot_0() {}
@@ -27,11 +27,12 @@ public:
 	__m128 offset;
 	float scale[3];
 
-	void function_2e0120(__m128 const *direction, __m128 *out, void *context);
+	void havok_sweep_move_origin(__m128 const *direction, __m128 *out, void *context);
 };
 
+// Shifts all endpoints against the given offset, corrects the offsets and returns the shift applied.
 // @retail 0x2e0120
-void solver_2e0120::function_2e0120(__m128 const *direction, __m128 *out, void *context)
+void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *direction, __m128 *out, void *context)
 {
 	__m128 const sign = *(__m128 const *)g_4124a0;
 	__m128 reversed = _mm_xor_ps(*direction, sign);
@@ -48,20 +49,20 @@ void solver_2e0120::function_2e0120(__m128 const *direction, __m128 *out, void *
 }
 
 // an entry sorted by its 16-bit key
-struct entry_2e0250
+struct s_havok_sort_entry
 {
 	unsigned short key;
 	unsigned short value;
 };
 
 // the order the sort compares by, an empty object passed by value
-struct order_2e01c0
+struct s_havok_slot_order
 {
 };
 
 // sorts the 16-bit values from low to high (both included)
 // @retail 0x2e01c0
-void __cdecl function_2e01c0(unsigned short *entries, int low, int high, order_2e01c0 order)
+void __cdecl havok_sweep_sort_slots(unsigned short *entries, int low, int high, s_havok_slot_order order)
 {
 	int j = high;
 	int i = low;
@@ -90,25 +91,25 @@ void __cdecl function_2e01c0(unsigned short *entries, int low, int high, order_2
 	} while (i <= j);
 	if (low < j)
 	{
-		function_2e01c0(entries, low, j, order);
+		havok_sweep_sort_slots(entries, low, j, order);
 	}
 	if (i < high)
 	{
-		function_2e01c0(entries, i, high, order);
+		havok_sweep_sort_slots(entries, i, high, order);
 	}
 }
 
-struct order_2e0250
+struct s_havok_endpoint_order
 {
 };
 
 // sorts the entries from low to high (both included) by key
 // @retail 0x2e0250
-void __cdecl function_2e0250(entry_2e0250 *entries, int low, int high, order_2e0250 order)
+void __cdecl havok_sweep_sort_endpoints(s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order order)
 {
 	int j = high;
 	int i = low;
-	entry_2e0250 pivot = entries[(low + high) >> 1];
+	s_havok_sort_entry pivot = entries[(low + high) >> 1];
 	do
 	{
 		while (entries[i].key < pivot.key)
@@ -123,7 +124,7 @@ void __cdecl function_2e0250(entry_2e0250 *entries, int low, int high, order_2e0
 		{
 			if (j != i)
 			{
-				__declspec(align(16)) entry_2e0250 swap = entries[j];
+				__declspec(align(16)) s_havok_sort_entry swap = entries[j];
 				entries[j] = entries[i];
 				entries[i] = swap;
 			}
@@ -133,21 +134,21 @@ void __cdecl function_2e0250(entry_2e0250 *entries, int low, int high, order_2e0
 	} while (i <= j);
 	if (low < j)
 	{
-		function_2e0250(entries, low, j, order);
+		havok_sweep_sort_endpoints(entries, low, j, order);
 	}
 	if (i < high)
 	{
-		function_2e0250(entries, i, high, order);
+		havok_sweep_sort_endpoints(entries, i, high, order);
 	}
 }
 
 // sorts the entries from low to high (both included) by key
 // @retail 0x2e02d0
-void __cdecl function_2e02d0(entry_2e0250 *entries, int low, int high, order_2e0250 context)
+void __cdecl havok_sweep_sort_box_order(s_havok_sort_entry *entries, int low, int high, s_havok_endpoint_order context)
 {
 	int j = high;
 	int i = low;
-	entry_2e0250 pivot = entries[(low + high) >> 1];
+	s_havok_sort_entry pivot = entries[(low + high) >> 1];
 	do
 	{
 		while (entries[i].key < pivot.key)
@@ -162,7 +163,7 @@ void __cdecl function_2e02d0(entry_2e0250 *entries, int low, int high, order_2e0
 		{
 			if (j != i)
 			{
-				__declspec(align(16)) entry_2e0250 swap = entries[j];
+				__declspec(align(16)) s_havok_sort_entry swap = entries[j];
 				entries[j] = entries[i];
 				entries[i] = swap;
 			}
@@ -172,15 +173,15 @@ void __cdecl function_2e02d0(entry_2e0250 *entries, int low, int high, order_2e0
 	} while (i <= j);
 	if (low < j)
 	{
-		function_2e02d0(entries, low, j, context);
+		havok_sweep_sort_box_order(entries, low, j, context);
 	}
 	if (i < high)
 	{
-		function_2e02d0(entries, i, high, context);
+		havok_sweep_sort_box_order(entries, i, high, context);
 	}
 }
 
-void class_2e1090::shift_origin(__m128 const *offset, __m128 *applied, void *clamped)
+void c_havok_axis_sweep::shift_origin(__m128 const *offset, __m128 *applied, void *clamped)
 {
-	((solver_2e0120 *)this)->function_2e0120(offset, applied, clamped);
+	((c_havok_sweep_origin_view *)this)->havok_sweep_move_origin(offset, applied, clamped);
 }

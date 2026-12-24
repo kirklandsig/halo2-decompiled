@@ -1,12 +1,13 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_16BCC0.CPP: walking a data array backwards (record_pool_next_used's
+/* RECORD_POOL_PREVIOUS.CPP: walking a data array backwards (record_pool_next_used's
    counterpart, used by the user interface lists) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 
+// Returns the last record in use before the given one, or the last of all, or -1.
 // @retail 0x16bcc0
-long function_16bcc0(s_record_pool *data, long datum_index)
+long record_pool_previous_used(s_record_pool *data, long datum_index)
 {
 	long result = NONE;
 	long index;

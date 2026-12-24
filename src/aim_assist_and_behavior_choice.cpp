@@ -3,10 +3,10 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1a58b0.h"
-#include "unknown_1cec30.h"
+#include "aim_assist_and_behavior_choice.h"
+#include "havok_components.h"
 #include "object_markers.h"
 #include "vector_products.h"
 #include "squads.h"
@@ -112,8 +112,9 @@ PRIVATE __forceinline bool action_type_bit_set(short id)
 
 /* ---- functions ---- */
 
+// Tells whether an object of the right kind is shown and, if a unit, not fully camouflaged.
 // @retail 0x1a58b0
-bool function_1a58b0(long object_index)
+bool aim_assist_object_can_be_target(long object_index)
 {
 	s_object_header *header = (s_object_header *)(g_4e0300->data + (object_index & 0xffff) * sizeof(s_object_header));
 	s_object_view *object = header->object;
@@ -125,29 +126,30 @@ bool function_1a58b0(long object_index)
 	}
 	return false;
 }
-void __stdcall function_df6c0(point3f *bottom, vector3f *axis, long object_index, real *radius);
-void function_1a6340(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius);
+void __stdcall biped_get_autoaim_capsule(point3f *bottom, vector3f *axis, long object_index, real *radius);
+void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius);
 
 /* the point of the object's capsule axis nearest the line from origin along
    direction, into out; false when the capsule has no radius */
 // @retail 0x1a62e0
-bool function_1a62e0(long object_index, point3f const *origin, vector3f const *direction, point3f *out)
+bool aim_assist_get_biped_point(long object_index, point3f const *origin, vector3f const *direction, point3f *out)
 {
 	point3f bottom;
 	vector3f axis;
 	real radius;
 	bool result = false;
-	function_df6c0(&bottom, &axis, object_index, &radius);
+	biped_get_autoaim_capsule(&bottom, &axis, object_index, &radius);
 	if (radius > 0.0001f)
 	{
-		function_1a6340(&axis, direction, out, origin, &bottom, radius);
+		capsule_find_point_nearest_line(&axis, direction, out, origin, &bottom, radius);
 		result = true;
 	}
 	return result;
 }
 
+// Finds the point of a capsule nearest to a line, moved toward the line by at most the radius.
 // @retail 0x1a6340
-void function_1a6340(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius)
+void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius)
 {
 	vector3f n;
 	cross3f(b, a, &n);
@@ -197,8 +199,9 @@ void function_1a6340(vector3f const *b, vector3f const *a, point3f *out, point3f
 	out->z = out->z - w.k;
 }
 
+// Finds the point of a sphere nearest to a line, moved toward the line by at most the radius.
 // @retail 0x1a65b0
-void function_1a65b0(vector3f const *a, point3f *out, point3f const *p, point3f const *c, real radius)
+void sphere_find_point_nearest_line(vector3f const *a, point3f *out, point3f const *p, point3f const *c, real radius)
 {
 	*out = *p;
 
@@ -223,8 +226,9 @@ void function_1a65b0(vector3f const *a, point3f *out, point3f const *p, point3f 
 	out->y = out->y - w.j;
 	out->z = out->z - w.k;
 }
+// Orders two aiming candidates by strength, then by distance and angle, for sorting the best first.
 // @retail 0x1a66f0
-int __cdecl function_1a66f0(s_sort_element const *a, s_sort_element const *b)
+int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element const *b)
 {
 	real score_a = a->value4c;
 	real score_b = b->value4c;
@@ -276,8 +280,9 @@ int __cdecl function_1a66f0(s_sort_element const *a, s_sort_element const *b)
 	return (a->identifier & 0xffff) - (b->identifier & 0xffff);
 }
 
+// Tells whether the player's unit sits in a seat of its parent; also true when there is no unit.
 // @retail 0x1a6d30
-bool __fastcall function_1a6d30(long player_index)
+bool __fastcall player_is_seated(long player_index)
 {
 	bool result = true;
 	long unit_index = ((s_player_view *)g_4e8c24->data)[player_index & 0xffff].unit_index;
@@ -291,8 +296,9 @@ bool __fastcall function_1a6d30(long player_index)
 	}
 	return result;
 }
+// Merges the extra behaviors of an actor type into a group's children, each in its place.
 // @retail 0x1a6ea0
-short function_1a6ea0(s_action_node **out, s_candidate_list *list, s_action_node *nodes, short node_count)
+short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list, s_action_node *nodes, short node_count)
 {
 	short current = g_46fbe4;
 	short i = 0;
@@ -356,8 +362,9 @@ short function_1a6ea0(s_action_node **out, s_candidate_list *list, s_action_node
 	return out_count;
 }
 
+// Marks the handlers of all behaviors the actor runs now with a new stamp.
 // @retail 0x1a6f70
-void function_1a6f70(long owner_index)
+void actor_behavior_stamp_running(long owner_index)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	long stamp = ++g_46f34c;
@@ -377,8 +384,9 @@ void function_1a6f70(long owner_index)
 	}
 }
 
+// Asks whether the running child of a group goes on, ends or hands over to another behavior.
 // @retail 0x1a7030
-short function_1a7030(long owner_index, short slot_index, long argument, short *out)
+short actor_behavior_evaluate_child(long owner_index, short slot_index, long argument, short *out)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_slot *slot = &owner->slots[slot_index];
@@ -437,7 +445,7 @@ short function_1a7030(long owner_index, short slot_index, long argument, short *
 }
 
 /* link a node in after an element */
-PRIVATE __forceinline void function_1a71f1(s_action_node *arg_0, s_action_node *arg_1)
+PRIVATE __forceinline void behavior_node_insert_after(s_action_node *arg_0, s_action_node *arg_1)
 {
 	arg_1->next = arg_0->next;
 	arg_0->next = arg_1;
@@ -445,7 +453,7 @@ PRIVATE __forceinline void function_1a71f1(s_action_node *arg_0, s_action_node *
 }
 
 /* link a node into the list of an element, after the nodes of a lower order */
-PRIVATE __forceinline void function_1a71f2(s_action_node *arg_0, s_action_node *arg_1, short arg_2)
+PRIVATE __forceinline void behavior_node_insert_by_order(s_action_node *arg_0, s_action_node *arg_1, short arg_2)
 {
 	if (arg_0->next)
 	{
@@ -469,8 +477,9 @@ PRIVATE __forceinline void function_1a71f2(s_action_node *arg_0, s_action_node *
 	arg_1->order = arg_2;
 }
 
+// Links the behaviors requested for a group into its children: before, after or instead of the ones named.
 // @retail 0x1a71f0
-bool function_1a71f0(short count, short id, s_action_node **list)
+bool actor_behavior_link_requests(short count, short id, s_action_node **list)
 {
 	bool result = false;
 
@@ -491,11 +500,11 @@ bool function_1a71f0(short count, short id, s_action_node **list)
 
 			if (entry->kind == 0)
 			{
-				function_1a71f1(list[0], node);
+				behavior_node_insert_after(list[0], node);
 			}
 			else if (entry->kind == 4)
 			{
-				function_1a71f2(list[count - 1], node, 2);
+				behavior_node_insert_by_order(list[count - 1], node, 2);
 			}
 			else
 			{
@@ -508,11 +517,11 @@ bool function_1a71f0(short count, short id, s_action_node **list)
 					if (element->key == entry->key)
 					{
 						if (entry->kind == 1)
-							function_1a71f1(element, &entry->node);
+							behavior_node_insert_after(element, &entry->node);
 						else if (entry->kind == 2)
-							function_1a71f2(element, &entry->node, 1);
+							behavior_node_insert_by_order(element, &entry->node, 1);
 						else if (entry->kind == 3)
-							function_1a71f2(element, &entry->node, 2);
+							behavior_node_insert_by_order(element, &entry->node, 2);
 						break;
 					}
 				}
@@ -597,7 +606,7 @@ s_candidate_group g_470e70[0x14] =
 /* builds g_4f2cc0 and g_4f0a60: the actions of each kind 1 handler for each
    actor type */
 // @retail 0x1a6d80
-void function_1a6d80(void)
+void actor_behavior_tables_initialize(void)
 {
 	short node_index = 0;
 	short group;
@@ -618,7 +627,7 @@ void function_1a6d80(void)
 			if (handler && handler->head.kind == 1)
 			{
 				s_action_node *nodes[50];
-				short count = function_1a6ea0(nodes, lists[type], (s_action_node *)handler->children, (short)handler->child_count);
+				short count = actor_behavior_merge_children(nodes, lists[type], (s_action_node *)handler->children, (short)handler->child_count);
 
 				g_4f2cc0[type][group].index = node_index;
 				g_4f2cc0[type][group].count = (char)count;
@@ -639,14 +648,14 @@ void function_1a6d80(void)
 
 // the nodes of a handler's actions for the owner's actor type: whether the handler took them, and how many
 // @retail 0x1a73c0
-s_action_node **function_1a73c0(long owner_index, short id, bool *valid, short *count)
+s_action_node **actor_behavior_get_children(long owner_index, short id, bool *valid, short *count)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_slot_handler const &handler = *g_46eeb8[id];
 	s_action_node **nodes = &g_4f0a60[g_4f2cc0[id][owner->unknown004].index];
 	short node_count = g_4f2cc0[id][owner->unknown004].count;
 
-	*valid = function_1a71f0(node_count, handler.index, nodes);
+	*valid = actor_behavior_link_requests(node_count, handler.index, nodes);
 	*count = node_count;
 	return nodes;
 }
@@ -665,8 +674,9 @@ struct s_action_context
 	long time;
 };
 
+// Finds the priority of a child behavior now, or 0 when it is disabled or its delay has not passed.
 // @retail 0x1a7430
-void function_1a7430(long owner_index, s_action_request *request, short *out_id, short *out_state, s_action_context *context, long argument)
+void actor_behavior_get_child_priority(long owner_index, s_action_request *request, short *out_id, short *out_state, s_action_context *context, long argument)
 {
 	short id = request->id;
 
@@ -726,8 +736,9 @@ void function_1a7430(long owner_index, s_action_request *request, short *out_id,
 		owner->times[timer] = g_510c54->game_time;
 }
 
+// Returns the bits for the actor's combat status and for being on foot, driving or riding along.
 // @retail 0x1a7ad0
-dword function_1a7ad0(long owner_index)
+dword actor_behavior_get_state_mask(long owner_index)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	long shift = 0;
@@ -739,8 +750,9 @@ dword function_1a7ad0(long owner_index)
 	return (1 << owner->unknown086_byte) | ((1 << (byte)shift) << 10);
 }
 
+// Gets the set of behaviors that the actor's script or squad, its vehicle and its character allow.
 // @retail 0x1a7b30
-void function_1a7b30(long owner_index, s_flag_bits *result)
+void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 {
 	s_actor_view *owner = actor_get(owner_index);
 	s_tag_instance *tags = g_4e3b44;
@@ -765,7 +777,7 @@ void function_1a7b30(long owner_index, s_flag_bits *result)
 	if (owner->unknown26c != NONE && !owner->unknown269)
 	{
 		s_object_view *object = OBJECT_HEADER(owner->unknown26c)->object;
-		s_tag_element *element = function_1e5450(owner_index, object->definition_index);
+		s_tag_element *element = actor_get_character_vehicle_entry(owner_index, object->definition_index);
 
 		if (element && element->tag_index != NONE)
 		{
@@ -783,21 +795,22 @@ void function_1a7b30(long owner_index, s_flag_bits *result)
 }
 
 short actor_behavior_get_insert_level(short type, s_slot_owner_entry *entry, short slot);
-bool function_1a80e0(long index, short type, s_slot *data, short slot);
-void function_25aba0(long actor_index);
+bool actor_behavior_start_at_level(long index, short type, s_slot *data, short slot);
+void actor_behavior_tick_requests(long actor_index);
 
 
 
+// Works through the actor's behavior levels until one that may run has started or goes on.
 // @retail 0x1a7cc0
-void __stdcall function_1a7cc0(long actor_index)
+void __stdcall actor_behavior_run_decision_step(long actor_index)
 {
 	s_actor_view *owner = actor_get(actor_index);
 	short level = 0;
 	bool started = false;
 
 	g_46f348++;
-	function_1a7b30(actor_index, (s_flag_bits *)g_557c40);
-	g_4ee4ec = function_1a7ad0(actor_index);
+	actor_behavior_get_allowed_types(actor_index, (s_flag_bits *)g_557c40);
+	g_4ee4ec = actor_behavior_get_state_mask(actor_index);
 	memset(g_4f0a4c, 0, sizeof(g_4f0a4c));
 	for (short i = 0; i < 3; i++)
 	{
@@ -832,7 +845,7 @@ void __stdcall function_1a7cc0(long actor_index)
 		if (!ACTION_ID_VALID(type))
 		{
 			type = owner->unknown007 ? 0x72 : 1;
-			if (!function_1a80e0(actor_index, type, NULL, 0))
+			if (!actor_behavior_start_at_level(actor_index, type, NULL, 0))
 			{
 				level--;
 				continue;
@@ -908,7 +921,7 @@ void __stdcall function_1a7cc0(long actor_index)
 
 			short local_0 = actor_behavior_get_insert_level(choice, (s_slot_owner_entry *)owner, level);
 
-			if (local_0 != NONE && function_1a80e0(actor_index, choice, &data, local_0))
+			if (local_0 != NONE && actor_behavior_start_at_level(actor_index, choice, &data, local_0))
 			{
 				level = local_0;
 				continue;
@@ -919,8 +932,8 @@ void __stdcall function_1a7cc0(long actor_index)
 	}
 	if (started)
 	{
-		function_25aba0(actor_index);
-		function_1a6f70(actor_index);
+		actor_behavior_tick_requests(actor_index);
+		actor_behavior_stamp_running(actor_index);
 	}
 }
 
@@ -934,7 +947,7 @@ static inline s_slot *actor_slot_get(long actor_index, short level)
    the one the request evaluates highest, stopping at the first that is
    urgent (more than 1) or at the current one */
 // @retail 0x1a75f0
-short function_1a75f0(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
+short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
 	short current, bool children, bool skip_first, short *out_score, short *out_index)
 {
 	short best_result = g_46fbe4;
@@ -961,7 +974,7 @@ short function_1a75f0(long actor_index, s_action_node **nodes, short first, shor
 						break;
 					if (!skip_first || i != first)
 					{
-						function_1a7430(actor_index, (s_action_request *)child, &result, &score, (s_action_context *)slot, argument);
+						actor_behavior_get_child_priority(actor_index, (s_action_request *)child, &result, &score, (s_action_context *)slot, argument);
 						if (score > best_score)
 						{
 							best_result = result;
@@ -990,7 +1003,7 @@ short function_1a75f0(long actor_index, s_action_node **nodes, short first, shor
 		}
 		if ((!skip_first || i != first) && (current == NONE || (byte)node->flags))
 		{
-			function_1a7430(actor_index, (s_action_request *)node, &result, &score, (s_action_context *)slot, argument);
+			actor_behavior_get_child_priority(actor_index, (s_action_request *)node, &result, &score, (s_action_context *)slot, argument);
 			if (score > best_score)
 			{
 				best_result = result;
@@ -1002,7 +1015,7 @@ short function_1a75f0(long actor_index, s_action_node **nodes, short first, shor
 		}
 		for (; child; child = child->next)
 		{
-			function_1a7430(actor_index, (s_action_request *)child, &result, &score, (s_action_context *)slot, argument);
+			actor_behavior_get_child_priority(actor_index, (s_action_request *)child, &result, &score, (s_action_context *)slot, argument);
 			if (score > best_score)
 			{
 				best_result = result;
@@ -1021,7 +1034,7 @@ done:
 
 /* the choice of a kind 1 handler: the next action after the current one */
 // @retail 0x1a77a0
-short function_1a77a0(long actor_index, long argument, short level)
+short actor_behavior_choose_sequential(long actor_index, long argument, short level)
 {
 	short probe;
 	short score;
@@ -1030,17 +1043,17 @@ short function_1a77a0(long actor_index, long argument, short level)
 	long local_0 = actor_index;
 	s_slot *slot = actor_slot_get(local_0, level);
 	short state = slot->unknown4;
-	short result = function_1a7030(local_0, level, argument, &probe);
+	short result = actor_behavior_evaluate_child(local_0, level, argument, &probe);
 
 	if (result == g_46fbec)
 		result = g_46fbe4;
 	else if (result == g_46fbe4)
 	{
 		bool valid;
-		s_action_node **nodes = function_1a73c0(local_0, slot->type, &valid, &count);
+		s_action_node **nodes = actor_behavior_get_children(local_0, slot->type, &valid, &count);
 
 		if (state < count - 1)
-			result = function_1a75f0(local_0, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
+			result = actor_behavior_choose_best_child(local_0, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
 		if (result != g_46fbe4)
 			slot->unknown4 = index;
 	}
@@ -1050,14 +1063,14 @@ short function_1a77a0(long actor_index, long argument, short level)
 /* the choice of a kind 1 handler: the next action after the current one, or
    else one before it */
 // @retail 0x1a78a0
-short function_1a78a0(long actor_index, long argument, short level)
+short actor_behavior_choose_looping(long actor_index, long argument, short level)
 {
     long local_0 = actor_index;
 	s_slot *slot = actor_slot_get(local_0, level);
 	short state = slot->unknown4;
 	short count = 0;
 	short index = NONE;
-	short result = function_1a7030(local_0, level, argument, (short *)&actor_index);
+	short result = actor_behavior_evaluate_child(local_0, level, argument, (short *)&actor_index);
 
 	if (result == g_46fbec)
 		result = g_46fbe4;
@@ -1065,12 +1078,12 @@ short function_1a78a0(long actor_index, long argument, short level)
 	{
 		bool valid;
 		short score;
-		s_action_node **nodes = function_1a73c0(local_0, slot->type, &valid, &count);
+		s_action_node **nodes = actor_behavior_get_children(local_0, slot->type, &valid, &count);
 
 		if (state < count - 1)
-			result = function_1a75f0(local_0, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
+			result = actor_behavior_choose_best_child(local_0, nodes, state == NONE ? 0 : state, count, slot, argument, NONE, valid, state != NONE, &score, &index);
 		if (result == g_46fbe4 && state > 0)
-			result = function_1a75f0(local_0, nodes, 0, state, slot, argument, NONE, valid, false, &score, &index);
+			result = actor_behavior_choose_best_child(local_0, nodes, 0, state, slot, argument, NONE, valid, false, &score, &index);
 		if (result != g_46fbe4)
 			slot->unknown4 = index;
 	}
@@ -1079,12 +1092,12 @@ short function_1a78a0(long actor_index, long argument, short level)
 
 /* the choice of a kind 1 handler: the best action of all */
 // @retail 0x1a79e0
-short __stdcall function_1a79e0(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active)
 {
 	short count = 0;
 	s_slot *slot = actor_slot_get(actor_index, level);
 	short local_0;
-	short result = function_1a7030(actor_index, level, *(long *)&active, &local_0);
+	short result = actor_behavior_evaluate_child(actor_index, level, *(long *)&active, &local_0);
 
 	if (result == g_46fbec)
 		return g_46fbe4;
@@ -1092,8 +1105,8 @@ short __stdcall function_1a79e0(long actor_index, short level, t_slot_choice_arg
 	bool valid;
 	short score;
 	short index;
-	s_action_node **nodes = function_1a73c0(actor_index, slot->type, &valid, &count);
-	short choice = function_1a75f0(actor_index, nodes, 0, local_0 == NONE ? count : slot->unknown4, slot, *(long *)&active, local_0, valid, false, &score, &index);
+	s_action_node **nodes = actor_behavior_get_children(actor_index, slot->type, &valid, &count);
+	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, local_0 == NONE ? count : slot->unknown4, slot, *(long *)&active, local_0, valid, false, &score, &index);
 
 	if ((result == g_46fbe4 && score > 0) || score > 1)
 	{
@@ -1126,36 +1139,37 @@ struct s_surface_support_view
 };
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-point3f *function_b9dd0(long object_index, point3f *result);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
-bool function_e4050(long object_index);
-bool function_109e00(long object_index, vector3f *velocity, bool definition_flag_required);
+s_object *object_try_get(long object_index, dword type_mask);
+point3f *object_get_world_position(long object_index, point3f *result);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+bool biped_is_airborne(long object_index);
+bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
 
-PRIVATE __forceinline void function_1a68a2(vector3f const *arg_0, real arg_1, vector3f *arg_2)
+PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *arg_0, real arg_1, vector3f *arg_2)
 {
     arg_2->i = arg_0->i * arg_1;
     arg_2->j = arg_0->j * arg_1;
     arg_2->k = arg_0->k * arg_1;
 }
 
+// Gets an object's velocity; for a biped on the ground without the part along the ground's normal.
 // @retail 0x1a68a0
-void function_1a68a0(long object_index, vector3f *velocity)
+void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 {
 	s_object_header *header = OBJECT_HEADER(object_index);
 	if (((1 << header->type) & 1))
 	{
 		s_surface_unit_view *unit = (s_surface_unit_view *)header->object;
-		if (unit->parent_index == NONE && !(unit->flags_c1 & 1) && unit->movement_type == 1 && !function_e4050(object_index))
+		if (unit->parent_index == NONE && !(unit->flags_c1 & 1) && unit->movement_type == 1 && !biped_is_airborne(object_index))
 		{
 			/* The queried support velocity uses a separate scratch vector in retail. */
-			struct s_1a68a1 { vector3f field_0; point3f field_c; vector3f field_18; };
-			s_1a68a1 local_3;
+			struct s_support_velocity_scratch { vector3f field_0; point3f field_c; vector3f field_18; };
+			s_support_velocity_scratch local_3;
 			local_3.field_0 = *g_4687a4;
-			if (!function_109e00(object_index, &local_3.field_18, false) && unit->support_index != NONE)
+			if (!object_get_platform_velocity(object_index, &local_3.field_18, false) && unit->support_index != NONE)
 			{
-				s_surface_support_view *support = (s_surface_support_view *)function_badc0(unit->support_index, NONE);
+				s_surface_support_view *support = (s_surface_support_view *)object_try_get(unit->support_index, NONE);
 				if (support && support->component_index != NONE)
 				{
 					s_havok_component *component = havok_component_get(support->component_index);
@@ -1163,25 +1177,25 @@ void function_1a68a0(long object_index, vector3f *velocity)
 					long clamped = body_index < 0 ? 0 : body_index > component->rigid_bodies.size - 1 ? component->rigid_bodies.size - 1 : body_index;
 					if (clamped == body_index)
 					{
-						function_b9dd0(object_index, &local_3.field_c);
+						object_get_world_position(object_index, &local_3.field_c);
 						havok_component_rigid_body_point_velocity_get(&local_3.field_18, body_index, component, &local_3.field_c);
 					}
 				}
 			}
-			function_ba1d0(object_index, velocity, NULL);
+			object_root_read_velocities(object_index, velocity, NULL);
 			vector3f relative;
 			vector3d_from_points3d((point3f const *)&local_3.field_0, (point3f const *)velocity, &relative);
 			vector3f const *normal = &unit->normal;
 			real projection = dot3f(normal, &relative);
 			vector3f projected;
-			function_1a68a2(normal, projection, &projected);
+			vector3f_multiply_scalar(normal, projection, &projected);
 			velocity->i -= projected.i;
 			velocity->j -= projected.j;
 			velocity->k -= projected.k;
 			return;
 		}
 	}
-	function_ba1d0(object_index, velocity, NULL);
+	object_root_read_velocities(object_index, velocity, NULL);
 }
 
 struct s_object_marker_target
@@ -1215,18 +1229,18 @@ struct s_target_marker_table
 };
 
 struct s_object;
-s_object *function_bae20(long object_index, dword type_mask);
+s_object *object_try_get_bounded(long object_index, dword type_mask);
 
 /* Resolves an object's target marker and its one or two transforms. */
 // @retail 0x1a6bf0
-bool function_1a6bf0(s_object_marker_target const *target, long *object_index,
+bool aim_target_get_marker(s_object_marker_target const *target, long *object_index,
 	long *marker_index, s_target_marker **definition, transform4x3f *first,
 	transform4x3f *second, bool *has_second)
 {
 	bool result = false;
 	long index = target->object_index;
 
-	if (index != NONE && function_bae20(index, NONE) && !(target->flags & 1))
+	if (index != NONE && object_try_get_bounded(index, NONE) && !(target->flags & 1))
 	{
 		*object_index = index;
 		*marker_index = target->marker_index;
@@ -1245,7 +1259,7 @@ bool function_1a6bf0(s_object_marker_target const *target, long *object_index,
 					*definition = &table->markers[*marker_index];
 					long marker_name = (*definition)->name;
 					long marker_object = *object_index;
-					long count = function_b8d30(marker_object, marker_name, markers, 2, false);
+					long count = object_find_markers(marker_object, marker_name, markers, 2, false);
 					if (count)
 					{
 						*first = markers[0].matrix;
@@ -1299,9 +1313,9 @@ struct s_sort_weight_view
 	real maximum_distance;
 };
 
-real function_1a4870(real distance, real maximum_distance, real angle, real maximum_angle);
-real function_50650(real cosine);
-real function_30bf0(vector3f *vector);
+real aim_assist_get_falloff(real distance, real maximum_distance, real angle, real maximum_angle);
+real arccosine_clamped(real cosine);
+real vector3f_normalize_get_length(vector3f *vector);
 
 struct s_weight_unit_view
 {
@@ -1326,17 +1340,18 @@ struct s_weight_weapon_definition
 	short mode;
 };
 
-real function_101090(long weapon_index, short zoom);
-bool function_101160(long weapon_index);
-bool function_1011d0(long weapon_index);
+real weapon_zoom_level_to_scale(long weapon_index, short zoom);
+bool weapon_is_tracking_target(long weapon_index);
+bool weapon_is_ready_to_track(long weapon_index);
 
 #define WEIGHT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /* The pool data pointer is re-read for each object lookup. */
 #define WEIGHT_OBJECT_HEADER(index) (&((s_object_header *)((s_record_pool volatile *)g_4e0300)->data)[(index) & 0xffff])
 
+// Gets the aim assist angles and ranges of the unit's weapons at a zoom level; false without a weapon.
 // @retail 0x1a50a0
-bool function_1a50a0(long unit_index, short zoom, s_sort_weight_view *weights)
+bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_sort_weight_view *weights)
 {
 	bool result = false;
 	if (unit_index != NONE)
@@ -1351,7 +1366,7 @@ bool function_1a50a0(long unit_index, short zoom, s_sort_weight_view *weights)
 				s_weight_weapon_definition *definition = (s_weight_weapon_definition *)g_4e3b44[WEIGHT_OBJECT_HEADER(weapon_index)->object->definition_index & 0xffff].bytes;
 				if (zoom != NONE || !(bool)((definition->flags >> 5) & 1))
 				{
-					real scale = function_101090(weapon_index, zoom);
+					real scale = weapon_zoom_level_to_scale(weapon_index, zoom);
 					real inverse = 1.0f / scale;
 					weights->distance = definition->distance * inverse;
 					weights->angle = definition->angle * scale;
@@ -1361,7 +1376,7 @@ bool function_1a50a0(long unit_index, short zoom, s_sort_weight_view *weights)
 					weights->outer_distance = outer_distance;
 					weights->flags = 0;
 					weights->maximum_distance = 0.0f;
-					if (function_1011d0(weapon_index))
+					if (weapon_is_ready_to_track(weapon_index))
 					{
 						if (definition->mode == 1)
 						{
@@ -1369,7 +1384,7 @@ bool function_1a50a0(long unit_index, short zoom, s_sort_weight_view *weights)
 							weights->maximum_distance = weights->angle;
 						}
 					}
-					else if (function_101160(weapon_index))
+					else if (weapon_is_tracking_target(weapon_index))
 					{
 						if (definition->mode == 1)
 						{
@@ -1388,7 +1403,7 @@ bool function_1a50a0(long unit_index, short zoom, s_sort_weight_view *weights)
 					{
 						long secondary_index = unit->weapons[secondary_slot];
 						definition = (s_weight_weapon_definition *)g_4e3b44[WEIGHT_OBJECT_HEADER(secondary_index)->object->definition_index & 0xffff].bytes;
-						scale = function_101090(secondary_index, zoom);
+						scale = weapon_zoom_level_to_scale(secondary_index, zoom);
 						inverse = 1.0f / scale;
 						weights->secondary_distance = definition->distance;
 						weights->secondary_angle = definition->angle;
@@ -1442,8 +1457,8 @@ struct s_target_seats_definition
 };
 
 struct s_damage_object;
-s_damage_object *function_d05c0(s_unit_child_iterator *iterator);
-bool function_1df560(short team_a, short team_b);
+s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
+bool game_is_team_hostile(short team_a, short team_b);
 
 struct s_target_link_view
 {
@@ -1469,11 +1484,12 @@ struct s_target_link_definition
 	dword field_1ec;
 };
 
-bool function_1a59f0(long object_index, long excluded_index, short team, bool *has_hostile);
-bool function_1a5b00(long object_index, short team, bool *has_hostile);
+bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *has_hostile);
+bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_hostile);
 
+// Tells whether an object may be aimed at, and whether it is an ally; an unmanned vehicle does not count.
 // @retail 0x1a5910
-bool __stdcall function_1a5910(long object_index, long excluded_index, short team, bool *has_hostile)
+bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index, short team, bool *has_hostile)
 {
 	bool result;
 	*has_hostile = false;
@@ -1495,17 +1511,18 @@ bool __stdcall function_1a5910(long object_index, long excluded_index, short tea
 			if (result)
 			{
 				if (((1 << object->field_aa) & 2) && object_team == NONE)
-					result = function_1a59f0(object_index, excluded_index, team, has_hostile);
+					result = aim_assist_vehicle_is_valid(object_index, excluded_index, team, has_hostile);
 				else
-					*has_hostile = !function_1df560(team, object_team);
+					*has_hostile = !game_is_team_hostile(team, object_team);
 			}
 		}
 	}
 	return result;
 }
 
+// Tells whether a vehicle is a target by itself, by its parent, or by the riders on it and its parts.
 // @retail 0x1a59f0
-bool function_1a59f0(long object_index, long excluded_index, short team, bool *has_hostile)
+bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *has_hostile)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
 	s_target_link_definition *definition = (s_target_link_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
@@ -1516,9 +1533,9 @@ bool function_1a59f0(long object_index, long excluded_index, short team, bool *h
 	{
 		long parent_index = object->field_14;
 		if ((1 << OBJECT_HEADER(parent_index)->type) & 3)
-			return function_1a5910(parent_index, excluded_index, team, has_hostile);
+			return aim_assist_target_is_valid(parent_index, excluded_index, team, has_hostile);
 	}
-	if (function_1a5b00(object_index, team, has_hostile))
+	if (vehicle_check_riders_allegiance(object_index, team, has_hostile))
 		return true;
 	long child_index = object->field_10;
 	while (child_index != NONE)
@@ -1526,7 +1543,7 @@ bool function_1a59f0(long object_index, long excluded_index, short team, bool *h
 		object = (s_target_link_view *)OBJECT_HEADER(child_index)->object;
 		if ((bool)((object->field_4 >> 26) & 1) && ((1 << object->field_aa) & 3))
 		{
-			if (function_1a5b00(child_index, team, has_hostile))
+			if (vehicle_check_riders_allegiance(child_index, team, has_hostile))
 				return true;
 		}
 		child_index = object->field_c;
@@ -1536,7 +1553,7 @@ bool function_1a59f0(long object_index, long excluded_index, short team, bool *h
 
 
 #pragma optimize("g", off)
-PRIVATE __forceinline s_object_header *function_1a5b01(long arg_0)
+PRIVATE __forceinline s_object_header *object_table_get_entry(long arg_0)
 {
     long local_0 = arg_0 & 0xffff;
     byte *local_1 = (byte *)g_4e0300->data;
@@ -1544,24 +1561,25 @@ PRIVATE __forceinline s_object_header *function_1a5b01(long arg_0)
 }
 #pragma optimize("", on)
 
+// Tells whether anyone rides the object, and whether one of the riders is an ally.
 // @retail 0x1a5b00
-bool function_1a5b00(long object_index, short team, bool *has_hostile)
+bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_hostile)
 {
 	long object_offset = (object_index & 0xffff) * sizeof(s_object_header);
-	s_target_seats_definition *definition = (s_target_seats_definition *)g_4e3b44[function_1a5b01(object_index)->object->definition_index & 0xffff].bytes;
+	s_target_seats_definition *definition = (s_target_seats_definition *)g_4e3b44[object_table_get_entry(object_index)->object->definition_index & 0xffff].bytes;
 	bool result = false;
 	s_unit_child_iterator iterator;
 	*has_hostile = false;
 	iterator.object_index = object_index;
 	iterator.unit_index = NONE;
 	iterator.seat_index = NONE;
-	iterator.next_index = ((s_target_occupant_view *)function_1a5b01(object_index)->object)->first_child_index;
-	while (function_d05c0(&iterator))
+	iterator.next_index = ((s_target_occupant_view *)object_table_get_entry(object_index)->object)->first_child_index;
+	while (attached_unit_iterator_next(&iterator))
 	{
-		s_target_occupant_view *occupant = (s_target_occupant_view *)function_1a5b01(iterator.unit_index)->object;
+		s_target_occupant_view *occupant = (s_target_occupant_view *)object_table_get_entry(iterator.unit_index)->object;
 		if (iterator.seat_index != NONE)
 		{
-			if (!function_1df560(team, occupant->team))
+			if (!game_is_team_hostile(team, occupant->team))
 			{
 				if (!(bool)((definition->seats[iterator.seat_index].flags >> 11) & 1))
 				{
@@ -1594,8 +1612,9 @@ struct s_candidate_unit_definition
 	real maximum_distance;
 };
 
+// Fills an aiming candidate from an object or its marker: nearest point, direction, distance and angle.
 // @retail 0x1a5e40
-bool function_1a5e40(long object_index, bool alternate, long marker_index, s_target_marker const *marker,
+bool aim_assist_candidate_build(long object_index, bool alternate, long marker_index, s_target_marker const *marker,
 	transform4x3f const *first, transform4x3f const *second,
 	point3f const *origin, vector3f const *direction, s_sort_candidate_view *candidate)
 {
@@ -1609,7 +1628,7 @@ bool function_1a5e40(long object_index, bool alternate, long marker_index, s_tar
 	{
 		if (!((1 << object->type) & 1))
 			goto done;
-		if (!function_1a62e0(object_index, origin, direction, &candidate->point))
+		if (!aim_assist_get_biped_point(object_index, origin, direction, &candidate->point))
 			goto done;
 		s_candidate_unit_definition *definition = (s_candidate_unit_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
 		if (definition->flags & 1)
@@ -1631,10 +1650,10 @@ bool function_1a5e40(long object_index, bool alternate, long marker_index, s_tar
 		{
 			vector3f axis;
 			vector3d_from_points3d(&first->position, &second->position, &axis);
-			function_1a6340(&axis, direction, &candidate->point, origin, &first->position, marker->radius);
+			capsule_find_point_nearest_line(&axis, direction, &candidate->point, origin, &first->position, marker->radius);
 		}
 		else
-			function_1a65b0(direction, &candidate->point, &first->position, origin, marker->radius);
+			sphere_find_point_nearest_line(direction, &candidate->point, &first->position, origin, marker->radius);
 		if (marker->flags & 1)
 			candidate->flags |= 1;
 		else
@@ -1653,17 +1672,18 @@ bool function_1a5e40(long object_index, bool alternate, long marker_index, s_tar
 	{
 		vector3d_from_points3d(origin, &candidate->point, &candidate->offset);
 		candidate->direction = candidate->offset;
-		candidate->distance = function_30bf0(&candidate->direction);
+		candidate->distance = vector3f_normalize_get_length(&candidate->direction);
 		candidate->alternate = alternate;
 		real cosine = dot3f(&candidate->direction, direction);
-		candidate->angle = function_50650(-1.0f > cosine ? -1.0f : cosine > 1.0f ? 1.0f : cosine);
+		candidate->angle = arccosine_clamped(-1.0f > cosine ? -1.0f : cosine > 1.0f ? 1.0f : cosine);
 	}
 done:
 	return result;
 }
 
+// Computes the strengths of an aiming candidate from its angle and distance; false when it is out of reach.
 // @retail 0x1a60f0
-bool function_1a60f0(s_sort_candidate_view *candidate, s_sort_weight_view const *weights, real scale)
+bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_sort_weight_view const *weights, real scale)
 {
 	bool result = true;
 	if (candidate->maximum_facing_angle > 0.0f)
@@ -1674,7 +1694,7 @@ bool function_1a60f0(s_sort_candidate_view *candidate, s_sort_weight_view const 
 		inverse.k = 0.0f - candidate->direction.k;
 		real cosine = dot3f(&candidate->facing, &inverse);
 		cosine = -1.0f > cosine ? -1.0f : cosine > 1.0f ? 1.0f : cosine;
-		if (!(function_50650(cosine) <= candidate->maximum_facing_angle))
+		if (!(arccosine_clamped(cosine) <= candidate->maximum_facing_angle))
 			result = false;
 	}
 	if (result)
@@ -1694,15 +1714,15 @@ bool function_1a60f0(s_sort_candidate_view *candidate, s_sort_weight_view const 
 			{
 				if (!candidate->alternate)
 				{
-					candidate->score = function_1a4870(candidate->angle, weights->distance, candidate->distance, weights->angle);
-					candidate->secondary_score = function_1a4870(candidate->angle, weights->secondary_distance, candidate->distance, weights->secondary_angle);
-					candidate->scaled_score = scale * function_1a4870(candidate->angle, weights->scaled_distance, candidate->distance, weights->scaled_angle);
+					candidate->score = aim_assist_get_falloff(candidate->angle, weights->distance, candidate->distance, weights->angle);
+					candidate->secondary_score = aim_assist_get_falloff(candidate->angle, weights->secondary_distance, candidate->distance, weights->secondary_angle);
+					candidate->scaled_score = scale * aim_assist_get_falloff(candidate->angle, weights->scaled_distance, candidate->distance, weights->scaled_angle);
 					if (candidate->score == 0.0f && candidate->secondary_score == 0.0f && candidate->scaled_score == 0.0f)
 						result = false;
 				}
 				else
 				{
-					real score = function_1a4870(candidate->angle, weights->distance, candidate->distance, weights->angle);
+					real score = aim_assist_get_falloff(candidate->angle, weights->distance, candidate->distance, weights->angle);
 					candidate->score = 0.0f;
 					candidate->secondary_score = 0.0f;
 					candidate->scaled_score = 0.0f;
@@ -1729,27 +1749,28 @@ struct s_candidate_scale_globals
 	s_candidate_scale_view *field_f4;
 };
 
-PRIVATE __forceinline s_target_link_definition *function_1a5c01(long object_index)
+PRIVATE __forceinline s_target_link_definition *object_get_targeting_definition(long object_index)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
 	return (s_target_link_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
 }
 
+// Adds an object and each of its target markers to the list of at most 64 aiming candidates.
 // @retail 0x1a5c00
-long function_1a5c00(s_sort_weight_view const *weights, long object_index, bool alternate,
+long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long object_index, bool alternate,
 	point3f const *origin, vector3f const *direction, long count, s_sort_candidate_view *candidates)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
 	byte *definition = g_4e3b44[object->definition_index & 0xffff].bytes;
 	real scale = 1.0f;
 	if (((1 << object->field_aa) & 3) &&
-		(bool)((function_1a5c01(object_index)->field_bc >> 19) & 1))
+		(bool)((object_get_targeting_definition(object_index)->field_bc >> 19) & 1))
 		scale = ((s_candidate_scale_globals *)g_4e034c)->field_f4->field_8;
 	if (count < 64)
 	{
 		s_sort_candidate_view *first_candidate = &candidates[count];
-		if (function_1a5e40(object_index, alternate, NONE, NULL, NULL, NULL,
-			origin, direction, first_candidate) && function_1a60f0(first_candidate, weights, scale))
+		if (aim_assist_candidate_build(object_index, alternate, NONE, NULL, NULL, NULL,
+			origin, direction, first_candidate) && aim_assist_candidate_score(first_candidate, weights, scale))
 			count++;
 	}
 	long marker_tag = *(long *)(definition + 0x38);
@@ -1761,14 +1782,14 @@ long function_1a5c00(s_sort_weight_view const *weights, long object_index, bool 
 			s_target_marker *marker = &table->markers[marker_index];
 			long name = marker->name;
 			s_object_marker markers[2];
-			long marker_count = function_b8d30(object_index, name, markers, 2, false);
+			long marker_count = object_find_markers(object_index, name, markers, 2, false);
 			if (marker_count != 0)
 			{
 				s_object_marker *second = marker_count == 2 ? &markers[1] : NULL;
-				if (count < 64 && function_1a5e40(object_index, alternate, marker_index, marker,
+				if (count < 64 && aim_assist_candidate_build(object_index, alternate, marker_index, marker,
 					&markers[0].matrix, second ? &second->matrix : NULL,
 					origin, direction, &candidates[count]) &&
-					function_1a60f0(&candidates[count], weights, marker->field_10 * scale))
+					aim_assist_candidate_score(&candidates[count], weights, marker->field_10 * scale))
 				{
 					count++;
 				}
@@ -1778,7 +1799,7 @@ long function_1a5c00(s_sort_weight_view const *weights, long object_index, bool 
 	return count;
 }
 
-struct s_1a56c0
+struct s_object_center_and_radius
 {
 	byte field_0[0x30];
 	point3f field_30;
@@ -1793,8 +1814,9 @@ PRIVATE inline real local_0(vector3f const *delta)
 	return result;
 }
 
+// Adds the objects of a chain and their children that lie in the aiming cone to the candidates.
 // @retail 0x1a56c0
-long __stdcall function_1a56c0(s_sort_weight_view const *weights, long object_index,
+long __stdcall aim_assist_add_object_tree(s_sort_weight_view const *weights, long object_index,
 	point3f const *origin, vector3f const *direction, real distance, real spread,
 	real cosine, long excluded_index, short team, long count, s_sort_candidate_view *candidates)
 {
@@ -1802,9 +1824,9 @@ long __stdcall function_1a56c0(s_sort_weight_view const *weights, long object_in
 	{
 		s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
 		bool has_hostile = false;
-		if (function_1a58b0(object_index))
+		if (aim_assist_object_can_be_target(object_index))
 		{
-			s_1a56c0 *bounds = (s_1a56c0 *)OBJECT_HEADER(object_index)->object;
+			s_object_center_and_radius *bounds = (s_object_center_and_radius *)OBJECT_HEADER(object_index)->object;
 			real radius = bounds->field_3c;
 			vector3f delta;
 			vector3d_from_points3d(origin, &bounds->field_30, &delta);
@@ -1814,14 +1836,14 @@ long __stdcall function_1a56c0(s_sort_weight_view const *weights, long object_in
 			if (projection >= 0.0f - radius && projection <= radius + distance &&
 				(radius * spread * 2.0f + projection) * projection + radius * radius >=
 				local_0(&delta) * cosine * cosine &&
-				function_1a5910(object_index, excluded_index, team, &has_hostile))
+				aim_assist_target_is_valid(object_index, excluded_index, team, &has_hostile))
 			{
-				count = function_1a5c00(weights, object_index, has_hostile, origin, direction, count, candidates);
+				count = aim_assist_add_object_candidates(weights, object_index, has_hostile, origin, direction, count, candidates);
 				if (count >= 64)
 					break;
 				if (object->field_10 != NONE)
 				{
-					count = function_1a56c0(weights, object->field_10, origin, direction,
+					count = aim_assist_add_object_tree(weights, object->field_10, origin, direction,
 						distance, spread, cosine, excluded_index, team, count, candidates);
 					if (count >= 64)
 						break;
@@ -1835,12 +1857,13 @@ long __stdcall function_1a56c0(s_sort_weight_view const *weights, long object_in
 }
 
 
-short function_14a6d0(short arg_0, real arg_1, point3f const *arg_2, vector3f const *arg_3,
+short structure_flood_from_cone(short arg_0, real arg_1, point3f const *arg_2, vector3f const *arg_3,
 	real arg_4, real arg_5, short arg_6, short *arg_7, short *arg_8);
-short function_bb430(long arg_0, short arg_1, short const *arg_2, short arg_3, long *arg_4);
+short objects_find_in_clusters(long arg_0, short arg_1, short const *arg_2, short arg_3, long *arg_4);
 
+// Collects the aiming candidates among the objects in the clusters within the cone and all player units.
 // @retail 0x1a54a0
-long __stdcall function_1a54a0(s_sort_weight_view const *arg_0, short arg_1,
+long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *arg_0, short arg_1,
 	point3f const *arg_2, vector3f const *arg_3, long arg_4, short arg_5, s_sort_candidate_view *arg_6)
 {
 	long local_0 = 0;
@@ -1853,8 +1876,8 @@ long __stdcall function_1a54a0(s_sort_weight_view const *arg_0, short arg_1,
 	{
 		real local_5 = sin(local_4);
 		real local_6 = cos(local_4);
-		long local_7 = function_14a6d0(arg_1, local_6, arg_2, arg_3, local_3, local_5, 0x200, local_1, NULL);
-		long local_8 = function_bb430(1, local_7, local_1, 0x800, local_2);
+		long local_7 = structure_flood_from_cone(arg_1, local_6, arg_2, arg_3, local_3, local_5, 0x200, local_1, NULL);
+		long local_8 = objects_find_in_clusters(1, local_7, local_1, 0x800, local_2);
 		s_record_pool_iterator local_9;
 		g_4de2f8 = true;
 		local_9.data = g_4e8c24;
@@ -1887,7 +1910,7 @@ long __stdcall function_1a54a0(s_sort_weight_view const *arg_0, short arg_1,
 		{
 			do
 			{
-				local_0 = function_1a56c0(arg_0, local_2[local_14], arg_2, arg_3,
+				local_0 = aim_assist_add_object_tree(arg_0, local_2[local_14], arg_2, arg_3,
 					local_3, local_5, local_6, arg_4, arg_5, local_0, arg_6);
 				if (local_0 >= 0x40)
 					break;
@@ -1899,18 +1922,18 @@ long __stdcall function_1a54a0(s_sort_weight_view const *arg_0, short arg_1,
 	return local_0;
 }
 
-struct s_collision_result_1697c0;
-bool __stdcall function_1697c0(long arg_0, point3f const *arg_1, vector3f const *arg_2,
-	long arg_3, long arg_4, s_collision_result_1697c0 *arg_5);
+struct s_collision_test_result;
+bool __stdcall collision_trace_line(long arg_0, point3f const *arg_1, vector3f const *arg_2,
+	long arg_3, long arg_4, s_collision_test_result *arg_5);
 
-struct s_1a67f0
+struct s_sight_line_collision
 {
 	byte field_0[0x24];
 	short field_24;
 	byte field_26[0x5c - 0x26];
 };
 
-PRIVATE inline long function_1a67f1(long arg_0)
+PRIVATE inline long object_find_topmost_parent(long arg_0)
 {
 	long local_0 = NONE;
 	while (arg_0 != NONE)
@@ -1923,54 +1946,55 @@ PRIVATE inline long function_1a67f1(long arg_0)
 
 /* the target's radius is passed but not used */
 // @retail 0x1a67f0
-byte function_1a67f0(real radius, point3f const *arg_0, point3f const *arg_1, long arg_2, long arg_3)
+byte aim_assist_line_is_clear(real radius, point3f const *arg_0, point3f const *arg_1, long arg_2, long arg_3)
 {
-	s_1a67f0 local_0;
+	s_sight_line_collision local_0;
 	local_0.field_24 = NONE;
-	long local_1 = function_1a67f1(arg_3);
-	long local_2 = function_1a67f1(arg_2);
+	long local_1 = object_find_topmost_parent(arg_3);
+	long local_2 = object_find_topmost_parent(arg_2);
 	vector3f local_3;
 	vector3d_from_points3d(arg_0, arg_1, &local_3);
-	return !function_1697c0(0x16808c2d, arg_0, &local_3, local_2, local_1, (s_collision_result_1697c0 *)&local_0);
+	return !collision_trace_line(0x16808c2d, arg_0, &local_3, local_2, local_1, (s_collision_test_result *)&local_0);
 }
 
 struct s_bsp3d;
 extern s_bsp3d *g_4e033c;
-long function_14a280(s_bsp3d *arg_0, long arg_2, point3f *arg_1);
+long bsp3d_find_leaf(s_bsp3d *arg_0, long arg_2, point3f *arg_1);
 
-struct s_1a5371
+struct s_leaf_cluster_view
 {
 	short field_0;
 	byte field_2[6];
 };
 
-struct s_1a5370
+struct s_structure_leaf_table
 {
 	byte field_0[0x30];
-	s_1a5371 *field_30;
+	s_leaf_cluster_view *field_30;
 };
 
+// Finds the best aiming candidate in view that nothing hides; false when there is none.
 // @retail 0x1a5370
-bool __stdcall function_1a5370(s_sort_weight_view const *arg_0, point3f const *arg_1,
+bool __stdcall aim_assist_find_best_target(s_sort_weight_view const *arg_0, point3f const *arg_1,
 	vector3f const *arg_2, long arg_3, short arg_4, s_sort_candidate_view *arg_5)
 {
 	bool local_0 = false;
 	s_sort_candidate_view local_1[0x40];
-	long local_2 = function_14a280(g_4e033c, 0, (point3f *)arg_1);
+	long local_2 = bsp3d_find_leaf(g_4e033c, 0, (point3f *)arg_1);
 	if (local_2 != NONE)
 	{
-		short local_3 = ((s_1a5370 *)g_4e0348)->field_30[local_2].field_0;
+		short local_3 = ((s_structure_leaf_table *)g_4e0348)->field_30[local_2].field_0;
 		if (local_3 != NONE)
 		{
-			long local_4 = function_1a54a0(arg_0, local_3, arg_1, arg_2, arg_3, arg_4, local_1);
+			long local_4 = aim_assist_collect_candidates(arg_0, local_3, arg_1, arg_2, arg_3, arg_4, local_1);
 			if (local_4 > 0)
 			{
 				g_51e99c = (s_sort_globals *)arg_0;
-				qsort(local_1, local_4, sizeof(s_sort_candidate_view), (int (__cdecl *)(void const *, void const *))function_1a66f0);
+				qsort(local_1, local_4, sizeof(s_sort_candidate_view), (int (__cdecl *)(void const *, void const *))aim_assist_candidate_compare);
 				for (long local_5 = 0; local_5 < local_4; local_5++)
 				{
 					s_sort_candidate_view *local_8 = &local_1[local_5];
-					if (function_1a67f0(local_8->radius, arg_1, &local_8->point, arg_3, local_8->object_index))
+					if (aim_assist_line_is_clear(local_8->radius, arg_1, &local_8->point, arg_3, local_8->object_index))
 					{
 						*arg_5 = local_1[local_5];
 						local_0 = true;
@@ -1983,8 +2007,9 @@ bool __stdcall function_1a5370(s_sort_weight_view const *arg_0, point3f const *a
 	return local_0;
 }
 
+// Builds a candidate anew from a stored aim target with its strengths; false when it is no longer valid.
 // @retail 0x1a6a80
-bool function_1a6a80(s_object_marker_target const *target, point3f const *origin, vector3f const *direction,
+bool aim_assist_evaluate_target(s_object_marker_target const *target, point3f const *origin, vector3f const *direction,
 	long excluded_index, short team, s_sort_candidate_view *candidate)
 {
 	bool result = false;
@@ -1998,13 +2023,13 @@ bool function_1a6a80(s_object_marker_target const *target, point3f const *origin
 		transform4x3f second;
 		bool has_second;
 
-		if (function_1a6bf0(target, &object_index, &marker_index, &definition, &first, &second, &has_second))
+		if (aim_target_get_marker(target, &object_index, &marker_index, &definition, &first, &second, &has_second))
 		{
 			bool has_hostile = false;
 
-			if (function_1a5910(object_index, excluded_index, team, &has_hostile) && function_1a58b0(object_index))
+			if (aim_assist_target_is_valid(object_index, excluded_index, team, &has_hostile) && aim_assist_object_can_be_target(object_index))
 			{
-				if (function_1a5e40(object_index, has_hostile, marker_index,
+				if (aim_assist_candidate_build(object_index, has_hostile, marker_index,
 					marker_index != NONE ? definition : NULL,
 					marker_index != NONE ? &first : NULL,
 					marker_index != NONE && has_second ? &second : NULL,
@@ -2021,7 +2046,7 @@ bool function_1a6a80(s_object_marker_target const *target, point3f const *origin
 						candidate->secondary_score = 0.0f;
 					}
 					candidate->scaled_score = 0.0f;
-					if (function_1a67f0(candidate->radius, origin, &candidate->point, excluded_index, candidate->object_index))
+					if (aim_assist_line_is_clear(candidate->radius, origin, &candidate->point, excluded_index, candidate->object_index))
 						result = true;
 				}
 			}
@@ -2030,7 +2055,7 @@ bool function_1a6a80(s_object_marker_target const *target, point3f const *origin
 	return result;
 }
 
-struct s_186ab2
+struct s_aim_target
 {
 	long field_0;
 	long field_4;
@@ -2042,22 +2067,22 @@ struct s_186ab2
 	real field_20;
 };
 
-struct s_1a4900
+struct s_target_player_view
 {
 	byte field_0[0x13c];
 	long field_13c;
 };
 
-long function_155760(long index);
-long function_cb6d0(long unit_index);
-bool function_cb810(long unit_index, vector3f *vector);
-long function_baf40(long object_index);
+long camera_get_view_type(long index);
+long unit_get_aiming_object(long unit_index);
+bool unit_seat_transform_look_vector(long unit_index, vector3f *vector);
+long object_get_controlling_parent(long object_index);
 
 /* the yaw and pitch rates toward the target chosen for a player's unit */
 // @retail 0x1a4900
-void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2)
+void __stdcall player_find_aim_target(long arg_0, s_aim_target *arg_1, vector3f *arg_2)
 {
-	short local_0 = (short)function_155760(arg_0);
+	short local_0 = (short)camera_get_view_type(arg_0);
 
 	memset(arg_2, 0, sizeof(*arg_2));
 	arg_1->field_1c = 0.0f;
@@ -2074,7 +2099,7 @@ void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2)
 			local_19 = g_4e8c20->entries[arg_0];
 
 		s_player_view *local_1 = &((s_player_view *)g_4e8c24->data)[local_19 & 0xffff];
-		long local_2 = function_cb6d0(local_1->unit_index);
+		long local_2 = unit_get_aiming_object(local_1->unit_index);
 		short local_20 = NONE;
 
 		if (arg_0 != NONE)
@@ -2082,14 +2107,14 @@ void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2)
 
 		s_sort_weight_view local_3;
 
-		if (function_1a50a0(local_2, local_20, &local_3))
+		if (aim_assist_get_weapon_limits(local_2, local_20, &local_3))
 		{
 			point3f const *local_4 = NULL;
 
 			if (arg_0 != NONE && g_4686c4 != NONE)
 				local_4 = &g_4e9bd4[arg_0].state.position;
 
-			long local_5 = function_baf40(local_2);
+			long local_5 = object_get_controlling_parent(local_2);
 			long local_21 = NONE;
 
 			if (arg_0 != NONE)
@@ -2104,11 +2129,11 @@ void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2)
 			local_9.j = (real)sin(local_7->yaw) * local_8;
 			local_9.k = (real)sin(local_7->pitch);
 			if (local_6->unit_index != NONE)
-				function_cb810(local_6->unit_index, &local_9);
+				unit_seat_transform_look_vector(local_6->unit_index, &local_9);
 
 			s_sort_candidate_view local_10;
 
-			if (function_1a5370(&local_3, local_4, &local_9, local_5, local_1->field_c0, &local_10))
+			if (aim_assist_find_best_target(&local_3, local_4, &local_9, local_5, local_1->field_c0, &local_10))
 			{
 				arg_1->field_1c = local_10.score;
 				arg_1->field_20 = local_10.secondary_score;
@@ -2117,8 +2142,8 @@ void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2)
 				vector3f local_11;
 				vector3f local_12;
 
-				function_1a68a0(local_1->unit_index, &local_11);
-				function_1a68a0(local_10.object_index, &local_12);
+				aim_assist_get_object_velocity(local_1->unit_index, &local_11);
+				aim_assist_get_object_velocity(local_10.object_index, &local_12);
 
 				vector3f const *offset = &local_10.offset;
 				vector3f relative;
@@ -2152,7 +2177,7 @@ void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2)
 					s_object_header *local_18 = OBJECT_HEADER(arg_1->field_0);
 
 					if ((1 << local_18->type) & 3)
-						arg_1->field_8 = ((s_1a4900 *)local_18->object)->field_13c;
+						arg_1->field_8 = ((s_target_player_view *)local_18->object)->field_13c;
 				}
 			}
 		}
@@ -2160,10 +2185,10 @@ void __stdcall function_1a4900(long arg_0, s_186ab2 *arg_1, vector3f *arg_2)
 }
 
 struct s_entry_pair;
-#include "unknown_11cc90.h"
-bool function_11d3b0(vector3f const *a, vector3f *out, vector3f const *b, real sine, real cosine);
-short function_1557c0(long unit_index, point3f *position, vector3f *forward);
-long function_baf80(long object_index);
+#include "vector_magnitudes.h"
+bool vector3f_limit_to_cone(vector3f const *a, vector3f *out, vector3f const *b, real sine, real cosine);
+short camera_compute_pose(long unit_index, point3f *position, vector3f *forward);
+long object_get_root(long object_index);
 
 /* the vector a fraction t of the way from a to b */
 static inline void vector3f_interpolate(vector3f const *a, vector3f const *b, real t, vector3f *result)
@@ -2175,13 +2200,13 @@ static inline void vector3f_interpolate(vector3f const *a, vector3f const *b, re
 	result->k = a->k * s + b->k * t;
 }
 
-struct s_1a4c00
+struct s_unit_zoom_view
 {
 	byte field_0[0x240];
 	char field_240;
 };
 
-struct s_1a4c01
+struct s_view_ray_collision
 {
 	byte field_0[8];
 	point3f point;
@@ -2190,19 +2215,20 @@ struct s_1a4c01
 	byte field_26[0x5c - 0x26];
 };
 
+// Turns a player's shot to what the view points at, bent toward the aim target by its strength.
 // @retail 0x1a4c00
-bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction)
+bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction)
 {
 	bool result = false;
 	s_object_marker_target const *target = (s_object_marker_target const *)pair;
 	s_player_view *player = &((s_player_view *)g_4e8c24->data)[player_index & 0xffff];
-	long unit_index = function_cb6d0(player->unit_index);
+	long unit_index = unit_get_aiming_object(player->unit_index);
 	long mode = g_4e6948->mode;
 
 	if (mode >= 4 && mode <= 5 && (target->flags & 2))
 	{
 		vector3d_from_points3d(point, &target->point, direction);
-		function_30bf0(direction);
+		vector3f_normalize_get_length(direction);
 		result = true;
 		goto done;
 	}
@@ -2211,15 +2237,15 @@ bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3
 		real distance;
 		s_sort_weight_view weights;
 
-		short selection = ((s_1a4c00 *)OBJECT_HEADER(unit_index)->object)->field_240;
-		if (!function_1a50a0(unit_index, selection, &weights))
+		short selection = ((s_unit_zoom_view *)OBJECT_HEADER(unit_index)->object)->field_240;
+		if (!aim_assist_get_weapon_limits(unit_index, selection, &weights))
 			goto done;
 
 		point3f position;
 		vector3f forward;
 
 #pragma inline_depth(0)
-		function_1557c0(player->unit_index, &position, &forward);
+		camera_compute_pose(player->unit_index, &position, &forward);
 #pragma inline_depth()
 
 		vector3f target_direction = *direction;
@@ -2229,10 +2255,10 @@ bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3
 		{
 			s_sort_candidate_view candidate;
 
-			if (function_1a6a80(target, &position, &forward, player->unit_index, player->field_c0, &candidate) && !candidate.alternate)
+			if (aim_assist_evaluate_target(target, &position, &forward, player->unit_index, player->field_c0, &candidate) && !candidate.alternate)
 			{
 				vector3d_from_points3d(point, &candidate.point, &target_direction);
-				if (function_30bf0(&target_direction) == 0.0f)
+				if (vector3f_normalize_get_length(&target_direction) == 0.0f)
 					target_direction = *direction;
 				fraction = primary ? candidate.score : candidate.secondary_score;
 				target_index = candidate.object_index;
@@ -2240,13 +2266,13 @@ bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3
 		}
 		vector3f aim_direction;
 		{
-			s_1a4c01 collision;
+			s_view_ray_collision collision;
 
 			collision.field_24 = NONE;
 			{
 				point3f unit_position;
 
-				function_b9dd0(unit_index, &unit_position);
+				object_get_world_position(unit_index, &unit_position);
 				real dx = unit_position.x - position.x;
 				real dy = unit_position.y - position.y;
 				real dz = unit_position.z - position.z;
@@ -2255,7 +2281,7 @@ bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3
 			{
 				vector3f offset = forward;
 
-				function_30bf0(&offset);
+				vector3f_normalize_get_length(&offset);
 				offset.i *= distance;
 				offset.j *= distance;
 				offset.k *= distance;
@@ -2269,10 +2295,10 @@ bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3
 			ray.i = forward.i * 128.0f;
 			ray.j = forward.j * 128.0f;
 			ray.k = forward.k * 128.0f;
-			function_1697c0(0x2480000f, &position, &ray, function_baf80(unit_index), NONE, (s_collision_result_1697c0 *)&collision);
+			collision_trace_line(0x2480000f, &position, &ray, object_get_root(unit_index), NONE, (s_collision_test_result *)&collision);
 			vector3d_from_points3d(point, &collision.point, &aim_direction);
 		}
-		if (function_30bf0(&aim_direction) == 0.0f)
+		if (vector3f_normalize_get_length(&aim_direction) == 0.0f)
 			aim_direction = *direction;
 
 		bool accepted;
@@ -2286,9 +2312,9 @@ bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3
 			{
 				scale_vector_by_double(&result_direction, 1.0f / sqrt(length_squared), &result_direction);
 			}
-			if (function_1a6d30(player_index))
+			if (player_is_seated(player_index))
 			{
-				accepted = !function_11d3b0(&result_direction, direction, direction, (real)sin(weights.outer_distance), (real)cos(weights.outer_distance));
+				accepted = !vector3f_limit_to_cone(&result_direction, direction, direction, (real)sin(weights.outer_distance), (real)cos(weights.outer_distance));
 			}
 			else
 			{

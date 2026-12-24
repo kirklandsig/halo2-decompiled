@@ -11,7 +11,7 @@
    as base. The test checks the 16 bytes moved, the bytes around them, the
    other registers, the flags, and the count. Then the game's own shape of
    the fault: an object built in a char buffer at an address 4 past a
-   16-byte boundary and read at -O0, as function_3009e0's leaf buffer is
+   16-byte boundary and read at -O0, as havok_tree_walk_ray_cells's leaf buffer is
    (the online lane's stop 10): through the compiler layer's __m128, which
    since -fmax-type-align (port/probe.py) is read with moves that take any
    address and needs no fix-up, and through a structure whose declaration

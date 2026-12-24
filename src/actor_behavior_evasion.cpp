@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1A83B0.CPP: the slot handlers of types 0x46, 0x2f, 0x2d and 0x58
+/* ACTOR_BEHAVIOR_EVASION.CPP: the slot handlers of types 0x46, 0x2f, 0x2d and 0x58
    (0x47d980..0x47da7c), which watch a target moving towards the actor */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
-#include "unknown_2626b0.h"
-#include "unknown_0259a0.h"
-#include "unknown_11cc90.h"
+#include "firing_position_ownership.h"
+#include "actor_shared_records.h"
+#include "vector_magnitudes.h"
 
 /* the state of a slot of type 0x58 */
 struct s_slot_58
@@ -17,18 +17,18 @@ struct s_slot_58
 	byte unknown0e[0x40 - 0xe];
 };
 
-short __stdcall function_1a8c30(long actor_index, s_slot *slot);
-bool __stdcall function_1a9400(long actor_index, s_slot *slot);
-void __stdcall function_1a9760(long actor_index, s_slot *slot);
-real function_30bf0(vector3f *v);
-real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
-real function_11e130(point3f const *a0, vector3f const *a, point3f const *b0, vector3f const *b);
+short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot);
+bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot);
+real vector3f_normalize_get_length(vector3f *v);
+real point_to_segment_distance_squared(point3f const *b, point3f const *a, vector3f const *d);
+real segment_to_segment_distance_squared(point3f const *a0, vector3f const *a, point3f const *b0, vector3f const *b);
 
 /* where the target (actor +0x360) stands relative to the line the actor
    watches (from +0x370 along +0x37c): whether the actor's own position, the
    point at +0x510 and the segment along +0x5ec come within reach */
 #pragma optimize("g", off)
-PRIVATE __forceinline real function_1a8fa1(vector3f const *arg_0)
+PRIVATE __forceinline real vector3f_length(vector3f const *arg_0)
 {
     real local_2 = arg_0->k;
     real local_1 = arg_0->j;
@@ -37,8 +37,9 @@ PRIVATE __forceinline real function_1a8fa1(vector3f const *arg_0)
 }
 #pragma optimize("", on)
 
+// Tests whether the projected path of an approaching threat crosses the actor, its destination or its route.
 // @retail 0x1a8fa0
-void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment)
+void actor_check_threat_path(long actor_index, real distance, bool *near_point, bool *near_actor, bool *near_segment)
 {
 	s_ai_object *target = ai_object_get(actor_get(actor_index)->unknown360);
 	s_actor_view *actor = actor_get(actor_index);
@@ -47,7 +48,7 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 	bool within;
 	bool away = false;
 
-	real speed = function_1a8fa1(&target->velocity);
+	real speed = vector3f_length(&target->velocity);
 
 	if (speed > 0.1f)
 	{
@@ -55,7 +56,7 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 		direction.i = actor->unknown370.x - actor->position.x;
 		direction.j = actor->unknown370.y - actor->position.y;
 		direction.k = actor->unknown370.z - actor->position.z;
-		function_30bf0(&direction);
+		vector3f_normalize_get_length(&direction);
 		if (target->velocity.k * direction.k + target->velocity.j * direction.j + target->velocity.i * direction.i > 0.1f)
 		{
 			away = true;
@@ -78,13 +79,13 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 		vector3d_from_points3d(start, &end, &line);
 		point3f *position = &actor->position;
 		distance += actor->unknown36c;
-		within = function_11e000(position, start, &line) < distance * distance;
+		within = point_to_segment_distance_squared(position, start, &line) < distance * distance;
 		if (actor->unknown50c && (near_point || near_segment))
 		{
 			point3f other;
-			function_210850(&actor->unknown510, &other);
+			path_point_get_world_position(&actor->unknown510, &other);
 			real reach = actor->unknown36c;
-			point = function_11e000(&other, start, &line) < reach * reach;
+			point = point_to_segment_distance_squared(&other, start, &line) < reach * reach;
 			if (near_segment && actor->unknown5d0 && !within && !point)
 			{
 				vector3f segment_vector;
@@ -92,7 +93,7 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 				segment_vector.j = actor->unknown5ec.j * 3.0f;
 				segment_vector.k = actor->unknown5ec.k * 3.0f;
 				reach = actor->unknown36c;
-				if (function_11e130(position, &segment_vector, start, &line) < reach * reach)
+				if (segment_to_segment_distance_squared(position, &segment_vector, start, &line) < reach * reach)
 					segment = true;
 				else
 					segment = false;
@@ -112,18 +113,20 @@ void function_1a8fa0(long actor_index, real distance, bool *near_point, bool *ne
 		*near_segment = segment;
 }
 
+// Chooses a child for the rally group and returns to combat if no child can continue.
 // @retail 0x1a83b0
-short __stdcall function_1a83b0(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slot_choice_argument active)
 {
-	short result = function_1a79e0(actor_index, level, active);
+	short result = actor_behavior_choose_prioritized(actor_index, level, active);
 
 	if (result == g_46fbe4)
 		result = 0xe;
 	return result;
 }
 
+// Raises avoidance priority when the actor or its route lies in the path of a nearby threat.
 // @retail 0x1a92b0
-short __stdcall function_1a92b0(long actor_index)
+short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
@@ -140,11 +143,11 @@ short __stdcall function_1a92b0(long actor_index)
 			bool near_segment;
 
 			result = 1;
-			function_1a8fa0(actor_index, 0.0f, &near_point, &near_actor, &near_segment);
+			actor_check_threat_path(actor_index, 0.0f, &near_point, &near_actor, &near_segment);
 			if (near_point || near_segment && !near_actor)
 			{
 				if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
-					function_262800(actor_index, actor->unknown418, true);
+					actor_remember_firing_position(actor_index, actor->unknown418, true);
 			}
 			if (near_actor || near_segment)
 				result = 3;
@@ -153,8 +156,9 @@ short __stdcall function_1a92b0(long actor_index)
 	return result;
 }
 
+// Ends avoidance when the threat disappears or the actor can ignore it.
 // @retail 0x1a93c0
-short __stdcall function_1a93c0(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_avoid_threat_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_46fbe8;
@@ -164,8 +168,9 @@ short __stdcall function_1a93c0(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Searches for a position away from the threat and sends the actor there.
 // @retail 0x1a9400
-bool __stdcall function_1a9400(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -181,21 +186,22 @@ bool __stdcall function_1a9400(long actor_index, s_slot *slot)
 		search.type = 6;
 		search.unknown14 = true;
 		search.unknown59 = true;
-		reference = function_261280(&search, actor_index, NULL, &a, buffer, &b);
-		function_2626b0(actor_index, reference, a, buffer, b, true);
+		reference = firing_position_search_with_fallback(&search, actor_index, NULL, &a, buffer, &b);
+		actor_adopt_firing_position(actor_index, reference, a, buffer, b, true);
 		ai_scratch_buffer_release(buffer);
 	}
 	return true;
 }
 #pragma inline_depth(0)
+// Directs the actor to look at its target or the approaching threat during avoidance.
 // @retail 0x1a94b0
-void __stdcall function_1a94b0(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 
 	if (actor->prop_index != NONE)
 	{
-		short *view = (short *)function_25d700(actor->prop_index);
+		short *view = (short *)prop_view_get_by_index(actor->prop_index);
 		if (view && *view >= 6)
 		{
 			actor->unknown488 = true;
@@ -217,8 +223,9 @@ void __stdcall function_1a94b0(long actor_index, s_slot *slot)
 }
 #pragma inline_depth(255)
 
+// Rates the need for a driver to evade a nearby threat with extra clearance around the vehicle.
 // @retail 0x1a9540
-short __stdcall function_1a9540(long actor_index)
+short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 {
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -236,11 +243,11 @@ short __stdcall function_1a9540(long actor_index)
 			bool near_segment;
 
 			result = 1;
-			function_1a8fa0(actor_index, 0.5f, &near_point, &near_actor, &near_segment);
+			actor_check_threat_path(actor_index, 0.5f, &near_point, &near_actor, &near_segment);
 			if (near_point || near_segment && !near_actor)
 			{
 				if (!REFERENCE_EQUAL(actor->unknown418, g_470fa0))
-					function_262800(actor_index, actor->unknown418, true);
+					actor_remember_firing_position(actor_index, actor->unknown418, true);
 			}
 			if (near_actor || near_segment)
 				result = 3;
@@ -249,20 +256,22 @@ short __stdcall function_1a9540(long actor_index)
 	return result;
 }
 
+// Resets the time clear of danger and requests a call from the driver.
 // @retail 0x1a9660
-bool __stdcall function_1a9660(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slot)
 {
 	s_slot_58 *state = (s_slot_58 *)slot;
 
 	state->ticks = 0;
 	long unit_index = actor_get(actor_index)->unknown018;
 	if (unit_index != NONE)
-		function_20ba60(0x26, unit_index, NONE, NONE, NONE, NULL);
+		vocalization_request(0x26, unit_index, NONE, NONE, NONE, NULL);
 	return true;
 }
 
+// Ends evasion when the threat vanishes or switches to repositioning after a second clear of its path.
 // @retail 0x1a96b0
-short __stdcall function_1a96b0(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_58 *state = (s_slot_58 *)slot;
 	short result = g_46fbe8;
@@ -275,7 +284,7 @@ short __stdcall function_1a96b0(long actor_index, s_slot *slot, bool active)
 	{
 		bool near_actor;
 		bool near_segment;
-		function_1a8fa0(actor_index, 0.5f, NULL, &near_actor, &near_segment);
+		actor_check_threat_path(actor_index, 0.5f, NULL, &near_actor, &near_segment);
 		if (!near_actor && !near_segment)
 		{
 			if ((real)state->ticks * g_510c54->rate > 1.0f)
@@ -305,10 +314,10 @@ s_slot_handler_1 g_47d980 =
 {
 	{
 		0x46, 1, 0, -2, 0,
-		0, function_1b2d90, slot_start_true, slot_proc_nothing, 1, {0},
+		0, actor_behavior_evaluate_finish, slot_start_true, slot_proc_nothing, 1, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	function_1a83b0, 1, g_46f390
+	actor_behavior_rally_choose, 1, g_46f390
 };
 static c_slot_mask_initializer initialize_mask_47d980(g_47d980.head.mask, g_46f3a4);
 
@@ -317,7 +326,7 @@ long g_46f3a8 = 0x7fe;
 // retail sets mask at start-up (0x3779b0) from the constant at 0x46f3a8
 s_slot_handler_0 g_47d9cc =
 {
-	0x2f, 0, 0, -2, 0, function_1a8c30
+	0x2f, 0, 0, -2, 0, actor_behavior_dive_trigger
 };
 
 static c_slot_mask_initializer initialize_mask_47d9cc(g_47d9cc.mask, g_46f3a8);
@@ -329,10 +338,10 @@ s_slot_handler_2 g_47d9e0 =
 {
 	{
 		0x2d, 2, 0, -2, 0,
-		function_1a92b0, function_1a93c0, 0, 0, NONE, {0},
+		actor_behavior_avoid_threat_priority, actor_behavior_avoid_threat_evaluate, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)function_1a9400, 0, function_1a94b0
+	(t_slot_proc)actor_behavior_avoid_threat_move, 0, actor_behavior_avoid_threat_control
 };
 static c_slot_mask_initializer initialize_mask_47d9e0(g_47d9e0.head.mask, g_46f3ac);
 
@@ -343,49 +352,50 @@ s_slot_handler_2 g_47da30 =
 {
 	{
 		0x58, 2, 0, -2, 0,
-		function_1a9540, function_1a96b0, function_1a9660, 0, NONE, {0},
+		actor_behavior_driver_evasion_priority, actor_behavior_driver_evasion_evaluate, actor_behavior_driver_evasion_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, 0, function_1a9760
+	(t_slot_proc)slot_start_true, 0, actor_behavior_driver_evasion_control
 };
 static c_slot_mask_initializer initialize_mask_47da30(g_47da30.head.mask, g_46f3b0);
 
 #include "props.h"
-#include "unknown_26c380.h"
+#include "path_sector_traces.h"
 
-struct s_1ae820
+struct s_unit_evade_definition
 {
     byte field_0[0x120];
     real field_120;
 };
 
 real normalize2d(point2f *v);
-long function_1e4990(long index);
-bool function_1f5390(point2f const *heading, long actor_index, real distance,
+long character_general_settings_get(long index);
+bool actor_choose_evasion_direction(point2f const *heading, long actor_index, real distance,
     short *mode, real vertical_distance, bool *vertical_out, s_path_trace_result *trace);
-bool function_1f57a0(long actor_index, long name);
-bool function_1f57f0(long actor_index, long animation, long const *target);
-bool function_1f50e0(long actor_index);
+bool actor_can_play_animation(long actor_index, long name);
+bool actor_request_animation(long actor_index, long animation, long const *target);
+bool actor_has_uninterruptible_animation(long actor_index);
 
+// Tries a left or right evade animation across the line to a target in front of the actor.
 // @retail 0x1ae820
-bool function_1ae820(long arg_0)
+bool actor_try_evade_sideways(long arg_0)
 {
     bool local_0 = false;
     s_actor_view *local_1 = actor_get(arg_0);
     if (local_1->unknown26c != NONE)
         goto local_10;
-    if (function_1f50e0(arg_0))
+    if (actor_has_uninterruptible_animation(arg_0))
         goto local_10;
     if (local_1->prop_index == NONE || local_1->unknown264 || local_1->unknown018 == NONE)
         goto local_10;
     {
-        s_1ae820 *local_2 = (s_1ae820 *)g_4e3b44[ai_object_get(local_1->unknown018)->definition_index & 0xffff].bytes;
+        s_unit_evade_definition *local_2 = (s_unit_evade_definition *)g_4e3b44[ai_object_get(local_1->unknown018)->definition_index & 0xffff].bytes;
         s_prop_view_fields *local_3 = prop_node_view(prop_node_get(local_1->prop_index));
         if (!local_3 || !(local_2->field_120 > g_45dbd8))
             goto local_10;
         point2f local_5;
         real local_11;
-        if (*(byte *)function_1e4990(local_1->unknown054) & 2)
+        if (*(byte *)character_general_settings_get(local_1->unknown054) & 2)
         {
             local_11 = dot3f(&local_3->unknown2c, &local_1->unknown290);
         }
@@ -407,11 +417,11 @@ local_12:
         }
         bool local_7;
         s_path_trace_result local_8;
-        if (function_1f5390(&local_5, arg_0, local_2->field_120, (short *)&local_6, 0.0f, &local_7, &local_8))
+        if (actor_choose_evasion_direction(&local_5, arg_0, local_2->field_120, (short *)&local_6, 0.0f, &local_7, &local_8))
         {
             long local_9 = (short)local_6 == 1 ? 0x0b00002e : 0x0a00002d;
-            if (function_1f57a0(arg_0, local_9))
-                local_0 = function_1f57f0(arg_0, local_9, (long const *)&local_5);
+            if (actor_can_play_animation(arg_0, local_9))
+                local_0 = actor_request_animation(arg_0, local_9, (long const *)&local_5);
         }
     }
 local_10:
@@ -419,9 +429,9 @@ local_10:
 }
 
 
-#include "unknown_1fb7e0.h"
+#include "ai_dialogue_requests.h"
 
-struct s_1aea20
+struct s_character_evade_settings
 {
     real field_0;
     real field_4;
@@ -429,15 +439,16 @@ struct s_1aea20
     real field_c;
 };
 
-void *function_1e4c70(long actor_index);
-real function_1c9ee0(real fraction);
+void *actor_get_character_evasion_settings(long actor_index);
+real ai_probability_per_tick(real fraction);
 
+// Checks range, delay and chance before evading, then records the time and requests a call on success.
 // @retail 0x1aea20
-short __stdcall function_1aea20(long arg_0, s_slot *arg_1)
+short __stdcall actor_behavior_evade_trigger(long arg_0, s_slot *arg_1)
 {
     short local_0 = g_46fbe4;
     s_actor_view *local_1 = actor_get(arg_0);
-    s_1aea20 *local_2 = (s_1aea20 *)function_1e4c70(arg_0);
+    s_character_evade_settings *local_2 = (s_character_evade_settings *)actor_get_character_evasion_settings(arg_0);
     if (local_2)
     {
         long local_3 = local_1->prop_index;
@@ -451,13 +462,13 @@ short __stdcall function_1aea20(long arg_0, s_slot *arg_1)
             long local_6 = local_1->times[10];
             if (local_6 == NONE || (real)(g_510c54->game_time - local_6) * g_510c54->rate > local_2->field_4)
             {
-                real local_7 = function_259a0(&g_4e7408->unknown0);
-                if (function_1c9ee0(local_2->field_8) > local_7 && function_1ae820(arg_0))
+                real local_7 = random_draw_fraction(&g_4e7408->unknown0);
+                if (ai_probability_per_tick(local_2->field_8) > local_7 && actor_try_evade_sideways(arg_0))
                 {
                     local_1->unknown3d8 = 0.0f;
                     local_1->times[10] = g_510c54->game_time;
                     local_1->unknown3f1 = true;
-                    function_1fb7e0(0x25, arg_0, NULL, NONE, NONE);
+                    ai_dialogue_request_actor_line(0x25, arg_0, NULL, NONE, NONE);
                 }
             }
         }
@@ -470,12 +481,12 @@ long g_46f438 = 0x780;
 // retail sets mask at start-up (0x377ac0) from the constant at 0x46f438
 s_slot_handler_0 g_47de0c =
 {
-    0x2e, 0, 0, -2, 0, function_1aea20
+    0x2e, 0, 0, -2, 0, actor_behavior_evade_trigger
 };
 static c_slot_mask_initializer initialize_mask_47de0c(g_47de0c.mask, g_46f438);
 
 
-struct s_1a8a10
+struct s_actor_dive_animation
 {
     long field_0;
     short field_4;
@@ -483,7 +494,7 @@ struct s_1a8a10
     real field_8;
 };
 
-s_1a8a10 g_4453c0[] =
+s_actor_dive_animation g_4453c0[] =
 {
     {0x09000012, 0, 0, 1.5f},
     {0x0a00002d, 0, 0, 0.0f},
@@ -498,13 +509,13 @@ s_1a8a10 g_4453c0[] =
 /* The actor index comes before the point: retail's 0x1a8c30 loads the point (EAX) before the index (EBX), and
    callers set up register arguments last to first. */
 // @retail 0x1a8a10
-bool function_1a8a10(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
+bool actor_try_dive_animation(long arg_0, point2f const *arg_1, short arg_2, real arg_3, real arg_4)
 {
     s_actor_view *local_1 = (s_actor_view *)(g_4f55f0->data + (arg_0 & 0xffff) * sizeof(s_actor_view));
     bool local_0 = false;
     bool local_2;
     s_path_trace_result local_3;
-    if (local_1->unknown26c == NONE && function_1f5390(arg_1, arg_0, arg_3, &arg_2, arg_4, &local_2, &local_3))
+    if (local_1->unknown26c == NONE && actor_choose_evasion_direction(arg_1, arg_0, arg_3, &arg_2, arg_4, &local_2, &local_3))
     {
         point2f local_4;
         switch (arg_2)
@@ -542,13 +553,13 @@ bool function_1a8a10(long arg_0, point2f const *arg_1, short arg_2, real arg_3, 
         long local_7 = NONE;
         short local_8 = NONE;
         real local_6 = -0.5f;
-        s_1a8a10 *local_9 = g_4453c0;
+        s_actor_dive_animation *local_9 = g_4453c0;
         do
         {
             real const &bias = local_9->field_8;
             short const &axis = local_9->field_4;
             long const &identifier = local_9->field_0;
-            if (local_5[axis] + bias > local_6 && function_1f57a0(arg_0, identifier))
+            if (local_5[axis] + bias > local_6 && actor_can_play_animation(arg_0, identifier))
             {
                 local_8 = axis;
                 local_7 = identifier;
@@ -578,7 +589,7 @@ bool function_1a8a10(long arg_0, point2f const *arg_1, short arg_2, real arg_3, 
                 local_5[1] = local_4.y;
                 break;
             }
-            local_0 = function_1f57f0(arg_0, local_7, (long const *)local_5);
+            local_0 = actor_request_animation(arg_0, local_7, (long const *)local_5);
         }
     }
     return local_0;

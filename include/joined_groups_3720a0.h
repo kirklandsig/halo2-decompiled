@@ -6,57 +6,57 @@
 #include "growable_array_2d91d0.h"
 
 // an empty function; retail's linker folded the grouping's destructor into it
-void function_175f40();
+void callback_empty();
 
 // one group: the indices of its bodies
-struct members_372300
+struct s_havok_island_group_members
 {
 	long *data;
 	long size;
 	long written; // filled index slots while the group is exported
 };
 
-struct array_groups_372300
+struct s_havok_island_group_array
 {
-	members_372300 *data;
+	s_havok_island_group_members *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	array_groups_372300() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_groups_372300()
+	s_havok_island_group_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_island_group_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(members_372300), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_group_members), 0x12);
 		}
 	}
 };
 
 // the groups, each group's index list freed with the list
-struct groups_372300 : array_groups_372300
+struct s_havok_island_split_groups : s_havok_island_group_array
 {
-	groups_372300() {}
-	~groups_372300();
+	s_havok_island_split_groups() {}
+	~s_havok_island_split_groups();
 };
 
-class grouping_3720a0
+class c_havok_island_union_find
 {
 public:
-	array_2d91d0 *parents;
-	array_2d91d0 *scratch;
+	s_havok_growable_array *parents;
+	s_havok_growable_array *scratch;
 	long group_count;
 
-	grouping_3720a0(array_2d91d0 *parents, array_2d91d0 *scratch);
-	__declspec(noinline) ~grouping_3720a0();
+	c_havok_island_union_find(s_havok_growable_array *parents, s_havok_growable_array *scratch);
+	__declspec(noinline) ~c_havok_island_union_find();
 
 	long join(long first, long second);
 	void compress_paths();
 
 	// starts `count` bodies each in its own group, then joins the two
 	// bodies of each pair
-	void function_372200(array_2d91d0 const *pairs, long count);
+	void havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long count);
 	// lists the groups
-	void function_372390(groups_372300 *groups);
+	void havok_island_export_groups(s_havok_island_split_groups *groups);
 
 	// whether every body ended in one group
 	bool single_group() const

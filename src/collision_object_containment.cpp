@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1EFDC0.CPP: tests a point against each shape of a lookup (built
-   with SSE, apart from its neighbours in unknown_1efac0.cpp) */
+/* COLLISION_OBJECT_CONTAINMENT.CPP: tests a point against each shape of a lookup (built
+   with SSE, apart from its neighbours in havok_bsp_surface_keys.cpp) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 
 struct s_table;
 struct s_iterator
@@ -30,15 +30,16 @@ struct s_iterator
 struct s_mix_output;
 struct s_mix_source;
 struct s_bsp3d;
-void function_1efbd0(dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
+void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
+// Transforms the point into each selected node frame and returns true if any BSP places it in solid space.
 // @retail 0x1efdc0
-bool function_1efdc0(s_lookup *lookup, const point3f *point)
+bool collision_model_is_point_inside(s_lookup *lookup, const point3f *point)
 {
 	s_lookup *const *lookup_reference = &lookup;
 	s_iterator iterator;
-	function_1efbd0((dword)(*lookup_reference)->tag_b, (s_mix_output *)&iterator,
+	collision_model_bsp_iterator_initialize((dword)(*lookup_reference)->tag_b, (s_mix_output *)&iterator,
 		(s_mix_source *)(*lookup_reference)->tag_a, (signed char *)(*lookup_reference)->pointer_a);
 	while (iterator.advance())
 	{
@@ -66,7 +67,7 @@ bool function_1efdc0(s_lookup *lookup, const point3f *point)
 			local.y = 0.0f;
 			local.z = 0.0f;
 		}
-		if (function_14a280((s_bsp3d *)iterator.current, 0, &local) == NONE)
+		if (bsp3d_find_leaf((s_bsp3d *)iterator.current, 0, &local) == NONE)
 			return true;
 	}
 	return false;

@@ -19,9 +19,9 @@ def test_solver_with_real_validation(solver_images, accepted, precision):
     retail, compiled, symbols = solver_images
     globals_ = [0x445470, 0x46fbf0, 0x415448, 0x480c60]
     mapped = {va: address(symbols, 'g_' + hex(va)[2:]) for va in globals_}
-    solver = address(symbols, 'solve_operations_31c940')
-    hash_entry = address(symbols, 'function_31c540')
-    notice = address(symbols, 'function_2d97d0')
+    solver = address(symbols, 'havok_solver_execute_constraints')
+    hash_entry = address(symbols, 'havok_solver_startup_value_from_text')
+    notice = address(symbols, 'havok_report_error_message')
     for seed in range(32):
         data = solver_case(12, seed if seed % 7 else seed + 1)
         rng = random.Random(seed)

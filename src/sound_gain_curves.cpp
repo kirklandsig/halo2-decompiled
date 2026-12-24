@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_2197F0.CPP: converting a linear gain to decibels.
+/* SOUND_GAIN_CURVES.CPP: converting a linear gain to decibels.
    Decompiled by lane F: 0x188cd0 and 0x188d60 call it with the gain in xmm0.
    The result comes back as the bits of a real, in eax. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <math.h>
-#include "unknown_21e230.h"
+#include "sound_mixbins.h"
 
 static inline long decibels_pin_bits(real decibels)
 {
@@ -32,7 +32,7 @@ static inline long decibels_pin(long decibels)
 
 /* a gain in decibels to a linear gain */
 // @retail 0x2195f0
-real function_2195f0(real decibels)
+real sound_decibels_to_gain(real decibels)
 {
 	long pinned = decibels_pin(*(long *)&decibels);
 
@@ -41,8 +41,9 @@ real function_2195f0(real decibels)
 	return (real)exp(scaled * 2.3025851f);
 }
 
+// Converts linear gain to decibels and limits the result to the range from -64 to 0.
 // @retail 0x2197f0
-long function_2197f0(real gain)
+long sound_gain_to_decibels(real gain)
 {
 	real value = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
 	real decibels;
@@ -63,7 +64,7 @@ long function_2197f0(real gain)
 /* a gain in decibels between two others, along a curve: linear in decibels,
    linear in gain, the gain's power, or a smooth step */
 // @retail 0x219650
-long function_219650(long curve, real lower, real upper, real t)
+long sound_interpolate_gain(long curve, real lower, real upper, real t)
 {
 	long result = *(long *)&upper;
 
@@ -78,33 +79,33 @@ long function_219650(long curve, real lower, real upper, real t)
 	}
 	case 2:
 	{
-		real lower_gain = function_2195f0(lower);
-		real upper_gain = function_2195f0(upper);
+		real lower_gain = sound_decibels_to_gain(lower);
+		real upper_gain = sound_decibels_to_gain(upper);
 		real fraction;
 
 		if (upper_gain > lower_gain)
 			fraction = (real)sqrt(t);
 		else
 			fraction = 1.0f - (real)sqrt(1.0f - t);
-		result = function_2197f0((upper_gain - lower_gain) * fraction + lower_gain);
+		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
 		break;
 	}
 	case 1:
 	{
-		real lower_gain = function_2195f0(lower);
-		real upper_gain = function_2195f0(upper);
+		real lower_gain = sound_decibels_to_gain(lower);
+		real upper_gain = sound_decibels_to_gain(upper);
 
-		result = function_2197f0((upper_gain - lower_gain) * t + lower_gain);
+		result = sound_gain_to_decibels((upper_gain - lower_gain) * t + lower_gain);
 		break;
 	}
 	case 3:
 	{
-		real lower_gain = function_2195f0(lower);
-		real upper_gain = function_2195f0(upper);
+		real lower_gain = sound_decibels_to_gain(lower);
+		real upper_gain = sound_decibels_to_gain(upper);
 		real fraction = t * t * 3.0f - t * t * t * 2.0f;
 
 		fraction = PIN(fraction, 0.0f, 1.0f);
-		result = function_2197f0((upper_gain - lower_gain) * fraction + lower_gain);
+		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
 		break;
 	}
 	}
@@ -115,8 +116,8 @@ long function_219650(long curve, real lower, real upper, real t)
    Retail keeps all three arguments on the stack, and this body keeps them
    there without any escape. */
 // @retail 0x2197b0
-long __stdcall function_2197b0(long curve, real gain, real scale)
+long __stdcall sound_gain_from_silence(long curve, real gain, real scale)
 {
 	scale = PIN(scale, 0.0f, 1.0f);
-	return function_219650(curve, g_44a0b4.value, gain, scale);
+	return sound_interpolate_gain(curve, g_44a0b4.value, gain, scale);
 }

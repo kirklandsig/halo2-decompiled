@@ -1,12 +1,12 @@
-/* UNKNOWN_0B4DA0.H: a transport endpoint, a socket of the transport
-   layer (src/unknown_0b4da0.cpp; src/transport_endpoint_allocate.cpp creates them) */
+/* NETWORK_SOCKET.H: a transport endpoint, a socket of the transport
+   layer (src/network_socket.cpp; src/transport_endpoint_allocate.cpp creates them) */
 
-#ifndef UNKNOWN_0B4DA0_H
-#define UNKNOWN_0B4DA0_H
+#ifndef NETWORK_SOCKET_H
+#define NETWORK_SOCKET_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_07aec0.h"
+#include "network_address_checks.h"
 #include <xtl.h>
 
 struct s_transport_endpoint
@@ -25,14 +25,14 @@ struct s_transport_endpoint
 	short type;
 };
 
-bool function_b4ed0(s_transport_endpoint *endpoint, s_type_99af70 const *address);
+bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long value);
 void transport_endpoint_close(s_transport_endpoint *endpoint);
-short function_b5060(s_transport_endpoint *endpoint, void *buffer, short length, s_type_99af70 *address);
-short function_b5110(s_transport_endpoint *endpoint, void const *buffer, short length, s_type_99af70 const *address);
+short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address);
+short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);
 
 /* makes an endpoint's socket non-blocking; retail has it expanded in
-   network_link_open_endpoint (0x92ae0) and function_b51b0
+   network_link_open_endpoint (0x92ae0) and transport_endpoint_begin_connection
    (0xb51b0) */
 __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endpoint)
 {

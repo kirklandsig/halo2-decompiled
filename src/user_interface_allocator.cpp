@@ -1,8 +1,8 @@
 // @flags /O1 /Gr
-/* UNKNOWN_1A4742.CPP: the user interface heap ("ui memory pool", created by
-   unknown_1a474c.cpp): its allocator object and the data arrays in it */
+/* USER_INTERFACE_ALLOCATOR.CPP: the user interface heap ("ui memory pool", created by
+   ui_heap_setup.cpp): its allocator object and the data arrays in it */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "screen_widgets.h"
 #include "loop_allocator.h"
@@ -19,31 +19,31 @@ c_user_interface_allocator g_47d92c;
 
 extern s_loop_allocator *g_51e998;
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
-void function_147ebe(void);
-void *__stdcall function_1a47b1(long size, char const *file, long line);
+void window_manager_release_previous_screens(void);
+void *__stdcall user_interface_memory_allocate_retry(long size, char const *file, long line);
 
 // @retail 0x1a4742
 void *c_user_interface_allocator::allocate(long size)
 {
-	return function_1a47fd(size);
+	return user_interface_memory_allocate(size);
 }
 
 // @retail 0x1a4747
 void c_user_interface_allocator::deallocate(void *block)
 {
-	function_1a4826(block);
+	user_interface_memory_pool_return_block(block);
 }
 
 /* allocates from the heap; when it is full, frees what it can and tries once
    more */
 // @retail 0x1a47b1
-void *__stdcall function_1a47b1(long size, char const *file, long line)
+void *__stdcall user_interface_memory_allocate_retry(long size, char const *file, long line)
 {
 	void *pointer;
 
 	if (!loop_allocate(g_51e998, &pointer, size, file, line))
 	{
-		function_147ebe();
+		window_manager_release_previous_screens();
 		if (!loop_allocate(g_51e998, &pointer, size, file, line))
 		{
 			pointer = 0;
@@ -52,10 +52,11 @@ void *__stdcall function_1a47b1(long size, char const *file, long line)
 	return pointer;
 }
 
+// Allocates a block from the user interface pool, or returns null when there is no room.
 // @retail 0x1a47fd
-void *__stdcall function_1a47fd(unsigned int size)
+void *__stdcall user_interface_memory_allocate(unsigned int size)
 {
-	return function_1a47b1(size, 0, 0);
+	return user_interface_memory_allocate_retry(size, 0, 0);
 }
 
 // @retail 0x1a480d

@@ -2,8 +2,8 @@
 /* SCENARIO_RAMP_GLOBALS.CPP: the interpolators' state (g_4e6740) through the
    game's lifecycle: allocated once, cleared for each new map */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "scenario_ramps.h"
 #include <string.h>
 
@@ -13,7 +13,7 @@ s_interpolator_globals *g_4e6740;
 // @retail 0x134d90
 void scenario_ramps_initialize(void)
 {
-	g_4e6740 = (s_interpolator_globals *)function_123d40("unknown", "unknown", sizeof(s_interpolator_globals));
+	g_4e6740 = (s_interpolator_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_interpolator_globals));
 }
 
 // @retail 0x134dd0

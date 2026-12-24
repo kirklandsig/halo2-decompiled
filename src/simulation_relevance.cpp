@@ -1,21 +1,21 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0AA4D0.CPP: the relevance of simulation entities to the observers
+/* SIMULATION_RELEVANCE.CPP: the relevance of simulation entities to the observers
    (the creation relevance the entity definitions print, 0xaa4d0) and the
    update relevance and period of an entity (0xabac0) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "normalize3d.h"
 #include "data_array.h"
-#include "unknown_0a58d0.h"
-#include "unknown_xa19f52.h"
+#include "simulation_objects.h"
+#include "simulation_world_entities.h"
 #include "entity_relevance.h"
-#include "unknown_0662e0.h"
+#include "network_configuration_records.h"
 #include <float.h>
 #include <xtl.h>
 
-point3f *function_b9dd0(long object_index, point3f *result);
+point3f *object_get_world_position(long object_index, point3f *result);
 
 /* an observer of the simulation: its entity, where it is and where it looks */
 struct s_relevance_observer
@@ -70,8 +70,9 @@ struct s_object_header_view
 	void *object;
 };
 
+// Rates from 0 to 1 how relevant entities are to the observers, by distance and by who faces them.
 // @retail 0xaa4d0
-real function_aa4d0(long count, long const *entity_indices, real maximum_distance,
+real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact)
 {
 	real minimum_distance_squared = FLT_MAX;
@@ -95,7 +96,7 @@ real function_aa4d0(long count, long const *entity_indices, real maximum_distanc
 			if (object_index != NONE)
 			{
 				point3f origin;
-				function_b9dd0(object_index, &origin);
+				object_get_world_position(object_index, &origin);
 				real distance_squared = distance_sq3f(&origin, &observer->position);
 				if (minimum_distance_squared > distance_squared)
 					minimum_distance_squared = distance_squared;
@@ -177,13 +178,14 @@ static inline dword network_time_now(void)
 	return GetTickCount();
 }
 
-static inline long function_75890(long time)
+static inline long network_clock_elapsed(long time)
 {
 	return network_time_now() - time;
 }
 
+// Gets the priority of the next update of an entity, and the wanted time between its updates.
 // @retail 0xabac0
-real function_abac0(real *relevance_out, s_creation_request const *request, s_update_state const *state, long *period_out)
+real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request, s_update_state const *state, long *period_out)
 {
 	if (relevance_out)
 		*relevance_out = -1.0f;
@@ -195,7 +197,7 @@ real function_abac0(real *relevance_out, s_creation_request const *request, s_up
 		return weight->fixed_relevance;
 	bool exact = false;
 	dword flags = state->flags;
-	real relevance = function_aa4d0(1, &request->entity_index, weight->maximum_distance, state->observers, &exact);
+	real relevance = simulation_entities_get_relevance(1, &request->entity_index, weight->maximum_distance, state->observers, &exact);
 	if (relevance_out)
 		*relevance_out = relevance;
 	if (type == 9)
@@ -218,7 +220,7 @@ real function_abac0(real *relevance_out, s_creation_request const *request, s_up
 	}
 	if (period_out)
 		*period_out = period;
-	long time = function_75890(state->time);
+	long time = network_clock_elapsed(state->time);
 	real result;
 	if (time < period)
 		result = (weight->near_relevance[1] - weight->near_relevance[0]) * relevance + weight->near_relevance[0];
@@ -254,8 +256,9 @@ static inline real z_relevance_normalize(vector3f *v)
 	return 0.f;
 }
 
+// Rates from 0 to 1 how relevant a position is to the observers, by distance and facing.
 // @retail 0xaa7c0
-real function_aa7c0(s_relevance_observers const *observers, point3f const *position, real maximum_distance)
+real simulation_position_get_relevance(s_relevance_observers const *observers, point3f const *position, real maximum_distance)
 {
  real result = 0.0f;
  for (long index = 0; index < observers->count; ++index)

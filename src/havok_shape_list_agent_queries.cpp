@@ -5,56 +5,56 @@
 
 #include <stddef.h>
 
-struct key_entry_2eda30
+struct s_havok_shape_list_entry
 {
 	long key;
 	long value;
 };
 
-struct shape_2eda30
+struct s_havok_shape_list_view
 {
 	char unknown0[0xc];
-	key_entry_2eda30 *entries;
+	s_havok_shape_list_entry *entries;
 };
 
-struct description_2eda30
+struct s_havok_shape_list_side
 {
-	shape_2eda30 *shape;
+	s_havok_shape_list_view *shape;
 	long field_4;
 	long field_8;
 };
 
-struct child_description_2eda30
+struct s_havok_shape_list_child_side
 {
 	long key;
 	long index;
 	long field_8;
-	description_2eda30 const *parent;
+	s_havok_shape_list_side const *parent;
 };
 
-struct collector_2edb60
+struct c_havok_shape_list_stop_collector
 {
 	long field_0;
 	bool done;
 };
 
-class child_2eda30
+class c_havok_shape_list_child_agent
 {
 public:
 	virtual void slot_0() {}
-	virtual void query_1(child_description_2eda30 const *child, long arg_1, long arg_2, collector_2edb60 *collector) {}
-	virtual void query_2(child_description_2eda30 const *child, long arg_1, long arg_2, long arg_3) {}
-	virtual void query_3(child_description_2eda30 const *child, long arg_1, long arg_2, long arg_3, long arg_4) {}
-	virtual void query_4(child_description_2eda30 const *child, long arg_1, long arg_2, long arg_3) {}
+	virtual void query_1(s_havok_shape_list_child_side const *child, long arg_1, long arg_2, c_havok_shape_list_stop_collector *collector) {}
+	virtual void query_2(s_havok_shape_list_child_side const *child, long arg_1, long arg_2, long arg_3) {}
+	virtual void query_3(s_havok_shape_list_child_side const *child, long arg_1, long arg_2, long arg_3, long arg_4) {}
+	virtual void query_4(s_havok_shape_list_child_side const *child, long arg_1, long arg_2, long arg_3) {}
 	virtual void release() {}
 	virtual void slot_6() {}
-	virtual void update(child_description_2eda30 const *child, struct typed_2edbd0 **other, struct context_2edbd0 const *context) {}
+	virtual void update(s_havok_shape_list_child_side const *child, struct s_havok_shape_list_other_shape **other, struct s_havok_shape_list_query_input const *context) {}
 };
 
-struct object_4805a4;
-object_4805a4 *__cdecl function_301a40();
+struct s_havok_empty_agent_storage;
+s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
-struct typed_2edbd0
+struct s_havok_shape_list_other_shape
 {
 	virtual void slot_0() {}
 	virtual void slot_1() {}
@@ -64,65 +64,66 @@ struct typed_2edbd0
 	virtual long type() { return 0; }
 };
 
-typedef child_2eda30 *(__cdecl *handler_2edbd0)(child_description_2eda30 const *child, typed_2edbd0 **other, context_2edbd0 const *context, long arg_3);
+typedef c_havok_shape_list_child_agent *(__cdecl *t_havok_shape_list_child_factory)(s_havok_shape_list_child_side const *child, s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context, long arg_3);
 
-struct dispatcher_2edbd0
+struct s_havok_shape_list_create_table
 {
 	char unknown0[0x18c];
 	// Retail 0x2e5990 initializes 32 rows of 32 four-byte entries.
-	handler_2edbd0 handlers[32][32];
+	t_havok_shape_list_child_factory handlers[32][32];
 };
 
-typedef char assert_dispatcher_2edbd0_offset[(offsetof(dispatcher_2edbd0, handlers) == 0x18c) ? 1 : -1];
-typedef char assert_dispatcher_2edbd0_row[(sizeof(((dispatcher_2edbd0 *)0)->handlers[0]) == 0x80) ? 1 : -1];
-typedef char assert_dispatcher_2edbd0_table[(sizeof(((dispatcher_2edbd0 *)0)->handlers) == 0x1000) ? 1 : -1];
+typedef char assert_dispatcher_2edbd0_offset[(offsetof(s_havok_shape_list_create_table, handlers) == 0x18c) ? 1 : -1];
+typedef char assert_dispatcher_2edbd0_row[(sizeof(((s_havok_shape_list_create_table *)0)->handlers[0]) == 0x80) ? 1 : -1];
+typedef char assert_dispatcher_2edbd0_table[(sizeof(((s_havok_shape_list_create_table *)0)->handlers) == 0x1000) ? 1 : -1];
 
-struct bool_result_2edbd0
+struct s_havok_shape_list_filter_result
 {
 	bool value;
 
-	bool_result_2edbd0(bool value_)
+	s_havok_shape_list_filter_result(bool value_)
 	{
 		value = value_;
 	}
 };
 
-class filter_2edbd0
+class c_havok_shape_list_child_filter
 {
 public:
-	virtual bool_result_2edbd0 accept(context_2edbd0 const *context, typed_2edbd0 **other, description_2eda30 const *parent, shape_2eda30 const *shape, long index) = 0;
+	virtual s_havok_shape_list_filter_result accept(s_havok_shape_list_query_input const *context, s_havok_shape_list_other_shape **other, s_havok_shape_list_side const *parent, s_havok_shape_list_view const *shape, long index) = 0;
 };
 
-struct context_2edbd0
+struct s_havok_shape_list_query_input
 {
-	dispatcher_2edbd0 *dispatcher;
-	filter_2edbd0 *filter;
+	s_havok_shape_list_create_table *dispatcher;
+	c_havok_shape_list_child_filter *filter;
 };
 
-class list_2eda30
+class c_havok_shape_list_agent
 {
 public:
 	char unknown0[8];
 	long field_8;
-	child_2eda30 **children;
+	c_havok_shape_list_child_agent **children;
 	long count;
 
-	void function_2eda30(description_2eda30 const *description, long arg_1, long arg_2, long arg_3);
-	void function_2eda90(description_2eda30 const *description, long arg_1, long arg_2, long arg_3);
-	void function_2edaf0(description_2eda30 const *description, long arg_1, long arg_2, long arg_3, long arg_4);
-	void function_2edb60(description_2eda30 const *description, long arg_1, long arg_2, collector_2edb60 *collector);
-	void function_2edbd0(description_2eda30 const *description, typed_2edbd0 **other, context_2edbd0 const *context);
+	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3);
+	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3);
+	void havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3, long arg_4);
+	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long arg_1, long arg_2, c_havok_shape_list_stop_collector *collector);
+	void havok_shape_list_agent_update_filter(s_havok_shape_list_side const *description, s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context);
 };
 
+// Collects the contacts of a shape list through its child agents.
 // @retail 0x2eda30
-void list_2eda30::function_2eda30(description_2eda30 const *description, long arg_1, long arg_2, long arg_3)
+void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3)
 {
-	child_description_2eda30 child;
-	shape_2eda30 const *shape = description->shape;
+	s_havok_shape_list_child_side child;
+	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
 	child.field_8 = description->field_8;
 	long n = count;
-	child_2eda30 **list = children;
+	c_havok_shape_list_child_agent **list = children;
 	for (long i = 0; i < n; i++)
 	{
 		child.key = shape->entries[i].key;
@@ -132,15 +133,16 @@ void list_2eda30::function_2eda30(description_2eda30 const *description, long ar
 	}
 }
 
+// Finds closest points to a shape list through its child agents.
 // @retail 0x2eda90
-void list_2eda30::function_2eda90(description_2eda30 const *description, long arg_1, long arg_2, long arg_3)
+void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3)
 {
-	child_description_2eda30 child;
-	shape_2eda30 const *shape = description->shape;
+	s_havok_shape_list_child_side child;
+	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
 	child.field_8 = description->field_8;
 	long n = count;
-	child_2eda30 **list = children;
+	c_havok_shape_list_child_agent **list = children;
 	for (long i = 0; i < n; i++)
 	{
 		child.key = shape->entries[i].key;
@@ -150,15 +152,16 @@ void list_2eda30::function_2eda90(description_2eda30 const *description, long ar
 	}
 }
 
+// Casts along a path against a shape list through its child agents.
 // @retail 0x2edaf0
-void list_2eda30::function_2edaf0(description_2eda30 const *description, long arg_1, long arg_2, long arg_3, long arg_4)
+void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long arg_1, long arg_2, long arg_3, long arg_4)
 {
-	child_description_2eda30 child;
-	shape_2eda30 const *shape = description->shape;
+	s_havok_shape_list_child_side child;
+	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
 	child.field_8 = description->field_8;
 	long n = count;
-	child_2eda30 **list = children;
+	c_havok_shape_list_child_agent **list = children;
 	for (long i = 0; i < n; i++)
 	{
 		child.key = shape->entries[i].key;
@@ -168,11 +171,12 @@ void list_2eda30::function_2edaf0(description_2eda30 const *description, long ar
 	}
 }
 
+// Tests a shape list for overlap through its child agents until the collector has enough.
 // @retail 0x2edb60
-void list_2eda30::function_2edb60(description_2eda30 const *description, long arg_1, long arg_2, collector_2edb60 *collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long arg_1, long arg_2, c_havok_shape_list_stop_collector *collector)
 {
-	child_description_2eda30 child;
-	shape_2eda30 const *shape = description->shape;
+	s_havok_shape_list_child_side child;
+	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
 	child.field_8 = description->field_8;
 	for (long i = 0; i < count; i++)
@@ -190,10 +194,10 @@ void list_2eda30::function_2edb60(description_2eda30 const *description, long ar
 // keeps one child object for each child the filter accepts, made by the
 // handler a table picks by the two shapes' types, and lets go of the rest
 // @retail 0x2edbd0
-void list_2eda30::function_2edbd0(description_2eda30 const *description, typed_2edbd0 **other, context_2edbd0 const *context)
+void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shape_list_side const *description, s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context)
 {
-	child_description_2eda30 child;
-	shape_2eda30 const *shape = description->shape;
+	s_havok_shape_list_child_side child;
+	s_havok_shape_list_view const *shape = description->shape;
 	child.parent = description;
 	child.field_8 = description->field_8;
 	for (long i = 0; i < count; i++)
@@ -202,15 +206,15 @@ void list_2eda30::function_2edbd0(description_2eda30 const *description, typed_2
 		child.index = i;
 		if (context->filter->accept(context, other, description, shape, i).value)
 		{
-			child_2eda30 *agent = children[i];
-			if ((object_4805a4 *)agent == function_301a40())
+			c_havok_shape_list_child_agent *agent = children[i];
+			if ((s_havok_empty_agent_storage *)agent == havok_get_empty_pair_agent())
 			{
 				long arg_3 = field_8;
-				dispatcher_2edbd0 *table = context->dispatcher;
-				long first = ((typed_2edbd0 *)child.key)->type();
+				s_havok_shape_list_create_table *table = context->dispatcher;
+				long first = ((s_havok_shape_list_other_shape *)child.key)->type();
 				long second = (*other)->type();
-				handler_2edbd0 handler = table->handlers[first][second];
-				child_2eda30 **slot = &children[i];
+				t_havok_shape_list_child_factory handler = table->handlers[first][second];
+				c_havok_shape_list_child_agent **slot = &children[i];
 				*slot = handler(&child, other, context, arg_3);
 			}
 			else
@@ -220,12 +224,12 @@ void list_2eda30::function_2edbd0(description_2eda30 const *description, typed_2
 		}
 		else
 		{
-			child_2eda30 *agent = children[i];
-			if ((object_4805a4 *)agent != function_301a40())
+			c_havok_shape_list_child_agent *agent = children[i];
+			if ((s_havok_empty_agent_storage *)agent != havok_get_empty_pair_agent())
 			{
 				agent->release();
-				child_2eda30 **slot = &children[i];
-				*slot = (child_2eda30 *)function_301a40();
+				c_havok_shape_list_child_agent **slot = &children[i];
+				*slot = (c_havok_shape_list_child_agent *)havok_get_empty_pair_agent();
 			}
 		}
 	}

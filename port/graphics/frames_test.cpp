@@ -77,7 +77,7 @@ static D3DPRESENT_PARAMETERS present_parameters(void)
 	return parameters;
 }
 
-/* the window's registers (function_12fa0's scale and centre) */
+/* the window's registers (render_view_set_constants's scale and centre) */
 static void window_constants(void)
 {
 	float constants[48];
@@ -221,7 +221,7 @@ static void present(void)
 	presented++;
 }
 
-/* a visibility test as function_20bb0 makes it (pixel_test.cpp), over a
+/* a visibility test as visibility_slots_draw makes it (pixel_test.cpp), over a
    row of ten pixels' height, none of them written */
 static bool visibility(DWORD index, UINT pixels, bool marks = false)
 {
@@ -231,7 +231,7 @@ static bool visibility(DWORD index, UINT pixels, bool marks = false)
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 	if (marks)
 	{
-		/* function_3bf20's, the water's */
+		/* water_draw_visibility_quad's, the water's */
 		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 1);
 		D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
 		D3DDevice_SetRenderState(D3DRS_STENCILREF, 0);
@@ -737,8 +737,8 @@ int main()
 	/* 11: the water's test. One frame in five is drawn; the water and a
 	   flare come into view, 120 pixels of each, between two drawn frames,
 	   and go again. The game reads in each frame the tests of two frames
-	   before (function_020770) and leaves the water out when that read gave
-	   0 (function_3c270); a flare is as bright as its read */
+	   before (visibility_slots_read_results) and leaves the water out when that read gave
+	   0 (water_test_visibility); a flare is as bright as its read */
 	{
 		enum { WATER = SLOT + 40, FLARE = SLOT + 41, STEP = 5 };
 		static UINT const seen[6] = { 0, 0, 120, 120, 0, 0 };   /* from the frame after the drawn one before */
@@ -830,7 +830,7 @@ int main()
 				quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
 			for (int t = 0; t < TESTS; t++)
 				visibility((SLOT + 1 + t) * 3 + i % 3, (UINT)((i * 7 + t * 13) % 50 + 1) * 10);
-			/* function_020770's read: the tests of two frames before */
+			/* visibility_slots_read_results's read: the tests of two frames before */
 			for (int t = 0; t < TESTS && i >= 2; t++)
 				own = own && answer((SLOT + 1 + t) * 3 + (i + 1) % 3) == (UINT)(((i - 2) * 7 + t * 13) % 50 + 1) * 10;
 			present();

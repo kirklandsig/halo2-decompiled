@@ -1,13 +1,14 @@
 // @flags /O2 /Gr
-/* UNKNOWN_26F0C0.CPP: iterating the entries of an actor's slot memory
+/* ACTOR_BEHAVIOR_SLOT_SEARCH.CPP: iterating the entries of an actor's slot memory
    (actor +0x194) of one type that have not expired */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 
+// Returns the next unexpired invitation of the requested behavior type, or null when none remain.
 // @retail 0x26f0c0
-s_slot_memory_entry *function_26f0c0(s_slot_entry_iterator *iterator)
+s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator)
 {
 	s_slot_memory_entry *result = NULL;
 

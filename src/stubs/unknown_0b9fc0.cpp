@@ -1,9 +1,9 @@
-// stubs for game functions not decompiled yet, called by unknown_0b9fc0.cpp
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+// stubs for game functions not decompiled yet, called by machine_object_type.cpp
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_havok_component;
-struct s_type_1a7926;
+struct s_physics_node_matrices;
 struct s_animation_frame_event;
 
 

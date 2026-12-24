@@ -2,7 +2,7 @@
 #define LAUNCH_STACK_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_physical_memory_globals
 {

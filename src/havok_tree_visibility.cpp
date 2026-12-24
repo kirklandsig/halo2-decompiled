@@ -13,7 +13,7 @@ struct s_visibility_sphere_query
 
 // the tree's origin, with the size of one unit as the fourth term, and the
 // tree itself at 0x30
-struct tree_2ddbd0
+struct s_havok_tree_header
 {
 	__m128 origin;
 	char unknown10[0x20];
@@ -21,7 +21,7 @@ struct tree_2ddbd0
 };
 
 // the nodes still to visit
-struct pending_2ddbd0
+struct s_havok_tree_walk_state
 {
 	long field_0;
 	long field_4;
@@ -30,7 +30,7 @@ struct pending_2ddbd0
 	long field_10;
 	long field_14;
 
-	pending_2ddbd0()
+	s_havok_tree_walk_state()
 	{
 		field_8 = 0;
 		field_c = 0;
@@ -41,14 +41,14 @@ struct pending_2ddbd0
 	}
 };
 
-struct point_2ddbd0
+struct s_havok_sphere_walk_center
 {
 	float x;
 	float y;
 	float z;
 };
 
-class class_2dce60
+class c_havok_tree_sphere_collector
 {
 public:
 	s_visibility_query_list *second;
@@ -57,16 +57,16 @@ public:
 	char unknown14[0xc];
 	s_visibility_query_list *first;
 	char unknown24[0xc];
-	point_2ddbd0 centre;
+	s_havok_sphere_walk_center centre;
 	float diameter;
 	__m128 offset;
 	__m128 fixed_scale;
 
-	void function_2dce60(pending_2ddbd0 *pending, void const *root, __m128 const *offset);
+	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *offset);
 };
 
 // a plane: its normal and its distance
-struct plane_2dd930
+struct s_havok_visibility_plane
 {
 	float x;
 	float y;
@@ -78,7 +78,7 @@ struct plane_2dd930
 struct s_visibility_plane_query
 {
 	long count;
-	plane_2dd930 const *planes;
+	s_havok_visibility_plane const *planes;
 };
 
 // a vector's four lanes
@@ -91,7 +91,7 @@ static inline void set_lanes_2dd930(__m128 &vector, float a, float b, float c, f
 }
 
 // four planes, one term to a vector
-struct planes4_2dd930
+struct s_havok_plane_quad
 {
 	__m128 x;
 	__m128 y;
@@ -99,7 +99,7 @@ struct planes4_2dd930
 	__m128 d;
 
 	// the four planes' terms, one plane to a lane
-	void set(plane_2dd930 const *a, plane_2dd930 const *b, plane_2dd930 const *c, plane_2dd930 const *e)
+	void set(s_havok_visibility_plane const *a, s_havok_visibility_plane const *b, s_havok_visibility_plane const *c, s_havok_visibility_plane const *e)
 	{
 		set_lanes_2dd930(x, a->x, b->x, c->x, e->x);
 		set_lanes_2dd930(y, a->y, b->y, c->y, e->y);
@@ -111,7 +111,7 @@ struct planes4_2dd930
 static __declspec(align(16)) const unsigned long abs_mask_2dd930[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 // the tree's fixed-point coordinates: an offset, then a scale
-struct fixed_point_2dc220
+struct s_havok_tree_node_box
 {
 	__m128 offset;
 	__m128 scale;
@@ -119,7 +119,7 @@ struct fixed_point_2dc220
 
 // the walk that tests the tree's nodes against up to 32 planes, four at a
 // time (0x2dc220)
-class class_2dc220
+class c_havok_tree_plane_query
 {
 public:
 	s_visibility_query_list *second;
@@ -130,16 +130,16 @@ public:
 	char unknown24[0xc];
 	long group_count;
 	char unknown34[0xc];
-	planes4_2dd930 groups[8];
+	s_havok_plane_quad groups[8];
 	// the normals' terms' magnitudes
-	planes4_2dd930 magnitudes[8];
+	s_havok_plane_quad magnitudes[8];
 
 	// the groups before the first free one moved to the tree's origin with their
 	// distances doubled, and their normals' magnitudes kept alongside
-	__forceinline void finish_groups(planes4_2dd930 *&group, tree_2ddbd0 const *tree)
+	__forceinline void finish_groups(s_havok_plane_quad *&group, s_havok_tree_header const *tree)
 	{
-		planes4_2dd930 *last_magnitude = &magnitudes[group_count - 1];
-		planes4_2dd930 *&magnitude = last_magnitude;
+		s_havok_plane_quad *last_magnitude = &magnitudes[group_count - 1];
+		s_havok_plane_quad *&magnitude = last_magnitude;
 		--group;
 		for (; group >= groups; --group, --magnitude)
 		{
@@ -156,30 +156,30 @@ public:
 			group->d = _mm_add_ps(distance, group->d);
 		}
 	}
-	void function_2dc220(pending_2ddbd0 *pending, void const *root, fixed_point_2dc220 const *fixed_point);
+	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_tree_node_box const *fixed_point);
 };
 
 // collects what the planes touch: the planes moved into the tree's
 // coordinates four at a time (the last group padded with the first of its
 // planes), with their normals' magnitudes alongside
 // @retail 0x2dd930
-void __cdecl function_2dd930(void *data, s_visibility_plane_query const *query,
+void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query const *query,
 	s_visibility_query_list *second, s_visibility_query_list *first)
 {
-	tree_2ddbd0 const *tree = (tree_2ddbd0 const *)data;
-	class_2dc220 walk;
+	s_havok_tree_header const *tree = (s_havok_tree_header const *)data;
+	c_havok_tree_plane_query walk;
 	walk.scale = 1.0f / tree->origin.m128_f32[3];
 	void const *root = tree->root;
 	walk.second = second;
-	pending_2ddbd0 pending;
-	fixed_point_2dc220 fixed_point;
+	s_havok_tree_walk_state pending;
+	s_havok_tree_node_box fixed_point;
 	fixed_point.offset = _mm_setzero_ps();
 	long const count = query->count;
-	planes4_2dd930 *group = walk.groups;
+	s_havok_plane_quad *group = walk.groups;
 	walk.group_count = 0;
 	fixed_point.scale = _mm_set_ps1(walk.scale * 16777216.0f);
 	long quads_done = 0;
-	plane_2dd930 const *plane = query->planes;
+	s_havok_visibility_plane const *plane = query->planes;
 	for (; quads_done < (count & ~3); quads_done += 4)
 	{
 		group->set(plane, plane + 1, plane + 2, plane + 3);
@@ -187,8 +187,8 @@ void __cdecl function_2dd930(void *data, s_visibility_plane_query const *query,
 		plane += 4;
 		walk.group_count++;
 	}
-	plane_2dd930 const *second_plane = plane + 1;
-	plane_2dd930 const *third_plane = plane + 2;
+	s_havok_visibility_plane const *second_plane = plane + 1;
+	s_havok_visibility_plane const *third_plane = plane + 2;
 	switch (count - quads_done)
 	{
 	case 1:
@@ -202,21 +202,22 @@ void __cdecl function_2dd930(void *data, s_visibility_plane_query const *query,
 	}
 	walk.finish_groups(group, tree);
 	walk.first = first;
-	walk.function_2dc220(&pending, root, &fixed_point);
+	walk.havok_tree_collect_within_planes(&pending, root, &fixed_point);
 }
 
+// Collects the nodes of a collision tree that a sphere touches or holds.
 // @retail 0x2ddbd0
-void __cdecl function_2ddbd0(void *data, s_visibility_sphere_query const *query,
+void __cdecl havok_tree_collect_in_sphere(void *data, s_visibility_sphere_query const *query,
 	s_visibility_query_list *second, s_visibility_query_list *first)
 {
-	tree_2ddbd0 const *tree = (tree_2ddbd0 const *)data;
-	class_2dce60 walk;
+	s_havok_tree_header const *tree = (s_havok_tree_header const *)data;
+	c_havok_tree_sphere_collector walk;
 	walk.scale = 1.0f / tree->origin.m128_f32[3];
 	walk.offset = _mm_setzero_ps();
 	walk.second = second;
 	char const *const &root = tree->root;
 	walk.fixed_scale = _mm_set_ps1(walk.scale * 16777216.0f);
-	pending_2ddbd0 pending;
+	s_havok_tree_walk_state pending;
 	__m128 const relative = _mm_sub_ps(query->centre, tree->origin);
 	__m128 doubled = _mm_add_ps(relative, relative);
 	walk.centre.x = doubled.m128_f32[0];
@@ -224,5 +225,5 @@ void __cdecl function_2ddbd0(void *data, s_visibility_sphere_query const *query,
 	walk.centre.z = doubled.m128_f32[2];
 	walk.diameter = query->centre.m128_f32[3] + query->centre.m128_f32[3];
 	walk.first = first;
-	walk.function_2dce60(&pending, root, &walk.offset);
+	walk.havok_tree_collect_touching_sphere(&pending, root, &walk.offset);
 }

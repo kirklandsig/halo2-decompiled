@@ -6,32 +6,32 @@
 
 typedef s_shape_query_body s_2fe1a0_input;
 
-class class_2fe1a0_target;
+class c_havok_pair_ray_target;
 
 // the body a query is built on: the shape it hit, its key, where it sits and
 // the body it was made from
-class c_2fe1a0_query
+class c_havok_pair_ray_body
 {
 public:
-	class_2fe1a0_target *shape;
+	c_havok_pair_ray_target *shape;
 	long key;
 	long placement;
 	const s_2fe1a0_input *parent;
 
-	__forceinline c_2fe1a0_query(const s_2fe1a0_input *body)
+	__forceinline c_havok_pair_ray_body(const s_2fe1a0_input *body)
 	{
 		parent = body;
 		placement = body->range.field_4;
 	}
 
-	__forceinline void set_shape(class_2fe1a0_target *value)
+	__forceinline void set_shape(c_havok_pair_ray_target *value)
 	{
 		key = parent->range.field_0;
 		shape = value;
 	}
 };
 
-class class_2fe1a0_target
+class c_havok_pair_ray_target
 {
 public:
 	virtual void slot0() = 0;
@@ -42,12 +42,12 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual answer_2fbb70 slot8(ray_2fbb70 const *a, hit_2fbb70 *b) = 0;
-	virtual void slot9(void const *a, const c_2fe1a0_query *query, void *c) = 0;
+	virtual c_havok_ray_test_result slot8(ray_2fbb70 const *a, s_havok_collection_ray_hit *b) = 0;
+	virtual void slot9(void const *a, const c_havok_pair_ray_body *query, void *c) = 0;
 };
 
 // @retail 0x2fe1a0
-answer_2fbb70 c_pair_shape::cast_ray(ray_2fbb70 const *a, hit_2fbb70 *b) const
+c_havok_ray_test_result c_pair_shape::cast_ray(ray_2fbb70 const *a, s_havok_collection_ray_hit *b) const
 {
 	return target->slot8(a, b);
 }
@@ -55,7 +55,7 @@ answer_2fbb70 c_pair_shape::cast_ray(ray_2fbb70 const *a, hit_2fbb70 *b) const
 // @retail 0x2fe1c0
 void c_pair_shape::collect_hit(void const *a, const s_2fe1a0_input *input, void *c) const
 {
-	c_2fe1a0_query query(input);
+	c_havok_pair_ray_body query(input);
 	query.set_shape(target);
 	target->slot9(a, &query, c);
 }

@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0B7430.CPP: moving an object: its position and orientation are
+/* OBJECT_SET_PLACEMENT.CPP: moving an object: its position and orientation are
    set (a position outside the world bounds is refused for an unparented
    object), its physics and partition entries follow. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
 
@@ -29,21 +29,22 @@ struct s_object_move_header
 
 #define OBJECT_MOVE_GET(index) (((s_object_move_header *)g_4e0300->data)[(index) & 0xffff].object)
 
-void function_b58c0(long index, dword mask);
-void __stdcall function_b87b0(long object_index);
-void __stdcall function_b8600(long object_index, long location);
-void __stdcall function_bd020(long object_index);
-void function_1c4a80(long object_index, bool position_unchanged, bool force);
+void simulation_entity_mark_changed(long index, dword mask);
+void __stdcall object_remove_from_clusters(long object_index);
+void __stdcall object_add_to_clusters(long object_index, long location);
+void __stdcall object_refresh_nodes_and_bounds(long object_index);
+void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force);
 
+// Moves and turns an object, with its physics, nodes and clusters; false if the position is off the world.
 // @retail 0xb7430
-bool __stdcall function_b7430(long object_index, point3f const *position, vector3f const *forward,
+bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition)
 {
 	s_object_move_view *object = OBJECT_MOVE_GET(object_index);
 	bool placed = (object->flags & 0x100) != 0;
 	bool result = true;
 	if (placed && !keep_partition)
-		function_b87b0(object_index);
+		object_remove_from_clusters(object_index);
 	if (position)
 	{
 		if (object->parent_index == NONE &&
@@ -55,7 +56,7 @@ bool __stdcall function_b7430(long object_index, point3f const *position, vector
 			object->position = *position;
 			s_object_move_view *current = OBJECT_MOVE_GET(object_index);
 			if (current->havok_component_index != NONE)
-				function_b58c0(current->havok_component_index, 2);
+				simulation_entity_mark_changed(current->havok_component_index, 2);
 		}
 	}
 	if (forward)
@@ -64,16 +65,16 @@ bool __stdcall function_b7430(long object_index, point3f const *position, vector
 		object->up = *up;
 		object = OBJECT_MOVE_GET(object_index);
 		if (object->havok_component_index != NONE)
-			function_b58c0(object->havok_component_index, 4);
+			simulation_entity_mark_changed(object->havok_component_index, 4);
 	}
 	if (physics)
 	{
 		bool no_position = position == 0;
-		function_1c4a80(object_index, no_position, force);
+		havok_object_sync_body_placement(object_index, no_position, force);
 	}
 	if (update)
-		function_bd020(object_index);
+		object_refresh_nodes_and_bounds(object_index);
 	if (placed && !keep_partition)
-		function_b8600(object_index, (long)location);
+		object_add_to_clusters(object_index, (long)location);
 	return result;
 }

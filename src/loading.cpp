@@ -1,24 +1,24 @@
 // @flags /O2 /arch:SSE /Gr
 /* LOADING.CPP: the map the game wants next and the loading screen that waits
    for a map to be copied to the utility drive (0x163680..0x163b60; 0x163610,
-   the multiplayer map named by the game options, is in unknown_163110.cpp).
-   The map file states are unknown_213d20.cpp's. */
+   the multiplayer map named by the game options, is in frustum_projection.cpp).
+   The map file states are cache_copy_requests.cpp's. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "main_globals.h"
 #include <xtl.h>
 #include "cache_copy_globals.h"
 
-/* unknown_213d20.cpp */
+/* cache_copy_requests.cpp */
 long map_location_get(char const *map_name);
 long cache_copy_current_priority(char const *map_name);
 long cache_copy_queued_priority(char const *map_name);
 long cache_copy_priority(char const *map_name);
 bool map_copy_request(char const *map_name, long priority);
 bool map_names_equal(char const *map_name, char const *other_map_name);
-bool function_2141f0(void);
-bool function_2148b0(real *progress);
+bool cache_copy_advance(void);
+bool cache_copy_is_pending(real *progress);
 
 
 enum
@@ -45,37 +45,37 @@ struct s_loading_scenario_view
 	short type;
 };
 
-/* the network session (unknown_059ad0.h), as read here */
-struct s_597d0_object
+/* the network session (network_session_records.h), as read here */
+struct s_network_session_state_view
 {
 	byte unknown00[0x741c];
 	long field_741c;
 };
 
-class c_class_58d20
+class c_network_game_session
 {
 public:
 	bool get_values_4d08(long *a, long *b, byte **c);
 };
 
-bool function_597d0(s_597d0_object **out);
-long function_1910d9(void);
-char const *function_191117(void);
-char *function_163610();
-bool function_155f60(void);
-void function_155f80(bool synchronous);
-void function_156090(char const *name, dword flags);
+bool network_session_manager_get_active(s_network_session_state_view **out);
+long player_slots_get_campaign_level(void);
+char const *player_slots_campaign_level_path(void);
+char *campaign_get_next_map_path();
+bool bink_playback_has_open_movie(void);
+void bink_playback_poll_frame_and_skip(bool synchronous);
+void bink_playback_open_movie(char const *name, dword flags);
 bool attract_mode_movie_path(char *path, char const *name);
-void function_124950(void);
+void input_update_all(void);
 void input_update_device_changes(void);
 void main_time_wait_for_vblank(void);
-class c_class_93590;
-void network_link_receive(c_class_93590 *link);
-void function_8df50(void);
-void function_8dfc0(void);
-void function_2232a0(void);
-void function_13f10(long a, long b);
-void function_12b6f0(real progress);
+class c_packet_link;
+void network_link_receive(c_packet_link *link);
+void network_update_services(void);
+void network_send_frame_updates(void);
+void render_draw_interface_only(void);
+void back_buffer_swap(long a, long b);
+void loading_progress_frame_draw(real progress);
 
 /* the maps the game keeps on the utility drive */
 extern char const g_4533b0[];
@@ -90,7 +90,7 @@ char const *g_468808 = g_4533b0;
 char const *g_4e9bb8;
 
 extern bool g_4d8ba0;
-extern c_class_93590 *g_510560;
+extern c_packet_link *g_510560;
 #if !GAME_BUILD // a field of the input record in the whole game (globals.h)
 extern dword g_51ebc8;
 #endif
@@ -99,21 +99,21 @@ extern dword g_51ebc8;
 bool map_load_request_get(s_map_load_request *request)
 {
 	s_loading_scenario_view *scenario = (s_loading_scenario_view *)g_4e0350;
-	bool local_b608f1 = function_1910d9() == 1;
+	bool local_b608f1 = player_slots_get_campaign_level() == 1;
 	bool has_scenario = scenario != NULL;
 	bool multiplayer = false;
 	bool campaign = false;
 	long location = map_location_get(g_468808);
-	s_597d0_object *session = NULL;
+	s_network_session_state_view *session = NULL;
 	s_map_load_request result;
 
-	if (function_597d0(&session) && session->field_741c > 2 && session->field_741c <= 8)
+	if (network_session_manager_get_active(&session) && session->field_741c > 2 && session->field_741c <= 8)
 	{
 		long a;
 		long b;
 		byte *c;
 
-		if (((c_class_58d20 *)session)->get_values_4d08(&a, &b, &c))
+		if (((c_network_game_session *)session)->get_values_4d08(&a, &b, &c))
 		{
 			local_b608f1 = false;
 		}
@@ -164,11 +164,11 @@ bool map_load_request_get(s_map_load_request *request)
 
 			if (campaign)
 			{
-				name = function_163610();
+				name = campaign_get_next_map_path();
 			}
-			else if (multiplayer && !function_155f60())
+			else if (multiplayer && !bink_playback_has_open_movie())
 			{
-				name = function_191117();
+				name = player_slots_campaign_level_path();
 			}
 			if (name)
 			{
@@ -210,12 +210,13 @@ void map_load_request_update(void)
 	}
 }
 
+// Tells whether no map is being copied to the utility drive or waiting for it.
 // @retail 0x163870
-bool function_163870(void)
+bool map_copy_is_idle(void)
 {
 	bool result = true;
 
-	if (function_2148b0(NULL))
+	if (cache_copy_is_pending(NULL))
 	{
 		result = false;
 	}
@@ -238,14 +239,14 @@ static __forceinline void loading_screen_idle(void)
 		g_510548 = 0;
 		g_51054c = GetTickCount();
 	}
-	function_8df50();
-	function_8dfc0();
-	function_2232a0();
+	network_update_services();
+	network_send_frame_updates();
+	render_draw_interface_only();
 	main_time_wait_for_vblank();
-	function_13f10(0, 0);
+	back_buffer_swap(0, 0);
 }
 
-/* cache_copy_priority (unknown_213d20.cpp), which retail inlines here but
+/* cache_copy_priority (cache_copy_requests.cpp), which retail inlines here but
    calls from map_load_request_get */
 static inline long cache_copy_priority_inlined(char const *map_name)
 {
@@ -258,8 +259,9 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 	return result;
 }
 
+// Asks for a map to be copied to the utility drive and, in mode 2, shows the loading screen until it is there.
 // @retail 0x163890
-bool __stdcall function_163890(char const *map_name, long mode)
+bool __stdcall map_request_and_wait(char const *map_name, long mode)
 {
 	volatile bool result = true;
 	long location = map_location_get(map_name);
@@ -300,7 +302,7 @@ bool __stdcall function_163890(char const *map_name, long mode)
 				path[0] = 0;
 				if (attract_mode_movie_path(path, "intro"))
 				{
-					function_156090(path, 0x3c6);
+					bink_playback_open_movie(path, 0x3c6);
 				}
 				main_globals.unknown28 = false;
 			}
@@ -317,7 +319,7 @@ bool __stdcall function_163890(char const *map_name, long mode)
 				{
 					if (map_names_equal(g_55b4f0.path, map_name))
 					{
-						function_2148b0(&progress);
+						cache_copy_is_pending(&progress);
 					}
 				}
 				else
@@ -331,7 +333,7 @@ bool __stdcall function_163890(char const *map_name, long mode)
 				}
 				if (g_55b4f0.done)
 				{
-					function_2141f0();
+					cache_copy_advance();
 				}
 				SwitchToThread();
 				if (loading_bink_playing())
@@ -340,19 +342,19 @@ bool __stdcall function_163890(char const *map_name, long mode)
 				}
 				else
 				{
-					function_12b6f0(progress);
+					loading_progress_frame_draw(progress);
 				}
 				location = map_location_get(map_name);
 			}
 			while (location == _map_location_copying || location == _map_location_queued || location == _map_location_none);
 
 			g_51ebc8 = GetTickCount();
-			function_124950();
+			input_update_all();
 			g_4e9188.unknown03 = 1;
 			while (loading_bink_playing())
 			{
-				function_124950();
-				function_155f80(false);
+				input_update_all();
+				bink_playback_poll_frame_and_skip(false);
 				loading_screen_idle();
 			}
 			g_4e9bb8 = NULL;
@@ -395,11 +397,12 @@ long map_location_progress_get(char const *map_name)
 	return result;
 }
 
+// Tells whether the campaign's next map is still missing, queued or being copied to the utility drive.
 // @retail 0x163b60
-bool function_163b60(void)
+bool campaign_next_map_is_pending(void)
 {
 	bool result = false;
-	char const *map_name = function_163610();
+	char const *map_name = campaign_get_next_map_path();
 
 	if (map_name)
 	{

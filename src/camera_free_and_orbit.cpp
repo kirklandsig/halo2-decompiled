@@ -1,11 +1,11 @@
-#include "unknown_4e8c38.h"
+#include "camera_modes.h"
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
-/* UNKNOWN_23D030.CPP: the camera that flies freely, and the point it keeps
+/* CAMERA_FREE_AND_ORBIT.CPP: the camera that flies freely, and the point it keeps
    relative to an object (0x23d030..0x23d970) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "normalize3d.h"
 #include "vector_products.h"
@@ -24,12 +24,12 @@ struct s_player_control_camera
 
 extern real g_54e854;
 void player_control_get_camera(long player_index, s_player_control_camera *camera);
-vector3f *function_11d090(vector3f const *v, vector3f *out);
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 struct s_observer_command;
-void function_172520(s_observer_command *command);
+void camera_command_make_valid(s_observer_command *command);
 
-struct s_camera_input_23d790
+struct s_camera_director_input
 {
 	long player_index;
 	byte active;
@@ -40,7 +40,7 @@ struct s_camera_input_23d790
 	real zoom;
 };
 
-struct s_camera_output_23d790
+struct s_camera_director_command
 {
 	dword flags;
 	point3f position;
@@ -57,7 +57,7 @@ struct s_camera_output_23d790
 
 /* the state both cameras of this file keep: the free camera's position, or the orbit
    camera's distance, then the view angles the direction helper reads */
-struct s_camera_state_23d030
+struct s_camera_director_state
 {
 	union
 	{
@@ -74,7 +74,7 @@ struct s_camera_state_23d030
 	real roll;
 };
 
-PRIVATE __forceinline void orbit_direction_23d790(s_camera_state_23d030 const *state, vector3f *direction)
+PRIVATE __forceinline void orbit_direction_23d790(s_camera_director_state const *state, vector3f *direction)
 {
 #if GAME_BUILD
 	double cosine = cos(state->pitch); /* unrounded, as on retail's float unit */
@@ -88,13 +88,14 @@ PRIVATE __forceinline void orbit_direction_23d790(s_camera_state_23d030 const *s
 	direction->k = (real)sin(state->pitch);
 }
 
+// Orbits the player camera point using yaw, limited pitch and zoom and follows the unit velocity.
 // @retail 0x23d790
-void __stdcall function_23d790(void *state, void *input, void *output)
+void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 {
 	s_player_control_camera camera;
-	s_camera_input_23d790 *controls = (s_camera_input_23d790 *)input;
-	s_camera_state_23d030 *values = (s_camera_state_23d030 *)state;
-	s_camera_output_23d790 *command = (s_camera_output_23d790 *)output;
+	s_camera_director_input *controls = (s_camera_director_input *)input;
+	s_camera_director_state *values = (s_camera_director_state *)state;
+	s_camera_director_command *command = (s_camera_director_command *)output;
 	player_control_get_camera(controls->player_index, &camera);
 	command->position = camera.position;
 	if (controls->active)
@@ -109,19 +110,19 @@ void __stdcall function_23d790(void *state, void *input, void *output)
 	if (camera.unit_index != NONE)
 	{
 		orbit_direction_23d790(values, &command->forward);
-		function_11d090(&command->forward, &command->up);
-		function_ba1d0(camera.unit_index, &command->velocity, 0);
+		vector3f_get_up_for_forward(&command->forward, &command->up);
+		object_root_read_velocities(camera.unit_index, &command->velocity, 0);
 		command->flags = 1;
 	}
 	command->offset = *g_4687a4;
 	command->distance = values->distance;
 	command->field_of_view = g_54e854;
 	command->timer = 0.5f;
-	function_172520((s_observer_command *)command);
+	camera_command_make_valid((s_observer_command *)command);
 }
 
-void function_16c6f0(long object_index, transform4x3f *matrix);
-point3f *function_142700(transform4x3f const *matrix, point3f const *point, point3f *out);
+void object_get_root_matrix(long object_index, transform4x3f *matrix);
+point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 
 /* the point the camera keeps (NULL when none), the object it is relative to
    and the point in that object's space */
@@ -133,12 +134,13 @@ byte g_51ec12;
 real g_470a24 = 1.f;
 extern byte g_51ec11;
 
+// Applies look, roll and movement input to the free camera, keeping it relative to an object when attached.
 // @retail 0x23d260
-void __stdcall function_23d260(void *state, void *input, void *output)
+void __stdcall camera_free_on_update(void *state, void *input, void *output)
 {
-	s_camera_state_23d030 *camera = (s_camera_state_23d030 *)state;
-	s_camera_input_23d790 *controls = (s_camera_input_23d790 *)input;
-	s_camera_output_23d790 *command = (s_camera_output_23d790 *)output;
+	s_camera_director_state *camera = (s_camera_director_state *)state;
+	s_camera_director_input *controls = (s_camera_director_input *)input;
+	s_camera_director_command *command = (s_camera_director_command *)output;
 	if (controls->active)
 	{
 		camera->yaw += controls->yaw;
@@ -198,7 +200,7 @@ void __stdcall function_23d260(void *state, void *input, void *output)
 	if (g_470a28 != NONE)
 	{
 		transform4x3f matrix;
-		function_16c6f0(g_470a28, &matrix);
+		object_get_root_matrix(g_470a28, &matrix);
 		real x = movement.i;
 		real y = movement.j;
 		real z = movement.k;
@@ -249,12 +251,12 @@ void __stdcall function_23d260(void *state, void *input, void *output)
 		command->flags = 9;
 		g_51ec11--;
 	}
-	function_172520((s_observer_command *)command);
+	camera_command_make_valid((s_observer_command *)command);
 }
 
 /* makes the kept point relative to the object (to the world for none) */
 // @retail 0x23d030
-void function_23d030(long object_index)
+void camera_free_set_reference_object(long object_index)
 {
 	point3f *point = g_51ec28;
 
@@ -263,10 +265,10 @@ void function_23d030(long object_index)
 	{
 		transform4x3f matrix;
 
-		function_16c6f0(object_index, &matrix);
+		object_get_root_matrix(object_index, &matrix);
 		if (object_index != NONE)
 		{
-			function_142700(&matrix, point, &g_51ec30);
+			matrix4x3_unapply_point(&matrix, point, &g_51ec30);
 		}
 		else
 		{

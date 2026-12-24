@@ -6,84 +6,85 @@
 #include "convex_pair_2ee2e0.h"
 #include "timer_mark_2ebc80.h"
 
-struct result_2f98a0
+struct s_havok_pair_test_result
 {
 	char value;
 
-	result_2f98a0(bool value_) : value((char)value_) {}
+	s_havok_pair_test_result(bool value_) : value((char)value_) {}
 };
 
-typedef void *(__cdecl *create_function_2f98a0)(long arg_0, long arg_1, long arg_2, long value);
+typedef void *(__cdecl *t_havok_pair_create_callback)(long arg_0, long arg_1, long arg_2, long value);
 
-void *__cdecl function_2dae40(long arg_0, long arg_1, long arg_2, long value);
+void *__cdecl havok_swept_pair_agent_create(long arg_0, long arg_1, long arg_2, long value);
 
-struct dispatcher_2f98a0
+struct s_havok_pair_create_table
 {
 	char unknown0[0x18c];
-	create_function_2f98a0 functions[32][32];
+	t_havok_pair_create_callback functions[32][32];
 };
 
-result_2f98a0 __cdecl function_2f98a0(dispatcher_2f98a0 const *dispatcher, long first, long second);
+s_havok_pair_test_result __cdecl havok_dispatcher_uses_convex_agent(s_havok_pair_create_table const *dispatcher, long first, long second);
 
 // the test the pair table uses for whether a pair has a handler; registering
 // the handlers below puts the one above in place
-typedef result_2f98a0 (__cdecl *pair_test_2daf00)(dispatcher_2f98a0 const *dispatcher, long first, long second);
-pair_test_2daf00 g_461f0c = function_2f98a0;
+typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
+t_havok_pair_test_callback g_461f0c = havok_dispatcher_uses_convex_agent;
 
+// Tells whether a pair of shape kinds gets the swept pair object or passes the earlier test.
 // @retail 0x2daec0
-result_2f98a0 __cdecl function_2daec0(dispatcher_2f98a0 const *dispatcher, long first, long second)
+s_havok_pair_test_result __cdecl havok_shape_kinds_use_convex_pair(s_havok_pair_create_table const *dispatcher, long first, long second)
 {
-	if (dispatcher->functions[first][second] == function_2dae40)
+	if (dispatcher->functions[first][second] == havok_swept_pair_agent_create)
 	{
 		return true;
 	}
-	return function_2f98a0(dispatcher, first, second);
+	return havok_dispatcher_uses_convex_agent(dispatcher, first, second);
 }
 
-void __cdecl function_2ee500(void const *a, void const *b, void const *input, void *collector);
-void __cdecl function_2ee8b0(void const *a, void const *b, void const *input, void *collector);
-void __cdecl function_2fe830(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+void __cdecl havok_convex_query_penetrations(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_convex_query_closest_points(void const *a, void const *b, void const *input, void *collector);
+void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
 // registers handlers for pairs of shape types, each pair both ways round
 // where the pair differs
 // @retail 0x2daf00
-void __cdecl function_2daf00(s_1c3a40 *table)
+void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
 {
-	handlers_2e5d50 handlers;
-	handlers.handler[0] = (handler_2e5d50)function_2dae40;
-	handlers.handler[1] = (handler_2e5d50)function_2ee500;
-	handlers.handler[2] = (handler_2e5d50)function_2ee8b0;
-	handlers.handler[3] = (handler_2e5d50)function_2fe830;
-	table->function_2e5d50(&handlers, 23, 1);
-	table->function_2e5d50(&handlers, 1, 23);
-	table->function_2e5d50(&handlers, 23, 23);
-	g_461f0c = function_2daec0;
+	s_havok_agent_callbacks handlers;
+	handlers.handler[0] = (handler_2e5d50)havok_swept_pair_agent_create;
+	handlers.handler[1] = (handler_2e5d50)havok_convex_query_penetrations;
+	handlers.handler[2] = (handler_2e5d50)havok_convex_query_closest_points;
+	handlers.handler[3] = (handler_2e5d50)havok_pair_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, 23, 1);
+	table->havok_agent_table_register_pair(&handlers, 1, 23);
+	table->havok_agent_table_register_pair(&handlers, 23, 23);
+	g_461f0c = havok_shape_kinds_use_convex_pair;
 }
 
 class hkEntity;
-bool __cdecl function_279670(hkEntity *entity);
+bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity);
 
-struct motion_2daf70
+struct s_havok_swept_motion_view
 {
 	char unknown0[0x40];
 	__m128 velocity;
 };
 
-struct entity_2daf70
+struct s_havok_swept_entity_view
 {
 	char unknown0[0x3c];
-	motion_2daf70 const *motion;
+	s_havok_swept_motion_view const *motion;
 };
 
 // the side at the top of a chain of parents, which knows its entity
-struct root_2daf70
+struct s_havok_root_collidable
 {
-	body_2ee3f0 body;
+	s_havok_convex_query_body body;
 	char unknown10[0x20 - 0x10];
-	entity_2daf70 *entity;
+	s_havok_swept_entity_view *entity;
 };
 
-struct input_2daf70
+struct s_havok_swept_pair_input
 {
 	long field_0;
 	long field_4;
@@ -93,14 +94,14 @@ struct input_2daf70
 };
 
 // a vector of four copies of a float
-inline __m128 splat_2daf70(float value)
+inline __m128 havok_vector_repeat_number(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
 // a vector's squared length
-__forceinline float length_squared_2daf70(__m128 const &v)
+__forceinline float havok_sweep_length_squared(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
 	float result;
@@ -110,7 +111,7 @@ __forceinline float length_squared_2daf70(__m128 const &v)
 
 // a vector that can be set to a direction taken into a transform's frame, and
 // scaled
-struct vector_2daf70
+struct s_havok_local_sweep_vector
 {
 	__m128 value;
 
@@ -134,15 +135,15 @@ struct vector_2daf70
 
 	__forceinline void scale(float factor)
 	{
-		value = _mm_mul_ps(splat_2daf70(factor), value);
+		value = _mm_mul_ps(havok_vector_repeat_number(factor), value);
 	}
 };
 // a shape that moves on its own: its velocity in its frame, and the squared
 // speed below which it counts as still
-struct moving_shape_2daf70
+struct s_havok_swept_shape_motion
 {
 	char unknown0[0x10];
-	vector_2daf70 velocity;
+	s_havok_local_sweep_vector velocity;
 	float threshold;
 };
 
@@ -150,22 +151,22 @@ struct moving_shape_2daf70
 // sides move, starts the search state again when that changes, and queries
 // the pair without keeping a separating direction meanwhile
 // @retail 0x2daf70
-found_2ee610 convex_pair_2dae40::find_contact(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, kept_contact_2ee610 *out)
+s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, s_havok_convex_contact_candidate *out)
 {
-	input_2daf70 const *input = (input_2daf70 const *)input_;
-	found_2ee610 changed(false);
+	s_havok_swept_pair_input const *input = (s_havok_swept_pair_input const *)input_;
+	s_havok_convex_contact_result changed(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
 	if (a->shape->type() == 23)
 	{
-		moving_shape_2daf70 *shape = (moving_shape_2daf70 *)a->shape;
-		body_2ee3f0 const *root = a;
+		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)a->shape;
+		s_havok_convex_query_body const *root = a;
 		while (root->parent)
 		{
 			root = root->parent;
 		}
-		entity_2daf70 *entity = ((root_2daf70 const *)root)->entity;
-		if (length_squared_2daf70(entity->motion->velocity) > shape->threshold && function_279670((hkEntity *)entity))
+		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->threshold && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
 			shape->velocity.rotate_inverse(&a->placement->transform, entity->motion->velocity);
 			shape->velocity.scale(input->step);
@@ -179,14 +180,14 @@ found_2ee610 convex_pair_2dae40::find_contact(body_2ee3f0 const *a, body_2ee3f0 
 	}
 	if (b->shape->type() == 23)
 	{
-		moving_shape_2daf70 *shape = (moving_shape_2daf70 *)b->shape;
-		body_2ee3f0 const *root = b;
+		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)b->shape;
+		s_havok_convex_query_body const *root = b;
 		while (root->parent)
 		{
 			root = root->parent;
 		}
-		entity_2daf70 *entity = ((root_2daf70 const *)root)->entity;
-		if (length_squared_2daf70(entity->motion->velocity) > shape->threshold && function_279670((hkEntity *)entity))
+		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->threshold && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
 			shape->velocity.rotate_inverse(&b->placement->transform, entity->motion->velocity);
 			shape->velocity.scale(input->step);
@@ -207,13 +208,13 @@ found_2ee610 convex_pair_2dae40::find_contact(body_2ee3f0 const *a, body_2ee3f0 
 		goto query;
 	}
 	{
-		convex_2fefd0 const *first = a->shape;
-		convex_2fefd0 const *second = b->shape;
+		c_havok_pair_support_shape const *first = a->shape;
+		c_havok_pair_support_shape const *second = b->shape;
 		c_query_transform transform;
 		transform.inverse_product(&a->placement->transform, &b->placement->transform);
 		if (second->type() == 5)
 		{
-			state.function_2ff0c0(first, (triangle_2ff0c0 const *)second, &transform);
+			state.havok_convex_start_triangle_search(first, (s_havok_pair_search_triangle const *)second, &transform);
 		}
 		else
 		{
@@ -222,7 +223,7 @@ found_2ee610 convex_pair_2dae40::find_contact(body_2ee3f0 const *a, body_2ee3f0 
 		separation.m128_f32[3] = -1.0f;
 	}
 query:
-	found_2ee610 found = function_2ee610(a, b, input, out);
+	s_havok_convex_contact_result found = havok_convex_find_contact(a, b, input, out);
 	moving = now_moving;
 	*input->keep_separation = keep_separation;
 	return found;
@@ -230,23 +231,23 @@ query:
 
 // the same for a query that brings the pair's kept contact points up to date
 // @retail 0x2db2b0
-void convex_pair_2dae40::process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, void *out)
+void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, void *out)
 {
-	input_2daf70 const *input = (input_2daf70 const *)input_;
+	s_havok_swept_pair_input const *input = (s_havok_swept_pair_input const *)input_;
 	timer_add_2ebc80("TtConvexSweep");
-	found_2ee610 changed(false);
+	s_havok_convex_contact_result changed(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
 	if (a->shape->type() == 23)
 	{
-		moving_shape_2daf70 *shape = (moving_shape_2daf70 *)a->shape;
-		body_2ee3f0 const *root = a;
+		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)a->shape;
+		s_havok_convex_query_body const *root = a;
 		while (root->parent)
 		{
 			root = root->parent;
 		}
-		entity_2daf70 *entity = ((root_2daf70 const *)root)->entity;
-		if (length_squared_2daf70(entity->motion->velocity) > shape->threshold && function_279670((hkEntity *)entity))
+		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->threshold && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
 			shape->velocity.rotate_inverse(&a->placement->transform, entity->motion->velocity);
 			shape->velocity.scale(input->step);
@@ -260,14 +261,14 @@ void convex_pair_2dae40::process_contacts(body_2ee3f0 const *a, body_2ee3f0 cons
 	}
 	if (b->shape->type() == 23)
 	{
-		moving_shape_2daf70 *shape = (moving_shape_2daf70 *)b->shape;
-		body_2ee3f0 const *root = b;
+		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)b->shape;
+		s_havok_convex_query_body const *root = b;
 		while (root->parent)
 		{
 			root = root->parent;
 		}
-		entity_2daf70 *entity = ((root_2daf70 const *)root)->entity;
-		if (length_squared_2daf70(entity->motion->velocity) > shape->threshold && function_279670((hkEntity *)entity))
+		s_havok_swept_entity_view *entity = ((s_havok_root_collidable const *)root)->entity;
+		if (havok_sweep_length_squared(entity->motion->velocity) > shape->threshold && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
 			shape->velocity.rotate_inverse(&b->placement->transform, entity->motion->velocity);
 			shape->velocity.scale(input->step);
@@ -288,13 +289,13 @@ void convex_pair_2dae40::process_contacts(body_2ee3f0 const *a, body_2ee3f0 cons
 		goto query;
 	}
 	{
-		convex_2fefd0 const *first = a->shape;
-		convex_2fefd0 const *second = b->shape;
+		c_havok_pair_support_shape const *first = a->shape;
+		c_havok_pair_support_shape const *second = b->shape;
 		c_query_transform transform;
 		transform.inverse_product(&a->placement->transform, &b->placement->transform);
 		if (second->type() == 5)
 		{
-			state.function_2ff0c0(first, (triangle_2ff0c0 const *)second, &transform);
+			state.havok_convex_start_triangle_search(first, (s_havok_pair_search_triangle const *)second, &transform);
 		}
 		else
 		{
@@ -303,7 +304,7 @@ void convex_pair_2dae40::process_contacts(body_2ee3f0 const *a, body_2ee3f0 cons
 		separation.m128_f32[3] = -1.0f;
 	}
 query:
-	function_2eeb40(a, b, input, out);
+	havok_convex_update_contacts(a, b, input, out);
 	moving = now_moving;
 	*input->keep_separation = keep_separation;
 	timer_add_2ebc80("Et");

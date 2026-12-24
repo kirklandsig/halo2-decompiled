@@ -1,7 +1,7 @@
-#ifndef UNKNOWN_1DA540_H
-#define UNKNOWN_1DA540_H
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#ifndef COLLISION_DAMAGE_ENTRY_H
+#define COLLISION_DAMAGE_ENTRY_H
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_collision_damage_entry
 {
@@ -24,5 +24,5 @@ struct s_collision_damage_entry
 };
 
 /* an entry's construction: marks +0x7c unset (NONE) */
-void *__fastcall function_1da540(void *entry);
+void *__fastcall collision_damage_entry_initialize(void *entry);
 #endif

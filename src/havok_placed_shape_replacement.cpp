@@ -4,23 +4,24 @@
 // and in a world its bounds are brought up to date.
 #include "placed_shape_312800.h"
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
-class deletable_30b780
+class c_havok_replaced_shape
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// Retains the replacement shape, releases the old one and refreshes overlaps if the volume is in a world.
 // @retail 0x30b780
-void placed_shape_312800::function_30b780(shape_312800 *shape)
+void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume_shape *shape)
 {
 	shape->reference_count++;
 	field_54 = shape->slot_5();
-	referenced_2d88a0 *old = body.shape;
+	c_havok_referenced_object *old = body.shape;
 	if (--old->reference_count == 0)
 	{
-		if (function_279740((long)old))
+		if (havok_object_is_cache_resident((long)old))
 		{
 			old->reference_count = 1;
 		}
@@ -28,14 +29,14 @@ void placed_shape_312800::function_30b780(shape_312800 *shape)
 		{
 			// the deleting destructor, first in the vtable, without the null
 			// test `delete` adds
-			((deletable_30b780 *)old)->destroy(1);
+			((c_havok_replaced_shape *)old)->destroy(1);
 		}
 	}
 	body.shape = shape;
 	if (field_8)
 	{
-		bounds_312800 bounds;
-		shape->get_bounds(transform, ((world_312590 *)field_8)->tolerance->value, &bounds);
-		function_315a10(&bounds);
+		s_havok_query_volume_bounds bounds;
+		shape->get_bounds(transform, ((s_havok_volume_overlap_world *)field_8)->tolerance->value, &bounds);
+		havok_volume_update_overlaps(&bounds);
 	}
 }

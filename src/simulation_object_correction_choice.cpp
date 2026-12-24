@@ -1,20 +1,22 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0A9F20.CPP: the destructor of a reference object (vtable 0x452c1c)
+/* SIMULATION_OBJECT_CORRECTION_CHOICE.CPP: the destructor of a reference object (vtable 0x452c1c)
    whose enable/disable virtual is the library's c_a::v2 (0x2d7240), over a
    base (vtable 0x452c30) that frees itself to the allocator at 0x480118 with
    the size it keeps in its first word; and 0xa9f70, which selects how an
    object updates toward a target position */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
-#include "unknown_1efac0.h"
-#include "unknown_0a9f20.h"
+#include "havok_bsp_surface_keys.h"
+#include "counted_reference_objects.h"
 
-// @retail 0xa9f20 deleting c_reference_a9f20
+// Provides naming and type information for objects that carry an allocation size and reference count.
+// @retail 0xa9f20 deleting c_reference_object
 
+// Provides naming and type information for objects that carry an allocation size and reference count.
 // @retail 0xdc370
-c_reference_a9f20::~c_reference_a9f20()
+c_reference_object::~c_reference_object()
 {
     if (flags & 0x8000)
     {
@@ -28,16 +30,16 @@ c_z_capsule_temp::~c_z_capsule_temp()
 {
 }
 
-#include "unknown_0a58d0.h"
+#include "simulation_objects.h"
 
 #ifndef MAX
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif
 
-bool function_aa970(long index);
-point3f *function_b9dd0(long object_index, point3f *result);
-inline transform4x3f *function_ba160(long object_index, transform4x3f *matrix);
-bool function_1c5210(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
+bool biped_is_moving_freely(long index);
+point3f *object_get_world_position(long object_index, point3f *result);
+inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
+bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
 class c_part;
 struct s_pair_element;
@@ -55,7 +57,7 @@ struct s_part_table
 	c_part *get_shape(long index);
 };
 
-struct s_unit_view_a9f70
+struct s_corrected_object_view
 {
 	byte unknown000[0xb4];
 	long havok_component_index;
@@ -63,7 +65,7 @@ struct s_unit_view_a9f70
 	dword flags_134;
 };
 
-struct s_biped_definition_a9f70
+struct s_biped_shapes_definition_view
 {
 	byte unknown000[0x264];
 	s_part_table part_table;
@@ -84,20 +86,20 @@ extern real g_47f05c;
 
 /* picks how object_index moves to position (0 = ignore, 1 = snap, 2 = physics) */
 // @retail 0xa9f70
-long __stdcall function_a9f70(long object_index, long mode, point3f const *position)
+long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position)
 {
 	s_object_view *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	bool is_far = false;
 	bool is_near = false;
 	point3f current;
-	function_b9dd0(object_index, &current);
+	object_get_world_position(object_index, &current);
 	bool type_one = (bool)(((dword)(1 << object->type) >> 1) & 1);
 	if (position)
 	{
 		real near_distance = 0.2f;
-		if (function_aa970(object_index))
+		if (biped_is_moving_freely(object_index))
 		{
-			s_unit_view_a9f70 *active = (s_unit_view_a9f70 *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+			s_corrected_object_view *active = (s_corrected_object_view *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 			near_distance = field_bit_test(active->flags_134, 27) ? 1.5f : 0.8f;
 		}
 		real far_distance;
@@ -171,7 +173,7 @@ long __stdcall function_a9f70(long object_index, long mode, point3f const *posit
 		if (((s_object_header *)g_4e0300->data)[object_index & 0xffff].unknown03[0] == 0 && selection == 1)
 		{
 			s_object_view *biped = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-			s_biped_definition_a9f70 *definition = (s_biped_definition_a9f70 *)g_4e3b44[biped->definition_index & 0xffff].bytes;
+			s_biped_shapes_definition_view *definition = (s_biped_shapes_definition_view *)g_4e3b44[biped->definition_index & 0xffff].bytes;
 			c_z_shape_view *shape = (c_z_shape_view *)definition->part_table.get_shape(0);
 			if (shape->v5() == 7)
 			{
@@ -181,9 +183,9 @@ long __stdcall function_a9f70(long object_index, long mode, point3f const *posit
 				{
 					c_z_capsule_temp capsule(&capsule_shape->first_point, &capsule_shape->second_point, MAX(g_47f05c, capsule_shape->radius - margin));
 					transform4x3f matrix;
-					function_ba160(object_index, &matrix);
+					object_compute_world_transform(object_index, &matrix);
 					matrix.position = *position;
-					hit = function_1c5210(&matrix, &capsule, ((s_unit_view_a9f70 *)biped)->havok_component_index, 9);
+					hit = havok_shape_has_contact(&matrix, &capsule, ((s_corrected_object_view *)biped)->havok_component_index, 9);
 				}
 				if (hit)
 				{

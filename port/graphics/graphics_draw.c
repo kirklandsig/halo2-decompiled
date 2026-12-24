@@ -99,11 +99,11 @@ static void port_draw_end(void)
 }
 
 /* D3DDevice_Begin(primitive) and D3DDevice_End(): ten and nine game files
-   wrap vertex data calls in them (function_1ee60's lines, the menus'
+   wrap vertex data calls in them (immediate_primitive_begin's lines, the menus'
    quads); begin and end pair up.
 
    Lane 7's round 348: the game may write words of its own between the
-   two, which the graphics unit takes in their place: function_1ed70, the
+   two, which the graphics unit takes in their place: immediate_draw_line_strip, the
    outline of a rectangle, begins a strip of lines, writes its colour into
    the push buffer (register 9 as four bytes) and gives the corners by
    vertex data calls. So a vertex data call and the end read what the
@@ -152,7 +152,7 @@ static void port_vertex_end(void)
 }
 
 /* a vertex data register: the position is register 0 and -1 is the
-   vertex itself (function_34770 tests for -1); writing the position or
+   vertex itself (screen_grid_draw tests for -1); writing the position or
    the vertex ends a vertex */
 static void port_vertex_data(int index, float a, float b, float c, float d)
 {
@@ -175,7 +175,7 @@ static void port_vertex_data(int index, float a, float b, float c, float d)
 /* D3DDevice_SetVertexData2f/2s/4f/4ub/Color(index, ...): between begin
    and end (and the game's own push words), a register's two or four
    values. The two-value forms fill the other two with 0 and 1. The colour
-   and byte forms give each byte as a fraction of 255: function_363a0
+   and byte forms give each byte as a fraction of 255: interface_quad_draw_corners
    gives its colour in register 9 as a colour word, and the game's
    built-in program (g_43f2b0) moves register 9 straight to the colour
    output, whose parts run from 0 to 1. */
@@ -217,29 +217,29 @@ void WINAPI port_D3DDevice_SetVertexDataColor(int index, D3DCOLOR color)
 /* The words: a method word (the method's address in bits 2 to 12, its
    count of value words from bit 18, bit 30 when every value goes to the
    one address; graphics_push.h), then its values; a zero word does
-   nothing. What the game writes (function_4b220, function_23ed30,
-   function_1ef70):
-   - 0x17fc, begin and end: a primitive's kind begins it (function_4b220
+   nothing. What the game writes (push_buffer_draw_vertices, effect_sprite_draw_quad,
+   immediate_primitive_end):
+   - 0x17fc, begin and end: a primitive's kind begins it (push_buffer_draw_vertices
      writes g_43fdc0's 1, 2, 5, 8 and 6, the numbers the platform layer
      gives D3DPT_POINTLIST, LINELIST, TRIANGLELIST, QUADLIST and
-     TRIANGLESTRIP), 0 ends it (function_1ef70).
+     TRIANGLESTRIP), 0 ends it (immediate_primitive_end).
    - 0x1818, the inline vertex array (with bit 30): vertices one after
      another, each its registers' values in register order, for each
      register the attribute table gives a size (the table is the one
-     function_1c330 fills and function_1c710 passes to
+     vertex_shader_build_inputs fills and vertex_shader_apply passes to
      D3DDevice_SelectVertexShaderDirect: 16 entries of 16 bytes, the
-     third word the format, function_35790's codes: the type in the low
+     third word the format, vertex_element_get_device_type's codes: the type in the low
      four bits, 2 a float, 0 a colour word's bytes, 4 bytes in order, 1
      and 5 shorts, 6 three packed parts; the count of parts above it).
      The public descriptions of the graphics unit give that order and
      those types; each register's values take a whole number of words.
-   - 0x1a00 + register * 16 (four floats, function_23ed30's constant
+   - 0x1a00 + register * 16 (four floats, effect_sprite_draw_quad's constant
      inputs), 0x1880 + register * 8 (two floats), 0x1940 + register * 4
      (four bytes in one word, the first the lowest): a register's values,
      as D3DDevice_SetVertexData4f, 2f and 4ub; register 0's last value
      ends a vertex. */
 
-/* the game's attribute entry (function_1c330's output) */
+/* the game's attribute entry (vertex_shader_build_inputs's output) */
 struct port_attribute_entry
 {
 	int32_t stream;
@@ -348,8 +348,8 @@ static void port_inline_vertex(void)
 }
 
 /* where a stream's vertices are: the buffer word is a resource header
-   whose data word is the vertices' physical address (function_43890 sets
-   it to the buffer & 0x0fffffff, function_439d0 reads the vertices at data
+   whose data word is the vertices' physical address (decal_vertex_cache_initialize sets
+   it to the buffer & 0x0fffffff, decal_vertex_cache_get_vertices reads the vertices at data
    | 0x80000000); NULL when the header or its data cannot be the game's */
 static BYTE const *port_stream_base(DWORD buffer)
 {
@@ -1021,7 +1021,7 @@ static void port_push_method(DWORD method, DWORD value)
 			port_vertex_end();
 		}
 	}
-	/* the visibility tests' pair (function_20bb0): the pixel count cleared,
+	/* the visibility tests' pair (visibility_slots_draw): the pixel count cleared,
 	   then counted (graphics_visibility.c) */
 	else if (method == PORT_PUSH_REPORT_CLEAR)
 		port_visibility_clear(value);
@@ -1104,8 +1104,8 @@ void port_push_counts(unsigned long *read, unsigned long *passed)
    D3DDevice_DrawIndexedVertices(primitive, count, indices): the game draws
    from the streams it set (graphics_state.c keeps them) with the attribute
    table its program selection passed. Four game files call them
-   (unknown_01cf50.cpp, unknown_03bcb0.cpp, unknown_03f2b0.cpp,
-   unknown_224fd0.cpp): DrawVertices of quads and lists from a first
+   (render_device.cpp, render_queue.cpp, render_visibility_lists.cpp,
+   particle_mesh.cpp): DrawVertices of quads and lists from a first
    vertex, DrawIndexedVertices of strips and lists through 16-bit indices
    the game passes itself (D3DDevice_SetIndices's base, which its one
    caller gives as 0, is added). Each vertex is read from the streams

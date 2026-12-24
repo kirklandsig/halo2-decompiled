@@ -9,8 +9,9 @@ char *g_480154; // cursor
 char *g_480158; // limit
 char *g_48015c; // end
 
+// Initializes the shared timing buffer pointers and frees the buffer on destruction.
 // @retail 0x2d88a0
-scratch_owner_2d88a0::~scratch_owner_2d88a0()
+c_havok_timing_buffer_owner::~c_havok_timing_buffer_owner()
 {
 	g_memory_2d88a0->release(g_480150);
 	g_480150 = 0;
@@ -19,8 +20,9 @@ scratch_owner_2d88a0::~scratch_owner_2d88a0()
 	g_480158 = 0;
 }
 
+// Replaces the buffer of the timing marks by one of another size, if the size differs.
 // @retail 0x2d8910
-void __cdecl function_2d8910(long size)
+void __cdecl havok_timing_buffer_set_size(long size)
 {
 	if (size != g_48015c - g_480150)
 	{
@@ -32,4 +34,4 @@ void __cdecl function_2d8910(long size)
 	}
 }
 
-// @retail 0x2d8960 deleting scratch_owner_2d88a0
+// @retail 0x2d8960 deleting c_havok_timing_buffer_owner

@@ -8,10 +8,10 @@ extern __declspec(align(16)) const unsigned long g_4124a0[4];
 // with the two sides the other way round, the normals of the hits it adds
 // flipped back
 // @retail 0x2fb910
-void class_2fb150::function_2fb910(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+void c_havok_sphere_contact_welder::havok_reversed_sphere_welder_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {
 	int i = collector->hits->size;
-	function_2fb150(b, a, input, collector);
+	havok_sphere_welder_update_contacts(b, a, input, collector);
 	for (; i < collector->hits->size; i++)
 	{
 		__m128 *normal = &collector->hits->data[i].normal;

@@ -3,9 +3,10 @@
 // its description.
 #include "child_shape_2dbfc0.h"
 
+// Wraps a child shape and extends its bounds along the motion of the owning body.
 // @retail 0x2dbf10
-c_2dbfc0::c_2dbfc0(info_2dbf10 const &info)
-	: radius_base_2dbfc0(info), child(info.child)
+c_havok_swept_shape::c_havok_swept_shape(s_havok_swept_shape_description const &info)
+	: c_havok_sweep_radius_base(info), child(info.child)
 {
 	field_10 = _mm_setzero_ps();
 	child->reference_count++;

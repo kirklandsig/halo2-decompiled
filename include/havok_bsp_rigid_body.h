@@ -1,5 +1,5 @@
-#ifndef UNKNOWN_1C3B70_H
-#define UNKNOWN_1C3B70_H
+#ifndef HAVOK_BSP_RIGID_BODY_H
+#define HAVOK_BSP_RIGID_BODY_H
 #include "shape_query_base.h"
 #include "reference_counted_2d88a0.h"
 #include <stddef.h>
@@ -29,16 +29,16 @@ struct c_shape_global_owner : referenced_bounds_collection
 	}
 };
 
-struct info_2fc040;
-class class_2fc080_target;
+struct s_havok_child_wrapper_info;
+class c_havok_wrapped_ray_target;
 
-class c_1c5910 : public c_shape_query_base
+class c_havok_child_shape_wrapper : public c_shape_query_base
 {
 public:
-	union { c_havok_reference_counted *field_c; class_2fc080_target *target; };
-	c_1c5910() {}
-	explicit c_1c5910(info_2fc040 const &info);
-	explicit c_1c5910(c_havok_reference_counted *child)
+	union { c_havok_reference_counted *field_c; c_havok_wrapped_ray_target *target; };
+	c_havok_child_shape_wrapper() {}
+	explicit c_havok_child_shape_wrapper(s_havok_child_wrapper_info const &info);
+	explicit c_havok_child_shape_wrapper(c_havok_reference_counted *child)
 		: c_shape_query_base(1)
 	{
 		field_8 = 0;
@@ -46,23 +46,23 @@ public:
 		child->reference_count++;
 	}
 
-	virtual ~c_1c5910();
+	virtual ~c_havok_child_shape_wrapper();
 	virtual void *v3();
 	virtual long shape_kind() const { return 0x14; }
-	virtual void get_bounds(void const *transform, float tolerance, bounds_2fbcc0 *out) const;
-	virtual answer_2fbb70 cast_ray(ray_2fbb70 const *ray, hit_2fbb70 *hit) const;
+	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
+	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
 	static void *operator new(unsigned int size)
 	{
-		c_1c5910 *object = (c_1c5910 *)g_memory_2d88a0->allocate_block(size, 0x22);
+		c_havok_child_shape_wrapper *object = (c_havok_child_shape_wrapper *)g_memory_2d88a0->allocate_block(size, 0x22);
 		object->flags = (word)size;
 		return object;
 	}
 	static void *operator new(unsigned int, void *storage) { return storage; }
 };
 
-typedef char assert_child_holder_size[(sizeof(c_1c5910) == 0x10) ? 1 : -1];
-typedef char assert_child_holder_child[(offsetof(c_1c5910, field_c) == 0xc) ? 1 : -1];
+typedef char assert_child_holder_size[(sizeof(c_havok_child_shape_wrapper) == 0x10) ? 1 : -1];
+typedef char assert_child_holder_child[(offsetof(c_havok_child_shape_wrapper, field_c) == 0xc) ? 1 : -1];
 
 #endif

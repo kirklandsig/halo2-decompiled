@@ -1,16 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
 #include "counters_storage.h"
 #include "device_setup_storage.h"
-/* UNKNOWN_12B070.CPP: the main loop's timing: the time it started, and the
+/* MAIN_FRAME_TIMING.CPP: the main loop's timing: the time it started, and the
    lengths of the last 15 vertical blanks reported by the rasterizer */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0820f0.h"
+#include "link_connection.h"
 #include <xtl.h>
 #include <string.h>
 
-long __fastcall function_14280(void const *data);
+long __fastcall render_device_count_vblanks(void const *data);
 
 extern s_connection_counter g_4e6398;
 extern byte g_4e6388;
@@ -55,7 +55,7 @@ s_frame_timing g_frame_timing;
 // @retail 0x12b2a0
 void __cdecl main_vblank_callback(D3DVBLANKDATA *data)
 {
-	long count = function_14280(data);
+	long count = render_device_count_vblanks(data);
 
 	if (count > 0)
 	{
@@ -64,8 +64,9 @@ void __cdecl main_vblank_callback(D3DVBLANKDATA *data)
 	}
 }
 
+// Starts the clock of the main loop and the count of vertical blanks.
 // @retail 0x12b070
-void function_12b070(void)
+void main_frame_timing_reset(void)
 {
 	g_4e6390.parts.low = GetTickCount();
 	g_4e6390.parts.high = 0;
@@ -76,7 +77,7 @@ void function_12b070(void)
 	memset(g_4e6400.counts, 0, sizeof(g_4e6400.counts));
 }
 
-/* the vertical blank count (unknown_123b30.cpp) and the one of the last frame */
+/* the vertical blank count (game_state_memory.cpp) and the one of the last frame */
 
 #define VBLANK_COUNT (*(__int64 volatile *)&g_485ab0)
 #define LAST_FRAME_VBLANK_COUNT (*(__int64 *)&g_4e6398)
@@ -112,8 +113,9 @@ void main_time_wait_for_vblank(void)
 	}
 }
 
+// Tells whether frames are timed to vertical blanks: an interval is set and a game is in progress.
 // @retail 0x12b3c0
-bool function_12b3c0(void)
+bool main_time_is_synced_to_vblank(void)
 {
 	bool result = true;
 
@@ -150,7 +152,7 @@ bool window_manager_main_menu_focused(void);
    one the last frame asked for, plus the interval the game asks for), the
    tick count, and the frame's length in seconds (at most 10) */
 // @retail 0x12b0e0
-real function_12b0e0(void)
+real main_time_advance_frame(void)
 {
 	real local_0;
 	dword now = GetTickCount();
@@ -166,7 +168,7 @@ real function_12b0e0(void)
 	else
 		game_time = 0;
 	next = target;
-	if (function_12b3c0())
+	if (main_time_is_synced_to_vblank())
 	{
 		g_4e63ba = g_485aca;
 		if (g_4e6948->flag1120 && (g_4e6948->state != 3 || window_manager_main_menu_focused()))

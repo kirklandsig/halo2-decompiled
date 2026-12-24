@@ -3,7 +3,7 @@
 #ifndef FILES_H
 #define FILES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <stddef.h>
 
@@ -14,7 +14,7 @@ enum e_file_reference_flags
 	_file_reference_flag_is_file = 1 << 0 /* clear for a directory */
 };
 
-/* the flags of function_136970 (open) */
+/* the flags of file_ref_open (open) */
 enum e_file_open_flags
 {
 	_file_open_flag_read = 1 << 0,
@@ -28,7 +28,7 @@ enum e_file_open_flags
 	_file_open_flag_sequential_scan = 1 << 8
 };
 
-/* why function_136970 (open) failed */
+/* why file_ref_open (open) failed */
 enum e_file_open_error
 {
 	_file_open_error_none = 0,
@@ -42,7 +42,7 @@ enum e_file_open_error
 
 /* a file reference: a path that names a file or a directory, and the open
    file's handle and position */
-struct s_type_acf665
+struct s_file_path_record
 {
 	dword signature; /* FILE_REFERENCE_SIGNATURE */
 	word flags; /* e_file_reference_flags */
@@ -51,25 +51,25 @@ struct s_type_acf665
 	HANDLE handle;
 	dword position;
 };
-typedef char assert_file_reference_size[(sizeof(s_type_acf665) == 0x110) ? 1 : -1];
-typedef char assert_file_reference_handle[(offsetof(s_type_acf665, handle) == 0x108) ? 1 : -1];
+typedef char assert_file_reference_size[(sizeof(s_file_path_record) == 0x110) ? 1 : -1];
+typedef char assert_file_reference_handle[(offsetof(s_file_path_record, handle) == 0x108) ? 1 : -1];
 
-void function_137320(char *path, const char *name);
-void function_1373c0(char *path);
-s_type_acf665 *file_ref_create(s_type_acf665 *file, bool directory, const char *name);
-bool function_1367d0(s_type_acf665 *file);
-bool file_ref_delete(s_type_acf665 *file);
-bool function_1368f0(s_type_acf665 *file);
-bool function_136970(s_type_acf665 *file, dword flags, dword *error);
-bool function_136bb0(s_type_acf665 *file);
-bool file_ref_seek(s_type_acf665 *file, dword position, bool silent);
-bool file_ref_truncate(s_type_acf665 *file, dword position);
-bool file_ref_read(s_type_acf665 *file, dword size, void *buffer, bool silent);
-bool function_136d00(s_type_acf665 *file, dword size, const void *buffer);
-bool file_ref_read_at(s_type_acf665 *file, dword position, dword size, bool silent, void *buffer);
-bool file_ref_write_at(s_type_acf665 *file, dword position, dword size, const void *buffer);
-bool file_ref_modified_time(s_type_acf665 *file, FILETIME *time);
+void file_path_append_name(char *path, const char *name);
+void file_path_string_cut_last_part(char *path);
+s_file_path_record *file_ref_create(s_file_path_record *file, bool directory, const char *name);
+bool file_ref_create_on_disk(s_file_path_record *file);
+bool file_ref_delete(s_file_path_record *file);
+bool file_ref_exists(s_file_path_record *file);
+bool file_ref_open(s_file_path_record *file, dword flags, dword *error);
+bool file_ref_close(s_file_path_record *file);
+bool file_ref_seek(s_file_path_record *file, dword position, bool silent);
+bool file_ref_truncate(s_file_path_record *file, dword position);
+bool file_ref_read(s_file_path_record *file, dword size, void *buffer, bool silent);
+bool file_ref_write(s_file_path_record *file, dword size, const void *buffer);
+bool file_ref_read_at(s_file_path_record *file, dword position, dword size, bool silent, void *buffer);
+bool file_ref_write_at(s_file_path_record *file, dword position, dword size, const void *buffer);
+bool file_ref_modified_time(s_file_path_record *file, FILETIME *time);
 void file_ref_clock_time(FILETIME *time);
-bool file_ref_size(s_type_acf665 *file, dword *size);
+bool file_ref_size(s_file_path_record *file, dword *size);
 
 #endif

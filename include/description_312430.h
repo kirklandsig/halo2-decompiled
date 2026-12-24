@@ -8,40 +8,40 @@
 #include "matrix_compare_2da7f0.h"
 #include <string.h>
 
-struct pair_312430
+struct s_havok_description_property
 {
 	long field_0;
 	long field_4;
 };
 
-struct pairs_312430
+struct s_havok_description_property_array
 {
-	ELEMENTS_2D91D0_MEMBERS(pair_312430)
-	pair_312430 &operator[](int index) { return data[index]; }
-	pair_312430 const &operator[](int index) const { return data[index]; }
+	ELEMENTS_2D91D0_MEMBERS(s_havok_description_property)
+	s_havok_description_property &operator[](int index) { return data[index]; }
+	s_havok_description_property const &operator[](int index) const { return data[index]; }
 	// stores a copy of `value` after the last element, with room already made
-	void append_unchecked(pair_312430 const *value)
+	void append_unchecked(s_havok_description_property const *value)
 	{
 		long index = size;
-		pair_312430 *items = data;
-		pair_312430 saved = *value;
+		s_havok_description_property *items = data;
+		s_havok_description_property saved = *value;
 		memcpy(&items[index], &saved, sizeof(saved));
 		size++;
 	}
 };
 
-struct description_312430
+struct s_havok_world_object_description
 {
 	// no owner, an empty array that owns nothing, field_8 set (0x315b50)
-	description_312430();
+	s_havok_world_object_description();
 
 	long field_0;
 	void *field_4;
 	unsigned char field_8;
-	pairs_312430 pairs;
+	s_havok_description_property_array pairs;
 };
 
-class class_312430
+class c_havok_object_property_view
 {
 public:
 	char unknown0[0xc];
@@ -50,33 +50,33 @@ public:
 	unsigned char field_24;
 	long field_28;
 	char unknown2c[0x30 - 0x2c];
-	pairs_312430 pairs;
+	s_havok_description_property_array pairs;
 
 	// fills the description from the object
-	void function_312430(description_312430 *description) const;
+	void havok_world_object_get_description(s_havok_world_object_description *description) const;
 	// sets the object from the description
-	void function_3124c0(description_312430 const *description);
+	void havok_world_object_apply_properties(s_havok_world_object_description const *description);
 };
 
 // the object's motion (0x3115a0 reads it) and something it asks a yes-or-no
 // question of
-class motion_3115a0;
-class query_3115a0;
+class c_havok_motion_export_view;
+class c_havok_deactivator_kind_query;
 
 // an object that adds a byte and a word to the description
-struct description_30bd90 : description_312430
+struct s_havok_entity_description : s_havok_world_object_description
 {
 	// the byte set and the word -1 (0x315be0)
-	description_30bd90();
+	s_havok_entity_description();
 
 	unsigned char field_18;
 	short field_1a;
 };
 
-class class_30bd90 : public class_312430
+class c_havok_entity_configuration : public c_havok_object_property_view
 {
 public:
-	motion_3115a0 *motion;
+	c_havok_motion_export_view *motion;
 	char unknown40[0x44 - 0x40];
 	// the group the object is simulated in, if any
 	void *group;
@@ -84,36 +84,36 @@ public:
 	char unknown49[0x4c - 0x49];
 	long field_4c;
 	long field_50;
-	query_3115a0 *query;
+	c_havok_deactivator_kind_query *query;
 	char unknown58[0x5c - 0x58];
 	short field_5c;
 
-	void function_30bd90(description_30bd90 *description) const;
-	void function_30be80(description_30bd90 const *description);
+	void havok_entity_get_description(s_havok_entity_description *description) const;
+	void havok_entity_apply_description(s_havok_entity_description const *description);
 };
 
 // a description that adds nothing it sets when built (0x315b80)
-struct description_315b80 : description_312430
+struct s_havok_query_volume_description : s_havok_world_object_description
 {
-	description_315b80();
+	s_havok_query_volume_description();
 };
 
 // a transform: three rotation columns and a translation
-struct transform_312630
+struct s_havok_query_transform
 {
-	matrix_2da7f0 rotation;
+	s_havok_comparable_matrix rotation;
 	__m128 translation;
 
 	// whether the two are the same within a tolerance (0x312630)
-	bool_result_2da7f0 equal_within(transform_312630 const &other, float tolerance) const;
+	s_havok_matrix_comparison_result equal_within(s_havok_query_transform const &other, float tolerance) const;
 };
 
 // one that adds a transform, built as the identity (0x315ba0)
-struct description_315ba0 : description_315b80
+struct s_havok_placed_shape_description : s_havok_query_volume_description
 {
-	description_315ba0();
+	s_havok_placed_shape_description();
 
-	transform_312630 transform;
+	s_havok_query_transform transform;
 };
 
 #endif

@@ -1,13 +1,14 @@
 // @flags /O2 /Gr
-/* UNKNOWN_11C920.CPP: case-insensitive string comparison.
-   See docs/unknown_11c920.md for the symbol mapping. Existing bounded-length and
+/* STRING_COMPARE_IGNORE_CASE.CPP: case-insensitive string comparison.
+   See docs/string_compare_ignore_case.md for the symbol mapping. Existing bounded-length and
    formatting helpers remain in their upstream translation units. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <wctype.h>
 
+// Compares two strings without regard to case: -1, 0 or 1.
 // @retail 0x11c920
-int function_11c920(char const *s1, char const *s2)
+int string_compare_ignore_case(char const *s1, char const *s2)
 {
 	int c1 = towlower(*s1);
 	int c2 = towlower(*s2);

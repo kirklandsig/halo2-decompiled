@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_025600.CPP: showing an object's name with a caption (an outside
+/* OBJECT_CAMERA.CPP: showing an object's name with a caption (an outside
    function lane A's script evaluator 0x2a2f00 needs) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 #include "object_markers.h"
 
-/* the object name caption (g_4b9970, defined in unknown_29f5b0.cpp):
+/* the object name caption (g_4b9970, defined in hs_game_evaluators.cpp):
    the object, its name, a string id and how long to show it */
 struct s_object_name_caption
 {
@@ -24,8 +24,8 @@ extern long g_4b9970[12];
 extern byte g_5093fc;
 extern transform4x3f *g_4687d0;
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-transform4x3f *function_b8c00(long object_index, long *node_count);
+s_object *object_try_get(long object_index, dword type_mask);
+transform4x3f *object_nodes_get(long object_index, long *node_count);
 
 /* the scenario's object names (g_4e0350 +0x4c), 0x24 bytes each */
 struct s_scenario_object_name
@@ -40,16 +40,16 @@ struct s_scenario_object_names_view
 	s_scenario_object_name *object_names;
 };
 
-struct s_25600_object
+struct s_object_name_view
 {
 	byte unknown00[0xac];
 	short name_index;
 };
 
-struct s_25600_object_header
+struct s_object_name_header_view
 {
 	byte unknown00[8];
-	s_25600_object *object;
+	s_object_name_view *object;
 };
 
 inline void object_name_caption_reset(void)
@@ -58,15 +58,17 @@ inline void object_name_caption_reset(void)
 	g_4b9970[0] = NONE;
 }
 
+// Turns the object camera off and forgets its object.
 // @retail 0x255e0
-void function_255e0(void)
+void object_camera_clear(void)
 {
 	object_name_caption_reset();
 	g_5093fc = false;
 }
 
+// Attaches the object camera to a marker of an object, with a field of view of 10 to 160 degrees.
 // @retail 0x25600
-void function_25600(long object_index, long string_handle, real seconds)
+void object_camera_set(long object_index, long string_handle, real seconds)
 {
 	s_scenario_object_names_view *scenario = (s_scenario_object_names_view *)g_4e0350;
 
@@ -78,7 +80,7 @@ void function_25600(long object_index, long string_handle, real seconds)
 		if (object_index != NONE)
 		{
 			s_object_name_caption *caption = (s_object_name_caption *)g_4b9970;
-			s_25600_object *object = ((s_25600_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+			s_object_name_view *object = ((s_object_name_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 
 			strncpy(caption->name, scenario->object_names[object->name_index].name, sizeof(caption->name));
 			caption->name[sizeof(caption->name) - 1] = 0;
@@ -112,8 +114,9 @@ void function_25600(long object_index, long string_handle, real seconds)
 	}
 }
 
+// Gives the transform of the camera marker, or of the first node of the object; false when there is none.
 // @retail 0x256f0
-bool function_256f0(transform4x3f *out)
+bool object_camera_get_transform(transform4x3f *out)
 {
 	transform4x3f matrix = *g_4687d0;
 	bool result = false;
@@ -121,14 +124,14 @@ bool function_256f0(transform4x3f *out)
 	if (g_4e0350 && caption->object_index != NONE)
 	{
 		long object_index = caption->object_index;
-		s_25600_object *object = (s_25600_object *)function_badc0(object_index, (dword)NONE);
+		s_object_name_view *object = (s_object_name_view *)object_try_get(object_index, (dword)NONE);
 		if (object && object->name_index != NONE)
 		{
 			long marker_name = caption->string_handle;
 			if (marker_name)
 			{
 				s_object_marker markers[2];
-				long count = function_b8d30(object_index, marker_name, markers, 2, false);
+				long count = object_find_markers(object_index, marker_name, markers, 2, false);
 				if (count > 0)
 				{
 					matrix = markers[0].matrix;
@@ -140,7 +143,7 @@ bool function_256f0(transform4x3f *out)
 				marker_name = caption->string_handle;
 			}
 			long node_count = 0;
-			transform4x3f *nodes = function_b8c00(object_index, &node_count);
+			transform4x3f *nodes = object_nodes_get(object_index, &node_count);
 			if (!caption->missing_marker && marker_name)
 				caption->missing_marker = true;
 			if (node_count > 0)
@@ -149,7 +152,7 @@ bool function_256f0(transform4x3f *out)
 				result = true;
 			}
 			else
-				function_255e0();
+				object_camera_clear();
 		}
 	}
 done:

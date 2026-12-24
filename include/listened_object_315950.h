@@ -6,10 +6,10 @@
 // deleting destructor 0x30b450).
 #include "reference_holder_30b3a0.h"
 
-class listener_315950
+class c_havok_volume_destruction_listener
 {
 public:
-	virtual void object_destroyed(c_reference_a9f20 *object) = 0;
+	virtual void object_destroyed(c_reference_object *object) = 0;
 };
 
 // arrays of 4-byte elements that give their blocks back when destroyed
@@ -31,17 +31,17 @@ public:
 	}
 
 WORDS_315950(words_315950, long);
-WORDS_315950(listeners_315950, listener_315950 *);
+WORDS_315950(listeners_315950, c_havok_volume_destruction_listener *);
 
-class class_315950 : public class_30b3a0
+class c_havok_observed_query_volume : public c_havok_world_shape_owner
 {
 public:
-	__forceinline class_315950() { collidable.owner = this; }
+	__forceinline c_havok_observed_query_volume() { collidable.owner = this; }
 
 	words_315950 words;
 	listeners_315950 listeners;
 
-	virtual ~class_315950();
+	virtual ~c_havok_observed_query_volume();
 	virtual void *v3();
 #if GAME_BUILD
 	// The world calls every volume through these slots (retail's table

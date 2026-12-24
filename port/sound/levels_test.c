@@ -21,9 +21,9 @@
      of its bin 10, the rooms' input, moves: the room gives back what the
      rooms' bin took by itself, after the sound.
    - "impulse": the game's two impulse buffers as its start-up makes them
-     (function_221490: a looping buffer of its own samples routed to bin
+     (sound_driver_create_impulse_buffer: a looping buffer of its own samples routed to bin
      14 at full level, playing silence at no volume) and three starts of a
-     curve as function_21f720 makes them (paused, rewritten through the
+     curve as sound_driver_trigger_impulse makes them (paused, rewritten through the
      lock, resumed, sought to its first byte, given full volume): the first
      buffer's with no frame rendered between the calls, the second's with
      a millisecond between the seek and the volume (rendered silent, as the
@@ -35,7 +35,7 @@
      the known sound from its first sample, and each time a level's glide
      5 ms on its way when a packet follows at the same device frame: after
      the flush the game makes before a channel starts a sound
-     (function_21ec00, function_21f5d0), after a timed flush with no
+     (sound_driver_begin_frame, sound_driver_reset_channel), after a timed flush with no
      release, both with new levels (a start: its own level from its first
      frame), and after a packet that ended by itself there (the same
      sound's next packet: the glide goes on).
@@ -328,7 +328,7 @@ static void impulse_work(LPDIRECTSOUND device, unsigned ms)
     }
 }
 
-/* A start of the curve in B as function_21f720 makes it: with REWRITE the
+/* A start of the curve in B as sound_driver_trigger_impulse makes it: with REWRITE the
    pause, the rewrite through the lock and the resume first (a new curve),
    then the seek to the first byte and full volume, GAP_MS between those
    two. Prints START. */

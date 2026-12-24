@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 
 // @retail 0x319a20
-void class_311890::inertia(__m128 *rows) const
+void c_havok_sphere_motion::inertia(__m128 *rows) const
 {
 	float inverse = 1.0f / mass;
 	rows[0] = _mm_setzero_ps();
@@ -16,7 +16,7 @@ void class_311890::inertia(__m128 *rows) const
 	rows[2].m128_f32[2] = inverse;
 }
 
-void class_311890::get_inverse_inertia(__m128 *out) const
+void c_havok_sphere_motion::get_inverse_inertia(__m128 *out) const
 {
-	class_311890::inertia(out);
+	c_havok_sphere_motion::inertia(out);
 }

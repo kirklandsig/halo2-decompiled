@@ -1,8 +1,8 @@
 /* port/runtime/times_test.cpp: tests of the system time, local time and
    file time calls through the game's declarations: 100-nanosecond units
-   (start_prompt_screen.cpp), CompareFileTime's -1/0/1 (unknown_214c30.cpp,
-   unknown_234c64.cpp), the date fields function_139030 reads, and the
-   conversions unknown_2c4e9c.cpp makes to show a message's time. */
+   (start_prompt_screen.cpp), CompareFileTime's -1/0/1 (cache_file_slots.cpp,
+   window_channels.cpp), the date fields local_time_get reads, and the
+   conversions profile_and_variant_screens.cpp makes to show a message's time. */
 
 #include "test.h"
 #include "test_root.h"
@@ -34,7 +34,7 @@ int main()
 
 	/* compares */
 	FILETIME a = file_time(0x0000000100000000ULL), b = file_time(0x00000000ffffffffULL), c = file_time(0x0000000100000000ULL);
-	TEST_CHECK("CompareFileTime", "later is exactly 1 (unknown_234c64.cpp)", CompareFileTime(&a, &b) == 1);
+	TEST_CHECK("CompareFileTime", "later is exactly 1 (window_channels.cpp)", CompareFileTime(&a, &b) == 1);
 	TEST_CHECK("CompareFileTime", "earlier is below 0", CompareFileTime(&b, &a) < 0);
 	TEST_CHECK("CompareFileTime", "equal is 0", CompareFileTime(&a, &c) == 0);
 	TEST_CHECK("CompareFileTime", "orders the system time", CompareFileTime(&second, &first) == 1);

@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
 // @flags /O2 /Gr
@@ -7,7 +7,7 @@
 // summary, so 0x251f8d keeps the message in EDI across the call as retail does (0x251f8d 20 -> MATCH; the
 // lever is andrewnakas's, #1417).
 // @retail 0x217b70
-inline dword function_217b70(word const *text)
+inline dword unicode_string_length_bounded(word const *text)
 {
 	dword length;
 	for (length = 0; length < 255; length++)
@@ -31,8 +31,9 @@ wchar_t const *saved_game_type_get_assault_name(long language);
 wchar_t const *saved_game_type_get_territories_name(long language);
 wchar_t const *saved_game_type_get_playlist_name(long language);
 
+// Copies the localized default profile name or save type label, leaving an empty string for an unknown ID.
 // @retail 0x217a80
-void function_217a80(long string_handle_2, long language, word *buffer)
+void saved_game_get_localized_name(long string_handle_2, long language, word *buffer)
 {
 	const word *text = L"";
 	switch (string_handle_2)

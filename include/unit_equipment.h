@@ -1,10 +1,10 @@
 /* UNIT_EQUIPMENT.H: deleting the equipment a unit carries. Retail expands this body in 0xc42e0 and 0xc4880
-   (unit_object_type.cpp) and has an out-of-line copy of it, 0xccd20 (unknown_0ccd20.cpp) */
+   (unit_object_type.cpp) and has an out-of-line copy of it, 0xccd20 (unit_carried_item_removal.cpp) */
 
 #ifndef UNIT_EQUIPMENT_H
 #define UNIT_EQUIPMENT_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 struct s_unit_equipment_view
@@ -19,7 +19,7 @@ struct s_unit_equipment_header
 	s_unit_equipment_view *unit;
 };
 
-void __stdcall function_b8540(long object_index);
+void __stdcall object_request_deletion(long object_index);
 
 static inline void carried_equipment_delete(long unit_index)
 {
@@ -27,7 +27,7 @@ static inline void carried_equipment_delete(long unit_index)
 
 	if (unit->equipment_index != NONE)
 	{
-		function_b8540(unit->equipment_index);
+		object_request_deletion(unit->equipment_index);
 		unit->equipment_index = NONE;
 	}
 }

@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 // @flags /O2 /Ob1 /Gr
@@ -6,7 +6,7 @@
 /* The team helpers of the multiplayer globals (g_4e9ae8): the mask of the
    active teams at +0xc and the team table at +0xc18 (a count, then entries of
    16 bytes). Decompiled by lane O because the engine at 0x459d18
-   (unknown_2420a0.cpp) calls them with register arguments. Retail never
+   (ctf_assault.cpp) calls them with register arguments. Retail never
    inlines them, hence /Ob1. */
 
 struct s_team_entry
@@ -26,7 +26,7 @@ struct s_team_globals
 	s_team_entry teams[1];
 };
 
-/* a copy of function_15eaf0 (unknown_15b2f0.cpp), which retail inlines here */
+/* a copy of game_engine_is_team_game (game_engine_state_queries.cpp), which retail inlines here */
 static inline bool game_has_teams()
 {
 	bool result = false;
@@ -37,8 +37,9 @@ static inline bool game_has_teams()
 	return result;
 }
 
+// Finds the first objective record for the given team or returns null if there is none.
 // @retail 0x15e410
-s_team_entry *function_15e410(short team)
+s_team_entry *game_engine_find_team_entry(short team)
 {
 	s_team_globals *g = (s_team_globals *)g_4e9ae8;
 	s_team_entry *result = 0;
@@ -58,8 +59,9 @@ s_team_entry *function_15e410(short team)
 	return result;
 }
 
+// Checks whether team play is enabled and at least one player is currently on the team.
 // @retail 0x161e10
-bool function_161e10(long team)
+bool game_engine_team_has_players(long team)
 {
 	bool result = false;
 
@@ -69,8 +71,9 @@ bool function_161e10(long team)
 	return result;
 }
 
+// Finds the next team with players, wrapping around and returning -1 if there is no other team.
 // @retail 0x161eb0
-long function_161eb0(long team)
+long game_engine_next_playing_team(long team)
 {
 	long result = NONE;
 

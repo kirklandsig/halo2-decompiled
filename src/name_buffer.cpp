@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* UNKNOWN_08CC20.CPP: a name string setter */
+/* NAME_BUFFER.CPP: a name string setter */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <wchar.h>
 
 struct s_name_buffer
@@ -9,8 +9,9 @@ struct s_name_buffer
 	wchar_t name[256];
 };
 
+// Copies a wide string into a buffer of 256 characters and always ends it with a zero.
 // @retail 0x8cc20
-void function_08cc20(s_name_buffer *buffer, const wchar_t *name)
+void name_buffer_set(s_name_buffer *buffer, const wchar_t *name)
 {
 	wcsncpy(buffer->name, name, 255);
 	buffer->name[255] = 0;

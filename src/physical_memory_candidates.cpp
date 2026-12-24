@@ -2,7 +2,7 @@
 /* PHYSICAL_MEMORY_CANDIDATES.CPP: the physical memory allocator's
    (physical_memory.h) choice between two blocks it could free */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "physical_memory.h"
 
 /* the part of a candidate block (0x13d370's s_block_candidate) read here: the

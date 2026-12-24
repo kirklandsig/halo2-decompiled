@@ -7,7 +7,7 @@
 #include "placed_shape_312800.h"
 
 // what the cast is given: where it ends, two values and a tolerance
-struct cast_30b810
+struct s_havok_volume_cast_request
 {
 	__m128 end;
 	long field_10;
@@ -15,7 +15,7 @@ struct cast_30b810
 };
 
 // the world's settings the cast starts from (16 bytes)
-struct settings_30b810
+struct s_havok_world_cast_settings
 {
 	long field_0;
 	long field_4;
@@ -23,8 +23,8 @@ struct settings_30b810
 	long field_c;
 };
 
-// the cast as the shape functions take it (src/unknown_30b710.cpp)
-class class_30b710
+// the cast as the shape functions take it (src/havok_linear_cast_path.cpp)
+class c_havok_linear_cast_path
 {
 public:
 	char unknown0[8];
@@ -37,79 +37,80 @@ public:
 	void set(__m128 const *vector_, long value);
 };
 
-struct cast_input_30b810 : class_30b710
+struct s_havok_pair_cast_input : c_havok_linear_cast_path
 {
-	cast_input_30b810()
+	s_havok_pair_cast_input()
 	{
 		*(float *)unknown20 = 1.0f / 8388608.0f;
 	}
 };
 
 // a collidable the object overlaps: its shape first
-struct collidable_30b810
+struct s_havok_volume_cast_body
 {
-	shape_312800 *shape;
+	c_havok_query_volume_shape *shape;
 };
 
-typedef void (__cdecl *cast_function_30b810)(void *collidable, collidable_30b810 *other,
-	cast_input_30b810 const *input, void *collector, void *start_collector);
+typedef void (__cdecl *cast_function_30b810)(void *collidable, s_havok_volume_cast_body *other,
+	s_havok_pair_cast_input const *input, void *collector, void *start_collector);
 
-struct dispatcher_30b810
+struct s_havok_linear_cast_dispatcher
 {
 	char unknown0[0x318c];
 	cast_function_30b810 functions[1];
 };
 
-struct world_30b810
+struct s_havok_volume_cast_world
 {
 	char unknown0[0xc8];
-	dispatcher_30b810 *dispatcher;
-	settings_30b810 *settings;
+	s_havok_linear_cast_dispatcher *dispatcher;
+	s_havok_world_cast_settings *settings;
 };
 
-class cast_volume_30b810 : public placed_shape_312800
+class c_havok_linear_cast_volume : public c_havok_placed_query_shape
 {
 public:
-	collidable_30b810 **bodies;
+	s_havok_volume_cast_body **bodies;
 	long body_count;
 
-	void function_30b810(__m128 const *start, cast_30b810 const *cast, void *collector, void *start_collector);
+	void havok_transform_volume_linear_cast(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector, void *start_collector);
 };
 
+// Extends the volume bounds along the path and casts its shape against each overlapping body.
 // @retail 0x30b810
-void cast_volume_30b810::function_30b810(__m128 const *start, cast_30b810 const *cast, void *collector,
+void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector,
 	void *start_collector)
 {
 	transform.translation = *start;
-	bounds_312800 bounds;
-	((shape_312800 *)body.shape)->get_bounds(transform, ((world_312590 *)field_8)->tolerance->value + cast->tolerance,
+	s_havok_query_volume_bounds bounds;
+	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)field_8)->tolerance->value + cast->tolerance,
 		&bounds);
 	__m128 path = _mm_sub_ps(cast->end, *start);
 	__m128 zero = _mm_setzero_ps();
 	bounds.minimum = _mm_add_ps(bounds.minimum, _mm_min_ps(zero, path));
 	bounds.maximum = _mm_add_ps(bounds.maximum, _mm_max_ps(zero, path));
-	function_315a10(&bounds);
-	world_30b810 *world = (world_30b810 *)field_8;
-	cast_input_30b810 input;
-	settings_30b810 const *from = world->settings;
-	settings_30b810 *to = (settings_30b810 *)&input;
+	havok_volume_update_overlaps(&bounds);
+	s_havok_volume_cast_world *world = (s_havok_volume_cast_world *)field_8;
+	s_havok_pair_cast_input input;
+	s_havok_world_cast_settings const *from = world->settings;
+	s_havok_world_cast_settings *to = (s_havok_world_cast_settings *)&input;
 	to->field_0 = from->field_0;
 	to->field_4 = from->field_4;
 	to->field_8 = from->field_8;
 	to->field_c = from->field_c;
 	input.set(&path, *(long const *)&cast->tolerance);
 	*(long *)input.unknown20 = cast->field_10;
-	dispatcher_30b810 *dispatcher = world->dispatcher;
+	s_havok_linear_cast_dispatcher *dispatcher = world->dispatcher;
 	for (int i = body_count - 1; i >= 0; i--)
 	{
-		collidable_30b810 **other = &bodies[i];
+		s_havok_volume_cast_body **other = &bodies[i];
 		long kind = (long)(*other)->shape->slot_5();
 		dispatcher->functions[((long)field_54 << 5) + kind](&body.shape, *other, &input, collector, start_collector);
 	}
 }
 
-void c_contact_query_transform_volume::cast_bodies(__m128 const *start, cast_30b810 const *cast,
+void c_contact_query_transform_volume::cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast,
 	void *collector, void *start_collector)
 {
-	((cast_volume_30b810 *)this)->function_30b810(start, cast, collector, start_collector);
+	((c_havok_linear_cast_volume *)this)->havok_transform_volume_linear_cast(start, cast, collector, start_collector);
 }

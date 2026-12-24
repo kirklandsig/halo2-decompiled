@@ -3,16 +3,16 @@
 // Havok (third-party physics library): an object that holds a reference to
 // another and lets go of it when it is destroyed (0x2dbc40), freed with
 // tag 0x22 by its deleting destructor (0x2dbf90).
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 #include "reference_counted_2d88a0.h"
 
-class class_2dbc40 : public c_reference_a9f20
+class c_havok_swept_child_reference : public c_reference_object
 {
 public:
 	char field_8[0x30 - 8];
-	referenced_2d88a0 *field_30;
+	c_havok_referenced_object *field_30;
 
-	virtual ~class_2dbc40();
+	virtual ~c_havok_swept_child_reference();
 
 	static void operator delete(void *object)
 	{

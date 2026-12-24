@@ -3,56 +3,58 @@
 // fields in place, and copies its values out.
 #include <new>
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1f0
+struct c_havok_shape_user_value
 {
 	char unknown0[8];
 	long field_8;
 
-	void function_2df210(long *value) const;
+	void havok_shape_get_user_value(long *value) const;
 };
 
-struct cleared_2fe120 : class_2df1e0
+struct s_havok_empty_paired_shape : s_havok_shape_description
 {
 	long field_4;
 	long field_8;
 
-	cleared_2fe120() : field_4(0), field_8(0) {}
+	s_havok_empty_paired_shape() : field_4(0), field_8(0) {}
 };
 
+// Constructs a paired shape description in place with both child references cleared.
 // @retail 0x2fe120
-void __cdecl function_2fe120(void *memory)
+void __cdecl havok_paired_shape_init_description(void *memory)
 {
-	new (memory) cleared_2fe120();
+	new (memory) s_havok_empty_paired_shape();
 }
 
-struct s_2fe170
+struct s_havok_paired_shape_description
 {
 	long field_0;
 	long field_4;
 	long field_8;
 };
 
-class class_2fe170
+class c_havok_paired_shape_source
 {
 public:
 	char field_0[0xc];
 	long field_c;
 	long field_10;
 
-	void function_2fe170(s_2fe170 *out) const;
+	void havok_paired_shape_export_description(s_havok_paired_shape_description *out) const;
 };
 
+// Copies the user value and references to the bounding shape and ray target into the description.
 // @retail 0x2fe170
-void class_2fe170::function_2fe170(s_2fe170 *out) const
+void c_havok_paired_shape_source::havok_paired_shape_export_description(s_havok_paired_shape_description *out) const
 {
-	((class_2df1f0 const *)this)->function_2df210(&out->field_0);
+	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->field_0);
 	out->field_4 = field_c;
 	out->field_8 = field_10;
 }

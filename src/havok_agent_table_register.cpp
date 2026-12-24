@@ -5,7 +5,7 @@
 
 // drops any earlier registration of the pair, records this one and installs it
 // @retail 0x2e5d50
-void s_1c3a40::function_2e5d50(handlers_2e5d50 const *handlers, long first_type, long second_type)
+void s_havok_collision_dispatcher::havok_agent_table_register_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type)
 {
 	for (int i = 0; i < registrations.size; i++)
 	{
@@ -19,10 +19,10 @@ void s_1c3a40::function_2e5d50(handlers_2e5d50 const *handlers, long first_type,
 			i--;
 		}
 	}
-	registration_2e5d50 &registration = registrations.next_slot();
+	s_havok_agent_registration &registration = registrations.next_slot();
 	registration.first_type = first_type;
 	registration.second_type = second_type;
 	registration.handlers = *handlers;
 	registration.flag = field_4d8d;
-	function_2e5a90(handlers, first_type, second_type, first_type, second_type, false);
+	havok_agent_table_install_pair(handlers, first_type, second_type, first_type, second_type, false);
 }

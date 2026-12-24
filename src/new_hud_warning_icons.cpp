@@ -1,17 +1,17 @@
 // @flags /O1 /Oi /Oy- /arch:SSE /Gr
 #include "view_context_storage.h"
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_13927e.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "map_marker_lists.h"
 #include "globals.h"
 #include <string.h>
 
-struct s_510c4c;
-extern s_510c4c *g_510c4c;
+struct s_new_hud_visibility_view;
+extern s_new_hud_visibility_view *g_510c4c;
 extern point3f *g_468720;
 extern real const g_45dc0c;
 
-struct s_4e6950
+struct s_shader_player_values
 {
     s_color_bits field_0;
     point3f field_c;
@@ -22,7 +22,7 @@ struct s_4e6950
     byte unknown28[0x70 - 0x28];
     real user_values[4];
 };
-extern s_4e6950 g_4e6950;
+extern s_shader_player_values g_4e6950;
 #define g_4e69c0 (g_4e6950.user_values)
 
 struct s_interface_pulse
@@ -41,17 +41,17 @@ struct s_float_rect
     real y1;
 };
 
-struct s_widget_quad_2b11;
-void function_1396c7(long arg_0, point2f *arg_1);
-real function_200891(s_interface_pulse const *arg_0, bool arg_1);
-real function_2008fc(s_interface_pulse const *arg_0, bool arg_1);
-void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
+struct s_widget_quad;
+void new_hud_get_anchor_position(long arg_0, point2f *arg_1);
+real new_hud_icon_pulse_fraction(s_interface_pulse const *arg_0, bool arg_1);
+real new_hud_icon_pulse_scale(s_interface_pulse const *arg_0, bool arg_1);
+void interface_render_textured_widget(s_widget_quad const *arg_0, s_float_rect const *arg_1,
     long arg_2, long arg_3, long arg_4);
 
 // Center the active sprites in a row and advance by half the pulsed width on each side.
 // The separate 2.0f at 0x45dc0c keeps the advance in XMM3 and the half height in XMM4.
 // @retail 0x200462
-void function_200462(long arg_0)
+void new_hud_warning_icons_draw(long arg_0)
 {
     byte *local_0 = (byte *)g_510c4c + arg_0 * 0x6c;
     real local_2 = 0.0f;
@@ -82,13 +82,13 @@ void function_200462(long arg_0)
         if (sprite_index != NONE)
         {
             local_3 |= 1 << entry_index;
-            real local_12 = function_2008fc(local_6, true);
+            real local_12 = new_hud_icon_pulse_scale(local_6, true);
             byte *local_13 = *(byte **)(local_7 + 0x48) + sprite_index * 0x74;
             local_2 += local_12 * ((real)*(short *)(local_13 + 4) * local_9);
         }
     }
     point2f local_14;
-    function_1396c7(4, &local_14);
+    new_hud_get_anchor_position(4, &local_14);
     local_14.x -= local_2 * 0.5f;
     local_14.y += 50.0f;
     for (entry_index = 0; entry_index < 9; entry_index++)
@@ -116,7 +116,7 @@ void function_200462(long arg_0)
             continue;
         byte *local_21 = *(byte **)(local_17 + 0x48) + bitmap_index * 0x74;
         s_interface_pulse *local_22 = (s_interface_pulse *)(local_0 + 0x2c) + entry_index;
-        real local_23 = function_2008fc(local_22, true);
+        real local_23 = new_hud_icon_pulse_scale(local_22, true);
         real local_24 = (local_19.x1 - local_19.x0) * (real)*(short *)(local_21 + 4) * 0.5f;
         real local_25 = (local_19.y1 - local_19.y0) * (real)*(short *)(local_21 + 6) * 0.5f;
         local_14.x += local_24 * local_23;
@@ -129,12 +129,12 @@ void function_200462(long arg_0)
         local_27[2].y = local_14.y + local_25;
         local_27[3].x = local_14.x - local_24;
         local_27[3].y = local_14.y + local_25;
-        g_4e6950.field_0 = *function_13927e(g_4b9ed8);
+        g_4e6950.field_0 = *player_get_marker_color(g_4b9ed8);
         g_4e6950.field_c = *g_468720;
         g_4e6950.value18 = 0.0f;
         g_4e6950.value20 = (real)local_22->delay * g_510c54->rate * g_45dc0c;
-        g_4e6950.value1c = function_200891(local_22, false) * g_4e69c0[g_4b9ed8];
-        function_22a664((s_widget_quad_2b11 const *)local_27, &local_19,
+        g_4e6950.value1c = new_hud_icon_pulse_fraction(local_22, false) * g_4e69c0[g_4b9ed8];
+        interface_render_textured_widget((s_widget_quad const *)local_27, &local_19,
             *(long *)(local_16 + 4), bitmap_index, *(long *)(local_16 + 0xc));
         local_14.x += local_24 * local_23;
     }

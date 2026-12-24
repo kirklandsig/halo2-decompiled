@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* UNKNOWN_139090.CPP: the holiday of the local date */
+/* HOLIDAYS.CPP: the holiday of the local date */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_local_time
 {
@@ -13,7 +13,7 @@ struct s_local_time
 	long second;
 };
 
-void function_139030(s_local_time *time);
+void local_time_get(s_local_time *time);
 
 enum
 {
@@ -26,13 +26,14 @@ enum
 	_holiday_december_12
 };
 
+// Gets the holiday that falls on the local date, or 0 if there is none.
 // @retail 0x139090
-long function_139090()
+long holiday_get_today()
 {
 	long holiday = _holiday_none;
 	s_local_time time;
 
-	function_139030(&time);
+	local_time_get(&time);
 	if (time.month == 12 && time.day == 25)
 	{
 		holiday = _holiday_christmas;

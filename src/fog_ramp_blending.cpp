@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "scenario_ramps.h"
 #include <string.h>
@@ -12,35 +12,35 @@ struct s_fog_cluster_distance
 	long previous_index;
 };
 
-struct s_12ec00
+struct s_fog_entry_ramp_link
 {
 	byte field_0[0xc];
 	short field_c;
 	short field_e;
 };
 
-struct s_12eb00
+struct s_fog_entry
 {
 	byte field_0[0xd8];
 	long field_d8;
-	s_12ec00 *field_dc;
+	s_fog_entry_ramp_link *field_dc;
 	byte field_e0[0x14];
 };
 
-struct s_12ed00
+struct s_scenario_fog_entries_view
 {
 	byte field_0[0x340];
 	long field_340;
-	s_12eb00 *field_344;
+	s_fog_entry *field_344;
 	byte field_348[0x3c0 - 0x348];
 	long field_3c0;
 };
 
 
 /* the entry at index in the table, or NULL when the index is out of range */
-static inline s_12eb00 *entry_at_index(s_12ed00 *table, long index)
+static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, long index)
 {
-	s_12eb00 *entry = NULL;
+	s_fog_entry *entry = NULL;
 	if (index >= 0 && index < table->field_340)
 		entry = &table->field_344[index];
 	return entry;
@@ -48,8 +48,9 @@ static inline s_12eb00 *entry_at_index(s_12ed00 *table, long index)
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
+// Blends the fog settings of each near cluster by its scenario ramps and returns how many were blended.
 // @retail 0x12eb00
-long function_12eb00(long count, s_fog_cluster_distance *clusters, s_12eb00 *output)
+long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output)
 {
 	long local_1 = 0;
 	long local_0[18][2] = {
@@ -62,9 +63,9 @@ long function_12eb00(long count, s_fog_cluster_distance *clusters, s_12eb00 *out
 		for (long i = 0; i < count; i++)
 		{
 			byte *local_3 = *(byte **)((byte *)g_4e0348 + 0xa0) + clusters[i].cluster_index * 0xb0;
-			s_12eb00 *local_5 = NULL;
+			s_fog_entry *local_5 = NULL;
 			if (*(signed char *)(local_3 + 0x6f) != NONE)
-				local_5 = entry_at_index((s_12ed00 *)g_4e0350, *(signed char *)(local_3 + 0x6f));
+				local_5 = entry_at_index((s_scenario_fog_entries_view *)g_4e0350, *(signed char *)(local_3 + 0x6f));
 			if (local_5 && local_5->field_d8 > 0)
 			{
 				long local_9;
@@ -74,9 +75,9 @@ long function_12eb00(long count, s_fog_cluster_distance *clusters, s_12eb00 *out
 				memset(local_8, 0, sizeof(local_8));
 				for (local_9 = 0; local_9 < local_5->field_d8; local_9++)
 				{
-					s_12ec00 *local_10 = &local_5->field_dc[local_9];
-					if (PIN(local_10->field_c, 0, ((s_12ed00 *)g_4e0350)->field_340 - 1) == local_10->field_c &&
-						PIN(local_10->field_e, 0, ((s_12ed00 *)g_4e0350)->field_3c0 - 1) == local_10->field_e)
+					s_fog_entry_ramp_link *local_10 = &local_5->field_dc[local_9];
+					if (PIN(local_10->field_c, 0, ((s_scenario_fog_entries_view *)g_4e0350)->field_340 - 1) == local_10->field_c &&
+						PIN(local_10->field_e, 0, ((s_scenario_fog_entries_view *)g_4e0350)->field_3c0 - 1) == local_10->field_e)
 					{
 						real local_12 = scenario_ramp_evaluate_current(local_10->field_e);
 						local_12 = PIN(local_12, 0.0f, 1.0f);
@@ -87,7 +88,7 @@ long function_12eb00(long count, s_fog_cluster_distance *clusters, s_12eb00 *out
 				}
 				if (local_6 > 0.0f)
 				{
-					s_12eb00 local_13;
+					s_fog_entry local_13;
 					memset(&local_13, 0, sizeof(local_13));
 					real local_14 = 1.0f / local_6;
 					for (local_9 = 0; local_9 < local_5->field_d8; local_9++)
@@ -96,7 +97,7 @@ long function_12eb00(long count, s_fog_cluster_distance *clusters, s_12eb00 *out
 						if (weight > 0.0f)
 						{
 							long local_16 = local_5->field_dc[local_9].field_c;
-							s_12eb00 *local_18 = entry_at_index((s_12ed00 *)g_4e0350, local_16);
+							s_fog_entry *local_18 = entry_at_index((s_scenario_fog_entries_view *)g_4e0350, local_16);
 							for (long local_19 = 0; local_19 < 18; local_19++)
 							{
 								for (long local_20 = 0; local_20 < local_0[local_19][1]; local_20 += 4)

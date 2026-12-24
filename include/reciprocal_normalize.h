@@ -1,11 +1,11 @@
 /* RECIPROCAL_NORMALIZE.H: normalizing a vector with the approximate reciprocal square root, which
-   the particle code (src/unknown_2ba3e0.cpp) and the character physics (src/unknown_1e67a0.cpp)
+   the particle code (src/particle_motion_rules.cpp) and the character physics (src/character_motion_and_contacts.cpp)
    expand inline; the squared lengths are summed statement by statement, in the order retail keeps */
 
 #ifndef RECIPROCAL_NORMALIZE_H
 #define RECIPROCAL_NORMALIZE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the approximate reciprocal square root, read from and written to memory */
 PRIVATE __forceinline real inverse_sqrt_2b96(real squared)

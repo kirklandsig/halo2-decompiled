@@ -1,11 +1,11 @@
 #ifndef SHAPE_CONTACT_LISTENER_H
 #define SHAPE_CONTACT_LISTENER_H
 
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 #include <xmmintrin.h>
 #include <stddef.h>
 
-struct transform_2df220;
+struct s_havok_bounds_transform;
 struct s_contact_body;
 
 struct c_shape_contact_fields : c_a
@@ -25,7 +25,7 @@ struct c_shape_contact_listener : c_shape_contact_fields
 
 	virtual void *v3();
 	virtual long shape_kind() const { return 0x16; }
-	virtual void get_bounds(transform_2df220 const &transform, float tolerance, __m128 *out) const;
+	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, __m128 *out) const;
 	virtual float reach(__m128 const &direction) const;
 	virtual void clear_hit(byte *answer, long ray, long hit);
 	virtual void collect_hits(void const *ray, void const *body, void const *collector);

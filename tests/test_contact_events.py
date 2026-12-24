@@ -43,9 +43,9 @@ def contact_images():
     symbols = LinkMap.read(compiled.with_suffix('.map'))
     names = {
         0x318a90: 'lane_a_simple_contact_manager::add',
-        0x318fb0: 'class_318e60::processed',
-        0x318320: 'function_318320', 0x315d20: 'function_315d20',
-        0x318440: 'function_318440', 0x315e00: 'function_315e00',
+        0x318fb0: 'c_havok_contact_constraint_manager::processed',
+        0x318320: 'havok_world_notify_contact_created', 0x315d20: 'havok_entity_body_report_new_contact',
+        0x318440: 'havok_world_notify_contacts_processed', 0x315e00: 'havok_entity_notify_contacts_updated',
     }
     addresses = {}
     for va, name in names.items():

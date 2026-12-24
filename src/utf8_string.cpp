@@ -1,9 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_140650.CPP: UTF-16 to UTF-8 string conversion. Kept apart from
-   unknown_13fd90.cpp because retail's clamp is a cmov, which needs /arch:SSE. */
+/* UTF8_STRING.CPP: UTF-16 to UTF-8 string conversion. Kept apart from
+   unicode_characters.cpp because retail's clamp is a cmov, which needs /arch:SSE. */
 
-#include "unknown_11c920.h"
-#include "unknown_13fd90.h"
+#include "base_definitions.h"
+#include "unicode_characters.h"
 
 long utf8_encode_character(dword value, byte *buffer, long buffer_size);
 

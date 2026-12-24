@@ -8,7 +8,7 @@
 extern __declspec(align(16)) const unsigned long g_4124a0[4];
 #define sign_mask_309300 g_4124a0
 
-class shape_309300
+class c_havok_support_shape
 {
 public:
 	virtual void slot_0() {}
@@ -29,26 +29,27 @@ public:
 
 // the first shape's point, the second's in its own frame, and that point in
 // the first shape's frame
-struct support_309300
+struct s_havok_shape_pair_support
 {
 	__m128 first;
 	__m128 second;
 	__m128 second_placed;
 };
 
-class pair_309300
+class c_havok_pair_support_query
 {
 public:
 	__m128 axes[3];
 	__m128 position;
-	shape_309300 *first;
-	shape_309300 *second;
+	c_havok_support_shape *first;
+	c_havok_support_shape *second;
 
-	void function_309300(__m128 const *direction, support_309300 *out) const;
+	void havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const;
 };
 
+// Finds opposing support points on the two shapes and transforms the second point into the first frame.
 // @retail 0x309300
-void pair_309300::function_309300(__m128 const *direction, support_309300 *out) const
+void c_havok_pair_support_query::havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const
 {
 	first->support(direction, &out->first);
 	__m128 const d = _mm_xor_ps(*direction, *(__m128 const *)sign_mask_309300);

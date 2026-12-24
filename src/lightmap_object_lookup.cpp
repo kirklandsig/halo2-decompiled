@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr /Ob1
-/* UNKNOWN_10A8B0.CPP: the index of a scenery location among the structure
+/* LIGHTMAP_OBJECT_LOOKUP.CPP: the index of a scenery location among the structure
    bsp's locations. Moved out of scenery.cpp into an /Ob1 file: retail calls
    it out of line from 0x10a820, its only caller. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* as in scenery.cpp */
@@ -31,8 +31,9 @@ struct s_bsp_locations
 	s_bsp_location_entry *entries;
 };
 
+// Finds the baked lighting entry with the same object identifier and model checksum, or -1.
 // @retail 0x10a8b0
-long function_10a8b0(s_scenery_location *location, long value)
+long lightmap_find_object_entry(s_scenery_location *location, long value)
 {
 	long result = NONE;
 

@@ -33,7 +33,7 @@ def test_width_probes_keep_qualifiers():
 
 
 def test_parse_result_reads_match_and_diff():
-    assert frame_probe.parse_result('MATCH  0011e5e0 function_11e5e0\n') == ('MATCH', 0)
+    assert frame_probe.parse_result('MATCH  0011e5e0 segment_intersects_sphere\n') == ('MATCH', 0)
     assert frame_probe.parse_result('DIFF   000a6430 f at +0x1 (549 bytes), score 14\n') == ('DIFF', 14)
     assert frame_probe.parse_result('nothing here\n') is None
 

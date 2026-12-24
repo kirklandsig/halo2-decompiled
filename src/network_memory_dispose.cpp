@@ -1,15 +1,15 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_075870.h"
+#include "session_channel_observer.h"
 #include "network_lifecycle.h"
 #if GAME_BUILD // for the two tables below
 #include <new.h>
-#include "unknown_08ad30.h"
-#include "unknown_08b110.h"
+#include "simulation_entity_table.h"
+#include "simulation_event_dispatch_and_controls.h"
 #endif
 
-struct s_a0c4_object
+struct s_simulation_distribution_dispatchers
 {
 	byte unknown00[0x2098];
 	void *vtable2098;
@@ -27,7 +27,7 @@ struct s_flagged
 byte g_450cb8[4];
 byte g_450d60[4];
 #endif
-s_a0c4_object *g_4d87e8;
+s_simulation_distribution_dispatchers *g_4d87e8;
 s_flagged *g_4d87f0;
 s_flagged *g_4d87ec;
 void *g_4d87d4;
@@ -41,17 +41,18 @@ long g_4d87c4;
 long g_4d87c8;
 long g_4d87cc;
 
-void __stdcall function_78880(void *p);
+void __stdcall network_observer_dispose_connections(void *p);
 
+// Closes all connections and forgets the memory of connections, streams, views and heap.
 // @retail 0x81f80
-void function_81f80(void)
+void network_memory_dispose(void)
 {
-	function_78880(&g_528000.observer);
+	network_observer_dispose_connections(&g_528000.observer);
 
 	if (g_4d87e8)
 	{
 #if GAME_BUILD // the real tables: a call through the checker's empty stand-ins would jump nowhere
-		new (&g_4d87e8->vtable_a0ac) c_vtable_450cb8();
+		new (&g_4d87e8->vtable_a0ac) c_simulation_event_dispatcher();
 		new (&g_4d87e8->vtable2098) c_entry_table();
 #else
 		g_4d87e8->vtable_a0ac = g_450cb8;
@@ -97,20 +98,21 @@ void function_81f80(void)
 	g_4d87c8 = 0;
 	g_4d87cc = 0;
 }
-#include "unknown_08b110.h"
+#include "simulation_event_dispatch_and_controls.h"
 #include <new>
 
-struct s_081550_fields;
-void function_081550(s_081550_fields *fields);
+struct s_simulation_view_initial_fields;
+void simulation_view_construct(s_simulation_view_initial_fields *fields);
 
 #pragma inline_depth(0)
-static __forceinline void function_821c1(s_081550_fields *arg_0)
+static __forceinline void simulation_view_construct_allocated(s_simulation_view_initial_fields *arg_0)
 {
- function_081550(arg_0);
+ simulation_view_construct(arg_0);
 }
 #pragma inline_depth(8)
+// Allocates a view and, when replication is in use, its replication data; its index or -1.
 // @retail 0x821c0
-long function_821c0(void **arg_f0f1ad, c_replication_view_storage **out_storage)
+long simulation_view_allocate(void **arg_f0f1ad, c_replication_view_storage **out_storage)
 {
 	s_record_pool *views = (s_record_pool *)g_4d87ec;
 	void *view = 0;
@@ -120,7 +122,7 @@ long function_821c0(void **arg_f0f1ad, c_replication_view_storage **out_storage)
 	{
 		view = views->data + (index & 0xffff) * 0xb4;
 		if (view)
-			function_821c1((s_081550_fields *)view);
+			simulation_view_construct_allocated((s_simulation_view_initial_fields *)view);
 		if (g_4d87e4)
 		{
 			s_record_pool *data = (s_record_pool *)g_4d87f0;
@@ -223,8 +225,9 @@ extern c_device_touch_event g_479850;
 extern c_game_engine_event g_479854;
 extern c_game_engine_request_boot_player_event g_479858;
 
+// Fills the registry with the 17 entity and 26 event definitions and returns the counts.
 // @retail 0x82240
-void __stdcall function_82240(s_simulation_definition_registry *registry,
+void __stdcall simulation_definitions_register(s_simulation_definition_registry *registry,
 	long *entity_count, long *event_count)
 {
 	void **entities = registry->entities;

@@ -1,14 +1,14 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* A progress screen driven by a polling callback (vtable 0x45ac80). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "screen_widgets.h"
-#include "unknown_19b516.h"
+#include "ui_widget_base.h"
 
 typedef long (__stdcall *progress_screen_poll)(void *context, long *description, real *fraction, long *error);
 typedef void (__stdcall *progress_screen_cleanup)(void *context);
 
-class c_progress_screen : public c_class_1473c9
+class c_progress_screen : public c_ui_screen
 {
 public:
 	c_progress_screen(long a, long b, word user_flags);
@@ -29,8 +29,8 @@ public:
 	long description;
 };
 
-c_class_1473c9 *__stdcall progress_screen_load(s_screen_parameters *parameters);
-long function_1480ff(long screen_id);
+c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters);
+long ui_definition_get_screen_tag(long screen_id);
 
 // @retail 0x2acaae
 screen_load_proc c_progress_screen::get_load_proc()
@@ -41,19 +41,20 @@ screen_load_proc c_progress_screen::get_load_proc()
 class c_campaign_options_list;
 typedef bool (__stdcall *campaign_progress_poll)(c_campaign_options_list *list, long unused, real *fraction, long *error);
 
+// Opens a progress screen for the selected users and sets its title, callbacks and context.
 // @retail 0x2acab4
-void __stdcall function_2acab4(long a, long user_flags, long string_handle, campaign_progress_poll progress, long b, c_campaign_options_list *list)
+void __stdcall progress_screen_show(long a, long user_flags, long string_handle, campaign_progress_poll progress, long b, c_campaign_options_list *list)
 {
 	s_screen_parameters parameters;
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 0, NULL, (word)user_flags, 1, a, (long)progress_screen_load);
+	screen_parameters_initialize((s_message *)&parameters, 0, NULL, (word)user_flags, 1, a, (long)progress_screen_load);
 	c_progress_screen *screen = (c_progress_screen *)parameters.load(&parameters);
 	screen->configure(string_handle, (progress_screen_poll)progress, (progress_screen_cleanup)b, list);
 }
 
 // @retail 0x2acaf3
 c_progress_screen::c_progress_screen(long a, long b, word user_flags) :
-	c_class_1473c9(0xee, a, b, user_flags),
+	c_ui_screen(0xee, a, b, user_flags),
 	fraction(-1.0f),
 	finished(false),
 	poll(NULL),
@@ -66,11 +67,11 @@ c_progress_screen::c_progress_screen(long a, long b, word user_flags) :
 // @retail 0x2acb48 deleting c_progress_screen
 
 // @retail 0x2acb64
-c_class_1473c9 *__stdcall progress_screen_load(s_screen_parameters *parameters)
+c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters)
 {
 	c_progress_screen *screen = new c_progress_screen(parameters->a, parameters->b, parameters->user_flags);
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -93,7 +94,7 @@ inline bool progress_fraction_visible(real const *fraction)
 // @retail 0x2acbc7
 void c_progress_screen::v3()
 {
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 	if (!finished && poll)
 	{
 		long error;
@@ -106,10 +107,10 @@ void c_progress_screen::v3()
 			finished = true;
 		}
 	}
-	c_class_2b01eb *bitmap = (c_class_2b01eb *)find_child(8, 0, false);
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, 2, false);
+	c_ui_image *bitmap = (c_ui_image *)find_child(8, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
 	if (text)
-		text->function_253b1a(description);
+		text->widget_text_set_from_screen(description);
 	if (bitmap)
 	{
 		real *fraction_reference = &fraction;
@@ -137,8 +138,8 @@ c_progress_screen::~c_progress_screen()
 /* Shared screen-layout setup; identical overrides fold together. */
 void c_progress_screen::v18(void *parameters)
 {
-	volatile long definition_index = function_1480ff(screen_id);
+	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout = { 0, 1, { { 0, 0, 0, 0 } } };
 	build(&layout);
-	c_class_1a2c81::v1();
+	c_ui_widget::v1();
 }

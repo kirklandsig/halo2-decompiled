@@ -1,16 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
-#include "unknown_0259d0.h"
-#include "unknown_030290.h"
+#include "real_math_types.h"
+#include "render_view_records.h"
 #include "normalize3d.h"
 #include <math.h>
 #include <string.h>
 
-real function_30bf0(vector3f *arg_0);
+real vector3f_normalize_get_length(vector3f *arg_0);
 
-struct s_501e0
+struct s_sprite_strip_point
 {
     point3f field_0;
     real field_c;
@@ -38,8 +38,9 @@ static __forceinline bool vector_within_depth_cone(vector3f const *v)
     return limit > v->i * v->i && limit > v->j * v->j;
 }
 
+// Builds the sprite covering the segment between two strip points, or an empty one when it is out of view.
 // @retail 0x501e0
-void function_501e0(s_501e0 const *arg_0, bool arg_1, s_501e0 *arg_2)
+void sprite_strip_get_segment_midpoint(s_sprite_strip_point const *arg_0, bool arg_1, s_sprite_strip_point *arg_2)
 {
     vector3f local_0;
     vector3f local_1;
@@ -80,7 +81,7 @@ void function_501e0(s_501e0 const *arg_0, bool arg_1, s_501e0 *arg_2)
         {
             vector3f local_10;
             vector3d_from_points3d(&arg_0[0].field_0, &arg_0[1].field_0, &local_10);
-            scale = function_30bf0(&local_10);
+            scale = vector3f_normalize_get_length(&local_10);
             real local_12 = dot3f(&g_4b9dac, &local_10);
             real local_13 = 1.f - local_12 * local_12;
             arg_2->field_c = (real)(sqrt(local_13 < 0.f ? 0.f : local_13 > 1.f ? 1.f : local_13) * arg_2->field_c * scale);

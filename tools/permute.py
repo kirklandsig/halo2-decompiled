@@ -3004,7 +3004,7 @@ TESTED_FIELD = re.compile(r'(?:(?<=if \()|(?<=while \()|(?<=!)|(?<=&& )|(?<=\|\|
 def mut_test_field_bit(body, rng, context=None):
     """A field or global read as a condition (in an if or while, after '!',
     '&&' or '||') <-> TEST_FIELD_BIT(field), the repository's (bool) cast of
-    a bit field (unknown_11c920.h), when the function's file has the macro."""
+    a bit field (base_definitions.h), when the function's file has the macro."""
     if not context or 'TEST_FIELD_BIT' not in context.text:
         return None
     cands = []

@@ -2,7 +2,7 @@
 #define TEXTURE_STAGE_DIMENSIONS_H
 
 /* the width and height of the bitmap bound to each texture stage: one block,
-   prefetched by address (src/unknown_01cf50.cpp) */
+   prefetched by address (src/render_device.cpp) */
 struct s_texture_stage_dimensions
 {
 	long width[4];

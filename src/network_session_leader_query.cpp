@@ -1,20 +1,20 @@
 // @flags /O2 /Gr
-/* UNKNOWN_059670.CPP: the current and the other session (the session
+/* NETWORK_SESSION_LEADER_QUERY.CPP: the current and the other session (the session
    manager's session_a and session_b) as the menus query them (outside lane H's region, decompiled
    by lane H because its menus call these with register arguments) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_058ee0.h"
+#include "network_session_records.h"
+#include "party_and_match_sessions.h"
 
 struct s_network_session_membership;
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
-PRIVATE __forceinline bool function_592f1(const c_class_58d20 *arg_0)
+PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_session *arg_0)
 {
 	bool local_0 = false;
 	long local_1 = arg_0->state;
@@ -23,17 +23,19 @@ PRIVATE __forceinline bool function_592f1(const c_class_58d20 *arg_0)
 	return local_0;
 }
 
+// Tells whether this machine leads the party's session.
 // @retail 0x592f0
-bool function_592f0(void)
+bool network_session_manager_is_leader(void)
 {
 	bool result = false;
 	if (g_527330.initialized)
-		result = function_592f1((const c_class_58d20 *)g_527330.session_a);
+		result = network_session_is_led_locally((const c_network_game_session *)g_527330.session_a);
 	return result;
 }
 
+// Returns the session's members and players, with the indices of this machine and of the host.
 // @retail 0x5a680
-s_network_session_membership *function_5a680(c_class_58d20 *session, long *current_member, long *member_index)
+s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *current_member, long *member_index)
 {
 	if (current_member)
 	{

@@ -1,9 +1,9 @@
-/* UNKNOWN_11CC90.H: 2d vector type */
+/* VECTOR_MAGNITUDES.H: 2d vector type */
 
-#ifndef UNKNOWN_11CC90_H
-#define UNKNOWN_11CC90_H
+#ifndef VECTOR_MAGNITUDES_H
+#define VECTOR_MAGNITUDES_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <math.h>
 
 union vector2f
@@ -13,7 +13,7 @@ union vector2f
 };
 
 /* the length of a 2-D vector, and the vector made unit length (0 when it is
-   shorter than 0.0001); src/unknown_1b0cd0.cpp and src/unknown_1ff010.cpp
+   shorter than 0.0001); src/actor_behavior_formation.cpp and src/actor_targeting.cpp
    share them, so they live here */
 inline real magnitude2d(vector2f const *v)
 {

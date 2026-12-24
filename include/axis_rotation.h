@@ -1,13 +1,13 @@
 #pragma once
 
-/* a vector turned about a unit axis, as the game's callers inline it: function_x84d9e8
+/* a vector turned about a unit axis, as the game's callers inline it: vector3d_rotate_about_axis
    (0x2551f0, 0x117dd0) and rotate_vector_170d70 (0x170d70, 0x154df0, 0x29b2e0, 0xd4080) */
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 /* turns a vector about a unit axis by the angle whose sine and cosine are
    given */
-static inline void function_x84d9e8(vector3f *vector, vector3f const *axis, real sine, real cosine)
+static inline void vector3d_rotate_about_axis(vector3f *vector, vector3f const *axis, real sine, real cosine)
 {
 	real vector_k = vector->k;
 	real projection = (vector->i * axis->i + vector->j * axis->j + vector_k * axis->k) * (1.f - cosine);
@@ -20,7 +20,7 @@ static inline void function_x84d9e8(vector3f *vector, vector3f const *axis, real
 }
 
 /* turns v about a unit axis by the angle whose sine and cosine are given;
-   the same rotation as function_x84d9e8 without the named k (0x170d70
+   the same rotation as vector3d_rotate_about_axis without the named k (0x170d70
    expands it twice, 0x10b850 four times) */
 static inline void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine)
 {

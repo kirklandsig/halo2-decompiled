@@ -6,14 +6,14 @@
 #include <xmmintrin.h>
 
 // a vector of four copies of a float
-inline __m128 splat_31ae70(float value)
+inline __m128 havok_diagonal_motion_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
 // a vector updated in place
-struct vector_31ae70
+struct s_havok_body_velocity_vector
 {
 	__m128 value;
 
@@ -23,24 +23,24 @@ struct vector_31ae70
 };
 
 // the step's length in time
-struct step_31b1c0
+struct s_havok_velocity_step
 {
 	float delta_time;
 };
 
 // a 3x3 matrix set to the transpose of another (0x2da7a0)
-class class_2da7a0
+class c_havok_transposed_matrix
 {
 public:
 	float rows[3][4];
 
-	void set_transpose(const class_2da7a0 &other);
+	void set_transpose(const c_havok_transposed_matrix &other);
 };
 
 // a body's state as the solver takes it: a kind (2), a flag, the linear
 // velocity, the angular velocity in the body's frame, the inverse inertia,
 // the centre and the transposed axes
-struct solver_state_31b300
+struct s_havok_diagonal_solver_state
 {
 	char kind;
 	char unknown1[0xb];
@@ -50,10 +50,10 @@ struct solver_state_31b300
 	__m128 local_angular_velocity;
 	__m128 inverse_inertia;
 	__m128 centre;
-	class_2da7a0 axes_transposed;
+	c_havok_transposed_matrix axes_transposed;
 };
 
-class body_31ae70
+class c_havok_diagonal_body_dynamics
 {
 public:
 	char unknown0[0x14];
@@ -62,8 +62,8 @@ public:
 	char unknown1c[0x10];
 	float inverse_mass;
 	char unknown30[0x10];
-	vector_31ae70 linear_velocity;
-	vector_31ae70 angular_velocity;
+	s_havok_body_velocity_vector linear_velocity;
+	s_havok_body_velocity_vector angular_velocity;
 	char unknown60[0x10];
 	__m128 centre;
 	__m128 axes[3];
@@ -72,16 +72,17 @@ public:
 	__m128 force;
 	__m128 torque;
 
-	void function_31ae70(__m128 const *impulse, __m128 const *point);
-	void function_31af90(__m128 const *impulse);
-	void function_31b1c0(step_31b1c0 const *step, __m128 const *gravity);
-	solver_state_31b300 *function_31b300(step_31b1c0 const *step, __m128 const *gravity, solver_state_31b300 *out);
+	void havok_diagonal_motion_apply_point_impulse(__m128 const *impulse, __m128 const *point);
+	void havok_diagonal_motion_apply_angular_impulse(__m128 const *impulse);
+	void havok_diagonal_motion_integrate_forces(s_havok_velocity_step const *step, __m128 const *gravity);
+	s_havok_diagonal_solver_state *havok_diagonal_motion_write_solver_record(s_havok_velocity_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out);
 };
 
+// Changes both velocities of a body by an impulse applied at a world point.
 // @retail 0x31ae70
-void body_31ae70::function_31ae70(__m128 const *impulse, __m128 const *point)
+void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_point_impulse(__m128 const *impulse, __m128 const *point)
 {
-	linear_velocity.add_product(splat_31ae70(inverse_mass), *impulse);
+	linear_velocity.add_product(havok_diagonal_motion_splat(inverse_mass), *impulse);
 	__m128 const arm = _mm_sub_ps(*point, centre);
 	__m128 const p = *impulse;
 	__m128 const torque = _mm_sub_ps(
@@ -103,8 +104,9 @@ void body_31ae70::function_31ae70(__m128 const *impulse, __m128 const *point)
 		_mm_mul_ps(_mm_load_ps(axes[2].m128_f32), _mm_shuffle_ps(scaled, scaled, 0xaa)));
 	angular_velocity.add(turn);
 }
+// Changes the angular velocity by an angular impulse through the inverse inertia in body axes.
 // @retail 0x31af90
-void body_31ae70::function_31af90(__m128 const *impulse)
+void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_angular_impulse(__m128 const *impulse)
 {
 	__m128 row0 = axes[0];
 	__m128 row1 = axes[1];
@@ -128,23 +130,23 @@ void body_31ae70::function_31af90(__m128 const *impulse)
 // the linear velocity, the gathered torque applied as a turning impulse, and
 // both velocities damped (never below zero)
 // @retail 0x31b1c0
-void body_31ae70::function_31b1c0(step_31b1c0 const *step, __m128 const *gravity)
+void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_havok_velocity_step const *step, __m128 const *gravity)
 {
 	float const delta_time = step->delta_time;
-	linear_velocity.add_product(splat_31ae70(delta_time * inverse_mass), force);
-	linear_velocity.add_product(splat_31ae70(delta_time), *gravity);
+	linear_velocity.add_product(havok_diagonal_motion_splat(delta_time * inverse_mass), force);
+	linear_velocity.add_product(havok_diagonal_motion_splat(delta_time), *gravity);
 	float linear_scale = 1.0f - delta_time * linear_damping;
 	if (0.0f > linear_scale)
 	{
 		linear_scale = 0.0f;
 	}
-	linear_velocity.scale(splat_31ae70(linear_scale));
+	linear_velocity.scale(havok_diagonal_motion_splat(linear_scale));
 	__m128 const zero = _mm_setzero_ps();
 	force = zero;
 	if (torque.m128_f32[3] != 0.0f)
 	{
-		__m128 const impulse = _mm_mul_ps(splat_31ae70(step->delta_time), torque);
-		function_31af90(&impulse);
+		__m128 const impulse = _mm_mul_ps(havok_diagonal_motion_splat(step->delta_time), torque);
+		havok_diagonal_motion_apply_angular_impulse(&impulse);
 		torque = zero;
 	}
 	float angular_scale = 1.0f - delta_time * angular_damping;
@@ -152,28 +154,28 @@ void body_31ae70::function_31b1c0(step_31b1c0 const *step, __m128 const *gravity
 	{
 		angular_scale = 0.0f;
 	}
-	angular_velocity.scale(splat_31ae70(angular_scale));
+	angular_velocity.scale(havok_diagonal_motion_splat(angular_scale));
 }
 // the same time step, then the body's state written out for the solver;
 // gives back the space after it
 // @retail 0x31b300
-solver_state_31b300 *body_31ae70::function_31b300(step_31b1c0 const *step, __m128 const *gravity, solver_state_31b300 *out)
+s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_motion_write_solver_record(s_havok_velocity_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out)
 {
 	float const delta_time = step->delta_time;
-	linear_velocity.add_product(splat_31ae70(delta_time * inverse_mass), force);
-	linear_velocity.add_product(splat_31ae70(delta_time), *gravity);
+	linear_velocity.add_product(havok_diagonal_motion_splat(delta_time * inverse_mass), force);
+	linear_velocity.add_product(havok_diagonal_motion_splat(delta_time), *gravity);
 	float linear_scale = 1.0f - delta_time * linear_damping;
 	if (0.0f > linear_scale)
 	{
 		linear_scale = 0.0f;
 	}
-	linear_velocity.scale(splat_31ae70(linear_scale));
+	linear_velocity.scale(havok_diagonal_motion_splat(linear_scale));
 	__m128 const zero = _mm_setzero_ps();
 	force = zero;
 	if (torque.m128_f32[3] != 0.0f)
 	{
-		__m128 const impulse = _mm_mul_ps(splat_31ae70(step->delta_time), torque);
-		function_31af90(&impulse);
+		__m128 const impulse = _mm_mul_ps(havok_diagonal_motion_splat(step->delta_time), torque);
+		havok_diagonal_motion_apply_angular_impulse(&impulse);
 		torque = zero;
 	}
 	float angular_scale = 1.0f - delta_time * angular_damping;
@@ -181,8 +183,8 @@ solver_state_31b300 *body_31ae70::function_31b300(step_31b1c0 const *step, __m12
 	{
 		angular_scale = 0.0f;
 	}
-	angular_velocity.scale(splat_31ae70(angular_scale));
-	out->axes_transposed.set_transpose(*(class_2da7a0 const *)axes);
+	angular_velocity.scale(havok_diagonal_motion_splat(angular_scale));
+	out->axes_transposed.set_transpose(*(c_havok_transposed_matrix const *)axes);
 	out->kind = 2;
 	out->inverse_inertia = inverse_inertia;
 	out->linear_velocity = linear_velocity.value;
@@ -197,22 +199,22 @@ solver_state_31b300 *body_31ae70::function_31b300(step_31b1c0 const *step, __m12
 	return out + 1;
 }
 
-void class_31ad80::apply_accumulated(float const *step, __m128 const *gravity)
+void c_havok_diagonal_inertia_motion::apply_accumulated(float const *step, __m128 const *gravity)
 {
-	((body_31ae70 *)this)->function_31b1c0((step_31b1c0 const *)step, gravity);
+	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_velocity_step const *)step, gravity);
 }
 
-void *class_31ad80::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
+void *c_havok_diagonal_inertia_motion::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
 {
-	return ((body_31ae70 *)this)->function_31b300((step_31b1c0 const *)step, gravity, (solver_state_31b300 *)out);
+	return ((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_write_solver_record((s_havok_velocity_step const *)step, gravity, (s_havok_diagonal_solver_state *)out);
 }
 
-void class_31ad80::apply_impulse_at(__m128 const &value, __m128 const &point)
+void c_havok_diagonal_inertia_motion::apply_impulse_at(__m128 const &value, __m128 const &point)
 {
-	((body_31ae70 *)this)->function_31ae70(&value, &point);
+	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_point_impulse(&value, &point);
 }
 
-void class_31ad80::push_angular_change(__m128 const &value)
+void c_havok_diagonal_inertia_motion::push_angular_change(__m128 const &value)
 {
-	((body_31ae70 *)this)->function_31af90(&value);
+	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_angular_impulse(&value);
 }

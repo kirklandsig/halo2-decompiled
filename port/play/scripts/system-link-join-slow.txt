@@ -11,7 +11,7 @@
 # pace. The move waits until the host's lobby has been open for about a minute,
 # so its game is in the list, and A follows 0.6 s after the d-pad is let go (a
 # later read than the move's): the list shows a game only while its latest
-# reply to the search has come (function_252ed8), and when the host's game
+# reply to the search has come (network_squad_browser_rebuild_items), and when the host's game
 # drops out for an update the focus goes back to the new-game entry, within 5
 # to 35 s of the move (README.md, "System link with two copies").
 60    press start-button 8    # title screen: start

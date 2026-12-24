@@ -1,10 +1,10 @@
 // @flags /O2 /Gr
 /* GAME_STATE_MODULES.CPP: the two passes over the game module table
-   (g_46e320, unknown_03d380.cpp) around a load of the game state: entries
+   (g_46e320, game_state_module_callbacks.cpp) around a load of the game state: entries
    5..9 before the game state is read or decompressed, entries 10..29 after
-   it (unknown_067e10.cpp, unknown_123b30.cpp) (lane H) */
+   it (simulation_world_and_updates.cpp, game_state_memory.cpp) (lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* calls the modules that prepare for a load of the game state */

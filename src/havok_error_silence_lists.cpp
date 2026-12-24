@@ -3,7 +3,7 @@
 #include "error_handler_2d8030.h"
 
 // @retail 0x2d8410
-int id_values_2d8410::remove(long const &id)
+int s_havok_silenced_report_ids::remove(long const &id)
 {
 	for (long i = size - 1; i >= 0; i--)
 	{
@@ -16,7 +16,7 @@ int id_values_2d8410::remove(long const &id)
 	return 1;
 }
 // @retail 0x2d8460
-long *id_values_2d8410::get(long const &id)
+long *s_havok_silenced_report_ids::get(long const &id)
 {
 	for (long i = 0; i < size; i++)
 	{
@@ -27,16 +27,16 @@ long *id_values_2d8410::get(long const &id)
 	}
 	long index = size;
 	resize(index + 1);
-	id_value_2d8410 &entry = data[index];
+	s_havok_silenced_report_id &entry = data[index];
 	entry.id = id;
 	return &entry.value;
 }
 // @retail 0x2d8280
-long *location_counts_2d8280::find(location_2d8280 const &location)
+long *s_havok_silenced_locations::find(s_havok_source_location const &location)
 {
 	for (long i = 0; i < size; i++)
 	{
-		if (data[i].line == location.line && compare_ignoring_case_2d8ce0(data[i].file, location.file) == 0)
+		if (data[i].line == location.line && havok_string_compare_ignore_case(data[i].file, location.file) == 0)
 		{
 			return &data[i].count;
 		}
@@ -44,28 +44,28 @@ long *location_counts_2d8280::find(location_2d8280 const &location)
 	return 0;
 }
 // @retail 0x2d85a0
-long *location_counts_2d8280::get(location_2d8280 const &location)
+long *s_havok_silenced_locations::get(s_havok_source_location const &location)
 {
 	for (long i = 0; i < size; i++)
 	{
-		if (data[i].line == location.line && compare_ignoring_case_2d8ce0(data[i].file, location.file) == 0)
+		if (data[i].line == location.line && havok_string_compare_ignore_case(data[i].file, location.file) == 0)
 		{
 			return &data[i].count;
 		}
 	}
 	long index = size;
 	resize(index + 1);
-	location_count_2d8280 &entry = data[index];
+	s_havok_location_silence_count &entry = data[index];
 	entry.file = location.file;
 	entry.line = location.line;
 	return &entry.count;
 }
 // @retail 0x2d8700
-int location_counts_2d8280::remove(location_2d8280 const &location)
+int s_havok_silenced_locations::remove(s_havok_source_location const &location)
 {
 	for (long i = size - 1; i >= 0; i--)
 	{
-		if (data[i].line == location.line && compare_ignoring_case_2d8ce0(data[i].file, location.file) == 0)
+		if (data[i].line == location.line && havok_string_compare_ignore_case(data[i].file, location.file) == 0)
 		{
 			remove_at(i);
 			return 0;

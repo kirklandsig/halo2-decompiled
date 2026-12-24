@@ -4,8 +4,9 @@
 #include <string.h>
 #include "string_helpers_2d8c90.h"
 
+// Copies at most the given number of characters; does nothing when that is 0.
 // @retail 0x2d8d60
-void __cdecl function_2d8d60(char *destination, char const *source, unsigned int count)
+void __cdecl havok_string_copy_bounded(char *destination, char const *source, unsigned int count)
 {
 	if (count)
 	{

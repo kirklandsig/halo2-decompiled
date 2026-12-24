@@ -3,7 +3,7 @@
 // as a free function.
 #include <xmmintrin.h>
 
-struct s_2ddd00
+struct s_havok_capsule_input
 {
 	long field_0;
 	long field_4;
@@ -12,18 +12,19 @@ struct s_2ddd00
 	__m128 field_20;
 };
 
-class class_2ddd00
+class c_havok_capsule_target_view
 {
 public:
 	char field_0[0x10];
 	__m128 field_10;
 	__m128 field_20;
 
-	void function_2ddd00(s_2ddd00 const *arg_0);
+	void havok_capsule_set_description(s_havok_capsule_input const *arg_0);
 };
 
+// Sets a capsule from a description, as an operation of its type descriptor.
 // @retail 0x2df300
-void __cdecl function_2df300(class_2ddd00 *object, s_2ddd00 const *description)
+void __cdecl havok_capsule_type_set_description(c_havok_capsule_target_view *object, s_havok_capsule_input const *description)
 {
-	object->function_2ddd00(description);
+	object->havok_capsule_set_description(description);
 }

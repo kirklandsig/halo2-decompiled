@@ -1,16 +1,16 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_26E370.CPP: AI joint behaviors
+/* AI_JOINT_BEHAVIORS.CPP: AI joint behaviors
 
 Actors join a joint behavior through invitations: the joint's leader invites
 participants, each invited actor keeps the invitation in one of its four
 invitation slots until it accepts, declines or the invitation expires. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "slot_owner.h"
 #include "slot_handler.h"
-#include "unknown_26e370.h"
+#include "ai_joint_behaviors.h"
 
 enum
 {
@@ -102,7 +102,7 @@ struct s_joint_behavior_definition_b
 #define JOINT_DEFINITION(type) ((s_joint_behavior_definition *)g_46eeb8[(type)])
 #define JOINT_DEFINITION_B(type) ((s_joint_behavior_definition_b *)g_46eeb8[(type)])
 
-/* an invitation the leader builds for function_26ec20 */
+/* an invitation the leader builds for joint_send_invitations */
 struct s_joint_invitation_request
 {
 	long unknown00;
@@ -125,8 +125,9 @@ short g_470fdc = NONE;
 #define JOINT_STATE(index) ((joint_state *)(g_502424->data + ((index) & 0xffff) * sizeof(joint_state)))
 #define ACTOR_ENTRY(index) ((s_slot_owner_entry *)(g_4f55f0->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
+// Allocates a joint with the initiating actor as its first accepted participant.
 // @retail 0x26e940
-long function_26e940(long actor_index)
+long joint_create(long actor_index)
 {
 	long joint_index = NONE;
 
@@ -150,8 +151,9 @@ long function_26e940(long actor_index)
 	return joint_index;
 }
 
+// Finds the invitation slot a given joint occupies on the actor, or returns -1.
 // @retail 0x26e9c0
-short function_26e9c0(long actor_index, long joint_index)
+short joint_find_invitation(long actor_index, long joint_index)
 {
 	short result = NONE;
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
@@ -180,8 +182,9 @@ bool joint_decline(long actor_index, short invitation_index)
 	return true;
 }
 
+// Finds a free slot or declines an expired or lower priority invitation to make one available.
 // @retail 0x26ea10
-short function_26ea10(long actor_index, short priority)
+short joint_choose_invitation_slot(long actor_index, short priority)
 {
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
 	short result = NONE;
@@ -221,12 +224,13 @@ short function_26ea10(long actor_index, short priority)
 	return result;
 }
 
+// Adds an actor with a priority and score if both the joint and actor have room.
 // @retail 0x26eae0
-bool function_26eae0(long joint_index, long actor_index, short priority, real score)
+bool joint_add_candidate(long joint_index, long actor_index, short priority, real score)
 {
 	bool result = false;
 
-	if (function_26ea10(actor_index, priority) != NONE)
+	if (joint_choose_invitation_slot(actor_index, priority) != NONE)
 	{
 		joint_state *joint = JOINT_STATE(joint_index);
 		short i = 0;
@@ -244,8 +248,9 @@ bool function_26eae0(long joint_index, long actor_index, short priority, real sc
 	return result;
 }
 
+// Stores a received invitation in an available slot for the actor listed in the joint.
 // @retail 0x26eb70
-void function_26eb70(long actor_index, s_joint_header const *behavior)
+void joint_on_invitation_event(long actor_index, s_joint_header const *behavior)
 {
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
 	joint_state *joint = JOINT_STATE(behavior->joint_index);
@@ -254,7 +259,7 @@ void function_26eb70(long actor_index, s_joint_header const *behavior)
 	{
 		if (joint->participants[i].actor_index == actor_index)
 		{
-			short invitation_index = function_26ea10(actor_index, joint->participants[i].priority);
+			short invitation_index = joint_choose_invitation_slot(actor_index, joint->participants[i].priority);
 
 			if (invitation_index != NONE)
 			{
@@ -268,8 +273,9 @@ void function_26eb70(long actor_index, s_joint_header const *behavior)
 	}
 }
 
+// Places invitations in available slots for all listed actors except the leader.
 // @retail 0x26ec20
-void function_26ec20(s_joint_header const *behavior, long leader_index)
+void joint_send_invitations(s_joint_header const *behavior, long leader_index)
 {
 	joint_state *joint = JOINT_STATE(behavior->joint_index);
 
@@ -280,7 +286,7 @@ void function_26ec20(s_joint_header const *behavior, long leader_index)
 		if (actor_index != NONE && actor_index != leader_index)
 		{
 			s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
-			short invitation_index = function_26ea10(actor_index, joint->participants[i].priority);
+			short invitation_index = joint_choose_invitation_slot(actor_index, joint->participants[i].priority);
 
 			if (invitation_index != NONE)
 			{
@@ -293,8 +299,9 @@ void function_26ec20(s_joint_header const *behavior, long leader_index)
 	}
 }
 
+// Marks a participant accepted, updates the behavior and participant count, and clears the invitation.
 // @retail 0x26ecc0
-bool function_26ecc0(long actor_index, short invitation_index, s_joint_behavior_state *behavior)
+bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior)
 {
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
 	s_joint_invitation *invitation = &actor->joint_invitations[invitation_index];
@@ -310,8 +317,9 @@ bool function_26ecc0(long actor_index, short invitation_index, s_joint_behavior_
 	return true;
 }
 
+// Withdraws any pending invitation and marks the participant declined.
 // @retail 0x26edb0
-void function_26edb0(long joint_index, short participant_index)
+void joint_reject_participant(long joint_index, short participant_index)
 {
 	joint_participant *participant = &JOINT_STATE(joint_index)->participants[participant_index];
 
@@ -333,8 +341,9 @@ void function_26edb0(long joint_index, short participant_index)
 	participant->status = _participant_declined;
 }
 
+// Removes a participant, clearing invitations and freeing the joint when the last member leaves.
 // @retail 0x26ee40
-void function_26ee40(s_joint_behavior_state *behavior)
+void joint_remove_participant(s_joint_behavior_state *behavior)
 {
 	joint_state *joint = JOINT_STATE(behavior->state_joint_index);
 
@@ -352,7 +361,7 @@ void function_26ee40(s_joint_behavior_state *behavior)
 
 				if (actor)
 				{
-					short invitation_index = function_26e9c0(participant->actor_index, behavior->state_joint_index);
+					short invitation_index = joint_find_invitation(participant->actor_index, behavior->state_joint_index);
 
 					if (invitation_index != NONE)
 					{
@@ -395,8 +404,9 @@ void joint_clear_references(long joint_index)
 	}
 }
 
+// Cancels outstanding invitations and rejects the lowest scoring followers until the group fits the limit.
 // @retail 0x26ef70
-void function_26ef70(long joint_index, short maximum_participants)
+void joint_limit_participants(long joint_index, short maximum_participants)
 {
 	joint_state *joint = JOINT_STATE(joint_index);
 
@@ -438,14 +448,15 @@ void function_26ef70(long joint_index, short maximum_participants)
 			}
 			if (lowest_index == NONE)
 				break;
-			function_26edb0(joint_index, lowest_index);
+			joint_reject_participant(joint_index, lowest_index);
 		}
 		while (--count > maximum_participants);
 	}
 }
 
+// Advances the joint after replies or a timeout and reports whether this participant may continue.
 // @retail 0x26e3d0
-bool function_26e3d0(long joint_index, short minimum_participants, short maximum_participants, s_joint_behavior_state *behavior)
+bool joint_update_participation(long joint_index, short minimum_participants, short maximum_participants, s_joint_behavior_state *behavior)
 {
 	joint_state *joint = JOINT_STATE(joint_index);
 	bool result = true;
@@ -462,7 +473,7 @@ bool function_26e3d0(long joint_index, short minimum_participants, short maximum
 				if (joint->participant_count >= minimum_participants)
 				{
 					if (joint->participant_count + invited >= maximum_participants)
-						function_26ef70(joint_index, maximum_participants);
+						joint_limit_participants(joint_index, maximum_participants);
 					joint->state = 1;
 				}
 				else
@@ -502,7 +513,7 @@ void __stdcall joint_leave(long actor_index, s_slot *slot)
 		s_joint_behavior_definition *definition = JOINT_DEFINITION(behavior->type);
 		if (definition->leave)
 			definition->leave(actor_index, behavior, joint);
-		function_26ee40(behavior);
+		joint_remove_participant(behavior);
 	}
 }
 
@@ -515,7 +526,7 @@ bool __stdcall joint_update(long actor_index, s_slot *slot)
 	s_joint_behavior_definition *definition = JOINT_DEFINITION(behavior->type);
 	bool result = false;
 
-	if (function_26e3d0(joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
+	if (joint_update_participation(joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
 	{
 		if (definition->update)
 			result = definition->update(actor_index, behavior, joint);
@@ -586,7 +597,7 @@ bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 			if (result)
 			{
 				behavior->timer = (short)ticks;
-				function_26ec20(&request.invitation, actor_index);
+				joint_send_invitations(&request.invitation, actor_index);
 			}
 			else
 			{
@@ -630,7 +641,7 @@ bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 			if (result)
 			{
 				behavior->timer = (short)ticks;
-				function_26ec20(&request.invitation, actor_index);
+				joint_send_invitations(&request.invitation, actor_index);
 			}
 			else
 			{
@@ -644,14 +655,15 @@ bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Calls the joint behavior selector if participation can continue, otherwise returns the default choice.
 // @retail 0x26e8a0
-short __stdcall function_26e8a0(long actor_index, short slot_index, t_slot_choice_argument active)
+short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument active)
 {
 	s_slot *slot = &ACTOR_ENTRY(actor_index)->slots[slot_index];
 	s_joint_behavior_definition_b *definition = JOINT_DEFINITION_B(slot->type);
 	s_joint_behavior_state *behavior = (s_joint_behavior_state *)slot;
 
-	if (function_26e3d0(behavior->state_joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
+	if (joint_update_participation(behavior->state_joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
 		return definition->update(actor_index, slot_index, active, JOINT_STATE(behavior->state_joint_index));
 	return g_470fdc;
 }

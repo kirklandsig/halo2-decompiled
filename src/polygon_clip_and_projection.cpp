@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_11FC80.CPP: polygon clipping and vector helpers (the worker job
+/* POLYGON_CLIP_AND_PROJECTION.CPP: polygon clipping and vector helpers (the worker job
    queue that followed is in async.cpp, the profile setters in
-   unknown_120d80.cpp) */
+   saved_preferences.cpp) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "vector_products.h"
 #include <math.h>
 #include <string.h>
@@ -12,7 +12,7 @@
 
 #define k_real_epsilon 0.0001f
 
-real function_30bf0(vector3f *v);
+real vector3f_normalize_get_length(vector3f *v);
 
 /* ---- globals ---- */
 
@@ -26,7 +26,7 @@ extern short const g_440b94[6][3] =
 	{ 0, 1, 2 },
 };
 
-PRIVATE __forceinline void function_11fc81(point3f *arg_0, point3f const *arg_1, vector3f const *arg_2, real arg_3)
+PRIVATE __forceinline void point3f_offset_along_vector(point3f *arg_0, point3f const *arg_1, vector3f const *arg_2, real arg_3)
 {
 	real local_0 = arg_2->i * arg_3;
 	local_0 += arg_1->x;
@@ -44,13 +44,13 @@ PRIVATE inline void plane_edge_crossing(point3f const *p0, point3f const *p1, re
 	vector3f delta;
 	vector3d_from_points3d(p0, p1, &delta);
 	real t = d0 / (d0 - d1);
-	function_11fc81(result, p0, &delta, t);
+	point3f_offset_along_vector(result, p0, &delta, t);
 }
 
 /* clips a polygon against a plane: keeps the points on the kept side (offset by the
    tolerance) and adds a point where each edge crosses; returns the count written */
 // @retail 0x11fc80
-long function_11fc80(
+long polygon_clip_to_plane(
 	plane3f const *plane,
 	bool keep_inside,
 	real tolerance,
@@ -110,7 +110,7 @@ static inline real distance_squared(point3f const *a, point3f const *b)
    the root reaches the target (clamped to the chain's reach), rebuilds the
    root and middle axes and copies the target into the end node */
 // @retail 0x120220
-void function_120220(
+void two_bone_chain_reach_target(
 	transform4x3f *target,
 	transform4x3f *end,
 	transform4x3f *root,
@@ -139,7 +139,7 @@ void function_120220(
 
 		vector3f normal;
 		cross3f_staged(&u, &to_mid, &normal);
-		function_30bf0(&normal);
+		vector3f_normalize_get_length(&normal);
 
 		vector3f e;
 		cross3f_staged(&normal, &u, &e);
@@ -170,10 +170,10 @@ void function_120220(
 		root_forward->i = along * u.i + e.i * height;
 		root_forward->j = along * u.j + e.j * height;
 		root_forward->k = along * u.k + e.k * height;
-		function_30bf0(root_forward);
+		vector3f_normalize_get_length(root_forward);
 
 		cross3f_staged(root_forward, root_left, &root->up);
-		function_30bf0(root_up);
+		vector3f_normalize_get_length(root_up);
 
 		cross3f_staged(root_up, root_forward, root_left);
 
@@ -191,10 +191,10 @@ void function_120220(
 		mid_forward->i = remaining * u.i - e.i * height;
 		mid_forward->j = remaining * u.j - e.j * height;
 		mid_forward->k = remaining * u.k - e.k * height;
-		function_30bf0(mid_forward);
+		vector3f_normalize_get_length(mid_forward);
 
 		cross3f_staged(mid_forward, mid_left, &mid->up);
-		function_30bf0(mid_up);
+		vector3f_normalize_get_length(mid_up);
 
 		cross3f_staged(mid_up, mid_forward, mid_left);
 
@@ -203,8 +203,9 @@ void function_120220(
 	}
 }
 
+// Scales a vector to length 1 and returns its old length; a vector too short becomes the default.
 // @retail 0x1201a0
-real function_1201a0(vector3f *v, vector3f const *fallback)
+real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback)
 {
 	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
 	if (!(fabs(m) < k_real_epsilon))
@@ -219,8 +220,9 @@ real function_1201a0(vector3f *v, vector3f const *fallback)
 	return 0.f;
 }
 
+// Turns a point projected along an axis back into the point in space that lies on the plane.
 // @retail 0x120790
-inline real *function_120790(real const *plane, real const *point, short axis, byte side, real *out)
+inline real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out)
 {
 	short a = g_440b94[side + axis * 2][0];
 	short b = g_440b94[side + axis * 2][1];
@@ -231,8 +233,9 @@ inline real *function_120790(real const *plane, real const *point, short axis, b
 	return out;
 }
 
+// Projects a point along an axis to two coordinates, in an order that depends on the side.
 // @retail 0x120810
-real *function_120810(real const *point, short axis, byte side, real *out)
+real *point3f_project_along_axis(real const *point, short axis, byte side, real *out)
 {
 	long index = side + axis * 2;
 	real x = point[g_440b94[index][0]];

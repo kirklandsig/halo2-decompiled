@@ -1,11 +1,12 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 // @flags /O2 /Gr
 
-void function_210e80(void);
+void machine_portals_clear_references(void);
 
+// Clears portal ranges on all machines as the current structure BSP unloads.
 // @retail 0x210e10
-void function_210e10(void)
+void machine_portals_dispose_from_bsp(void)
 {
-	function_210e80();
+	machine_portals_clear_references();
 }

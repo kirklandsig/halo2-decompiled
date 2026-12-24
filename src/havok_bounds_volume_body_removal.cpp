@@ -5,35 +5,35 @@
 
 #include "contact_query_bounds_30b480.h"
 
-class class_30af80_listener;
+class c_havok_overlap_removal_listener;
 
-struct bool_30af80
+struct s_havok_overlap_membership_flag
 {
 	bool value;
 
-	bool_30af80(bool value_)
+	s_havok_overlap_membership_flag(bool value_)
 	{
 		value = value_;
 	}
-	bool_30af80(bool_30af80 const &other)
+	s_havok_overlap_membership_flag(s_havok_overlap_membership_flag const &other)
 	{
 		value = other.value;
 	}
 };
 
 
-class class_30af80
+class c_havok_volume_overlap_list
 {
 public:
 	char unknown0[0x3c];
-	class_30af80_listener **listeners;
+	c_havok_overlap_removal_listener **listeners;
 	int listener_count;
 	char unknown44[0x3c];
 	long *values;
 	int count;
 
-	void function_30af80(long value, bool_30af80 flag);
-	void function_30b0a0(long value);
+	void havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag);
+	void havok_bounds_volume_remove_body(long value);
 
 	int find_30b0a0(long value) const
 	{
@@ -49,11 +49,12 @@ public:
 	}
 };
 
+// Notifies listeners of the departure and replaces the departing body with the last entry if present.
 // @retail 0x30b0a0
-void class_30af80::function_30b0a0(long value)
+void c_havok_volume_overlap_list::havok_bounds_volume_remove_body(long value)
 {
 	int index = find_30b0a0(value);
-	function_30af80(value, bool_30af80(index >= 0));
+	havok_volume_notify_body_removal(value, s_havok_overlap_membership_flag(index >= 0));
 	if (index >= 0)
 	{
 		count--;
@@ -63,5 +64,5 @@ void class_30af80::function_30b0a0(long value)
 
 void c_contact_query_bounds_volume::remove_body(void *body)
 {
-	((class_30af80 *)this)->function_30b0a0((long)body);
+	((c_havok_volume_overlap_list *)this)->havok_bounds_volume_remove_body((long)body);
 }

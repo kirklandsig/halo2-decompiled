@@ -1,10 +1,10 @@
-/* UNKNOWN_26E370.H: the joint behavior callbacks (unknown_26e370.cpp) that
+/* AI_JOINT_BEHAVIORS.H: the joint behavior callbacks (ai_joint_behaviors.cpp) that
    the actor slot handlers of slot_handler.h call through their tables */
 
-#ifndef UNKNOWN_26E370_H
-#define UNKNOWN_26E370_H
+#ifndef AI_JOINT_BEHAVIORS_H
+#define AI_JOINT_BEHAVIORS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_owner.h"
 
 /* kind 2x handlers: start, stop and the three updates */
@@ -16,14 +16,14 @@ void __stdcall joint_deactivate(long actor_index, s_slot *slot);
 
 /* kind 1x handlers: start (stop is joint_leave) and choose */
 bool __stdcall joint_initiate_b(long actor_index, s_slot *slot);
-short __stdcall function_26e8a0(long actor_index, short slot_index, t_slot_choice_argument active);
+short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument active);
 
 /* joints and invitations, called by the handlers' callbacks */
 struct s_joint_behavior_state;
 
-long function_26e940(long actor_index);
+long joint_create(long actor_index);
 bool joint_decline(long actor_index, short invitation_index);
-bool function_26eae0(long joint_index, long actor_index, short priority, real score);
-bool function_26ecc0(long actor_index, short invitation_index, s_joint_behavior_state *behavior);
+bool joint_add_candidate(long joint_index, long actor_index, short priority, real score);
+bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior);
 
 #endif

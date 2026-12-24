@@ -1,18 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0B4DA0.CPP: the winsock transport endpoint (Bungie's
+/* NETWORK_SOCKET.CPP: the winsock transport endpoint (Bungie's
    socket_endpoint_part.cpp): its socket and options, binding,
    connecting, and reading and writing packets (outside lane J's region;
-   decompiled for src/unknown_092870.cpp, which calls it). The endpoint itself
+   decompiled for src/link_endpoints_and_routes.cpp, which calls it). The endpoint itself
    is created by 0xb4d50 (src/unknown_0b49a0.cpp). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_07aec0.h"
-#include "unknown_0b4da0.h"
+#include "network_address_checks.h"
+#include "network_socket.h"
 #include <xtl.h>
 #include <string.h>
 
-bool function_b53e0(s_transport_endpoint *endpoint, s_type_99af70 const *address);
+bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
 /* a socket address: sockaddr_in for IPv4 (0x10 bytes), sockaddr_in6 for
    IPv6 (0x1c bytes) */
@@ -35,7 +35,7 @@ static inline word byte_swap_word(word value)
    doesn't give */
 #define byte_swap_long(value) ((((value) & 0xff0000) | ((value) >> 16)) >> 8 | ((((value) << 16) | ((value) & 0xff00)) << 8))
 
-bool transport_address_to_socket_address(s_type_99af70 const *address, long *arg_181b43, s_socket_address *socket_address);
+bool transport_address_to_socket_address(s_network_address_and_port const *address, long *arg_181b43, s_socket_address *socket_address);
 
 /* Standard convention (the `standard` marker): retail takes the option on the
    stack (`ret 4`).
@@ -107,8 +107,9 @@ bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option,
 	return result;
 }
 
+// Opens the endpoint's socket if needed and binds it to an address.
 // @retail 0xb4ed0
-bool function_b4ed0(s_transport_endpoint *endpoint, s_type_99af70 const *address)
+bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_network_address_and_port const *address)
 {
 	bool result = false;
 	if (g_transport_globals.initialized && g_transport_globals.started)
@@ -116,7 +117,7 @@ bool function_b4ed0(s_transport_endpoint *endpoint, s_type_99af70 const *address
 		s_socket_address socket_address;
 		long arg_181b43;
 		if (transport_address_to_socket_address(address, &arg_181b43, &socket_address) &&
-			function_b53e0(endpoint, address))
+			transport_endpoint_open_for_type(endpoint, address))
 		{
 			if (bind(endpoint->socket, (sockaddr const *)&socket_address, arg_181b43) == 0)
 				result = true;
@@ -145,7 +146,7 @@ void transport_endpoint_close(s_transport_endpoint *endpoint)
 }
 
 // @retail 0xb5470
-bool transport_address_to_socket_address(s_type_99af70 const *address, long *arg_181b43, s_socket_address *socket_address)
+bool transport_address_to_socket_address(s_network_address_and_port const *address, long *arg_181b43, s_socket_address *socket_address)
 {
 	*arg_181b43 = 0;
 	bool result = false;
@@ -170,8 +171,9 @@ bool transport_address_to_socket_address(s_type_99af70 const *address, long *arg
 	return result;
 }
 
+// Receives bytes from the connected peer; -2 if none are waiting, -3 on an error.
 // @retail 0xb4fa0
-short function_b4fa0(s_transport_endpoint *endpoint, void *buffer, short length)
+short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length)
 {
 	short result = 0;
 	if (g_transport_globals.initialized && g_transport_globals.started && (endpoint->flags & 1))
@@ -185,10 +187,11 @@ short function_b4fa0(s_transport_endpoint *endpoint, void *buffer, short length)
 	return result;
 }
 
-__declspec(noinline) short function_b5000(s_transport_endpoint *endpoint, void const *buffer, short length);
+__declspec(noinline) short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
+// Sends bytes to the connected peer; -2 if it would block, -1 if unreachable, -3 on another error.
 // @retail 0xb5000
-short function_b5000(s_transport_endpoint *endpoint, void const *buffer, short length)
+short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length)
 {
 	short result = 0;
 	if (g_transport_globals.initialized && g_transport_globals.started && (endpoint->flags & 1))
@@ -216,7 +219,7 @@ short function_b5000(s_transport_endpoint *endpoint, void const *buffer, short l
 }
 
 // @retail 0xb5560
-bool socket_address_to_transport_address(s_socket_address const *socket_address, long arg_181b43, s_type_99af70 *address)
+bool socket_address_to_transport_address(s_socket_address const *socket_address, long arg_181b43, s_network_address_and_port *address)
 {
 	bool result = false;
 	switch (arg_181b43)
@@ -241,8 +244,9 @@ bool socket_address_to_transport_address(s_socket_address const *socket_address,
 	return result;
 }
 
+// Receives a packet and the address it came from; -2 if none is waiting, -3 on an error.
 // @retail 0xb5060
-short function_b5060(s_transport_endpoint *endpoint, void *buffer, short length, s_type_99af70 *address)
+short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address)
 {
 	union
 	{
@@ -265,8 +269,9 @@ short function_b5060(s_transport_endpoint *endpoint, void *buffer, short length,
 	return result;
 }
 
+// Sends a packet to an address; -2 if it would block, -1 if unreachable, -3 on another error.
 // @retail 0xb5110
-short function_b5110(s_transport_endpoint *endpoint, void const *buffer, short length, s_type_99af70 const *address)
+short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address)
 {
 	short result = -3;
 	if (g_transport_globals.initialized && g_transport_globals.started)
@@ -299,8 +304,9 @@ short function_b5110(s_transport_endpoint *endpoint, void const *buffer, short l
 /* 0x48480c: the value connect gives option 5 */
 long g_48480c;
 
+// Opens the endpoint's socket, makes it non-blocking and starts to connect it to an address.
 // @retail 0xb51b0
-bool function_b51b0(s_transport_endpoint *endpoint, s_type_99af70 const *address)
+bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_network_address_and_port const *address)
 {
 	bool result = false;
 	if (g_transport_globals.initialized && g_transport_globals.started)
@@ -308,7 +314,7 @@ bool function_b51b0(s_transport_endpoint *endpoint, s_type_99af70 const *address
 		s_socket_address socket_address;
 		long arg_181b43;
 		if (transport_address_to_socket_address(address, &arg_181b43, &socket_address) &&
-			function_b53e0(endpoint, address))
+			transport_endpoint_open_for_type(endpoint, address))
 		{
 			if (endpoint->flags & 0x40)
 				transport_endpoint_set_option(endpoint, 5, g_48480c);
@@ -358,8 +364,9 @@ bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *co
 	return result;
 }
 
+// Creates the endpoint's socket, if it has none, for its protocol and the family of an address.
 // @retail 0xb53e0
-bool function_b53e0(s_transport_endpoint *endpoint, s_type_99af70 const *address)
+bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_address_and_port const *address)
 {
 	bool result = false;
 	if (endpoint->socket == NONE)

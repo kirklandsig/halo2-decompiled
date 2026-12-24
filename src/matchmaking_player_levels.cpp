@@ -1,15 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_072540.CPP: the matchmaking state's check of the players' rank
+/* MATCHMAKING_PLAYER_LEVELS.CPP: the matchmaking state's check of the players' rank
    values (retail builds it with conditional moves, so apart from the session
-   states in unknown_058dd0.cpp) */
+   states in session_states.cpp) */
 
-#include "unknown_11c920.h"
-#include "unknown_058dd0.h"
+#include "base_definitions.h"
+#include "session_states.h"
 
+// Collects the level and rating of each player and works out the lowest, highest and average level.
 // @retail 0x72540
-void function_72540(c_session_state_matchmaking *state)
+void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 {
-	c_class_58d20 *session = state->owner->session_a;
+	c_network_game_session *session = state->owner->session_a;
 	s_matchmaking_player_values *ratings = (s_matchmaking_player_values *)state;
 	if (state->mode == 3)
 	{
@@ -21,7 +22,7 @@ void function_72540(c_session_state_matchmaking *state)
 				if (session->player_mask & (1 << i))
 				{
 					s_network_session_player *player = &session->players[i];
-					long index = function_063190(ratings->summary, (long)&player->user_id);
+					long index = session_summary_find_player(ratings->summary, (long)&player->user_id);
 					if (index != NONE)
 					{
 						long &rank = ratings->ranks[index];

@@ -6,7 +6,7 @@
 
 #include "globals.h"
 
-/* whether each message has been shown (unknown_29f5b0.cpp) */
+/* whether each message has been shown (hs_game_evaluators.cpp) */
 extern bool g_4f55dc[16];
 
 /* whether the message has been shown; outside game state 1 none has */

@@ -1,18 +1,19 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
-#include "unknown_0bad50.h"
+#include "object_regions.h"
 
 bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
-bool function_10aac0(long object_index, long name, real *value, long *index);
-real function_13bb90(s_tag_data const *function, real input, real range);
-bool __stdcall function_bab40(long object_index, long name, real *value);
+bool object_interpolated_value_get(long object_index, long name, real *value, long *index);
+real tag_function_evaluate(s_tag_data const *function, real input, real range);
+bool __stdcall object_find_named_value(long object_index, long name, real *value);
 
 
 #pragma inline_depth(0)
+// Computes a function of an object definition from its input, curve and scale; returns if it is on.
 // @retail 0xba8c0
-bool function_ba8c0(s_object_function_ab const *function, long object_index, real *out)
+bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out)
 {
     bool implicit_enable = !(bool)((function->flags >> 1) & 1);
     bool enabled = false;
@@ -23,7 +24,7 @@ bool function_ba8c0(s_object_function_ab const *function, long object_index, rea
     if ((bool)(((dword)object->flags_c0 >> 9) & 1))
     {
         long index;
-        if (function_10aac0(object_index, input_name, out, &index))
+        if (object_interpolated_value_get(object_index, input_name, out, &index))
             return true;
     }
     object_dispatch_query_function_value(object_index, function->input_name, &value, &enabled);
@@ -31,7 +32,7 @@ bool function_ba8c0(s_object_function_ab const *function, long object_index, rea
     {
         if (function->flags & 1)
             value = 1.0f - value;
-        value = function_13bb90(&function->curve, value, 1.0f);
+        value = tag_function_evaluate(&function->curve, value, 1.0f);
         if (implicit_enable)
             enabled = value > 0.0f;
     }
@@ -43,12 +44,12 @@ bool function_ba8c0(s_object_function_ab const *function, long object_index, rea
             dword random = ((dword)object_index * 0x19660d + 0x3c6ef35f) >> 16;
             time += random * 0.000015259021893143654f;
         }
-        value *= function_13bb90(&function->curve, time, 1.0f);
+        value *= tag_function_evaluate(&function->curve, time, 1.0f);
     }
     if (function->scale_name)
     {
         real scale;
-        bool scale_enabled = function_bab40(object_index, function->scale_name, &scale);
+        bool scale_enabled = object_find_named_value(object_index, function->scale_name, &scale);
         value = scale * value;
         enabled = enabled && scale_enabled;
     }

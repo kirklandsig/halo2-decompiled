@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_0a58d0.h"
+#include "base_definitions.h"
+#include "simulation_objects.h"
 #include "globals.h"
 
 // @flags /O2 /arch:SSE /Gr
@@ -36,8 +36,9 @@ struct s_audio_lookup_table
 	s_audio_lookup_entry *entries;
 };
 
+// Maps a fallback index to a dialogue entry in the game globals, or returns -1 if unavailable.
 // @retail 0x20ba00
-short function_20ba00(short index)
+short unit_dialogue_get_fallback_entry(short index)
 {
 	short result = NONE;
 	s_audio_lookup_root *root = (s_audio_lookup_root *)g_4e034c;
@@ -54,8 +55,9 @@ short function_20ba00(short index)
 	return result;
 }
 
+// Checks whether the vehicle belongs to the class excluded from normal driving roles.
 // @retail 0x20bb70
-bool function_20bb70(long object_index)
+bool vocalization_is_turret(long object_index)
 {
 	bool result = false;
 	long definition_index = *((s_audio_object_header *)g_4e0300->data)[object_index & 0xffff].object;
@@ -67,12 +69,12 @@ bool function_20bb70(long object_index)
 
 
 #include "units.h"
-long function_1caa10(long object_index);
-long function_26bc60(long clump_index);
-bool function_267550(long actor_index);
-long function_1b8c80(long object_index);
-short __stdcall function_c8b80(long object_index, s_object_seat *seats, short maximum_count);
-long function_114480(long unit_index);
+long ai_resolve_vehicle_parent(long object_index);
+long clump_classify_side_losses(long clump_index);
+bool actor_has_high_base_strength(long actor_index);
+long vehicle_get_outermost(long object_index);
+short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, short maximum_count);
+long unit_dialogue_get_definition(long unit_index);
 
 PRIVATE inline byte *audio_condition_object(long index)
 {
@@ -85,8 +87,9 @@ PRIVATE __forceinline bool audio_condition_parent(byte *unit)
         (g_4e0300->data + (*(long *)(unit + 0x14) & 0xffff) * 12)[3] == 1;
 }
 
+// Tests an object against a vocalization condition and reduces the weight for a wildcard.
 // @retail 0x20bbb0
-bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
+bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight)
 {
     bool result = true;
     if (object_index != NONE)
@@ -123,7 +126,7 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
             result = object[0xaa] == 0 && TEST_FIELD_BIT(((s_object_view *)object)->flag2);
             break;
         case 5:
-            result = object[0xaa] == 1 && !function_20bb70(object_index);
+            result = object[0xaa] == 1 && !vocalization_is_turret(object_index);
             break;
         case 6:
             result = object[0xaa] == 5;
@@ -134,7 +137,7 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
             break;
         case 8:
             if (unit && unit[0xaa] == 1)
-                result = function_20bb70(function_1caa10(object_index));
+                result = vocalization_is_turret(ai_resolve_vehicle_parent(object_index));
             break;
         case 9:
             if (unit)
@@ -142,7 +145,7 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
             break;
         case 10:
             if (unit && audio_condition_parent(unit))
-                result = function_20bb70(function_1caa10(*(long *)(unit + 0x14)));
+                result = vocalization_is_turret(ai_resolve_vehicle_parent(*(long *)(unit + 0x14)));
             break;
         case 11:
             if (unit)
@@ -187,7 +190,7 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
             {
                 long clump = *(long *)(actor + 0x7c);
                 if (clump != NONE)
-                    result = *(short *)(g_502420->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)function_26bc60(clump) == 1;
+                    result = *(short *)(g_502420->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)clump_classify_side_losses(clump) == 1;
             }
             break;
         case 16:
@@ -195,7 +198,7 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
             {
                 long clump = *(long *)(actor + 0x7c);
                 if (clump != NONE)
-                    result = *(short *)(g_502420->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)function_26bc60(clump) == 2;
+                    result = *(short *)(g_502420->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)clump_classify_side_losses(clump) == 2;
             }
             break;
         case 17:
@@ -220,7 +223,7 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
             break;
         case 20:
             if (actor)
-                result = function_267550(*(long *)(unit + 0x12c));
+                result = actor_has_high_base_strength(*(long *)(unit + 0x12c));
             break;
         case 21:
             if (unit)
@@ -232,10 +235,10 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
                 {
                     s_object_seat seats[64];
                     result = true;
-                    short count = function_c8b80(function_1b8c80(*(long *)(unit + 0x14)), seats, 64);
+                    short count = unit_get_seat_list(vehicle_get_outermost(*(long *)(unit + 0x14)), seats, 64);
                     for (short i = 0; i < count; i++)
                     {
-                        long occupant = function_c8f60(seats[i].object_index, seats[i].seat_index);
+                        long occupant = unit_seat_find_seated_child(seats[i].object_index, seats[i].seat_index);
                         if (occupant != NONE && occupant != object_index)
                         {
                             byte *vehicle = audio_condition_object(seats[i].object_index);
@@ -252,7 +255,7 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
         case 22:
             if (unit)
             {
-                long definition_index = function_114480(object_index);
+                long definition_index = unit_dialogue_get_definition(object_index);
                 if (definition_index != NONE)
                     result = !(g_4e3b44[definition_index & 0xffff].bytes[8] & 1);
             }
@@ -260,7 +263,7 @@ bool __stdcall function_20bbb0(short condition, long object_index, real *weight)
         case 23:
             if (unit)
             {
-                long definition_index = function_114480(object_index);
+                long definition_index = unit_dialogue_get_definition(object_index);
                 if (definition_index != NONE)
                     result = (g_4e3b44[definition_index & 0xffff].bytes[8] & 1) != 0;
             }

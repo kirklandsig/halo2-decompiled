@@ -4,37 +4,37 @@
 
 #include "box_shape.h"
 
-typedef descriptor_2fcb50 descriptor_2fe330;
+typedef s_havok_shape_vertex_layout descriptor_2fe330;
 
 // @retail 0x2fe330
-descriptor_2fcb50 c_box_shape::get_descriptor() const
+s_havok_shape_vertex_layout c_box_shape::get_descriptor() const
 {
 	return descriptor_2fe330(8, 0x10, true);
 }
 
-struct answer_2fe550
+struct s_havok_box_cast_result
 {
 	char value;
 
-	answer_2fe550(bool value_) : value((char)value_) {}
+	s_havok_box_cast_result(bool value_) : value((char)value_) {}
 };
 
-struct segment_2fe550;
-struct hit_2fe550;
+struct s_havok_box_cast_segment;
+struct s_havok_box_ray_hit;
 
-class box_2fe550
+class c_havok_box_ray_query
 {
 public:
 	char unknown0[0x10];
 	__m128 half_extents;
 
-	answer_2fe550 function_2fe550(segment_2fe550 const *segment, hit_2fe550 *hit) const;
+	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const;
 };
 
-hit_2fcc80 c_box_shape::cast_ray(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const
+s_havok_convex_ray_result c_box_shape::cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const
 {
-	answer_2fe550 result = ((box_2fe550 const *)this)->function_2fe550(
-		(segment_2fe550 const *)input, (hit_2fe550 *)output);
-	hit_2fcc80 hit = { result.value != 0 };
+	s_havok_box_cast_result result = ((c_havok_box_ray_query const *)this)->havok_box_cast_ray(
+		(s_havok_box_cast_segment const *)input, (s_havok_box_ray_hit *)output);
+	s_havok_convex_ray_result hit = { result.value != 0 };
 	return hit;
 }

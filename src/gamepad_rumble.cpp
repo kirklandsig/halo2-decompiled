@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_2229D0.CPP: the gamepad rumble of the local players (g_502120:
+/* GAMEPAD_RUMBLE.CPP: the gamepad rumble of the local players (g_502120:
    per player 8 playing rumble effects, their timers and a constant level)
    and the lifecycle callbacks of entry 48 */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 #include "globals.h"
 #include <string.h>
 
@@ -21,7 +21,7 @@ struct s_rumble_state
 	word right;
 };
 
-/* the input globals (unknown_1248b0.cpp): the rumble levels at +0x19c */
+/* the input globals (input_gamepads.cpp): the rumble levels at +0x19c */
 struct s_input_globals;
 extern s_input_globals g_4e61b8;
 
@@ -60,10 +60,10 @@ struct s_rumble_player
 
 bool g_509340;
 
-real function_13b390(void const *function, real input, real scale);
-void function_124a40(short gamepad_index, word left, word right);
+real tag_function_evaluate_fraction(void const *function, real input, real scale);
+void input_set_gamepad_rumble(short gamepad_index, word left, word right);
 
-/* function_124a40 (unknown_1248b0.cpp, built /Ob1), as retail
+/* input_set_gamepad_rumble (input_gamepads.cpp, built /Ob1), as retail
    inlines it here */
 PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, word left, word right)
 {
@@ -84,7 +84,7 @@ PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, 
 	}
 }
 
-/* function_68290 (unknown_067e10.cpp, built /Ob1), as retail inlines it
+/* simulation_is_waiting_to_run (simulation_world_and_updates.cpp, built /Ob1), as retail inlines it
    here */
 PRIVATE inline bool simulation_world_is_remote(void)
 {
@@ -112,14 +112,16 @@ PRIVATE __forceinline word real_to_word_round(real value)
 	return (word)result;
 }
 
+// Allocates game state storage for all local players and shared rumble levels.
 // @retail 0x2229d0
-void function_2229d0(void)
+void rumble_allocate_player_states(void)
 {
-	g_502120 = (s_speed_table *)function_123d40("unknown", "unknown", sizeof(s_speed_table));
+	g_502120 = (s_speed_table *)game_state_reserve_block("unknown", "unknown", sizeof(s_speed_table));
 }
 
+// Clears motor levels and timers and marks every player effect slot empty with a scale of one.
 // @retail 0x222a10
-void function_222a10(void)
+void rumble_reset_player_effects(void)
 {
 	s_speed_table *data = g_502120;
 
@@ -135,8 +137,9 @@ void function_222a10(void)
 	}
 }
 
+// Clears all rumble effects and stops every gamepad motor when the map ends.
 // @retail 0x222a60
-void function_222a60(void)
+void rumble_stop_on_map_exit(void)
 {
 	rumble_clear_all();
 }
@@ -190,7 +193,7 @@ void rumble_player_play_effect(
 	}
 }
 
-PRIVATE __forceinline void function_222e91(real *arg_0, real arg_1)
+PRIVATE __forceinline void rumble_clamp_motor_fraction(real *arg_0, real arg_1)
 {
 	if (0.0f > arg_1)
 		*(real volatile *)arg_0 = 0.0f;
@@ -234,8 +237,8 @@ s_rumble_state rumble_player_evaluate(
 					{
 						real fraction = time / motor->duration;
 
-						function_222e91(&fraction, fraction);
-						motors[motor_index] += function_13b390(motor->function, fraction, 1.0f) * item->scale;
+						rumble_clamp_motor_fraction(&fraction, fraction);
+						motors[motor_index] += tag_function_evaluate_fraction(motor->function, fraction, 1.0f) * item->scale;
 					}
 				}
 			}
@@ -253,8 +256,9 @@ s_rumble_state rumble_player_evaluate(
 	return result;
 }
 
+// Evaluates local rumble effects, advances their timers and silences gamepads that receive no update.
 // @retail 0x222a70
-void function_222a70(
+void rumble_advance_gamepad_effects(
 	real seconds)
 {
 	bool updated[4];
@@ -291,7 +295,7 @@ void function_222a70(
 						enabled = !TEST_FIELD_BIT(g_54e8e0[player->gamepad_index].settings.vibration_disabled);
 					if (enabled)
 					{
-						function_124a40((short)player->gamepad_index, state.left, state.right);
+						input_set_gamepad_rumble((short)player->gamepad_index, state.left, state.right);
 						updated[player->gamepad_index] = true;
 					}
 				}

@@ -5,7 +5,7 @@
 
 #include "object_dispatch.h"
 #include "crc.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "object_list.h"
 #include <string.h>
 
@@ -19,7 +19,7 @@ void object_list_initialize(void)
 	s_object_list_state *state = (s_object_list_state *)(game_state_globals.base_address + game_state_globals.cpu_allocation_size);
 
 	game_state_globals.cpu_allocation_size += size;
-	function_163ba0(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	memset(state, 0, sizeof(s_object_list_state));
 	g_5107f0 = state;
 }
@@ -62,9 +62,9 @@ void object_list_insert(long object_index)
 	}
 }
 
-void __stdcall function_b9b90(long object_index, bool disable);
-void function_b7360(long object_index);
-void function_e4c10(long object_index);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void object_wake_with_parents(long object_index);
+void biped_on_platform_removed(long object_index);
 
 /* takes an object out of the list and lets go of the objects it carried */
 // @retail 0x109400
@@ -96,14 +96,14 @@ void __stdcall object_list_erase(long object_index)
                         long type_mask = 1 << header->type;
                         if (type_mask & ((1 << _object_kind_weapon) | (1 << _object_kind_equipment) | (1 << _object_kind_garbage)))
                         {
-                            function_b9b90(carried_index, false);
-                            function_b7360(carried_index);
+                            object_set_physics_at_rest(carried_index, false);
+                            object_wake_with_parents(carried_index);
                         }
                         else if (type_mask & (1 << _object_kind_biped))
                         {
-                            function_e4c10(carried_index);
-                            function_b9b90(carried_index, false);
-                            function_b7360(carried_index);
+                            biped_on_platform_removed(carried_index);
+                            object_set_physics_at_rest(carried_index, false);
+                            object_wake_with_parents(carried_index);
                         }
                     }
                 }

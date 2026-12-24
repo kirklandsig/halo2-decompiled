@@ -1,17 +1,17 @@
 #pragma once
 
-/* UNKNOWN_0A58D0.H: the object type definition class hierarchy.
+/* SIMULATION_OBJECTS.H: the object type definition class hierarchy.
 
    Retail has one 36-slot vtable per object type (turret entity definition at
    0x452788, vehicle at 0x4520f0, and others at 0x452030 and 0x451f68 that are
    not decompiled). A slot that several vtables share is a method of the base
    class c_object_type_definition; a slot only one vtable holds is an
    override in that type's class. The methods are defined in
-   unknown_09a9f0.cpp (turret and the shared methods it holds),
-   unknown_09fe30.cpp (vehicle and the shared methods it holds) and
-   unknown_0a45d0.cpp (slot 32), each exactly once. */
+   simulation_object_entities.cpp (turret and the shared methods it holds),
+   simulation_vehicle_entity.cpp (vehicle and the shared methods it holds) and
+   simulation_object_definition_default.cpp (slot 32), each exactly once. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 
 
@@ -191,32 +191,32 @@ public:
 /* the library routines the entity code calls; none are decompiled yet */
 struct s_z_initial_state;
 class c_object_type_definition;
-bool function_a5bd0(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *definition);
-bool function_a6d50(long a, long b, s_bitstream *stream, c_object_type_definition const *definition);
+bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *definition);
+bool simulation_object_read_update(long a, long b, s_bitstream *stream, c_object_type_definition const *definition);
 /* 0xa6900: the base of the update sizes of the object types, from their
    update flags; the definition asking is passed but unused */
-struct s_flags_a6900
+struct s_object_update_flags
 {
 	dword flags;
-	void function_a6900(long *result_pointer, c_object_type_definition const *definition) const;
+	void object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const;
 };
-long function_a5930(long a);
-long function_a5e70(long a, long b, long c, c_object_type_definition const *definition);
-long function_a58d0(long a);
-void function_a6430(c_object_type_definition const *definition, long a, long b, long c);
+long simulation_object_get_owned_entity(long a);
+long simulation_object_collect_changes(long a, long b, long c, c_object_type_definition const *definition);
+long simulation_entity_get_object(long a);
+void simulation_object_state_take_over(c_object_type_definition const *definition, long a, long b, long c);
 struct s_relevance_observers;
-/* 0xaa4d0 (src/unknown_0aa4d0.cpp): how relevant the entities are to the
+/* 0xaa4d0 (src/simulation_relevance.cpp): how relevant the entities are to the
    observers, from their distance and whether an observer faces them */
-real function_aa4d0(long count, long const *entity_indices, real maximum_distance,
+real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact);
-char *function_11c9c0(char *buffer, long size, const char *format, ...);
-void __stdcall function_a6660(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition);
+char *string_format_bounded(char *buffer, long size, const char *format, ...);
+void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition);
 void simulation_write_entity_identifier(long identifier, s_bitstream *stream);
-bool function_a6810(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition);
-bool function_a69a0(long a, long b, long c, long d, long e, bool f, long g);
-bool function_a7180(long a, long b, c_object_type_definition const *definition);
-void __stdcall function_b8540(long a);
-bool function_a5d90(void *data, s_entity_info *info, long *c, long e, c_object_type_definition const *definition);
-long __stdcall function_a73b0(s_entity_info *info);
-long __stdcall function_b7b40(void *creation);
-void __stdcall function_b9b90(long object_index, bool disable);
+bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition);
+bool simulation_object_write_update(long a, long b, long c, long d, long e, bool f, long g);
+bool simulation_object_states_match(long a, long b, c_object_type_definition const *definition);
+void __stdcall object_request_deletion(long a);
+bool simulation_object_fill_placement(void *data, s_entity_info *info, long *c, long e, c_object_type_definition const *definition);
+long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
+long __stdcall object_new_from_placement(void *creation);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);

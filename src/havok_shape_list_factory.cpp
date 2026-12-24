@@ -5,7 +5,7 @@
 
 // The descriptor returns the shared reference header at the start of the shape.
 // @retail 0x2fde40
-referenced_2d88a0 *__cdecl function_2fde40(lists_2fc200 const *lists)
+c_havok_referenced_object *__cdecl havok_shape_list_create(s_havok_shape_list_info const *lists)
 {
-	return (referenced_2d88a0 *)new c_physics_shape_list(lists);
+	return (c_havok_referenced_object *)new c_physics_shape_list(lists);
 }

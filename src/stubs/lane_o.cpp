@@ -1,10 +1,10 @@
 // stubs for game functions not decompiled yet, called by lane O's files
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
-#include "unknown_030290.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "render_view_records.h"
 
 
-class c_class_2b0b5e;
+class c_ui_model_view;
 
 #include "flexible_surface_calls.h"
 

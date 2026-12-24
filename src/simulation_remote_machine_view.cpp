@@ -1,21 +1,21 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_085540.CPP: a simulation world's view onto one remote machine:
+/* SIMULATION_REMOTE_MACHINE_VIEW.CPP: a simulation world's view onto one remote machine:
    its establishment state machine (states 0..5, each with an id, mirrored by
    the remote end), its replication baseline and its buffered join data
    (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_123b30.h"
-#include "unknown_075870.h"
-#include "unknown_067e10.h"
-#include "unknown_0662e0.h"
-#include "unknown_0820f0.h"
+#include "game_state_memory.h"
+#include "session_channel_observer.h"
+#include "simulation_view_records.h"
+#include "network_configuration_records.h"
+#include "link_connection.h"
 
 struct s_sender;
-void function_96ed0(s_sender *self);
+void replication_event_channel_clear(s_sender *self);
 
 struct s_view_distribution_senders
 {
@@ -25,25 +25,26 @@ struct s_view_distribution_senders
 	s_sender *senders[15];
 };
 
-static __forceinline void view_clear_child(c_vtable_450cf4 *aggregate, long index)
+static __forceinline void view_clear_child(c_replication_packet_client *aggregate, long index)
 {
 	aggregate->unknown24 -= ((long *)aggregate->unknown18)[index];
 	aggregate->children[index] = 0;
 }
 
-static __forceinline void view_clear_updates(c_vtable_450c94 *updates)
+static __forceinline void view_clear_updates(c_control_replicator *updates)
 {
 	updates->initialized = false;
 	updates->source = 0;
 }
 
-static inline bool controller_world_is_authority(c_class_6a600 *world)
+static inline bool controller_world_is_authority(c_simulation_world_state *world)
 {
 	return world->state != 3 && world->state != 5;
 }
 
+// Takes a view off its network channel and out of the replication tables, and resets its state.
 // @retail 0x85880
-void function_85880(c_simulation_view *view)
+void simulation_view_close_channel(c_simulation_view *view)
 {
 	if (view->state)
 		view->set_state(0, NONE);
@@ -56,16 +57,16 @@ void function_85880(c_simulation_view *view)
 		view_clear_child(&((c_replication_view_storage *)view->data)->aggregate, 0);
 		((c_replication_view_storage *)view->data)->aggregate.source = 0;
 		long index = view->world_index;
-		distribution->handles.tables[index]->function_97fe0();
+		distribution->handles.tables[index]->release_all_entities();
 		distribution->handles.tables[index] = 0;
 		distribution->handles.table_mask &= ~(1 << index);
 		index = view->world_index;
-		function_96ed0(distribution->senders[index]);
+		replication_event_channel_clear(distribution->senders[index]);
 		distribution->sender_mask &= ~(1 << index);
 		distribution->senders[index] = 0;
 		view_clear_updates(&((c_replication_view_storage *)view->data)->updates);
-		c_vtable_450d1c *sender = &((c_replication_view_storage *)view->data)->sender;
-		function_96ed0((s_sender *)sender);
+		c_replication_event_channel *sender = &((c_replication_view_storage *)view->data)->sender;
+		replication_event_channel_clear((s_sender *)sender);
 		sender->unknown08 = 0;
 		view->data->unknown38 = 0;
 		((c_replication_view_storage *)view->data)->aggregate.unknown04[0] = 0;
@@ -85,14 +86,14 @@ struct s_simulation_view_establishment
 	long id;
 };
 
-/* the next handle of a handle table (unknown_096ed0.cpp) */
-class c_handle_table_450cd0;
-long function_98480(long handle, c_handle_table_450cd0 *self);
+/* the next handle of a handle table (replication_entity_channel.cpp) */
+class c_replication_entity_channel;
+long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
 /* frees a block (not decompiled yet: src/stubs/memory.cpp) */
-void function_12d520(long a);
+void texture_cache_take_back_block(long a);
 
-/* the time source; retail inlines function_75870 here */
+/* the time source; retail inlines network_clock_now here */
 static inline long view_time_get(void)
 {
 	if (g_510548)
@@ -161,7 +162,7 @@ inline void c_simulation_view::fail(long reason)
 	}
 }
 
-static __forceinline void function_8659e(long *arg_0)
+static __forceinline void ring_buffer_clear_storage(long *arg_0)
 {
 	arg_0[0] = 0;
 	arg_0[1] = 0;
@@ -172,8 +173,8 @@ inline void c_simulation_view::release_buffer(void)
 {
 	if (buffer)
 	{
-		function_8659e(&unknown9c);
-		function_12d520((long)buffer);
+		ring_buffer_clear_storage(&unknown9c);
+		texture_cache_take_back_block((long)buffer);
 		buffer = 0;
 		unknown98 = 0;
 	}
@@ -192,7 +193,7 @@ void c_simulation_view::detach(void)
 {
 	if (type == 2 && buffer)
 		release_buffer();
-	c_class_6a600 *local_0 = world;
+	c_simulation_world_state *local_0 = world;
 	long local_1 = world_index;
 	local_0->views[local_1] = 0;
 	local_0->view_count--;
@@ -272,7 +273,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 }
 
 #pragma optimize("g", off)
-static __forceinline bool function_861c3(const c_simulation_view *arg_0)
+static __forceinline bool simulation_view_is_established(const c_simulation_view *arg_0)
 {
  bool local_0 = false;
  long local_1 = arg_0->unknown3c;
@@ -292,7 +293,7 @@ void c_simulation_view::update_established(void)
 		now_established = state >= 2 && remote_state >= 2;
 		synchronized = state >= 5 && remote_state >= 5;
 	}
-	if (now_established != function_861c3(this))
+	if (now_established != simulation_view_is_established(this))
 	{
 		flag75 = now_established;
 		if (!now_established)
@@ -428,7 +429,7 @@ bool c_simulation_view::handle_player_update(bool failed, long a, long b, dword 
 		{
 			unknown84 = b;
 			unknown80 = a;
-			function_6a7f0(world, (s_key_450d14 *)&address, controller_mask, states);
+			simulation_world_store_remote_actions(world, (s_replication_machine_address *)&address, controller_mask, states);
 		}
 		result = true;
 	}
@@ -447,7 +448,7 @@ bool c_simulation_view::has_pending_entity(void)
 
 		do
 		{
-			handle = function_98480(handle, (c_handle_table_450cd0 *)data->handles);
+			handle = replication_entity_next_uncreated(handle, (c_replication_entity_channel *)data->handles);
 			if (handle == NONE)
 				break;
 			s_simulation_entity *entity = &database->entities[handle & 0x3ff];
@@ -458,8 +459,9 @@ bool c_simulation_view::has_pending_entity(void)
 	return result;
 }
 
+// Tells whether a joining machine has been sent all: no entity pending, or no chunk left in the buffer.
 // @retail 0x85cb0
-bool c_simulation_view::function_85cb0(void)
+bool c_simulation_view::join_data_is_delivered(void)
 {
 	bool result = false;
  if (type == 3)
@@ -482,22 +484,22 @@ struct s_simulation_input_update_message
 	s_input_update update;
 };
 
-/* the input record code (unknown_1967d0.cpp) */
-void function_197360(s_input_record *record);
-void __stdcall function_198540(const s_input_record *baseline, const s_input_record *record, s_input_update *update);
+/* the input record code (game_results_record_and_updates.cpp) */
+void game_results_take_snapshot(s_input_record *record);
+void __stdcall game_results_build_update(const s_input_record *baseline, const s_input_record *record, s_input_update *update);
 
 // @retail 0x86c50
 void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 {
 	s_input_record record;
-	function_197360(&record);
+	game_results_take_snapshot(&record);
 	if (memcmp(&record, &baseline->state, sizeof(record)) != 0 && !baseline->state.flag0)
 	{
 		s_simulation_input_update_message message;
 		memset(&message, 0, sizeof(message));
 		message.id = baseline->view->state_id;
 		message.sequence = baseline->sequence;
-		function_198540(&baseline->state, &record, &message.update);
+		game_results_build_update(&baseline->state, &record, &message.update);
 		view_send_message(baseline->view, 0x2b, sizeof(message), &message);
 		memcpy(&baseline->state, &record, sizeof(record));
 		baseline->sequence++;
@@ -508,9 +510,9 @@ void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 // @retail 0x86bc0
 void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 {
-	if ((baseline->view->type == 3 || baseline->view->type == 4) && function_861c3(baseline->view) && baseline->active && g_510ca0)
+	if ((baseline->view->type == 3 || baseline->view->type == 4) && simulation_view_is_established(baseline->view) && baseline->active && g_510ca0)
 	{
-		if (baseline->time == NONE || !baseline->state.flag0 && g_510cb1 || function_75890(baseline->time) > g_network_configuration.valued00)
+		if (baseline->time == NONE || !baseline->state.flag0 && g_510cb1 || network_clock_elapsed(baseline->time) > g_network_configuration.valued00)
 		{
 			c_simulation_view *view = baseline->view;
 			if (!view->channel_ready())
@@ -589,7 +591,7 @@ bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, 
 				mask |= 1 << i;
 		}
 		bool synchronized = type == 2 ? state >= 5 : state >= 3;
-		if (synchronized && (~mask & function_696f0(world)))
+		if (synchronized && (~mask & simulation_world_get_confirmed_players(world)))
 			fail(8);
 		this->player_mask = mask;
 		result = true;
@@ -608,16 +610,16 @@ bool c_simulation_view::join_data_begin(long field_0_4)
 		{
 			if (world_buffer_allocate(world))
 			{
-				c_class_6a600 *world = this->world;
+				c_simulation_world_state *world = this->world;
 				world->unknown28 = field_0_4;
 				if (world->state == 3)
 				{
-					function_6ab10(world);
+					simulation_world_update_queue_clear(world);
 					world->unknown1210 = field_0_4 - 1;
 					world->unknown120c = field_0_4;
 				}
 				world->flag24 = true;
-				function_69350(this->world, true);
+				simulation_world_set_catching_up(this->world, true);
 				result = true;
 			}
 			else
@@ -633,7 +635,7 @@ bool c_simulation_view::join_data_begin(long field_0_4)
 bool c_simulation_view::join_data_receive(long offset, const void *data, long size)
 {
 	bool result = false;
-	c_class_6a600 *world = this->world;
+	c_simulation_world_state *world = this->world;
 	if (world_receiving_join_data(world))
 	{
 		if (size > 0)
@@ -646,9 +648,9 @@ bool c_simulation_view::join_data_receive(long offset, const void *data, long si
 	return result;
 }
 
-/* the input record module (src/unknown_1967d0.cpp, lane H) */
-void function_1988e0(s_input_record *record, s_input_update *update);
-void function_1973f0(s_input_record *record);
+/* the input record module (src/game_results_record_and_updates.cpp, lane H) */
+void game_results_apply_update(s_input_record *record, s_input_update *update);
+void game_results_load_snapshot(s_input_record *record);
 
 /* a baseline update from the remote authority, for the establishment with
    this id: an old id is ignored (true), an update out of sequence marks the
@@ -668,8 +670,8 @@ bool c_simulation_view::baseline_update(long id, long sequence, const s_input_up
 			}
 			else
 			{
-				function_1988e0(&baseline->state, (s_input_update *)update);
-				function_1973f0(&baseline->state);
+				game_results_apply_update(&baseline->state, (s_input_update *)update);
+				game_results_load_snapshot(&baseline->state);
 				baseline->sequence = sequence + 1;
 				result = true;
 			}
@@ -683,13 +685,13 @@ bool c_simulation_view::baseline_update(long id, long sequence, const s_input_up
 }
 
 long network_observer_attach_channel(s_network_observer *observer, long owner_index, const XNADDR *address);
-void function_97f60(s_handle_peers *peers, long index, c_handle_table_450cd0 *table);
-void replication_table_attach_sender(s_handle_peers *peers, long index, c_handle_table_450cd0 *table);
-void __stdcall function_68550(c_simulation_view *view);
+void replication_entity_channel_initialize(s_handle_peers *peers, long index, c_replication_entity_channel *table);
+void replication_table_attach_sender(s_handle_peers *peers, long index, c_replication_entity_channel *table);
+void __stdcall simulation_view_connection_closed(c_simulation_view *view);
 void link_connection_callback_initialize(s_connection_callback *callback, c_connection_client *const *clients,
  void *context, void (__stdcall *function)(void *), long count, const dword *types, bool active);
 
-static __forceinline void view_add_child(c_vtable_450cf4 *aggregate, long index, c_interface_450c94 *child)
+static __forceinline void view_add_child(c_replication_packet_client *aggregate, long index, c_view_replicator *child)
 {
  aggregate->children[index] = child;
  long count = child->v2();
@@ -698,7 +700,7 @@ static __forceinline void view_add_child(c_vtable_450cf4 *aggregate, long index,
  *((long *)child + 1) = index;
 }
 
-struct s_85650
+struct s_replication_sender_set
 {
  void *field_00;
  void *field_04;
@@ -706,8 +708,9 @@ struct s_85650
  s_sender *field_0c[15];
 };
 
+// Puts a view on a network channel, joins it to the replication tables and sends its state.
 // @retail 0x85650
-void function_85650(c_simulation_view *view, s_network_observer *observer, const XNADDR *address, long channel_index)
+void simulation_view_open_channel(c_simulation_view *view, s_network_observer *observer, const XNADDR *address, long channel_index)
 {
  network_observer_attach_channel(observer, 3, address);
  long connection_index = observer->channels[channel_index].connection_index;
@@ -721,7 +724,7 @@ void function_85650(c_simulation_view *view, s_network_observer *observer, const
  {
   s_view_distribution_senders *distribution = (s_view_distribution_senders *)view->world->distribution;
   c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
-  c_vtable_450cf4 *aggregate = &storage->aggregate;
+  c_replication_packet_client *aggregate = &storage->aggregate;
   *(long *)&aggregate->unknown04[4] = view->world_index;
   aggregate->unknown24 = 0;
   for (long i = 0; i < 3; i++)
@@ -731,9 +734,9 @@ void function_85650(c_simulation_view *view, s_network_observer *observer, const
   }
   aggregate->source = 0;
   aggregate->unknown04[0] = 1;
-  ((c_replication_view_storage *)view->data)->source.world = (s_world_450d14 *)view;
+  ((c_replication_view_storage *)view->data)->source.world = (s_replication_relevance_view *)view;
   ((c_replication_view_storage *)view->data)->aggregate.source = &((c_replication_view_storage *)view->data)->source;
-  c_vtable_450d1c *sender = &((c_replication_view_storage *)view->data)->sender;
+  c_replication_event_channel *sender = &((c_replication_view_storage *)view->data)->sender;
   sender->player = view->world_index;
   sender->requests = 0;
   sender->request_count = 0;
@@ -742,20 +745,20 @@ void function_85650(c_simulation_view *view, s_network_observer *observer, const
   sender->pending = 0;
   sender->unknown1c = 0;
   sender->unknown24 = 0;
-  s_85650 *owner = (s_85650 *)((byte *)distribution + 0x2048);
-  sender->owner = (s_owner_450d1c *)owner;
+  s_replication_sender_set *owner = (s_replication_sender_set *)((byte *)distribution + 0x2048);
+  sender->owner = (s_replication_event_queue *)owner;
   view_add_child(&((c_replication_view_storage *)view->data)->aggregate, 0, &((c_replication_view_storage *)view->data)->sender);
   long index = view->world_index;
   s_sender *table_sender = (s_sender *)&((c_replication_view_storage *)view->data)->sender;
   owner->field_08 |= 1 << index;
   owner->field_0c[index] = table_sender;
-  function_97f60(&distribution->handles, view->world_index, &((c_replication_view_storage *)view->data)->handles);
+  replication_entity_channel_initialize(&distribution->handles, view->world_index, &((c_replication_view_storage *)view->data)->handles);
   view_add_child(&((c_replication_view_storage *)view->data)->aggregate, 1,
-   (c_interface_450c94 *)&((c_replication_view_storage *)view->data)->handles);
+   (c_view_replicator *)&((c_replication_view_storage *)view->data)->handles);
   replication_table_attach_sender(&distribution->handles, view->world_index,
    &((c_replication_view_storage *)view->data)->handles);
   ((c_replication_view_storage *)view->data)->updates.reset(
-   (c_source_450c94 *)&((c_replication_view_storage *)view->data)->source);
+   (c_control_relevance_source *)&((c_replication_view_storage *)view->data)->source);
   view_add_child(&((c_replication_view_storage *)view->data)->aggregate, 2,
    &((c_replication_view_storage *)view->data)->updates);
   s_simulation_view_baseline *baseline = &view->data->baseline;
@@ -774,7 +777,7 @@ void function_85650(c_simulation_view *view, s_network_observer *observer, const
   count = 1;
  }
  link_connection_callback_initialize((s_connection_callback *)view->unknown44, clients, view,
-  (void (__stdcall *)(void *))function_68550, count, types, controller_world_is_authority(view->world));
+  (void (__stdcall *)(void *))simulation_view_connection_closed, count, types, controller_world_is_authority(view->world));
  connection->callback = (s_connection_callback *)view->unknown44;
  view->flag78 = false;
  view->set_state(view->state, view->state_id);
@@ -816,17 +819,18 @@ static inline void view_buffer_read(c_simulation_view *view, long count, void *d
  buffer->read_wrapped(buffer->start, count, destination);
  view_buffer_advance(view, count);
 }
-bool function_1995a0(const byte *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
+bool zlib_block_compress(const byte *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
 
+// Compresses the game state and writes it to the ring buffer of the view in chunks of up to 1024 bytes.
 // @retail 0x86800
-bool function_86800(dword capacity, c_simulation_view *view, dword source_size, byte *destination)
+bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, dword source_size, byte *destination)
 {
  bool result;
  long remaining;
  long offset;
  {
   long compressed_size;
-  result = function_1995a0(game_state_globals.base_address, source_size, destination, &compressed_size, capacity, 9);
+  result = zlib_block_compress(game_state_globals.base_address, source_size, destination, &compressed_size, capacity, 9);
   if (result)
   {
    offset = 0;
@@ -873,16 +877,16 @@ bool function_86800(dword capacity, c_simulation_view *view, dword source_size, 
  return result;
 }
 
-#include "unknown_080e10.h"
+#include "texture_cache_allocation_retry.h"
 extern s_physical_object *g_4e6464;
-long __stdcall function_12d2f0(long size, long user_data, long update, long release);
-void function_12c600(void);
+long __stdcall texture_cache_borrow_memory(long size, long user_data, long update, long release);
+void texture_cache_update_frame(void);
 double timing_ticks_to_seconds(__int64 ticks);
-void function_6a860(c_class_6a600 *world, long *size);
+void simulation_world_prepare_join_data(c_simulation_world_state *world, long *size);
 
 static __forceinline byte *view_allocate_buffer(long size, long owner, long release)
 {
- return (byte *)function_80e14(size, owner, 0, release, 30, 0.1f);
+ return (byte *)texture_cache_borrow_with_timeout(size, owner, 0, release, 30, 0.1f);
 }
 
 /* starts sending the world's state to a joining view: allocates the view's ring buffer and a scratch buffer, writes
@@ -890,7 +894,7 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
    its own address expression, as 0x86800 takes the ring just before its write; with one pointer for both, the
    compiler tells the ring's fields apart and reorders the stores. */
 // @retail 0x862e0
-bool function_862e0(c_simulation_view *view)
+bool simulation_view_start_sending_state(c_simulation_view *view)
 {
  bool result = false;
  view->unknown90++;
@@ -921,30 +925,31 @@ bool function_862e0(c_simulation_view *view)
    if (result)
    {
     long size;
-    function_6a860(view->world, &size);
-    if (!function_86800(0x40000, view, size, scratch)) result = false;
+    simulation_world_prepare_join_data(view->world, &size);
+    if (!simulation_view_queue_game_state(0x40000, view, size, scratch)) result = false;
     view->world->flag11fc = 0;
     g_46e320[4](0);
    }
    if (!result) view->release_buffer();
   }
   else
-   function_12d520((long)memory);
+   texture_cache_take_back_block((long)memory);
  }
- if (scratch) function_12d520((long)scratch);
+ if (scratch) texture_cache_take_back_block((long)scratch);
  return result;
 }
 
 
-bool function_685f0(long capacity, byte *destination, void *block, long *size);
+bool simulation_update_write_to_buffer(long capacity, byte *destination, void *block, long *size);
 
+// Encodes a simulation update and writes it to the ring buffer of the view, behind the game state.
 // @retail 0x869a0
-bool function_869a0(c_simulation_view *view, void *block)
+bool simulation_view_queue_update(c_simulation_view *view, void *block)
 {
  byte encoded[0xffff];
  long encoded_size;
  bool result = false;
- if (function_685f0(sizeof(encoded), encoded, block, &encoded_size))
+ if (simulation_update_write_to_buffer(sizeof(encoded), encoded, block, &encoded_size))
  {
   struct { short kind; short size; long sequence; } header;
   memset(&header, 0, sizeof(header));
@@ -963,10 +968,11 @@ bool function_869a0(c_simulation_view *view, void *block)
 }
 
 
-bool function_68670(void *block, byte *source, long size);
+bool simulation_update_read_from_buffer(void *block, byte *source, long size);
 
+// Sends chunks from the ring buffer of the view as messages while the connection has room for them.
 // @retail 0x865d0
-void __stdcall function_865d0(c_simulation_view *view)
+void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
 {
  struct { short kind; short size; long value; } header;
  byte payload[1024];
@@ -1002,7 +1008,7 @@ void __stdcall function_865d0(c_simulation_view *view)
    {
     union { __int64 alignment; byte bytes[0x4048]; } block;
     memset(&block, 0, sizeof(block));
-    if (!function_68670(&block, payload, header.size))
+    if (!simulation_update_read_from_buffer(&block, payload, header.size))
     {
      view->fail(5);
      return;
@@ -1017,8 +1023,9 @@ void __stdcall function_865d0(c_simulation_view *view)
 }
 
 
+// Sends a simulation update to a synchronized view, or queues it for a view that is still joining.
 // @retail 0x860b0
-void function_860b0(c_simulation_view *view, void *block)
+void simulation_view_send_update(c_simulation_view *view, void *block)
 {
  if (view->state == 5)
  {
@@ -1028,7 +1035,7 @@ void function_860b0(c_simulation_view *view, void *block)
  }
  else if (view->buffer)
  {
-  if (function_869a0(view, block)) function_865d0(view);
+  if (simulation_view_queue_update(view, block)) simulation_view_send_queued_data(view);
   else if (!view->failure_reason)
   {
    view->set_state(0, NONE);

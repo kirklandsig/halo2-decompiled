@@ -1,32 +1,33 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_054FE0.CPP: the session interface globals (0x4cd868)
+/* SESSION_LOCAL_USERS.CPP: the session interface globals (0x4cd868)
    and the queries on the current game session (the manager's session_a) (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include <wchar.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_058ee0.h"
+#include "network_session_records.h"
+#include "party_and_match_sessions.h"
 #include "online_tasks.h"
-#include "unknown_0662e0.h"
+#include "network_configuration_records.h"
 
 struct s_member_quality_collection;
-void function_7e100(long current, const s_member_quality_collection *collection,
+void network_session_choose_best_host(long current, const s_member_quality_collection *collection,
 	long *selected, long *first, long *second, long *level);
 
+// Returns how many players the best host candidate's connection can serve, or 0 without a session.
 // @retail 0x63ec0
-long function_63ec0(void)
+long network_session_interface_player_limit(void)
 {
 	long result = 0;
 	if (g_527330.initialized)
 	{
-		c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
 		if (session->state)
-			function_7e100(session->member_index, (const s_member_quality_collection *)((byte *)session + 0x4c), 0, 0, 0, &result);
+			network_session_choose_best_host(session->member_index, (const s_member_quality_collection *)((byte *)session + 0x4c), 0, 0, 0, &result);
 	}
 	return result;
 }
@@ -84,12 +85,12 @@ s_session_interface_globals g_4cd868;
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
-static inline c_class_58d20 *network_session_get_live(void)
+static inline c_network_game_session *network_session_get_live(void)
 {
-	c_class_58d20 *result = 0;
+	c_network_game_session *result = 0;
 	if (g_527330.initialized)
 	{
-		c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
 		long state = session->state;
 		if (state && SESSION_STATE_IS_LIVE(state))
 			result = session;
@@ -136,12 +137,12 @@ void network_session_interface_clear_user_slot(long index)
 	}
 }
 
-static inline bool network_session_get_current_if_valid(c_class_58d20 **session)
+static inline bool network_session_get_current_if_valid(c_network_game_session **session)
 {
 	bool result = false;
 	if (g_527330.initialized)
 	{
-		c_class_58d20 *current = (c_class_58d20 *)g_527330.session_a;
+		c_network_game_session *current = (c_network_game_session *)g_527330.session_a;
 		if (current->state)
 		{
 			*session = current;
@@ -155,10 +156,10 @@ static inline bool network_session_get_current_if_valid(c_class_58d20 **session)
 bool network_session_interface_local_machine_is_host(void)
 {
 	bool result = false;
-	c_class_58d20 *session;
+	c_network_game_session *session;
 	if (network_session_get_current_if_valid(&session) && session_state_is_live(session))
 	{
-		if (function_058d50(session) && session->type == 1)
+		if (network_session_local_is_leader(session) && session->type == 1)
 			result = true;
 	}
 	return result;
@@ -168,7 +169,7 @@ bool network_session_interface_local_machine_is_host(void)
 long network_session_interface_get_value_49a4(void)
 {
 	long result = 0;
-	c_class_58d20 *session = network_session_get_live();
+	c_network_game_session *session = network_session_get_live();
 	if (session && SESSION_STATE_IS_LIVE(session->state))
 		result = session->value49a4;
 	return result;
@@ -176,23 +177,24 @@ long network_session_interface_get_value_49a4(void)
 
 struct s_game_variant;
 struct s_session_data4db0;
-struct s_161c90;
-long function_161c90(const s_161c90 *value);
-bool network_session_parameters_set_data4db0(c_class_58d20 *session, const s_session_data4db0 *data);
-bool network_session_parameters_set_value4dac(c_class_58d20 *session, long value);
+struct s_game_variant_type_view;
+long game_variant_get_session_kind(const s_game_variant_type_view *value);
+bool network_session_parameters_set_data4db0(c_network_game_session *session, const s_session_data4db0 *data);
+bool network_session_parameters_set_value4dac(c_network_game_session *session, long value);
 
-static inline bool session_interface_stop_countdown(c_class_58d20 *session)
+static inline bool session_interface_stop_countdown(c_network_game_session *session)
 {
 	return network_session_start_countdown(session, false, 0, 0, 0);
 }
 
+// Makes the game variant the session's and stops the countdown, when this machine leads the lobby.
 // @retail 0x64060
-bool __stdcall function_64060(s_game_variant *variant)
+bool __stdcall network_session_interface_set_variant(s_game_variant *variant)
 {
 	bool result = false;
 	if (network_session_interface_local_machine_is_host())
 	{
-		c_class_58d20 *session = 0;
+		c_network_game_session *session = 0;
 		network_session_get_current_if_valid(&session);
 		long mode;
 		if (session->value18 == 0)
@@ -200,7 +202,7 @@ bool __stdcall function_64060(s_game_variant *variant)
 		else if (!variant)
 			mode = 1;
 		else
-			mode = function_161c90((const s_161c90 *)variant);
+			mode = game_variant_get_session_kind((const s_game_variant_type_view *)variant);
 		result = network_session_parameters_set_data4db0(session, (const s_session_data4db0 *)variant) &&
 			network_session_parameters_set_value4dac(session, mode) &&
 			session_interface_stop_countdown(session);
@@ -214,7 +216,7 @@ inline long network_session_interface_get_value_49c8(void);
 long network_session_interface_get_value_49c8(void)
 {
 	long result = NONE;
-	c_class_58d20 *session = network_session_get_live();
+	c_network_game_session *session = network_session_get_live();
 	if (session)
 		result = session->get_value_49c8();
 	return result;
@@ -224,7 +226,7 @@ long network_session_interface_get_value_49c8(void)
 long network_session_interface_get_value_498c(void)
 {
 	long result = 0;
-	c_class_58d20 *session = network_session_get_live();
+	c_network_game_session *session = network_session_get_live();
 	if (session && SESSION_STATE_IS_LIVE(session->state))
 		result = session->value498c;
 	return result;
@@ -234,7 +236,7 @@ long network_session_interface_get_value_498c(void)
 byte *network_session_interface_get_data_49a1(void)
 {
 	byte *result = 0;
-	c_class_58d20 *session = network_session_get_live();
+	c_network_game_session *session = network_session_get_live();
 	if (session && SESSION_STATE_IS_LIVE(session->state))
 		result = session->data49a1;
 	return result;
@@ -255,11 +257,12 @@ void network_session_interface_clear_user(long index)
 	memset(&g_4cd868.users[index], 0, sizeof(s_session_interface_user));
 }
 
-struct s_type_fb9815;
-inline void machine_identifier_build(s_type_fb9815 *identifier, long index);
+struct s_local_user_identifier;
+inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
 
+// Takes a free local user slot for the user id, or for a made-up one without an id, and returns its index.
 // @retail 0x64610
-long __stdcall function_64610(dword *xuid)
+long __stdcall network_session_interface_allocate_user(dword *xuid)
 {
 	long index = NONE;
 	XUID generated;
@@ -274,7 +277,7 @@ long __stdcall function_64610(dword *xuid)
 	}
 	if (!xuid)
 	{
-		machine_identifier_build((s_type_fb9815 *)&generated, index);
+		machine_identifier_build((s_local_user_identifier *)&generated, index);
 		xuid = (dword *)&generated;
 	}
 	s_session_interface_user *user = &g_4cd868.users[index];
@@ -285,12 +288,12 @@ long __stdcall function_64610(dword *xuid)
 }
 
 /* the membership getter below, expanded at the user-state query */
-inline bool network_session_get_membership(c_class_58d20 *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players);
+inline bool network_session_get_membership(c_network_game_session *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players);
 
 /* how far a local user has got into the session: 0 none, 1 the session is
    not live, 2/3 no player yet, 4 no slot, 5 player out of date, 6 up to date */
 // @retail 0x646b0
-long network_session_interface_get_user_state(c_class_58d20 *session, long user_index)
+long network_session_interface_get_user_state(c_network_game_session *session, long user_index)
 {
 	if (g_4cd868.users[user_index].valid &&
 		!(online_logon_connected() && g_4cd868.users[user_index].xuid.dwUserFlags == 0xbad00000))
@@ -392,25 +395,25 @@ bool network_session_interface_get_unknown64(byte *data, long *unknown84, long *
 	return result;
 }
 
-/* the session the current mode works on (unknown_01cf50.cpp) */
-bool function_597d0(s_597d0_object **out);
+/* the session the current mode works on (render_device.cpp) */
+bool network_session_manager_get_active(s_network_session_state_view **out);
 
-static inline bool network_session_get(c_class_58d20 **session)
+static inline bool network_session_get(c_network_game_session **session)
 {
-	return function_597d0((s_597d0_object **)session);
+	return network_session_manager_get_active((s_network_session_state_view **)session);
 }
 
 // @retail 0x64970
 bool network_session_interface_get_values_4d08(long *a, long *b, byte **c)
 {
 	bool result = false;
-	c_class_58d20 *session = 0;
+	c_network_game_session *session = 0;
 	if (network_session_get(&session) && SESSION_STATE_IS_LIVE(session->state))
 		result = session->get_values_4d08(a, b, c);
 	return result;
 }
 
-static inline byte *session_get_data_4db0(c_class_58d20 *session)
+static inline byte *session_get_data_4db0(c_network_game_session *session)
 {
 	byte *result = 0;
 	if (SESSION_STATE_IS_LIVE(session->state))
@@ -422,7 +425,7 @@ static inline byte *session_get_data_4db0(c_class_58d20 *session)
 byte *network_session_interface_get_data_4db0(void)
 {
 	byte *result = 0;
-	c_class_58d20 *session = 0;
+	c_network_game_session *session = 0;
 	bool found = network_session_get(&session);
 	if (found)
 	{
@@ -436,7 +439,7 @@ byte *network_session_interface_get_data_4db0(void)
 	return result;
 }
 
-static inline short session_get_value_5dd0(c_class_58d20 *session)
+static inline short session_get_value_5dd0(c_network_game_session *session)
 {
 	short result = NONE;
 	if (SESSION_STATE_IS_LIVE(session->state))
@@ -447,7 +450,7 @@ static inline short session_get_value_5dd0(c_class_58d20 *session)
 // @retail 0x64a10
 short network_session_interface_get_value_5dd0(void)
 {
-	c_class_58d20 *session = 0;
+	c_network_game_session *session = 0;
 	short result = NONE;
 	bool found = network_session_get(&session);
 	if (found)
@@ -466,7 +469,7 @@ short network_session_interface_get_value_5dd0(void)
 long network_session_interface_get_value_49ac(void)
 {
 	long result = NONE;
-	c_class_58d20 *session = network_session_get_live();
+	c_network_game_session *session = network_session_get_live();
 	if (session)
 	{
 		result = NONE;
@@ -480,7 +483,7 @@ long network_session_interface_get_value_49ac(void)
 long network_session_interface_get_value_49b0(void)
 {
 	long result = 0;
-	c_class_58d20 *session = network_session_get_live();
+	c_network_game_session *session = network_session_get_live();
 	if (session)
 	{
 		result = 0;
@@ -490,7 +493,7 @@ long network_session_interface_get_value_49b0(void)
 	return result;
 }
 
-static inline byte *session_get_data_49b8(c_class_58d20 *session)
+static inline byte *session_get_data_49b8(c_network_game_session *session)
 {
 	byte *result = 0;
 	if (SESSION_STATE_IS_LIVE(session->state) && session->flag49a8 && session->value49b0 == 1)
@@ -502,7 +505,7 @@ static inline byte *session_get_data_49b8(c_class_58d20 *session)
 long network_session_interface_find_player_49b8(void)
 {
 	long result = NONE;
-	c_class_58d20 *session = network_session_get_live();
+	c_network_game_session *session = network_session_get_live();
 	if (session)
 	{
 		byte *key = session_get_data_49b8(session);
@@ -521,7 +524,7 @@ long network_session_interface_find_player_49b8(void)
 	return result;
 }
 
-bool session_get_id(c_class_58d20 *session, s_session_id *id, byte *key)
+bool session_get_id(c_network_game_session *session, s_session_id *id, byte *key)
 {
 	bool result = false;
 	if (session->state && session->flag24)
@@ -542,7 +545,7 @@ bool session_get_id(c_class_58d20 *session, s_session_id *id, byte *key)
 bool network_session_interface_get_id(s_session_id *id, byte *key)
 {
 	bool result = false;
-	c_class_58d20 *session = 0;
+	c_network_game_session *session = 0;
 	if (network_session_get(&session) && SESSION_STATE_IS_LIVE(session->state))
 	{
 		result = false;
@@ -565,13 +568,13 @@ bool network_session_interface_get_id(s_session_id *id, byte *key)
 long network_session_interface_get_value_18(void)
 {
 	long result = NONE;
-	c_class_58d20 *session = network_session_get_live();
+	c_network_game_session *session = network_session_get_live();
 	if (session)
 		result = session->value18;
 	return result;
 }
 
-static inline s_network_session_player *session_get_player(c_class_58d20 *session, dword index)
+static inline s_network_session_player *session_get_player(c_network_game_session *session, dword index)
 {
 	s_network_session_player *result = 0;
 	if (session->player_mask & (1 << index))
@@ -584,7 +587,7 @@ bool network_session_interface_has_user(const XUID *xuid)
 {
 	union { byte field_0; bool field_1; } local_0;
  local_0.field_0 = 0;
-	c_class_58d20 *session = 0;
+	c_network_game_session *session = 0;
 	if (network_session_get(&session) && SESSION_STATE_IS_LIVE(session->state))
 	{
 		for (dword i = 0; i < 16; i++)
@@ -598,7 +601,7 @@ local_1:
 	return local_0.field_1;
 }
 
-static inline s_long_pair *session_get_data_4999(c_class_58d20 *session)
+static inline s_long_pair *session_get_data_4999(c_network_game_session *session)
 {
 	s_long_pair *result = 0;
 	if (session->flag4998)
@@ -612,8 +615,8 @@ s_long_pair *network_session_interface_get_data_4999(void)
 	s_long_pair *result = 0;
 	if (g_527330.initialized)
 	{
-		long state = ((c_class_58d20 *)g_527330.session_a)->state;
-		c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+		long state = ((c_network_game_session *)g_527330.session_a)->state;
+		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
 		if (state && SESSION_STATE_IS_LIVE(state) && session->flag4998)
 			result = &session->data4999;
 	}
@@ -662,7 +665,7 @@ long network_session_interface_get_value_90(long *value94)
 // @retail 0x652a0
 long network_session_interface_get_members_status(long *progress)
 {
-	c_class_58d20 *session = 0;
+	c_network_game_session *session = 0;
 	long status = 0;
 	long lowest = 0;
 	if (network_session_get(&session) && SESSION_STATE_IS_LIVE(session->state))
@@ -707,7 +710,7 @@ long network_session_interface_get_members_status(long *progress)
 	return status;
 }
 
-static inline long session_get_value_498c(c_class_58d20 *session)
+static inline long session_get_value_498c(c_network_game_session *session)
 {
 	long result = 0;
 	if (SESSION_STATE_IS_LIVE(session->state))
@@ -715,7 +718,7 @@ static inline long session_get_value_498c(c_class_58d20 *session)
 	return result;
 }
 
-static inline long session_get_maximum_player_count(c_class_58d20 *session)
+static inline long session_get_maximum_player_count(c_network_game_session *session)
 {
 	long result = 16;
 	if (SESSION_STATE_IS_LIVE(session->state))
@@ -723,7 +726,7 @@ static inline long session_get_maximum_player_count(c_class_58d20 *session)
 	return result;
 }
 
-static __forceinline short session_get_value_5dd0_inline(c_class_58d20 *session)
+static __forceinline short session_get_value_5dd0_inline(c_network_game_session *session)
 {
 	short result = NONE;
 	if (SESSION_STATE_IS_LIVE(session->state))
@@ -735,7 +738,7 @@ static __forceinline short session_get_value_5dd0_inline(c_class_58d20 *session)
 bool network_session_interface_can_add_player(void)
 {
 	bool result = false;
-	c_class_58d20 *session;
+	c_network_game_session *session;
 	if (network_session_get_current_if_valid(&session) && session_state_is_live(session))
 		result = session_get_value_498c(session) == 0 &&
 			session->player_count < session_get_maximum_player_count(session) &&
@@ -744,7 +747,7 @@ bool network_session_interface_can_add_player(void)
 	return result;
 }
 
-/* the membership block at +0x4c of the session (unknown_059670.cpp) */
+/* the membership block at +0x4c of the session (network_session_leader_query.cpp) */
 struct s_network_session_membership
 {
 	long value4c;
@@ -756,18 +759,18 @@ struct s_network_session_membership
 	s_network_session_player players[16];
 };
 
-s_network_session_membership *function_5a680(c_class_58d20 *session, long *current_member, long *member_index);
-bool function_058d70(c_class_58d20 *s);
+s_network_session_membership *network_session_get_membership_block(c_network_game_session *session, long *current_member, long *member_index);
+bool network_session_is_established(c_network_game_session *s);
 
 // @retail 0x656e0
-bool network_session_get_membership(c_class_58d20 *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players)
+bool network_session_get_membership(c_network_game_session *session, long *value4c, long *host_member_index, long *local_member_index, long *value50, long *member_count, s_session_member **members, long *player_count, dword *player_mask, s_network_session_player **players)
 {
 	bool result = false;
-	if (function_058d70(session))
+	if (network_session_is_established(session))
 	{
 		long host;
 		long local;
-		s_network_session_membership *membership = function_5a680(session, &host, &local);
+		s_network_session_membership *membership = network_session_get_membership_block(session, &host, &local);
 		if (value4c)
 			*value4c = membership->value4c;
 		if (host_member_index)
@@ -798,7 +801,7 @@ bool network_session_get_membership(c_class_58d20 *session, long *value4c, long 
 bool network_session_interface_kick_player(long player_index)
 {
 	bool result = false;
-	c_class_58d20 *session;
+	c_network_game_session *session;
 	long host_member_index;
 	long value50;
 	s_session_member *members;
@@ -821,7 +824,7 @@ bool network_session_interface_kick_player(long player_index)
 bool network_session_interface_ban_player(long player_index)
 {
 	bool result = false;
-	c_class_58d20 *session;
+	c_network_game_session *session;
 	long host_member_index;
 	long value50;
 	s_session_member *members;
@@ -840,19 +843,19 @@ bool network_session_interface_ban_player(long player_index)
 }
 
 
-static inline c_class_58d20 *network_session_get_current(void)
+static inline c_network_game_session *network_session_get_current(void)
 {
-	c_class_58d20 *result = 0;
+	c_network_game_session *result = 0;
 	if (g_527330.initialized)
 	{
-		c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
 		if (session->state)
 			result = session;
 	}
 	return result;
 }
 
-static inline bool session_is_established(c_class_58d20 *session)
+static inline bool session_is_established(c_network_game_session *session)
 {
 	if (SESSION_STATE_IS_LIVE(session->state))
 	{
@@ -861,7 +864,7 @@ static inline bool session_is_established(c_class_58d20 *session)
 	return false;
 }
 
-static inline bool session_is_leader(c_class_58d20 *session)
+static inline bool session_is_leader(c_network_game_session *session)
 {
 	bool result = false;
 	if (SESSION_STATE_IS_LIVE(session->state))
@@ -875,10 +878,10 @@ static inline bool session_is_leader(c_class_58d20 *session)
 bool network_session_interface_set_value4d08(long value4d08, long value4d0c, const char *string)
 {
 	bool result = false;
-	c_class_58d20 *session = network_session_get_current();
+	c_network_game_session *session = network_session_get_current();
 	if (session && session_state_is_live(session))
 	{
-		if (function_058d50(session))
+		if (network_session_local_is_leader(session))
 			result = network_session_parameters_set_value4d08(session, value4d08, value4d0c, string);
 		else
 			result = true;
@@ -901,7 +904,7 @@ bool network_session_interface_set_value4d08_and_stop_countdown(long value4d08, 
 	bool result = false;
 	if (network_session_interface_local_machine_is_host())
 	{
-		c_class_58d20 *session = network_session_get_current();
+		c_network_game_session *session = network_session_get_current();
 		result = network_session_parameters_set_value4d08(session, value4d08, value4d0c, string) && network_session_start_countdown(session, false, 0, 0, 0);
 	}
 	return result;
@@ -913,26 +916,27 @@ bool network_session_interface_set_value5dd0(short value)
 	bool result = false;
 	if (network_session_interface_local_machine_is_host())
 	{
-		c_class_58d20 *session = network_session_get_current();
+		c_network_game_session *session = network_session_get_current();
 		result = network_session_parameters_set_value5dd0(session, value) &&
 			network_session_start_countdown(session, false, 0, 0, 0);
 	}
 	return result;
 }
 
-bool network_session_parameters_set_value49c8(c_class_58d20 *session, long value);
-void function_074aa0(void);
-void network_session_interface_update_session(c_class_58d20 *session);
+bool network_session_parameters_set_value49c8(c_network_game_session *session, long value);
+void matchmaking_statistics_update(void);
+void network_session_interface_update_session(c_network_game_session *session);
 
+// Sets the session's matchmaking hopper, when this machine leads the lobby, and updates the local users.
 // @retail 0x641a0
-bool function_641a0(long value)
+bool network_session_interface_set_hopper(long value)
 {
 	bool result = false;
 	if (network_session_interface_local_machine_is_host())
 	{
-		c_class_58d20 *session = network_session_get_current();
+		c_network_game_session *session = network_session_get_current();
 		result = network_session_parameters_set_value49c8(session, value);
-		function_074aa0();
+		matchmaking_statistics_update();
 		network_session_interface_update_session(session);
 	}
 	return result;
@@ -942,7 +946,7 @@ bool function_641a0(long value)
 bool network_session_interface_set_value498c(long value)
 {
 	bool result = false;
-	c_class_58d20 *session = network_session_get_current();
+	c_network_game_session *session = network_session_get_current();
 	if (session && session_is_established(session))
 		result = network_session_parameters_set_value498c(session, value);
 	return result;
@@ -952,7 +956,7 @@ bool network_session_interface_set_value498c(long value)
 bool network_session_interface_set_value49a1(const byte *value)
 {
 	bool result = false;
-	c_class_58d20 *session = network_session_get_current();
+	c_network_game_session *session = network_session_get_current();
 	if (session && session_is_established(session))
 		result = network_session_parameters_set_value49a1(session, value);
 	return result;
@@ -964,8 +968,8 @@ bool network_session_interface_set_value49c4(void)
 	bool result = false;
 	if (g_527330.initialized && g_527330.state == 3)
 	{
-		c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
-		if (session->state && function_058d50(session) && network_session_parameters_set_value49c4(session))
+		c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
+		if (session->state && network_session_local_is_leader(session) && network_session_parameters_set_value49c4(session))
 			result = true;
 	}
 	return result;
@@ -975,7 +979,7 @@ bool network_session_interface_set_value49c4(void)
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long mode)
 {
 	bool result = false;
-	c_class_58d20 *session = network_session_get_current();
+	c_network_game_session *session = network_session_get_current();
 	if (session && session_is_established(session))
 	{
 		s_session_interface_user *user = &g_4cd868.users[user_index];
@@ -990,9 +994,9 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 
 /* ---- the local users' players in a session ---- */
 
-bool network_session_player_add(c_class_58d20 *session, long slot, const dword *identity, long unknown18, const byte *properties, long unknownac);
-bool network_session_player_set_properties(c_class_58d20 *session, const byte *properties, long slot, long volatile unknown0c, long unknowna0);
-bool network_session_player_remove(c_class_58d20 *session, long slot);
+bool network_session_player_add(c_network_game_session *session, long slot, const dword *identity, long unknown18, const byte *properties, long unknownac);
+bool network_session_player_set_properties(c_network_game_session *session, const byte *properties, long slot, long volatile unknown0c, long unknowna0);
+bool network_session_player_remove(c_network_game_session *session, long slot);
 
 static inline long session_interface_time_get(void)
 {
@@ -1014,7 +1018,7 @@ struct s_session_user_reservation
 #pragma pack(pop)
 
 // @retail 0x65a60
-void network_session_interface_add_user(c_class_58d20 *session, long user_index)
+void network_session_interface_add_user(c_network_game_session *session, long user_index)
 {
 	s_session_interface_user *user = &g_4cd868.users[user_index];
 	long owner = session->value10;
@@ -1040,7 +1044,7 @@ void network_session_interface_add_user(c_class_58d20 *session, long user_index)
 }
 
 // @retail 0x65b80
-void network_session_interface_remove_user(c_class_58d20 *session, long user_index, long slot)
+void network_session_interface_remove_user(c_network_game_session *session, long user_index, long slot)
 {
 	s_session_interface_user *user = &g_4cd868.users[user_index];
 	long owner = session->value10;
@@ -1053,7 +1057,7 @@ void network_session_interface_remove_user(c_class_58d20 *session, long user_ind
 }
 
 // @retail 0x65c10
-void network_session_interface_update_user(long user_index, c_class_58d20 *session)
+void network_session_interface_update_user(long user_index, c_network_game_session *session)
 {
 	s_session_interface_user *user = &g_4cd868.users[user_index];
 	long owner = session->value10;
@@ -1063,17 +1067,17 @@ void network_session_interface_update_user(long user_index, c_class_58d20 *sessi
 }
 /* ---- the periodic update of a session's local users and properties ---- */
 
-#include "unknown_075870.h"
+#include "session_channel_observer.h"
 
 long samples_trimmed_mean(const long *samples, long count);
 long game_variant_get_map_status(long index);
-long __stdcall function_73b10(long a, long b);
-bool __stdcall function_07f660(wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names);
-long function_11cae0(void);
-long network_session_get_language(c_class_58d20 *session);
-bool network_session_parameters_set_language(c_class_58d20 *session, long language);
-bool network_session_set_local_properties(c_class_58d20 *session, const s_session_parameters *properties);
-bool network_session_host_set_player_properties(c_class_58d20 *session, long player_index, const byte *properties);
+long __stdcall online_round_get_status(long a, long b);
+bool __stdcall player_name_choose_unique(wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names);
+long language_get_current(void);
+long network_session_get_language(c_network_game_session *session);
+bool network_session_parameters_set_language(c_network_game_session *session, long language);
+bool network_session_set_local_properties(c_network_game_session *session, const s_session_parameters *properties);
+bool network_session_host_set_player_properties(c_network_game_session *session, long player_index, const byte *properties);
 
 #include "online_round_state.h"
 
@@ -1094,7 +1098,7 @@ static inline s_network_observer *network_session_observer_get(void)
 	return result;
 }
 
-static inline s_network_session_member_state *session_member_state_get(c_class_58d20 *session, long member_index)
+static inline s_network_session_member_state *session_member_state_get(c_network_game_session *session, long member_index)
 {
 	s_network_session_member_state *result = 0;
 	if (member_index >= 0 && member_index < session->member_count && session->member_states[member_index].flag1)
@@ -1102,7 +1106,7 @@ static inline s_network_session_member_state *session_member_state_get(c_class_5
 	return result;
 }
 
-static inline long session_member_channel_get(c_class_58d20 *session, long member_index)
+static inline long session_member_channel_get(c_network_game_session *session, long member_index)
 {
 	long result = NONE;
 	if (member_index >= 0 && member_index < session->member_count && session->member_states[member_index].flag1)
@@ -1122,7 +1126,7 @@ static inline bool observer_channel_get_qos(s_network_observer *observer, long c
 	return result;
 }
 
-static inline bool session_member_get_qos(s_network_observer *observer, c_class_58d20 *session, long member_index, s_qos_result *qos)
+static inline bool session_member_get_qos(s_network_observer *observer, c_network_game_session *session, long member_index, s_qos_result *qos)
 {
 	bool result = false;
 	long channel_index = session_member_channel_get(session, member_index);
@@ -1135,7 +1139,7 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 // @retail 0x64480
-void network_session_get_member_latency(c_class_58d20 *session, s_session_member_latency *latency)
+void network_session_get_member_latency(c_network_game_session *session, s_session_member_latency *latency)
 {
 	s_network_observer *observer = 0;
 	long count = 0;
@@ -1180,11 +1184,11 @@ static inline long network_session_time_matches(s_session_id key)
 {
 	long result = 0;
 	if (*(__int64 *)&g_510520 == *(__int64 *)&key)
-		result = function_73b10(g_510540.a, g_510540.b);
+		result = online_round_get_status(g_510540.a, g_510540.b);
 	return result;
 }
 
-static inline long session_get_value_49f0(c_class_58d20 *session)
+static inline long session_get_value_49f0(c_network_game_session *session)
 {
 	long result = 0;
 	if (SESSION_STATE_IS_LIVE(session->state) && session->flag49e8)
@@ -1199,7 +1203,7 @@ static inline long session_get_value_49f0(c_class_58d20 *session)
 
 /* sends the local machine's properties to the session when they change */
 // @retail 0x658c0
-static void network_session_interface_update_local_properties(c_class_58d20 *session, s_session_member *member)
+static void network_session_interface_update_local_properties(c_network_game_session *session, s_session_member *member)
 {
 	long owner = session->value10;
 	long last = g_4cd868.unknown3e8[owner];
@@ -1236,7 +1240,7 @@ static void network_session_interface_update_local_properties(c_class_58d20 *ses
 /* the host gives the players their properties: unique names, and teams when
    the game has teams */
 // @retail 0x65cb0
-void network_session_interface_update_player_properties(c_class_58d20 *session)
+void network_session_interface_update_player_properties(c_network_game_session *session)
 {
 	long state = session->state;
 	if (state == 7 || state == 6 || state == 8)
@@ -1278,7 +1282,7 @@ void network_session_interface_update_player_properties(c_class_58d20 *session)
 
 			if (wcslen(((const s_player_properties *)session->players[i].properties18)->name) > 0 && wcslen(((const s_player_properties *)session->players[i].propertiesa8)->name) == 0)
 			{
-				function_07f660(properties.name, 32, ((const s_player_properties *)session->players[i].properties18)->name, name_count, names);
+				player_name_choose_unique(properties.name, 32, ((const s_player_properties *)session->players[i].properties18)->name, name_count, names);
 			}
 			else
 			{
@@ -1342,7 +1346,7 @@ void network_session_interface_update_player_properties(c_class_58d20 *session)
 /* the periodic update of one session: the local users' players, the local
    machine's properties and, on the host, the players' properties */
 // @retail 0x65770
-void network_session_interface_update_session(c_class_58d20 *session)
+void network_session_interface_update_session(c_network_game_session *session)
 {
 	long owner = session->value10;
 	long update = session->update7650;
@@ -1351,12 +1355,12 @@ void network_session_interface_update_session(c_class_58d20 *session)
 		network_session_interface_clear_user_slot(owner);
 		g_4cd868.update3dc[owner] = update;
 	}
-	if (session_state_is_live(session) && !function_058d90(session))
+	if (session_state_is_live(session) && !network_session_has_begun_leaving(session))
 	{
 		s_session_member *member = &session->members[session->current_member];
-		if (function_058d50(session) && session->value14 == 1)
+		if (network_session_local_is_leader(session) && session->value14 == 1)
 		{
-			long language = function_11cae0();
+			long language = language_get_current();
 			if (language != network_session_get_language(session))
 				network_session_parameters_set_language(session, language);
 		}
@@ -1392,20 +1396,20 @@ void network_session_interface_update_session(c_class_58d20 *session)
 				__assume(0);
 			}
 		}
-		if (session->function_058d20())
+		if (session->is_session_host())
 			network_session_interface_update_player_properties(session);
 	}
 }
 
-void function_065340(void);
+void network_session_interface_update_map_status(void);
 
 // @retail 0x63d80
 void network_session_interface_update(void)
 {
-	function_065340();
+	network_session_interface_update_map_status();
 	for (long i = 0; i < 3; i++)
 	{
-		c_class_58d20 *session = ((c_class_58d20 **)g_4cd868.session_manager)[i];
+		c_network_game_session *session = ((c_network_game_session **)g_4cd868.session_manager)[i];
 		if (session->state)
 			network_session_interface_update_session(session);
 	}
@@ -1432,14 +1436,15 @@ void voice_update_local_properties(long controller_index)
 #include "matchmaking_hopper.h"
 
 long game_variant_get_map_status(long index);
-bool function_73a10(long player, long group_index, long field, long *value);
+bool matchmaking_statistics_get_value(long player, long group_index, long field, long *value);
 struct s_cached_player_identity;
 struct s_cached_player_source;
-void function_80490(const s_cached_player_identity *identity, const s_cached_player_source *source,
+void player_configuration_cache_update_player(const s_cached_player_identity *identity, const s_cached_player_source *source,
  bool local, bool recent);
 
+// Writes a local user's highest level, and the level and rating in the chosen hopper, to its properties.
 // @retail 0x65530
-void __stdcall function_65530(long user_index)
+void __stdcall network_session_interface_update_ratings(long user_index)
 {
  long maximum = NONE;
  long levels[16];
@@ -1451,7 +1456,7 @@ void __stdcall function_65530(long user_index)
    s_surface_description *variant = matchmaking_hopper_at(i);
    if (variant && (variant->type == 5 || variant->type == 2 || variant->type == 4))
    {
-    if (!function_73a10(i, user_index, 1, &levels[i]))
+    if (!matchmaking_statistics_get_value(i, user_index, 1, &levels[i]))
     {
      maximum = NONE;
      break;
@@ -1468,8 +1473,8 @@ void __stdcall function_65530(long user_index)
   g_4cd868.users[user_index].properties[0x7e] = 0xff;
  long variant = network_session_interface_get_value_49c8();
  long value, level;
- if (variant != NONE && function_73a10(variant, user_index, 0, &value) &&
-  function_73a10(variant, user_index, 1, &level))
+ if (variant != NONE && matchmaking_statistics_get_value(variant, user_index, 0, &value) &&
+  matchmaking_statistics_get_value(variant, user_index, 1, &level))
  {
   *(long *)&g_4cd868.users[user_index].properties[0x84] = variant;
   *(long *)&g_4cd868.users[user_index].properties[0x8c] = value;
@@ -1483,16 +1488,16 @@ void __stdcall function_65530(long user_index)
  }
  *(word *)&g_4cd868.users[user_index].properties[0x88] = 0xffff;
  if (!(g_4cd868.users[user_index].xuid.dwUserFlags & 3) && g_4cd868.users[user_index].xuid.dwUserFlags != 0xbad00000)
-  function_80490((const s_cached_player_identity *)&g_4cd868.users[user_index].xuid,
+  player_configuration_cache_update_player((const s_cached_player_identity *)&g_4cd868.users[user_index].xuid,
    (const s_cached_player_source *)g_4cd868.users[user_index].properties, true, false);
 }
 
 struct s_message_identities;
 struct s_message_identity;
-bool function_7ed20(const s_message_identities *message, s_message_identity *common, bool *missing, bool *different);
-long function_193250(s_surface_description *variant);
+bool session_players_share_group(const s_message_identities *message, s_message_identity *common, bool *missing, bool *different);
+long matchmaking_hopper_maximum_party_size(s_surface_description *variant);
 
-struct s_66050
+struct s_session_membership_view
 {
     long field_0;
     long field_4;
@@ -1505,14 +1510,15 @@ struct s_66050
 
 #pragma optimize("t", on)
 #pragma inline_depth(0)
-struct s_type_66052
+struct s_session_member_map_status_view
 {
  byte unknown00[0xac];
  long field_ac[16];
  byte unknownec[0x20];
 };
+// Returns 0 if the session's party may enter the matchmaking hopper, or the number of the reason why not.
 // @retail 0x66050
-long function_66050(c_class_58d20 *session, long variant_index)
+long network_session_check_hopper_eligibility(c_network_game_session *session, long variant_index)
 {
  long result;
  long local_1 = variant_index;
@@ -1521,9 +1527,9 @@ long function_66050(c_class_58d20 *session, long variant_index)
  bool missing;
  long current = session->member_index;
  missing = false;
- s_66050 *local_0 = (s_66050 *)&session->value4c;
- compatible = function_7ed20((const s_message_identities *)local_0, 0, &missing, &different);
- s_surface_description *variant = function_192e60(local_1);
+ s_session_membership_view *local_0 = (s_session_membership_view *)&session->value4c;
+ compatible = session_players_share_group((const s_message_identities *)local_0, 0, &missing, &different);
+ s_surface_description *variant = matchmaking_hopper_get(local_1);
  result = 0;
  if (!variant)
  {
@@ -1549,7 +1555,7 @@ long function_66050(c_class_58d20 *session, long variant_index)
   }
  for (long member = 0; member < local_0->field_8; member++)
  {
-  const s_type_66052 *entry = (const s_type_66052 *)&local_0->field_c[member];
+  const s_session_member_map_status_view *entry = (const s_session_member_map_status_view *)&local_0->field_c[member];
   if (entry->field_ac[local_1] != 1)
   {
    long state = entry->field_ac[local_1];
@@ -1593,14 +1599,14 @@ long function_66050(c_class_58d20 *session, long variant_index)
   result = 6;
   goto local_66050;
  }
- if (count > function_193250(variant))
+ if (count > matchmaking_hopper_maximum_party_size(variant))
  {
   result = 7;
   goto local_66050;
  }
  if (type == 5)
  {
-  function_7e100(current, (const s_member_quality_collection *)local_0, 0, 0, 0, &current);
+  network_session_choose_best_host(current, (const s_member_quality_collection *)local_0, 0, 0, 0, &current);
   long required;
   switch (variant->type)
   {
@@ -1621,14 +1627,15 @@ local_66050:
 #pragma inline_depth(8)
 #pragma optimize("", on)
 
+// Tells why the current session may not enter the matchmaking hopper: 0 if it may, 1 without a session.
 // @retail 0x63e90
-long __stdcall function_63e90(long index)
+long __stdcall network_session_interface_check_hopper(long index)
 {
  if (g_527330.initialized)
  {
-  c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+  c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
   if (session->state)
-   return function_66050(session, index);
+   return network_session_check_hopper_eligibility(session, index);
  }
  return 1;
 }

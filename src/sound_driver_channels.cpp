@@ -1,26 +1,26 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_21E330.CPP: the DirectSound driver's channels (the sound
+/* SOUND_DRIVER_CHANNELS.CPP: the DirectSound driver's channels (the sound
    streams in the driver globals), the impulse buffers and the effects
-   processor settings. src/unknown_221490.cpp holds the rest of retail's
-   unknown_21e330.cpp. */
+   processor settings. src/sound_driver_voices_and_fades.cpp holds the rest of retail's
+   sound_driver_channels.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <math.h>
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <stddef.h>
 #include <string.h>
 #include "sound_driver.h"
-#include "unknown_2ae170.h"
-#include "unknown_21e230.h"
+#include "sound_stream_codecs.h"
+#include "sound_mixbins.h"
 #include "slot_handler.h"
 
 typedef char check_sound_driver_globals_size[sizeof(s_sound_driver_globals) == 0x2ad8 ? 1 : -1];
 typedef char check_sound_driver_direct_sound[offsetof(s_sound_driver_globals, direct_sound) == 0x2ab0 ? 1 : -1];
 typedef char check_sound_driver_reverbs[offsetof(s_sound_driver_globals, reverbs) == 0x2950 ? 1 : -1];
 
-/* the codecs of the streams: the WMA codec (src/unknown_21ebc0.cpp views it as data)
-   and the PCM codec (vtable 0x45715c; c_pcm_codec of src/unknown_2ae170.cpp, viewed
+/* the codecs of the streams: the WMA codec (src/sound_wma_memory.cpp views it as data)
+   and the PCM codec (vtable 0x45715c; c_pcm_codec of src/sound_stream_codecs.cpp, viewed
    here as data until that class has a header) */
 class c_wma_codec;
 class c_pcm_codec;
@@ -38,7 +38,7 @@ struct s_sound_driver_channel_usage
 
 /* a curve of the impulse buffers */
 struct s_tag_data;
-real function_13bb90(s_tag_data const *function, real input, real range);
+real tag_function_evaluate(s_tag_data const *function, real input, real range);
 
 struct s_sound_impulse_view
 {
@@ -80,8 +80,9 @@ static inline void sound_driver_channel_halt(s_sound_stream *stream)
 	sound_driver_channel_flush(stream);
 }
 
+// Converts a decibel boost or cut to a bounded parametric equalizer coefficient.
 // @retail 0x21e330
-long function_21e330(real decibels)
+long sound_filter_eq_gain_coefficient(real decibels)
 {
 	long value = real_truncate((real)((exp(decibels * 0.115129255f) - 1.0f) * 8192.0f));
 	if (value >= 0)
@@ -104,8 +105,9 @@ long function_21e330(real decibels)
 	}
 }
 
+// Disposes the previous effects processor and initializes its replacement with the current mix and room.
 // @retail 0x21e3b0
-void function_21e3b0(c_sound_driver_effects *effects)
+void sound_driver_set_effects(c_sound_driver_effects *effects)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 
@@ -119,8 +121,9 @@ void function_21e3b0(c_sound_driver_effects *effects)
 	SOUND_DRIVER_GLOBALS->effects->set_i3dl2(&g_47005c.room, SOUND_DRIVER_GLOBALS->surround);
 }
 
+// Selects a codec and fills the output wave format for the requested stream type.
 // @retail 0x21e410
-void function_21e410(long type, XBOXADPCMWAVEFORMAT *format, c_sound_stream_codec **codec)
+void sound_driver_get_stream_format(long type, XBOXADPCMWAVEFORMAT *format, c_sound_stream_codec **codec)
 {
 	if (type != 2)
 	{
@@ -150,8 +153,9 @@ void function_21e410(long type, XBOXADPCMWAVEFORMAT *format, c_sound_stream_code
 	}
 }
 
+// Creates a channel stream with the selected format, a two-packet queue and a completion callback.
 // @retail 0x21f4e0
-bool function_21f4e0(long channel_index, long type)
+bool sound_driver_create_channel(long channel_index, long type)
 {
 	s_sound_stream *stream = sound_driver_channel_get(channel_index);
 	c_sound_stream_codec *codec = NULL;
@@ -159,7 +163,7 @@ bool function_21f4e0(long channel_index, long type)
 	XBOXADPCMWAVEFORMAT format;
 
 	memset(&description, 0, sizeof(description));
-	function_21e410(type, &format, &codec);
+	sound_driver_get_stream_format(type, &format, &codec);
 	description.lpwfxFormat = (LPWAVEFORMATEX)&format;
 	description.dwFlags = 0;
 	description.dwMaxAttachedPackets = 2;
@@ -188,8 +192,9 @@ void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID arg_3e
 	}
 }
 
+// Pauses both impulse sound buffers.
 // @retail 0x21f570
-void function_21f570(void)
+void sound_driver_pause_impulses(void)
 {
 	long i;
 
@@ -199,8 +204,9 @@ void function_21f570(void)
 	}
 }
 
+// Resumes playback on both impulse sound buffers.
 // @retail 0x21f5a0
-void function_21f5a0(void)
+void sound_driver_resume_impulses(void)
 {
 	long i;
 
@@ -210,8 +216,9 @@ void function_21f5a0(void)
 	}
 }
 
+// Sets headroom for a valid mix bin after clamping the setting to the range zero through seven.
 // @retail 0x21f490
-void function_21f490(long mixbin, long headroom)
+void sound_driver_set_mixbin_headroom(long mixbin, long headroom)
 {
 	if (PIN(mixbin, 0, 31) == mixbin)
 	{
@@ -219,8 +226,9 @@ void function_21f490(long mixbin, long headroom)
 	}
 }
 
+// Schedules active streams belonging to one controller for synchronized playback and starts them together.
 // @retail 0x21f430
-void __stdcall function_21f430(long controller_index)
+void __stdcall sound_driver_synchronize_controller_streams(long controller_index)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 	bool paused = false;
@@ -248,8 +256,9 @@ static inline real sound_pitch_ratio(long cents)
 	return (real)exp(octaves * 0.693147182f);
 }
 
+// Computes the playback speed from the stream pitch and the source sample rate.
 // @retail 0x21f650
-real function_21f650(long channel_index, long mode)
+real sound_driver_channel_playback_rate(long channel_index, long mode)
 {
 	s_sound_stream *stream = sound_driver_channel_get(channel_index);
 	real result;
@@ -269,8 +278,9 @@ real function_21f650(long channel_index, long mode)
 	return result;
 }
 
+// Groups channels by state, marks free voices and copies the channel ranges for each stream type.
 // @retail 0x21f360
-void __stdcall function_21f360(s_sound_driver_channel_usage *usage)
+void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 	long i;
@@ -301,8 +311,9 @@ void __stdcall function_21f360(s_sound_driver_channel_usage *usage)
 	while (i < 3);
 }
 
+// Flushes and stops a channel, sets its starting byte offset and resets the envelope.
 // @retail 0x21f5d0
-void function_21f5d0(long channel_index, long offset)
+void sound_driver_reset_channel(long channel_index, long offset)
 {
 	s_sound_stream *stream = sound_driver_channel_get(channel_index);
 
@@ -317,8 +328,9 @@ void function_21f5d0(long channel_index, long offset)
 	sound_stream_set_envelope(stream, 0.1f, 0.1f);
 }
 
+// Flushes every channel, sets its level to silence and stops its stream.
 // @retail 0x21f290
-void function_21f290(void)
+void sound_driver_stop_all_channels(void)
 {
 	long i;
 
@@ -332,8 +344,9 @@ void function_21f290(void)
 	}
 }
 
+// Copies the mix levels and settings and reinitializes the effects processor.
 // @retail 0x21f6d0
-void __stdcall function_21f6d0(dword const *levels_a, dword const *levels_b, void const *settings)
+void __stdcall sound_driver_apply_mix(dword const *levels_a, dword const *levels_b, void const *settings)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 
@@ -342,11 +355,12 @@ void __stdcall function_21f6d0(dword const *levels_a, dword const *levels_b, voi
 	globals->effect_levels_b[0] = levels_b[0];
 	globals->effect_levels_b[1] = levels_b[1];
 	memcpy(globals->effect_settings, settings, sizeof(globals->effect_settings));
-	function_21e3b0(globals->effects);
+	sound_driver_set_effects(globals->effects);
 }
 
+// Refills the impulse buffer if its curve changed and restarts it at full volume.
 // @retail 0x21f720
-void __stdcall function_21f720(s_looping_impulse_parameters const *parameters_)
+void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *parameters_)
 {
 	s_sound_impulse_view const *parameters = (s_sound_impulse_view const *)parameters_;
 
@@ -365,7 +379,7 @@ void __stdcall function_21f720(s_looping_impulse_parameters const *parameters_)
 			IDirectSoundBuffer_Lock(buffer, 0, 1000, (LPVOID *)&data, &size, NULL, NULL, 0);
 			for (i = 0; i < size; i++)
 			{
-				real value = function_13bb90(parameters->function, (long)i * 0.001f, 0.0f);
+				real value = tag_function_evaluate(parameters->function, (long)i * 0.001f, 0.0f);
 				byte level = (byte)real_to_long(value * 255.0f);
 				data[i] = level > 0xff ? 0xff : level;
 			}
@@ -379,7 +393,7 @@ void __stdcall function_21f720(s_looping_impulse_parameters const *parameters_)
 
 /* ---- the driver's dispose and the effect data updates ---- */
 
-/* the WMA codec (src/unknown_2ae170.cpp), viewed for the one method used here */
+/* the WMA codec (src/sound_stream_codecs.cpp), viewed for the one method used here */
 class c_wma_codec
 {
 public:
@@ -401,10 +415,11 @@ struct s_voice_effects
 
 extern s_voice_effects *g_510c90;
 
+// Stops channels and releases streams, voice buffers, the sound device and the WMA decoder.
 // @retail 0x21eae0
-void function_21eae0(void)
+void sound_driver_dispose(void)
 {
-	function_21f290();
+	sound_driver_stop_all_channels();
 
 	if (SOUND_DRIVER_GLOBALS->channels)
 	{
@@ -489,8 +504,9 @@ static inline bool bit_iterator_next(s_bit_iterator *iterator)
 
 #define EFFECT_DATA(i) ((s_sound_effect_data const *)&buffer[(i) + 1])
 
+// Applies each enabled parameter block to the selected effects and marks them as changed.
 // @retail 0x21f960
-void function_21f960(dword size, dword const *buffer)
+void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 {
 	if (buffer && size)
 	{
@@ -530,8 +546,8 @@ void function_21f960(dword size, dword const *buffer)
 	}
 }
 
-long function_2197f0(real gain);
-real function_12aff0(real lower, real upper, real value, bool clamp);
+long sound_gain_to_decibels(real gain);
+real real_inverse_lerp_clamped(real lower, real upper, real value, bool clamp);
 
 struct s_sound_random_parameter
 {
@@ -567,10 +583,11 @@ struct s_sound_channel_parameters
 
 typedef char check_channel_effect_size_offset[offsetof(s_sound_channel_parameters, effect_data_size) == 0x41c ? 1 : -1];
 
-real function_219880(s_sound_random_parameter const *parameter, dword *seed, real interpolation);
+real sound_evaluate_random_parameter(s_sound_random_parameter const *parameter, dword *seed, real interpolation);
 
+// Updates stream filters and modulation, clears unused settings when asked to and applies effect blocks.
 // @retail 0x2201f0
-void function_2201f0(long channel_index, s_sound_channel_parameters const *parameters, bool force)
+void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force)
 {
 	if (parameters)
 	{
@@ -589,10 +606,10 @@ void function_2201f0(long channel_index, s_sound_channel_parameters const *param
 			if (!force && fabs(parameters->interpolation - *(real *)stream->unknown04) < 0.0001f)
 				goto finished;
 			DSFILTERDESC description = {0};
-			real a = function_219880(&filter->coefficients[0], &seed, interpolation);
-			real b = function_219880(&filter->coefficients[1], &seed, interpolation);
-			real c = function_219880(&filter->coefficients[2], &seed, interpolation);
-			real d = function_219880(&filter->coefficients[3], &seed, interpolation);
+			real a = sound_evaluate_random_parameter(&filter->coefficients[0], &seed, interpolation);
+			real b = sound_evaluate_random_parameter(&filter->coefficients[1], &seed, interpolation);
+			real c = sound_evaluate_random_parameter(&filter->coefficients[2], &seed, interpolation);
+			real d = sound_evaluate_random_parameter(&filter->coefficients[3], &seed, interpolation);
 			switch (filter->mode)
 			{
 			case 0:
@@ -602,9 +619,9 @@ void function_2201f0(long channel_index, s_sound_channel_parameters const *param
 					description.dwQCoefficient = PIN(quality, 0, 7);
 				}
 				description.adwCoefficients[0] = sound_filter_frequency_coefficient(a);
-				description.adwCoefficients[1] = function_21e330(b);
+				description.adwCoefficients[1] = sound_filter_eq_gain_coefficient(b);
 				description.adwCoefficients[2] = sound_filter_frequency_coefficient(c);
-				description.adwCoefficients[3] = function_21e330(d);
+				description.adwCoefficients[3] = sound_filter_eq_gain_coefficient(d);
 				break;
 			case 1:
 				description.dwMode = DSFILTER_MODE_DLS2;
@@ -624,7 +641,7 @@ void function_2201f0(long channel_index, s_sound_channel_parameters const *param
 				description.adwCoefficients[0] = sound_filter_frequency_coefficient(a);
 				description.adwCoefficients[1] = sound_filter_gain_coefficient(b);
 				description.adwCoefficients[2] = sound_filter_frequency_coefficient(c);
-				description.adwCoefficients[3] = function_21e330(d);
+				description.adwCoefficients[3] = sound_filter_eq_gain_coefficient(d);
 				break;
 			default:
 				goto filter_finished;
@@ -640,9 +657,9 @@ void function_2201f0(long channel_index, s_sound_channel_parameters const *param
 			{
 				DSLFODESC description = {0};
 				description.dwLFO = 1;
-				real delay = function_219880(&pitch->values[0], &seed, interpolation);
-				real frequency = function_219880(&pitch->values[1], &seed, interpolation);
-				real amount = function_219880(&pitch->values[2], &seed, interpolation);
+				real delay = sound_evaluate_random_parameter(&pitch->values[0], &seed, interpolation);
+				real frequency = sound_evaluate_random_parameter(&pitch->values[1], &seed, interpolation);
+				real amount = sound_evaluate_random_parameter(&pitch->values[2], &seed, interpolation);
 				long value = real_truncate(delay * 1500.0f);
 				description.dwDelay = PIN(value, 0, 0xffff);
 				value = real_truncate(frequency * 43.69066619873047f);
@@ -657,10 +674,10 @@ void function_2201f0(long channel_index, s_sound_channel_parameters const *param
 			{
 				DSLFODESC description = {0};
 				description.dwLFO = 0;
-				real delay = function_219880(&combined->values[0], &seed, interpolation);
-				real frequency = function_219880(&combined->values[1], &seed, interpolation);
-				real cutoff = function_219880(&combined->values[2], &seed, interpolation);
-				real amplitude = function_219880(&combined->values[3], &seed, interpolation);
+				real delay = sound_evaluate_random_parameter(&combined->values[0], &seed, interpolation);
+				real frequency = sound_evaluate_random_parameter(&combined->values[1], &seed, interpolation);
+				real cutoff = sound_evaluate_random_parameter(&combined->values[2], &seed, interpolation);
+				real amplitude = sound_evaluate_random_parameter(&combined->values[3], &seed, interpolation);
 				long value = real_truncate(delay * 1500.0f);
 				description.dwDelay = PIN(value, 0, 0xffff);
 				value = real_truncate(frequency * 43.69066619873047f);
@@ -695,7 +712,7 @@ void function_2201f0(long channel_index, s_sound_channel_parameters const *param
 		}
 	finished:
 		*(real *)stream->unknown04 = interpolation;
-		function_21f960(parameters->effect_data_size, parameters->effect_words);
+		sound_driver_apply_effect_blocks(parameters->effect_data_size, parameters->effect_words);
 	}
 }
 
@@ -704,21 +721,21 @@ real g_468834 = 1.0f;
 /* programs one environment's reverb into its effect: the levels are decibels
    offset by the global reverb gain */
 // @retail 0x21ece0
-void function_21ece0(long effect_index, s_sound_driver_reverb const *reverb)
+void sound_driver_set_reverb(long effect_index, s_sound_driver_reverb const *reverb)
 {
 	DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION description;
 	description.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
-	long gain_bits = function_2197f0(g_468834);
+	long gain_bits = sound_gain_to_decibels(g_468834);
 	s_decibels gain = *(s_decibels *)&gain_bits;
 	description.I3DL2Reverb.lRoom = sound_decibels_to_volume(gain + *(s_decibels const *)&reverb->room);
 	description.I3DL2Reverb.lRoomHF = sound_decibels_to_volume(gain + *(s_decibels const *)&reverb->room_hf);
 	description.I3DL2Reverb.flRoomRolloffFactor = reverb->room_rolloff;
 	description.I3DL2Reverb.flDecayTime = reverb->decay_time;
 	description.I3DL2Reverb.flDecayHFRatio = reverb->decay_hf_ratio;
-	description.I3DL2Reverb.lReflections = (long)(function_12aff0(-64.0f, 10.0f,
+	description.I3DL2Reverb.lReflections = (long)(real_inverse_lerp_clamped(-64.0f, 10.0f,
 		(gain + *(s_decibels const *)&reverb->reflections).value, true) * 7400.0f - 6400.0f);
 	description.I3DL2Reverb.flReflectionsDelay = reverb->reflections_delay;
-	description.I3DL2Reverb.lReverb = (long)(function_12aff0(-64.0f, 20.0f,
+	description.I3DL2Reverb.lReverb = (long)(real_inverse_lerp_clamped(-64.0f, 20.0f,
 		(gain + *(s_decibels const *)&reverb->reverb).value, true) * 8400.0f - 6400.0f);
 	description.I3DL2Reverb.flReverbDelay = reverb->reverb_delay;
 	description.I3DL2Reverb.flDiffusion = reverb->diffusion * 100.0f;
@@ -729,7 +746,7 @@ void function_21ece0(long effect_index, s_sound_driver_reverb const *reverb)
 
 PRIVATE long const g_44a250[] = { 9, 8 };
 
-void function_191550(void);
+void sound_effects_restore_unused(void);
 
 static __forceinline real sound_occlusion_overlap(s_sound_driver_occlusion const *occlusion, real const *range)
 {
@@ -757,7 +774,7 @@ static inline long sound_submix_volume(real gain)
 }
 
 /* how much of the occlusion's range lies in one interval of a channel's sector */
-PRIVATE __forceinline real function_21ee81(s_sound_driver_occlusion const *occlusion, real const *const *ranges, long channel, long interval)
+PRIVATE __forceinline real sound_occlusion_sector_overlap(s_sound_driver_occlusion const *occlusion, real const *const *ranges, long channel, long interval)
 {
     real upper = ranges[channel][interval + 1];
     real maximum = occlusion->maximum;
@@ -769,7 +786,7 @@ PRIVATE __forceinline real function_21ee81(s_sound_driver_occlusion const *occlu
     return local_2 > 0.0f ? local_2 : 0.0f;
 }
 
-PRIVATE __forceinline long function_21ee82(real arg_0)
+PRIVATE __forceinline long sound_submix_gain_to_volume(real arg_0)
 {
     long local_0;
     real local_1;
@@ -792,8 +809,9 @@ PRIVATE __forceinline long function_21ee82(real arg_0)
     return local_0;
 }
 
+// Applies pending room, reverb and occlusion changes, commits settings and updates all streams.
 // @retail 0x21ee80
-void function_21ee80(void)
+void sound_driver_end_frame(void)
 {
 	if (g_47005c.dirty)
 	{
@@ -804,7 +822,7 @@ void function_21ee80(void)
 	{
 		if (SOUND_DRIVER_GLOBALS->reverb_dirty[group])
 		{
-			function_21ece0(g_44a250[group], &SOUND_DRIVER_GLOBALS->reverbs[group]);
+			sound_driver_set_reverb(g_44a250[group], &SOUND_DRIVER_GLOBALS->reverbs[group]);
 			SOUND_DRIVER_GLOBALS->reverb_dirty[group] = false;
 		}
 		if (SOUND_DRIVER_GLOBALS->occlusion_dirty[group])
@@ -818,13 +836,13 @@ void function_21ee80(void)
 			s_sound_driver_occlusion const *occlusion = &SOUND_DRIVER_GLOBALS->occlusions[group];
 			for (long channel = 0; channel < 4; channel++)
 			{
-				real overlap0 = function_21ee81(occlusion, ranges, channel, 0);
-				real overlap1 = function_21ee81(occlusion, ranges, channel, 2);
-				real overlap2 = function_21ee81(occlusion, ranges, channel, 4);
+				real overlap0 = sound_occlusion_sector_overlap(occlusion, ranges, channel, 0);
+				real overlap1 = sound_occlusion_sector_overlap(occlusion, ranges, channel, 2);
+				real overlap2 = sound_occlusion_sector_overlap(occlusion, ranges, channel, 4);
 				real fraction = (overlap2 + overlap1 + overlap0) * 0.318309873f;
 				real offset = occlusion->offset;
 				real gain = ((fraction - offset) * occlusion->scale + offset) * scale;
-				SOUND_DRIVER_GLOBALS->submix_buffers[group * 4 + channel]->SetVolume(function_21ee82(gain));
+				SOUND_DRIVER_GLOBALS->submix_buffers[group * 4 + channel]->SetVolume(sound_submix_gain_to_volume(gain));
 			}
 			SOUND_DRIVER_GLOBALS->occlusion_dirty[group] = false;
 		}
@@ -850,7 +868,7 @@ void function_21ee80(void)
 		default: ++channel; break;
 		}
 	}
-	function_191550();
+	sound_effects_restore_unused();
 }
 
 /* ---- the listener ---- */
@@ -886,8 +904,9 @@ static __forceinline bool sound_real_equal(real a, real b, real epsilon)
 	return fabs(a - b) < epsilon;
 }
 
+// Updates the listener pose and marks changes to reverb, occlusion and environment levels.
 // @retail 0x220790
-void function_220790(s_sound_listener const *listener)
+void sound_driver_set_listener(s_sound_listener const *listener)
 {
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 	long environment_count;
@@ -959,15 +978,16 @@ void function_220790(s_sound_listener const *listener)
 /* counts the resets of the audio processor (dsound.lib) */
 extern "C" DWORD g_dwDirectSoundDeltaPanicCount;
 
-void function_1915f0(void);
+void sound_effects_reload_image(void);
 
+// Restores effects after a processor reset, services the sound device and flushes stopped streams.
 // @retail 0x21ec00
-void function_21ec00(void)
+void sound_driver_begin_frame(void)
 {
 	if (SOUND_DRIVER_GLOBALS->unknown2ad4 != g_dwDirectSoundDeltaPanicCount)
 	{
 		/* the processor was reset: download its image and the reverbs again */
-		function_1915f0();
+		sound_effects_reload_image();
 		memset(SOUND_DRIVER_GLOBALS->reverb_dirty, true, sizeof(SOUND_DRIVER_GLOBALS->reverb_dirty));
 		SOUND_DRIVER_GLOBALS->unknown2ad4 = g_dwDirectSoundDeltaPanicCount;
 	}

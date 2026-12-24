@@ -1,13 +1,13 @@
 // @flags /O1 /Oi /Gr /arch:SSE
-#include "unknown_11c920.h"
-#include "unknown_24ecae.h"
+#include "base_definitions.h"
+#include "hud_marker_icons.h"
 #include "globals.h"
 #include "view_context_storage.h"
 
 // Draws the icons of a marker list's usable kinds beside a placement (only when one or two qualify);
 // returns how many qualify.
 // @retail 0x24ecae
-long __stdcall function_24ecae(s_marker_list const *list, s_24ecae_placement const *placement, real offset)
+long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset)
 {
 	dword mask = 0;
 	long count = 0;
@@ -15,9 +15,9 @@ long __stdcall function_24ecae(s_marker_list const *list, s_24ecae_placement con
 	for (index = 0; index < list->count; ++index)
 	{
 		long kind_index = list->items[index].kind;
-		if (g_510c94 && kind_index >= 0 && kind_index < ((s_24ecae_globals *)g_510c94)->image_count)
+		if (g_510c94 && kind_index >= 0 && kind_index < ((s_hud_marker_definitions *)g_510c94)->image_count)
 		{
-			s_24ecae_kind const *kind = &((s_24ecae_globals *)g_510c94)->images[kind_index];
+			s_hud_marker_icon_definition const *kind = &((s_hud_marker_definitions *)g_510c94)->images[kind_index];
 			if (kind->bitmap_index != NONE && kind->shader_index != NONE &&
 				(!placement->hidden || kind->hidden_sequence != NONE) &&
 				(!placement->alternate || kind->alternate_sequence != NONE) &&
@@ -44,8 +44,8 @@ long __stdcall function_24ecae(s_marker_list const *list, s_24ecae_placement con
 		{
 			if (mask & (1UL << index))
 			{
-				s_24ecae_kind const *kind = &((s_24ecae_globals *)g_510c94)->images[list->items[index].kind];
-				s_24ecae_bitmap_group const *group = (s_24ecae_bitmap_group *)g_4e3b44[kind->bitmap_index & 0xffff].bytes;
+				s_hud_marker_icon_definition const *kind = &((s_hud_marker_definitions *)g_510c94)->images[list->items[index].kind];
+				s_hud_marker_bitmap_group const *group = (s_hud_marker_bitmap_group *)g_4e3b44[kind->bitmap_index & 0xffff].bytes;
 				long sequence_index = placement->hidden ? kind->hidden_sequence :
 					placement->alternate ? kind->alternate_sequence : kind->sequence_index;
 				long bitmap_index;
@@ -53,12 +53,12 @@ long __stdcall function_24ecae(s_marker_list const *list, s_24ecae_placement con
 				point2f pivot;
 				if (sequence_index >= 0 && sequence_index < group->sequence_count)
 				{
-					s_24ecae_sequence const *sequence = &group->sequences[sequence_index];
+					s_hud_marker_sequence const *sequence = &group->sequences[sequence_index];
 					bitmap_index = sequence->first_bitmap;
-					s_24ecae_bitmap const *bitmap = &group->bitmaps[bitmap_index];
+					s_hud_marker_bitmap const *bitmap = &group->bitmaps[bitmap_index];
 					if (sequence->sprite_count > 0)
 					{
-						s_24ecae_sprite const *sprite = sequence->sprites;
+						s_hud_marker_sprite const *sprite = sequence->sprites;
 						bounds = sprite->bounds;
 						pivot.x = (bounds.x0 + bounds.x1) * 0.5f;
 						pivot.y = (bounds.y0 + bounds.y1) * 0.5f;
@@ -76,7 +76,7 @@ long __stdcall function_24ecae(s_marker_list const *list, s_24ecae_placement con
 				else if (sequence_index == 0 && group->sequence_count == 0 && group->bitmap_count > 0)
 				{
 					bitmap_index = 0;
-					s_24ecae_bitmap const *bitmap = group->bitmaps;
+					s_hud_marker_bitmap const *bitmap = group->bitmaps;
 					bounds.x0 = 0.0f;
 					bounds.x1 = 1.0f;
 					bounds.y0 = 0.0f;
@@ -88,7 +88,7 @@ long __stdcall function_24ecae(s_marker_list const *list, s_24ecae_placement con
 					continue;
 				if (bitmap_index == NONE)
 					continue;
-				s_24ecae_bitmap const *bitmap = &group->bitmaps[bitmap_index];
+				s_hud_marker_bitmap const *bitmap = &group->bitmaps[bitmap_index];
 				real alpha = 1.0f;
 				if (placement->fading && kind->hidden_sequence == NONE)
 					alpha = 1.0f - placement->fade;
@@ -128,8 +128,8 @@ long __stdcall function_24ecae(s_marker_list const *list, s_24ecae_placement con
 				g_4e6950.value1c = g_4e6950.user_values[g_4b9ed8] * list->r3c * alpha;
 				g_4e6950.value20 = list->items[index].r;
 				g_4e6950.value3c = 1.0f;
-				function_1392c5(list->items[index].index);
-				function_22a664((s_widget_quad_2b11 const *)points, (s_float_rect const *)&bounds,
+				new_hud_set_colored_player(list->items[index].index);
+				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					kind->bitmap_index, bitmap_index, kind->shader_index);
 				++drawn;
 			}

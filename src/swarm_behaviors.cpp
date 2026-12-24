@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_256260.CPP: slot handlers 0x76, 0x73, 0x74, 0x75 and their parent
+/* SWARM_BEHAVIORS.CPP: slot handlers 0x76, 0x73, 0x74, 0x75 and their parent
    0x72 (handlers at 0x47f858..0x47f958, children at 0x470b70) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 #include "props.h"
-#include "unknown_2551c0.h"
-#include "unknown_0259a0.h"
-#include "unknown_26b230.h"
+#include "ai_object_iterators.h"
+#include "actor_shared_records.h"
+#include "ai_clumps.h"
 
 /* the slot state of handler 0x76 */
 struct s_slot_76_state
@@ -19,7 +19,7 @@ struct s_slot_76_state
 	byte unknown10[0x40 - 0x10];
 };
 
-/* what function_1e4b50 returns for the actor's character */
+/* what actor_get_character_swarm_settings returns for the actor's character */
 struct s_character_76_view
 {
 	short unknown0;
@@ -33,22 +33,22 @@ s_record_pool *g_5044c8;
 short g_470be8 = -1;
 short g_470bec = -2;
 
-void *function_1e4b50(long actor_index);
+void *actor_get_character_swarm_settings(long actor_index);
 short actor_behavior_find_level(long owner_index, short type);
-s_type_5cfb45 *function_25d670(long prop_ref_index);
-short __stdcall function_1ad550(long actor_index);
+s_actor_object_observation *prop_state_get_by_index(long prop_ref_index);
+short __stdcall actor_behavior_target_priority(long actor_index);
 
-short __stdcall function_256260(long actor_index);
-short __stdcall function_256300(long actor_index, s_slot *slot, bool active);
-void __stdcall function_2562c0(long actor_index, s_slot *slot);
-void __stdcall function_256460(long actor_index, s_slot *slot);
-short __stdcall function_2564a0(long actor_index, s_slot *slot, bool active);
-void __stdcall function_2564e0(long actor_index, s_slot *slot);
-short __stdcall function_256620(long actor_index);
-short __stdcall function_256650(long actor_index, s_slot *slot, bool active);
-void __stdcall function_256680(long actor_index, s_slot *slot);
-short __stdcall function_256810(long actor_index, s_slot *slot);
-short __stdcall function_256af0(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_swarm_scatter_priority(long actor_index);
+short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool active);
+void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_swarm_scatter_update_movement(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool active);
+void __stdcall actor_behavior_swarm_attack_update_movement(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index);
+short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool active);
+void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument active);
 
 long g_470b60 = 0x7f8;
 
@@ -57,10 +57,10 @@ s_slot_handler_2 g_47f858 =
 {
 	{
 		0x76, 2, 0, -2, 0,
-		function_256260, function_256300, 0, function_2562c0, NONE, {0},
+		actor_behavior_swarm_scatter_priority, actor_behavior_swarm_scatter_evaluate, 0, actor_behavior_swarm_scatter_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, 0, function_256460
+	0, 0, actor_behavior_swarm_scatter_update_movement
 };
 static c_slot_mask_initializer initialize_mask_47f858(g_47f858.head.mask, g_470b60);
 
@@ -71,10 +71,10 @@ s_slot_handler_2 g_47f8a8 =
 {
 	{
 		0x73, 2, 0, -2, 0,
-		function_1ad550, function_2564a0, 0, 0, NONE, {0},
+		actor_behavior_target_priority, actor_behavior_swarm_attack_evaluate, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, 0, function_2564e0
+	0, 0, actor_behavior_swarm_attack_update_movement
 };
 static c_slot_mask_initializer initialize_mask_47f8a8(g_47f8a8.head.mask, g_470b64);
 
@@ -85,10 +85,10 @@ s_slot_handler_2 g_47f8f8 =
 {
 	{
 		0x74, 2, 0, -2, 0,
-		function_256620, function_256650, 0, 0, NONE, {0},
+		actor_behavior_swarm_hold_distance_priority, actor_behavior_swarm_hold_distance_evaluate, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	0, 0, function_256680
+	0, 0, actor_behavior_swarm_hold_distance_update_movement
 };
 static c_slot_mask_initializer initialize_mask_47f8f8(g_47f8f8.head.mask, g_470b68);
 
@@ -97,7 +97,7 @@ long g_470b6c = 0x7f8;
 // retail sets mask at start-up (0x3785b0) from the constant at 0x470b6c
 s_slot_handler_0 g_47f944 =
 {
-	0x75, 0, 0, -2, 0, function_256810
+	0x75, 0, 0, -2, 0, actor_behavior_swarm_claim_body_trigger
 };
 static c_slot_mask_initializer initialize_mask_47f944(g_47f944.mask, g_470b6c);
 
@@ -118,15 +118,16 @@ s_slot_handler_1 g_47f958 =
 		actor_behavior_priority_minimum, 0, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	function_256af0, 6, g_470b70
+	actor_behavior_swarm_choose, 6, g_470b70
 };
 
+// Rates the behavior: 3 when the swarm has lately lost more creatures than its character allows.
 // @retail 0x256260
-short __stdcall function_256260(long actor_index)
+short __stdcall actor_behavior_swarm_scatter_priority(long actor_index)
 {
 	short result = 0;
 	s_handler_actor_view *actor = (s_handler_actor_view *)actor_get(actor_index);
-	s_character_76_view *character = (s_character_76_view *)function_1e4b50(actor_index);
+	s_character_76_view *character = (s_character_76_view *)actor_get_character_swarm_settings(actor_index);
 
 	if (character && perception_get(actor->perception_index)->unknown1c > character->unknown0)
 	{
@@ -135,8 +136,9 @@ short __stdcall function_256260(long actor_index)
 	return result;
 }
 
+// Clears the count of creatures the swarm has lately lost.
 // @retail 0x2562c0
-void __stdcall function_2562c0(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot)
 {
 	s_handler_actor_view *actor = (s_handler_actor_view *)actor_get(actor_index);
 
@@ -147,8 +149,9 @@ void __stdcall function_2562c0(long actor_index, s_slot *slot)
 }
 
 #pragma inline_depth(0)
+// Ends the behavior some time after every creature has got away from the target.
 // @retail 0x256300
-short __stdcall function_256300(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = ((s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view)));
 	s_slot_76_state *state = (s_slot_76_state *)slot;
@@ -156,7 +159,7 @@ short __stdcall function_256300(long actor_index, s_slot *slot, bool active)
 
 	if (actor->prop_index != NONE && ((s_handler_actor_view *)actor)->perception_index != NONE)
 	{
-		s_character_76_view *character = (s_character_76_view *)function_1e4b50(actor_index);
+		s_character_76_view *character = (s_character_76_view *)actor_get_character_swarm_settings(actor_index);
 
 		if (character)
 		{
@@ -171,7 +174,7 @@ short __stdcall function_256300(long actor_index, s_slot *slot, bool active)
 			}
 			else
 			{
-				s_type_5cfb45 *prop = function_25d670(actor->prop_index);
+				s_actor_object_observation *prop = prop_state_get_by_index(actor->prop_index);
 				real range = character->range * 0.75f;
 				s_ai_object_iterator iterator;
 				s_handler_object_view *object;
@@ -216,8 +219,9 @@ short __stdcall function_256300(long actor_index, s_slot *slot, bool active)
 }
 #pragma inline_depth(255)
 
+// Makes the swarm's creatures run from the target and spread out.
 // @retail 0x256460
-void __stdcall function_256460(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_swarm_scatter_update_movement(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -226,8 +230,9 @@ void __stdcall function_256460(long actor_index, s_slot *slot)
 	actor->unknown4a8 = actor->prop_index;
 }
 
+// Goes on while the actor has a target.
 // @retail 0x2564a0
-short __stdcall function_2564a0(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_470be8;
 
@@ -238,8 +243,9 @@ short __stdcall function_2564a0(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Makes the swarm's creatures run at the target and leap at it.
 // @retail 0x2564e0
-void __stdcall function_2564e0(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_swarm_attack_update_movement(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -248,13 +254,13 @@ void __stdcall function_2564e0(long actor_index, s_slot *slot)
 	actor->unknown4a8 = actor->prop_index;
 }
 
-struct s_member_iterator_256520
+struct s_swarm_ally_iterator
 {
 	long next_index;
 	long index;
 };
 
-static inline s_actor_view *member_iterator_next_256520(s_member_iterator_256520 *iterator)
+static inline s_actor_view *member_iterator_next_256520(s_swarm_ally_iterator *iterator)
 {
 	s_actor_view *member = 0;
 
@@ -267,8 +273,9 @@ static inline s_actor_view *member_iterator_next_256520(s_member_iterator_256520
 	return member;
 }
 
+// Tells whether another actor of the group fights the same target within a range of it.
 // @retail 0x256520
-bool function_256520(long actor_index, real range)
+bool actor_has_ally_fighting_target(long actor_index, real range)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
@@ -276,7 +283,7 @@ bool function_256520(long actor_index, real range)
 	if (actor->prop_index != NONE && actor->unknown07c != NONE)
 	{
 		s_prop_datum *prop = prop_ref_get(actor->prop_index);
-		s_member_iterator_256520 iterator;
+		s_swarm_ally_iterator iterator;
 		s_actor_view *member;
 
 		iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
@@ -300,32 +307,35 @@ bool function_256520(long actor_index, real range)
 	return result;
 }
 
+// Rates the behavior: 3 when another actor of the group fights the target within 4 units.
 // @retail 0x256620
-short __stdcall function_256620(long actor_index)
+short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index)
 {
 	short result = 0;
 
-	if (function_256520(actor_index, 4.f))
+	if (actor_has_ally_fighting_target(actor_index, 4.f))
 	{
 		result = 3;
 	}
 	return result;
 }
 
+// Goes on while another actor of the group fights the target within 6 units.
 // @retail 0x256650
-short __stdcall function_256650(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_470bec;
 
-	if (!function_256520(actor_index, 6.f))
+	if (!actor_has_ally_fighting_target(actor_index, 6.f))
 	{
 		result = g_470be8;
 	}
 	return result;
 }
 
+// Makes the swarm's creatures keep between two distances from the target.
 // @retail 0x256680
-void __stdcall function_256680(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -334,15 +344,16 @@ void __stdcall function_256680(long actor_index, s_slot *slot)
 	actor->unknown4a4 = 3;
 }
 
+// Chooses the best of the behaviors a swarm can have.
 // @retail 0x256af0
-short __stdcall function_256af0(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument active)
 {
-	return function_1a79e0(actor_index, level, active);
+	return actor_behavior_choose_prioritized(actor_index, level, active);
 }
 
-/* the marker function_b8d30 finds (0x70 bytes): its forward vector at +0x3c
+/* the marker object_find_markers finds (0x70 bytes): its forward vector at +0x3c
    and its position at +0x60 */
-struct s_marker_2566c0_view
+struct s_swarm_body_marker
 {
 	byte unknown00[0x3c];
 	vector3f forward;
@@ -352,36 +363,37 @@ struct s_marker_2566c0_view
 };
 
 /* the ai globals' count at +0x36a */
-struct s_ai_globals_256810_view
+struct s_ai_active_actor_count
 {
 	byte unknown000[0x36a];
 	short unknown36a;
 };
 
 /* the ai data of an object (at its ai_offset): the prop it takes and how */
-struct s_object_ai_256810_view
+struct s_swarm_creature_body_claim
 {
 	byte unknown00[0x50];
 	long prop_ref_index;
 	short unknown54;
 };
 
-point3f *function_b9dd0(long object_index, point3f *result);
+point3f *object_get_world_position(long object_index, point3f *result);
 
+// Finds which of a body's two side markers points up, and whether it is the first.
 // @retail 0x2566c0
-bool function_2566c0(s_object_marker *markers, long object_index, bool *facing)
+bool object_find_upward_marker(s_object_marker *markers, long object_index, bool *facing)
 {
-	s_marker_2566c0_view *marker = (s_marker_2566c0_view *)markers;
+	s_swarm_body_marker *marker = (s_swarm_body_marker *)markers;
 	bool result = false;
 	bool front = false;
 
-	if (function_b8d30(object_index, 0xf0005b4, markers, 1, false) > 0 &&
+	if (object_find_markers(object_index, 0xf0005b4, markers, 1, false) > 0 &&
 		dot3f(&marker->forward, g_4687b0) > 0.f)
 	{
 		result = true;
 		front = true;
 	}
-	else if (function_b8d30(object_index, 0xe0005b5, markers, 1, false) > 0 &&
+	else if (object_find_markers(object_index, 0xe0005b5, markers, 1, false) > 0 &&
 		dot3f(&marker->forward, g_4687b0) > 0.f)
 	{
 		result = true;
@@ -395,8 +407,8 @@ bool function_2566c0(s_object_marker *markers, long object_index, bool *facing)
 	return result;
 }
 
-/* the object fields function_256790 reads */
-struct s_object_256790_view
+/* the object fields prop_ref_is_usable_body reads */
+struct s_prop_body_object_view
 {
 	byte unknown000[0x19];
 	byte flags19;
@@ -409,27 +421,28 @@ struct s_object_256790_view
 	word unknown10a : 13;
 };
 
-PRIVATE __forceinline s_prop_datum *function_256791(long arg_0)
+PRIVATE __forceinline s_prop_datum *prop_ref_get_unchecked(long arg_0)
 {
 	return (s_prop_datum *)(g_502418->data + (arg_0 & 0xffff) * sizeof(s_prop_datum));
 }
 
-PRIVATE __forceinline bool function_256792(s_object_256790_view *arg_0)
+PRIVATE __forceinline bool object_body_is_depleted(s_prop_body_object_view *arg_0)
 {
 	return TEST_FIELD_BIT(arg_0->bit2);
 }
 
+// Tells whether a prop is a dead biped that a swarm creature may take over.
 // @retail 0x256790
-bool function_256790(long prop_ref_index)
+bool prop_ref_is_usable_body(long prop_ref_index)
 {
 	bool result = false;
-	s_prop_datum *prop = function_256791(prop_ref_index);
+	s_prop_datum *prop = prop_ref_get_unchecked(prop_ref_index);
 
 	if (prop->state >= 1 && prop->state <= 2 && prop->type == 7)
 	{
-		s_object_256790_view *object = (s_object_256790_view *)object_get(prop->object_index);
+		s_prop_body_object_view *object = (s_prop_body_object_view *)object_get(prop->object_index);
 
-		if (function_256792(object) && !object->type &&
+		if (object_body_is_depleted(object) && !object->type &&
 			(!(object->flags19 & 1) || !(object->flags19 & 2)))
 		{
 			result = true;
@@ -439,13 +452,14 @@ bool function_256790(long prop_ref_index)
 }
 
 struct s_node_view;
-void function_26be00(long actor_index, s_iterator *iterator);
-s_node_view *function_26be30(s_iterator *iterator);
+void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
+s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
+// Sends the swarm's nearest free creature to the nearest usable body that no one has claimed.
 // @retail 0x256810
-short __stdcall function_256810(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot)
 {
-	if (g_4f55d0->active && ((s_ai_globals_256810_view *)g_4f55d0)->unknown36a <= 0xd)
+	if (g_4f55d0->active && ((s_ai_active_actor_count *)g_4f55d0)->unknown36a <= 0xd)
 	{
 		long best_prop_ref_index = NONE;
 		short front;
@@ -454,20 +468,20 @@ short __stdcall function_256810(long actor_index, s_slot *slot)
 		s_iterator prop_iterator;
 		s_prop_datum *prop_ref;
 
-		function_26be00(actor_index, &prop_iterator);
-		while ((prop_ref = (s_prop_datum *)function_26be30(&prop_iterator)) != NULL)
+		actor_prop_iterator_begin(actor_index, &prop_iterator);
+		while ((prop_ref = (s_prop_datum *)actor_advance_contact_walk(&prop_iterator)) != NULL)
 		{
 			long index = prop_iterator.index;
 			s_object_marker markers[1];
 			bool facing;
 
-			if (function_256790(index) && !prop_get(prop_ref->prop_index)->unknown36 &&
-				function_2566c0(markers, prop_ref->object_index, &facing))
+			if (prop_ref_is_usable_body(index) && !prop_get(prop_ref->prop_index)->unknown36 &&
+				object_find_upward_marker(markers, prop_ref->object_index, &facing))
 			{
 				vector3f delta;
 				real distance;
 
-				vector3d_from_points3d(&actor->position, &((s_marker_2566c0_view *)markers)->position, &delta);
+				vector3d_from_points3d(&actor->position, &((s_swarm_body_marker *)markers)->position, &delta);
 				distance = length_sq3f(&delta);
 				if (best_distance > distance)
 				{
@@ -481,7 +495,7 @@ short __stdcall function_256810(long actor_index, s_slot *slot)
 		if (best_prop_ref_index != NONE)
 		{
 			s_prop_datum *prop_ref = prop_ref_get(best_prop_ref_index);
-			s_type_76cf92 *prop = prop_get(prop_ref->prop_index);
+			s_ai_prop *prop = prop_get(prop_ref->prop_index);
 			s_ai_object_iterator iterator;
 			s_handler_object_view *object;
 			point3f origin;
@@ -489,18 +503,18 @@ short __stdcall function_256810(long actor_index, s_slot *slot)
 			real nearest = 3.4028235e38f;
 
 			iterator.next_index = perception_get(((s_handler_actor_view *)actor)->perception_index)->object_index;
-			function_b9dd0(prop_ref->object_index, &origin);
+			object_get_world_position(prop_ref->object_index, &origin);
 			while ((object = swarm_creature_iterator_next(&iterator)) != NULL)
 			{
-				s_object_ai_256810_view *data;
+				s_swarm_creature_body_claim *data;
 
-				if (!object->flags134 && (data = (s_object_ai_256810_view *)((byte *)object + object->ai_offset)) != NULL &&
+				if (!object->flags134 && (data = (s_swarm_creature_body_claim *)((byte *)object + object->ai_offset)) != NULL &&
 					((s_slot_object_view *)object)->parent_index == NONE && data->prop_ref_index == NONE)
 				{
 					point3f point;
 					vector3f delta;
 
-					function_b9dd0(iterator.index, &point);
+					object_get_world_position(iterator.index, &point);
 					vector3d_from_points3d(&point, &origin, &delta);
 					if (nearest > length_sq3f(&delta))
 					{
@@ -513,7 +527,7 @@ short __stdcall function_256810(long actor_index, s_slot *slot)
 			if (best_object_index != NONE)
 			{
 				s_handler_object_view *best = handler_object_get(best_object_index);
-				s_object_ai_256810_view *data = (s_object_ai_256810_view *)(!best->flags134 ? (byte *)best + best->ai_offset : NULL);
+				s_swarm_creature_body_claim *data = (s_swarm_creature_body_claim *)(!best->flags134 ? (byte *)best + best->ai_offset : NULL);
 
 				data->prop_ref_index = best_prop_ref_index;
 				data->unknown54 = front == 0;

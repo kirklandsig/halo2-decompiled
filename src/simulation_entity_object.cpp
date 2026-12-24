@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0A58D0_K2.CPP: the object a simulation entity stands for */
+/* SIMULATION_ENTITY_OBJECT.CPP: the object a simulation entity stands for */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0a58d0.h"
-#include "unknown_xa19f52.h"
+#include "simulation_objects.h"
+#include "simulation_world_entities.h"
 
 /* the entity an index stands for, or none when its salt is stale (the
    same as simulation_entity_try_get, which retail inlines here) */
@@ -20,7 +20,7 @@ static __forceinline s_simulation_entity *entity_try_get(s_simulation_entity_tab
    the entity's definition rejects it; retail keeps the plain __fastcall
    (the index in ecx) that its many callers use */
 // @retail 0xa58d0 standard
-long function_a58d0(long entity_index)
+long simulation_entity_get_object(long entity_index)
 {
 	long object_index = NONE;
 	if (entity_index != NONE)

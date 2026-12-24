@@ -4,19 +4,19 @@
 // @retail 0x314220
 void lane_a_ball_socket::build(lane_a_solver_input const *input, lane_a_solver_output *output)
 {
-	function_31e770((s_ops_input_31e770 const *)input, (s_ops_cursors_31e740 *)output, (long)results, 8);
-	build_transformed_points_31f160(
-		(solver_transform_31f160 const *)constraint_transform_314220(body_a),
-		(solver_transform_31f160 const *)constraint_transform_314220(body_b),
-		&pivot_a, &pivot_b, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
+	havok_solver_constrain_local_pivots(
+		(s_havok_joint_body_transform const *)constraint_transform_314220(body_a),
+		(s_havok_joint_body_transform const *)constraint_transform_314220(body_b),
+		&pivot_a, &pivot_b, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 }
 
 // @retail 0x3149e0
 void lane_a_spring::build(lane_a_solver_input const *input, lane_a_solver_output *output)
 {
-	function_31e770((s_ops_input_31e770 const *)input, (s_ops_cursors_31e740 *)output, (long)results, 8);
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	void *second = body_b;
-	solver_linear_axis_31ec30 row;
+	s_havok_linear_axis_input row;
 	((c_transformed_point *)&row.point_a)->transform(constraint_transform_314220(body_a), &pivot_a);
 	((c_transformed_point *)&row.point_b)->transform(constraint_transform_314220(second), &pivot_b);
 	__m128 delta = _mm_sub_ps(row.point_a, row.point_b);
@@ -33,6 +33,6 @@ void lane_a_spring::build(lane_a_solver_input const *input, lane_a_solver_output
 	float distance;
 	_mm_store_ss(&distance, _mm_mul_ss(norm, inverse));
 	row.axis = _mm_mul_ps(inverse, delta);
-	build_linear_axis_31ec30(&row, (solver_pair_31e7b0 const *)input, (solver_output_31e7b0 *)output);
-	function_31e740(length - distance, (__m128 const *)input, (s_ops_cursors_31e740 const *)output, 1);
+	havok_solver_add_linear_correction(&row, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+	havok_solver_set_spring_error(length - distance, (__m128 const *)input, (s_havok_joint_operation_cursors const *)output, 1);
 }

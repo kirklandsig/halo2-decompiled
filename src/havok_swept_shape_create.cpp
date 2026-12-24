@@ -5,70 +5,73 @@
 // as a free function.
 #include "reference_counted_2d88a0.h"
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
-struct class_2df1a0 : class_2df1d0
+struct s_havok_radius_description : s_havok_convex_description
 {
 	float field_4;
 
-	class_2df1a0();
+	s_havok_radius_description();
 };
 
-struct s_2dc030 : class_2df1a0
+struct s_havok_sweep_settings : s_havok_radius_description
 {
 	long field_8;
 	float field_c;
 	float field_10;
 
-	s_2dc030();
+	s_havok_sweep_settings();
 };
 
+// Specifies the child shape and the two distances used by its sweep wrapper.
 // @retail 0x2dc030
-s_2dc030::s_2dc030()
+s_havok_sweep_settings::s_havok_sweep_settings()
 {
 	field_8 = 0;
 	field_c = 20.0f;
 	field_10 = 5.0f;
 }
 
-struct info_2dbf10;
+struct s_havok_swept_shape_description;
 
-class c_2dbfc0 : public referenced_2d88a0
+class c_havok_swept_shape : public c_havok_referenced_object
 {
 public:
 	REFERENCED_NEW_2D88A0(0x22)
 
 	char unknown8[0x38];
 
-	c_2dbfc0(info_2dbf10 const &info);
+	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 
+// Creates a swept shape from its settings.
 // @retail 0x2dc060
-c_2dbfc0 *__cdecl function_2dc060(info_2dbf10 const &info)
+c_havok_swept_shape *__cdecl havok_swept_shape_create_from_settings(s_havok_swept_shape_description const &info)
 {
-	return new c_2dbfc0(info);
+	return new c_havok_swept_shape(info);
 }
 
-struct s_2dbcc0;
+struct s_havok_swept_shape_values;
 
-class class_2dbcc0
+class c_havok_swept_shape_values_view
 {
 public:
-	void function_2dbcc0(s_2dbcc0 *out) const;
+	void havok_swept_shape_get_settings(s_havok_swept_shape_values *out) const;
 };
 
+// Copies the settings of a swept shape out, as a callback of its type descriptor.
 // @retail 0x2dc0c0
-void __cdecl function_2dc0c0(class_2dbcc0 const *object, s_2dbcc0 *out)
+void __cdecl havok_swept_shape_export_settings(c_havok_swept_shape_values_view const *object, s_havok_swept_shape_values *out)
 {
-	object->function_2dbcc0(out);
+	object->havok_swept_shape_get_settings(out);
 }

@@ -7,46 +7,46 @@
 #include "sweep_batches_2e50d0.h"
 #include "sweep_search_2e1090.h"
 
-// the indices of the endpoints to remove (src/unknown_2e2190.cpp)
-struct removed_2e2370
+// the indices of the endpoints to remove (src/havok_sweep_axis_merge.cpp)
+struct s_havok_removed_slots
 {
 	unsigned short *indices;
 	long count;
 };
 
 // each object's new index, by its old one
-struct renumbering_2e2370
+struct s_havok_box_renumbering
 {
 	unsigned short *new_index;
 };
 
 // an axis's endpoints: merging a sorted run at its end into place, and
-// taking endpoints out (src/unknown_2e2190.cpp)
-struct endpoint_2e2190;
+// taking endpoints out (src/havok_sweep_axis_merge.cpp)
+struct s_havok_axis_endpoint;
 
-class endpoint_list_2e2190
+class c_havok_sweep_axis_editor
 {
 public:
-	endpoint_2e2190 *endpoints;
+	s_havok_axis_endpoint *endpoints;
 	long size;
 	unsigned long capacity_and_flags;
 
-	void function_2e2190(char *objects, long first_count, long second_count, long axis);
-	void function_2e2370(char *objects, removed_2e2370 *removed, long axis, renumbering_2e2370 const *renumbering);
+	void havok_sweep_axis_merge_runs(char *objects, long first_count, long second_count, long axis);
+	void havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed, long axis, s_havok_box_renumbering const *renumbering);
 };
 
 // `count` more elements of `element_size` bytes, the array grown to at least
 // twice its room when full: where the new ones start
 __forceinline void *grow_by_2e50d0(void *array, long count, long element_size)
 {
-	array_2d91d0 *header = (array_2d91d0 *)array;
+	s_havok_growable_array *header = (s_havok_growable_array *)array;
 	long const old_size = header->size;
 	long const new_size = old_size + count;
 	long capacity = header->capacity_and_flags & 0x7fffffff;
 	if (capacity < new_size)
 	{
 		capacity *= 2;
-		function_2d9160(array, new_size >= capacity ? new_size : capacity, element_size);
+		havok_array_set_capacity(array, new_size >= capacity ? new_size : capacity, element_size);
 	}
 	header->size = new_size;
 	return (char *)header->data + old_size * element_size;
@@ -57,7 +57,7 @@ __forceinline void *grow_by_2e50d0(void *array, long count, long element_size)
 // boxes keep spanning the axes, and the pairs the new boxes make are
 // reported
 // @retail 0x2e50d0
-void sweep_batches_2e50d0::function_2e50d0(owners_2e50d0 const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs)
+void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs)
 {
 	int const bounds_count = bounds->size;
 	if (bounds_count < 1)
@@ -66,22 +66,22 @@ void sweep_batches_2e50d0::function_2e50d0(owners_2e50d0 const *owners, bounds_a
 	}
 	int const first_index = elements.size;
 	int const count = owners->size;
-	grow_by_2e50d0(&elements, count, sizeof(element_2e1090));
+	grow_by_2e50d0(&elements, count, sizeof(s_havok_sweep_box));
 	{
 		int old_sizes[3];
 		old_sizes[0] = axes[0].size;
 		old_sizes[1] = axes[1].size;
 		old_sizes[2] = axes[2].size;
-		endpoint_2e0f80 *room[3];
-		room[0] = (endpoint_2e0f80 *)grow_by_2e50d0(&axes[0], count * 2, sizeof(endpoint_2e0f80));
-		room[1] = (endpoint_2e0f80 *)grow_by_2e50d0(&axes[1], count * 2, sizeof(endpoint_2e0f80));
-		room[2] = (endpoint_2e0f80 *)grow_by_2e50d0(&axes[2], count * 2, sizeof(endpoint_2e0f80));
+		s_havok_sweep_endpoint *room[3];
+		room[0] = (s_havok_sweep_endpoint *)grow_by_2e50d0(&axes[0], count * 2, sizeof(s_havok_sweep_endpoint));
+		room[1] = (s_havok_sweep_endpoint *)grow_by_2e50d0(&axes[1], count * 2, sizeof(s_havok_sweep_endpoint));
+		room[2] = (s_havok_sweep_endpoint *)grow_by_2e50d0(&axes[2], count * 2, sizeof(s_havok_sweep_endpoint));
 		for (int i = 0; i < count; i++)
 		{
 			quantized_box_2e1090 box;
 			quantize_box_2e1090(this, bounds->data[i], box);
 			int const index = first_index + i;
-			element_2e1090 &element = elements.data[index];
+			s_havok_sweep_box &element = elements.data[index];
 			long *owner = owners->data[i];
 			element.owner = (long)owner;
 			*owner = index;
@@ -98,36 +98,36 @@ void sweep_batches_2e50d0::function_2e50d0(owners_2e50d0 const *owners, bounds_a
 			room[2][i * 2 + 1].value = (unsigned short)box.high[2];
 			room[2][i * 2 + 1].id = (unsigned short)index;
 		}
-		element_2e1090 *data = elements.data;
+		s_havok_sweep_box *data = elements.data;
 		for (int a = 0; a < 3; a++)
 		{
-			sort_2e0250((entry_2e0250 *)room[a], count * 2);
+			sort_2e0250((s_havok_sort_entry *)room[a], count * 2);
 		}
 		for (int a = 0; a < 3; a++)
 		{
-			((endpoint_list_2e2190 *)&axes[a])->function_2e2190((char *)data, old_sizes[a], count * 2, a);
+			((c_havok_sweep_axis_editor *)&axes[a])->havok_sweep_axis_merge_runs((char *)data, old_sizes[a], count * 2, a);
 		}
 		if (cells_used)
 		{
 			int const added = count * 2;
 			for (int k = 0; k < cells_used; k++)
 			{
-				cell_2e1090 const &cell = cells[k];
-				element_2e1090 &cell_box = elements.data[cell.box];
+				s_havok_sweep_grid_cell const &cell = cells[k];
+				s_havok_sweep_box &cell_box = elements.data[cell.box];
 				cell_box.slots[2] += added;
 				cell_box.slots[3] += added;
 			}
 		}
 	}
 	{
-		longs_2e1ab0 lower_ends(count);
+		s_havok_stack_long_array lower_ends(count);
 		lower_ends.size = count;
 		for (int i = 0; i < count; i++)
 		{
-			((endpoint_2e0f80 *)lower_ends.data)[i].id = (unsigned short)(first_index + i);
-			((endpoint_2e0f80 *)lower_ends.data)[i].value = elements.data[first_index + i].slots[4];
+			((s_havok_sweep_endpoint *)lower_ends.data)[i].id = (unsigned short)(first_index + i);
+			((s_havok_sweep_endpoint *)lower_ends.data)[i].value = elements.data[first_index + i].slots[4];
 		}
-		function_2e2f70((endpoint_2e0f80 *)lower_ends.data, count, pairs, 1);
+		havok_sweep_report_batch_pairs((s_havok_sweep_endpoint *)lower_ends.data, count, pairs, 1);
 	}
 }
 
@@ -135,28 +135,28 @@ void sweep_batches_2e50d0::function_2e50d0(owners_2e50d0 const *owners, bounds_a
 // reported, the last boxes move into their places, each axis drops their
 // endpoints and renumbers the rest, and the grid cells follow
 // @retail 0x2e5590
-void sweep_batches_2e50d0::function_2e5590(owners_2e50d0 const *owners, pairs_2e1090 *pairs)
+void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, pairs_2e1090 *pairs)
 {
 	int const count = owners->size;
 	int box_count = elements.size;
 	{
-		longs_2e1ab0 lower_ends(count);
+		s_havok_stack_long_array lower_ends(count);
 		lower_ends.size = count;
 		if (0 < count)
 		{
 			for (int i = 0; i < count; i++)
 			{
 				long *owner = owners->data[i];
-				((endpoint_2e0f80 *)lower_ends.data)[i].id = *(unsigned short *)owner;
-				((endpoint_2e0f80 *)lower_ends.data)[i].value = elements.data[*owner].slots[4];
+				((s_havok_sweep_endpoint *)lower_ends.data)[i].id = *(unsigned short *)owner;
+				((s_havok_sweep_endpoint *)lower_ends.data)[i].value = elements.data[*owner].slots[4];
 			}
 		}
-		function_2e2f70((endpoint_2e0f80 *)lower_ends.data, count, pairs, 0);
+		havok_sweep_report_batch_pairs((s_havok_sweep_endpoint *)lower_ends.data, count, pairs, 0);
 	}
 	int const removed = count * 2;
-	shorts_2e1850 x_slots(removed);
-	shorts_2e1850 y_slots(removed);
-	shorts_2e1850 z_slots(removed);
+	s_havok_sweep_index_stack x_slots(removed);
+	s_havok_sweep_index_stack y_slots(removed);
+	s_havok_sweep_index_stack z_slots(removed);
 	x_slots.size = removed;
 	y_slots.size = removed;
 	z_slots.size = removed;
@@ -165,7 +165,7 @@ void sweep_batches_2e50d0::function_2e5590(owners_2e50d0 const *owners, pairs_2e
 		for (int i = 0, j = 0; i < count; i++, j += 2)
 		{
 			int const index = *owners->data[i];
-			element_2e1090 &box = elements.data[index];
+			s_havok_sweep_box &box = elements.data[index];
 			x_slots.data[j] = box.slots[4];
 			x_slots.data[j + 1] = box.slots[5];
 			y_slots.data[j] = box.slots[0];
@@ -176,7 +176,7 @@ void sweep_batches_2e50d0::function_2e5590(owners_2e50d0 const *owners, pairs_2e
 			*owners->data[i] = 0;
 		}
 	}
-	shorts_2e1850 new_index(box_count);
+	s_havok_sweep_index_stack new_index(box_count);
 	new_index.size = box_count;
 	{
 		int last = box_count - 1;
@@ -187,7 +187,7 @@ void sweep_batches_2e50d0::function_2e5590(owners_2e50d0 const *owners, pairs_2e
 				last--;
 				continue;
 			}
-			element_2e1090 &box = elements.data[i];
+			s_havok_sweep_box &box = elements.data[i];
 			if (box.owner == (long)&removed_owner)
 			{
 				box = elements.data[last];
@@ -199,7 +199,7 @@ void sweep_batches_2e50d0::function_2e5590(owners_2e50d0 const *owners, pairs_2e
 				}
 				else
 				{
-					cell_2e1090 *cell = (cell_2e1090 *)((char *)cells + (owner & ~1));
+					s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)cells + (owner & ~1));
 					cell->box = (unsigned short)i;
 				}
 				last--;
@@ -213,15 +213,15 @@ void sweep_batches_2e50d0::function_2e5590(owners_2e50d0 const *owners, pairs_2e
 		box_count = last + 1;
 	}
 	elements.resize(box_count);
-	((endpoint_list_2e2190 *)&axes[0])->function_2e2370((char *)elements.data, (removed_2e2370 *)&x_slots, 0, (renumbering_2e2370 const *)&new_index);
-	((endpoint_list_2e2190 *)&axes[1])->function_2e2370((char *)elements.data, (removed_2e2370 *)&y_slots, 1, (renumbering_2e2370 const *)&new_index);
-	((endpoint_list_2e2190 *)&axes[2])->function_2e2370((char *)elements.data, (removed_2e2370 *)&z_slots, 2, (renumbering_2e2370 const *)&new_index);
+	((c_havok_sweep_axis_editor *)&axes[0])->havok_sweep_axis_remove_slots((char *)elements.data, (s_havok_removed_slots *)&x_slots, 0, (s_havok_box_renumbering const *)&new_index);
+	((c_havok_sweep_axis_editor *)&axes[1])->havok_sweep_axis_remove_slots((char *)elements.data, (s_havok_removed_slots *)&y_slots, 1, (s_havok_box_renumbering const *)&new_index);
+	((c_havok_sweep_axis_editor *)&axes[2])->havok_sweep_axis_remove_slots((char *)elements.data, (s_havok_removed_slots *)&z_slots, 2, (s_havok_box_renumbering const *)&new_index);
 	if (cells_used)
 	{
 		for (int k = 0; k < cells_used; k++)
 		{
-			cell_2e1090 &cell = cells[k];
-			element_2e1090 &cell_box = elements.data[cell.box];
+			s_havok_sweep_grid_cell &cell = cells[k];
+			s_havok_sweep_box &cell_box = elements.data[cell.box];
 			cell_box.slots[2] -= removed;
 			cell_box.slots[3] -= removed;
 			for (int i = 0; i < cell.boxes.size; i++)

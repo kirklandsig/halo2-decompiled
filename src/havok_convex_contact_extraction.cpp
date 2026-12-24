@@ -6,7 +6,7 @@
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-struct plane_3032c0
+struct s_havok_separating_plane
 {
 	__m128 normal;
 	float distance()
@@ -15,7 +15,7 @@ struct plane_3032c0
 	}
 };
 
-struct contact_3032c0
+struct s_havok_convex_contact
 {
 	__m128 normal;
 	__m128 point;
@@ -23,7 +23,7 @@ struct contact_3032c0
 	float weight;
 };
 
-class source_3032c0
+class c_havok_convex_contact_builder
 {
 public:
 	long first_flag;
@@ -35,11 +35,12 @@ public:
 	char pad_b0[0x80];
 	__m128 third_point;
 
-	void function_3032c0(void *unused, plane_3032c0 *plane, contact_3032c0 *out) const;
+	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const;
 };
 
+// Copies the plane distance, reverses its normal and chooses a contact point and weight from the features.
 // @retail 0x3032c0
-void source_3032c0::function_3032c0(void *unused, plane_3032c0 *plane, contact_3032c0 *out) const
+void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const
 {
 	out->distance = plane->distance();
 	__m128 const normal = _mm_xor_ps(plane->normal, *(__m128 const *)g_4124a0);

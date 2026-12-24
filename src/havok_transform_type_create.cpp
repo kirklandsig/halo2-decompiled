@@ -4,20 +4,21 @@
 #include <new>
 #include "placed_child_2dec70.h"
 
+// Creates a shape that places a child, from its description.
 // @retail 0x2df4c0
-placed_child_2dec70 *__cdecl function_2df4c0(child_info_2dec70 const &info)
+c_havok_transform_shape *__cdecl havok_transform_type_create(s_havok_transform_shape_input const &info)
 {
-	return new placed_child_2dec70(info);
+	return new c_havok_transform_shape(info);
 }
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct rotation_2df520
+struct s_havok_rotation_columns
 {
 	__m128 columns[3];
 
@@ -35,21 +36,22 @@ struct rotation_2df520
 	}
 };
 
-struct identity_2df520 : class_2df1e0
+struct s_havok_transform_shape_description : s_havok_shape_description
 {
 	long field_4;
-	rotation_2df520 rotation;
+	s_havok_rotation_columns rotation;
 	__m128 translation;
 
-	identity_2df520() : field_4(0)
+	s_havok_transform_shape_description() : field_4(0)
 	{
 		rotation.load_unit_columns();
 		translation = _mm_setzero_ps();
 	}
 };
 
+// Constructs the default description of a transformed shape: no child and the identity transform.
 // @retail 0x2df520
-void __cdecl function_2df520(void *memory)
+void __cdecl havok_transform_type_init_description(void *memory)
 {
-	new (memory) identity_2df520();
+	new (memory) s_havok_transform_shape_description();
 }

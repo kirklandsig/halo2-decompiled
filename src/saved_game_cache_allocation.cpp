@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "loop_allocator.h"
 #include "saved_game_storage.h"
 #include <new>
@@ -39,7 +39,7 @@ extern void *g_51ea14;
 // expanded instead). Retail loads g_55c15c once per statement (0x2158bc, 0x2158c8): the new cache takes the old
 // generation before the global is stepped.
 // @retail 0x215880
-void function_215880(void *reference)
+void saved_game_cache_allocate(void *reference)
 {
 	void *buffer = ((c_memory_source *)reference)->allocate(sizeof(s_location_storage));
 	s_location_storage *storage = buffer ? new (buffer) s_location_storage : NULL;

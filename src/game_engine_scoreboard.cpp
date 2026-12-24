@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1600F0.CPP: the end of the game engine code (0x1600f0..0x163080):
+/* GAME_ENGINE_SCOREBOARD.CPP: the end of the game engine code (0x1600f0..0x163080):
    queries on the multiplayer globals (g_4e9ae8) and the current engine
    object (g_55e4d0), and the time text the engines draw */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -11,7 +11,7 @@
 #include "network_voice_state.h"
 #include <string.h>
 struct short_rectangle2d;
-void function_1fa50(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
+void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
@@ -53,8 +53,8 @@ struct s_game_engine_object_definition
 	short unknown290;
 };
 
-real function_242140(long object_index);
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+real assault_bomb_charge_fraction(long object_index);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 static inline c_engine_peer *game_engine_get(void)
 {
@@ -71,8 +71,9 @@ __forceinline s_game_engine_player *score_player_get(long player_index)
 	return result;
 }
 
+// Allows the player HUD to draw until the scoreboard reaches full opacity.
 // @retail 0x161b60
-bool function_161b60(long player_index)
+bool game_engine_can_draw_hud(long player_index)
 {
 	c_engine_peer *engine = game_engine_get();
 	bool result = true;
@@ -95,14 +96,15 @@ bool function_161b60(long player_index)
 	return result;
 }
 
-struct s_161c90
+struct s_game_variant_type_view
 {
 	byte unknown00[0x44];
 	long type;
 };
 
+// Maps a game variant type to the session kind used by the lobby and matchmaking.
 // @retail 0x161c90
-long function_161c90(s_161c90 const *p)
+long game_variant_get_session_kind(s_game_variant_type_view const *p)
 {
 	long result = 1;
 
@@ -124,8 +126,8 @@ long function_161c90(s_161c90 const *p)
 	return result;
 }
 
-/* 0x161e10 and 0x161eb0 are in unknown_15e410.cpp, 0x161e60 and 0x162030 in
-   unknown_161e60.cpp */
+/* 0x161e10 and 0x161eb0 are in game_engine_team_lookup.cpp, 0x161e60 and 0x162030 in
+   game_engine_statistics_access.cpp */
 
 struct s_score_header_strings
 {
@@ -149,8 +151,9 @@ PRIVATE __forceinline s_score_header_strings *score_header_strings_get(s_score_h
 	return &tag->elements[index];
 }
 
+// Looks up a string by identifier in the multiplayer globals string list.
 // @retail 0x161ef0
-void function_161ef0(long string_handle, word *buffer)
+void game_engine_get_localized_text(long string_handle, word *buffer)
 {
 	s_tag_header_globals *globals = g_4e034c;
 
@@ -161,13 +164,14 @@ void function_161ef0(long string_handle, word *buffer)
 
 		if (entry->string_list_index != NONE)
 		{
-			function_1a0180(entry->string_list_index, string_handle, buffer);
+			localized_text_copy(entry->string_list_index, string_handle, buffer);
 		}
 	}
 }
 
+// Clears both global entity indices and all sixteen player entity slots after loading a simulation.
 // @retail 0x162420
-void function_162420(void)
+void game_engine_clear_simulation_entities(void)
 {
 	long i;
 
@@ -179,8 +183,9 @@ void function_162420(void)
 	}
 }
 
+// Checks that the game is Assault and the object definition identifies a bomb.
 // @retail 0x162b10
-bool function_162b10(long object_index)
+bool game_engine_is_assault_bomb(long object_index)
 {
 	bool result = false;
 
@@ -197,18 +202,20 @@ bool function_162b10(long object_index)
 	return result;
 }
 
+// Returns the bomb charge fraction in Assault and zero in other modes.
 // @retail 0x162b70
-real function_162b70(long object_index)
+real assault_bomb_get_arming_progress(long object_index)
 {
 	if (g_4e6948->mode_180 == 9)
 	{
-		return function_242140(object_index);
+		return assault_bomb_charge_fraction(object_index);
 	}
 	return 0.0f;
 }
 
+// Checks whether the local view stays black while level geometry loads, pausing HUD message timers.
 // @retail 0x163040
-bool function_163040(long index)
+bool game_engine_is_blackout_held(long index)
 {
 	bool result = false;
 
@@ -219,8 +226,9 @@ bool function_163040(long index)
 	return result;
 }
 
+// Fills an array of sixteen long integers with the given value.
 // @retail 0x1630b0
-void function_1630b0(long *values, long value)
+void array_fill_sixteen_longs(long *values, long value)
 {
 	long i;
 
@@ -230,7 +238,7 @@ void function_1630b0(long *values, long value)
 	}
 }
 
-word *function_1630e0(word *buffer, const word *format, ...);
+word *unicode_string_format(word *buffer, const word *format, ...);
 
 // @retail 0x161be0
 void game_engine_format_time(long seconds, word *text)
@@ -244,21 +252,21 @@ void game_engine_format_time(long seconds, word *text)
 	seconds_text[0] = 0;
 	if (minutes == 0)
 	{
-		function_1630e0(minutes_text, (const word *)L" ");
+		unicode_string_format(minutes_text, (const word *)L" ");
 	}
 	else
 	{
-		function_1630e0(minutes_text, (const word *)L"%d", minutes);
+		unicode_string_format(minutes_text, (const word *)L"%d", minutes);
 	}
 	if (remainder <= 9)
 	{
-		function_1630e0(seconds_text, (const word *)L"0%d", remainder);
+		unicode_string_format(seconds_text, (const word *)L"0%d", remainder);
 	}
 	else
 	{
-		function_1630e0(seconds_text, (const word *)L"%d", remainder);
+		unicode_string_format(seconds_text, (const word *)L"%d", remainder);
 	}
-	function_1630e0(text, (const word *)L"%s:%s", minutes_text, seconds_text);
+	unicode_string_format(text, (const word *)L"%s:%s", minutes_text, seconds_text);
 }
 /* the players, as the respawn code reads them */
 struct s_game_engine_respawn_player
@@ -286,7 +294,7 @@ struct s_game_engine_player_view
 	bool active;
 };
 
-void function_b58c0(long index, dword mask);
+void simulation_entity_mark_changed(long index, dword mask);
 
 static inline s_game_engine_respawn_player *game_engine_player_get(long player_index)
 {
@@ -307,8 +315,9 @@ struct s_game_engine_player_info
 	byte unknown17;
 };
 
+// Advances queued marker activity, replicates changes and removes the death marker when its timer expires.
 // @retail 0x162a30
-void function_162a30(long player_index)
+void player_marker_update(long player_index)
 {
 	long index = player_index & 0xffff;
 	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_4e9ae8->players[index];
@@ -337,7 +346,7 @@ void function_162a30(long player_index)
 
 			if (slot != NONE)
 			{
-				function_b58c0(slot, 4);
+				simulation_entity_mark_changed(slot, 4);
 			}
 		}
 	}
@@ -356,8 +365,9 @@ void function_162a30(long player_index)
 	}
 }
 
+// Records the first teammate implicated in a player death and marks that choice for replication.
 // @retail 0x162bf0
-void function_162bf0(long player_index, long spectated_player_index)
+void game_engine_record_betrayer(long player_index, long spectated_player_index)
 {
 	s_game_engine_respawn_player *player = game_engine_player_get(player_index);
 
@@ -370,7 +380,7 @@ void function_162bf0(long player_index, long spectated_player_index)
 
 			if (slot != NONE)
 			{
-				function_b58c0(slot, 0x40);
+				simulation_entity_mark_changed(slot, 0x40);
 			}
 		}
 	}
@@ -378,8 +388,9 @@ void function_162bf0(long player_index, long spectated_player_index)
 
 byte *record_pool_lookup(s_record_pool *data, long datum_index);
 
+// Returns the remote teammate named in the betrayal prompt for up to ten seconds while the victim is dead.
 // @retail 0x162c50
-bool function_162c50(long player_index, long *spectated_player_index)
+bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index)
 {
 	bool result = false;
 	s_game_engine_respawn_player *player = game_engine_player_get(player_index);
@@ -430,8 +441,9 @@ bool player_iterator_next(long *iterator);
 /* 0x162f89 walks four 0x20-byte rows in the state cleared at 0x1574df. */
 #define g_4e9b38 (g_4e9af0.talking_frames)
 
+// Selects the newest audible talker with at least four consecutive frames of speech, or -1.
 // @retail 0x162fd0
-long function_162fd0(long index)
+long voice_get_recent_talker(long index)
 {
 	s_game_engine_player_iterator iterator;
 	long result = NONE;
@@ -460,11 +472,11 @@ long function_162fd0(long index)
 class c_voice_xhv;
 extern c_voice_xhv g_476fc8;
 #define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
-bool function_53750(long player_index);
+bool voice_player_is_speaking(long player_index);
 
 
 
-static inline long local_user_next_162de0(long user_index)
+static inline long voice_next_local_user(long user_index)
 {
 	long result = NONE;
 	long start = user_index == NONE ? 0 : user_index + 1;
@@ -480,7 +492,7 @@ static inline long local_user_next_162de0(long user_index)
 	return result;
 }
 
-static inline bool voice_hears_mask_162de0(long listener_index, long talker_index)
+static inline bool voice_listener_has_talker_route(long listener_index, long talker_index)
 {
 	dword muted = 0;
 
@@ -494,24 +506,24 @@ static inline bool voice_hears_mask_162de0(long listener_index, long talker_inde
 	return ((muted | heard) & (1 << talker_index)) != 0;
 }
 
-static inline bool voice_talker_heard_162de0(long listener_index, long talker_index)
+static inline bool voice_is_talker_audible(long listener_index, long talker_index)
 {
 	if (!g_4c99b8 || !g_476fcc)
 		return false;
-	if (!function_53750(talker_index))
+	if (!voice_player_is_speaking(talker_index))
 		return false;
-	return voice_hears_mask_162de0(listener_index, talker_index);
+	return voice_listener_has_talker_route(listener_index, talker_index);
 }
 /* counts, per local user, the frames each other player has been talking */
 // @retail 0x162de0
-void function_162de0(void)
+void voice_update_talking_frames(void)
 {
 	struct { dword talking; dword users; s_game_engine_player_iterator iterator; } state;
 	long user_index;
 
 	state.users = 0;
 
-	for (user_index = local_user_next_162de0(NONE); user_index != NONE; user_index = local_user_next_162de0(user_index))
+	for (user_index = voice_next_local_user(NONE); user_index != NONE; user_index = voice_next_local_user(user_index))
 	{
 		if (user_index != NONE)
 		{
@@ -531,7 +543,7 @@ void function_162de0(void)
 
 					if (talker != player_index && *(short *)(state.iterator.datum + 0x28) == NONE)
 					{
-						if (voice_talker_heard_162de0(player_index & 0xffff, talker & 0xffff))
+						if (voice_is_talker_audible(player_index & 0xffff, talker & 0xffff))
 						{
 							g_4e9b38[user_index][talker & 0xffff]++;
 							state.talking |= 1 << (talker & 0xffff);
@@ -577,8 +589,9 @@ bool g_55e754;
 #include "game_engine_events.h"
 #include "data_array.h"
 
+// Gets the remaining round ticks and optionally announces when the game mode first adjusts the clock.
 // @retail 0x162470
-long function_162470(bool flag)
+long game_engine_round_ticks_remaining(bool flag)
 {
 	long time_limit = ((s_game_options_time_view *)g_4e6948)->time_limit;
 	long elapsed = FLOOR(g_510c54->game_time - ((s_mp_globals_time_view *)g_4e9ae8)->start_time, 0);
@@ -597,8 +610,8 @@ long function_162470(bool flag)
 				game_engine_event_initialize_inline(&event, 0, 0x25);
 				if (g_4e6948->mode != 4)
 				{
-					function_a7c50(&event);
-					function_19eb30(&event);
+					simulation_event_send_game_engine(&event);
+					game_engine_event_dispatch(&event);
 				}
 				g_55e754 = true;
 			}
@@ -611,10 +624,10 @@ long function_162470(bool flag)
 	return time_left;
 }
 
-point3f *function_b9dd0(long object_index, point3f *result);
-real function_11ce20(vector3f const *a, vector3f const *b);
+point3f *object_get_world_position(long object_index, point3f *result);
+real vector3f_angle_between(vector3f const *a, vector3f const *b);
 bool player_iterator_next_with_unit(long *iterator);
-long function_187450(long player_index);
+long player_control_find_aimed_player(long player_index);
 
 struct s_game_engine_unit_view
 {
@@ -622,14 +635,15 @@ struct s_game_engine_unit_view
 	vector3f velocity;
 };
 
+// Checks whether a nearby player is moving toward the object within fifteen degrees of its direction.
 // @retail 0x161cd0
-bool function_161cd0(long object_index)
+bool object_has_approaching_player(long object_index)
 {
 	s_game_engine_player_iterator iterator;
 	point3f position;
 	bool result = false;
 
-	function_b9dd0(object_index, &position);
+	object_get_world_position(object_index, &position);
 	iterator.data = g_4e8c24;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
@@ -641,14 +655,14 @@ bool function_161cd0(long object_index)
 		vector3f velocity = unit->velocity;
 		point3f unit_position;
 
-		function_b9dd0(unit_index, &unit_position);
+		object_get_world_position(unit_index, &unit_position);
 		direction.i = position.x - unit_position.x;
 		direction.j = position.y - unit_position.y;
 		direction.k = 0.0f;
 		velocity.k = 0.0f;
 		if (direction.i * direction.i + direction.j * direction.j < 100.0f &&
 			velocity.i * velocity.i + velocity.j * velocity.j > 2.25f &&
-			function_11ce20(&velocity, &direction) < 0.2617994f)
+			vector3f_angle_between(&velocity, &direction) < 0.2617994f)
 		{
 			result = true;
 			break;
@@ -667,8 +681,9 @@ struct s_game_engine_player_time_view
 	short target_time;
 };
 
+// Fades the name of the player under the reticle and switches targets once the old name fades out.
 // @retail 0x161f30
-void function_161f30(long player_index)
+void player_name_update_target_fade(long player_index)
 {
 	s_game_engine_player_time_view *player = (s_game_engine_player_time_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
 	long target_index = NONE;
@@ -676,7 +691,7 @@ void function_161f30(long player_index)
 	long slow_ticks = real_to_long(256.0f / g_510c54->field_2_3);
 	if (player->local_user_index != NONE)
 	{
-		target_index = function_187450(player->local_user_index);
+		target_index = player_control_find_aimed_player(player->local_user_index);
 	}
 	if (player->target_index != target_index)
 	{
@@ -708,8 +723,9 @@ void function_161f30(long player_index)
 		player->target_time = (short)time;
 	}
 }
+// Sets or queues the activity shown by a player marker and marks changes for replication.
 // @retail 0x1628f0
-void function_1628f0(long player_index, char state)
+void player_marker_set_activity(long player_index, char state)
 {
 	long index = player_index & 0xffff;
 	s_game_engine_player_info *info = (s_game_engine_player_info *)&g_4e9ae8->players[index];
@@ -758,22 +774,22 @@ void function_1628f0(long player_index, char state)
 
 			if (slot != NONE)
 			{
-				function_b58c0(slot, 4);
+				simulation_entity_mark_changed(slot, 4);
 			}
 		}
 	}
 }
 
-class c_class_58d20;
+class c_network_game_session;
 struct s_session_machine_address;
-long network_session_find_member_by_machine(c_class_58d20 *session, const s_session_machine_address *address);
-bool network_session_host_boot_member(c_class_58d20 *session, long member_index);
+long network_session_find_member_by_machine(c_network_game_session *session, const s_session_machine_address *address);
+bool network_session_host_boot_member(c_network_game_session *session, long member_index);
 
 /* the simulation watcher (g_4cf780), as read here */
-struct s_162d00_watcher
+struct s_simulation_watcher_session_view
 {
 	byte unknown00[0xc];
-	c_class_58d20 *session;
+	c_network_game_session *session;
 };
 
 // @retail 0x162d00
@@ -784,13 +800,13 @@ void game_engine_boot_player(long player_index)
 	if (player)
 	{
 		s_event event;
-		c_class_58d20 *session;
+		c_network_game_session *session;
 		long member_index;
 
 		game_engine_event_initialize_inline(&event, 0, 0x26);
 		game_engine_event_set_effect_player_inline(&event, player_index);
 		game_engine_event_send_inline(&event);
-		session = ((s_162d00_watcher *)g_4cf780)->session;
+		session = ((s_simulation_watcher_session_view *)g_4cf780)->session;
 		member_index = network_session_find_member_by_machine(session, (s_session_machine_address const *)(player + 0x14));
 		if (member_index != NONE)
 		{
@@ -800,37 +816,37 @@ void game_engine_boot_player(long player_index)
 }
 
 /* the scenario's kill planes, as read here (the first one's height at +8) */
-struct s_162b90_kill_plane
+struct s_scenario_kill_plane_height
 {
 	byte unknown00[8];
 	real height;
 };
 
-struct s_162b90_scenario_view
+struct s_scenario_kill_planes_view
 {
 	byte unknown000[0x318];
 	long kill_plane_count;
-	s_162b90_kill_plane *kill_planes;
+	s_scenario_kill_plane_height *kill_planes;
 };
 
-void function_10da60(long item_index, point3f *position);
+void item_get_carried_position(long item_index, point3f *position);
 
 /* true when an item fell below the scenario's kill height */
 // @retail 0x162b90
-bool function_162b90(long item_index)
+bool item_is_below_kill_plane(long item_index)
 {
 	bool result = false;
-	s_162b90_scenario_view *scenario = (s_162b90_scenario_view *)g_4e0350;
+	s_scenario_kill_planes_view *scenario = (s_scenario_kill_planes_view *)g_4e0350;
 
 	if (scenario->kill_plane_count > 0)
 	{
-		s_162b90_kill_plane *kill_plane = scenario->kill_planes;
+		s_scenario_kill_plane_height *kill_plane = scenario->kill_planes;
 
 		if (kill_plane->height != 0.0f && item_index)
 		{
 			point3f position;
 
-			function_10da60(item_index, &position);
+			item_get_carried_position(item_index, &position);
 			if (kill_plane->height > position.z)
 			{
 				result = true;
@@ -840,7 +856,7 @@ bool function_162b90(long item_index)
 	return result;
 }
 
-#include "unknown_163110.h"
+#include "text_drawing_buffer.h"
 
 /* a score row of the game engine's scoreboard: the place, the name, the
    score and the time */
@@ -858,7 +874,7 @@ struct s_score_row_columns
 	bool score;
 };
 
-struct s_160xxx_options_view
+struct s_scoreboard_game_options
 {
 	byte unknown000[0x180];
 	long mode;
@@ -927,7 +943,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 
 	if (time_width)
 	{
-		long mode = ((s_160xxx_options_view *)g_4e6948)->mode;
+		long mode = ((s_scoreboard_game_options *)g_4e6948)->mode;
 
 		if (mode >= 3 && (mode <= 4 || mode == 8))
 		{
@@ -935,7 +951,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 		}
 		else
 		{
-			function_1630e0(time_text, (const word *)L"%d", seconds);
+			unicode_string_format(time_text, (const word *)L"%d", seconds);
 		}
 		bounds.left = position[0] + (short)score_width + (short)name_width + 0x19;
 		bounds.top = position[1];
@@ -970,14 +986,14 @@ struct s_player_row_columns
 
 #include <wchar.h>
 
-void function_159130(long seconds, word *buffer);
-void function_22d2ee(word *string, long maximum_length);
+void game_engine_score_to_text(long seconds, word *buffer);
+void parse_text_substitutions(word *string, long maximum_length);
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
-bool function_15b2f0(void);
-struct s_68a90_entry;
-bool function_68a90(s_68a90_entry *entry, long *quality);
+bool game_engine_is_round_active(void);
+struct s_player_connection_statistics;
+bool simulation_connection_get_quality(s_player_connection_statistics *entry, long *quality);
 
-struct s_68a90_entry
+struct s_player_connection_statistics
 {
 	byte unknown00[0x10];
 };
@@ -985,7 +1001,7 @@ struct s_68a90_entry
 struct s_game_engine_globals_connections_view
 {
 	byte unknown000[0x6dc];
-	s_68a90_entry connections[16];
+	s_player_connection_statistics connections[16];
 };
 
 /* builds a player's row of the scoreboard at a position */
@@ -1046,7 +1062,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		bounds.right = bounds.left + 0x14;
 		bounds.bottom = bounds.top + 0x14;
 		row->icon.initialize(&bounds, &local_e2f2b4, &field_24, (const word *)L"", 1, false);
-		if (show_icon && function_15b2f0())
+		if (show_icon && game_engine_is_round_active())
 			row->icon.text[0] = 1;
 		else
 			row->icon.text[0] = dim ? 2 : 0;
@@ -1061,7 +1077,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	name_text[0] = 0;
 	unicode_string_copy(name_text, name, 0x100);
 	unicode_string_copy(parsed_name, name_text, 0x100);
-	function_22d2ee(parsed_name, 0x100);
+	parse_text_substitutions(parsed_name, 0x100);
 	unicode_string_copy(name_text, parsed_name, 0x100);
 	/* the name width goes uncast into the name and score columns; a (short) there moves the score
 	   width ahead of it in the time and connection sums */
@@ -1087,7 +1103,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 
 	if (time_width && !hide_place)
 	{
-		function_159130(seconds, time_text);
+		game_engine_score_to_text(seconds, time_text);
 		bounds.left = position[0] + (short)name_width + (short)score_width + 0x2d;
 		bounds.top = position[1];
 		bounds.right = bounds.left + (short)time_width;
@@ -1103,7 +1119,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	if (!hide_connection)
 	{
 		quality = 1;
-		if (function_68a90(&((s_game_engine_globals_connections_view *)g_4e9ae8)->connections[player_index & 0xffff],
+		if (simulation_connection_get_quality(&((s_game_engine_globals_connections_view *)g_4e9ae8)->connections[player_index & 0xffff],
 			&quality))
 		{
 			bounds.left = position[0] + (short)time_width + (short)name_width + (short)score_width + 0x2d;
@@ -1117,23 +1133,23 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	}
 }
 
-#include "unknown_030290.h"
-#include "unknown_07f720.h"
+#include "render_view_records.h"
+#include "player_team_colors.h"
 #include <xtl.h>
 
-long function_11ca80(long value);
-long function_19fd00(long team_index);
+long language_from_console_setting(long value);
+long string_get_text_handle(long team_index);
 struct s_event_name_buffer
 {
 	word text[0x100];
-	void function_19ea60(long player_index);
-	void function_19eae0(long team);
+	void game_engine_event_player_name(long player_index);
+	void game_engine_event_team_name(long team);
 };
 void utf8_string_to_utf16_string(char const *source, word *destination, long count);
-bool function_15f120(long player_index, word *buffer, long size, long suppress_score);
+bool game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score);
 
-bool function_15eaf0();
-bool function_15db30(long player_index);
+bool game_engine_is_team_game();
+bool player_is_out_of_lives(long player_index);
 
 struct s_score_display
 {
@@ -1144,7 +1160,7 @@ struct s_score_display
 	short player_count;
 	short team_count;
 };
-void function_23f3e0(s_score_display *display, long mode, bool fallback);
+void game_engine_build_standings(s_score_display *display, long mode, bool fallback);
 
 struct s_string_reference
 {
@@ -1164,13 +1180,13 @@ struct s_string_table
 };
 char const *string_table_find(s_string_table *table, long first, long count, long handle);
 
-struct s_score_player_row_1608e0
+struct s_scoreboard_player_entry
 {
 	s_game_engine_player_row row;
 	bool selected;
 	byte field_1c5[3];
 };
-struct s_score_panel_1608e0
+struct s_game_engine_scoreboard
 {
 	bool time;
 	bool score;
@@ -1184,7 +1200,7 @@ struct s_score_panel_1608e0
 	s_text_widget_b field_270;
 	s_game_engine_score_row teams[8];
 	long team_count;
-	s_score_player_row_1608e0 players[16];
+	s_scoreboard_player_entry players[16];
 	long player_count;
 };
 
@@ -1194,12 +1210,12 @@ struct s_short_point2d
 	short y;
 };
 
-PRIVATE __forceinline void score_panel_set_score_columns(s_score_panel_1608e0 *panel)
+PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboard *panel)
 {
 	if (*(long *)((byte *)g_4e6948 + 0x188))
 	{
 		panel->score = true;
-		panel->alternate_score = !function_15eaf0();
+		panel->alternate_score = !game_engine_is_team_game();
 	}
 	else
 	{
@@ -1210,7 +1226,7 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_score_panel_1608e0 *p
 
 /* builds the scoreboard panel layout and rows for a player */
 // @retail 0x1608e0
-void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
+void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_scoreboard *panel, real alpha)
 {
 	s_game_engine_player *local_player =
 		&((s_game_engine_player *)g_4e8c24->data)[player_index & 0xffff];
@@ -1218,7 +1234,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 	if (game_engine_get())
 		scores = (byte *)g_4e9ae8 + 0x304;
 	s_score_display display;
-	function_23f3e0(&display, g_4e6948->flag1128 != false, true);
+	game_engine_build_standings(&display, g_4e6948->flag1128 != false, true);
 	long total_rows = display.team_count + display.player_count + 2;
 	long height = (display.team_count ? 0x15 : 0) +
 		(display.team_count + display.player_count) * 0x14 + 0x2c;
@@ -1254,7 +1270,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		title_fg.red = 1.0f;
 		title_fg.green = 1.0f;
 		title_fg.blue = 1.0f;
-		function_15f120(player_index, title, 0x50, 0);
+		game_engine_get_status_text(player_index, title, 0x50, 0);
 		s_short_rectangle title_bounds;
 		title_bounds.left = origin.x;
 		title_bounds.right = origin.x + 0x10c;
@@ -1293,7 +1309,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		bounds.top = row_position.y;
 		bounds.right = bounds.left + (short)name_width;
 		bounds.bottom = bounds.top + 0x14;
-		function_161ef0(0x7000105, text);
+		game_engine_get_localized_text(0x7000105, text);
 		panel->name.initialize(&bounds, &header_bg, &header_fg, text, 0x14, false);
 		if (score_width)
 		{
@@ -1301,7 +1317,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 			bounds.top = row_position.y;
 			bounds.right = bounds.left + (short)score_width;
 			bounds.bottom = bounds.top + 0x14;
-			function_161ef0(0x70000fd, text);
+			game_engine_get_localized_text(0x70000fd, text);
 			panel->score_label.initialize(&bounds, &header_bg, &header_fg, text, 0x14, true);
 		}
 		else
@@ -1312,7 +1328,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 			bounds.top = row_position.y;
 			bounds.right = bounds.left + (short)time_width;
 			bounds.bottom = bounds.top + 0x14;
-			function_161ef0(0x8000102, text);
+			game_engine_get_localized_text(0x8000102, text);
 			panel->time_label.initialize(&bounds, &header_bg, &header_fg, text, 0x14, true);
 		}
 		else
@@ -1327,17 +1343,17 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		s_event_name_buffer name;
 		name.text[0] = 0;
 		++row_number;
-		name.function_19eae0(team);
+		name.game_engine_event_team_name(team);
 		row_position.y += 0x14;
 		color3f color;
-		color = function_7f720((short)team);
+		color = team_get_color((short)team);
 		short seconds;
 		if (g_4e6948->flag1128)
 			seconds = *(short *)(scores + team * 0x12 + 0x1c6);
 		else
 			seconds = *(short *)(scores + team * 0x12 + 0x1c4);
 		bool active = false;
-		if (function_15eaf0() && team >= 0 && team < 8)
+		if (game_engine_is_team_game() && team >= 0 && team < 8)
 			active = (g_4e9ae8->wc & (1 << team)) != 0;
 		game_engine_score_row_build(&row_position.x, (s_score_row_columns const *)panel, &color, row_alpha, name.text,
 			display.team_ranks[team_row] / 2 + 1, *(short *)(scores + team * 0x12 + 0x1d2), seconds,
@@ -1355,7 +1371,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		long place = display.player_ranks[player_row] / 2 + 1;
 		bool dim = false;
 		char const &team = *(char *)(player + 0xc0);
-		if (function_15eaf0() && team != NONE)
+		if (game_engine_is_team_game() && team != NONE)
 		{
 			for (long team_row = 0; team_row < display.team_count; ++team_row)
 				if (team == display.teams[team_row])
@@ -1365,10 +1381,10 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 				}
 		}
 		color3f colors[4];
-		function_7f790(function_15eaf0() ? team : NONE, team == NONE, (s_player_appearance *)(player + 0x84), colors);
+		player_get_appearance_colors(game_engine_is_team_game() ? team : NONE, team == NONE, (s_player_appearance *)(player + 0x84), colors);
 		color3f color = colors[0];
 		word flags = *(word *)(player + 2);
-		if ((flags & 2) || !(flags & 1) || function_15db30(row_player) || team == NONE)
+		if ((flags & 2) || !(flags & 1) || player_is_out_of_lives(row_player) || team == NONE)
 			dim = true;
 		row_position.y += 0x14;
 		s_player_row_columns *columns = (s_player_row_columns *)panel;
@@ -1386,37 +1402,37 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 
 
 #include "font_loading.h"
-class c_1fa50
+class c_text_string
 {
 public:
-    void function_1fb10(short_rectangle2d const *, real) const;
+    void text_draw_string_keep_states(short_rectangle2d const *, real) const;
 };
-void function_163400(s_text_widget_a const *widget);
+void score_row_draw_icon(s_text_widget_a const *widget);
 void connection_widget_draw(s_text_widget_c const *widget);
 struct s_engine_border_state;
-void function_15ff80(s_engine_border_state const *state);
-void function_36580(void);
-void function_36880(s_short_rectangle const *rectangle, color4f const *color);
-void function_13ec70(color4f const *color);
-struct s_33a0b_default;
-extern s_33a0b_default *g_4686d4;
+void score_panel_draw_row_border(s_engine_border_state const *state);
+void solid_rectangle_begin(void);
+void solid_rectangle_draw(s_short_rectangle const *rectangle, color4f const *color);
+void text_set_color(color4f const *color);
+struct s_default_color_view;
+extern s_default_color_view *g_4686d4;
 
 
-PRIVATE __forceinline void score_background_161420(byte const *widget, long valid)
+PRIVATE __forceinline void scoreboard_draw_cell_background(byte const *widget, long valid)
 {
     if (widget[valid])
-        function_36880((s_short_rectangle const *)widget, (color4f const *)(widget + 0x14));
+        solid_rectangle_draw((s_short_rectangle const *)widget, (color4f const *)(widget + 0x14));
 }
 
-PRIVATE __forceinline void score_text_161420(byte const *widget, long valid)
+PRIVATE __forceinline void scoreboard_draw_cell_text(byte const *widget, long valid)
 {
     if (widget[valid])
     {
         g_4e73a0.style = NONE;
         g_4e73a0.flags = 0;
         g_4e73a0.justification = widget[8] ? 2 : 0;
-        function_13ec70((color4f const *)(widget + 0x24));
-        function_1fa50((short_rectangle2d const *)(widget + 0xa), (word const *)(widget + 0x38), NULL, NULL, 0, 1.0f, 0, NULL);
+        text_set_color((color4f const *)(widget + 0x24));
+        text_draw_string((short_rectangle2d const *)(widget + 0xa), (word const *)(widget + 0x38), NULL, NULL, 0, 1.0f, 0, NULL);
     }
 }
 
@@ -1424,43 +1440,43 @@ PRIVATE __forceinline void score_text_161420(byte const *widget, long valid)
 // convention: bounds in EAX, text in ECX), so each text call loads the text before the bounds push, and the
 // team-text loop is indexed like the other three.
 // @retail 0x161420
-void function_161420(long player_index, real alpha)
+void game_engine_scoreboard_draw(long player_index, real alpha)
 {
-    s_score_panel_1608e0 panel;
-    function_1608e0(player_index, &panel, alpha);
+    s_game_engine_scoreboard panel;
+    game_engine_scoreboard_build(player_index, &panel, alpha);
     for (long i = 0; i < panel.player_count; ++i)
-        function_163400(&panel.players[i].row.icon);
-    function_36580();
+        score_row_draw_icon(&panel.players[i].row.icon);
+    solid_rectangle_begin();
     byte const *data = (byte const *)&panel;
-    score_background_161420(data + 0xe0, 0x60);
-score_background_161420(data + 0x144, 0x60);
-score_background_161420(data + 0x1a8, 0x60);
-score_background_161420(data + 0x20c, 0x60);
-score_background_161420(data + 0x270, 0x60);
+    scoreboard_draw_cell_background(data + 0xe0, 0x60);
+scoreboard_draw_cell_background(data + 0x144, 0x60);
+scoreboard_draw_cell_background(data + 0x1a8, 0x60);
+scoreboard_draw_cell_background(data + 0x20c, 0x60);
+scoreboard_draw_cell_background(data + 0x270, 0x60);
     for (long team = 0; team < panel.team_count; ++team)
     {
-        score_background_161420((byte const *)&panel.teams[team].place, 0x44);
-        score_background_161420((byte const *)&panel.teams[team].name, 0x60);
-        score_background_161420((byte const *)&panel.teams[team].score, 0x44);
-        score_background_161420((byte const *)&panel.teams[team].time, 0x44);
+        scoreboard_draw_cell_background((byte const *)&panel.teams[team].place, 0x44);
+        scoreboard_draw_cell_background((byte const *)&panel.teams[team].name, 0x60);
+        scoreboard_draw_cell_background((byte const *)&panel.teams[team].score, 0x44);
+        scoreboard_draw_cell_background((byte const *)&panel.teams[team].time, 0x44);
     }
     for (long player = 0; player < panel.player_count; ++player)
     {
         byte const *row = (byte const *)&panel.players[player];
-        if (*(short *)(row + 0x80) == 2) score_background_161420(row + 0x48, 0x44);
-        score_background_161420(row, 0x44);
-        score_background_161420(row + 0x90, 0x60);
-        score_background_161420(row + 0xf4, 0x44);
-        score_background_161420(row + 0x13c, 0x44);
-        score_background_161420(row + 0x184, 0x3c);
+        if (*(short *)(row + 0x80) == 2) scoreboard_draw_cell_background(row + 0x48, 0x44);
+        scoreboard_draw_cell_background(row, 0x44);
+        scoreboard_draw_cell_background(row + 0x90, 0x60);
+        scoreboard_draw_cell_background(row + 0xf4, 0x44);
+        scoreboard_draw_cell_background(row + 0x13c, 0x44);
+        scoreboard_draw_cell_background(row + 0x184, 0x3c);
         connection_widget_draw((s_text_widget_c const *)(row + 0x184));
-        if (row[0x1c4]) function_15ff80((s_engine_border_state const *)row);
+        if (row[0x1c4]) score_panel_draw_row_border((s_engine_border_state const *)row);
     }
-    s_33a0b_default const *backdrop_tint = g_4686d4;
+    s_default_color_view const *backdrop_tint = g_4686d4;
     color4f const *label_tint = g_4686cc;
     font_get(g_4e28f4[6]);
     g_4e73a0.font = 6;
-    function_13ec70(label_tint);
+    text_set_color(label_tint);
     if (backdrop_tint)
     {
         g_4e73a0.shadow = true;
@@ -1470,25 +1486,25 @@ score_background_161420(data + 0x270, 0x60);
     g_4e73a0.style = NONE;
     g_4e73a0.justification = 0;
     g_4e73a0.flags = 0;
-    score_text_161420(data + 4, 0xd8);
-    score_text_161420(data + 0xe0, 0x60);
-score_text_161420(data + 0x144, 0x60);
-score_text_161420(data + 0x1a8, 0x60);
-score_text_161420(data + 0x20c, 0x60);
+    scoreboard_draw_cell_text(data + 4, 0xd8);
+    scoreboard_draw_cell_text(data + 0xe0, 0x60);
+scoreboard_draw_cell_text(data + 0x144, 0x60);
+scoreboard_draw_cell_text(data + 0x1a8, 0x60);
+scoreboard_draw_cell_text(data + 0x20c, 0x60);
     for (long team = 0; team < panel.team_count; ++team)
     {
-        score_text_161420((byte const *)&panel.teams[team].place, 0x44);
-        score_text_161420((byte const *)&panel.teams[team].name, 0x60);
-        score_text_161420((byte const *)&panel.teams[team].score, 0x44);
-        score_text_161420((byte const *)&panel.teams[team].time, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.teams[team].place, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.teams[team].name, 0x60);
+        scoreboard_draw_cell_text((byte const *)&panel.teams[team].score, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.teams[team].time, 0x44);
     }
     for (long player = 0; player < panel.player_count; ++player)
     {
-        score_text_161420((byte const *)&panel.players[player].row.place, 0x44);
-        score_text_161420((byte const *)&panel.players[player].row.name, 0x60);
-        score_text_161420((byte const *)&panel.players[player].row.score, 0x44);
-        score_text_161420((byte const *)&panel.players[player].row.time, 0x44);
-        score_text_161420((byte const *)&panel.players[player].row.connection, 0x3c);
+        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.place, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.name, 0x60);
+        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.score, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.time, 0x44);
+        scoreboard_draw_cell_text((byte const *)&panel.players[player].row.connection, 0x3c);
     }
 }
 

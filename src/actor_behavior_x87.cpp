@@ -4,8 +4,8 @@
    behavior (type 4), behavior 0x81's update48 and the bit vector "and"
    the behavior type masks use. */
 
-#include "unknown_11c920.h"
-#include "unknown_26b230.h"
+#include "base_definitions.h"
+#include "ai_clumps.h"
 #include "globals.h"
 #include "slot_owner.h"
 #include "slot_handler.h"
@@ -38,9 +38,9 @@ short actor_behavior_find_level(long actor_index, short type)
 
 void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long active);
-void function_258b20(long index, long actor_index);
+void command_script_suspend(long index, long actor_index);
 
-short function_258a00(long actor_index, long unknown, long cs_index, short *result);
+short command_script_step_behavior(long actor_index, long unknown, long cs_index, short *result);
 
 /* the command script behavior's choice: while the behavior the script
    started one level down still runs, it keeps running; otherwise the
@@ -75,7 +75,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	}
 	if (!state->child_active)
 	{
-		short status = function_258a00(actor_index, active, actor->command_script_index, &result);
+		short status = command_script_step_behavior(actor_index, active, actor->command_script_index, &result);
 		if (status == 1 || status == 2)
 		{
 			state->finished = true;
@@ -127,7 +127,7 @@ void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot
 	s_command_script_behavior_state *state = (s_command_script_behavior_state *)slot;
 
 	if (!state->finished && actor->command_script_index != NONE)
-		function_258b20(actor->command_script_index, actor_index);
+		command_script_suspend(actor->command_script_index, actor_index);
 }
 #pragma inline_depth(255)
 
@@ -159,7 +159,7 @@ s_slot_handler_1 g_actor_behavior_command_script_handler =
 };
 
 /* behavior 0x81's update48 (its handler, g_47eff8, is in
-   unknown_1c20f0.cpp): when the actor's prop is of type 1 or 2 the actor
+   actor_behavior_path_recovery.cpp): when the actor's prop is of type 1 or 2 the actor
    faces it */
 // @retail 0x1c22c0
 void __stdcall actor_behavior_81_update48(long actor_index, long unused)

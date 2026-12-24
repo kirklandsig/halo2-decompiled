@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
 
@@ -37,36 +37,37 @@ struct s_slot_4c_request
 	byte unknown30[0x40 - 0x30];
 };
 
-/* the actor's entry for its vehicle (function_1e5450) */
+/* the actor's entry for its vehicle (actor_get_character_vehicle_entry) */
 struct s_vehicle_element_59
 {
 	byte unknown00[0x14];
 	real unknown14;
 };
 
-short __stdcall function_1bc6d0(long actor_index);
-bool __stdcall function_1f4280(long actor_index);
-short __stdcall function_1bc850(long actor_index, s_slot *slot, s_slot *next);
+short __stdcall actor_behavior_vehicle_collect_priority(long actor_index);
+bool __stdcall actor_hold_position(long actor_index);
+short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next);
 
+// Stops near the chosen ally and starts the joint that gets it into the actor's vehicle.
 // @retail 0x1bc850
-short __stdcall function_1bc850(long actor_index, s_slot *slot, s_slot *next)
+short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
 	short result = g_46fbe8;
 	s_slot_59_view *state = (s_slot_59_view *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (state->unknown10 == NONE || !function_1bc6d0(actor_index))
+	if (state->unknown10 == NONE || !actor_behavior_vehicle_collect_priority(actor_index))
 		result = g_46fbe4;
 	else if (state->unknown17)
 	{
-		s_vehicle_element_59 *element = (s_vehicle_element_59 *)function_1e5450(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+		s_vehicle_element_59 *element = (s_vehicle_element_59 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
 		if (element)
 		{
 			if (distance3d(&actor->position, &actor_get(state->unknown10)->position) < element->unknown14 * 2.0f)
 			{
 				s_slot_4c_request *request = (s_slot_4c_request *)next;
 
-				function_1f4280(actor_index);
+				actor_hold_position(actor_index);
 				long vehicle_index = actor->unknown26c;
 				request->unknown28 = 11.0f;
 				request->seat_index = NONE;

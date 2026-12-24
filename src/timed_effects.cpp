@@ -1,27 +1,28 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include "crc.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "timed_effect.h"
-#include "unknown_01dcc0.h"
+#include "render_targets.h"
 
 s_timed_effect_globals *g_5093e0;
 long g_4ba04c;
 point3f *g_468718 = (point3f *)&g_440a00.red;
 point3f *g_468720 = (point3f *)&g_440a20.red;
 
+// Allocates the timed effect state in the game state, clears it and sets its scales to 1.
 // @retail 0x1fbb0
-void function_01fbb0(void)
+void timed_effect_initialize(void)
 {
 	long size = sizeof(s_timed_effect_globals);
 	byte *result = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 	s_timed_effect_globals *globals;
 
 	game_state_globals.cpu_allocation_size += size;
-	function_163ba0(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 
 	globals = (s_timed_effect_globals *)result;
 	g_5093e0 = globals;
@@ -36,8 +37,9 @@ void function_01fbb0(void)
 	}
 }
 
+// Sets a focus distance and starts two blur amounts, each going from one value to another over its time.
 // @retail 0x1fc30
-void function_01fc30(real a, real b, real c, real d, real e, real f, real g)
+void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real f, real g)
 {
 	s_timed_effect_globals *globals = g_5093e0;
 
@@ -65,8 +67,9 @@ void function_01fc30(real a, real b, real c, real d, real e, real f, real g)
 	}
 }
 
+// Clears all timed effects and lets the screen copy they use be released.
 // @retail 0x1fcd0
-void function_01fcd0(void)
+void timed_effect_reset(void)
 {
 	if (g_5093e0)
 	{
@@ -79,15 +82,17 @@ void function_01fcd0(void)
 	}
 }
 
+// Clears the request to copy the screen for a fade, once the copy is made.
 // @retail 0x1fd00
-void function_01fd00(void)
+void timed_effect_finish_screen_capture(void)
 {
 	if (g_5093e0)
 		g_5093e0->unknowna0 = 0;
 }
 
+// Keeps a bitmap tag of the right type, with bitmaps in it, for the timed effect and turns it on.
 // @retail 0x204b0
-void function_0204b0(long tag_index)
+void timed_effect_set_bitmap(long tag_index)
 {
 	if (g_5093e0 && tag_index != NONE)
 	{
@@ -121,8 +126,9 @@ PRIVATE inline void timed_effect_point_fallback(point3f *point)
         *point = *g_468720;
 }
 
+// Works out every timed effect for the current time and returns the state, or the argument if none is on.
 // @retail 0x1fd20
-s_timed_effect_globals *function_01fd20(s_timed_effect_globals *result)
+s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 {
     s_timed_effect_globals *globals = g_5093e0;
 

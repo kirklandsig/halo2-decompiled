@@ -4,74 +4,74 @@
 
 #include <xmmintrin.h>
 
-struct entry_30a810
+struct s_havok_hull_face_mark
 {
 	char unknown0[0x44];
 	bool flag;
 	char unknown45[0xb];
 };
 
-struct item_30a810
+struct s_havok_hull_vertex_mark
 {
 	char unknown0[0x10];
 	long field_10;
 	char unknown14[0xc];
 };
 
-struct face_30aac0;
+struct s_havok_penetration_hull_face;
 
-struct edge_30aac0
+struct s_havok_hull_half_edge
 {
 	__m128 const *vertex;
-	edge_30aac0 const *next;
-	edge_30aac0 const *twin;
-	face_30aac0 *face;
+	s_havok_hull_half_edge const *next;
+	s_havok_hull_half_edge const *twin;
+	s_havok_penetration_hull_face *face;
 };
 
 // a hull's triangle: its plane, its three edges, and a mark: 0 when not
 // reached yet, otherwise what the plane test gave
-struct face_30aac0
+struct s_havok_penetration_hull_face
 {
 	__m128 normal;
 	float distance;
-	edge_30aac0 edges[3];
+	s_havok_hull_half_edge edges[3];
 	char mark;
 };
 
 // a vertex: its position, and an edge leading out of it
-struct vertex_30a880
+struct s_havok_hull_boundary_vertex
 {
 	__m128 position;
-	edge_30aac0 const *edge;
+	s_havok_hull_half_edge const *edge;
 };
 
 // a face seen as the plane that narrows an interval
-class slab_30a770
+class c_havok_hull_clipping_plane
 {
 public:
-	int function_30a770(__m128 const *point, float *low, float *high) const;
+	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
 };
 
-class class_30a810
+class c_havok_penetration_hull
 {
 public:
 	float low;
 	float high;
-	face_30aac0 **faces;
+	s_havok_penetration_hull_face **faces;
 	int face_count;
 	char unknown10[0x1b0 - 0x10];
-	entry_30a810 *entries;
+	s_havok_hull_face_mark *entries;
 	int entry_count;
 	char unknown1b8[0x2100 - 0x1b8];
-	item_30a810 *items;
+	s_havok_hull_vertex_mark *items;
 	int item_count;
 
 	void clear_marks();
-	int function_30a880(int *count, edge_30aac0 const **found, face_30aac0 *face, __m128 const *point);
+	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
 };
 
 // @retail 0x30a810
-void class_30a810::clear_marks()
+void c_havok_penetration_hull::clear_marks()
 {
 	int i;
 	for (i = 0; i < entry_count; i++)
@@ -88,20 +88,20 @@ void class_30a810::clear_marks()
 // the point's ray has not ruled out yet, noting each edge whose face lies
 // beyond; 2 when the interval became empty
 // @retail 0x30a880
-int class_30a810::function_30a880(int *count, edge_30aac0 const **found, face_30aac0 *face, __m128 const *point)
+int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {
 	int result = 0;
 	for (int i = 0; i < 3; i++)
 	{
-		edge_30aac0 const *twin = face->edges[i].twin;
-		face_30aac0 *next = twin->face;
+		s_havok_hull_half_edge const *twin = face->edges[i].twin;
+		s_havok_penetration_hull_face *next = twin->face;
 		if (!next->mark)
 		{
-			char const mark = (char)((slab_30a770 const *)next)->function_30a770(point, &low, &high);
+			char const mark = (char)((c_havok_hull_clipping_plane const *)next)->havok_hull_clip_projection_interval(point, &low, &high);
 			next->mark = mark;
 			if (mark == 1)
 			{
-				result = function_30a880(count, found, next, point);
+				result = havok_hull_collect_horizon_edges(count, found, next, point);
 				if (result == 2)
 				{
 					break;
@@ -115,7 +115,7 @@ int class_30a810::function_30a880(int *count, edge_30aac0 const **found, face_30
 		}
 		if (next->mark == 2)
 		{
-			((vertex_30a880 *)twin->vertex)->edge = twin;
+			((s_havok_hull_boundary_vertex *)twin->vertex)->edge = twin;
 			(*count)++;
 			*found = twin;
 		}

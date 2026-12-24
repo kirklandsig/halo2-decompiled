@@ -1,14 +1,14 @@
 // stubs for lane F (0x180000-0x18ffff): callees not decompiled yet
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "physical_memory.h"
-#include "unknown_184250.h"
+#include "breakable_surface_destruction.h"
 
 
 
 struct s_sound_play_state;
 struct s_sound_effect_definition;
-struct s_type_99c531;
+struct s_sound_source_location;
 
 
 
@@ -23,14 +23,14 @@ struct s_packed_clc;
 
 
 
-struct s_186ab2;
+struct s_aim_target;
 
 struct s_cluster_query;
 
-class c_2def90
+class c_havok_sphere_shape
 {
 public:
- c_2def90(real arg_0);
+ c_havok_sphere_shape(real arg_0);
 };
 
 #include "contact_volume_30bb50.h"

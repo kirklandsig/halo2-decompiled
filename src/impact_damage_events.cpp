@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
 /* UNKNOWN_1DA540.CPP: the damage of havok collisions (0x1d96d0..) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
-/* an entry of the 16 collisions function_1d96d0 gathers on its stack (0x94
+/* an entry of the 16 collisions havok_component_apply_collision_damage gathers on its stack (0x94
    bytes); it constructs them with the vector constructor iterator */
-#include "unknown_1da540.h"
+#include "collision_damage_entry.h"
 
 struct s_collision_damage_object
 {
@@ -67,9 +67,9 @@ struct s_collision_damage_globals
 
 struct s_slot_entry_list;
 extern s_slot_entry_list *g_4e0340;
-struct s_type_1e6529;
-void function_d6660(s_type_1e6529 *data, long definition_index);
-real function_1201a0(vector3f *vector, vector3f const *fallback);
+struct s_damage_event;
+void damage_event_initialize(s_damage_event *data, long definition_index);
+real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 
 struct s_collision_damage_location
 {
@@ -103,7 +103,7 @@ PRIVATE __forceinline void collision_damage_location(dword key, long *instance, 
 	}
 }
 
-struct s_material_type_1da550
+struct s_collision_damage_material
 {
 	short index;
 };
@@ -111,7 +111,7 @@ struct s_material_type_1da550
 /* fills a collision damage entry from one of an object's contacts when its
    impulse is above 0.4 */
 // @retail 0x1da550
-bool function_1da550(long object_index, long contact_index, s_collision_damage_entry *entry)
+bool havok_collision_build_surface_damage(long object_index, long contact_index, s_collision_damage_entry *entry)
 {
 	s_collision_damage_object *object = (s_collision_damage_object *)havok_object_get(object_index);
 	s_havok_component *component = havok_component_get(object->component_index);
@@ -123,14 +123,14 @@ bool function_1da550(long object_index, long contact_index, s_collision_damage_e
 	{
 		s_collision_damage_location location;
 		collision_damage_location(*(dword *)&contact->unknown00[4], &location.instance, &location.material, &location.surface);
-		function_d6660((s_type_1e6529 *)entry, ((s_collision_damage_globals *)g_4e034c)->definition->damage_index);
+		damage_event_initialize((s_damage_event *)entry, ((s_collision_damage_globals *)g_4e034c)->definition->damage_index);
 		entry->origin = contact->position;
 		entry->position = contact->position;
 		entry->direction = contact->normal;
-		function_1201a0(&entry->direction, g_4687a8);
+		vector3f_normalize_or_default(&entry->direction, g_4687a8);
 		entry->kind = 2;
-		s_material_type_1da550 material = *(s_material_type_1da550 const *)&contact->material_b;
-		*(s_material_type_1da550 *)&entry->unknown7c = material;
+		s_collision_damage_material material = *(s_collision_damage_material const *)&contact->material_b;
+		*(s_collision_damage_material *)&entry->unknown7c = material;
 		entry->object_value28 = object->value28;
 		entry->object_value2c = object->value2c;
 		entry->flags |= 0x100;
@@ -144,7 +144,7 @@ bool function_1da550(long object_index, long contact_index, s_collision_damage_e
 
 
 /* whether the component's last contact (unknown10) is more recent than 0.35 seconds. It stands here and not with the
-   other component functions of src/unknown_1cec30.cpp because that file is compiled with /Ob1: retail calls it twice
+   other component functions of src/havok_components.cpp because that file is compiled with /Ob1: retail calls it twice
    in 0x1d96d0, keeping values in xmm1, xmm3 and xmm5 across the call, and expands it at two other places there, so it was
    an ordinary function that the compiler was free to expand. */
 // @retail 0x1cfdf0
@@ -164,8 +164,8 @@ bool havok_component_unknown10_recent(s_havok_component const *component)
 
 struct s_damage_owner;
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_index, vector3f const *direction);
-long function_1dac00(long object_index);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_index, vector3f const *direction);
+long collision_damage_object_is_eligible(long object_index);
 void havok_component_unknown10_expire(s_havok_component *component);
 
 struct s_collision_damage_limits
@@ -210,8 +210,9 @@ PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *com
  return game_time - component->unknown10 < ticks;
 }
 
+// Scales damage by the higher impact speed, applies it to the object and clears any recent impact bonus.
 // @retail 0x1da9e0
-bool function_1da9e0(long object_index, point3f const *position, real speed_b, real speed_a,
+bool havok_collision_apply_speed_damage(long object_index, point3f const *position, real speed_b, real speed_a,
 	real impulse, bool use_owner, long owner_index)
 {
 	(void)&position;
@@ -227,12 +228,12 @@ bool function_1da9e0(long object_index, point3f const *position, real speed_b, r
 		s_havok_component *component = havok_component_get(object->havok_component_index);
 		if (impulse > 4.0f || collision_damage_recent_inlined(component))
 		{
-			if (speed > limits->minimum_speed && limits->maximum_speed - limits->minimum_speed >= 0.001f && (byte)function_1dac00(object_index))
+			if (speed > limits->minimum_speed && limits->maximum_speed - limits->minimum_speed >= 0.001f && (byte)collision_damage_object_is_eligible(object_index))
 			{
 				real lower = limits->minimum_damage;
 				real upper = limits->maximum_damage;
 				s_collision_damage_event event;
-				function_d6660((s_type_1e6529 *)&event, ((s_collision_damage_globals *)g_4e034c)->definition->damage_index);
+				damage_event_initialize((s_damage_event *)&event, ((s_collision_damage_globals *)g_4e034c)->definition->damage_index);
 				real amount = (speed - limits->minimum_speed) * (upper - lower) / (limits->maximum_speed - limits->minimum_speed) + lower;
 				event.kind = 2;
 				event.damage = lower > amount ? lower : amount > upper ? upper : amount;
@@ -246,7 +247,7 @@ bool function_1da9e0(long object_index, point3f const *position, real speed_b, r
 				else
 					object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
 				event.flags |= 0x100;
-				function_d7b80((s_type_1e6529 *)&event, component->object_index, NONE, NONE, NONE, NULL);
+				damage_apply_to_object((s_damage_event *)&event, component->object_index, NONE, NONE, NONE, NULL);
 				if (havok_component_unknown10_recent(component))
 					havok_component_unknown10_expire(component);
 				result = true;
@@ -281,11 +282,12 @@ struct s_collision_force_model
 };
 
 real magnitude3d(vector3f const *vector);
-long function_1dac40(long object_index, long other_object_index);
-void function_e3f00(long object_index);
+long collision_damage_pair_is_eligible(long object_index, long other_object_index);
+void biped_start_stun(long object_index);
 
+// Applies damage based on the speed and transfer factor of the striking object and credits its owner.
 // @retail 0x1da6d0
-bool function_1da6d0(point3f const *position, long object_index, real impulse, long other_object_index, real speed_b,
+bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real impulse, long other_object_index, real speed_b,
     real speed_a)
 {
     s_havok_object *object = havok_object_get(object_index);
@@ -293,10 +295,10 @@ bool function_1da6d0(point3f const *position, long object_index, real impulse, l
     s_collision_force_definition *definition = (s_collision_force_definition *)g_4e3b44[*(long *)object & 0xffff].bytes;
     real speed = speed_a > speed_b ? speed_a : speed_b;
     bool result = false;
-    if (speed_b > speed_a * 0.25f && other->havok_component_index != NONE && (byte)function_1dac00(object_index))
+    if (speed_b > speed_a * 0.25f && other->havok_component_index != NONE && (byte)collision_damage_object_is_eligible(object_index))
     {
         s_havok_component *component = havok_component_get(other->havok_component_index);
-        if ((byte)function_1dac40(object_index, component->object_index) && component->rigid_bodies.size > 0)
+        if ((byte)collision_damage_pair_is_eligible(object_index, component->object_index) && component->rigid_bodies.size > 0)
         {
             s_collision_force_definition *other_definition = (s_collision_force_definition *)g_4e3b44[*(long *)other & 0xffff].bytes;
             s_havok_component_rigid_body const *rigid_body = &component->rigid_bodies[0];
@@ -322,7 +324,7 @@ bool function_1da6d0(point3f const *position, long object_index, real impulse, l
                     long damage_index = ((s_collision_damage_globals *)g_4e034c)->definition->damage_index;
                     {
                         s_collision_damage_event event;
-                        function_d6660((s_type_1e6529 *)&event, damage_index);
+                        damage_event_initialize((s_damage_event *)&event, damage_index);
                         event.kind = 2;
                         if (other_definition->model_index != NONE)
                         {
@@ -339,7 +341,7 @@ bool function_1da6d0(point3f const *position, long object_index, real impulse, l
                         object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
                         event.owner_object = component->object_index;
                         event.flags |= 0x101;
-                        function_d7b80((s_type_1e6529 *)&event, object_index, NONE, NONE, NONE, NULL);
+                        damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);
                     }
                     if (havok_component_unknown10_recent(component))
                         havok_component_unknown10_expire(component);
@@ -350,7 +352,7 @@ bool function_1da6d0(point3f const *position, long object_index, real impulse, l
                             havok_component_unknown10_expire(component);
                     }
                     if (definition->type == 0 && other_definition->type == 1)
-                        function_e3f00(object_index);
+                        biped_start_stun(object_index);
                     result = true;
                 }
             }

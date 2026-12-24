@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_dispatch.h"
@@ -7,7 +7,7 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 
-struct s_2922b0
+struct s_actor_flight_avoidance_settings
 {
 	byte field_0[0x14];
 	real field_14;
@@ -16,7 +16,7 @@ struct s_2922b0
 	byte field_34[0x14];
 	real field_48;
 };
-struct s_collision_result_1697c0
+struct s_collision_test_result
 {
 	long field_0;
 	real field_4;
@@ -27,14 +27,14 @@ struct s_collision_result_1697c0
 	byte field_58[2];
 	short field_5a;
 };
-typedef char assert_collision_result_2922b0_size[(sizeof(s_collision_result_1697c0) == 0x5c) ? 1 : -1];
+typedef char assert_collision_result_2922b0_size[(sizeof(s_collision_test_result) == 0x5c) ? 1 : -1];
 
-bool __stdcall function_1697c0(long arg_0, point3f const *arg_1, vector3f const *arg_2,
-	long arg_3, long arg_4, s_collision_result_1697c0 *arg_5);
-real function_30bf0(vector3f *arg_0);
+bool __stdcall collision_trace_line(long arg_0, point3f const *arg_1, vector3f const *arg_2,
+	long arg_3, long arg_4, s_collision_test_result *arg_5);
+real vector3f_normalize_get_length(vector3f *arg_0);
 extern real const g_44aed4;
 
-PRIVATE __forceinline real function_2922b3(real arg_0, real arg_1, real arg_2)
+PRIVATE __forceinline real actor_flight_clamp_value(real arg_0, real arg_1, real arg_2)
 {
 	if (arg_1 > arg_0)
 		arg_0 = arg_1;
@@ -42,30 +42,30 @@ PRIVATE __forceinline real function_2922b3(real arg_0, real arg_1, real arg_2)
 		arg_0 = arg_2;
 	return arg_0;
 }
-PRIVATE __forceinline real function_2922b4(real arg_0, real arg_1, real arg_2, real *arg_3)
+PRIVATE __forceinline real actor_flight_compute_avoidance_angle(real arg_0, real arg_1, real arg_2, real *arg_3)
 {
 	*arg_3 = (real)sqrt((double)(0.0f > 1.0f - arg_0 / arg_1 ? 0.0f : 1.0f - arg_0 / arg_1));
-	return function_2922b3(arg_2 * *arg_3, 0.0f, arg_2);
+	return actor_flight_clamp_value(arg_2 * *arg_3, 0.0f, arg_2);
 }
 /* arg_0 turned about the unit axis arg_1 by the angle arg_2 in place */
-void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/unknown_1eb8a0.cpp */
-PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_1, real arg_2)
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/biped_lunge_and_ragdoll.cpp */
+PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *arg_0, vector3f const *arg_1, real arg_2)
 {
 	real s = (real)sin(arg_2);
 	real c = (real)cos(arg_2);
 	rotate_direction(arg_0, arg_1, s, c);
 }
 
-// All four rays go through function_2922b4, which multiplies by the root it has just written out. The first two write it
+// All four rays go through actor_flight_compute_avoidance_angle, which multiplies by the root it has just written out. The first two write it
 // into the ray length and the hit distance, the last two into a local of their own: that is what gives retail's
 // `angle * root` on the first two and `root * angle` on the last two, and retail's stack slots.
 // @retail 0x2922b0
-bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
+bool __stdcall actor_flight_avoid_obstacles(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
 {
 	bool local_0 = true;
 	s_slot_object_view *local_1 = (s_slot_object_view *)OBJECT_DATUM_GET(arg_1);
-	s_2922b0 const *local_2 = (s_2922b0 const *)function_1e5450(arg_0, local_1->tag_index);
+	s_actor_flight_avoidance_settings const *local_2 = (s_actor_flight_avoidance_settings const *)actor_get_character_vehicle_entry(arg_0, local_1->tag_index);
 	vector3f local_3 = *arg_2;
 	real local_4 = g_44aed4;
 	*arg_5 = 0.0f;
@@ -91,11 +91,11 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 		else
 		{
 			local_7 = *arg_2;
-			if (function_30bf0(&local_7) == 0.0f) local_7 = *g_4687a8;
+			if (vector3f_normalize_get_length(&local_7) == 0.0f) local_7 = *g_4687a8;
 			cross3f_staged(g_4687b0, &local_7, &local_9);
-			if (function_30bf0(&local_9) == 0.0f) local_9 = *g_4687ac;
+			if (vector3f_normalize_get_length(&local_9) == 0.0f) local_9 = *g_4687ac;
 			cross3f_staged(&local_7, &local_9, &local_8);
-			if (function_30bf0(&local_8) == 0.0f) local_8 = *g_4687b0;
+			if (vector3f_normalize_get_length(&local_8) == 0.0f) local_8 = *g_4687b0;
 			local_10 = &local_7;
 			local_11 = &local_8;
 		}
@@ -108,7 +108,7 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 		real ray_length = local_2->field_14 + local_6;
 		real local_14[4] = { ray_length, ray_length, ray_length, ray_length };
 		real local_15[4];
-		s_collision_result_1697c0 local_16;
+		s_collision_test_result local_16;
 		local_16.field_24 = NONE;
 		real hit_distance;
 		long local_17 = 0;
@@ -117,7 +117,7 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 		{
 			vector3f local_18;
 			vector3f_scale(local_10, local_14[local_17], &local_18);
-			if (function_1697c0(0x1808c2d, &local_13[local_17], &local_18, arg_1, NONE, &local_16))
+			if (collision_trace_line(0x1808c2d, &local_13[local_17], &local_18, arg_1, NONE, &local_16))
 			{
 				hit_distance = local_14[local_17] * local_16.field_4 - local_2->field_14;
 				if (0.1f > hit_distance / local_6)
@@ -140,33 +140,33 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 			{
 				real ratio = local_4 / local_6;
 				*arg_4 = (1.0f / local_6) * local_4 * 0.7f + 0.3f;
-				real clamped = function_2922b3(ratio, 0.0f, 1.0f);
+				real clamped = actor_flight_clamp_value(ratio, 0.0f, 1.0f);
 				*arg_5 = 1.0f - clamped;
 			}
 			if (local_5[0])
 			{
-				local_17 = function_2922b4(local_15[0], local_6, local_19, &ray_length);
+				local_17 = actor_flight_compute_avoidance_angle(local_15[0], local_6, local_19, &ray_length);
 				arg_3->k -= ray_length;
 			}
 			if (local_5[1])
 			{
-				local_18 = -function_2922b4(local_15[1], local_6, local_19, &hit_distance);
+				local_18 = -actor_flight_compute_avoidance_angle(local_15[1], local_6, local_19, &hit_distance);
 				arg_3->j -= hit_distance;
 			}
 			if (local_5[2])
 			{
 				real root;
-				local_17 -= function_2922b4(local_15[2], local_6, local_19, &root);
+				local_17 -= actor_flight_compute_avoidance_angle(local_15[2], local_6, local_19, &root);
 				arg_3->k += root;
 			}
 			if (local_5[3])
 			{
 				real root;
-				local_18 += function_2922b4(local_15[3], local_6, local_19, &root);
+				local_18 += actor_flight_compute_avoidance_angle(local_15[3], local_6, local_19, &root);
 				arg_3->j += root;
 			}
-			function_2922b5(&local_3, &local_9, local_17);
-			function_2922b5(&local_3, local_11, local_18);
+			actor_flight_rotate_direction(&local_3, &local_9, local_17);
+			actor_flight_rotate_direction(&local_3, local_11, local_18);
 		}
 		if (arg_6)
 			*arg_2 = local_3;

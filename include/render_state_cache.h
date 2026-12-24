@@ -1,7 +1,7 @@
 #ifndef RENDER_STATE_CACHE_H
 #define RENDER_STATE_CACHE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* The shadow copy of the render states: 0xa6 dwords at 0x4b81fc, indexed by
    D3DRENDERSTATETYPE. 0x222d0 stores each state here before it sets it, and

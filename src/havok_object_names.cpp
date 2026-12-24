@@ -2,9 +2,9 @@
 // Reference-object names are owned by the registry, keyed by object address.
 #include "reference_name_registry.h"
 #include "string_helpers_2d8c90.h"
-#include "unknown_146a20.h"
+#include "havok_memory_pools.h"
 
-char *__cdecl function_2d8e10(char const *string);
+char *__cdecl havok_string_allocate_copy(char const *string);
 
 c_reference_name_registry *g_48011c;
 
@@ -13,14 +13,16 @@ c_reference_name_registry::c_reference_name_registry()
 {
 }
 
+// Creates the registry that keeps the names of objects.
 // @retail 0x2d73a0
-c_reference_name_registry *__cdecl function_2d73a0()
+c_reference_name_registry *__cdecl havok_object_name_registry_create()
 {
 	return new c_reference_name_registry;
 }
 
+// Gives the block of a shared service back to the allocator, with the size the object keeps.
 // @retail 0x2d7100
-void __cdecl function_2d7100(void *object)
+void __cdecl havok_service_free(void *object)
 {
 	g_memory_2d88a0->release_block(object,
 		((c_reference_name_registry *)object)->memory_size, 0x13);
@@ -36,7 +38,7 @@ c_reference_name_registry::~c_reference_name_registry()
 	int index = names.first();
 	for (;;)
 	{
-		bool_2d9240 valid = names.is_valid(index);
+		s_havok_hash_index_validity valid = names.is_valid(index);
 		if (!valid.value)
 		{
 			break;
@@ -51,12 +53,12 @@ c_reference_name_registry::~c_reference_name_registry()
 unsigned int c_reference_name_registry::copy_name(c_a const *object, char *buffer, unsigned int size)
 {
 	unsigned long index = names.find((unsigned long)object);
-	bool_2d9240 valid = names.is_valid(index);
+	s_havok_hash_index_validity valid = names.is_valid(index);
 	if (valid.value)
 	{
 		char const *name = (char const *)names.word_at(index);
-		function_2d8d60(buffer, name, size);
-		return string_length_2d8d80(name);
+		havok_string_copy_bounded(buffer, name, size);
+		return havok_string_get_length(name);
 	}
 	return 0;
 }
@@ -65,23 +67,23 @@ unsigned int c_reference_name_registry::copy_name(c_a const *object, char *buffe
 void c_reference_name_registry::set_name(c_a const *object, char const *name)
 {
 	unsigned long index = names.find((unsigned long)object);
-	bool_2d9240 valid = names.is_valid(index);
+	s_havok_hash_index_validity valid = names.is_valid(index);
 	if (valid.value)
 	{
 		void *old_name = (void *)names.word_at(index);
 		((c_havok_abstract_allocator *)g_480118)->deallocate(old_name);
 		if (name)
 		{
-			names.store_word_at(index, (unsigned long)function_2d8e10(name));
+			names.store_word_at(index, (unsigned long)havok_string_allocate_copy(name));
 		}
 		else
 		{
-			names.function_2d93b0(index);
+			names.havok_hash_table_remove_slot(index);
 		}
 	}
 	else if (name)
 	{
-		names.function_2d92f0((unsigned long)object, (unsigned long)function_2d8e10(name));
+		names.havok_hash_table_insert((unsigned long)object, (unsigned long)havok_string_allocate_copy(name));
 	}
 }
 

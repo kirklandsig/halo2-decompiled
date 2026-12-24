@@ -1,8 +1,8 @@
 // stubs for the game functions outside 0x160000..0x16ffff that lane T's code
 // calls and that are not decompiled yet
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_animation_state;
 struct s_animation;
@@ -12,7 +12,7 @@ struct s_bitmap_data;
 /* 0x12ce00 (lane L) is stubbed in lane_a.cpp */
 
 /* unowned: the weapon's procedural node adjustments */
-struct s_16760c_render_model;
+struct s_render_model_default_nodes;
 
 
 /* lane R's region */
@@ -28,6 +28,6 @@ struct s_16760c_render_model;
 /* lane O's region */
 
 /* lane D's region: a machine's connection quality */
-struct s_68a90_entry;
+struct s_player_connection_statistics;
 /* in the region: the collision test of one object (not decompiled yet) */
-struct s_collision_result_1697c0;
+struct s_collision_test_result;

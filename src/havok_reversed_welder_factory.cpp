@@ -3,30 +3,31 @@
 // (which takes the value as its fourth argument).
 #include "bounded_pair_queries.h"
 
-class bounded_2fa070 : public c_reversed_bounded_wrapper
+class c_havok_reversed_convex_welder : public c_reversed_bounded_wrapper
 {
 public:
-	bounded_2fa070(long value_) : c_reversed_bounded_wrapper(value_) {}
+	c_havok_reversed_convex_welder(long value_) : c_reversed_bounded_wrapper(value_) {}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
-		((class_2eab70 *)this)->function_2f9d40(a, b, input, collector);
+		((c_havok_tree_penetration_query *)this)->havok_reversed_convex_welder_penetrations(a, b, input, collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector)
 	{
-		((class_2ea830 *)this)->function_2f9dc0(a, b, input, collector);
+		((c_havok_tree_closest_points *)this)->havok_reversed_convex_welder_proximity(a, b, input, collector);
 	}
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
 	{
-		((class_2ea530 *)this)->function_2f9f20(a, b, input, collector, start);
+		((c_havok_tree_linear_cast *)this)->havok_reversed_convex_welder_cast(a, b, input, collector, start);
 	}
-	virtual void process_collision(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+	virtual void process_collision(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 	{
-		((class_2fa2f0 *)this)->function_2faa60(a, b, input, collector);
+		((c_havok_convex_contact_welder *)this)->havok_reversed_convex_welder_update(a, b, input, collector);
 	}
 };
 
+// Creates a convex welding agent for a pair with the wrapped shape first.
 // @retail 0x2fa070
-bounded_2fa070 *__cdecl function_2fa070(long arg_0, long arg_1, long arg_2, long value)
+c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(long arg_0, long arg_1, long arg_2, long value)
 {
-	return new bounded_2fa070(value);
+	return new c_havok_reversed_convex_welder(value);
 }

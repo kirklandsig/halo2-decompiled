@@ -1,13 +1,13 @@
-/* UNKNOWN_1EB550.H: the globals of entry 25 (guessed layout), initialized by
+/* PHYSICS_GLOBALS.H: the globals of entry 25 (guessed layout), initialized by
    1eb550 and read by 211030 */
 
-#ifndef UNKNOWN_1EB550_H
-#define UNKNOWN_1EB550_H
+#ifndef PHYSICS_GLOBALS_H
+#define PHYSICS_GLOBALS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-struct s_unknown_1eb550
+struct s_physics_globals
 {
 	real unknown0;
 	real unknown4;
@@ -16,7 +16,7 @@ struct s_unknown_1eb550
 	long unknown18;
 };
 
-extern s_unknown_1eb550 *g_51e9c4;
+extern s_physics_globals *g_51e9c4;
 
 /* the world's gravity (the first value of entry 25's globals) */
 inline real physics_gravity_get(void)

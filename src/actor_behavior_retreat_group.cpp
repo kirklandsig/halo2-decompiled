@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_0259d0.h"
-#include "unknown_1fb7e0.h"
+#include "real_math_types.h"
+#include "ai_dialogue_requests.h"
 
 /* slot group 0x38 and the slot test 0x28 */
 
@@ -16,14 +16,15 @@ struct s_slot_38
 	byte unknown16[0x40 - 0x16];
 };
 
-short __stdcall function_1b75a0(long actor_index);
-bool __stdcall function_1b5700(long actor_index, s_slot *slot);
-void __stdcall function_1c1520(long actor_index, s_slot *slot, long index);
+short __stdcall actor_behavior_priority_zero(long actor_index);
+bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot);
+void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index);
 short actor_behavior_find_level(long owner_index, short type);
-bool function_1a8220(long index, short a, short b, long unknown, short c, short d, short e);
+bool actor_behavior_queue_request(long index, short a, short b, long unknown, short c, short d, short e);
 
+// Restores the saved threat if needed and ends retreat when neither threat reference remains.
 // @retail 0x1b56b0
-short __stdcall function_1b56b0(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_46fbe8;
 	s_actor_view *actor = actor_get(actor_index);
@@ -40,8 +41,9 @@ short __stdcall function_1b56b0(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Takes the requested threat or current target and announces the retreat with the selected callout.
 // @retail 0x1b5700
-bool __stdcall function_1b5700(long actor_index, s_slot *slot)
+bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_38 *state = (s_slot_38 *)slot;
@@ -61,31 +63,33 @@ bool __stdcall function_1b5700(long actor_index, s_slot *slot)
 	if (type == NONE)
 		type = 0x3d;
 	if (actor->unknown344 != NONE)
-		function_1fb7e0(type, actor_index, NULL, prop_node_get(actor->unknown344)->object_index, NONE);
+		ai_dialogue_request_actor_line(type, actor_index, NULL, prop_node_get(actor->unknown344)->object_index, NONE);
 	return true;
 }
 
+// Clears the threat reference when the actor stops retreating.
 // @retail 0x1b5790
-void __stdcall function_1b5790(long actor_index, s_slot *slot)
+void __stdcall actor_behavior_retreat_group_stop(long actor_index, s_slot *slot)
 {
 	actor_get(actor_index)->unknown344 = NONE;
 }
 
+// Sets the retreat state and chooses the next child behavior.
 // @retail 0x1b57c0
-short __stdcall function_1b57c0(long actor_index, short level, t_slot_choice_argument active)
+short __stdcall actor_behavior_retreat_group_choose(long actor_index, short level, t_slot_choice_argument active)
 {
 	actor_get(actor_index)->unknown084 = 5;
-	return function_1a79e0(actor_index, level, active);
+	return actor_behavior_choose_prioritized(actor_index, level, active);
 }
 
 /* walks the actors of a clump (an element of g_502420) */
-struct s_clump_iterator_1b57f0
+struct s_actor_support_iterator
 {
 	long index;
 	long next_index;
 };
 
-static inline s_actor_view *clump_actor_iterator_advance_1b57f0(s_clump_iterator_1b57f0 *iterator)
+static inline s_actor_view *actor_support_next_clump_member(s_actor_support_iterator *iterator)
 {
 	s_actor_view *member = 0;
 
@@ -101,7 +105,7 @@ static inline s_actor_view *clump_actor_iterator_advance_1b57f0(s_clump_iterator
 /* sends the nearest clump member at the actor's prop (in slot group 0x22 or
    0x1b) to slot 0xb, unless a near one is already in it */
 // @retail 0x1b57f0
-short __stdcall function_1b57f0(long actor_index, s_slot *slot)
+short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -114,11 +118,11 @@ short __stdcall function_1b57f0(long actor_index, s_slot *slot)
 		{
 			real best_weight = 0.0f;
 			long best_index = NONE;
-			s_clump_iterator_1b57f0 iterator;
+			s_actor_support_iterator iterator;
 			s_actor_view *other;
 
 			iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
-			while ((other = clump_actor_iterator_advance_1b57f0(&iterator)) != 0)
+			while ((other = actor_support_next_clump_member(&iterator)) != 0)
 			{
 				long other_index = iterator.index;
 
@@ -159,7 +163,7 @@ short __stdcall function_1b57f0(long actor_index, s_slot *slot)
 				best->unknown3cc = actor_index;
 				best->unknown3d0 = 0x24;
 				best->unknown3d2 = 0x92;
-				function_1a8220(best_index, 0xb, g_510c54->field_2_3, 3, 0x22, 0x23, 3);
+				actor_behavior_queue_request(best_index, 0xb, g_510c54->field_2_3, 3, 0x22, 0x23, 3);
 			}
 		}
 	}
@@ -183,14 +187,14 @@ s_slot_handler_1 g_47e4f8 =
 {
 	{
 		0x38, 1, 0, -2, 0,
-		function_1b75a0, function_1b56b0, function_1b5700, function_1b5790, 1, {0},
-		0, function_1c1520, 0, 0, 0, 0, 0
+		actor_behavior_priority_zero, actor_behavior_retreat_group_evaluate, actor_behavior_retreat_group_start, actor_behavior_retreat_group_stop, 1, {0},
+		0, actor_behavior_release_object, 0, 0, 0, 0, 0
 	},
-	function_1b57c0, 4, g_46f7f0
+	actor_behavior_retreat_group_choose, 4, g_46f7f0
 };
 static c_slot_mask_initializer initialize_mask_47e4f8(g_47e4f8.head.mask, g_46f840);
 
 s_slot_handler_0 g_47e594 =
 {
-	0x28, 0, 0x7ff, -2, 0, function_1b57f0
+	0x28, 0, 0x7ff, -2, 0, actor_behavior_request_support_trigger
 };

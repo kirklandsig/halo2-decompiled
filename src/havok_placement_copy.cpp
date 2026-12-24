@@ -2,15 +2,16 @@
 // A copy of six vectors, one at a time.
 #include <xmmintrin.h>
 
-struct class_2e7d80
+struct s_havok_placement_vectors
 {
 	__m128 rows[6];
 
-	class_2e7d80(const class_2e7d80 &other);
+	s_havok_placement_vectors(const s_havok_placement_vectors &other);
 };
 
+// Holds six vectors, as many as the motion bounds and transform of a body placement.
 // @retail 0x2e7d80
-class_2e7d80::class_2e7d80(const class_2e7d80 &other)
+s_havok_placement_vectors::s_havok_placement_vectors(const s_havok_placement_vectors &other)
 {
 	rows[0] = other.rows[0];
 	rows[1] = other.rows[1];

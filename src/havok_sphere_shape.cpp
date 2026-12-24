@@ -4,15 +4,15 @@
 #include "physics_part_tables.h"
 #include "child_shape_2dbfc0.h"
 #include "sphere_2deda0.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-struct descriptor_2decd0
+struct s_havok_sphere_vertex_layout
 {
 	long kind;
 	bool flag;
 	long stride;
 
-	descriptor_2decd0(long kind_, long stride_, bool flag_)
+	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
 	{
 		kind = kind_;
 		stride = stride_;
@@ -21,15 +21,15 @@ struct descriptor_2decd0
 };
 
 // The allocated sphere has the same radius and queries as the tag sphere.
-class c_2def90 : public radius_base_2dbfc0
+class c_havok_sphere_shape : public c_havok_sweep_radius_base
 {
 public:
-	c_2def90(real arg_0);
+	c_havok_sphere_shape(real arg_0);
 
 	REFERENCED_SIZED_DELETE(0x22)
 	virtual void *v3() { return ((c_part_a *)this)->c_part_a::v3(); }
 	virtual long type();
-	virtual void get_bounds(transform_2de0f0 const &matrix, float tolerance, bounds_2de0f0 &out) const
+	virtual void get_bounds(s_havok_shape_transform const &matrix, float tolerance, s_havok_shape_bounds &out) const
 	{
 		((c_part_a const *)this)->c_part_a::get_bounds(matrix, tolerance, out);
 	}
@@ -37,15 +37,15 @@ public:
 	{
 		return ((c_radius_part const *)this)->c_radius_part::reach(direction);
 	}
-	virtual answer_2deda0 cast_ray(segment_2deda0 const *ray, hit_2deda0 *hit) const
+	virtual s_havok_sphere_cast_answer cast_ray(s_havok_sphere_cast_segment const *ray, s_havok_sphere_ray_hit *hit) const
 	{
 		return ((c_part_a const *)this)->c_part_a::cast_ray(ray, hit);
 	}
-	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 	{
 		((c_radius_part const *)this)->c_radius_part::collect_hit(query, body, collector);
 	}
-	virtual descriptor_2decd0 get_descriptor() const { return ((c_part_a const *)this)->c_part_a::get_descriptor(); }
+	virtual s_havok_sphere_vertex_layout get_descriptor() const { return ((c_part_a const *)this)->c_part_a::get_descriptor(); }
 	virtual __m128 *get_vertices(__m128 *out) const { return ((c_part_a const *)this)->c_part_a::get_vertices(out); }
 	virtual void get_support(__m128 const *direction, __m128 *out) const
 	{
@@ -59,10 +59,11 @@ public:
 	virtual long vertex_count() const { return ((c_part_a const *)this)->c_part_a::vertex_count(); }
 };
 
-typedef char assert_sphere_radius_offset[(offsetof(c_2def90, radius) == offsetof(c_part_a, radius)) ? 1 : -1];
-typedef char assert_sphere_size[(sizeof(c_2def90) == sizeof(c_part_a)) ? 1 : -1];
+typedef char assert_sphere_radius_offset[(offsetof(c_havok_sphere_shape, radius) == offsetof(c_part_a, radius)) ? 1 : -1];
+typedef char assert_sphere_size[(sizeof(c_havok_sphere_shape) == sizeof(c_part_a)) ? 1 : -1];
 
+// Represents a sphere of the given radius for collision queries.
 // @retail 0x2def90
-c_2def90::c_2def90(real arg_0) : radius_base_2dbfc0(arg_0)
+c_havok_sphere_shape::c_havok_sphere_shape(real arg_0) : c_havok_sweep_radius_base(arg_0)
 {
 }

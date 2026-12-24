@@ -1,13 +1,13 @@
-/* UNKNOWN_X8D43E5.H: the player data of the online menus
-   (src/unknown_1a2ca7.cpp): the
+/* FRIENDS_AND_CLAN_LISTS.H: the player data of the online menus
+   (src/friends_and_clan_lists.cpp): the
    friends list, the team (clan) members, and the tasks that fill them. All of
    it is one global structure (0x46e7b8, 0x700 bytes), so taking the address
    of the friend request makes every field reload after a call. */
 
-#ifndef UNKNOWN_X8D43E5_H
-#define UNKNOWN_X8D43E5_H
+#ifndef FRIENDS_AND_CLAN_LISTS_H
+#define FRIENDS_AND_CLAN_LISTS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 

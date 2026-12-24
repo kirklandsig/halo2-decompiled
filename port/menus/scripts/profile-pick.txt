@@ -6,7 +6,7 @@
 # title screen again, and the profile list, where the profile made before is
 # picked this time. The list has three entries here: the new-profile entry, the
 # profile made before and one built-in profile; it opens with the focus on the
-# profile the controller used last (function_249fcc), and it wraps at both ends
+# profile the controller used last (profile_list_focus_preferred), and it wraps at both ends
 # (one down is the built-in profile, two downs or one up the new-profile
 # entry), so three downs come back round to it and A picks it. Times are
 # seconds after the game's input start-up; each step's comment names the screen

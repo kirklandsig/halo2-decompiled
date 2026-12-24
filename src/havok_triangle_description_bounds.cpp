@@ -4,23 +4,23 @@
 // transform, grown by its radius plus a tolerance.
 #include "triangle_shape.h"
 
-struct s_2fc4e0
+struct s_havok_rounded_shape_values
 {
 	long field_0;
 	long field_4;
 };
 
-class class_2fc4e0
+class c_havok_rounded_shape_view
 {
 public:
 	char field_0[0xc];
 	// copied out as the description's second value; a radius here
 	float radius;
 
-	void function_2fc4e0(s_2fc4e0 *out) const;
+	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
 };
 
-struct s_2fcb70 : s_2fc4e0
+struct s_havok_triangle_description : s_havok_rounded_shape_values
 {
 	char field_8[8];
 	__m128 corners[3];
@@ -32,7 +32,7 @@ struct c_transformed_point
 	void transform(const void *matrix, const __m128 *point);
 };
 
-struct vector_2fcba0
+struct s_havok_triangle_bound_vector
 {
 	__m128 value;
 
@@ -42,31 +42,32 @@ struct vector_2fcba0
 	}
 };
 
-struct box_2fcba0
+struct s_havok_convex_shape_bounds
 {
 	__m128 minimum;
-	vector_2fcba0 maximum;
+	s_havok_triangle_bound_vector maximum;
 };
 
-class triangle_2fcb70 : public class_2fc4e0
+class c_havok_triangle_description_source : public c_havok_rounded_shape_view
 {
 public:
 	__m128 corners[3];
 
-	void function_2fcb70(s_2fcb70 *out) const;
+	void havok_triangle_export_description(s_havok_triangle_description *out) const;
 };
 
+// Copies the user value, radius and three triangle vertices into a shape description.
 // @retail 0x2fcb70
-void triangle_2fcb70::function_2fcb70(s_2fcb70 *out) const
+void c_havok_triangle_description_source::havok_triangle_export_description(s_havok_triangle_description *out) const
 {
-	function_2fc4e0(out);
+	havok_shape_export_common_fields(out);
 	out->corners[0] = corners[0];
 	out->corners[1] = corners[1];
 	out->corners[2] = corners[2];
 }
 
 // @retail 0x2fcba0
-void c_triangle_shape::get_bounds(const void *transform, float tolerance, box_2fcba0 *out) const
+void c_triangle_shape::get_bounds(const void *transform, float tolerance, s_havok_convex_shape_bounds *out) const
 {
 	c_transformed_point a;
 	__m128 grow = _mm_set1_ps(tolerance + radius);

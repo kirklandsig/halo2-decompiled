@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "loop_allocator.h"
 #include "network_voice.h"
-#include "unknown_12b400.h"
+#include "physical_memory_stages.h"
 #include <string.h>
 
 c_physical_memory_source g_476fbc;
@@ -18,8 +18,9 @@ void voice_xhv_reset_port_modes(c_voice_xhv *xhv);
 bool voice_xhv_create(c_voice_xhv *xhv);
 void voice_xhv_dispose(c_voice_xhv *xhv);
 
+// Picks the voice mode of a game stage and, when voice is fully used, creates its pool and engine.
 // @retail 0x53310
-void __stdcall function_53310(long stage)
+void __stdcall voice_memory_initialize(long stage)
 {
 	long type;
 	long size = 0;
@@ -55,7 +56,7 @@ void __stdcall function_53310(long stage)
 		loop = (s_loop_allocator *)source->allocate(size + 0x50);
 		if (loop)
 		{
-			function_18e250(loop, size, "voice pool", source);
+			loop_allocator_initialize(loop, size, "voice pool", source);
 		}
 		g_4c9878.pool = loop;
 		g_4c9878.pool->field3c = 1;
@@ -73,20 +74,21 @@ void __stdcall function_53310(long stage)
 	}
 }
 
-PRIVATE __forceinline void function_533e1(s_loop_allocator *arg_0)
+PRIVATE __forceinline void voice_pool_release(s_loop_allocator *arg_0)
 {
  c_memory_source *local_0 = arg_0->source;
  memset(arg_0, 0, sizeof(*arg_0));
  local_0->release(arg_0);
 }
 
+// Disposes the voice engine and releases the voice pool.
 // @retail 0x533e0
-void function_533e0(void)
+void voice_memory_dispose(void)
 {
 	if (g_4c9878.pool)
 	{
 		voice_xhv_dispose(&g_476fc8);
-		function_533e1(g_4c9878.pool);
+		voice_pool_release(g_4c9878.pool);
 		g_4c9878.pool = 0;
 	}
 }

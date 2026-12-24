@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xmmintrin.h>
 // @flags /O2 /arch:SSE /Gr
 
@@ -10,7 +10,7 @@ extern __declspec(align(16)) const unsigned long g_4124a0[4];
 // Its callers (one of them a library function) push every argument, and its prologue
 // aligns the frame, so it keeps the standard convention.
 // @retail 0x1ce210 standard
-void __cdecl function_1ce210(const __m128 *arg_0, const __m128 *arg_1, const __m128 *arg_2, real arg_3, __m128 *arg_4)
+void __cdecl havok_box_compute_bounds(const __m128 *arg_0, const __m128 *arg_1, const __m128 *arg_2, real arg_3, __m128 *arg_4)
 {
  const __m128 *column_2 = &arg_0[2];
  __m128 *upper = &arg_4[1];

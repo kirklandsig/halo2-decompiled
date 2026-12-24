@@ -1,6 +1,6 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "overlap_callback_2784c0.h"
 // @flags /O2 /arch:SSE /Gr
 
@@ -54,45 +54,46 @@ public:
     void remove(void *);
 };
 
-class c_2784c4
+class c_havok_boundary_world_view
 {
 public:
-    void function_30cb30(void *arg_0);
+    void havok_world_add_destruction_listener(void *arg_0);
 };
 #include "lane_a_overlap_listener.h"
-PRIVATE __forceinline void function_278575(c_2784c4 *arg_0,
-    c_2784c3 *arg_1, c_contact_query_bounds_info *arg_2)
+PRIVATE __forceinline void havok_add_boundary_volume(c_havok_boundary_world_view *arg_0,
+    c_havok_overlap_callbacks *arg_1, c_contact_query_bounds_info *arg_2)
 {
     c_contact_query_bounds_volume *local_0 = new c_contact_query_bounds_volume(arg_2);
-    ((c_2784c5 *)local_0)->function_315910(arg_1);
+    ((c_havok_overlap_volume_view *)local_0)->havok_volume_add_overlap_listener(arg_1);
     local_0 = (c_contact_query_bounds_volume *)((c_contact_query_world *)arg_0)->add(local_0);
     havok_reference_remove((c_havok_reference_counted *)local_0);
 }
 
+// Monitors overlaps outside the world bounds and detaches itself when the world is removed.
 // @retail 0x2784c0
-c_2784c0::c_2784c0(c_2784c4 *arg_0)
+c_havok_overlap_listener::c_havok_overlap_listener(c_havok_boundary_world_view *arg_0)
 {
     reference_count++;
     field_10 = arg_0;
-    arg_0->function_30cb30((c_2784c2 *)this);
+    arg_0->havok_world_add_destruction_listener((c_2784c2 *)this);
     c_contact_query_bounds_info local_0;
     real *local_1 = (real *)field_10;
     local_0.lower.set(local_1[0x220 / 4], -100000000.0f, -100000000.0f);
     local_0.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
-    function_278575(arg_0, this, &local_0);
+    havok_add_boundary_volume(arg_0, this, &local_0);
     local_0.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
     local_0.upper.set(local_1[0x210 / 4], 100000000.0f, 100000000.0f);
-    function_278575(arg_0, this, &local_0);
+    havok_add_boundary_volume(arg_0, this, &local_0);
     local_0.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
     local_0.upper.set(100000000.0f, local_1[0x214 / 4], 100000000.0f);
-    function_278575(arg_0, this, &local_0);
+    havok_add_boundary_volume(arg_0, this, &local_0);
     local_0.lower.set(-100000000.0f, local_1[0x224 / 4], -100000000.0f);
     local_0.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
-    function_278575(arg_0, this, &local_0);
+    havok_add_boundary_volume(arg_0, this, &local_0);
     local_0.lower.set(-100000000.0f, -100000000.0f, -100000000.0f);
     local_0.upper.set(100000000.0f, 100000000.0f, local_1[0x218 / 4]);
-    function_278575(arg_0, this, &local_0);
+    havok_add_boundary_volume(arg_0, this, &local_0);
     local_0.lower.set(-100000000.0f, -100000000.0f, local_1[0x228 / 4]);
     local_0.upper.set(100000000.0f, 100000000.0f, 100000000.0f);
-    function_278575(arg_0, this, &local_0);
+    havok_add_boundary_volume(arg_0, this, &local_0);
 }

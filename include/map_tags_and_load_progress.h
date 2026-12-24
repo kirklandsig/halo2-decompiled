@@ -1,8 +1,8 @@
-/* UNKNOWN_122870.H: the map cache file (unknown_122870.cpp) */
-#ifndef UNKNOWN_122870_H
-#define UNKNOWN_122870_H
+/* MAP_TAGS_AND_LOAD_PROGRESS.H: the map cache file (map_tags_and_load_progress.cpp) */
+#ifndef MAP_TAGS_AND_LOAD_PROGRESS_H
+#define MAP_TAGS_AND_LOAD_PROGRESS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 struct s_cache_tag_group;

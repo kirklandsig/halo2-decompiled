@@ -1,32 +1,34 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "files.h"
 #include <string.h>
 
 // @flags /O2 /Gr
 
-bool function_1249f0(long memory_unit, char *drive_letter);
-char *function_11c9c0(char *buffer, long maximum_count, const char *format, ...);
-char *function_122810(char *string, const char *suffix);
+bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
+char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
+char *string_append_suffix(char *string, const char *suffix);
 const char *saved_game_type_get_storage_name(long type);
-bool function_1368f0(s_type_acf665 *file);
+bool file_ref_exists(s_file_path_record *file);
 
+// Formats the root path of a storage device or returns an empty string if the device has no drive letter.
 // @retail 0x216400
-char *function_216400(long memory_unit, char *buffer, short capacity)
+char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity)
 {
 	char drive_letter;
-	if (function_1249f0(memory_unit, &drive_letter))
-		function_11c9c0(buffer, capacity, "%c:\\", drive_letter);
+	if (memory_unit_get_drive_letter(memory_unit, &drive_letter))
+		string_format_bounded(buffer, capacity, "%c:\\", drive_letter);
 	else
 		buffer[0] = 0;
 	return buffer;
 }
 
+// Builds a file path by appending the filename for a save type to its directory.
 // @retail 0x216d70
-bool function_216d70(const char *directory, char *path, long type)
+bool saved_game_compose_file_path(const char *directory, char *path, long type)
 {
 	strncpy(path, directory, 0x100);
 	path[0xff] = 0;
-	function_122810(path, saved_game_type_get_storage_name(type));
+	string_append_suffix(path, saved_game_type_get_storage_name(type));
 	return true;
 }
 
@@ -39,14 +41,15 @@ struct s_storage_file_reference
 	__int64 state;
 };
 
+// Counts all save directories on the storage device regardless of file type.
 // @retail 0x217590
-long function_217590(long memory_unit)
+long saved_game_storage_count_directories(long memory_unit)
 {
 	char root[8] = "";
 	char drive_letter;
 	long count = 0;
-	if (function_1249f0(memory_unit, &drive_letter))
-		function_11c9c0(root, sizeof(root), "%c:\\", drive_letter);
+	if (memory_unit_get_drive_letter(memory_unit, &drive_letter))
+		string_format_bounded(root, sizeof(root), "%c:\\", drive_letter);
 	else
 		root[0] = 0;
 	XGAME_FIND_DATA data;
@@ -65,11 +68,11 @@ long function_217590(long memory_unit)
 
 
 
-void __stdcall function_216e50(word const *display_name, long type, char *language, word *name);
+void __stdcall saved_game_parse_display_name(word const *display_name, long type, char *language, word *name);
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 void unicode_string_to_ascii(const word *source, char *destination, long maximum_count);
 
-struct s_save_entry_2164c0
+struct s_saved_game_directory_entry
 {
     char directory[20];
     word name[17];
@@ -80,23 +83,23 @@ struct s_save_entry_2164c0
     byte unknown3e[2];
 };
 
-struct s_save_list_2164c0
+struct s_saved_game_directory_list
 {
     long count;
-    s_save_entry_2164c0 entries[4096];
+    s_saved_game_directory_entry entries[4096];
 
     bool full() const { return count == 4096; }
     long new_index() { return count++; }
-    s_save_entry_2164c0 *get(long index) { return &entries[index]; }
+    s_saved_game_directory_entry *get(long index) { return &entries[index]; }
 };
 
 /* appends entries to a caller's list */
-struct s_save_list_appender_2164c0
+struct s_saved_game_list_appender
 {
-    s_save_list_2164c0 *list;
+    s_saved_game_directory_list *list;
 
-    s_save_list_appender_2164c0(s_save_list_2164c0 *target) : list(target) {}
-    bool add(s_save_entry_2164c0 const *entry)
+    s_saved_game_list_appender(s_saved_game_directory_list *target) : list(target) {}
+    bool add(s_saved_game_directory_entry const *entry)
     {
         bool result = !list->full();
         if (result)
@@ -109,21 +112,21 @@ struct s_save_list_appender_2164c0
    against the eleven storage types, and a recognised one is appended to the
    caller's list through an appender that stops at 4096 entries */
 // @retail 0x2164c0
-void function_2164c0(long memory_unit, s_save_list_2164c0 *list)
+void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list)
 {
     char drive;
-    if (function_1249f0(memory_unit, &drive))
+    if (memory_unit_get_drive_letter(memory_unit, &drive))
     {
-        s_save_list_appender_2164c0 appender(list);
+        s_saved_game_list_appender appender(list);
         char root[8] = "";
-        function_216400(memory_unit, root, sizeof(root));
+        saved_game_storage_get_root(memory_unit, root, sizeof(root));
         XGAME_FIND_DATA data;
         HANDLE find = XFindFirstSaveGame(root, &data);
         if (find != INVALID_HANDLE_VALUE)
         {
             do
             {
-                s_save_entry_2164c0 entry;
+                s_saved_game_directory_entry entry;
                 memset(&entry, 0, sizeof(entry));
                 strncpy(entry.directory, data.szSaveGameDirectory, sizeof(entry.directory));
                 entry.directory[19] = 0;
@@ -132,7 +135,7 @@ void function_2164c0(long memory_unit, s_save_list_2164c0 *list)
                 {
                     char path[256];
                     path[0] = 0;
-                    function_216d70(entry.directory, path, type);
+                    saved_game_compose_file_path(entry.directory, path, type);
                     s_storage_file_reference file;
                     memset(&file, 0, sizeof(file));
                     file.signature = FILE_REFERENCE_SIGNATURE;
@@ -157,7 +160,7 @@ void function_2164c0(long memory_unit, s_save_list_2164c0 *list)
                         file.path[255] = 0;
                     }
                     file.flags |= 1;
-                    if (function_1368f0((s_type_acf665 *)&file))
+                    if (file_ref_exists((s_file_path_record *)&file))
                         goto found;
                 }
                 {
@@ -170,7 +173,7 @@ void function_2164c0(long memory_unit, s_save_list_2164c0 *list)
 found:
                 {
                     entry.type = type;
-                    function_216e50(data.szSaveGameName, type, &entry.language, entry.name);
+                    saved_game_parse_display_name(data.szSaveGameName, type, &entry.language, entry.name);
                     if (!appender.add(&entry))
                         break;
                 }

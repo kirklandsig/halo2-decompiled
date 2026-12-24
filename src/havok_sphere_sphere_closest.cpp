@@ -9,10 +9,11 @@
 
 #include "sphere_pair_2ef970.h"
 
+// Creates the agent that keeps the contact of two spheres, with no contact id yet.
 // @retail 0x2ef970
-indexed_2ef970 *__cdecl function_2ef970(long arg_0, long arg_1, long arg_2, long value)
+c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long arg_0, long arg_1, long arg_2, long value)
 {
-	return new indexed_2ef970(value);
+	return new c_havok_sphere_pair_agent(value);
 }
 
 // two spheres closer than the sum of their radii and a tolerance, reported
@@ -24,32 +25,32 @@ extern __declspec(align(16)) const float g_461ea0[16];
 #define g_unit_x_461ea0 g_461ea0
 
 // a vector of four copies of a float
-inline __m128 splat_2ef9a0(float value)
+inline __m128 havok_sphere_pair_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-struct sphere_2ef9a0
+struct s_havok_sphere_contact_shape
 {
 	char unknown0[0xc];
 	float radius;
 };
 
-struct motion_2ef9a0
+struct s_havok_sphere_contact_motion
 {
 	char unknown0[0x50];
 	__m128 position;
 };
 
-struct body_2ef9a0
+struct s_havok_sphere_contact_body
 {
-	sphere_2ef9a0 const *shape;
+	s_havok_sphere_contact_shape const *shape;
 	long key;
-	motion_2ef9a0 const *motion;
+	s_havok_sphere_contact_motion const *motion;
 };
 
-struct input_2ef9a0
+struct s_havok_sphere_contact_input
 {
 	long field_0;
 	long field_4;
@@ -58,29 +59,29 @@ struct input_2ef9a0
 
 // where two bodies touch: the point (its fourth term the separation), the
 // normal and the two bodies
-struct contact_2ef9a0
+struct s_havok_sphere_contact_point
 {
 	__m128 point;
 	__m128 normal;
-	body_2ef9a0 const *a;
-	body_2ef9a0 const *b;
+	s_havok_sphere_contact_body const *a;
+	s_havok_sphere_contact_body const *b;
 
-	contact_2ef9a0(body_2ef9a0 const *a_, body_2ef9a0 const *b_) : a(a_), b(b_) {}
+	s_havok_sphere_contact_point(s_havok_sphere_contact_body const *a_, s_havok_sphere_contact_body const *b_) : a(a_), b(b_) {}
 };
 
-class collector_2ef9a0
+class c_havok_sphere_contact_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_contact(contact_2ef9a0 const *contact) {}
+	virtual void add_contact(s_havok_sphere_contact_point const *contact) {}
 };
 
 
 
-static __forceinline bool __cdecl report_contact_2ef9a0(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, contact_2ef9a0 &contact)
+static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, s_havok_sphere_contact_point &contact)
 {
-	sphere_2ef9a0 const *sphere_a = a->shape;
-	sphere_2ef9a0 const *sphere_b = b->shape;
+	s_havok_sphere_contact_shape const *sphere_a = a->shape;
+	s_havok_sphere_contact_shape const *sphere_b = b->shape;
 	__m128 const &position_a = a->motion->position;
 	__m128 const &position_b = b->motion->position;
 	__m128 const offset = _mm_sub_ps(position_a, position_b);
@@ -94,7 +95,7 @@ static __forceinline bool __cdecl report_contact_2ef9a0(body_2ef9a0 const *a, bo
 		if (distance_squared > 0.0f)
 		{
 			float inverse = 1.0f / (float)sqrt(distance_squared);
-			contact.normal = _mm_mul_ps(splat_2ef9a0(inverse), offset);
+			contact.normal = _mm_mul_ps(havok_sphere_pair_splat(inverse), offset);
 			distance = distance_squared * inverse;
 		}
 		else
@@ -105,7 +106,7 @@ static __forceinline bool __cdecl report_contact_2ef9a0(body_2ef9a0 const *a, bo
 		float const radius_a = sphere_a->radius;
 		float const radius_b = sphere_b->radius;
 		distance -= radius_a + radius_b;
-		contact.point = _mm_add_ps(position_b, _mm_mul_ps(splat_2ef9a0(sphere_b->radius), contact.normal));
+		contact.point = _mm_add_ps(position_b, _mm_mul_ps(havok_sphere_pair_splat(sphere_b->radius), contact.normal));
 		contact.point.m128_f32[3] = distance;
 		return true;
 	}
@@ -113,23 +114,24 @@ static __forceinline bool __cdecl report_contact_2ef9a0(body_2ef9a0 const *a, bo
 }
 
 // @retail 0x2ef9a0
-void indexed_2ef970::get_closest_points(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, collector_2ef9a0 *collector)
+void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
 {
 	timer_add_2ebc80("TtSphereSphere");
-	contact_2ef9a0 contact(a, b);
-	if (report_contact_2ef9a0(a, b, input, contact))
+	s_havok_sphere_contact_point contact(a, b);
+	if (havok_sphere_sphere_get_contact(a, b, input, contact))
 	{
 		collector->add_contact(&contact);
 	}
 	timer_add_2ebc80("Et");
 }
 
+// Passes the contact of two spheres within the tolerance to the collector.
 // @retail 0x2efb10
-void __cdecl function_2efb10(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, collector_2ef9a0 *collector)
+void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
 {
 	timer_add_2ebc80("TtSphereSphere");
-	contact_2ef9a0 contact(a, b);
-	if (report_contact_2ef9a0(a, b, input, contact))
+	s_havok_sphere_contact_point contact(a, b);
+	if (havok_sphere_sphere_get_contact(a, b, input, contact))
 	{
 		collector->add_contact(&contact);
 	}

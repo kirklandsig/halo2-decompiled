@@ -1,31 +1,31 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0A76B0.CPP: the requests a unit performs (its actions)
+/* UNIT_ACTIONS.CPP: the requests a unit performs (its actions)
 
 The handlers of the unit request table at 0x467564
-(unknown_0e6900.cpp) and the helpers only they call. */
+(unit_request_dispatch.cpp) and the helpers only they call. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "effects.h"
 #include "object_markers.h"
 #include "data_array.h"
-#include "unknown_1c62f0.h"
-#include "unknown_1cafc0.h"
-#include "unknown_1dacb0.h"
+#include "animation_playback_sampling.h"
+#include "animation_state.h"
+#include "animation_graph_lookups.h"
 #include "unit_requests.h"
 #include "units.h"
 #include "matrix_transform.h"
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "point2f_normalize.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "bit_vector.h"
 #include "local_players.h"
 #include "game_engine_events.h"
 #include "impacts.h"
 #include "object_tag_definitions.h"
-#include "unknown_1e1f20.h"
+#include "unit_weapon_views.h"
 #include <math.h>
 #include <string.h>
 
@@ -139,7 +139,7 @@ struct s_unit_action_animation_state
 	long field_7c;
 };
 
-/* a unit request type's handlers (unknown_0e6900.cpp) */
+/* a unit request type's handlers (unit_request_dispatch.cpp) */
 typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *request);
 typedef bool (__stdcall *t_unit_request_update_proc)(long unit_index, long type);
 typedef void (__stdcall *t_unit_request_end_proc)(long unit_index, long type);
@@ -162,26 +162,26 @@ extern s_unit_request_definition *g_4677c8[60];
 #define UNIT_ACTION_ACTIVE(actions, type) (((actions)->active[(type) >> 5] >> ((type) & 0x1f)) & 1)
 
 bool unit_action_active(long unit_index, long action_type);
-void function_b58c0(long index, dword mask);
-void __stdcall function_b9b90(long object_index, bool disable);
-void function_b7360(long object_index);
-void function_bba20(long object_index);
-void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
-bool function_0c7070(long unit_index);
-void function_cf040(long unit_index, short type);
-byte function_10f3b0(long object_index, long name, long unknown);
-bool function_10f340(long object_index, long name, long unknown);
-bool function_10f630(long object_index, long *first, long *second);
-bool __stdcall function_110ab0(long unit_index);
-long function_cbd50(long unit_index, short weapon_index);
-bool function_101490(long weapon_index, long magazine_index);
-void function_c86e0(long unit_index, bool keep_weapon_zoom);
-bool function_1029d0(long weapon_index, short magazine_index);
+void simulation_entity_mark_changed(long index, dword mask);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+void object_wake_with_parents(long object_index);
+void object_request_late_update(long object_index);
+void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
+bool unit_animation_is_seat_entry(long unit_index);
+void unit_cause_area_damage(long unit_index, short type);
+byte unit_animation_has_overlay(long object_index, long name, long unknown);
+bool unit_animation_has_action(long object_index, long name, long unknown);
+bool unit_animation_get_current_names(long object_index, long *first, long *second);
+bool __stdcall unit_animation_blocks_new_action(long unit_index);
+long unit_inventory_weapon_index(long unit_index, short weapon_index);
+bool weapon_reload_and_reset_triggers(long weapon_index, long magazine_index);
+void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom);
+bool weapon_is_starting_staged_reload(long weapon_index, short magazine_index);
 
-bool __stdcall function_113e90(long unit_index, long name, real blend, c_animation_channel **channel, long mode);
-bool function_100880(long object_index, long slot_index);
-void function_1015a0(long weapon_index);
-void __stdcall function_ec0d0(long unit_index, long state_name, long action_name);
+bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, c_animation_channel **channel, long mode);
+bool weapon_magazine_is_busy(long object_index, long slot_index);
+void weapon_finish_late_reloads(long weapon_index);
+void __stdcall unit_action_restore_after_pose(long unit_index, long state_name, long action_name);
 
 /* a unit's weapon in a hand (the second hand for the dual wielded
    requests) */
@@ -207,12 +207,12 @@ PRIVATE inline long unit_action_hand_weapon_get(s_unit_action_unit *unit, long h
 }
 
 /* unit_action_pool_hand_weapon_get (the weapon in a unit's hand, the unit
-   looked up through the pool the caller passes) is in unknown_1e1f20.h, which
-   unknown_10f1e0.cpp shares */
+   looked up through the pool the caller passes) is in unit_weapon_views.h, which
+   unit_animation_control.cpp shares */
 
 /* ends an action (its finished handler), and clears it */
 // @retail 0xe6960
-void function_e6960(long unit_index, long type)
+void unit_action_finish(long unit_index, long type)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	s_unit_request_definition *definition = g_4677c8[type];
@@ -224,7 +224,7 @@ void function_e6960(long unit_index, long type)
 
 /* stops an action (its interrupted handler), and clears it */
 // @retail 0xe69c0
-void function_e69c0(long unit_index, long type)
+void unit_action_interrupt(long unit_index, long type)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	s_unit_request_definition *definition = g_4677c8[type];
@@ -236,7 +236,7 @@ void function_e69c0(long unit_index, long type)
 
 /* an animation event of a unit's action */
 // @retail 0xe6a20
-void function_e6a20(long unit_index, long name, long active, long keep)
+void unit_action_on_animation_event(long unit_index, long name, long active, long keep)
 {
 	/* retail keeps active on the stack */
 	long const *active_reference = &active;
@@ -245,10 +245,10 @@ void function_e6a20(long unit_index, long name, long active, long keep)
 		switch (name)
 		{
 		case 0x90006b2:
-			function_cf040(unit_index, 1);
+			unit_cause_area_damage(unit_index, 1);
 			break;
 		case 0xc0006b3:
-			function_cf040(unit_index, 2);
+			unit_cause_area_damage(unit_index, 2);
 			break;
 		case 0x500000a:
 		case 0xa000040:
@@ -265,28 +265,28 @@ void function_e6a20(long unit_index, long name, long active, long keep)
 		case 0x140005b3:
 			if (TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index)), 0x1a)))
 			{
-				function_cf040(unit_index, 0);
+				unit_cause_area_damage(unit_index, 0);
 				if (!(keep & 1))
-					function_e6960(unit_index, 0x1a);
+					unit_action_finish(unit_index, 0x1a);
 			}
 			break;
 		}
 	}
 }
 
-void function_e6b00(long unit_index, long name, long *state_name, long *action_name);
+void unit_action_on_animation_end(long unit_index, long name, long *state_name, long *action_name);
 /* a unit action state, returned by value through the caller's temporary */
 struct s_unit_action_state
 {
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-PRIVATE s_unit_action_state function_e70b0(long unit_index);
+PRIVATE s_unit_action_state unit_action_get_pose_mode(long unit_index);
 
 /* when an animation of a unit ends: the action it ends, and the state and
    action animations that follow */
 // @retail 0xe6b00
-void function_e6b00(long unit_index, long name, long *state_name, long *action_name)
+void unit_action_on_animation_end(long unit_index, long name, long *state_name, long *action_name)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
@@ -298,37 +298,37 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 	if (action_name)
 		next_action = *action_name;
 
-	if (function_0c7070(unit_index))
+	if (unit_animation_is_seat_entry(unit_index))
 	{
 		long current = UNIT_ACTION_ANIMATION_STATE_GET(unit)->state_name;
 
 		if (current == 0x110001b4 || current == 0x120001b5 || current == 0xc0006c3)
 		{
-			function_e6960(unit_index, 0x24);
+			unit_action_finish(unit_index, 0x24);
 			next_state = 0x7000101;
 			next_action = 0x400000c;
 		}
 		else if (current == 0x5000281)
 		{
-			function_e6960(unit_index, 0x2a);
+			unit_action_finish(unit_index, 0x2a);
 			next_action = 0x800001e;
 			next_state = 0x6000086;
 		}
 		else if (current == 0x5000534)
 		{
-			function_e6960(unit_index, 0x2b);
+			unit_action_finish(unit_index, 0x2b);
 			next_action = 0x400000c;
 			next_state = 0x6000086;
 		}
 		else if (current == 0xf000545 || current == 0x10000546 || current == 0x11000555 || current == 0x12000547)
 		{
-			function_e6960(unit_index, 0x2d);
+			unit_action_finish(unit_index, 0x2d);
 			next_state = 0x7000101;
 			next_action = 0x400000c;
 		}
 		else
 		{
-			function_e6960(unit_index, 0x1c);
+			unit_action_finish(unit_index, 0x1c);
 		}
 	}
 	else
@@ -336,98 +336,98 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 		switch (name)
 		{
 		case 0x400069d:
-			function_e6960(unit_index, 0x2f);
+			unit_action_finish(unit_index, 0x2f);
 			next_state = 0x6000086;
 			next_action = 0x400000c;
 			break;
 		case 0x400004a:
 		{
-			if (function_e70b0(unit_index).value != 0)
+			if (unit_action_get_pose_mode(unit_index).value != 0)
 			{
 				if (TEST_FIELD_BIT((actions->active[1] >> 8) & 1))
 				{
-					function_e6960(unit_index, 0x28);
+					unit_action_finish(unit_index, 0x28);
 					next_state = 0x6000542;
 					next_action = 0x400000c;
 				}
 				else if (TEST_FIELD_BIT((actions->active[1] >> 14) & 1))
 				{
-					function_e6960(unit_index, 0x2e);
+					unit_action_finish(unit_index, 0x2e);
 					next_state = 0x6000086;
 					next_action = 0x400000c;
 				}
 				else
 				{
-					function_e6960(unit_index, 0x27);
+					unit_action_finish(unit_index, 0x27);
 					next_state = 0x6000086;
 					next_action = 0x800001e;
 				}
 			}
 			else
 			{
-				function_e6960(unit_index, 0x1d);
+				unit_action_finish(unit_index, 0x1d);
 				next_state = 0x6000086;
 				next_action = 0x800001e;
 			}
 			break;
 		}
 		case 0x50000c3:
-			function_e6960(unit_index, 0x1f);
+			unit_action_finish(unit_index, 0x1f);
 			break;
 		case 0x60000cc:
-			function_e6960(unit_index, 0x22);
+			unit_action_finish(unit_index, 0x22);
 			next_state = 0x50000cb;
 			next_action = 0x400000c;
 			break;
 		case 0x60000cd:
-			function_e6960(unit_index, 0x23);
+			unit_action_finish(unit_index, 0x23);
 			next_state = 0x6000086;
 			next_action = 0x800001e;
 			break;
 		case 0x60006ac:
-			function_e6960(unit_index, 0x35);
+			unit_action_finish(unit_index, 0x35);
 			next_state = 0x6000086;
 			next_action = 0x400000c;
 			break;
 		case 0x7000543:
-			function_e6960(unit_index, 0x2c);
+			unit_action_finish(unit_index, 0x2c);
 			next_state = 0x6000542;
 			next_action = 0x400000c;
 			break;
 		case 0x8000025:
-			function_e6960(unit_index, 8);
+			unit_action_finish(unit_index, 8);
 			break;
 		case 0x80000c4:
-			function_e6960(unit_index, 0x20);
+			unit_action_finish(unit_index, 0x20);
 			break;
 		case 0x800061e:
 			next_action = 0x400000c;
 			next_state = 0x7000101;
 			break;
 		case 0xa00003e:
-			function_e6960(unit_index, 0x30);
+			unit_action_finish(unit_index, 0x30);
 			next_action = 0xd00003f;
 			break;
 		case 0xa000066:
-			function_e68c0(unit_index, 0x37);
+			unit_request_by_type(unit_index, 0x37);
 			break;
 		case 0xb00006d:
-			function_e68c0(unit_index, 0x37);
+			unit_request_by_type(unit_index, 0x37);
 			break;
 		case 0xd000539:
-			function_e6960(unit_index, 0x12);
+			unit_action_finish(unit_index, 0x12);
 			break;
 		case 0xe00003b:
 		case 0xf00003a:
-			function_e6960(unit_index, 0x31);
+			unit_action_finish(unit_index, 0x31);
 			next_action = 0x400000c;
 			next_state = 0x6000086;
 			break;
 		case 0xf00067f:
-			function_e68c0(unit_index, 0x3a);
+			unit_request_by_type(unit_index, 0x3a);
 			break;
 		case 0x1000067e:
-			function_e68c0(unit_index, 0x3a);
+			unit_request_by_type(unit_index, 0x3a);
 			break;
 		}
 	}
@@ -440,7 +440,7 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 		if (weapon_index != NONE &&
 			*(short *)(g_4e3b44[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes + 0x292) == 3)
 		{
-			function_e68c0(unit_index, 0x37);
+			unit_request_by_type(unit_index, 0x37);
 		}
 	}
 	else if (name == 0xb00053f)
@@ -451,7 +451,7 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 		if (weapon_index != NONE &&
 			*(short *)(g_4e3b44[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes + 0x292) == 3)
 		{
-			function_e68c0(unit_index, 0x3a);
+			unit_request_by_type(unit_index, 0x3a);
 		}
 	}
 
@@ -463,9 +463,9 @@ void function_e6b00(long unit_index, long name, long *state_name, long *action_n
 
 /* clears a unit's actions, back to its idle animations */
 // @retail 0xe6f90
-void function_e6f90(long unit_index)
+void unit_action_reset(long unit_index)
 {
-	function_ec0d0(unit_index, 0x6000086, 0x400000c);
+	unit_action_restore_after_pose(unit_index, 0x6000086, 0x400000c);
 
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 
@@ -476,17 +476,17 @@ void function_e6f90(long unit_index)
 /* whether a unit can play an animation, from its idle state or (when it
    asks) its alternate one */
 // @retail 0xe7020
-bool function_e7020(long unit_index, bool *alternate, long name)
+bool unit_action_animation_has_requested(long unit_index, bool *alternate, long name)
 {
 	bool result = false;
 
 	if (alternate)
 		*alternate = false;
-	if (function_10f3b0(unit_index, 0x7000101, name))
+	if (unit_animation_has_overlay(unit_index, 0x7000101, name))
 	{
 		result = true;
 	}
-	else if (function_10f340(unit_index, 0x7000101, name))
+	else if (unit_animation_has_action(unit_index, 0x7000101, name))
 	{
 		result = true;
 	}
@@ -495,8 +495,8 @@ bool function_e7020(long unit_index, bool *alternate, long name)
 		long first;
 		long second;
 
-		if (function_10f630(unit_index, &first, &second) && first == 0x6000085 &&
-			(function_10f3b0(unit_index, 0x6000086, name) || function_10f340(unit_index, 0x6000086, name)))
+		if (unit_animation_get_current_names(unit_index, &first, &second) && first == 0x6000085 &&
+			(unit_animation_has_overlay(unit_index, 0x6000086, name) || unit_animation_has_action(unit_index, 0x6000086, name)))
 		{
 			result = true;
 			*alternate = true;
@@ -508,7 +508,7 @@ bool function_e7020(long unit_index, bool *alternate, long name)
 /* the unit's action state (its actions' +0x36): stores it and returns where
    it went, so callers test it through the result */
 // @retail 0xe70b0
-PRIVATE s_unit_action_state function_e70b0(long unit_index)
+PRIVATE s_unit_action_state unit_action_get_pose_mode(long unit_index)
 {
 	return s_unit_action_state(UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index))->unknown36);
 }
@@ -516,7 +516,7 @@ PRIVATE s_unit_action_state function_e70b0(long unit_index)
 /* readies the weapon in a unit's hand (the second hand when it's dual
    wielding): the ready animation, unless it's already ready */
 // @retail 0xe7110
-bool function_e7110(long unit_index, long secondary, long magazine_index)
+bool unit_action_start_magazine_reload(long unit_index, long secondary, long magazine_index)
 {
 	bool result = false;
 	long action_type;
@@ -536,7 +536,7 @@ bool function_e7110(long unit_index, long secondary, long magazine_index)
 		name = 0xd00053a + (magazine_index != 0);
 	}
 
-	if (!function_110ab0(unit_index))
+	if (!unit_animation_blocks_new_action(unit_index))
 	{
 		s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
@@ -544,20 +544,20 @@ bool function_e7110(long unit_index, long secondary, long magazine_index)
 			TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(unit), 0x16))))
 		{
 			if (unit_action_active(unit_index, action_type) &&
-				function_cbd50(unit_index, unit->weapon_slots[secondary]) != NONE)
+				unit_inventory_weapon_index(unit_index, unit->weapon_slots[secondary]) != NONE)
 			{
-				function_e69c0(unit_index, action_type);
+				unit_action_interrupt(unit_index, action_type);
 			}
-			function_e69c0(unit_index, 0x1a);
-			function_e69c0(unit_index, 0x1b);
+			unit_action_interrupt(unit_index, 0x1a);
+			unit_action_interrupt(unit_index, 0x1b);
 
-			long weapon_index = function_cbd50(unit_index, (&UNIT_ACTION_UNIT_GET(unit_index)->current_weapon_index)[secondary]);
+			long weapon_index = unit_inventory_weapon_index(unit_index, (&UNIT_ACTION_UNIT_GET(unit_index)->current_weapon_index)[secondary]);
 
-			if (weapon_index != NONE && function_101490(weapon_index, magazine_index))
+			if (weapon_index != NONE && weapon_reload_and_reset_triggers(weapon_index, magazine_index))
 			{
-				function_c86e0(unit_index, 0);
-				if (!function_1029d0(weapon_index, (short)magazine_index))
-					function_113e90(unit_index, name, 0.267f, NULL, mode);
+				unit_zoom_cancel(unit_index, 0);
+				if (!weapon_is_starting_staged_reload(weapon_index, (short)magazine_index))
+					unit_animation_play_name(unit_index, name, 0.267f, NULL, mode);
 				result = true;
 			}
 		}
@@ -568,7 +568,7 @@ bool function_e7110(long unit_index, long secondary, long magazine_index)
 /* readies a weapon (types 0, 1, 10 and 11: a hand's first or second
    magazine) */
 // @retail 0xe7280
-bool __stdcall function_e7280(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	bool result = false;
@@ -588,7 +588,7 @@ bool __stdcall function_e7280(long unit_index, s_unit_request *request)
 	default:
 		__assume(0);
 	}
-	if (function_e7110(unit_index, secondary, magazine_index))
+	if (unit_action_start_magazine_reload(unit_index, secondary, magazine_index))
 	{
 		actions->active[request->type >> 5] |= 1 << (request->type & 0x1f);
 		result = true;
@@ -596,17 +596,18 @@ bool __stdcall function_e7280(long unit_index, s_unit_request *request)
 	return result;
 }
 
+// Keeps the reload active while the selected magazine is reloading or chambering.
 // @retail 0xe7320
-bool __stdcall function_e7320(long unit_index, long type)
+bool __stdcall unit_action_weapon_reload_update(long unit_index, long type)
 {
 	bool result = false;
 	long weapon_index;
 	long slot_index;
 
 	if (type > 1)
-		weapon_index = function_cbd50(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_secondary_weapon_index);
+		weapon_index = unit_inventory_weapon_index(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_secondary_weapon_index);
 	else
-		weapon_index = function_cbd50(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_weapon_index);
+		weapon_index = unit_inventory_weapon_index(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_weapon_index);
 
 	switch (type)
 	{
@@ -622,12 +623,13 @@ bool __stdcall function_e7320(long unit_index, long type)
 		__assume(0);
 	}
 	if (weapon_index != NONE)
-		result = function_100880(weapon_index, (short)slot_index);
+		result = weapon_magazine_is_busy(weapon_index, (short)slot_index);
 	return result;
 }
 
+// Completes reloads past halfway and resets the weapon in the interrupted hand.
 // @retail 0xe73c0
-void __stdcall function_e73c0(long unit_index, long type)
+void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long type)
 {
 	long weapon_index;
 
@@ -636,13 +638,13 @@ void __stdcall function_e73c0(long unit_index, long type)
 	else
 		weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), 0);
 	if (weapon_index != NONE)
-		function_1015a0(weapon_index);
+		weapon_finish_late_reloads(weapon_index);
 }
 
 /* plays the animation of a weapon's request (the ready, put away, firing
    and dual wielding animations) */
 // @retail 0xe7440
-bool __stdcall function_e7440(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request)
 {
 	real blend = 0.06675f;
 	long mode;
@@ -736,7 +738,7 @@ bool __stdcall function_e7440(long unit_index, s_unit_request *request)
 	default:
 		__assume(0);
 	}
-	return function_113e90(unit_index, name, blend, NULL, mode);
+	return unit_animation_play_name(unit_index, name, blend, NULL, mode);
 }
 
 /* the object placement data of 0xb7930/0xb7b40 (the fields set here) */
@@ -757,16 +759,16 @@ struct s_unit_action_grenade
 	long projectile_tag_index;
 };
 
-void function_a7a30(long object_index, dword mask);
-void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall function_b7b40(void *data);
-void __stdcall function_b93b0(long parent_index, long object_index, short node_index);
-vector3f *function_11d000(vector3f const *v, vector3f *out);
-real function_30bf0(vector3f *v);
+void simulation_object_mark_changed(long object_index, dword mask);
+void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
+long __stdcall object_new_from_placement(void *data);
+void __stdcall object_link_to_parent_node(long parent_index, long object_index, short node_index);
+vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
+real vector3f_normalize_get_length(vector3f *v);
 
 /* creates the grenade a unit is about to throw, in its hand */
 // @retail 0xe7730
-void __stdcall function_e7730(long unit_index)
+void __stdcall unit_action_create_held_grenade(long unit_index)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
@@ -783,7 +785,7 @@ void __stdcall function_e7730(long unit_index)
 			if (unit->grenade_counts[unit->current_grenade_index] > 0)
 			{
 				unit->grenade_counts[unit->current_grenade_index]--;
-				function_a7a30(unit_index, 0x400000);
+				simulation_object_mark_changed(unit_index, 0x400000);
 			}
 			else
 			{
@@ -797,21 +799,21 @@ void __stdcall function_e7730(long unit_index)
 			s_effect_owner owner;
 			s_unit_action_object_placement data;
 
-			function_b8d30(unit_index, 0x9000100, &marker, 1, false);
+			object_find_markers(unit_index, 0x9000100, &marker, 1, false);
 			owner.unknown0 = unit->unknown13c;
 			owner.unknown4 = unit_index;
 			owner.unknown8 = unit->unknown138;
-			function_b7930(&data, grenade->projectile_tag_index, unit_index, &owner);
+			object_placement_set_defaults(&data, grenade->projectile_tag_index, unit_index, &owner);
 			data.flags |= 4;
 			data.forward = UNIT_ACTION_UNIT_GET(unit_index)->field_xe66477;
-			function_30bf0(function_11d000(&data.forward, &data.up));
+			vector3f_normalize_get_length(vector3f_get_any_perpendicular(&data.forward, &data.up));
 			data.position = marker.matrix.position;
 
-			long projectile_index = function_b7b40(&data);
+			long projectile_index = object_new_from_placement(&data);
 
 			if (projectile_index != NONE)
 			{
-				function_b93b0(unit_index, projectile_index, (short)(marker.node_index));
+				object_link_to_parent_node(unit_index, projectile_index, (short)(marker.node_index));
 				actions->grenade_projectile_index = projectile_index;
 				actions->grenade_type = unit->current_grenade_index;
 				actions->grenade_state = 2;
@@ -831,21 +833,21 @@ struct s_unit_action_grenade_throw
 	real up_offset;
 };
 
-void function_b9a90(long object_index);
-bool function_a76b0(long unit_index, long flag);
-void function_cafc0(long unit_index, point3f *position);
-void function_a91c0(long unit_index, short grenade_type, point3f const *origin, vector3f const *forward);
-void __stdcall function_b8540(long object_index);
-void function_d0e60(long unit_index, real amount, real limit);
-point3f *function_b9dd0(long object_index, point3f *result);
-long function_1ff360(long actor_index, point3f const *target, vector3f *velocity);
-void function_b75a0(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
+void object_detach_from_parent(long object_index);
+bool simulation_unit_is_local_on_client(long unit_index, long flag);
+void unit_get_eye_position(long unit_index, point3f *position);
+void simulation_event_request_grenade_release(long unit_index, short grenade_type, point3f const *origin, vector3f const *forward);
+void __stdcall object_request_deletion(long object_index);
+void unit_camouflage_weaken(long unit_index, real amount, real limit);
+point3f *object_get_world_position(long object_index, point3f *result);
+long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, vector3f *velocity);
+void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	struct s_location const *location, bool unknown);
-bool function_109e00(long object_index, vector3f *velocity, bool definition_flag_required);
-void function_fa820(long projectile_index, vector3f const *impulse);
-bool __stdcall function_bc1d0(long object_index, point3f const *point, long ignore_unit_index);
-void __stdcall function_a7870(long object_index);
-void function_fd560(long projectile_index, long object_index, short node_index, point3f const *point,
+bool object_get_platform_velocity(long object_index, vector3f *velocity, bool definition_flag_required);
+void projectile_apply_impulse(long projectile_index, vector3f const *impulse);
+bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
+void __stdcall simulation_object_create_entities(long object_index);
+void projectile_attach_at_impact(long projectile_index, long object_index, short node_index, point3f const *point,
 	vector3f const *forward);
 extern vector3f *g_4687b0;
 
@@ -862,7 +864,7 @@ PRIVATE __forceinline byte *unit_action_seat_get(s_unit_action_unit *unit)
 /* throws the unit's held grenade: attaches it to the seat marker, or releases it with the throw velocity; the release
    point sits in its own block so it shares the frame slot of the other block vectors */
 // @retail 0xe7900
-void __stdcall function_e7900(long unit_index, bool spread, point3f const *origin_override,
+void __stdcall unit_action_release_grenade(long unit_index, bool spread, point3f const *origin_override,
 	vector3f const *direction_override)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
@@ -888,7 +890,7 @@ void __stdcall function_e7900(long unit_index, bool spread, point3f const *origi
 	flag17 = TEST_FIELD_BIT((projectile->object_flags >> 17) & 1);
 	bit_vector_set(&projectile->object_flags, 17, false);
 	projectile->flags_c0 &= ~2;
-	function_b9a90(projectile_index);
+	object_detach_from_parent(projectile_index);
 	bit_vector_set(&projectile->object_flags, 17, flag17);
 
 	if (unit->parent_object_index != NONE && unit->seat_index != NONE)
@@ -902,14 +904,14 @@ void __stdcall function_e7900(long unit_index, bool spread, point3f const *origi
 		}
 	}
 
-	if (function_a76b0(unit_index, 1))
+	if (simulation_unit_is_local_on_client(unit_index, 1))
 	{
 		point3f origin;
 		vector3f forward;
 
-		function_cafc0(unit_index, &origin);
+		unit_get_eye_position(unit_index, &origin);
 		forward = unit->field_xe66477;
-		function_a91c0(unit_index, grenade_type, &origin, &forward);
+		simulation_event_request_grenade_release(unit_index, grenade_type, &origin, &forward);
 	}
 	else if (!actions->grenade_cancelled)
 	{
@@ -922,8 +924,8 @@ void __stdcall function_e7900(long unit_index, bool spread, point3f const *origi
 			{
 				point3f center;
 
-				function_b9dd0(projectile_index, &center);
-				function_1ff360(unit->unknown12c, &center, &velocity);
+				object_get_world_position(projectile_index, &center);
+				actor_get_grenade_launch_velocity(unit->unknown12c, &center, &velocity);
 			}
 			else
 			{
@@ -936,7 +938,7 @@ void __stdcall function_e7900(long unit_index, bool spread, point3f const *origi
 				}
 				else
 				{
-					function_cafc0(unit_index, &origin);
+					unit_get_eye_position(unit_index, &origin);
 					direction = unit->field_xe66477;
 				}
 
@@ -950,14 +952,14 @@ void __stdcall function_e7900(long unit_index, bool spread, point3f const *origi
 					point3f position;
 
 					cross3f(up, &forward, &left);
-					if (function_30bf0(&left) == 0.0f)
+					if (vector3f_normalize_get_length(&left) == 0.0f)
 						left = *up;
 					cross3f(&forward, &left, &normal);
-					function_30bf0(&normal);
+					vector3f_normalize_get_length(&normal);
 					vector3f_add_scaled((vector3f const *)&origin, &forward, throw_globals->forward_offset, (vector3f *)&position);
 					vector3f_add_scaled((vector3f const *)&position, &left, throw_globals->left_offset, (vector3f *)&position);
 					vector3f_add_scaled((vector3f const *)&position, &normal, throw_globals->up_offset, (vector3f *)&position);
-					function_b75a0(projectile_index, &position, NULL, NULL, NULL, false);
+					object_set_position_and_axes(projectile_index, &position, NULL, NULL, NULL, false);
 					spread = false;
 				}
 
@@ -974,7 +976,7 @@ void __stdcall function_e7900(long unit_index, bool spread, point3f const *origi
 					vector3f aim;
 					vector3f scaled_velocity;
 
-					vector3f_scale(&unit->field_xe66477, function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, 0.6f, 1.4f), &aim);
+					vector3f_scale(&unit->field_xe66477, random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 0.6f, 1.4f), &aim);
 					vector3f_scale(&velocity, ratio, &scaled_velocity);
 					real aim_weight = 1.0f - ratio;
 
@@ -986,38 +988,38 @@ void __stdcall function_e7900(long unit_index, bool spread, point3f const *origi
 
 			vector3f parent_velocity;
 
-			if (function_109e00(unit_index, &parent_velocity, true))
+			if (object_get_platform_velocity(unit_index, &parent_velocity, true))
 				vector3f_add(&velocity, &parent_velocity, &velocity);
 			velocity.i -= projectile->linear_velocity.i;
 			velocity.j -= projectile->linear_velocity.j;
 			velocity.k -= projectile->linear_velocity.k;
-			function_fa820(projectile_index, &velocity);
+			projectile_apply_impulse(projectile_index, &velocity);
 			{
 				point3f release_point;
 
-				function_cafc0(unit_index, &release_point);
-				placed = function_bc1d0(projectile_index, &release_point, unit_index);
+				unit_get_eye_position(unit_index, &release_point);
+				placed = object_move_out_of_wall(projectile_index, &release_point, unit_index);
 			}
 		}
 
 		if (placed)
 		{
-			function_a7870(projectile_index);
+			simulation_object_create_entities(projectile_index);
 			if (attach)
 			{
 				s_object_marker marker;
 
-				function_b8d30(unit->parent_object_index, marker_name, &marker, 1, false);
+				object_find_markers(unit->parent_object_index, marker_name, &marker, 1, false);
 				bit_vector_set((dword *)((byte *)UNIT_ACTION_UNIT_GET(projectile_index) + 0x12c), 10, true);
-				function_fd560(projectile_index, unit->parent_object_index, marker.node_index, &marker.matrix.position, NULL);
+				projectile_attach_at_impact(projectile_index, unit->parent_object_index, marker.node_index, &marker.matrix.position, NULL);
 			}
-			function_d0e60(unit_index, 0, 0);
+			unit_camouflage_weaken(unit_index, 0, 0);
 			actions->grenade_state = 3;
 			return;
 		}
 	}
-	function_b8540(projectile_index);
-	function_d0e60(unit_index, 0, 0);
+	object_request_deletion(projectile_index);
+	unit_camouflage_weaken(unit_index, 0, 0);
 	actions->grenade_state = 3;
 }
 
@@ -1032,18 +1034,18 @@ struct s_unit_request_throw_grenade
 	vector3f direction;
 };
 
-bool function_101440(long weapon_index);
-short function_cdff0(long unit_index, short grenade_type);
-bool function_ee8a0(long unit_index, long field_x11c898);
+bool weapon_blocks_grenades(long weapon_index);
+short unit_grenades_left_of_type(long unit_index, short grenade_type);
+bool unit_weapon_is_awaiting_recovery(long unit_index, long field_x11c898);
 long unit_get_player_index(long unit_index);
-void function_2007b3(long arg_0, long arg_1, long arg_2, long arg_3);
-long function_1469f0(real seconds);
-void function_edff0(long unit_index);
-void function_ee7f0(long unit_index, long type);
-long function_176780(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
+void new_hud_flash_warning_icon(long arg_0, long arg_1, long arg_2, long arg_3);
+long game_time_seconds_to_ticks(real seconds);
+void unit_action_face_aim(long unit_index);
+void unit_set_first_person_state(long unit_index, long type);
+long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
 	point3f const *origin, vector3f const *direction);
-bool function_bbe90(long tag_index);
-void __stdcall function_a8c10(long unit_index);
+bool object_definition_request_without_bitmaps(long tag_index);
+void __stdcall simulation_event_send_grenade_start(long unit_index);
 
 /* the grenade data of a unit's current grenade type */
 PRIVATE inline s_unit_action_grenade *unit_action_grenade_get(s_unit_action_unit *unit)
@@ -1056,7 +1058,7 @@ PRIVATE inline s_unit_action_grenade *unit_action_grenade_get(s_unit_action_unit
 
 /* starts throwing a grenade (type 22) */
 // @retail 0xe7fb0
-bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
+bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request)
 {
 	bool result;
 	{
@@ -1071,9 +1073,9 @@ bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 		if (unit->current_grenade_index != NONE)
 			grenade = unit_action_grenade_get(unit);
 
-		if (unit->object_type != 0 || function_101440(weapon_index))
+		if (unit->object_type != 0 || weapon_blocks_grenades(weapon_index))
 			goto done;
-		if ((function_110ab0(unit_index) || (TEST_FIELD_BIT((UNIT_ACTION_UNIT_GET(unit_index)->flags_134 >> 25) & 1))) &&
+		if ((unit_animation_blocks_new_action(unit_index) || (TEST_FIELD_BIT((UNIT_ACTION_UNIT_GET(unit_index)->flags_134 >> 25) & 1))) &&
 			!throw_request->immediate)
 		{
 			goto done;
@@ -1093,12 +1095,12 @@ bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 				long marker_name = *(long *)(seat + 0x10);
 				s_object_marker marker;
 
-				if (!marker_name || function_b8d30(unit->parent_object_index, marker_name, &marker, 1, false) != 1)
+				if (!marker_name || object_find_markers(unit->parent_object_index, marker_name, &marker, 1, false) != 1)
 					goto done;
 			}
 		}
 
-		if (!grenade || function_cdff0(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_grenade_index) <= 0)
+		if (!grenade || unit_grenades_left_of_type(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_grenade_index) <= 0)
 		{
 			/* no grenade to throw: tell the unit's player */
 			if (animate && unit_get_player_index(unit_index) != NONE)
@@ -1106,7 +1108,7 @@ bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 				long player_value = *(short *)(g_4e8c24->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c + 0x28);
 
 				if (player_value != NONE)
-					function_2007b3(player_value, 0, 1, NONE);
+					new_hud_flash_warning_icon(player_value, 0, 1, NONE);
 			}
 		}
 		else
@@ -1116,27 +1118,27 @@ bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 
 			c_animation_channel *channel = NULL;
 
-			animate = function_ee8a0(unit_index, 0);
-			function_e69c0(unit_index, 0x16);
-			function_e69c0(unit_index, 8);
-			function_e69c0(unit_index, 0x12);
-			function_e69c0(unit_index, 0);
-			function_e69c0(unit_index, 0xa);
-			function_e69c0(unit_index, 0x1b);
-			function_e68c0(unit_index, 0x13);
+			animate = unit_weapon_is_awaiting_recovery(unit_index, 0);
+			unit_action_interrupt(unit_index, 0x16);
+			unit_action_interrupt(unit_index, 8);
+			unit_action_interrupt(unit_index, 0x12);
+			unit_action_interrupt(unit_index, 0);
+			unit_action_interrupt(unit_index, 0xa);
+			unit_action_interrupt(unit_index, 0x1b);
+			unit_request_by_type(unit_index, 0x13);
 
 			if (throw_request->immediate)
 			{
 				actions->grenade_state = 1;
 				actions->grenade_throw_count = 0;
 				actions->grenade_cancelled = false;
-				function_e7730(unit_index);
-				function_e7900(unit_index, false, &throw_request->origin, &throw_request->direction);
+				unit_action_create_held_grenade(unit_index);
+				unit_action_release_grenade(unit_index, false, &throw_request->origin, &throw_request->direction);
 				goto done;
 			}
 
-			if (!(animate && function_113e90(unit_index, 0x1000006c, 0.1335f, &channel, 0)) &&
-				!function_113e90(unit_index, 0xd000021, 0.1335f, &channel, 0))
+			if (!(animate && unit_animation_play_name(unit_index, 0x1000006c, 0.1335f, &channel, 0)) &&
+				!unit_animation_play_name(unit_index, 0xd000021, 0.1335f, &channel, 0))
 			{
 				goto done;
 			}
@@ -1149,18 +1151,18 @@ bool __stdcall function_e7fb0(long unit_index, s_unit_request *request)
 			real event_time = channel->get_event_time();
 
 			if (event_time >= 0.0f)
-				actions->grenade_throw_maximum = (char)function_1469f0(event_time);
+				actions->grenade_throw_maximum = (char)game_time_seconds_to_ticks(event_time);
 			if (unit->parent_object_index == NONE)
 			{
-				function_edff0(unit_index);
-				function_ee7f0(unit_index, 0x1a + (animate != false));
-				function_c86e0(unit_index, 0);
+				unit_action_face_aim(unit_index);
+				unit_set_first_person_state(unit_index, 0x1a + (animate != false));
+				unit_zoom_cancel(unit_index, 0);
 			}
 			if (*(long *)((byte *)grenade + 8) != NONE)
-				function_176780(unit_index, NULL, 0.0f, *(long *)((byte *)grenade + 8), 0.0f, NULL, NULL);
+				effect_start_at_object_position(unit_index, NULL, 0.0f, *(long *)((byte *)grenade + 8), 0.0f, NULL, NULL);
 			if (*(long *)((byte *)grenade + 0x20) != NONE)
-				function_bbe90(*(long *)((byte *)grenade + 0x20));
-			function_a8c10(unit_index);
+				object_definition_request_without_bitmaps(*(long *)((byte *)grenade + 0x20));
+			simulation_event_send_grenade_start(unit_index);
 			result = true;
 		}
 		/* a started throw marks the grenade action active */
@@ -1171,10 +1173,10 @@ done:
 	return result;
 }
 
-bool function_114040(long unit_index, long name);
-bool __stdcall function_100130(long weapon_index, bool immediate);
-void __stdcall function_104080(long weapon_index);
-void function_10cd50(long weapon_index);
+bool unit_animation_is_playing_name(long unit_index, long name);
+bool __stdcall weapon_begin_stow(long weapon_index, bool immediate);
+void __stdcall weapon_clear_triggers_and_magazines(long weapon_index);
+void item_put_in_inventory(long weapon_index);
 
 /* the grenade throw: into the hand, then released, then waiting for the
    throw animation to end */
@@ -1189,14 +1191,14 @@ bool __stdcall unit_action_throw_grenade_update(long unit_index, long type)
 	{
 	case 1:
 		if (count >= 2)
-			function_e7730(unit_index);
+			unit_action_create_held_grenade(unit_index);
 		break;
 	case 2:
 		if (count >= actions->grenade_throw_maximum)
-			function_e7900(unit_index, false, NULL, NULL);
+			unit_action_release_grenade(unit_index, false, NULL, NULL);
 		break;
 	case 3:
-		if (!function_114040(unit_index, 0xd000021) && !function_114040(unit_index, 0x1000006c))
+		if (!unit_animation_is_playing_name(unit_index, 0xd000021) && !unit_animation_is_playing_name(unit_index, 0x1000006c))
 		{
 			actions->grenade_state = 0;
 			result = false;
@@ -1212,13 +1214,13 @@ void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long type)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 
-	function_e7900(unit_index, true, NULL, NULL);
+	unit_action_release_grenade(unit_index, true, NULL, NULL);
 	actions->grenade_state = 0;
 }
 
 /* puts away the weapon in a unit's hand */
 // @retail 0xe8460
-void function_e8460(long unit_index, bool primary)
+void unit_action_stow_weapon(long unit_index, bool primary)
 {
 	s_record_pool *objects = g_4e0300;
 	long hand = !primary;
@@ -1228,20 +1230,20 @@ void function_e8460(long unit_index, bool primary)
 	{
 		s_unit_action_unit *current = ((s_unit_action_header *)objects->data)[unit_index & 0xffff].unit;
 
-		function_1015a0(weapon_index);
-		function_100130(weapon_index, true);
+		weapon_finish_late_reloads(weapon_index);
+		weapon_begin_stow(weapon_index, true);
 		*(short *)((byte *)UNIT_ACTION_UNIT_GET(weapon_index) + 0x16e) = 0;
-		function_104080(weapon_index);
-		function_10cd50(weapon_index);
+		weapon_clear_triggers_and_magazines(weapon_index);
+		item_put_in_inventory(weapon_index);
 		(&current->current_weapon_index)[hand] = NONE;
-		function_ee7f0(unit_index, primary ? 0x18 : 0x19);
+		unit_set_first_person_state(unit_index, primary ? 0x18 : 0x19);
 	}
 }
 
 /* starts putting away the weapon in a unit's hand: its put away animation,
    or at once */
 // @retail 0xe8510
-bool function_e8510(long unit_index, bool immediate, bool silent, bool primary)
+bool unit_action_holster_weapon(long unit_index, bool immediate, bool silent, bool primary)
 {
 	long weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), !primary);
 	bool result = true;
@@ -1250,7 +1252,7 @@ bool function_e8510(long unit_index, bool immediate, bool silent, bool primary)
 	{
 		long name = primary ? 0x8000025 : 0xd000539;
 
-		if (function_114040(unit_index, name) && !immediate)
+		if (unit_animation_is_playing_name(unit_index, name) && !immediate)
 		{
 			result = false;
 		}
@@ -1258,28 +1260,28 @@ bool function_e8510(long unit_index, bool immediate, bool silent, bool primary)
 		{
 			result = true;
 		}
-		else if (function_100130(weapon_index, immediate))
+		else if (weapon_begin_stow(weapon_index, immediate))
 		{
-			function_c86e0(unit_index, 0);
+			unit_zoom_cancel(unit_index, 0);
 			if (!silent)
-				function_ee7f0(unit_index, primary ? 0x12 : 0x13);
-			result = function_113e90(unit_index, name, 0.267f, NULL, primary ? 0 : 3) ? immediate : true;
+				unit_set_first_person_state(unit_index, primary ? 0x12 : 0x13);
+			result = unit_animation_play_name(unit_index, name, 0.267f, NULL, primary ? 0 : 3) ? immediate : true;
 		}
 		if (result)
-			function_e8460(unit_index, primary);
+			unit_action_stow_weapon(unit_index, primary);
 	}
 	return result;
 }
 
-bool function_10fd40(long unit_index, long action_name, long state_name, bool flag);
-byte function_10fcd0(long unit_index, long unknown, long state_name, long action_name);
-void __stdcall function_d0870(long weapon_index, long unit_index, long secondary);
-void __stdcall function_fff40(long weapon_index, bool silent, bool immediate);
+bool unit_animation_set_weapon(long unit_index, long action_name, long state_name, bool flag);
+byte unit_animation_supports_weapon(long unit_index, long unknown, long state_name, long action_name);
+void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, long secondary);
+void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate);
 
 /* a unit's weapon animations: its vehicle seat's weapon's, or the
    default */
 // @retail 0xe8620
-void __stdcall function_e8620(long unit_index, bool flag)
+void __stdcall unit_action_reset_weapon_animations(long unit_index, bool flag)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	long state_name = 0x7000001;
@@ -1298,13 +1300,13 @@ void __stdcall function_e8620(long unit_index, bool flag)
 			action_name = *(long *)(s_type_67e06b + 0x28c);
 		}
 	}
-	function_10fd40(unit_index, action_name, state_name, flag);
+	unit_animation_set_weapon(unit_index, action_name, state_name, flag);
 }
 
 /* takes out the weapon in a unit's slot for a hand: its animations and
    ready animation */
 // @retail 0xe8720
-void __stdcall function_e8720(long unit_index, long unknown, bool immediate, bool silent, bool primary)
+void __stdcall unit_action_draw_weapon(long unit_index, long unknown, bool immediate, bool silent, bool primary)
 {
 	s_record_pool *objects = g_4e0300;
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
@@ -1330,7 +1332,7 @@ void __stdcall function_e8720(long unit_index, long unknown, bool immediate, boo
 		{
 			if (unit->current_weapon_indices[i] == slot)
 			{
-				function_e8620(unit_index, primary);
+				unit_action_reset_weapon_animations(unit_index, primary);
 				return;
 			}
 		}
@@ -1343,23 +1345,23 @@ void __stdcall function_e8720(long unit_index, long unknown, bool immediate, boo
 
 			if (has_other)
 				state_name = 0x400054b;
-			if (function_10fcd0(unit_index, unknown, state_name, *(long *)(s_type_67e06b + 0x28c)) || is_vehicle)
+			if (unit_animation_supports_weapon(unit_index, unknown, state_name, *(long *)(s_type_67e06b + 0x28c)) || is_vehicle)
 			{
-				function_10fd40(unit_index, *(long *)(s_type_67e06b + 0x28c), state_name, primary);
+				unit_animation_set_weapon(unit_index, *(long *)(s_type_67e06b + 0x28c), state_name, primary);
 			}
 			else if (unit->seat_index == NONE)
 			{
-				function_e8620(unit_index, primary);
+				unit_action_reset_weapon_animations(unit_index, primary);
 				return;
 			}
 
-			function_d0870(weapon_index, unit_index, hand);
+			unit_attach_weapon_to_hand(weapon_index, unit_index, hand);
 			unit->current_weapon_indices[hand] = (char)slot;
 			unit->weapon_ready_times[slot] = g_510c54->game_time;
 
-			bool animate = function_ee8a0(unit_index, primary != false);
+			bool animate = unit_weapon_is_awaiting_recovery(unit_index, primary != false);
 
-			function_fff40(weapon_index, silent, immediate);
+			weapon_begin_draw(weapon_index, silent, immediate);
 			if (!silent)
 			{
 				long type = 0x14;
@@ -1374,21 +1376,21 @@ void __stdcall function_e8720(long unit_index, long unknown, bool immediate, boo
 					if (animate)
 						type = 0x16;
 				}
-				function_ee7f0(unit_index, type);
+				unit_set_first_person_state(unit_index, type);
 			}
-			function_c86e0(unit_index, 0);
+			unit_zoom_cancel(unit_index, 0);
 			if (immediate || has_other && primary)
 				return;
 			if (animate &&
-				function_113e90(unit_index, primary ? 0x1000006e : 0x15000538, 0.267f, NULL, primary ? 0 : 3))
+				unit_animation_play_name(unit_index, primary ? 0x1000006e : 0x15000538, 0.267f, NULL, primary ? 0 : 3))
 			{
 				return;
 			}
-			function_113e90(unit_index, primary ? 0x5000024 : 0xa000537, 0.267f, NULL, primary ? 0 : 3);
+			unit_animation_play_name(unit_index, primary ? 0x5000024 : 0xa000537, 0.267f, NULL, primary ? 0 : 3);
 			return;
 		}
 	}
-	function_e8620(unit_index, primary);
+	unit_action_reset_weapon_animations(unit_index, primary);
 }
 
 /* the request to switch weapons (types 8 and 18) */
@@ -1400,10 +1402,10 @@ struct s_unit_request_weapon_switch
 	byte unknown06[0x20 - 0x6];
 };
 
-bool __stdcall function_cd6a0(long unit_index, long unknown, long weapon_index);
-bool function_1140b0(long unit_index, long name);
-void function_105fa0(long weapon_index, long unknown);
-bool function_100350(long weapon_index);
+bool __stdcall unit_can_ready_weapon(long unit_index, long unknown, long weapon_index);
+bool unit_animation_stop_name(long unit_index, long name);
+void weapon_notify_player_view(long weapon_index, long unknown);
+bool weapon_return_from_stowed_state(long weapon_index);
 
 /* switches the weapon in a hand (types 8 and 18: the first and second
    hand) */
@@ -1418,20 +1420,20 @@ bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *reques
 	bool result = false;
 
 	if (switch_request->immediate ||
-		unit->weapon_slots[hand] != (&unit->current_weapon_index)[hand] && !function_110ab0(unit_index) &&
+		unit->weapon_slots[hand] != (&unit->current_weapon_index)[hand] && !unit_animation_blocks_new_action(unit_index) &&
 		!TEST_FIELD_BIT((UNIT_ACTION_UNIT_GET(unit_index)->flags_134 >> 25) & 1) && !unit_action_active(unit_index, 0x16))
 	{
-		long weapon_index = function_cbd50(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->weapon_slots[hand]);
+		long weapon_index = unit_inventory_weapon_index(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->weapon_slots[hand]);
 
-		if (unit->weapon_slots[hand] == NONE || weapon_index != NONE && function_cd6a0(unit_index, NONE, weapon_index))
+		if (unit->weapon_slots[hand] == NONE || weapon_index != NONE && unit_can_ready_weapon(unit_index, NONE, weapon_index))
 		{
-			function_e69c0(unit_index, 0);
-			function_e69c0(unit_index, 0xa);
-			function_e69c0(unit_index, 0x1b);
-			function_e69c0(unit_index, 0x16);
-			if (function_e8510(unit_index, switch_request->immediate, switch_request->silent, primary))
+			unit_action_interrupt(unit_index, 0);
+			unit_action_interrupt(unit_index, 0xa);
+			unit_action_interrupt(unit_index, 0x1b);
+			unit_action_interrupt(unit_index, 0x16);
+			if (unit_action_holster_weapon(unit_index, switch_request->immediate, switch_request->silent, primary))
 			{
-				function_e8720(unit_index, 0x7000101, switch_request->silent, switch_request->silent, primary);
+				unit_action_draw_weapon(unit_index, 0x7000101, switch_request->silent, switch_request->silent, primary);
 			}
 			else
 			{
@@ -1447,7 +1449,7 @@ bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *reques
 
 /* a weapon switch waiting for the old weapon to be put away */
 // @retail 0xe8b20
-bool __stdcall function_e8b20(long unit_index, long type)
+bool __stdcall unit_action_advance_weapon_change(long unit_index, long type)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	bool primary = type == 8;
@@ -1456,21 +1458,21 @@ bool __stdcall function_e8b20(long unit_index, long type)
 
 	if (unit->weapon_slots[hand] == (&unit->current_weapon_index)[hand])
 	{
-		if (function_1140b0(unit_index, primary ? 0x8000025 : 0xd000539))
+		if (unit_animation_stop_name(unit_index, primary ? 0x8000025 : 0xd000539))
 		{
 			long weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), hand);
 
 			if (weapon_index != NONE)
 			{
-				function_105fa0(weapon_index, 0);
-				function_100350(weapon_index);
+				weapon_notify_player_view(weapon_index, 0);
+				weapon_return_from_stowed_state(weapon_index);
 			}
 		}
 		result = false;
 	}
-	else if (!function_110ab0(unit_index) && function_e8510(unit_index, false, false, primary))
+	else if (!unit_animation_blocks_new_action(unit_index) && unit_action_holster_weapon(unit_index, false, false, primary))
 	{
-		function_e8720(unit_index, 0x7000101, false, false, primary);
+		unit_action_draw_weapon(unit_index, 0x7000101, false, false, primary);
 		result = false;
 	}
 	return result;
@@ -1488,8 +1490,8 @@ void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long type)
 
 	if (bit_vector_test(UNIT_ACTIONS_GET(unit)->active, type))
 	{
-		function_e8510(unit_index, true, false, primary);
-		function_e8720(unit_index, 0x7000101, false, false, primary);
+		unit_action_holster_weapon(unit_index, true, false, primary);
+		unit_action_draw_weapon(unit_index, 0x7000101, false, false, primary);
 	}
 }
 
@@ -1499,16 +1501,16 @@ void __stdcall unit_action_weapon_switch_finished(long unit_index, long type)
 {
 	bool primary = type == 8;
 
-	function_e8510(unit_index, true, false, primary);
-	function_e8720(unit_index, 0x7000101, false, false, primary);
+	unit_action_holster_weapon(unit_index, true, false, primary);
+	unit_action_draw_weapon(unit_index, 0x7000101, false, false, primary);
 }
 
 struct s_object;
-bool function_cd660(long unit_index);
-void function_101740(long weapon_index, long other_index);
-void function_ce920(long unit_index, long slot_index, long mode, bool flag);
-s_object *function_badc0(long object_index, dword type_mask);
-void __stdcall function_191f3a(long value, long definition_index);
+bool unit_is_dual_wielding(long unit_index);
+void weapon_merge_ammunition(long weapon_index, long other_index);
+void unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, bool flag);
+s_object *object_try_get(long object_index, dword type_mask);
+void __stdcall hud_message_expire_item_count(long value, long definition_index);
 
 /* a player's short at +0x28 (the players data, 0x21c bytes each) */
 PRIVATE inline short unit_action_player_value28_get(long player_index)
@@ -1540,7 +1542,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 			mode = 3;
 			flag = primary;
 		}
-		else if (function_cd660(unit_index))
+		else if (unit_is_dual_wielding(unit_index))
 		{
 			mode = 2;
 			flag = !*((bool *)request + 4);
@@ -1556,24 +1558,24 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 		if (other_index != NONE &&
 			UNIT_ACTION_UNIT_GET(weapon_index)->definition_index == UNIT_ACTION_UNIT_GET(other_index)->definition_index)
 		{
-			function_101740(other_index, weapon_index);
+			weapon_merge_ammunition(other_index, weapon_index);
 		}
-		function_e69c0(unit_index, 8);
-		function_e69c0(unit_index, 0x12);
-		function_e69c0(unit_index, 0);
-		function_e69c0(unit_index, 0xa);
-		function_e69c0(unit_index, 0x1b);
-		function_e69c0(unit_index, 0x16);
-		function_e8460(unit_index, primary);
-		function_ce920(unit_index, slot, mode, flag);
-		function_e8720(unit_index, 0x7000101, false, false, primary);
+		unit_action_interrupt(unit_index, 8);
+		unit_action_interrupt(unit_index, 0x12);
+		unit_action_interrupt(unit_index, 0);
+		unit_action_interrupt(unit_index, 0xa);
+		unit_action_interrupt(unit_index, 0x1b);
+		unit_action_interrupt(unit_index, 0x16);
+		unit_action_stow_weapon(unit_index, primary);
+		unit_remove_weapon_from_slot(unit_index, slot, mode, flag);
+		unit_action_draw_weapon(unit_index, 0x7000101, false, false, primary);
 
 		if (unit_get_player_index(unit_index) != NONE)
 		{
 			long value = unit_action_player_value28_get(unit_get_player_index(unit_index));
 
 			if (value != NONE)
-				function_191f3a(value, UNIT_ACTION_UNIT_GET(weapon_index)->definition_index);
+				hud_message_expire_item_count(value, UNIT_ACTION_UNIT_GET(weapon_index)->definition_index);
 		}
 		result = true;
 	}
@@ -1589,10 +1591,10 @@ struct s_unit_request_pickup_weapon
 	byte unknown0a[0x20 - 0xa];
 };
 
-bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes);
-bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode);
-void __stdcall function_191fab(long definition_index, long value);
-void __stdcall function_1ca260(long actor_index, long weapon_index, long player_index, long other_weapon_index);
+bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
+bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
+void __stdcall hud_message_show_item_pickup(long definition_index, long value);
+void __stdcall ai_on_weapon_trade(long actor_index, long weapon_index, long player_index, long other_weapon_index);
 
 /* picks up a weapon (type 20), in the way the request's mode asks */
 // @retail 0xe9000
@@ -1603,7 +1605,7 @@ bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *reques
 	bool result = false;
 	bool modes[4];
 
-	if (*(long *)((byte *)weapon + 0x154) == NONE && function_cd7b0(unit_index, pickup->weapon_index, modes))
+	if (*(long *)((byte *)weapon + 0x154) == NONE && unit_get_weapon_pickup_options(unit_index, pickup->weapon_index, modes))
 	{
 		bool allowed;
 
@@ -1611,7 +1613,7 @@ bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *reques
 		{
 		case 0:
 		case 1:
-			allowed = modes[0] && function_cbd50(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_weapon_index) == NONE;
+			allowed = modes[0] && unit_inventory_weapon_index(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_weapon_index) == NONE;
 			break;
 		case 3:
 			allowed = modes[0];
@@ -1630,17 +1632,17 @@ bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *reques
 		}
 		if (allowed)
 		{
-			function_e69c0(unit_index, 8);
-			function_e69c0(unit_index, 0x12);
-			function_e69c0(unit_index, 0);
-			function_e69c0(unit_index, 0xa);
-			function_e69c0(unit_index, 0x1b);
-			function_e69c0(unit_index, 0x16);
-			if (function_cd0c0(unit_index, pickup->weapon_index, pickup->mode))
+			unit_action_interrupt(unit_index, 8);
+			unit_action_interrupt(unit_index, 0x12);
+			unit_action_interrupt(unit_index, 0);
+			unit_action_interrupt(unit_index, 0xa);
+			unit_action_interrupt(unit_index, 0x1b);
+			unit_action_interrupt(unit_index, 0x16);
+			if (unit_give_weapon(unit_index, pickup->weapon_index, pickup->mode))
 			{
-				function_191fab(weapon->definition_index,
+				hud_message_show_item_pickup(weapon->definition_index,
 					unit_get_player_index(unit_index) == NONE ? NONE : unit_action_player_value28_get(unit_get_player_index(unit_index)));
-				function_c86e0(unit_index, 0);
+				unit_zoom_cancel(unit_index, 0);
 				result = true;
 			}
 		}
@@ -1653,7 +1655,7 @@ done:
    in exchange (type 21); each weapon is read through its own copy of the
    object pool */
 // @retail 0xe9190
-bool __stdcall function_e9190(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request)
 {
 	s_record_pool *objects = g_4e0300;
 	s_record_pool *other_objects = g_4e0300;
@@ -1674,24 +1676,24 @@ bool __stdcall function_e9190(long unit_index, s_unit_request *request)
 			drop.type = 9;
 			*((bool *)&drop + 4) = true;
 			unit_action_drop_weapon(unit_index, &drop);
-			given = function_cd0c0(player_unit_index, weapon_index, 4);
+			given = unit_give_weapon(player_unit_index, weapon_index, 4);
 			if (given)
 			{
 				bool taken = false;
 
 				if (other_weapon_index != NONE)
-					taken = function_cd0c0(unit_index, other_weapon_index, 3);
+					taken = unit_give_weapon(unit_index, other_weapon_index, 3);
 				if (unit->unknown12c != NONE)
 				{
 					if (taken)
-						function_1ca260(unit->unknown12c, weapon_index, *(long *)((byte *)request + 4), other_weapon_index);
+						ai_on_weapon_trade(unit->unknown12c, weapon_index, *(long *)((byte *)request + 4), other_weapon_index);
 					else
-						function_1ca260(unit->unknown12c, weapon_index, *(long *)((byte *)request + 4), NONE);
+						ai_on_weapon_trade(unit->unknown12c, weapon_index, *(long *)((byte *)request + 4), NONE);
 				}
 			}
 			else
 			{
-				function_cd0c0(unit_index, weapon_index, 3);
+				unit_give_weapon(unit_index, weapon_index, 3);
 			}
 		}
 	}
@@ -1700,17 +1702,17 @@ bool __stdcall function_e9190(long unit_index, s_unit_request *request)
 
 /* plays an animation on a unit and on its child units */
 // @retail 0xe92e0
-bool __stdcall function_e92e0(long object_index, long name)
+bool __stdcall unit_action_play_animation_tree(long object_index, long name)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(object_index);
-	bool result = function_113e90(object_index, name, 0.0f, NULL, 0);
+	bool result = unit_animation_play_name(object_index, name, 0.0f, NULL, 0);
 
 	for (long child_index = *(long *)((byte *)unit + 0x10); child_index != NONE; )
 	{
 		s_unit_action_header *header = UNIT_ACTION_HEADER_GET(child_index);
 		s_unit_action_unit *child = header->unit;
 
-		if ((TEST_FIELD_BIT((child->object_flags >> 26) & 1)) && ((1 << header->type) & 3) && function_e92e0(child_index, name))
+		if ((TEST_FIELD_BIT((child->object_flags >> 26) & 1)) && ((1 << header->type) & 3) && unit_action_play_animation_tree(child_index, name))
 			result = true;
 		child_index = *(long *)((byte *)child + 0xc);
 	}
@@ -1737,7 +1739,7 @@ PRIVATE __forceinline bool unit_action_pause(long unit_index, s_unit_request *re
 {
 	bool result = false;
 
-	if (function_e92e0(unit_index, name))
+	if (unit_action_play_animation_tree(unit_index, name))
 	{
 		result = true;
 		if (*((byte *)request + 4) == 1)
@@ -1786,22 +1788,22 @@ PRIVATE __forceinline bool unit_action_pause(long unit_index, s_unit_request *re
 
 /* pauses a unit's animation (type 23) */
 // @retail 0xe9370
-bool __stdcall function_e9370(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_play_rise(long unit_index, s_unit_request *request)
 {
 	return unit_action_pause(unit_index, request, 0x700005c);
 }
 
 /* pauses a unit's animation (type 24) */
 // @retail 0xe9500
-bool __stdcall function_e9500(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_play_fall(long unit_index, s_unit_request *request)
 {
 	return unit_action_pause(unit_index, request, 0x700005d);
 }
 
-bool __stdcall function_10f430(long unit_index, long field_7c, long state_name, long weapon_name, long action_name,
+bool __stdcall unit_animation_base_change(long unit_index, long field_7c, long state_name, long weapon_name, long action_name,
 	real blend, bool flags, long mode);
-__declspec(noinline) void function_edfa0(long unit_index, point2f const *facing);
-__declspec(noinline) void function_ba3d0(long unit_index);
+__declspec(noinline) void unit_action_set_horizontal_facing(long unit_index, point2f const *facing);
+__declspec(noinline) void object_cancel_pose_blend(long unit_index);
 
 /* the request to play an animation impulse (type 25) */
 struct s_unit_request_impulse
@@ -1818,13 +1820,13 @@ struct s_unit_request_impulse
 /* plays an animation impulse (type 25), from the unit's idle state (or its
    alternate one) */
 // @retail 0xe9690
-bool __stdcall function_e9690(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request)
 {
 	s_unit_request_impulse *impulse = (s_unit_request_impulse *)request;
 	bool result = false;
 	bool alternate = false;
 
-	if (function_e7020(unit_index, &alternate, impulse->name))
+	if (unit_action_animation_has_requested(unit_index, &alternate, impulse->name))
 	{
 		real blend = 0.0f;
 
@@ -1838,15 +1840,15 @@ bool __stdcall function_e9690(long unit_index, s_unit_request *request)
 			break;
 		}
 		if (alternate)
-			function_10f430(unit_index, 0x6000086, 0x7000101, 0x7000101, 0x400000c, blend, 0, 0);
-		if (function_113e90(unit_index, impulse->name, blend, NULL, 0))
+			unit_animation_base_change(unit_index, 0x6000086, 0x7000101, 0x7000101, 0x400000c, blend, 0, 0);
+		if (unit_animation_play_name(unit_index, impulse->name, blend, NULL, 0))
 		{
 			s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 			word *animation_flags = (word *)((byte *)unit + unit->unknown33e);
 
 			*animation_flags |= 1;
 			if (impulse->face && unit->parent_object_index == NONE)
-				function_edfa0(unit_index, (point2f const *)&impulse->facing);
+				unit_action_set_horizontal_facing(unit_index, (point2f const *)&impulse->facing);
 			result = true;
 		}
 	}
@@ -1854,28 +1856,29 @@ bool __stdcall function_e9690(long unit_index, s_unit_request *request)
 }
 
 /* plays an animation on a unit, facing it the way the animation asks */
-__declspec(noinline) bool function_e9780(long unit_index, long name, bool keep, vector3f const *facing, c_animation_channel **channel_out);
+__declspec(noinline) bool unit_action_play_facing_animation(long unit_index, long name, bool keep, vector3f const *facing, c_animation_channel **channel_out);
 
+// Starts an animation and aligns an unparented unit with the supplied direction or its aim when needed.
 // @retail 0xe9780
-bool function_e9780(long unit_index, long name, bool keep, vector3f const *facing, c_animation_channel **channel_out)
+bool unit_action_play_facing_animation(long unit_index, long name, bool keep, vector3f const *facing, c_animation_channel **channel_out)
 {
 	bool result = false;
 	c_animation_channel *channel = NULL;
 
-	if (function_113e90(unit_index, name, 0.0f, &channel, 0))
+	if (unit_animation_play_name(unit_index, name, 0.0f, &channel, 0))
 	{
 		s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
 		if (!keep)
-			function_ba3d0(unit_index);
-		s_animation *animation = channel->function_1c6440();
+			object_cancel_pose_blend(unit_index);
+		s_animation *animation = channel->animation_channel_get_clip();
 
 		if (!animation->type && unit->parent_object_index == NONE)
 		{
 			if (facing)
-				function_edfa0(unit_index, (point2f const *)facing);
+				unit_action_set_horizontal_facing(unit_index, (point2f const *)facing);
 			else
-				function_edff0(unit_index);
+				unit_action_face_aim(unit_index);
 		}
 		result = true;
 	}
@@ -1895,8 +1898,8 @@ struct s_unit_request_melee
 	byte unknown14[0x20 - 0x14];
 };
 
-long function_10f5f0(long object_index);
-bool function_e4050(long object_index);
+long unit_animation_get_name(long object_index);
+bool biped_is_airborne(long object_index);
 
 /* a melee attack (type 26): the animation for the unit's state and the
    melee type */
@@ -1906,7 +1909,7 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 	s_unit_request_melee *melee = (s_unit_request_melee *)request;
 	bool result = false;
 
-	if (!function_110ab0(unit_index))
+	if (!unit_animation_blocks_new_action(unit_index))
 	{
 		s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
@@ -1914,12 +1917,12 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 		{
 			byte *definition = g_4e3b44[unit->definition_index & 0xffff].bytes;
 			s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
-			long state_name = function_10f5f0(unit_index);
+			long state_name = unit_animation_get_name(unit_index);
 			long name = NONE;
 			bool airborne = false;
 
 			if (unit->object_type == 0)
-				airborne = function_e4050(unit_index);
+				airborne = biped_is_airborne(unit_index);
 			if (state_name == 0xd00003f)
 			{
 				name = 0xa000040;
@@ -1947,10 +1950,10 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 				}
 			}
 
-			if (function_e9780(unit_index, name, true, melee->face ? &melee->facing : NULL, NULL))
+			if (unit_action_play_facing_animation(unit_index, name, true, melee->face ? &melee->facing : NULL, NULL))
 			{
 				if (TEST_FIELD_BIT((*(dword *)(definition + 0xbc) >> 8) & 1))
-					function_10f430(unit_index, 0x7000101, 0x7000101, 0x7000101, 0xc000043, 0.0f, 0, 2);
+					unit_animation_base_change(unit_index, 0x7000101, 0x7000101, 0x7000101, 0xc000043, 0.0f, 0, 2);
 				actions->active[0] |= 0x4000000;
 				result = true;
 			}
@@ -1979,7 +1982,7 @@ s_animation const *first_person_weapon_animation_get(long weapon_index, long ani
 
 /* a random melee animation of a weapon's first person animations */
 // @retail 0xe99a0
-s_unit_action_melee_animation const *__stdcall function_e99a0(long weapon_index)
+s_unit_action_melee_animation const *__stdcall unit_action_choose_melee_animation(long weapon_index)
 {
 	long indices[4];
 	long count = 0;
@@ -1995,8 +1998,8 @@ s_unit_action_melee_animation const *__stdcall function_e99a0(long weapon_index)
 	return NULL;
 }
 
-void function_dee60(long unit_index, long target_index, bool flag);
-s_object *function_bae20(long object_index, dword type_mask);
+void biped_set_melee_target(long unit_index, long target_index, bool flag);
+s_object *object_try_get_bounded(long object_index, dword type_mask);
 
 /* a float rounded to an integer (fld, fistp) */
 __forceinline long unit_action_round_long(real value)
@@ -2019,7 +2022,7 @@ __forceinline char unit_action_round(real value)
 /* starts a melee attack: the animation for the attack's mode (or the next
    in a combo), its damage frames, and the lunge */
 // @retail 0xe9a20
-bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byte flags)
+bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long target_index, byte flags)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
@@ -2077,7 +2080,7 @@ bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byt
 	case 0xe00060a:
 		if (mode == 2)
 		{
-			if (is_biped && function_e4050(unit_index))
+			if (is_biped && biped_is_airborne(unit_index))
 			{
 				name = 0x130005bc;
 				type = 0x27;
@@ -2094,7 +2097,7 @@ bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byt
 		{
 			if (weapon_index != NONE)
 			{
-				s_unit_action_melee_animation const *animation = function_e99a0(weapon_index);
+				s_unit_action_melee_animation const *animation = unit_action_choose_melee_animation(weapon_index);
 
 				if (animation)
 				{
@@ -2122,7 +2125,7 @@ bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byt
 	{
 		c_animation_channel *channel = NULL;
 
-		if (!function_e9780(unit_index, name, false, NULL, &channel))
+		if (!unit_action_play_facing_animation(unit_index, name, false, NULL, &channel))
 		{
 			switch (name)
 			{
@@ -2132,15 +2135,15 @@ bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byt
 			case 0xe000608:
 			case 0xe000609:
 			case 0xe00060a:
-				if (!function_e9780(unit_index, 0xe000607, false, NULL, &channel))
-					function_e9780(unit_index, 0x500000a, false, NULL, &channel);
+				if (!unit_action_play_facing_animation(unit_index, 0xe000607, false, NULL, &channel))
+					unit_action_play_facing_animation(unit_index, 0x500000a, false, NULL, &channel);
 				break;
 			case 0xe000607:
-				function_e9780(unit_index, 0x500000a, false, NULL, &channel);
+				unit_action_play_facing_animation(unit_index, 0x500000a, false, NULL, &channel);
 				break;
 			}
 		}
-		function_ee7f0(unit_index, type);
+		unit_set_first_person_state(unit_index, type);
 		if (name != 0xa0005bb && name != 0x130005bc)
 		{
 			s_animation const *animation = NULL;
@@ -2148,22 +2151,22 @@ bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byt
 			if (weapon_index != NONE && first_person_name != NONE)
 				animation = first_person_weapon_animation_get(weapon_index, first_person_name, NULL);
 			if (!animation && channel)
-				animation = channel->function_1c6440();
+				animation = channel->animation_channel_get_clip();
 			if (animation)
 			{
 				if (is_biped && target_index != NONE)
-					function_dee60(unit_index, target_index, false);
+					biped_set_melee_target(unit_index, target_index, false);
 
-				long damage_frame = function_1dae20(animation);
-				long end_frame = function_1dae50(animation);
+				long damage_frame = animation_primary_event_frame(animation);
+				long end_frame = animation_secondary_event_frame(animation);
 				long frame_count = animation->frame_count;
 
 				if (damage_frame != NONE)
-					actions->melee_damage_ticks = (char)function_1469f0(damage_frame * 0.033333335f);
+					actions->melee_damage_ticks = (char)game_time_seconds_to_ticks(damage_frame * 0.033333335f);
 				else
 					actions->melee_damage_ticks = NONE;
 				if (end_frame != NONE)
-					actions->melee_end_ticks = (char)function_1469f0(end_frame * 0.033333335f);
+					actions->melee_end_ticks = (char)game_time_seconds_to_ticks(end_frame * 0.033333335f);
 				else
 					actions->melee_end_ticks = NONE;
 				real seconds = frame_count * 0.033333335f;
@@ -2180,10 +2183,10 @@ bool __stdcall function_e9a20(long unit_index, long mode, long target_index, byt
 
 				if (*(real *)((byte *)unit + 0x1e4) >= 1.0f)
 					lunge_target_index = *(long *)((byte *)unit + 0x1c8);
-				if (lunge_target_index == NONE || !function_bae20(lunge_target_index, 3))
+				if (lunge_target_index == NONE || !object_try_get_bounded(lunge_target_index, 3))
 					lunge_target_index = target_index;
 				if (lunge_target_index != NONE)
-					function_dee60(unit_index, lunge_target_index, true);
+					biped_set_melee_target(unit_index, lunge_target_index, true);
 			}
 			actions->melee_damage_ticks = NONE;
 			actions->melee_end_ticks = NONE;
@@ -2222,8 +2225,8 @@ struct s_unit_request_melee_attack
 	byte unknown0c[0x20 - 0xc];
 };
 
-void __stdcall function_a8cf0(long unit_index, long target_index, long mode);
-void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale);
+void __stdcall simulation_event_send_melee_start(long unit_index, long target_index, long mode);
+void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real scale);
 
 /* a melee attack (type 27): its animation, once any earlier one has
    passed its end frame */
@@ -2255,20 +2258,20 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	if (!(TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), 0x1b)) &&
 		(actions->melee_end_ticks == NONE || actions->melee_counter < actions->melee_end_ticks)) && can_melee)
 	{
-		function_e69c0(unit_index, 8);
-		function_e69c0(unit_index, 0x12);
-		function_e69c0(unit_index, 0);
-		function_e69c0(unit_index, 0xa);
+		unit_action_interrupt(unit_index, 8);
+		unit_action_interrupt(unit_index, 0x12);
+		unit_action_interrupt(unit_index, 0);
+		unit_action_interrupt(unit_index, 0xa);
 
 		s_unit_request stop;
 
 		memset(&stop, 0, sizeof(stop));
 		stop.type = 0x13;
-		function_e6900(unit_index, &stop);
-		function_c86e0(unit_index, 0);
-		if (function_e9a20(unit_index, melee->mode, melee->target_index, melee->flags))
+		unit_request_dispatch(unit_index, &stop);
+		unit_zoom_cancel(unit_index, 0);
+		if (unit_action_start_melee_strike(unit_index, melee->mode, melee->target_index, melee->flags))
 		{
-			function_a8cf0(unit_index, melee->target_index, melee->mode);
+			simulation_event_send_melee_start(unit_index, melee->target_index, melee->mode);
 			result = true;
 		}
 	}
@@ -2289,7 +2292,7 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long type)
 
 		if (actions->melee_counter == actions->melee_damage_ticks)
 		{
-			function_cf3d0(unit_index, actions->melee_name, actions->melee_flags,
+			unit_strike_melee(unit_index, actions->melee_name, actions->melee_flags,
 				(real)(byte)actions->melee_unknown31 * 0.0039215689f);
 		}
 		if (actions->melee_name == 0xa0005bb || actions->melee_name == 0x130005bc)
@@ -2306,7 +2309,7 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long type)
 		}
 		if (++actions->melee_counter < actions->melee_ticks && !finished)
 			return true;
-		result = function_e9a20(unit_index, 0, NONE, actions->melee_flags);
+		result = unit_action_start_melee_strike(unit_index, 0, NONE, actions->melee_flags);
 	}
 	if (!result)
 	{
@@ -2322,37 +2325,37 @@ void __stdcall unit_action_melee_attack_interrupted(long unit_index, long type)
 	UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index))->melee_name = NONE;
 }
 
-bool __stdcall function_c92c0(long unit_index, long vehicle_index, short seat_index, long *a, bool *b);
-void function_e5930(long unit_index);
-long __stdcall function_c7160(long unit_index, short seat_index, long vehicle_index, long a, long b);
-bool function_bbe60(long tag_index);
-void function_ce040(long unit_index);
-void function_141590(transform4x3f const *in, transform4x3f *out);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void __stdcall function_b8ee0(long parent_index, long marker_name, long object_index, long a);
-void __stdcall function_cc810(long vehicle_index);
-bool function_101240(long weapon_index);
-bool function_159d80(void);
-quaternionf *function_141f60(matrix3x3 const *matrix, quaternionf *out);
-void __stdcall function_bd020(long object_index);
-void function_15e7f0(long unit_index, long vehicle_index);
-void function_d1000(long unit_index);
-void __stdcall function_1bb570(long vehicle_index, long actor_index);
-void function_1bbc00(long player_index, long vehicle_index);
-void function_1874b0(long player_index, vector3f const *forward);
-long function_c8f60(long unit_index, short seat_index);
+bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *a, bool *b);
+void biped_restore_default_physics(long unit_index);
+long __stdcall unit_choose_seat_entry_animation(long unit_index, short seat_index, long vehicle_index, long a, long b);
+bool object_definition_request_with_bitmaps(long tag_index);
+void unit_free_hands_for_seat(long unit_index);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+void __stdcall object_attach_by_markers(long parent_index, long marker_name, long object_index, long a);
+void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
+bool weapon_cannot_be_put_away(long weapon_index);
+bool game_engine_carrier_can_use_vehicles(void);
+quaternionf *quaternion_from_matrix3x3(matrix3x3 const *matrix, quaternionf *out);
+void __stdcall object_refresh_nodes_and_bounds(long object_index);
+void game_engine_on_vehicle_boarded(long unit_index, long vehicle_index);
+void unit_reset_ride_acceleration(long unit_index);
+void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index);
+void ai_player_vehicle_entered(long player_index, long vehicle_index);
+void player_control_point_view(long player_index, vector3f const *forward);
+long unit_seat_find_seated_child(long unit_index, short seat_index);
 
 /* puts a unit in a vehicle's seat: attached to the seat's marker, its
    weapon put away (or dropped), its seat animations, and the seat's
    occupant asked to leave */
 // @retail 0xea1f0
-bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool keep_animation, long type,
+bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_index, bool keep_animation, long type,
 	bool *animation_reset, bool force)
 {
 	bool reset = false;
 	bool result = false;
 
-	if (force || function_c92c0(unit_index, vehicle_index, seat_index, NULL, NULL))
+	if (force || vehicle_seat_can_take_unit(unit_index, vehicle_index, seat_index, NULL, NULL))
 	{
 		s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 		s_unit_action_unit *const &unit_ref = UNIT_ACTION_HEADER_GET(unit_index)->unit;
@@ -2360,7 +2363,7 @@ bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool 
 		if (unit->parent_object_index == NONE)
 		{
 			if (UNIT_ACTIONS_GET(unit_ref)->unknown36 != 0)
-				function_e6f90(unit_index);
+				unit_action_reset(unit_index);
 
 			s_unit_action_header *header = (s_unit_action_header *)(g_4e0300->data + (unit_index & 0xffff) * 12);
 
@@ -2369,26 +2372,26 @@ bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool 
 				long state = *((byte *)header->unit + 0x3dc);
 
 				if (state == 4 || state == 5)
-					function_e5930(unit_index);
+					biped_restore_default_physics(unit_index);
 			}
-			function_e69c0(unit_index, 0x1d);
-			function_e69c0(unit_index, 0x1c);
-			function_e69c0(unit_index, 0x20);
+			unit_action_interrupt(unit_index, 0x1d);
+			unit_action_interrupt(unit_index, 0x1c);
+			unit_action_interrupt(unit_index, 0x20);
 			if (type != 0x1f)
-				function_e69c0(unit_index, 0x1f);
+				unit_action_interrupt(unit_index, 0x1f);
 
 			long state_name = NONE;
 
 			if (!keep_animation)
-				state_name = function_c7160(unit_index, seat_index, vehicle_index, 0, 0);
+				state_name = unit_choose_seat_entry_animation(unit_index, seat_index, vehicle_index, 0, 0);
 
 			bool is_vehicle = TEST_FIELD_BIT(((1u << UNIT_ACTION_HEADER_GET(unit_index)->type) >> 1) & 1);
 			s_unit_action_unit *vehicle = UNIT_ACTION_UNIT_GET(vehicle_index);
 			byte *seat = *(byte **)(g_4e3b44[vehicle->definition_index & 0xffff].bytes + 0x1cc) + seat_index * 0xb0;
 
 			if (unit->unknown13c != NONE)
-				function_bbe60(unit->definition_index);
-			function_ce040(unit_index);
+				object_definition_request_with_bitmaps(unit->definition_index);
+			unit_free_hands_for_seat(unit_index);
 
 			s_unit_action_unit *current = UNIT_ACTION_UNIT_GET(unit_index);
 			transform4x3f const *field_50 =
@@ -2396,33 +2399,33 @@ bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool 
 			s_object_marker marker;
 			transform4x3f relative;
 
-			function_b8d30(vehicle_index, *(long *)(seat + 8), &marker, 1, false);
+			object_find_markers(vehicle_index, *(long *)(seat + 8), &marker, 1, false);
 			{
 				transform4x3f inverse;
 
-				function_141590(&marker.matrix, &inverse);
-				function_142a60(&inverse, field_50, &relative);
+				matrix4x3_invert(&marker.matrix, &inverse);
+				matrix4x3_concatenate(&inverse, field_50, &relative);
 			}
-			function_b8ee0(vehicle_index, *(long *)(seat + 8), unit_index, 0);
+			object_attach_by_markers(vehicle_index, *(long *)(seat + 8), unit_index, 0);
 			unit->seat_index = seat_index;
 			current = UNIT_ACTION_UNIT_GET(unit_index);
 			if (current->unknown0d4 != NONE)
-				function_b58c0(current->unknown0d4, 0x800);
-			function_cc810(vehicle_index);
+				simulation_entity_mark_changed(current->unknown0d4, 0x800);
+			vehicle_update_driver_and_gunner(vehicle_index);
 
 			if (!is_vehicle)
 			{
-				function_e68c0(unit_index, 0x13);
+				unit_request_by_type(unit_index, 0x13);
 
 				long weapon_index = unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), 0);
 
 				if (weapon_index == NONE)
 				{
-					function_e8620(unit_index, true);
+					unit_action_reset_weapon_animations(unit_index, true);
 				}
-				else if (!function_cd6a0(unit_index, NONE, weapon_index))
+				else if (!unit_can_ready_weapon(unit_index, NONE, weapon_index))
 				{
-					if (function_101240(weapon_index) && !(g_4e6948->state == 2 && function_159d80()))
+					if (weapon_cannot_be_put_away(weapon_index) && !(g_4e6948->state == 2 && game_engine_carrier_can_use_vehicles()))
 					{
 						s_unit_request drop;
 
@@ -2432,25 +2435,25 @@ bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool 
 					}
 					else
 					{
-						function_e8460(unit_index, true);
+						unit_action_stow_weapon(unit_index, true);
 					}
-					function_e8620(unit_index, true);
+					unit_action_reset_weapon_animations(unit_index, true);
 				}
 				long seat_name = *(long *)(seat + 4);
 
-				function_10f430(unit_index, seat_name, 0x7000101, 0x7000101,
+				unit_animation_base_change(unit_index, seat_name, 0x7000101, 0x7000101,
 					state_name == NONE ? 0x400000c : state_name, 0.0f, 0, 2);
 			}
 
 			byte *seat_transform = (byte *)unit + *(short *)((byte *)unit + 0x10e);
 			quaternionf orientation;
 
-			function_141f60(&relative.rotation, &orientation);
+			quaternion_from_matrix3x3(&relative.rotation, &orientation);
 			*(point3f *)(seat_transform + 0x10) = relative.position;
 			*(quaternionf *)seat_transform = orientation;
 			if (state_name == NONE)
 			{
-				function_ba3d0(unit_index);
+				object_cancel_pose_blend(unit_index);
 				vector3f *seat_velocity = (vector3f *)((byte *)unit + 0x288);
 				vector3f *seat_angular_velocity = (vector3f *)((byte *)unit + 0x294);
 
@@ -2462,26 +2465,26 @@ bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool 
 				seat_angular_velocity->k = 0.0f;
 				reset = true;
 			}
-			function_bd020(unit_index);
-			function_15e7f0(unit_index, vehicle_index);
-			function_c86e0(unit_index, 0);
-			function_d1000(unit_index);
+			object_refresh_nodes_and_bounds(unit_index);
+			game_engine_on_vehicle_boarded(unit_index, vehicle_index);
+			unit_zoom_cancel(unit_index, 0);
+			unit_reset_ride_acceleration(unit_index);
 			*((byte *)unit + 0x258) = 0;
 			if (unit->unknown12c != NONE)
-				function_1bb570(unit->parent_object_index, unit->unknown12c);
+				ai_actor_vehicle_entered(unit->parent_object_index, unit->unknown12c);
 			if (unit->unknown13c != NONE)
-				function_1bbc00(unit->unknown13c, unit->parent_object_index);
+				ai_player_vehicle_entered(unit->unknown13c, unit->parent_object_index);
 			if (unit->unknown13c != NONE && (TEST_FIELD_BIT((*(dword *)seat >> 2) & 1)))
 			{
 				byte *player = g_4e8c24->data + (unit->unknown13c & 0xffff) * 0x21c;
 
 				if (*(short *)(player + 0x28) != NONE)
-					function_1874b0(*(short *)(player + 0x28), (vector3f const *)((byte *)vehicle + 0x150));
+					player_control_point_view(*(short *)(player + 0x28), (vector3f const *)((byte *)vehicle + 0x150));
 			}
 			result = true;
 			if (force)
 			{
-				long occupant_index = function_c8f60(vehicle_index, seat_index);
+				long occupant_index = unit_seat_find_seated_child(vehicle_index, seat_index);
 
 				if (occupant_index != unit_index && occupant_index != NONE)
 				{
@@ -2490,7 +2493,7 @@ bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool 
 					exit.type = 0x20;
 					*((bool *)&exit + 4) = false;
 					*((bool *)&exit + 5) = true;
-					result = function_e6900(occupant_index, &exit);
+					result = unit_request_dispatch(occupant_index, &exit);
 				}
 			}
 		}
@@ -2501,15 +2504,15 @@ bool function_ea1f0(long unit_index, long vehicle_index, short seat_index, bool 
 	return result;
 }
 
-void function_b9c60(long object_index, bool flag);
-void function_ba690(long object_index, long *state_count, unsigned char **states, long *a, long *b);
-void __stdcall function_d1360(long vehicle_index, long seat_index, bool a, bool b);
-void function_e5300(long unit_index, long a);
+void object_hide_or_show(long object_index, bool flag);
+void object_get_region_arrays(long object_index, long *state_count, unsigned char **states, long *a, long *b);
+void __stdcall vehicle_seat_request_closing(long vehicle_index, long seat_index, bool a, bool b);
+void biped_apply_vehicle_seat_impulse(long unit_index, long a);
 
 /* entering a vehicle's seat finished: the unit's visibility in the seat,
    and the seat's state */
 // @retail 0xea6b0
-void __stdcall function_ea6b0(long unit_index, long type)
+void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long type)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
@@ -2517,7 +2520,7 @@ void __stdcall function_ea6b0(long unit_index, long type)
 	{
 		byte *seat = unit_action_seat_get(unit);
 
-		function_b9c60(unit_index, (bool)(*seat & 1));
+		object_hide_or_show(unit_index, (bool)(*seat & 1));
 		if ((TEST_FIELD_BIT((*(dword *)seat >> 19) & 1)) && *(long *)(seat + 0xac) != NONE)
 		{
 			unsigned char *states;
@@ -2525,12 +2528,12 @@ void __stdcall function_ea6b0(long unit_index, long type)
 			long choices;
 			bool hidden = false;
 
-			function_ba690(unit->parent_object_index, &state_count, &states, NULL, &choices);
+			object_get_region_arrays(unit->parent_object_index, &state_count, &states, NULL, &choices);
 			if (*(long *)(seat + 0xac) < state_count)
 				hidden = ((char *)choices)[*(long *)(seat + 0xac) * 8 + 1] < 3;
-			function_b9c60(unit_index, hidden);
+			object_hide_or_show(unit_index, hidden);
 		}
-		function_d1360(unit->parent_object_index, unit->seat_index, 0, 0);
+		vehicle_seat_request_closing(unit->parent_object_index, unit->seat_index, 0, 0);
 	}
 }
 
@@ -2543,7 +2546,7 @@ bool __stdcall unit_action_vehicle_entry_update(long unit_index, long type)
 
 	if (((1 << header->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_510c54->rate)
 	{
-		function_e5300(unit_index, 1);
+		biped_apply_vehicle_seat_impulse(unit_index, 1);
 		(*((char *)unit + 0x258))++;
 	}
 	return true;
@@ -2570,37 +2573,37 @@ bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *reques
 	bool result = false;
 	bool reset = false;
 
-	if (function_ea1f0(unit_index, entry->vehicle_index, entry->seat_index, entry->keep_animation, entry->type,
+	if (unit_action_attach_to_seat(unit_index, entry->vehicle_index, entry->seat_index, entry->keep_animation, entry->type,
 		&reset, entry->force))
 	{
 		if (reset)
 		{
-			function_ea6b0(unit_index, entry->type);
+			unit_action_finalize_seat_occupancy(unit_index, entry->type);
 		}
 		else
 		{
 			actions->active[0] |= 0x10000000;
-			function_d1360(unit->parent_object_index, unit->seat_index, 0, 1);
+			vehicle_seat_request_closing(unit->parent_object_index, unit->seat_index, 0, 1);
 		}
 		result = true;
 	}
 	return result;
 }
 
-long function_10eef0(long object_index, bool alternate, bool no_request);
-void function_d12b0(long vehicle_index, long seat_index, bool a, bool b);
-short __stdcall function_cdeb0(long unit_index, long state_name, short slot, short direction);
-bool __stdcall function_ee460(long unit_index, long state_name, long action_name);
-void function_e0070(long unit_index, long vehicle_index);
-void function_1bba70(long actor_index, long vehicle_index, long seat_index);
-void function_1bbcc0(long player_index, long vehicle_index, long seat_index);
-void function_db670(long object_index, long vehicle_index);
-void function_a8b10(long unit_index);
+long unit_animation_mode_from_stance(long object_index, bool alternate, bool no_request);
+void vehicle_seat_request_opening(long vehicle_index, long seat_index, bool a, bool b);
+short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction);
+bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long action_name);
+void biped_place_after_vehicle_exit(long unit_index, long vehicle_index);
+void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index);
+void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_index);
+void damage_on_vehicle_exit(long object_index, long vehicle_index);
+void simulation_event_send_vehicle_exit(long unit_index);
 
 /* takes a unit out of its vehicle seat: detached, its weapon back in hand,
    its exit animations */
 // @retail 0xea8e0
-void __stdcall function_ea8e0(long unit_index, bool hurried)
+void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	bool is_vehicle = ((1u << unit->object_type) >> 1) & 1;
@@ -2615,46 +2618,46 @@ void __stdcall function_ea8e0(long unit_index, bool hurried)
 
 	if (!is_vehicle)
 	{
-		state_name = function_10eef0(unit_index, false, true);
+		state_name = unit_animation_mode_from_stance(unit_index, false, true);
 		action_name = hurried ? 0x400000c : 0x800001e;
 	}
-	function_d12b0(vehicle_index, seat_index, 0, 0);
+	vehicle_seat_request_opening(vehicle_index, seat_index, 0, 0);
 	*(long *)((byte *)unit + 0x250) = vehicle_index;
 	*(long *)((byte *)unit + 0x254) = g_510c54->game_time;
 	unit->seat_index = NONE;
-	function_b9a90(unit_index);
-	function_b9b90(unit_index, false);
+	object_detach_from_parent(unit_index);
+	object_set_physics_at_rest(unit_index, false);
 
-	function_b9c60(unit_index, false);
+	object_hide_or_show(unit_index, false);
 	s_unit_action_unit *current = UNIT_ACTION_UNIT_GET(unit_index);
 
 	if (current->unknown0d4 != NONE)
-		function_b58c0(current->unknown0d4, 0x800);
+		simulation_entity_mark_changed(current->unknown0d4, 0x800);
 	if (!is_vehicle)
 	{
-		if (function_cbd50(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_weapon_index) == NONE)
+		if (unit_inventory_weapon_index(unit_index, UNIT_ACTION_UNIT_GET(unit_index)->current_weapon_index) == NONE)
 		{
-			unit->weapon_slots[0] = (char)function_cdeb0(unit_index, state_name, NONE, 0);
-			function_e8720(unit_index, state_name, false, false, true);
+			unit->weapon_slots[0] = (char)unit_find_next_weapon_slot(unit_index, state_name, NONE, 0);
+			unit_action_draw_weapon(unit_index, state_name, false, false, true);
 		}
-		function_ee460(unit_index, state_name, action_name);
+		unit_action_align_to_root(unit_index, state_name, action_name);
 	}
-	function_cc810(vehicle_index);
+	vehicle_update_driver_and_gunner(vehicle_index);
 	if (!is_vehicle && unit->object_type == 0)
-		function_e0070(unit_index, vehicle_index);
-	function_bd020(unit_index);
+		biped_place_after_vehicle_exit(unit_index, vehicle_index);
+	object_refresh_nodes_and_bounds(unit_index);
 	if (unit->unknown12c != NONE)
-		function_1bba70(unit->unknown12c, vehicle_index, seat_index);
+		ai_actor_vehicle_exited(unit->unknown12c, vehicle_index, seat_index);
 	if (unit->unknown13c != NONE)
-		function_1bbcc0(unit->unknown13c, vehicle_index, seat_index);
-	function_db670(unit_index, vehicle_index);
-	function_d1000(unit_index);
+		ai_player_vehicle_exited(unit->unknown13c, vehicle_index, seat_index);
+	damage_on_vehicle_exit(unit_index, vehicle_index);
+	unit_reset_ride_acceleration(unit_index);
 }
 
 /* starts a unit's exit from its seat: at once for a vehicle, else its exit
    animation */
 // @retail 0xeaad0
-bool function_eaad0(long unit_index)
+bool unit_action_start_dismount(long unit_index)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	long vehicle_index = unit->parent_object_index;
@@ -2664,26 +2667,26 @@ bool function_eaad0(long unit_index)
 	{
 		long seat_index = unit->seat_index;
 
-		function_ce040(unit_index);
+		unit_free_hands_for_seat(unit_index);
 		if (unit->object_type == 1)
 		{
-			function_ea8e0(unit_index, false);
+			unit_action_leave_vehicle_seat(unit_index, false);
 		}
 		else
 		{
-			if (!function_10f430(unit_index, 0x7000101, 0x7000101, 0x7000101, 0x400004a, 0.0f, 0, 2))
+			if (!unit_animation_base_change(unit_index, 0x7000101, 0x7000101, 0x7000101, 0x400004a, 0.0f, 0, 2))
 				goto done;
-			function_b9c60(unit_index, false);
-			function_a8b10(unit_index);
+			object_hide_or_show(unit_index, false);
+			simulation_event_send_vehicle_exit(unit_index);
 		}
 		result = true;
-		function_d12b0(vehicle_index, seat_index, 0, 0);
+		vehicle_seat_request_opening(vehicle_index, seat_index, 0, 0);
 	}
 done:
 	return result;
 }
 
-void function_1bba20(long actor_index);
+void ai_actor_vehicle_exit_started(long actor_index);
 
 /* exits a vehicle (type 29) */
 // @retail 0xeab80
@@ -2696,12 +2699,12 @@ bool __stdcall unit_action_vehicle_exit(long unit_index, s_unit_request *request
 	if (!unit_action_active(unit_index, 0x1d) && !unit_action_active(unit_index, 0x1f) &&
 		!unit_action_active(unit_index, 0x20))
 	{
-		function_e69c0(unit_index, 0x1d);
-		function_e69c0(unit_index, 0x1c);
-		function_e69c0(unit_index, 0x1f);
-		function_e69c0(unit_index, 0x20);
+		unit_action_interrupt(unit_index, 0x1d);
+		unit_action_interrupt(unit_index, 0x1c);
+		unit_action_interrupt(unit_index, 0x1f);
+		unit_action_interrupt(unit_index, 0x20);
 		*((byte *)unit + 0x258) = 0;
-		if (function_eaad0(unit_index))
+		if (unit_action_start_dismount(unit_index))
 		{
 			actions->active[0] |= 0x20000000;
 			if (*((bool *)request + 4))
@@ -2709,19 +2712,19 @@ bool __stdcall unit_action_vehicle_exit(long unit_index, s_unit_request *request
 			else
 				actions->unknown00 &= ~1;
 			if (unit->unknown12c != NONE)
-				function_1bba20(unit->unknown12c);
+				ai_actor_vehicle_exit_started(unit->unknown12c);
 			result = true;
 		}
 	}
 	return result;
 }
 
-transform4x3f *function_ba160(long object_index, transform4x3f *matrix);
+transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
 /* the end of a vehicle exit: the unit leaves the seat with its exit
    animation's velocity */
 // @retail 0xeac90
-void __stdcall function_eac90(long unit_index, bool hurried, bool push)
+void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, bool push)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	byte *definition = g_4e3b44[unit->definition_index & 0xffff].bytes;
@@ -2731,12 +2734,12 @@ void __stdcall function_eac90(long unit_index, bool hurried, bool push)
 	vector3f velocity;
 	transform4x3f matrix_storage;
 
-	c_type_709360 animation_id = state->channels[0].animation_id;
+	c_animation_in_graph animation_id = state->channels[0].animation_id;
 
 	state->animation_velocity_get(animation_id, state->channels[0].frame_position * 0.033333335f,
 		state->channels[0].rate, (long)graph, &velocity);
 
-	transform4x3f *matrix = function_ba160(unit_index, &matrix_storage);
+	transform4x3f *matrix = object_compute_world_transform(unit_index, &matrix_storage);
 	vector3f world;
 
 	real scale = matrix->scale;
@@ -2753,30 +2756,31 @@ void __stdcall function_eac90(long unit_index, bool hurried, bool push)
 	world.i = matrix->up.i * velocity_z + matrix->left.i * velocity_y + matrix->forward.i * velocity_x;
 	world.j = matrix->up.j * velocity_z + matrix->left.j * velocity_y + matrix->forward.j * velocity_x;
 	world.k = matrix->up.k * velocity_z + matrix->left.k * velocity_y + matrix->forward.k * velocity_x;
-	function_ea8e0(unit_index, hurried);
+	unit_action_leave_vehicle_seat(unit_index, hurried);
 	unit->linear_velocity.i += world.i;
 	unit->linear_velocity.j += world.j;
 	unit->linear_velocity.k += world.k;
 	if (push && unit_index != NONE)
 	{
 		word_flags_set(&UNIT_ACTION_UNIT_GET(unit_index)->flags_10a, 5, true);
-		function_b7360(unit_index);
+		object_wake_with_parents(unit_index);
 	}
 }
 
+// Finishes a vehicle exit with the stored hurry setting and the motion from the animation.
 // @retail 0xeae60
-void __stdcall function_eae60(long unit_index, long type)
+void __stdcall unit_action_complete_dismount(long unit_index, long type)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 
-	function_eac90(unit_index, (bool)(*(byte *)&actions->unknown00 & 1), false);
+	unit_action_exit_with_velocity(unit_index, (bool)(*(byte *)&actions->unknown00 & 1), false);
 }
 
 /* exits a vehicle at once (type 30) */
 // @retail 0xeaea0
 bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_request *request)
 {
-	function_ea8e0(unit_index, false);
+	unit_action_leave_vehicle_seat(unit_index, false);
 	return true;
 }
 
@@ -2789,12 +2793,12 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long type)
 	long state_name;
 	long action_name;
 
-	function_10f630(unit_index, &action_name, &state_name);
+	unit_animation_get_current_names(unit_index, &action_name, &state_name);
 	if (state_name != 0x400004a)
-		function_eaad0(unit_index);
+		unit_action_start_dismount(unit_index);
 	if (((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_510c54->rate)
 	{
-		function_e5300(unit_index, 0);
+		biped_apply_vehicle_seat_impulse(unit_index, 0);
 		(*((char *)unit + 0x258))++;
 	}
 	return true;
@@ -2810,13 +2814,13 @@ struct s_unit_child_iterator
 };
 
 struct s_damage_object;
-s_damage_object *function_d05c0(s_unit_child_iterator *iterator);
-bool function_1df560(short team_a, short team_b);
+s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator);
+bool game_is_team_hostile(short team_a, short team_b);
 
 /* whether a unit (an actor) can board a vehicle's seat: no friend in it,
    and no player boarding it */
 // @retail 0xeaf50
-bool function_eaf50(long unit_index, long vehicle_index, short seat_index)
+bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_index)
 {
 	bool result = true;
 
@@ -2824,7 +2828,7 @@ bool function_eaf50(long unit_index, long vehicle_index, short seat_index)
 	{
 		s_unit_action_unit *vehicle = UNIT_ACTION_UNIT_GET(vehicle_index);
 		byte *local_a2a045 = g_4e3b44[vehicle->definition_index & 0xffff].bytes;
-		byte *unit_object = (byte *)function_badc0(unit_index, 3);
+		byte *unit_object = (byte *)object_try_get(unit_index, 3);
 		short team = NONE;
 		s_unit_child_iterator iterator;
 		byte *occupant;
@@ -2835,17 +2839,17 @@ bool function_eaf50(long unit_index, long vehicle_index, short seat_index)
 		iterator.unit_index = NONE;
 		iterator.seat_index = NONE;
 		iterator.next_index = *(long *)((byte *)vehicle + 0x10);
-		for (occupant = (byte *)function_d05c0(&iterator); occupant; occupant = (byte *)function_d05c0(&iterator))
+		for (occupant = (byte *)attached_unit_iterator_next(&iterator); occupant; occupant = (byte *)attached_unit_iterator_next(&iterator))
 		{
 			if (iterator.seat_index == seat_index)
 			{
-				byte *other = (byte *)function_badc0(iterator.unit_index, 3);
+				byte *other = (byte *)object_try_get(iterator.unit_index, 3);
 				short other_team = NONE;
 
 				if (other)
 					other_team = *(short *)(other + 0x138);
 
-				if (!function_1df560(team, other_team))
+				if (!game_is_team_hostile(team, other_team))
 				{
 					result = false;
 					break;
@@ -2867,7 +2871,7 @@ bool function_eaf50(long unit_index, long vehicle_index, short seat_index)
 	return result;
 }
 
-void __stdcall function_a8b90(long unit_index);
+void __stdcall simulation_event_send_vehicle_board(long unit_index);
 
 /* boards another seat of a unit's vehicle (type 31): the seat its seat
    boards */
@@ -2895,31 +2899,31 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 
 				if (board_seat_index != NONE)
 				{
-					if (function_eaf50(unit_index, vehicle_index, board_seat_index))
+					if (unit_action_can_board_seat(unit_index, vehicle_index, board_seat_index))
 					{
-						function_e69c0(unit_index, 0x1d);
-						function_e69c0(unit_index, 0x1c);
-						function_e69c0(unit_index, 0x1f);
-						function_e69c0(unit_index, 0x20);
-						if (function_113e90(unit_index, 0x50000c3, 0.0f, NULL, 0))
+						unit_action_interrupt(unit_index, 0x1d);
+						unit_action_interrupt(unit_index, 0x1c);
+						unit_action_interrupt(unit_index, 0x1f);
+						unit_action_interrupt(unit_index, 0x20);
+						if (unit_animation_play_name(unit_index, 0x50000c3, 0.0f, NULL, 0))
 						{
 							actions->active[0] |= 0x80000000;
 							*((byte *)unit + 0x258) = 0;
-							function_a8b90(unit_index);
+							simulation_event_send_vehicle_board(unit_index);
 							if ((TEST_FIELD_BIT((*(dword *)seat >> 13) & 1)) &&
 								(TEST_FIELD_BIT((*(dword *)(*(byte **)(local_a2a045 + 0x1cc) + *(short *)(seat + 0x3e) * 0xb0) >> 2) & 1)))
 							{
-								function_d12b0(vehicle_index, *(short *)(seat + 0x3e), 0, 0);
+								vehicle_seat_request_opening(vehicle_index, *(short *)(seat + 0x3e), 0, 0);
 								if (unit->unknown13c != NONE)
 								{
 									s_event_player *player = event_player_get(unit->unknown13c);
 
 									if (player->local_index != NONE)
-										function_1874b0(player->local_index, (vector3f const *)((byte *)vehicle + 0x150));
+										player_control_point_view(player->local_index, (vector3f const *)((byte *)vehicle + 0x150));
 								}
 							}
 							result = true;
-							function_cc810(vehicle_index);
+							vehicle_update_driver_and_gunner(vehicle_index);
 						}
 					}
 				}
@@ -2929,13 +2933,13 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 	return result;
 }
 
-bool __stdcall function_d0f30(long unit_index, bool a, bool b);
-long function_10f720(long object_index, bool first);
+bool __stdcall unit_eject_boarded_occupant(long unit_index, bool a, bool b);
+long unit_animation_get_event_phase(long object_index, bool first);
 
 /* boarding finished: the unit moves to the boarded seat (or just leaves
    its own) */
 // @retail 0xeb270
-void __stdcall function_eb270(long unit_index, long type)
+void __stdcall unit_action_complete_boarding_transfer(long unit_index, long type)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
@@ -2949,14 +2953,14 @@ void __stdcall function_eb270(long unit_index, long type)
 		return;
 	if (TEST_FIELD_BIT((*(dword *)seat >> 13) & 1))
 	{
-		function_d0f30(unit_index, 0, 1);
-		function_ea8e0(unit_index, true);
-		function_ea1f0(unit_index, vehicle_index, *(short *)(seat + 0x3e), true, type, NULL, false);
-		function_ea6b0(unit_index, type);
+		unit_eject_boarded_occupant(unit_index, 0, 1);
+		unit_action_leave_vehicle_seat(unit_index, true);
+		unit_action_attach_to_seat(unit_index, vehicle_index, *(short *)(seat + 0x3e), true, type, NULL, false);
+		unit_action_finalize_seat_occupancy(unit_index, type);
 	}
 	else
 	{
-		function_ea8e0(unit_index, true);
+		unit_action_leave_vehicle_seat(unit_index, true);
 	}
 }
 
@@ -2969,11 +2973,11 @@ bool __stdcall unit_action_vehicle_board_update(long unit_index, long type)
 
 	if (((1 << header->type) & 1) && 0.2f > (real)*((char *)unit + 0x258) * g_510c54->rate)
 	{
-		function_e5300(unit_index, 1);
+		biped_apply_vehicle_seat_impulse(unit_index, 1);
 		(*((char *)unit + 0x258))++;
 	}
-	if (function_10f720(unit_index, true) != 2)
-		function_d0f30(unit_index, 0, 0);
+	if (unit_animation_get_event_phase(unit_index, true) != 2)
+		unit_eject_boarded_occupant(unit_index, 0, 0);
 	return true;
 }
 
@@ -2989,21 +2993,21 @@ bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *req
 	if (vehicle_index == NONE || unit->seat_index == NONE)
 		goto done;
 	if (*((bool *)request + 5))
-		function_e69c0(unit_index, 0x20);
+		unit_action_interrupt(unit_index, 0x20);
 	if (!UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index)), 0x20))
 	{
-		function_e69c0(unit_index, 0x1d);
-		function_e69c0(unit_index, 0x1c);
-		function_e69c0(unit_index, 0x1f);
-		function_e69c0(unit_index, 0x1b);
-		function_e69c0(unit_index, 0x1a);
-		function_e69c0(unit_index, 0x16);
+		unit_action_interrupt(unit_index, 0x1d);
+		unit_action_interrupt(unit_index, 0x1c);
+		unit_action_interrupt(unit_index, 0x1f);
+		unit_action_interrupt(unit_index, 0x1b);
+		unit_action_interrupt(unit_index, 0x1a);
+		unit_action_interrupt(unit_index, 0x16);
 		if (*((bool *)request + 5))
 		{
-			function_e6960(unit_index, 0x20);
+			unit_action_finish(unit_index, 0x20);
 			result = true;
 		}
-		else if (function_10f430(unit_index, 0x7000101, 0x7000101, 0x7000101, 0x80000c4, 0.0f, 0, 2))
+		else if (unit_animation_base_change(unit_index, 0x7000101, 0x7000101, 0x7000101, 0x80000c4, 0.0f, 0, 2))
 		{
 			if (*((bool *)request + 4))
 				actions->unknown00 |= 2;
@@ -3013,23 +3017,24 @@ bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *req
 			result = true;
 		}
 		if (result)
-			function_cc810(vehicle_index);
+			vehicle_update_driver_and_gunner(vehicle_index);
 	}
 done:
 	return result;
 }
 
-void function_152140(long player_index);
+void player_block_vehicle_entry(long player_index);
 
+// Ejects the rider with the requested push and gives a biped a hard landing.
 // @retail 0xeb520
-void __stdcall function_eb520(long unit_index, long type)
+void __stdcall unit_action_finish_forced_dismount(long unit_index, long type)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	bool push = ((dword)UNIT_ACTIONS_GET(unit)->unknown00 >> 1) & 1;
 
 	if (unit->unknown13c != NONE)
-		function_152140(unit->unknown13c);
-	function_eac90(unit_index, false, push);
+		player_block_vehicle_entry(unit->unknown13c);
+	unit_action_exit_with_velocity(unit_index, false, push);
 	if ((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & 1)
 	{
 		word *flags = (word *)((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x348);
@@ -3041,10 +3046,10 @@ void __stdcall function_eb520(long unit_index, long type)
 // @retail 0xeb5a0
 bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long type)
 {
-	bool result = function_114040(unit_index, 0x80000c4);
+	bool result = unit_animation_is_playing_name(unit_index, 0x80000c4);
 
 	if (!result)
-		function_eb520(unit_index, type);
+		unit_action_finish_forced_dismount(unit_index, type);
 	return result;
 }
 
@@ -3061,7 +3066,7 @@ struct s_damage_owner
 	short team;
 };
 
-__declspec(noinline) bool function_f5dc0(long object_index);
+__declspec(noinline) bool vehicle_is_overturned(long object_index);
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
 
 /* flips a vehicle back over (type 33): the way it rolls, from how far over
@@ -3074,7 +3079,7 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 
 	if (unit->object_type == 1)
 	{
-		if (function_f5dc0(unit_index))
+		if (vehicle_is_overturned(unit_index))
 		{
 			s_unit_request_vehicle_flip *flip = (s_unit_request_vehicle_flip *)request;
 			s_damage_owner owner;
@@ -3098,8 +3103,8 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 				vector3f offset;
 				vector3f side;
 
-				vector3d_from_points3d(&function_ba160(flipper_index, &flipper_matrix_storage)->position,
-					&function_ba160(unit_index, &unit_matrix_storage)->position, &offset);
+				vector3d_from_points3d(&object_compute_world_transform(flipper_index, &flipper_matrix_storage)->position,
+					&object_compute_world_transform(unit_index, &unit_matrix_storage)->position, &offset);
 				side.k = g_4687b0->i * offset.j - g_4687b0->j * offset.i;
 				side.j = g_4687b0->k * offset.i - g_4687b0->i * offset.k;
 				side.i = g_4687b0->j * offset.k - g_4687b0->k * offset.j;
@@ -3125,15 +3130,16 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 	}
 	return result;
 }
+// Returns the active physics mode of the biped.
 // @retail 0xe5670
-long function_e5670(long unit_index)
+long biped_get_physics_mode(long unit_index)
 {
 	return *((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x3dc);
 }
 
-void __stdcall function_b9a50(long unit_index);
-void __stdcall function_e56f0(long unit_index, point3f const *point);
-bool __stdcall function_ee090(long unit_index, long state_name, long mode, long action_name, point3f const *point,
+void __stdcall object_detach_by_type(long unit_index);
+void __stdcall biped_begin_vertical_movement(long unit_index, point3f const *point);
+bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_name, long mode, long action_name, point3f const *point,
 	vector3f const *facing);
 
 /* the request to move a unit to a point (type 34) */
@@ -3149,7 +3155,7 @@ struct s_unit_request_move
 /* moves a unit to a point and facing (type 34): at once, or by its
    animation */
 // @retail 0xeb7e0
-bool __stdcall function_eb7e0(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 	s_unit_request_move *move = (s_unit_request_move *)request;
@@ -3163,10 +3169,10 @@ bool __stdcall function_eb7e0(long unit_index, s_unit_request *request)
 			vector3f facing;
 
 			vector3f_assign(&facing, move->facing.x, move->facing.y, 0.0f);
-			function_b9a50(unit_index);
-			if (function_30bf0(&facing) > 0.0f)
-				function_b75a0(unit_index, NULL, &facing, g_4687b0, NULL, false);
-			function_e56f0(unit_index, &move->point);
+			object_detach_by_type(unit_index);
+			if (vector3f_normalize_get_length(&facing) > 0.0f)
+				object_set_position_and_axes(unit_index, NULL, &facing, g_4687b0, NULL, false);
+			biped_begin_vertical_movement(unit_index, &move->point);
 
 			s_unit_actions *current = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 
@@ -3179,7 +3185,7 @@ bool __stdcall function_eb7e0(long unit_index, s_unit_request *request)
 			vector3f facing;
 
 			vector3f_assign(&facing, move->facing.x, move->facing.y, 0.0f);
-			if (function_ee090(unit_index, 0x50000cb, 1, 0x60000cc, &move->point, &facing))
+			if (unit_action_start_positioned_pose(unit_index, 0x50000cb, 1, 0x60000cc, &move->point, &facing))
 			{
 				bit_vector_set(actions->active, move->type, true);
 				result = true;
@@ -3189,12 +3195,12 @@ bool __stdcall function_eb7e0(long unit_index, s_unit_request *request)
 	return result;
 }
 
-bool function_10f9b0(long unit_index, long state_name, long action_name, long a, transform4x3f *matrix, bool flag);
+bool unit_animation_get_start_matrix(long unit_index, long state_name, long action_name, long a, transform4x3f *matrix, bool flag);
 
 /* the move finished: the unit's seat transform from where the animation
    left it */
 // @retail 0xeb960
-void __stdcall function_eb960(long unit_index, long type)
+void __stdcall unit_action_vertical_entry_finished(long unit_index, long type)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	transform4x3f nodes = *(transform4x3f *)((byte *)unit + *(short *)((byte *)unit + 0x116));
@@ -3205,33 +3211,33 @@ void __stdcall function_eb960(long unit_index, long type)
 	transform4x3f object_inverse;
 	quaternionf orientation;
 
-	function_ec0d0(unit_index, 0x50000cb, 0x400000c);
-	if (!function_10f9b0(unit_index, 0x50000cb, 0x400000c, 3, &matrix, false))
+	unit_action_restore_after_pose(unit_index, 0x50000cb, 0x400000c);
+	if (!unit_animation_get_start_matrix(unit_index, 0x50000cb, 0x400000c, 3, &matrix, false))
 		return;
-	function_141590(&matrix, &inverse);
-	function_142a60(&nodes, &inverse, &moved);
-	function_e56f0(unit_index, &moved.position);
+	matrix4x3_invert(&matrix, &inverse);
+	matrix4x3_concatenate(&nodes, &inverse, &moved);
+	biped_begin_vertical_movement(unit_index, &moved.position);
 
 	s_unit_action_unit *current = UNIT_ACTION_UNIT_GET(unit_index);
 	byte *seat_transform = (byte *)current + *(short *)((byte *)current + 0x10e);
 
-	function_ba160(unit_index, &object_matrix);
-	function_141590(&object_matrix, &object_inverse);
-	function_142a60(&object_inverse, &nodes, &matrix);
-	function_141f60(&matrix.rotation, &orientation);
+	object_compute_world_transform(unit_index, &object_matrix);
+	matrix4x3_invert(&object_matrix, &object_inverse);
+	matrix4x3_concatenate(&object_inverse, &nodes, &matrix);
+	quaternion_from_matrix3x3(&matrix.rotation, &orientation);
 	*(point3f *)(seat_transform + 0x10) = matrix.position;
 	*(quaternionf *)seat_transform = orientation;
 }
 
 /* moves a unit to a point and facing (type 35) */
 // @retail 0xebaa0
-bool __stdcall function_ebaa0(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_exit_vertical_movement(long unit_index, s_unit_request *request)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	bool result = false;
 
 	if (!(actions->active[request->type >> 5] & (1 << (request->type & 0x1f))) &&
-		function_ee090(unit_index, 0x50000cb, 1, 0x60000cd, (point3f const *)((byte *)request + 0x14),
+		unit_action_start_positioned_pose(unit_index, 0x50000cb, 1, 0x60000cd, (point3f const *)((byte *)request + 0x14),
 		(vector3f const *)((byte *)request + 8)))
 	{
 		actions->active[request->type >> 5] |= 1 << (request->type & 0x1f);
@@ -3272,7 +3278,7 @@ struct s_unit_request_seat_animation
 // The NONE state for the action switch's default and the test after the switch (instead of a goto from the
 // default) give retail's layout; kept only with this byte match.
 // @retail 0xebb40
-bool __stdcall function_ebb40(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 	{
@@ -3306,14 +3312,14 @@ bool __stdcall function_ebb40(long unit_index, s_unit_request *request)
 		}
 		else
 		{
-			function_b9dd0(unit_index, &point);
+			object_get_world_position(unit_index, &point);
 			unit_action_seat_facing_get(unit, &facing);
 			context = 0x400000c;
 
 			long field_c_4;
 			long current_action;
 
-			if (!function_10f630(unit_index, &current_action, &field_c_4))
+			if (!unit_animation_get_current_names(unit_index, &current_action, &field_c_4))
 				goto done;
 			switch (current_action)
 			{
@@ -3333,7 +3339,7 @@ bool __stdcall function_ebb40(long unit_index, s_unit_request *request)
 			if (state_name == NONE)
 				goto done;
 		}
-		result = function_ee090(unit_index, state_name, 6, context, &point, &facing);
+		result = unit_action_start_positioned_pose(unit_index, state_name, 6, context, &point, &facing);
 	}
 done:
 	return result;
@@ -3344,7 +3350,7 @@ done:
 // The NONE state for the action switch's default and the test after the switch (instead of a goto from the
 // default) give retail's layout; kept only with this byte match.
 // @retail 0xebd30
-bool __stdcall function_ebd30(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 	{
@@ -3378,14 +3384,14 @@ bool __stdcall function_ebd30(long unit_index, s_unit_request *request)
 		}
 		else
 		{
-			function_b9dd0(unit_index, &point);
+			object_get_world_position(unit_index, &point);
 			unit_action_seat_facing_get(unit, &facing);
 			context = 0x400000c;
 
 			long field_c_4;
 			long current_action;
 
-			if (!function_10f630(unit_index, &current_action, &field_c_4))
+			if (!unit_animation_get_current_names(unit_index, &current_action, &field_c_4))
 				goto done;
 			switch (current_action)
 			{
@@ -3405,7 +3411,7 @@ bool __stdcall function_ebd30(long unit_index, s_unit_request *request)
 			if (state_name == NONE)
 				goto done;
 		}
-		result = function_ee090(unit_index, state_name, 7, context, &point, &facing);
+		result = unit_action_start_positioned_pose(unit_index, state_name, 7, context, &point, &facing);
 	}
 done:
 	return result;
@@ -3413,42 +3419,42 @@ done:
 
 /* plays a named seat animation where the unit is (type 38) */
 // @retail 0xebf20
-bool __stdcall function_ebf20(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *request)
 {
 	point3f point;
 	vector3f facing;
 
-	function_b9dd0(unit_index, &point);
+	object_get_world_position(unit_index, &point);
 	unit_action_seat_facing_get(UNIT_ACTION_UNIT_GET(unit_index), &facing);
 
 	long state_name = *(long *)((byte *)request + 8);
 	long mode = *(long *)((byte *)request + 4);
 
-	return function_ee090(unit_index, state_name, mode, 0x5000049, &point, &facing);
+	return unit_action_start_positioned_pose(unit_index, state_name, mode, 0x5000049, &point, &facing);
 }
 
 /* sits a unit down from its pose (type 39) */
 // @retail 0xec050
-bool __stdcall function_ec050(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_exit_pose(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 
 	if (UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index))->unknown36 != 0)
 	{
-		if (function_10f430(unit_index, 0x7000101, 0x7000101, 0x7000101, 0x400004a, 0.1f, 0, 0))
+		if (unit_animation_base_change(unit_index, 0x7000101, 0x7000101, 0x7000101, 0x400004a, 0.1f, 0, 0))
 			result = true;
 		else
-			function_ec0d0(unit_index, 0x6000086, 0x400000c);
+			unit_action_restore_after_pose(unit_index, 0x6000086, 0x400000c);
 	}
 	return result;
 }
 
-void __stdcall function_b8890(long unit_index);
+void __stdcall object_physics_add_to_world(long unit_index);
 
 /* returns a unit to its state and action animations from a pose: a biped
    keeps where the pose left it */
 // @retail 0xec0d0
-void __stdcall function_ec0d0(long unit_index, long state_name, long action_name)
+void __stdcall unit_action_restore_after_pose(long unit_index, long state_name, long action_name)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
@@ -3459,20 +3465,20 @@ void __stdcall function_ec0d0(long unit_index, long state_name, long action_name
 		transform4x3f nodes = *(transform4x3f *)((byte *)current + *(short *)((byte *)current + 0x116));
 		transform4x3f matrix;
 
-		if (function_10f9b0(unit_index, state_name, action_name, 3, &matrix, false))
+		if (unit_animation_get_start_matrix(unit_index, state_name, action_name, 3, &matrix, false))
 		{
 			transform4x3f inverse;
 			vector3f facing;
 
-			function_141590(&matrix, &inverse);
-			function_142a60(&nodes, &inverse, &matrix);
+			matrix4x3_invert(&matrix, &inverse);
+			matrix4x3_concatenate(&nodes, &inverse, &matrix);
 			facing = matrix.forward;
 			facing.k = 0.0f;
-			if (function_30bf0(&facing) > 0.0f)
-				function_b75a0(unit_index, NULL, &facing, g_4687b0, NULL, false);
+			if (vector3f_normalize_get_length(&facing) > 0.0f)
+				object_set_position_and_axes(unit_index, NULL, &facing, g_4687b0, NULL, false);
 		}
-		function_e5930(unit_index);
-		function_10f430(unit_index, state_name, 0x7000101, 0x7000101, action_name, 0.0f, 0, 2);
+		biped_restore_default_physics(unit_index);
+		unit_animation_base_change(unit_index, state_name, 0x7000101, 0x7000101, action_name, 0.0f, 0, 2);
 
 		{
 			byte *seat_transform = (byte *)unit + *(short *)((byte *)unit + 0x10e);
@@ -3480,38 +3486,39 @@ void __stdcall function_ec0d0(long unit_index, long state_name, long action_name
 			transform4x3f object_inverse;
 			quaternionf orientation;
 
-			function_ba160(unit_index, &object_matrix);
-			function_141590(&object_matrix, &object_inverse);
-			function_142a60(&object_inverse, &nodes, &matrix);
-			function_141f60(&matrix.rotation, &orientation);
+			object_compute_world_transform(unit_index, &object_matrix);
+			matrix4x3_invert(&object_matrix, &object_inverse);
+			matrix4x3_concatenate(&object_inverse, &nodes, &matrix);
+			quaternion_from_matrix3x3(&matrix.rotation, &orientation);
 			*(point3f *)(seat_transform + 0x10) = matrix.position;
 			*(quaternionf *)seat_transform = orientation;
-			function_bd020(unit_index);
+			object_refresh_nodes_and_bounds(unit_index);
 		}
 		actions->unknown36 = 0;
 	}
 	else
 	{
 		if (!TEST_FIELD_BIT((unit->flags_c0 >> 6) & 1))
-			function_b8890(unit_index);
-		function_ee460(unit_index, 0x6000086, 0x400000c);
+			object_physics_add_to_world(unit_index);
+		unit_action_align_to_root(unit_index, 0x6000086, 0x400000c);
 		actions->unknown36 = 0;
 	}
 }
 
+// Returns the unit to its normal idle stance when a pose or movement animation ends.
 // @retail 0xec2b0
-void __stdcall function_ec2b0(long unit_index, long type)
+void __stdcall unit_action_pose_exit_finished(long unit_index, long type)
 {
-	function_ec0d0(unit_index, 0x6000086, 0x400000c);
+	unit_action_restore_after_pose(unit_index, 0x6000086, 0x400000c);
 }
 
 /* sits a unit down from its pose, marking it (type 40) */
 // @retail 0xec2d0
-bool __stdcall function_ec2d0(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 
-	if (function_ec050(unit_index, request))
+	if (unit_action_exit_pose(unit_index, request))
 	{
 		dword *active = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index))->active;
 
@@ -3521,26 +3528,26 @@ bool __stdcall function_ec2d0(long unit_index, s_unit_request *request)
 	return result;
 }
 
-void function_e5750(long unit_index);
+void biped_set_flying_physics(long unit_index);
 
-/* The biped test is nested in itself: at one level of nesting the build expands function_e5750 here, where
-   retail calls it (as it does under the two tests of function_ec9a0). */
+/* The biped test is nested in itself: at one level of nesting the build expands biped_set_flying_physics here, where
+   retail calls it (as it does under the two tests of unit_action_takeoff). */
 // @retail 0xec330
-void __stdcall function_ec330(long unit_index, long type)
+void __stdcall unit_action_resume_flight_finished(long unit_index, long type)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
-	function_ec0d0(unit_index, 0x6000542, 0x400000c);
+	unit_action_restore_after_pose(unit_index, 0x6000542, 0x400000c);
 	if (unit->object_type == 0)
 	{
 		if (unit->object_type == 0)
-			function_e5750(unit_index);
+			biped_set_flying_physics(unit_index);
 	}
 }
 
 /* raises a weapon to point (type 41): its animation, and when it ends */
 // @retail 0xec380
-bool __stdcall function_ec380(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	long mode = *(short *)((byte *)request + 4);
@@ -3561,11 +3568,11 @@ bool __stdcall function_ec380(long unit_index, s_unit_request *request)
 
 	c_animation_channel *channel = NULL;
 
-	function_e69c0(unit_index, 8);
-	function_e69c0(unit_index, 0x12);
-	function_e69c0(unit_index, 0);
-	function_e69c0(unit_index, 0xa);
-	if (function_113e90(unit_index, name, 0.267f, &channel, 0))
+	unit_action_interrupt(unit_index, 8);
+	unit_action_interrupt(unit_index, 0x12);
+	unit_action_interrupt(unit_index, 0);
+	unit_action_interrupt(unit_index, 0xa);
+	if (unit_animation_play_name(unit_index, name, 0.267f, &channel, 0))
 	{
 		real event_time = channel->get_event_time();
 
@@ -3578,7 +3585,7 @@ bool __stdcall function_ec380(long unit_index, s_unit_request *request)
 		bit_vector_set(actions->active, 41, true);
 		return true;
 	}
-	function_edff0(unit_index);
+	unit_action_face_aim(unit_index);
 	actions->point_mode = *((byte *)request + 4);
 	actions->point_target = *(long *)((byte *)request + 8);
 	actions->point_ticks = 2;
@@ -3586,7 +3593,7 @@ bool __stdcall function_ec380(long unit_index, s_unit_request *request)
 	return true;
 }
 
-struct s_type_1e6529
+struct s_damage_event
 {
 	long definition_index;
 	dword flags;
@@ -3608,13 +3615,13 @@ struct s_type_1e6529
 };
 
 struct s_small_index;
-void function_d6660(s_type_1e6529 *data, long definition_index);
-void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
+void damage_event_initialize(s_damage_event *data, long definition_index);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14);
-long function_baf80(long object_index);
-short function_0b67a0(const s_small_index *data);
-long function_1eb020(long tag_index, long body_index, short *material_index);
-void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 material,
+long object_get_root(long object_index);
+short havok_component_main_body_index(const s_small_index *data);
+long physics_model_get_body_material(long tag_index, long body_index, short *material_index);
+void material_effects_play(long tag_index, long object_index, long index, long variant, c_surface_material_index material,
 	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 extern short g_54e898;
 extern vector3f *g_4687bc;
@@ -3623,7 +3630,7 @@ extern vector3f *g_4687bc;
    shoves the target in front of the unit, with damage and an impact
    effect */
 // @retail 0xec4f0
-bool __stdcall function_ec4f0(long unit_index, long type)
+bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type)
 {
 	bool result = true;
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
@@ -3638,18 +3645,18 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 	}
 	else if (actions->point_ticks <= 0)
 	{
-		byte *target = (byte *)function_badc0(target_index, NONE);
+		byte *target = (byte *)object_try_get(target_index, NONE);
 
 		if (target)
 		{
 			s_object_definition *target_definition = (s_object_definition *)g_4e3b44[*(long *)target & 0xffff].bytes;
-			s_unit_action_unit *root = UNIT_ACTION_UNIT_GET(function_baf80(target_index));
+			s_unit_action_unit *root = UNIT_ACTION_UNIT_GET(object_get_root(target_index));
 			vector3f direction = unit->forward;
 			point3f target_center;
 			point3f unit_center;
 
 			direction.k = 0.0f;
-			if (function_30bf0(&direction) != 0.0f)
+			if (vector3f_normalize_get_length(&direction) != 0.0f)
 			{
 				vector3f perpendicular;
 
@@ -3657,8 +3664,8 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 				perpendicular.j = direction.i;
 				perpendicular.k = 0.0f;
 
-				function_b9dd0(target_index, &target_center);
-				function_b9dd0(unit_index, &unit_center);
+				object_get_world_position(target_index, &target_center);
+				object_get_world_position(unit_index, &unit_center);
 				if ((target_center.x - unit_center.x) * direction.i + ((target_center.z - unit_center.z) * direction.k +
 					(target_center.y - unit_center.y) * direction.j) > 0.0f)
 				{
@@ -3690,14 +3697,14 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 
 					vector3f shove = direction;
 
-					if (function_30bf0(&shove) != 0.0f)
+					if (vector3f_normalize_get_length(&shove) != 0.0f)
 					{
 						if (local_98b918->unit.boarding_melee.obstacle_smash_damage.tag_index != NONE)
 						{
-							s_type_1e6529 damage;
+							s_damage_event damage;
 
 							damage.material_index = NONE;
-							function_d6660(&damage, unit_index);
+							damage_event_initialize(&damage, unit_index);
 							damage.unknown84 = 3;
 							damage.scale = 1.0f;
 							object_get_damage_owner(unit_index, &damage.owner);
@@ -3706,9 +3713,9 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 							damage.position = unit_center;
 							damage.origin = unit_center;
 							damage.direction = direction;
-							function_30bf0(&damage.direction);
+							vector3f_normalize_get_length(&damage.direction);
 							damage.node_direction = damage.direction;
-							function_d7b80(&damage, actions->point_target, NONE, NONE, NONE, NULL);
+							damage_apply_to_object(&damage, actions->point_target, NONE, NONE, NONE, NULL);
 						}
 
 						if (((1 << *(byte *)local_98b918) & 1) && root->havok_component_index != NONE)
@@ -3719,8 +3726,8 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 							if (*(long *)(model + 0x24) != NONE)
 							{
 								s_havok_component *component = havok_component_get(root->havok_component_index);
-								c_type_47f957 material_index(g_54e898);
-								long rigid_body_index = function_0b67a0((s_small_index const *)component);
+								c_surface_material_index material_index(g_54e898);
+								long rigid_body_index = havok_component_main_body_index((s_small_index const *)component);
 
 								if (rigid_body_index != NONE)
 								{
@@ -3734,11 +3741,11 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 											byte strength;
 
 											vector3f_scale(&shove, -1.0f, &impulse);
-											function_1eb020(*(long *)(model + 0x24), node_index, &material_index.m_index);
+											physics_model_get_body_material(*(long *)(model + 0x24), node_index, &material_index.m_index);
 											strength = target_definition->impact_sound_size;
 											if (strength > definition->impact_sound_size)
 												strength = definition->impact_sound_size;
-											function_188180(definition->footstep_effects.tag_index, unit_index, 0xb, strength, material_index,
+											material_effects_play(definition->footstep_effects.tag_index, unit_index, 0xb, strength, material_index,
 												&unit_center, &impulse, (long)g_4687bc, (s_location const *)((byte *)unit + 0x28), 1.0f);
 										}
 									}
@@ -3756,31 +3763,31 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 
 /* plays a pose animation at a point (type 42) */
 // @retail 0xec940
-bool __stdcall function_ec940(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_vault_obstacle(long unit_index, s_unit_request *request)
 {
-	return function_ee090(unit_index, 0x5000281, 2, 0x5000049, (point3f const *)((byte *)request + 4),
+	return unit_action_start_positioned_pose(unit_index, 0x5000281, 2, 0x5000049, (point3f const *)((byte *)request + 4),
 		(vector3f const *)((byte *)request + 0x10));
 }
 
 /* plays a pose animation at a point (type 43) */
 // @retail 0xec970
-bool __stdcall function_ec970(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_climb_onto_obstacle(long unit_index, s_unit_request *request)
 {
-	return function_ee090(unit_index, 0x5000534, 1, 0x5000049, (point3f const *)((byte *)request + 4),
+	return unit_action_start_positioned_pose(unit_index, 0x5000534, 1, 0x5000049, (point3f const *)((byte *)request + 4),
 		(vector3f const *)((byte *)request + 0x10));
 }
 
 /* a pose (type 44): at once, or by its animation where the unit is */
 // @retail 0xec9a0
-bool __stdcall function_ec9a0(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_takeoff(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 
 	if (*((bool *)request + 4))
 	{
-		if (function_10f430(unit_index, 0x6000542, 0x7000101, 0x7000101, 0x400000c, 0.2f, 0, 0))
+		if (unit_animation_base_change(unit_index, 0x6000542, 0x7000101, 0x7000101, 0x400000c, 0.2f, 0, 0))
 		{
-			function_e5750(unit_index);
+			biped_set_flying_physics(unit_index);
 			result = true;
 		}
 	}
@@ -3789,18 +3796,18 @@ bool __stdcall function_ec9a0(long unit_index, s_unit_request *request)
 		point3f point;
 		vector3f facing;
 
-		function_b9dd0(unit_index, &point);
+		object_get_world_position(unit_index, &point);
 		unit_action_seat_facing_get(UNIT_ACTION_UNIT_GET(unit_index), &facing);
-		result = function_ee090(unit_index, 0x6000542, 3, 0x7000543, &point, &facing);
+		result = unit_action_start_positioned_pose(unit_index, 0x6000542, 3, 0x7000543, &point, &facing);
 	}
 	return result;
 }
 
-void function_1e54d0(void *state, long a);
+void character_physics_set_mode(void *state, long a);
 
 /* Resets the unit action state, switches it to mode 4, and updates the supplied point. */
 // @retail 0xe5690
-void __stdcall function_e5690(long unit_index, point3f const *point)
+void __stdcall biped_begin_animated_pose(long unit_index, point3f const *point)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
@@ -3808,13 +3815,13 @@ void __stdcall function_e5690(long unit_index, point3f const *point)
 	*((byte *)unit + 0x34e) = 0;
 	*((byte *)unit + 0x34f) = 0;
 
-	function_1e54d0((byte *)unit + 0x3dc, 4);
-	function_b75a0(unit_index, point, NULL, NULL, NULL, false);
+	character_physics_set_mode((byte *)unit + 0x3dc, 4);
+	object_set_position_and_axes(unit_index, point, NULL, NULL, NULL, false);
 }
 
-/* The same as function_e5690, but switches to mode 5. */
+/* The same as biped_begin_animated_pose, but switches to mode 5. */
 // @retail 0xe56f0
-void __stdcall function_e56f0(long unit_index, point3f const *point)
+void __stdcall biped_begin_vertical_movement(long unit_index, point3f const *point)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
@@ -3822,31 +3829,32 @@ void __stdcall function_e56f0(long unit_index, point3f const *point)
 	*((byte *)unit + 0x34e) = 0;
 	*((byte *)unit + 0x34f) = 0;
 
-	function_1e54d0((byte *)unit + 0x3dc, 5);
-	function_b75a0(unit_index, point, NULL, NULL, NULL, false);
+	character_physics_set_mode((byte *)unit + 0x3dc, 5);
+	object_set_position_and_axes(unit_index, point, NULL, NULL, NULL, false);
 }
 
-/* Switches the unit to physics mode 2, then resets the state function_e5690
+/* Switches the unit to physics mode 2, then resets the state biped_begin_animated_pose
    resets. */
 // @retail 0xe5750
-void function_e5750(long unit_index)
+void biped_set_flying_physics(long unit_index)
 {
 	byte *unit = (byte *)UNIT_ACTION_UNIT_GET(unit_index);
 
-	function_1e54d0(unit + 0x3dc, 2);
+	character_physics_set_mode(unit + 0x3dc, 2);
 	*(short *)(unit + 0x34c) = NONE;
 	unit[0x34e] = 0;
 	unit[0x34f] = 0;
 }
 
+// Enters the hover animation and enables flying physics when takeoff ends.
 // @retail 0xecb20
-void __stdcall function_ecb20(long unit_index, long type)
+void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long type)
 {
-	function_ec0d0(unit_index, 0x6000542, 0x400000c);
+	unit_action_restore_after_pose(unit_index, 0x6000542, 0x400000c);
 
 	byte *unit = (byte *)UNIT_ACTION_UNIT_GET(unit_index);
 
-	function_1e54d0(unit + 0x3dc, 2);
+	character_physics_set_mode(unit + 0x3dc, 2);
 	*(short *)(unit + 0x34c) = NONE;
 	unit[0x34e] = 0;
 	unit[0x34f] = 0;
@@ -3855,9 +3863,9 @@ void __stdcall function_ecb20(long unit_index, long type)
 /* a biped's pose animation at a point (type 47): or, when the pose can't
    start, back to idle at once */
 // @retail 0xecb80
-bool __stdcall function_ecb80(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_land(long unit_index, s_unit_request *request)
 {
-	bool result = function_ee090(unit_index, 0x6000542, 4, 0x400069d, (point3f const *)((byte *)request + 4),
+	bool result = unit_action_start_positioned_pose(unit_index, 0x6000542, 4, 0x400069d, (point3f const *)((byte *)request + 4),
 		(vector3f const *)((byte *)request + 0x10));
 
 	if (UNIT_ACTION_HEADER_GET(unit_index)->type == 0)
@@ -3865,16 +3873,16 @@ bool __stdcall function_ecb80(long unit_index, s_unit_request *request)
 		long state_name;
 		long action_name;
 
-		function_10f630(unit_index, &action_name, &state_name);
+		unit_animation_get_current_names(unit_index, &action_name, &state_name);
 		if (!result || state_name != 0x400069d)
 		{
-			if (function_10f430(unit_index, 0x6000086, 0x7000101, 0x7000101, 0x400000c, 8.0f, 0, 0))
+			if (unit_animation_base_change(unit_index, 0x6000086, 0x7000101, 0x7000101, 0x400000c, 8.0f, 0, 0))
 			{
 				s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 
 				memset(actions->active, 0, sizeof(actions->active));
 				actions->unknown36 = 0;
-				function_1e54d0((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x3dc, 1);
+				character_physics_set_mode((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x3dc, 1);
 				result = true;
 			}
 			else
@@ -3886,20 +3894,21 @@ bool __stdcall function_ecb80(long unit_index, s_unit_request *request)
 	return result;
 }
 
+// Returns the unit to idle and switches a biped to walking physics when landing ends.
 // @retail 0xecc70
-void __stdcall function_ecc70(long unit_index, long type)
+void __stdcall unit_action_restore_walking_after_flight(long unit_index, long type)
 {
-	function_ec0d0(unit_index, 0x6000086, 0x400000c);
+	unit_action_restore_after_pose(unit_index, 0x6000086, 0x400000c);
 
 	s_unit_action_header *header = UNIT_ACTION_HEADER_GET(unit_index);
 
 	if (header->type == 0)
-		function_1e54d0((byte *)header->unit + 0x3dc, 1);
+		character_physics_set_mode((byte *)header->unit + 0x3dc, 1);
 }
 
 /* a seat pose animation at a point (type 45) */
 // @retail 0xeccc0
-bool __stdcall function_eccc0(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_set_perch_pose(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 	long state_name;
@@ -3925,7 +3934,7 @@ bool __stdcall function_eccc0(long unit_index, s_unit_request *request)
 	long state = *((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x3dc);
 	long action_name = state == 5 || state == 4 ? 0x400000c : 0x5000049;
 
-	result = function_ee090(unit_index, state_name, 5, action_name, (point3f const *)((byte *)request + 8),
+	result = unit_action_start_positioned_pose(unit_index, state_name, 5, action_name, (point3f const *)((byte *)request + 8),
 		(vector3f const *)((byte *)request + 0x14));
 done:
 	return result;
@@ -3933,11 +3942,11 @@ done:
 
 /* sits a unit down from its pose, keeping a vector (type 46) */
 // @retail 0xecd50
-bool __stdcall function_ecd50(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_leap_from_pose(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 
-	if (function_ec050(unit_index, request))
+	if (unit_action_exit_pose(unit_index, request))
 	{
 		s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 
@@ -3948,19 +3957,19 @@ bool __stdcall function_ecd50(long unit_index, s_unit_request *request)
 	return result;
 }
 
-bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
+bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
 	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
-void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
+void object_store_velocities(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, bool c);
+void havok_object_set_velocity(long object_index, void *a, void *b, bool c);
 
 /* the pose sat down from finished: the unit leaps to the kept point on a
    ballistic arc */
 // @retail 0xecdc0
-void __stdcall function_ecdc0(long unit_index, long type)
+void __stdcall unit_action_leap_on_exit(long unit_index, long type)
 {
-	function_ec0d0(unit_index, 0x6000086, 0x400000c);
+	unit_action_restore_after_pose(unit_index, 0x6000086, 0x400000c);
 
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	point3f center;
@@ -3968,52 +3977,53 @@ void __stdcall function_ecdc0(long unit_index, long type)
 	real speed;
 	vector3f velocity;
 
-	function_b9dd0(unit_index, &center);
-	function_fa1a0(1.0f, 1.0f, &center, (point3f const *)&actions->unknown20, &launch_speed, NULL, NULL,
+	object_get_world_position(unit_index, &center);
+	projectile_solve_ballistic_arc(1.0f, 1.0f, &center, (point3f const *)&actions->unknown20, &launch_speed, NULL, NULL,
 		false, &velocity, &speed, NULL, NULL, NULL, NULL);
 	launch_speed += 0.01f;
-	if (function_fa1a0(launch_speed, 1.0f, &center, (point3f const *)&actions->unknown20,
+	if (projectile_solve_ballistic_arc(launch_speed, 1.0f, &center, (point3f const *)&actions->unknown20,
 		NULL, NULL, NULL, false, &velocity, &speed, NULL, NULL, NULL, NULL))
 	{
 		vector3f_scale(&velocity, speed, &velocity);
-		function_b7740(unit_index, &velocity, NULL, false);
-		function_1c4b00(unit_index, &velocity, NULL, 1);
+		object_store_velocities(unit_index, &velocity, NULL, false);
+		havok_object_set_velocity(unit_index, &velocity, NULL, 1);
 		if (length_sq3f(&velocity) > 0.0001f)
 		{
-			function_b9b90(unit_index, false);
-			function_b7360(unit_index);
-			function_bba20(unit_index);
+			object_set_physics_at_rest(unit_index, false);
+			object_wake_with_parents(unit_index);
+			object_request_late_update(unit_index);
 		}
 	}
 }
 
 /* a unit's evade (type 48): its animation, facing the request's vector */
 // @retail 0xecf30
-bool __stdcall function_ecf30(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 
-	if (!function_110ab0(unit_index) &&
-		(UNIT_ACTION_UNIT_GET(unit_index)->object_type != 0 || !function_e4050(unit_index)) &&
-		function_10f430(unit_index, 0x7000101, 0x7000101, 0x7000101, 0xa00003e, 0.1f, 0, 0))
+	if (!unit_animation_blocks_new_action(unit_index) &&
+		(UNIT_ACTION_UNIT_GET(unit_index)->object_type != 0 || !biped_is_airborne(unit_index)) &&
+		unit_animation_base_change(unit_index, 0x7000101, 0x7000101, 0x7000101, 0xa00003e, 0.1f, 0, 0))
 	{
 		if (*((bool *)request + 4))
-			function_edfa0(unit_index, (point2f const *)((byte *)request + 8));
+			unit_action_set_horizontal_facing(unit_index, (point2f const *)((byte *)request + 8));
 		result = true;
 	}
 	return result;
 }
 
-bool __stdcall function_e4770(long unit_index);
+bool __stdcall biped_apply_takeoff_velocity(long unit_index);
 
+// Makes a biped attempt the jump when the preparation animation ends.
 // @retail 0xecfc0
-void __stdcall function_ecfc0(long unit_index, long type)
+void __stdcall unit_action_jump_preparation_finished(long unit_index, long type)
 {
 	if (UNIT_ACTION_UNIT_GET(unit_index)->object_type == 0)
-		function_e4770(unit_index);
+		biped_apply_takeoff_velocity(unit_index);
 }
 
-void function_11d820(quaternionf const *a, quaternionf const *b, quaternionf *out);
+void quaternion_product(quaternionf const *a, quaternionf const *b, quaternionf *out);
 extern vector3f *g_4687ac;
 PRIVATE __forceinline point3f *unit_action_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 PRIVATE __forceinline point3f *unit_action_untransform_point(transform4x3f const *matrix, point3f const *point, point3f *out);
@@ -4042,7 +4052,7 @@ PRIVATE __forceinline point3f *unit_action_point_to_world(transform4x3f const *m
    facing away from the ledge, its seat transform kept relative to the new
    frame */
 // @retail 0xecff0
-bool __stdcall function_ecff0(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_ledge_hoist(long unit_index, s_unit_request *request)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
@@ -4050,19 +4060,19 @@ bool __stdcall function_ecff0(long unit_index, s_unit_request *request)
 	s_object_marker marker;
 	bool result = false;
 
-	function_ba160(unit_index, &object_matrix);
+	object_compute_world_transform(unit_index, &object_matrix);
 	if (unit->object_type == 0)
-		function_1e54d0((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x3dc, 1);
+		character_physics_set_mode((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x3dc, 1);
 
 	switch (*(short *)((byte *)request + 6))
 	{
 	case 0:
-		result = function_b8d30(unit_index, 0xf0005b4, &marker, 1, false) > 0 &&
-			function_10f430(unit_index, 0x6000086, 0x7000101, 0x7000101, 0xc0005b7, 0.1f, 0, 0);
+		result = object_find_markers(unit_index, 0xf0005b4, &marker, 1, false) > 0 &&
+			unit_animation_base_change(unit_index, 0x6000086, 0x7000101, 0x7000101, 0xc0005b7, 0.1f, 0, 0);
 		break;
 	case 1:
-		result = function_b8d30(unit_index, 0xe0005b5, &marker, 1, false) > 0 &&
-			function_10f430(unit_index, 0x6000086, 0x7000101, 0x7000101, 0xb0005b8, 0.1f, 0, 0);
+		result = object_find_markers(unit_index, 0xe0005b5, &marker, 1, false) > 0 &&
+			unit_animation_base_change(unit_index, 0x6000086, 0x7000101, 0x7000101, 0xb0005b8, 0.1f, 0, 0);
 		break;
 	}
 	if (result)
@@ -4077,13 +4087,13 @@ bool __stdcall function_ecff0(long unit_index, s_unit_request *request)
 			vector3f_scale(&marker.matrix.up, -1.0f, &forward);
 			up = object_matrix.up;
 			cross3f(&up, &forward, &left);
-			if (0.0f >= function_30bf0(&left))
+			if (0.0f >= vector3f_normalize_get_length(&left))
 			{
 				up = *g_4687b0;
 				left = *g_4687ac;
 			}
 			cross3f(&left, &up, &forward);
-			function_b75a0(unit_index, NULL, &forward, &up, NULL, false);
+			object_set_position_and_axes(unit_index, NULL, &forward, &up, NULL, false);
 		}
 
 		byte *seat_transform = (byte *)unit + *(short *)((byte *)unit + 0x10e);
@@ -4108,11 +4118,11 @@ bool __stdcall function_ecff0(long unit_index, s_unit_request *request)
 		}
 		unit_action_point_to_world(&object_matrix, x, y, z, &world);
 		unit_action_untransform_point(&frame, &world, &local);
-		function_141f60(&object_matrix.rotation, &object_orientation);
-		function_141f60(&frame.rotation, &inverse_rotation);
+		quaternion_from_matrix3x3(&object_matrix.rotation, &object_orientation);
+		quaternion_from_matrix3x3(&frame.rotation, &inverse_rotation);
 		inverse_rotation.w *= -1.0f;
-		function_11d820(&object_orientation, (quaternionf const *)seat_transform, &orientation);
-		function_11d820(&inverse_rotation, &orientation, &orientation);
+		quaternion_product(&object_orientation, (quaternionf const *)seat_transform, &orientation);
+		quaternion_product(&inverse_rotation, &orientation, &orientation);
 		*(point3f *)(seat_transform + 0x10) = local;
 		*(quaternionf *)seat_transform = orientation;
 
@@ -4126,32 +4136,32 @@ bool __stdcall function_ecff0(long unit_index, s_unit_request *request)
 
 /* a ledge hoist: its time, then the climb up */
 // @retail 0xed560
-bool __stdcall function_ed560(long unit_index, long type)
+bool __stdcall unit_action_ledge_hoist_update(long unit_index, long type)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	bool result = false;
 	long state_name;
 	long action_name;
 
-	function_10f630(unit_index, &action_name, &state_name);
+	unit_animation_get_current_names(unit_index, &action_name, &state_name);
 	if ((state_name == 0xc0005b7 || state_name == 0xb0005b8) && actions->hoist_ticks > 0)
 	{
 		if (--actions->hoist_ticks > 0)
 			result = true;
 		else
-			function_10f430(unit_index, 0x6000086, 0x7000101, 0x7000101, 0xf00003a, 0.1f, 0, 0);
+			unit_animation_base_change(unit_index, 0x6000086, 0x7000101, 0x7000101, 0xf00003a, 0.1f, 0, 0);
 	}
 	return result;
 }
 
 /* plays a unit's surprise animation, and when it ends */
 // @retail 0xed600
-bool function_ed600(long unit_index, s_unit_actions *actions)
+bool unit_action_play_spawn_animation(long unit_index, s_unit_actions *actions)
 {
 	bool result = false;
 	c_animation_channel *channel = NULL;
 
-	if (function_113e90(unit_index, 0x800061e, 0.0f, &channel, 0))
+	if (unit_animation_play_name(unit_index, 0x800061e, 0.0f, &channel, 0))
 	{
 		real event_time = channel->get_event_time();
 
@@ -4167,7 +4177,7 @@ bool function_ed600(long unit_index, s_unit_actions *actions)
 /* surprises a unit (type 50): its surprise animation, and what it plays
    when the surprise ends */
 // @retail 0xed680
-bool __stdcall function_ed680(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *request)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	long state_name;
@@ -4177,22 +4187,22 @@ bool __stdcall function_ed680(long unit_index, s_unit_request *request)
 	actions->surprise_value = *(short *)((byte *)request + 4);
 	actions->surprise_type = *(word *)((byte *)request + 6);
 	actions->surprise_ticks = NONE;
-	function_10f630(unit_index, &action_name, &state_name);
+	unit_animation_get_current_names(unit_index, &action_name, &state_name);
 	if (state_name == 0x700005d)
-		result = function_e92e0(unit_index, 0x700005c);
+		result = unit_action_play_animation_tree(unit_index, 0x700005c);
 	else
-		result = function_ed600(unit_index, actions);
+		result = unit_action_play_spawn_animation(unit_index, actions);
 	if (result)
 		actions->active[1] |= 0x40000;
 	return result;
 }
 
-void function_201520(short value, long type, short a, bool b, bool c);
+void squad_spawn(short value, long type, short a, bool b, bool c);
 
 /* a surprise: waiting out a paused animation, then its time, then what
    follows it */
 // @retail 0xed710
-bool __stdcall function_ed710(long unit_index, long type)
+bool __stdcall unit_action_squad_spawn_update(long unit_index, long type)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
@@ -4201,18 +4211,18 @@ bool __stdcall function_ed710(long unit_index, long type)
 	long action_name;
 	bool result = true;
 
-	function_10f630(unit_index, &action_name, &state_name);
+	unit_animation_get_current_names(unit_index, &action_name, &state_name);
 	if (state_name != 0x700005c || (*((byte *)state + 0x6c) & 1) || !TEST_FIELD_BIT(state->channels[0].flag0) ||
 		(state->channels[0].unknown11 & 1) || (state->channels[0].unknown11 & 8))
 	{
 		if (state_name != 0x800061e && actions->surprise_ticks <= 0)
 		{
-			result = function_ed600(unit_index, actions);
+			result = unit_action_play_spawn_animation(unit_index, actions);
 		}
 		else if (actions->surprise_ticks > 0 && --actions->surprise_ticks <= 0)
 		{
 			if (!TEST_FIELD_BIT((unit->flags_10a >> 2) & 1))
-				function_201520(1, actions->surprise_value, actions->surprise_type, 1, 0);
+				squad_spawn(1, actions->surprise_value, actions->surprise_type, 1, 0);
 			actions->surprise_value = NONE;
 			actions->surprise_type = NONE;
 			result = false;
@@ -4223,14 +4233,14 @@ bool __stdcall function_ed710(long unit_index, long type)
 
 /* a unit's flinch (type 51): its animation, and its time */
 // @retail 0xed800
-bool __stdcall function_ed800(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
 
 	actions->flinch_ticks = 0;
-	if (function_10f430(unit_index, 0x700002c, 0x7000101, 0x7000101, 0x700002c, 0.2f, 0, 0) ||
-		function_10f430(unit_index, 0x6000086, 0x7000101, 0x7000101, 0x700002c, 0.2f, 0, 0))
+	if (unit_animation_base_change(unit_index, 0x700002c, 0x7000101, 0x7000101, 0x700002c, 0.2f, 0, 0) ||
+		unit_animation_base_change(unit_index, 0x6000086, 0x7000101, 0x7000101, 0x700002c, 0.2f, 0, 0))
 	{
 		s_animation_state *state = (s_animation_state *)((byte *)unit + unit->animation_state_offset);
 		real event_time = state->channels[0].get_event_time();
@@ -4249,12 +4259,12 @@ bool __stdcall function_ed800(long unit_index, s_unit_request *request)
 	return true;
 }
 
-void *function_1e4f90(long actor_index);
+void *actor_get_character_melee_settings(long actor_index);
 
 /* a flinch: its time, then the weapon dropped (or swapped for the actor's
    spare weapon) */
 // @retail 0xed910
-bool __stdcall function_ed910(long unit_index, long type)
+bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long type)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
@@ -4272,19 +4282,19 @@ bool __stdcall function_ed910(long unit_index, long type)
 
 			if (actor_index != NONE)
 			{
-				byte *actor_definition = (byte *)function_1e4f90(actor_index);
+				byte *actor_definition = (byte *)actor_get_character_melee_settings(actor_index);
 
 				if (actor_definition && *(long *)(actor_definition + 0x3c) != NONE)
 				{
 					s_unit_action_object_placement data;
 
-					function_b7930(&data, *(long *)(actor_definition + 0x3c), unit_index, NULL);
+					object_placement_set_defaults(&data, *(long *)(actor_definition + 0x3c), unit_index, NULL);
 
-					long new_weapon_index = function_b7b40(&data);
+					long new_weapon_index = object_new_from_placement(&data);
 
 					if (new_weapon_index != NONE)
 					{
-						function_cd0c0(unit_index, new_weapon_index, 4);
+						unit_give_weapon(unit_index, new_weapon_index, 4);
 						return false;
 					}
 				}
@@ -4303,17 +4313,17 @@ bool __stdcall function_ed910(long unit_index, long type)
 
 /* a unit's taunt (type 52) */
 // @retail 0xeda30
-bool __stdcall function_eda30(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_melee_flurry(long unit_index, s_unit_request *request)
 {
 	bool result = false;
 
-	if (function_10f430(unit_index, 0x6000086, 0x7000101, 0x7000101, 0xc0006b3, 0.2f, 0, 0))
+	if (unit_animation_base_change(unit_index, 0x6000086, 0x7000101, 0x7000101, 0xc0006b3, 0.2f, 0, 0))
 		result = true;
 	return result;
 }
 
-/* a collision result of function_1697c0 (the fields read here) */
-struct s_collision_result_1697c0
+/* a collision result of collision_trace_line (the fields read here) */
+struct s_collision_test_result
 {
 	long type;
 	real t;
@@ -4323,15 +4333,15 @@ struct s_collision_result_1697c0
 	byte unknown26[0x5c - 0x26];
 };
 
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result);
-void function_1c1540(long actor_index, long value);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
+void actor_behavior_record_deployed_weapon(long actor_index, long value);
 extern vector3f *g_4687a8;
 
 /* plants a unit's deployable weapon: the deployed object at the weapon's
    plant marker (on the ground under it), the weapon dropped and deleted */
 // @retail 0xeda70
-void __stdcall function_eda70(long unit_index)
+void __stdcall unit_action_place_deployed_weapon(long unit_index)
 {
 	s_record_pool *objects = g_4e0300;
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
@@ -4350,11 +4360,11 @@ void __stdcall function_eda70(long unit_index)
 			vector3f forward;
 			vector3f up;
 
-			if (function_b8d30(weapon_index, 0xc0006ad, &marker, 1, false) > 0)
+			if (object_find_markers(weapon_index, 0xc0006ad, &marker, 1, false) > 0)
 			{
 				point3f start;
 				vector3f probe;
-				s_collision_result_1697c0 collision;
+				s_collision_test_result collision;
 
 				collision.unknown24 = NONE;
 				position = marker.matrix.position;
@@ -4366,27 +4376,27 @@ void __stdcall function_eda70(long unit_index)
 				probe.i = g_4687b0->i * -1.0f;
 				probe.j = g_4687b0->j * -1.0f;
 				probe.k = g_4687b0->k * -1.0f;
-				if (function_1697c0(0x84000d, &start, &probe, NONE, NONE, &collision))
+				if (collision_trace_line(0x84000d, &start, &probe, NONE, NONE, &collision))
 				{
 					position = collision.point;
 					up = *g_4687b0;
 					forward.k = 0.0f;
-					if (function_30bf0(&forward) == 0.0f)
+					if (vector3f_normalize_get_length(&forward) == 0.0f)
 						forward = *g_4687a8;
 				}
 				else
 				{
-					function_b9dd0(unit_index, &center);
-					function_b9fc0(unit_index, &forward, &up);
+					object_get_world_position(unit_index, &center);
+					object_get_facing_in_world(unit_index, &forward, &up);
 					position = marker.matrix.position;
 					position.z = center.z;
 				}
 			}
 			else
 			{
-				function_b9dd0(weapon_index, &position);
-				function_b9dd0(unit_index, &center);
-				function_b9fc0(unit_index, &forward, &up);
+				object_get_world_position(weapon_index, &position);
+				object_get_world_position(unit_index, &center);
+				object_get_facing_in_world(unit_index, &forward, &up);
 				position.z = center.z;
 			}
 
@@ -4399,12 +4409,12 @@ void __stdcall function_eda70(long unit_index)
 				s_unit_action_unit *current = UNIT_ACTION_UNIT_GET(unit_index);
 				s_unit_action_object_placement data;
 
-				function_b7930(&data, *(long *)(s_type_67e06b + 0x2f4), NONE, NULL);
+				object_placement_set_defaults(&data, *(long *)(s_type_67e06b + 0x2f4), NONE, NULL);
 				data.position = position;
 				data.forward = forward;
 				data.up = up;
 
-				long deployed_index = function_b7b40(&data);
+				long deployed_index = object_new_from_placement(&data);
 
 				if (deployed_index != NONE && current->unknown12c != NONE)
 				{
@@ -4417,9 +4427,9 @@ void __stdcall function_eda70(long unit_index)
 					   senders of this request give false */
 					*((bool *)&pause + 5) = false;
 #endif
-					function_e9370(deployed_index, &pause);
-					function_1c1540(current->unknown12c, deployed_index);
-					function_b8540(weapon_index);
+					unit_action_play_rise(deployed_index, &pause);
+					actor_behavior_record_deployed_weapon(current->unknown12c, deployed_index);
+					object_request_deletion(weapon_index);
 				}
 			}
 		}
@@ -4432,12 +4442,12 @@ real normalize2d(point2f *v);
 /* plants a unit's deployable weapon (type 53): its animation, facing the
    request's direction */
 // @retail 0xede60
-bool __stdcall function_ede60(long unit_index, s_unit_request *request)
+bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 	bool result = false;
 
-	if (function_10f430(unit_index, 0x6000086, 0x7000101, 0x7000101, 0x60006ac, 0.2f, 0, 0))
+	if (unit_animation_base_change(unit_index, 0x6000086, 0x7000101, 0x7000101, 0x60006ac, 0.2f, 0, 0))
 	{
 		actions->active[1] |= 0x200000;
 		actions->weapon_planted = false;
@@ -4446,7 +4456,7 @@ bool __stdcall function_ede60(long unit_index, s_unit_request *request)
 			point2f facing = *(point2f *)((byte *)request + 8);
 
 			if (normalize2d(&facing) > 0.0f)
-				function_edfa0(unit_index, &facing);
+				unit_action_set_horizontal_facing(unit_index, &facing);
 		}
 		result = true;
 	}
@@ -4455,23 +4465,23 @@ bool __stdcall function_ede60(long unit_index, s_unit_request *request)
 
 /* planting: the weapon planted at the animation's plant frame */
 // @retail 0xedf10
-bool __stdcall function_edf10(long unit_index, long type)
+bool __stdcall unit_action_plant_weapon_update(long unit_index, long type)
 {
 	bool done = false;
 	long state_name;
 	long action_name;
 
-	function_10f630(unit_index, &action_name, &state_name);
+	unit_animation_get_current_names(unit_index, &action_name, &state_name);
 	if (state_name != 0x60006ac)
 	{
 		done = true;
 	}
 	else
 	{
-		switch (function_10f720(unit_index, true))
+		switch (unit_animation_get_event_phase(unit_index, true))
 		{
 		case 1:
-			function_eda70(unit_index);
+			unit_action_place_deployed_weapon(unit_index);
 			done = true;
 			break;
 		}
@@ -4479,16 +4489,17 @@ bool __stdcall function_edf10(long unit_index, long type)
 	return !done;
 }
 
+// Deploys the weapon when planting ends if the animation event has not already triggered deployment.
 // @retail 0xedf60
-void __stdcall function_edf60(long unit_index, long type)
+void __stdcall unit_action_plant_weapon_finished(long unit_index, long type)
 {
 	if (!UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index))->weapon_planted)
-		function_eda70(unit_index);
+		unit_action_place_deployed_weapon(unit_index);
 }
 
 /* faces a unit (without a parent) along a horizontal direction */
 // @retail 0xedfa0
-void function_edfa0(long unit_index, point2f const *facing)
+void unit_action_set_horizontal_facing(long unit_index, point2f const *facing)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 
@@ -4501,24 +4512,24 @@ void function_edfa0(long unit_index, point2f const *facing)
 
 /* faces a unit along its aiming direction */
 // @retail 0xedff0
-void function_edff0(long unit_index)
+void unit_action_face_aim(long unit_index)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	point2f facing = *(point2f const *)&unit->field_xe66477;
 
 	if (planar_normalize(&facing) > 0.0f)
-		function_edfa0(unit_index, &facing);
+		unit_action_set_horizontal_facing(unit_index, &facing);
 }
 
-void function_b8840(long unit_index);
-void __stdcall function_b77d0(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
-void __stdcall function_e5690(long unit_index, point3f const *point);
-void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward,
+void object_physics_remove_from_world(long unit_index);
+void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
+void __stdcall biped_begin_animated_pose(long unit_index, point3f const *point);
+void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward,
 	vector3f const *up);
 
 /* a point carried from a matrix's frame into world space, and back into a
    matrix's frame (0 for a matrix with no scale): the bodies of 0x142570 and
-   0x142700, which retail inlines here (unknown_141590.cpp is /Ob1, which
+   0x142700, which retail inlines here (matrix4x3.cpp is /Ob1, which
    keeps its own out of line) */
 PRIVATE __forceinline point3f *unit_action_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
@@ -4570,28 +4581,28 @@ PRIVATE __forceinline point3f *unit_action_untransform_point(transform4x3f const
 /* plays a state animation at a point and facing: a biped keeps its seat
    transform relative to the new frame, anything else is moved there */
 // @retail 0xee090
-bool __stdcall function_ee090(long unit_index, long state_name, long mode, long action_name, point3f const *point,
+bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_name, long mode, long action_name, point3f const *point,
 	vector3f const *facing)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_unit_actions *actions = UNIT_ACTIONS_GET(unit);
-	bool result = function_10f430(unit_index, state_name, 0x7000101, 0x7000101, action_name, 0.1f, 0, 0);
+	bool result = unit_animation_base_change(unit_index, state_name, 0x7000101, 0x7000101, action_name, 0.1f, 0, 0);
 
 	if (!result)
 	{
-		result = function_10f430(unit_index, state_name, 0x7000101, 0x7000101, 0x400000c, 0.1f, 0, 0);
+		result = unit_animation_base_change(unit_index, state_name, 0x7000101, 0x7000101, 0x400000c, 0.1f, 0, 0);
 	}
 	if (result)
 	{
-		function_b9a50(unit_index);
+		object_detach_by_type(unit_index);
 		if (unit->object_type != 0)
 		{
 			if (TEST_FIELD_BIT((unit->flags_c0 >> 6) & 1))
 			{
-				function_b8840(unit_index);
-				function_b77d0(unit_index, g_4687a4, g_4687a4);
+				object_physics_remove_from_world(unit_index);
+				object_change_velocities_and_wake(unit_index, g_4687a4, g_4687a4);
 			}
-			function_b75a0(unit_index, point, facing, g_4687b0, NULL, false);
+			object_set_position_and_axes(unit_index, point, facing, g_4687b0, NULL, false);
 		}
 		else
 		{
@@ -4605,22 +4616,22 @@ bool __stdcall function_ee090(long unit_index, long state_name, long mode, long 
 
 			flat = *facing;
 			flat.k = 0.0f;
-			function_ba160(unit_index, &object_matrix);
-			function_e5690(unit_index, point);
-			if (function_30bf0(&flat) > 0.0f)
-				function_b75a0(unit_index, NULL, &flat, g_4687b0, NULL, false);
+			object_compute_world_transform(unit_index, &object_matrix);
+			biped_begin_animated_pose(unit_index, point);
+			if (vector3f_normalize_get_length(&flat) > 0.0f)
+				object_set_position_and_axes(unit_index, NULL, &flat, g_4687b0, NULL, false);
 
 			byte *seat_transform = (byte *)unit + *(short *)((byte *)unit + 0x10e);
 			point3f world;
 
-			function_1420f0(&target, point, facing, g_4687b0);
+			matrix4x3_from_position_and_axes(&target, point, facing, g_4687b0);
 			unit_action_transform_point(&object_matrix, (point3f *)(seat_transform + 0x10), &world);
 			unit_action_untransform_point(&target, &world, &local);
-			function_141f60(&object_matrix.rotation, &object_orientation);
-			function_141f60(&target.rotation, &target_orientation);
+			quaternion_from_matrix3x3(&object_matrix.rotation, &object_orientation);
+			quaternion_from_matrix3x3(&target.rotation, &target_orientation);
 			target_orientation.w *= -1.0f;
-			function_11d820(&object_orientation, (quaternionf const *)seat_transform, &orientation);
-			function_11d820(&target_orientation, &orientation, &orientation);
+			quaternion_product(&object_orientation, (quaternionf const *)seat_transform, &orientation);
+			quaternion_product(&target_orientation, &orientation, &orientation);
 			*(point3f *)(seat_transform + 0x10) = local;
 			*(quaternionf *)seat_transform = orientation;
 		}
@@ -4633,7 +4644,7 @@ bool __stdcall function_ee090(long unit_index, long state_name, long mode, long 
    node is, facing the root's horizontal forward, its state animations, and
    the graph's default seat transform */
 // @retail 0xee460
-bool __stdcall function_ee460(long unit_index, long state_name, long action_name)
+bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long action_name)
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	byte *definition = g_4e3b44[UNIT_ACTION_UNIT_GET(unit_index)->definition_index & 0xffff].bytes;
@@ -4650,29 +4661,29 @@ bool __stdcall function_ee460(long unit_index, long state_name, long action_name
 	vector3f forward;
 
 	position.z = position.z - root_position.z;
-	function_142a60(nodes, &root_matrix, &matrix);
+	matrix4x3_concatenate(nodes, &root_matrix, &matrix);
 	forward = matrix.forward;
 	forward.n[2] = 0.0f;
 	if (normalize3d(&forward) == 0.0f)
 		forward = *g_4687a8;
-	function_b75a0(unit_index, &position, &forward, g_4687b0, NULL, false);
+	object_set_position_and_axes(unit_index, &position, &forward, g_4687b0, NULL, false);
 	if (state_name != NONE && action_name != NONE)
-		function_10f430(unit_index, state_name, 0x7000101, 0x7000101, action_name, 0.0f, 0, 2);
+		unit_animation_base_change(unit_index, state_name, 0x7000101, 0x7000101, action_name, 0.0f, 0, 2);
 
 	byte *seat_transform = (byte *)unit + *(short *)((byte *)unit + 0x10e);
 
 	*(point3f *)(seat_transform + 0x10) = root_position;
 	*(quaternionf *)seat_transform = root_orientation;
-	function_bd020(unit_index);
+	object_refresh_nodes_and_bounds(unit_index);
 	return true;
 }
 
-void function_168896(long user_index, long weapon_index, long field_x11c898, long state);
+void first_person_weapon_play_state(long user_index, long weapon_index, long field_x11c898, long state);
 
 /* sets a user's first person weapon state, with the unit's matching
    requests (types 54 to 59) and ready ticks */
 // @retail 0xee680
-void function_ee680(long user_index, long state, long secondary, long weapon_index)
+void first_person_weapon_apply_state(long user_index, long state, long secondary, long weapon_index)
 {
 	if (local_player_exists(user_index))
 	{
@@ -4691,7 +4702,7 @@ void function_ee680(long user_index, long state, long secondary, long weapon_ind
 					request_type = 0x39;
 				else
 					request_type = 0x36;
-				function_e68c0(unit_index, request_type);
+				unit_request_by_type(unit_index, request_type);
 				break;
 			}
 			case 15:
@@ -4701,7 +4712,7 @@ void function_ee680(long user_index, long state, long secondary, long weapon_ind
 					request_type = 0x3b;
 				else
 					request_type = 0x38;
-				function_e68c0(unit_index, request_type);
+				unit_request_by_type(unit_index, request_type);
 				break;
 			}
 			case 1:
@@ -4720,12 +4731,12 @@ void function_ee680(long user_index, long state, long secondary, long weapon_ind
 			}
 		}
 	}
-	function_168896(user_index, weapon_index, secondary, state);
+	first_person_weapon_play_state(user_index, weapon_index, secondary, state);
 }
 
 /* sets the first person state of a unit's weapon (its player's view) */
 // @retail 0xee7f0
-void function_ee7f0(long unit_index, long state)
+void unit_set_first_person_state(long unit_index, long state)
 {
 	long user_index;
 
@@ -4748,24 +4759,25 @@ void function_ee7f0(long unit_index, long state)
 		break;
 	}
 
-	function_168896(user_index, unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), secondary),
+	first_person_weapon_play_state(user_index, unit_action_hand_weapon_get(UNIT_ACTION_UNIT_GET(unit_index), secondary),
 		secondary, state);
 }
 
 
-void __stdcall function_104080(long object_index);
-long function_1039a0(long object_index, long tag_index, long effect_index, real scale_a, real scale_b);
+void __stdcall weapon_clear_triggers_and_magazines(long object_index);
+long weapon_play_effect(long object_index, long tag_index, long effect_index, real scale_a, real scale_b);
 short first_person_weapon_animation_ticks(long weapon_index, long animation_name, short type);
-bool function_1058b0(long weapon_index, long state, bool force);
+bool weapon_change_state_and_animation(long weapon_index, long state, bool force);
 
+// Resets the weapon, enters the ready state and sets the draw effect and timers unless skipped.
 // @retail 0xfff40
-void __stdcall function_fff40(long weapon_index, bool silent, bool immediate)
+void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate)
 {
     byte *object = *(byte **)(g_4e0300->data + (weapon_index & 0xffff) * 12 + 8);
     byte *definition = g_4e3b44[*(long *)object & 0xffff].bytes;
-    function_104080(weapon_index);
-    function_1058b0(weapon_index, 9, true);
-    if (!silent) function_1039a0(weapon_index, *(long *)(definition + 0x144), NONE, 0.0f, 0.0f);
+    weapon_clear_triggers_and_magazines(weapon_index);
+    weapon_change_state_and_animation(weapon_index, 9, true);
+    if (!silent) weapon_play_effect(weapon_index, *(long *)(definition + 0x144), NONE, 0.0f, 0.0f);
     if (immediate)
         *(short *)(object + 0x17c) = 0;
     else

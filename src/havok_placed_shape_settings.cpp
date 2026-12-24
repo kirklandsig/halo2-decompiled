@@ -3,14 +3,16 @@
 // filling a description, and set from one.
 #include "placed_shape_312800.h"
 
+// Copies the object settings, rotation and translation of a placed shape into a description.
 // @retail 0x30b5f0
-void __cdecl function_30b5f0(placed_shape_312800 const *object, description_315ba0 *description)
+void __cdecl havok_placed_shape_get_description(c_havok_placed_query_shape const *object, s_havok_placed_shape_description *description)
 {
-	object->function_3126b0(description);
+	object->havok_query_shape_get_description(description);
 }
 
+// Applies the description to a placed shape and updates its pose if the transform changed beyond tolerance.
 // @retail 0x30b600
-void __cdecl function_30b600(placed_shape_312800 *object, description_315ba0 const *description)
+void __cdecl havok_placed_shape_apply_description(c_havok_placed_query_shape *object, s_havok_placed_shape_description const *description)
 {
-	object->function_312790(description);
+	object->havok_query_shape_apply_description(description);
 }

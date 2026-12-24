@@ -145,7 +145,7 @@ int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address);
    game's port game_port (address: the host's port, the base added), with
    the host's reason, read from the calling thread's last failure, which
    it leaves as it was. The game reads no reason from a failed bind
-   (function_b4ed0 0xb4ed0), and network_link_open 0x92bf0 then closes
+   (transport_endpoint_open_at_local_address 0xb4ed0), and network_link_open 0x92bf0 then closes
    the link's other ports and keeps the link closed, with nothing on the
    screen; so a copy whose ports another program holds would otherwise
    say nothing (online_native.cpp calls it for the game's ports and the
@@ -262,8 +262,8 @@ void PORT_NET_CALL port_net_report_other_version(const unsigned char *address);
 int PORT_NET_CALL port_online_account(int index, char *name);
 
 /* Where a broadcast goes. The game broadcasts its system link query and
-   the answer to it to 255.255.255.255 on its port 1001 (function_b2ea0
-   0xb2ea0 and function_093fa0 0x93fa0). Two more settings:
+   the answer to it to 255.255.255.255 on its port 1001 (system_link_search_update
+   0xb2ea0 and network_message_handler_answer_search 0x93fa0). Two more settings:
    - PORT_ONLINE_BROADCAST: the host addresses a broadcast is sent to, in
      dotted form, a list of up to PORT_NET_NAMED_MAX separated by commas:
      for a network that drops broadcasts, the other PCs' own. Without it:
@@ -373,7 +373,7 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
    port has one, the frames its microphone gives, and where a remote
    talker's frames and a port's own voice mail go. The game queues and
    sends PORT_VOICE_FRAME_SIZE bytes a frame (voice_channels_add_packet
-   0x56130 takes 10 bytes and nothing else; function_55e10 0x55e10 hands
+   0x56130 takes 10 bytes and nothing else; voice_channel_read_entries 0x55e10 hands
    the engine 10 bytes for each frame it reads). The engine keeps the
    first byte for its own running number, which the far end's engine
    puts the frames back in order by; the headset's frame is the other
@@ -476,8 +476,8 @@ void PORT_NET_CALL port_voice_heard_anew(unsigned int talker);
 
 /* the speakers: the engine's port 4, which the game turns on
    for a talker with playback priority 0 and off with -1, and gives the
-   talker's mix bins for (function_57eb0 0x57eb0, function_58590 0x58590,
-   function_583c0). The host side passes both on to the sound device's
+   talker's mix bins for (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590,
+   voice_talker_set_headset_listeners). The host side passes both on to the sound device's
    voice source (port/sound/voice_source.h) and feeds it every frame of a
    talker's that carries speech (port_voice_play), decoded, and the frames
    of voice mail played on the speakers as talker PORT_VOICE_MAIL_EAR +

@@ -1,13 +1,13 @@
 // @flags /O2 /Gr
-/* UNKNOWN_2055F0.CPP: what creates a havok contact impact, and the impact
+/* HAVOK_COMPONENT_IMPACT_LIST.CPP: what creates a havok contact impact, and the impact
    list of a havok component (src/impacts.cpp) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "impacts.h"
-#include "unknown_2055f0.h"
+#include "havok_component_impact_list.h"
 
 /* a component's impacts (g_51ec00, 0x40 bytes) */
 struct s_havok_component_impacts
@@ -25,10 +25,10 @@ inline void impact_data_set(
 	bool unknown00,
 	long component_a,
 	long unknown08,
-	c_type_47f957 material_a,
+	c_surface_material_index material_a,
 	long component_b,
 	long unknown14,
-	c_type_47f957 material_b,
+	c_surface_material_index material_b,
 	point3f const *position,
 	vector3f const *normal,
 	long type,
@@ -85,12 +85,13 @@ real impact_distance_squared_to_nearest_player(point3f const *point, long type);
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real strength);
 long impact_new(s_impact_data const *data, long type);
 void impact_set_contact(s_impact *impact, s_impact_data const *data, vector3f const *vector, real unknown44, bool unknownf);
-void function_2079f0(long const *object_index, long type, bool preserve);
+void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve);
 
-long function_2078f0(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag);
+long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag);
 
+// Drops one reference from each active impact for the given friction point unless told to preserve them.
 // @retail 0x2079f0
-void function_2079f0(long const *object_index, long type, bool preserve)
+void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve)
 {
 	(void)&type;
 	(void)&preserve;

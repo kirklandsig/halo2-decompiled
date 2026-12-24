@@ -1,10 +1,10 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_2CC9D0.CPP: the inflate loop of the game's zlib 1.1.4 copy (the
-   rest of it is in src/unknown_2cb5b0.cpp; this part is built for SSE, so it
+/* ZLIB_INFLATE_LOOP.CPP: the inflate loop of the game's zlib 1.1.4 copy (the
+   rest of it is in src/zlib_inflate_streams.cpp; this part is built for SSE, so it
    selects with cmov). zlib is (C) 1995-2002 Jean-loup Gailly and Mark Adler,
    under the zlib license; this body is rebuilt from the game's binary */
 
-#include "unknown_2cb5b0.h"
+#include "zlib_inflate_streams.h"
 
 /* takes the next input byte of a stream (the caller has checked there is one) */
 #define INFLATE_NEXT_BYTE(stream) ((stream)->input_left--, (stream)->total_input++, *(stream)->input++)
@@ -15,7 +15,7 @@ long __stdcall function_2ce9e0(s_block_state *blocks, s_inflate_stream *stream, 
    end of the stream. 0, 1 at its end, 2 for a preset dictionary, or a
    negative error */
 // @retail 0x2cc9d0
-long function_2cc9d0(s_inflate_stream *stream, long flush)
+long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 {
 	long result;
 	dword flags;
@@ -109,7 +109,7 @@ long function_2cc9d0(s_inflate_stream *stream, long flush)
 			if (result != 1)
 				return result;
 			result = flush;
-			function_2ce8e0(stream->state->blocks, stream, &stream->state->sub.check.computed);
+			zlib_block_decoder_reset(stream->state->blocks, stream, &stream->state->sub.check.computed);
 			if (stream->state->raw)
 			{
 				stream->state->mode = _inflate_done;

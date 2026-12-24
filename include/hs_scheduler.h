@@ -3,12 +3,12 @@
    they evaluate ("script node", g_4f9394), the global values ("hs
    globals", g_4f9380) and the scenario's script and global blocks that
    name them. src/hs_scheduler.cpp and src/hs_evaluation.cpp use these
-   layouts; src/unknown_209520.cpp has its own views of the same data. */
+   layouts; src/hs_script_execution.cpp has its own views of the same data. */
 
 #ifndef HS_SCHEDULER_H
 #define HS_SCHEDULER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "hs.h"
 #include <stddef.h>

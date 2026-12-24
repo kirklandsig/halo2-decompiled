@@ -1,14 +1,14 @@
-// stubs for the widget code called by the methods of unknown_19b516.cpp
-#include "unknown_11c920.h"
-#include "unknown_19b516.h"
+// stubs for the widget code called by the methods of ui_list_navigation.cpp
+#include "base_definitions.h"
+#include "ui_widget_base.h"
 
 
 
 
 
-/* callee of screen 0x24fd74's helpers (unknown_250155.cpp); lane H */
+/* callee of screen 0x24fd74's helpers (network_session_screens.cpp); lane H */
 
 
-/* callee of the window manager's main screen (unknown_147f6d.cpp); lane F's
+/* callee of the window manager's main screen (window_manager.cpp); lane F's
    finished range, open */
 

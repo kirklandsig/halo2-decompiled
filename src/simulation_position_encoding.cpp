@@ -1,25 +1,25 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_086D20.CPP: positions in the simulation's messages, quantized to
+/* SIMULATION_POSITION_ENCODING.CPP: positions in the simulation's messages, quantized to
    a number of bits per axis over the world's bounds (or over -10..10) and
    written to or read from a bitstream (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "bitstream.h"
 #include <string.h>
 
-/* src/unknown_11eed0.cpp */
-void function_11f4f0(real const *in, real_bounds const *ranges, long bits, long *out);
-void function_11f580(real const *ranges, long bits, real *out, long const *in);
+/* src/motion_smoothing.cpp */
+void real3_quantize_in_bounds(real const *in, real_bounds const *ranges, long bits, long *out);
+void real3_dequantize_in_bounds(real const *ranges, long bits, real *out, long const *in);
 
-/* src/unknown_195720.cpp */
-void function_195720(s_bitstream *stream, dword value, long count);
-dword function_1959c0(s_bitstream *stream, long count);
+/* src/bitstream_reading_and_writing.cpp */
+void bitstream_write_number(s_bitstream *stream, dword value, long count);
+dword bitstream_read_number(s_bitstream *stream, long count);
 
-/* src/unknown_14a280.cpp */
+/* src/structure_cluster_portals.cpp */
 struct s_bsp3d;
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 extern s_bsp3d *g_4e033c;
 
 /* the world's bounds, as the quantization reads them */
@@ -32,7 +32,7 @@ struct s_world_bounds_view
 /* the leaf of the world's bsp a point is in */
 static inline long world_leaf(real const *point)
 {
-	return function_14a280(g_4e033c, 0, (point3f *)point);
+	return bsp3d_find_leaf(g_4e033c, 0, (point3f *)point);
 }
 
 /* the small range of the relative positions */
@@ -77,11 +77,11 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 {
 	s_world_bounds_view *world = (s_world_bounds_view *)g_4e0348;
 	long quantized[3];
-	function_11f4f0(position, world->bounds, bits, quantized);
+	real3_quantize_in_bounds(position, world->bounds, bits, quantized);
 	if (keep_inside)
 	{
 		real dequantized[3];
-		function_11f580((real const *)world->bounds, bits, dequantized, quantized);
+		real3_dequantize_in_bounds((real const *)world->bounds, bits, dequantized, quantized);
 		if (world_leaf(dequantized) == NONE && world_leaf(position) != NONE)
 		{
 			for (long step = 0; step < sizeof(g_47fe88) / sizeof(g_47fe88[0]); step++)
@@ -89,7 +89,7 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 				long candidate[3];
 				if (quantized_step(candidate, quantized, g_47fe88[step], bits))
 				{
-					function_11f580((real const *)world->bounds, bits, dequantized, candidate);
+					real3_dequantize_in_bounds((real const *)world->bounds, bits, dequantized, candidate);
 					if (world_leaf(dequantized) != NONE)
 					{
 						quantized[0] = candidate[0];
@@ -102,7 +102,7 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 		}
 	}
 	for (long i = 0; i < 3; i++)
-		function_195720(stream, quantized[i], bits);
+		bitstream_write_number(stream, quantized[i], bits);
 }
 
 /* reads a world position */
@@ -112,8 +112,8 @@ void simulation_read_position(s_bitstream *stream, real *position, long bits)
 	s_world_bounds_view *world = (s_world_bounds_view *)g_4e0348;
 	long quantized[3];
 	for (long i = 0; i < 3; i++)
-		quantized[i] = function_1959c0(stream, bits);
-	function_11f580((real const *)world->bounds, bits, position, quantized);
+		quantized[i] = bitstream_read_number(stream, bits);
+	real3_dequantize_in_bounds((real const *)world->bounds, bits, position, quantized);
 }
 
 /* whether two world positions quantize to within one quantum of each other */
@@ -123,8 +123,8 @@ byte simulation_positions_close(long bits, real const *a, real const *b)
 	s_world_bounds_view *local_0 = (s_world_bounds_view *)g_4e0348;
 	long quantized_a[3];
 	long quantized_b[3];
-	function_11f4f0(a, local_0->bounds, bits, quantized_a);
-	function_11f4f0(b, local_0->bounds, bits, quantized_b);
+	real3_quantize_in_bounds(a, local_0->bounds, bits, quantized_a);
+	real3_quantize_in_bounds(b, local_0->bounds, bits, quantized_b);
 	if (abs(quantized_a[0] - quantized_b[0]) > 1 || abs(quantized_a[1] - quantized_b[1]) > 1 || abs(quantized_a[2] - quantized_b[2]) > 1)
 		return false;
 	return true;
@@ -135,9 +135,9 @@ byte simulation_positions_close(long bits, real const *a, real const *b)
 void simulation_write_relative_position(s_bitstream *stream, long bits, real const *position)
 {
 	long quantized[3];
-	function_11f4f0(position, g_440214, bits, quantized);
+	real3_quantize_in_bounds(position, g_440214, bits, quantized);
 	for (long i = 0; i < 3; i++)
-		function_195720(stream, quantized[i], bits);
+		bitstream_write_number(stream, quantized[i], bits);
 }
 
 /* reads a position relative to something */
@@ -146,8 +146,8 @@ void simulation_read_relative_position(s_bitstream *stream, long bits, real *pos
 {
 	long quantized[3];
 	for (long i = 0; i < 3; i++)
-		quantized[i] = function_1959c0(stream, bits);
-	function_11f580((real const *)g_440214, bits, position, quantized);
+		quantized[i] = bitstream_read_number(stream, bits);
+	real3_dequantize_in_bounds((real const *)g_440214, bits, position, quantized);
 }
 
 
@@ -166,7 +166,7 @@ void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list co
 	for (long i = 0; i < 16; i++)
 	{
 		if (machines->mask & (1 << i))
-			function_1955d0(stream, machines->addresses[i], 48);
+			bitstream_write_buffer(stream, machines->addresses[i], 48);
 	}
 }
 
@@ -174,11 +174,11 @@ void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list co
 // @retail 0x87c80
 bool simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines)
 {
-	machines->mask = function_1959c0(stream, 16);
+	machines->mask = bitstream_read_number(stream, 16);
 	for (long i = 0; i < 16; i++)
 	{
 		if (machines->mask & (1 << i))
-			function_195820(stream, machines->addresses[i], 48);
+			bitstream_read_buffer(stream, machines->addresses[i], 48);
 		else
 			memset(machines->addresses[i], 0, sizeof(machines->addresses[i]));
 	}

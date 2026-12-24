@@ -1,27 +1,27 @@
-/* UNKNOWN_1DACB0.H: the animation graph tag and the lookups of its
+/* ANIMATION_GRAPH_LOOKUPS.H: the animation graph tag and the lookups of its
    animations (src/arg_0e6cbc.cpp, 0x1dacb0..0x1ddea0).
 
-   An animation is named by a c_type_709360: the graph it is in (NONE for the
+   An animation is named by a c_animation_in_graph: the graph it is in (NONE for the
    graph itself, else an index into the graph's inheritance list) and its index
    in that graph's animation block. An animation's data may sit in a streamed
    resource of the graph (the cache of animation_cache.cpp); the lookups request
    the resources of the animations they touch. */
 
-#ifndef UNKNOWN_1DACB0_H
-#define UNKNOWN_1DACB0_H
+#ifndef ANIMATION_GRAPH_LOOKUPS_H
+#define ANIMATION_GRAPH_LOOKUPS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 struct s_cache_resource;
 
-struct c_type_709360
+struct c_animation_in_graph
 {
 	short graph_index;
 	short index;
 
-	c_type_709360() : graph_index(NONE), index(NONE) {}
-	bool operator==(c_type_709360 const &other) const { return graph_index == other.graph_index && index == other.index; }
+	c_animation_in_graph() : graph_index(NONE), index(NONE) {}
+	bool operator==(c_animation_in_graph const &other) const { return graph_index == other.graph_index && index == other.index; }
 	/* whether the id names an animation */
 	bool valid() const { return index != NONE; }
 };
@@ -142,9 +142,9 @@ struct s_animation_data
 
 	s_animation_data() : data(NULL), sizes(NULL), node_count(0), frame_info_type(0) {}
 
-	/* unknown_10dc70.cpp */
-	byte *function_10ee70();
-	bool function_10eea0(short bit);
+	/* unit_animation_layers.cpp */
+	byte *get_animated_position_flags();
+	bool has_animated_position(short bit);
 };
 
 /* a sound or effect the graph's animations play (12 bytes): the graph's blocks at +0x14 and +0x1c */
@@ -174,7 +174,7 @@ struct s_graph_variant
 	byte unknown0d;
 	char unknown0e;
 	char unknown0f;
-	c_type_709360 animation_id;
+	c_animation_in_graph animation_id;
 };
 
 struct s_graph_variant_group
@@ -192,7 +192,7 @@ struct s_graph_variant_group
 struct s_graph_element3c
 {
 	long unknown00;
-	c_type_709360 animation_id;
+	c_animation_in_graph animation_id;
 	long unknown08;
 	real unknown0c;
 	real unknown10;
@@ -207,7 +207,7 @@ struct s_graph_element3c
 struct s_graph_element44
 {
 	long name;
-	c_type_709360 animation_id;
+	c_animation_in_graph animation_id;
 	byte unknown08[0xc];
 };
 
@@ -223,7 +223,7 @@ struct s_graph_iterator3c
 	real unknown18;
 	real unknown1c;
 	long index;
-	c_type_709360 animation_id;
+	c_animation_in_graph animation_id;
 	short unknown28;
 	short next_index;
 
@@ -256,8 +256,8 @@ struct s_aiming_screen
 	short up_frame_count;
 };
 
-/* an iterator over the pairs of a mode (function_1dcf20) or of a mode's
-   weapon class (function_1dcfa0), falling back to the "any" names */
+/* an iterator over the pairs of a mode (animation_graph_next_mode_pair) or of a mode's
+   weapon class (animation_graph_next_weapon_pair), falling back to the "any" names */
 struct s_graph_pair_iterator
 {
 	long a;
@@ -271,16 +271,16 @@ struct s_graph_pair_iterator
 /* the graph tag */
 struct s_graph_tag
 {
-	c_type_709360 transition_find(long mode, long weapon_class, long weapon_type, long name, char a, char b, long c,
+	c_animation_in_graph transition_find(long mode, long weapon_class, long weapon_type, long name, char a, char b, long c,
 		long d, char e, char f, char g);
-	c_type_709360 animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
+	c_animation_in_graph animation_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 		long *found_weapon_class, long *found_weapon_type);
-	c_type_709360 overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
+	c_animation_in_graph overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 		long *found_weapon_class, long *found_weapon_type);
 	/* 0x1dd0b0: the animation of the given name here or in the graphs this
 	   one inherits from */
-	c_type_709360 animation_by_name(long name);
-	c_type_709360 animation_find(long mode, long weapon_class, long weapon_type, long set, long item_index,
+	c_animation_in_graph animation_by_name(long name);
+	c_animation_in_graph animation_find(long mode, long weapon_class, long weapon_type, long set, long item_index,
 		long animation_index, long *found_mode, long *found_weapon_class, long *found_weapon_type);
 
 	byte unknown00[0xc];
@@ -329,7 +329,7 @@ inline s_animation *graph_animation_get(s_graph_tag *graph, long index)
 }
 
 /* the graph an animation id's graph index names (inlined copies; the
-   out-of-line one is function_1dafc0) */
+   out-of-line one is animation_graph_lookup_parent) */
 inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
 {
 	s_graph_tag *result = NULL;
@@ -347,7 +347,7 @@ inline s_graph_tag *graph_inherited_get(s_graph_tag *graph, long graph_index)
 }
 
 /* the frame of an animation's first event of a type, or NONE (inlined
-   copies; the out-of-line one is function_1dadb0) */
+   copies; the out-of-line one is animation_find_event_frame) */
 inline short animation_event_frame_get(s_animation const *animation, long type)
 {
 	long i;
@@ -366,13 +366,13 @@ inline short animation_event_frame_get(s_animation const *animation, long type)
 
 /* a binary search of a sorted block (sorted_array.cpp) */
 struct s_sorted_array;
-void *__stdcall function_1dd560(s_sorted_array *array, long key, long element_size);
+void *__stdcall sorted_array_find_by_key(s_sorted_array *array, long key, long element_size);
 
 /* the animations of a weapon type (0x34 bytes): the resources they need
    first and the rest */
 struct s_graph_weapon_type
 {
-	c_type_709360 variant_find(long name, char a, char b, long c, long d, char e, char f, char g);
+	c_animation_in_graph variant_find(long name, char a, char b, long c, long d, char e, char f, char g);
 
 	long name;
 	long named_animation_count;
@@ -410,7 +410,7 @@ struct s_graph_mode_entry
 struct s_graph_named_animation
 {
 	long name;
-	c_type_709360 animation_id;
+	c_animation_in_graph animation_id;
 };
 
 /* the animations of a weapon type's set (0xc bytes) and the lists of ids in
@@ -418,7 +418,7 @@ struct s_graph_named_animation
 struct s_graph_set_entry_item
 {
 	long count;
-	c_type_709360 *animation_ids;
+	c_animation_in_graph *animation_ids;
 };
 
 struct s_graph_set_entry
@@ -429,7 +429,7 @@ struct s_graph_set_entry
 };
 
 /* the search of a graph's weapon types with the "any" names as fallbacks
-   (unknown_2963f0.cpp) */
+   (ai_assault_and_references.cpp) */
 struct s_graph_weapon_type_iterator
 {
 	s_graph_tag *graph;
@@ -445,49 +445,49 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 	long *found_weapon_class, long *found_weapon_type);
 
 /* the animations of a mode, weapon class and weapon type (inlined copies;
-   the out-of-line one is function_1db120) */
+   the out-of-line one is animation_graph_find_weapon_type) */
 inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_class, long weapon_type)
 {
 	void *result = NULL;
-	byte *mode_entry = (byte *)function_1dd560((s_sorted_array *)&graph->mode_count, mode, 0x14);
+	byte *mode_entry = (byte *)sorted_array_find_by_key((s_sorted_array *)&graph->mode_count, mode, 0x14);
 
 	if (mode_entry)
 	{
-		byte *weapon_class_entry = (byte *)function_1dd560((s_sorted_array *)(mode_entry + 4), weapon_class, 0x14);
+		byte *weapon_class_entry = (byte *)sorted_array_find_by_key((s_sorted_array *)(mode_entry + 4), weapon_class, 0x14);
 
 		if (weapon_class_entry)
 		{
-			result = function_1dd560((s_sorted_array *)(weapon_class_entry + 4), weapon_type, 0x34);
+			result = sorted_array_find_by_key((s_sorted_array *)(weapon_class_entry + 4), weapon_type, 0x34);
 		}
 	}
 	return result;
 }
 
-s_animation *function_1daea0(s_graph_tag *graph, c_type_709360 animation_id);
-s_graph_inheritance *function_1daff0(s_graph_tag *graph, c_type_709360 animation_id);
-s_graph_tag *function_1dafc0(s_graph_tag *graph, long graph_index);
-void function_1dd840(s_graph_tag *graph, long animation_index);
-void function_1dd9d0(s_graph_tag *graph, c_type_709360 animation_id);
-short function_1dadb0(s_animation const *animation, long type);
-short function_1dade0(s_animation const *animation, long type, long frame);
-short function_1dae20(s_animation const *animation);
-short function_1dae50(s_animation const *animation);
-long function_1dae80(s_animation const *animation);
-real *function_1daf30(s_graph_tag *graph, c_type_709360 animation_id);
-void *function_1db120(s_graph_tag *graph, long mode, long weapon_class, long weapon_type);
-long function_1dd490(s_graph_tag *graph, long flags);
-bool function_1dd4c0(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map);
-c_type_709360 *function_1dd5d0(s_graph_tag *graph, c_type_709360 animation_id, c_type_709360 *output);
-c_type_709360 *function_1dd630(s_graph_tag *graph, c_type_709360 *result, c_type_709360 animation_id, bool first_seed);
-byte *function_1dd7c0(s_graph_tag *graph, c_type_709360 animation_id);
-void function_1dd880(s_graph_tag *graph, c_type_709360 animation_id, s_graph_tag **arg_0e6cbc, s_animation **animation);
-void function_1ddab0(s_graph_tag *graph);
-void function_1ddaf0(s_graph_tag *graph);
-void function_1ddb40(s_animation_data *data, s_graph_tag *graph, c_type_709360 animation_id);
-void function_1ddd00(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent, bool other);
+s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation_in_graph animation_id);
+s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_animation_in_graph animation_id);
+s_graph_tag *animation_graph_lookup_parent(s_graph_tag *graph, long graph_index);
+void animation_graph_request_clip_resource(s_graph_tag *graph, long animation_index);
+void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph animation_id);
+short animation_find_event_frame(s_animation const *animation, long type);
+short animation_find_next_event_frame(s_animation const *animation, long type, long frame);
+short animation_primary_event_frame(s_animation const *animation);
+short animation_secondary_event_frame(s_animation const *animation);
+long animation_first_sound_index(s_animation const *animation);
+real *animation_graph_get_aiming_screen(s_graph_tag *graph, c_animation_in_graph animation_id);
+void *animation_graph_find_weapon_type(s_graph_tag *graph, long mode, long weapon_class, long weapon_type);
+long animation_graph_find_flagged_node(s_graph_tag *graph, long flags);
+bool animation_graph_map_model_nodes(long render_model_tag_index, s_graph_tag *graph, long *node_count, long *node_map);
+c_animation_in_graph *animation_graph_get_variant_root(s_graph_tag *graph, c_animation_in_graph animation_id, c_animation_in_graph *output);
+c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_animation_in_graph *result, c_animation_in_graph animation_id, bool first_seed);
+byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph animation_id);
+void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id, s_graph_tag **arg_0e6cbc, s_animation **animation);
+void animation_graph_request_local_resources(s_graph_tag *graph);
+void animation_graph_request_all_resources(s_graph_tag *graph);
+void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *graph, c_animation_in_graph animation_id);
+void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent, bool other);
 struct real_quaternion_transform;
-bool function_1dd8f0(s_graph_tag *graph, c_type_709360 animation_id, real_quaternion_transform *transform);
-bool function_1dcf20(s_graph_tag *graph, s_graph_pair_iterator *iterator);
-bool function_1dcfa0(s_graph_tag *graph, s_graph_pair_iterator *iterator);
+bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform);
+bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
+bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
 
 #endif

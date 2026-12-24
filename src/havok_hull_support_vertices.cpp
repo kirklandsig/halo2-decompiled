@@ -5,26 +5,26 @@
 #include <xmmintrin.h>
 
 // four vertices: their x terms, then their y terms, then their z terms
-struct vertex_block_2fd260
+struct s_havok_support_vertex_block
 {
 	__m128 coordinates[3];
 };
 
-class convex_vertices_2fd260
+class c_havok_hull_vertex_queries
 {
 public:
 	char unknown0[0x30];
-	vertex_block_2fd260 const *blocks;
+	s_havok_support_vertex_block const *blocks;
 	int block_count;
 
-	void function_2fd260(__m128 const *direction, __m128 *support) const;
-	void function_2fd430(unsigned short const *indices, int count, __m128 *vertices) const;
+	void havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const;
+	void havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const;
 
 	// a vertex by index, with its index in the fourth term tagged with the
 	// bits of 0.5
 	void fetch_vertex(int index, __m128 *const &vertex) const
 	{
-		vertex_block_2fd260 const *block = &blocks[index >> 2];
+		s_havok_support_vertex_block const *block = &blocks[index >> 2];
 		int const lane = index & 3;
 		vertex->m128_f32[0] = block->coordinates[0].m128_f32[lane];
 		vertex->m128_f32[1] = block->coordinates[1].m128_f32[lane];
@@ -39,12 +39,12 @@ public:
 // the vertex furthest along a direction, with its index in the fourth term
 // tagged with the bits of 0.5
 // @retail 0x2fd260
-void convex_vertices_2fd260::function_2fd260(__m128 const *direction, __m128 *support) const
+void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const
 {
 	__m128 best = _mm_set_ps1(-FLT_MAX);
 	int const vertex_count = block_count * 4;
 	int best_index = 0;
-	vertex_block_2fd260 const *block = blocks;
+	s_havok_support_vertex_block const *block = blocks;
 	for (int i = 0; i < vertex_count; i += 4)
 	{
 		__m128 const scalar_x = _mm_set_ss(direction->m128_f32[0]);
@@ -142,7 +142,7 @@ void convex_vertices_2fd260::function_2fd260(__m128 const *direction, __m128 *su
 		}
 		++block;
 	}
-	vertex_block_2fd260 const *found = &blocks[best_index >> 2];
+	s_havok_support_vertex_block const *found = &blocks[best_index >> 2];
 	int const lane = best_index & 3;
 	for (int component = 0; component < 3; ++component)
 		support->m128_f32[component] = found->coordinates[component].m128_f32[lane];
@@ -154,7 +154,7 @@ void convex_vertices_2fd260::function_2fd260(__m128 const *direction, __m128 *su
 // the coordinate-store and receiver-reload order in the unrolled loop.
 // the vertices for a list of indices
 // @retail 0x2fd430
-void convex_vertices_2fd260::function_2fd430(unsigned short const *indices, int count, __m128 *vertices) const
+void c_havok_hull_vertex_queries::havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const
 {
 	for (int remaining = count - 1; remaining >= 0; --remaining)
 	{

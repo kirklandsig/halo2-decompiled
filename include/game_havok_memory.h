@@ -2,7 +2,7 @@
 #ifndef GAME_HAVOK_MEMORY_H
 #define GAME_HAVOK_MEMORY_H
 
-#include "unknown_146a20.h"
+#include "havok_memory_pools.h"
 
 class c_game_havok_memory : public c_havok_abstract_allocator
 {

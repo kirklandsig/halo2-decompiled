@@ -1,36 +1,37 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 // @flags /O2 /Gr
 
-void function_1c81c0();
-void function_201c80();
-void function_268510();
-void function_1e2f50();
-void function_20fb30();
-void function_293830();
-void function_1e3240();
+void ai_players_update_vehicles();
+void squad_update_all();
+void clump_update_all();
+void actor_update_all();
+void vocalization_queues_update();
+void flock_update_all();
+void actor_on_ai_disabled();
 
+// Updates players, squads, clumps and actors each AI tick and resets actors once when AI is disabled.
 // @retail 0x1c83c0
-void function_1c83c0()
+void ai_run_tick()
 {
  if (g_4f55d0->active && g_4e6948->mode != 4)
  {
   if (g_4f55d0->enabled)
   {
-   function_1c81c0();
+   ai_players_update_vehicles();
    short local_0 = g_4f55d0->unknown22;
    if (local_0 > 0)
     g_4f55d0->unknown22 = local_0 - 1;
-   function_201c80();
-   function_268510();
-   function_1e2f50();
-   function_20fb30();
-   function_293830();
+   squad_update_all();
+   clump_update_all();
+   actor_update_all();
+   vocalization_queues_update();
+   flock_update_all();
    g_4f55d0->unknown02 = true;
   }
   else if (g_4f55d0->unknown02)
   {
-   function_1e3240();
+   actor_on_ai_disabled();
    g_4f55d0->unknown02 = false;
   }
  }

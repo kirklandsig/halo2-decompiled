@@ -1,15 +1,15 @@
-/* UNKNOWN_075870.H: the network observer (lane D): up to four owners (the
+/* SESSION_CHANNEL_OBSERVER.H: the network observer (lane D): up to four owners (the
    sessions), each with its secure key, and fifteen channels (0x528 bytes each)
    that carry their messages over a connection (0x4d87d4, 0xf8 bytes each) */
 
-#ifndef UNKNOWN_075870_H
-#define UNKNOWN_075870_H
+#ifndef SESSION_CHANNEL_OBSERVER_H
+#define SESSION_CHANNEL_OBSERVER_H
 
-#include "unknown_11c920.h"
-#include "unknown_07aec0.h"
-#include "unknown_0820f0.h"
+#include "base_definitions.h"
+#include "network_address_checks.h"
+#include "link_connection.h"
 #include "network_channel_owner.h"
-#include "unknown_092870_2.h"
+#include "network_traffic_samples.h"
 #include "network_qos.h"
 #include <xtl.h>
 
@@ -56,7 +56,7 @@ struct s_network_observer_channel
 	long key_index;
 	s_network_session_id id;
 	XNKEY key;
-	s_type_99af70 address;
+	s_network_address_and_port address;
 	long qos_handle;
 	s_qos_result field_x31a738;
 	long time94;
@@ -135,8 +135,8 @@ public:
 
 struct s_network_observer : public c_link_connection_listener
 {
-	void function_79c00(long index, bool pass_on);
-	void function_776a0(long channel_index);
+	void channel_reduce_bandwidth(long index, bool pass_on);
+	void channel_advance_connection(long channel_index);
 	s_network_observer();
 	~s_network_observer();
 	void packet_sent(long connection_index, long size, bool flag);
@@ -192,8 +192,8 @@ struct s_network_observer : public c_link_connection_listener
 	bool flag4f3e;
 };
 
-long function_75870(void);
-long function_75890(long time);
+long network_clock_now(void);
+long network_clock_elapsed(long time);
 
 void network_observer_set_owner_key(s_network_observer *observer, long owner, long key_index, const byte *key, const s_network_session_id *id, long local);
 long network_observer_find_channel(s_network_observer *observer, long owner, long remote_index);

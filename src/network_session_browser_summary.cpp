@@ -1,21 +1,21 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_064D70.CPP: the session browser's summary of the current game
+/* NETWORK_SESSION_BROWSER_SUMMARY.CPP: the session browser's summary of the current game
    session (the manager's session_a). The other queries on that session are in
-   src/unknown_054fe0.cpp; this one is built with SSE code, as retail's is. */
+   src/session_local_users.cpp; this one is built with SSE code, as retail's is. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include <wchar.h>
 #include "globals.h"
-#include "unknown_059ad0.h"
-#include "unknown_058ee0.h"
+#include "network_session_records.h"
+#include "party_and_match_sessions.h"
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
-/* src/unknown_054fe0.cpp */
+/* src/session_local_users.cpp */
 long network_session_interface_get_value_49a4(void);
 
-/* a 12-byte key compared from its last dword to its first (src/unknown_054fe0.cpp) */
+/* a 12-byte key compared from its last dword to its first (src/session_local_users.cpp) */
 struct s_sort_key
 {
 	long low;
@@ -24,8 +24,8 @@ struct s_sort_key
 };
 bool __stdcall sort_key_less_than(const s_sort_key *a, const s_sort_key *b, void *context);
 
-/* the session's membership, from its value4c on (src/unknown_054fe0.cpp) */
-struct s_66050
+/* the session's membership, from its value4c on (src/session_local_users.cpp) */
+struct s_session_membership_view
 {
     long field_0;
     long field_4;
@@ -37,13 +37,13 @@ struct s_66050
 };
 
 typedef bool (__stdcall *t_session_summary_compare)(const void *, const void *, const void *);
-void function_13da70(void *elements, unsigned long count, unsigned long element_size,
+void array_quicksort(void *elements, unsigned long count, unsigned long element_size,
  t_session_summary_compare compare, const void *context);
-long network_session_get_maximum_players(c_class_58d20 *session);
+long network_session_get_maximum_players(c_network_game_session *session);
 long player_index_from_absolute_index(long index);
-long function_1587b0(long player_index);
-long function_1587f0(long team);
-void function_158850(long *type, long *count);
+long game_engine_get_individual_score(long player_index);
+long statborg_get_team_score(long team);
+void game_engine_get_clock_for_summary(long *type, long *count);
 
 #pragma pack(push, 1)
 struct s_session_browser_summary
@@ -100,7 +100,7 @@ struct s_summary_player_sort_entry
  s_summary_player player;
 };
 
-// Matches now that it is built with /arch:SSE in its own file (339 in src/unknown_054fe0.cpp, whose flags lack it):
+// Matches now that it is built with /arch:SSE in its own file (339 in src/session_local_users.cpp, whose flags lack it):
 // retail sets the summary's state with a conditional move (cmovne at 0x64fac), which this compiler emits only for
 // the SSE architecture. Retail also holds the session twice (ECX up to the map query, copied to EBX inside the
 // state test for the code after that call), so the body reads it into two locals: `current`, used up to the
@@ -108,16 +108,16 @@ struct s_summary_player_sort_entry
 // The membership's fields, the id and key through network_session_get_key and the switch on the mode in the
 // full-session arm are retail's loads and tests in retail's order.
 // @retail 0x64d70
-bool __stdcall function_64d70(s_session_browser_summary *output)
+bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output)
 {
  bool result = false;
  if (g_527330.initialized)
  {
-  c_class_58d20 *current = (c_class_58d20 *)g_527330.session_a;
+  c_network_game_session *current = (c_network_game_session *)g_527330.session_a;
   long state = current->state;
   if (state)
   {
-   c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+   c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
    const long *type = &current->value18;
    if (*type)
    {
@@ -131,7 +131,7 @@ bool __stdcall function_64d70(s_session_browser_summary *output)
    bool statistics = false;
    dword team_mask = 0;
    long member_index = current->member_index;
-   s_66050 *membership = (s_66050 *)&current->value4c;
+   s_session_membership_view *membership = (s_session_membership_view *)&current->value4c;
    byte *variant = 0;
    if (SESSION_STATE_IS_LIVE(current->state)) variant = current->data4db0;
    const wchar_t *name = membership->field_c[membership->field_4].properties.description;
@@ -191,7 +191,7 @@ bool __stdcall function_64d70(s_session_browser_summary *output)
    if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 2 && state == 3)
    {
     statistics = true;
-    function_158850(&output->score_type, &output->score_limit);
+    game_engine_get_clock_for_summary(&output->score_type, &output->score_limit);
    }
    s_summary_player_sort_entry entries[16];
    long count = 0;
@@ -211,15 +211,15 @@ bool __stdcall function_64d70(s_session_browser_summary *output)
       byte *datum = (byte *)g_4e8c24->data + i * g_4e8c24->size;
       if (*(word *)datum && datum[0xc0] != 0xff)
       {
-       entries[count].sort.middle = function_1587b0(player_index_from_absolute_index(i));
-       entries[count].sort.high = function_1587f0(*(signed char *)(datum + 0xc0));
+       entries[count].sort.middle = game_engine_get_individual_score(player_index_from_absolute_index(i));
+       entries[count].sort.high = statborg_get_team_score(*(signed char *)(datum + 0xc0));
        team_mask |= 1 << datum[0xc0];
       }
      }
      count++;
     }
    }
-   function_13da70(entries, count, sizeof(entries[0]), (t_session_summary_compare)sort_key_less_than, 0);
+   array_quicksort(entries, count, sizeof(entries[0]), (t_session_summary_compare)sort_key_less_than, 0);
    output->player_count = (short)count;
    for (long j = 0; j < count; j++)
    {
@@ -234,7 +234,7 @@ bool __stdcall function_64d70(s_session_browser_summary *output)
     output->team_mask = 0;
     for (long team = 0; team < 8; team++)
     {
-     long score = function_1587f0(team);
+     long score = statborg_get_team_score(team);
      output->team_scores[team] = score;
      if (score || (team_mask & (1 << team))) output->team_mask |= 1 << team;
     }

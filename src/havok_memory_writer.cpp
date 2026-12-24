@@ -3,14 +3,15 @@
 // block, optionally zeroed, keeping its last byte back when asked.
 #include "buffered_writer_2d9e40.h"
 
-void __cdecl function_2d8de0(void *buffer, int value, unsigned long size);
+void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);
 
+// Accumulates bytes for another output stream or writes them into memory supplied by the caller.
 // @retail 0x2d9f00
-buffered_writer_2d9e40::buffered_writer_2d9e40(char *storage, long length, bool zero)
+c_havok_buffered_writer::c_havok_buffered_writer(char *storage, long length, bool zero)
 	: stream(0), buffer(storage), size(0), capacity(zero ? length - 1 : length), owns_buffer(false)
 {
 	if (zero)
 	{
-		function_2d8de0(storage, 0, length);
+		havok_memory_fill_bytes(storage, 0, length);
 	}
 }

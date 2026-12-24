@@ -1,8 +1,8 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 // @flags /O2 /Gr
 #include <string.h>
 #include "async.h"
-#include "unknown_122870.h"
+#include "map_tags_and_load_progress.h"
 
 struct s_cache_file
 {
@@ -104,7 +104,7 @@ long cache_file_size_limit_out_of_line(long index)
 
 char const *g_46880c = ".map";
 
-char *function_11c9c0(char *buffer, long maximum_count, char const *format, ...);
+char *string_format_bounded(char *buffer, long maximum_count, char const *format, ...);
 
 // @retail 0x214cc0
 void cache_file_path_from_slot(long index, char *path, long path_size)
@@ -125,13 +125,13 @@ void cache_file_path_from_slot(long index, char *path, long path_size)
 		{
 			drive = "n:\\";
 		}
-		function_11c9c0(path, path_size, "%scache%03d%s", drive, index, g_46880c);
+		string_format_bounded(path, path_size, "%scache%03d%s", drive, index, g_46880c);
 	}
 }
 
 bool cache_header_verify(s_cache_header const *header);
 
-__forceinline s_cache_header *function_xafcc06(s_cache_file *file)
+__forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 {
 	return (s_cache_header *)file->unknown04;
 }
@@ -146,8 +146,8 @@ bool cache_file_header_read(long index)
 	char path[256];
 
 	cache_file_path_from_slot(index, path, sizeof(path));
-	s_cache_header *header = function_xafcc06(file);
-	function_1a0f10(*(s_file_handle *)&file->handle, header, 0x800, 0, 0, 6, (dword *)&bytes_read, &done);
+	s_cache_header *header = cache_file_get_header(file);
+	async_read_queue_task(*(s_file_handle *)&file->handle, header, 0x800, 0, 0, 6, (dword *)&bytes_read, &done);
 	if (!done)
 	{
 		while (!done)

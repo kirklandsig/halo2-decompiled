@@ -4,20 +4,20 @@
 // it, and the feature's distance word.
 #include <xmmintrin.h>
 
-struct transform_305eb0
+struct s_havok_edge_contact_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-struct key_305eb0
+struct s_havok_edge_contact_key
 {
 	unsigned short index;
 	unsigned short field_2;
 	unsigned short id;
 };
 
-struct feature_305eb0
+struct s_havok_local_edge_contact
 {
 	__m128 point;
 	char unknown10[0x10];
@@ -26,27 +26,28 @@ struct feature_305eb0
 	long distance;
 };
 
-struct contact_305eb0
+struct s_havok_world_edge_contact
 {
 	__m128 point;
 	__m128 normal;
 	unsigned short id;
 };
 
-class pair_305eb0
+class c_havok_edge_contact_builder
 {
 public:
 	char unknown0[0x14];
-	transform_305eb0 *transform;
+	s_havok_edge_contact_transform *transform;
 
-	void function_305eb0(contact_305eb0 *out, key_305eb0 const *key, feature_305eb0 const *feature) const;
+	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
 };
 
+// Transforms the edge point and normal into world space and copies the separation and contact ID.
 // @retail 0x305eb0
-void pair_305eb0::function_305eb0(contact_305eb0 *out, key_305eb0 const *key, feature_305eb0 const *feature) const
+void c_havok_edge_contact_builder::havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const
 {
 	out->id = key->id;
-	transform_305eb0 const *t = transform;
+	s_havok_edge_contact_transform const *t = transform;
 	__m128 const p = feature->point;
 	out->point = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(t->axes[0], _mm_shuffle_ps(p, p, 0x00)),

@@ -1,6 +1,6 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "data_array.h"
 #include <string.h>
@@ -84,14 +84,15 @@ struct s_entry_view
 	short s18;
 };
 
-s_object *function_bae20(long object_index, dword type_mask);
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get_bounded(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
 #define OBJECT(index) (((s_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 #define TAG_DATA(index) (g_4e3b44[(index) & 0xffff].bytes)
 
+// Gets the object and target marker the unit aims at, if that marker allows a lock on.
 // @retail 0x1061c0
-bool function_1061c0(long object_index, long *out_index, byte *out_entry)
+bool unit_get_lock_on_target(long object_index, long *out_index, byte *out_entry)
 {
 	s_slot *slot = &((s_object *)OBJECT(object_index))->slot;
 	bool result = false;
@@ -101,7 +102,7 @@ bool function_1061c0(long object_index, long *out_index, byte *out_entry)
 	if (slot->object_index != NONE && slot->value >= 1.0f)
 	{
 		long slot_object_index = slot->object_index;
-		s_object *slot_object = function_bae20(slot_object_index, NONE);
+		s_object *slot_object = object_try_get_bounded(slot_object_index, NONE);
 
 		if (slot_object && slot->entry_index != NONE)
 		{
@@ -124,8 +125,9 @@ bool function_1061c0(long object_index, long *out_index, byte *out_entry)
 	return result;
 }
 
+// Gets the target the weapon was given within the last second, if it still exists.
 // @retail 0x106280
-bool function_106280(long object_index, long *out_index, byte *out_entry)
+bool weapon_get_recent_target(long object_index, long *out_index, byte *out_entry)
 {
 	s_object *unit = (s_object *)OBJECT(object_index);
 	s_game_time_globals *time = g_510c54;
@@ -136,7 +138,7 @@ bool function_106280(long object_index, long *out_index, byte *out_entry)
 	{
 		long other = unit->object_index194;
 
-		if (other != NONE && function_bae20(other, NONE))
+		if (other != NONE && object_try_get_bounded(other, NONE))
 		{
 			*out_index = other;
 			*out_entry = unit->byte177;
@@ -146,15 +148,16 @@ bool function_106280(long object_index, long *out_index, byte *out_entry)
 	return result;
 }
 
+// Tells whether a charged shot may home on the target, by its flags and whether its shield is up.
 // @retail 0x106320
-bool function_106320(s_entry_pair *pair)
+bool weapon_charged_shot_can_track(s_entry_pair *pair)
 {
 	bool result = false;
 	bool positive = false;
 
 	if (pair->object_index != NONE)
 	{
-		s_object *unit = function_badc0(pair->object_index, NONE);
+		s_object *unit = object_try_get(pair->object_index, NONE);
 
 		if (unit)
 		{
@@ -185,8 +188,9 @@ bool function_106320(s_entry_pair *pair)
 	return result;
 }
 
+// Tells whether the first trigger charges on a hold and, unless told to ignore it, is charged now.
 // @retail 0x106400
-bool function_106400(long object_index, bool flag)
+bool weapon_has_charged_shot(long object_index, bool flag)
 {
 	s_object *unit = (s_object *)OBJECT(object_index);
 	s_parent_tag_data *parent = (s_parent_tag_data *)TAG_DATA(unit->tag_index);

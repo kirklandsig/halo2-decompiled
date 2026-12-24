@@ -1,28 +1,28 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0A4AB0.CPP: the update of the fields every game engine's globals
+/* GAME_ENGINE_STATE_SYNC.CPP: the update of the fields every game engine's globals
    entity has (game_engine_entity_definitions.cpp): the team mapping, the
    current state, whether the game finished, the current round and the
    round timer */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 #include "flags_writer.h"
 #include "game_engine_globals_update.h"
 #include <string.h>
 
-/* 0x11c9a0, src/unknown_11c9a0.cpp */
-unsigned long function_11c9a0(char const *string, unsigned long size);
+/* 0x11c9a0, src/string_length_limited.cpp */
+unsigned long string_length_limited(char const *string, unsigned long size);
 
-static inline char *function_x91aa57(char *destination, char const *source, long size)
+static inline char *string_copy_bounded(char *destination, char const *source, long size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
 	return destination;
 }
 
-static inline char *function_xf9f5fa(char *destination, char const *source, unsigned long size)
+static inline char *string_append_bounded(char *destination, char const *source, unsigned long size)
 {
-	unsigned long length = function_11c9a0(destination, size);
+	unsigned long length = string_length_limited(destination, size);
 	strncpy(destination + length, source, size - length);
 	destination[size - 1] = 0;
 	return destination;
@@ -35,15 +35,15 @@ void game_engine_globals_describe_update(c_game_engine_entity_definition const *
 	unsigned long size, char *buffer)
 {
 	dword update_flags = *flags;
-	function_x91aa57(buffer, "", size);
+	string_copy_bounded(buffer, "", size);
 	if (update_flags & 1)
-		function_xf9f5fa(buffer, "current-state:", size);
+		string_append_bounded(buffer, "current-state:", size);
 	if (update_flags & 2)
-		function_xf9f5fa(buffer, "game-finished:", size);
+		string_append_bounded(buffer, "game-finished:", size);
 	if (update_flags & 3)
-		function_xf9f5fa(buffer, "current-round:", size);
+		string_append_bounded(buffer, "current-round:", size);
 	if (update_flags & 4)
-		function_xf9f5fa(buffer, "round-timer:", size);
+		string_append_bounded(buffer, "round-timer:", size);
 }
 
 // @retail 0xa4ab0
@@ -93,13 +93,13 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	dword mask = 0;
 	bool valid = true;
 	bool *valid_reference = &valid;
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		update->team_mapping0 = (word)function_1959c0(stream, 8);
-		update->team_mask = (word)function_1959c0(stream, 9);
-		update->team_mapping4 = (word)function_1959c0(stream, 8);
-		update->team_mapping6 = (word)function_1959c0(stream, 8);
-		update->team_mapping8 = (word)function_1959c0(stream, 8);
+		update->team_mapping0 = (word)bitstream_read_number(stream, 8);
+		update->team_mask = (word)bitstream_read_number(stream, 9);
+		update->team_mapping4 = (word)bitstream_read_number(stream, 8);
+		update->team_mapping6 = (word)bitstream_read_number(stream, 8);
+		update->team_mapping8 = (word)bitstream_read_number(stream, 8);
 		if (!(update->team_mapping4 & ~update->team_mapping0) &&
 			!(update->team_mapping8 & ~update->team_mapping4) &&
 			!(update->team_mapping6 & ~update->team_mapping8))
@@ -114,7 +114,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		{
 			if (update->team_mask & (1 << i))
 			{
-				update->team_indices[i] = (short)function_1959c0(stream, 4);
+				update->team_indices[i] = (short)bitstream_read_number(stream, 4);
 				if (valid && update->team_indices[i] >= 0 && update->team_indices[i] < 8)
 					valid = true;
 				else
@@ -129,7 +129,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	}
 	if (stream_read_bit(stream))
 	{
-		update->field_c_4 = (byte)function_1959c0(stream, 2);
+		update->field_c_4 = (byte)bitstream_read_number(stream, 2);
 		mask |= 2;
 	}
 	long end = stream->size_in_bytes << 3;
@@ -150,12 +150,12 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	}
 	if (stream_read_bit(stream))
 	{
-		update->current_round = (short)function_1959c0(stream, 5);
+		update->current_round = (short)bitstream_read_number(stream, 5);
 		mask |= 8;
 	}
 	if (stream_read_bit(stream))
 	{
-		update->round_timer = (short)(function_1959c0(stream, 16) - 1);
+		update->round_timer = (short)(bitstream_read_number(stream, 16) - 1);
 		mask |= 0x10;
 	}
 	*read |= mask;

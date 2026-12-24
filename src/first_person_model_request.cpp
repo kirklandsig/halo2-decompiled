@@ -1,13 +1,14 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "target_cache_storage.h"
 #include "geometry_cache.h"
-#include "unknown_03bcb0.h"
+#include "bitmap_texture_fetch.h"
 
 
+// Asks for the geometry and textures of all first-person models of the view, so that they are loaded.
 // @retail 0x3d600
-void function_3d600(void)
+void first_person_models_request_resources(void)
 {
 	for (long cache = 0; cache < g_4c1bd4; ++cache)
 	{
@@ -15,7 +16,7 @@ void function_3d600(void)
 		for (long section = 0; section < *(long *)(definition + 0x24); ++section)
 		{
 			byte *sections = *(byte **)(definition + 0x28);
-			function_12de70((s_geometry_block_info *)(sections + section * 0x5c + 0x38), 10);
+			geometry_cache_block_acquire((s_geometry_block_info *)(sections + section * 0x5c + 0x38), 10);
 		}
 		for (long material = 0; material < *(long *)(definition + 0x60); ++material)
 		{

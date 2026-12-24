@@ -1,7 +1,7 @@
-/* UNKNOWN_0259D0.H: points, vectors and the math on them */
+/* REAL_MATH_TYPES.H: points, vectors and the math on them */
 
-#ifndef UNKNOWN_0259D0_H
-#define UNKNOWN_0259D0_H
+#ifndef REAL_MATH_TYPES_H
+#define REAL_MATH_TYPES_H
 
 #include <math.h>
 
@@ -96,8 +96,8 @@ __forceinline long real_truncate(real x)
 }
 #endif
 
-/* a copy of function_30bf0 (normalize) for files where retail inlines it;
-   unknown_030290.cpp is /Ob1, which keeps its own out of line */
+/* a copy of vector3f_normalize_get_length (normalize) for files where retail inlines it;
+   render_light_setup.cpp is /Ob1, which keeps its own out of line */
 static inline real normalize_inline(vector3f *v)
 {
 	real m = (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
@@ -117,7 +117,7 @@ static inline real normalize_inline(vector3f *v)
    (every origin, zero vector and zero angle), the identity orientation, the
    identity matrix (its rows are the x, y and z axes) and the negative
    identity matrix (its rows are the negative axes). g_440b0c is defined in
-   unknown_1dacb0.cpp, which has its type; the others in globals.cpp. */
+   animation_graph_lookups.cpp, which has its type; the others in globals.cpp. */
 struct real_quaternion_transform;
 extern color4f const g_4409e0, g_4409f0, g_440a00, g_440a10, g_440a20, g_440a30, g_440a50, g_440a70, g_440a90;
 extern real const g_440af4[6];
@@ -126,7 +126,7 @@ extern transform4x3f const g_440b2c;
 extern transform4x3f const g_440b60;
 
 /* retail's table at 0x440b94: for each side (axis * 2 + positive) the three
-   coordinate indices, the projection axes last. Defined in unknown_11fc80.cpp. */
+   coordinate indices, the projection axes last. Defined in polygon_clip_and_projection.cpp. */
 extern short const g_440b94[6][3];
 /* The inverse coordinate permutation for each axis and side. */
 extern short const g_440bb8[6][3];
@@ -231,18 +231,18 @@ static inline dword _random(dword *seed, char const *file, long line)
 	return *seed >> 16;
 }
 
-static inline real function_x82e52f(dword *seed, char const *file, long line)
+static inline real random_next_real(dword *seed, char const *file, long line)
 {
 	return (real)_random(seed, file, line) * (1.f / 65535.f);
 }
 
 /* true when a real is finite: its exponent bits are not all set */
-static inline bool function_x41b793(real value)
+static inline bool real_value_is_finite(real value)
 {
 	return (*(long *)&value & 0x7f800000) != 0x7f800000;
 }
 
 real distance3d(point3f const *a, point3f const *b);
-real function_259d0(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
+real random_real_between(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
 
 #endif

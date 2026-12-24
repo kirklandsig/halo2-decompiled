@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
 #include "orientations_storage.h"
-/* UNKNOWN_141590.CPP: transform4x3f and quaternion math */
+/* MATRIX4X3.CPP: transform4x3f and quaternion math */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "vector_products.h"
 #include "normalize3d.h"
 #include <math.h>
@@ -11,10 +11,11 @@
 
 
 
-vector3f *function_11d000(vector3f const *v, vector3f *out);
+vector3f *vector3f_get_any_perpendicular(vector3f const *v, vector3f *out);
 
+// Computes the inverse of a transform, or all zeros when its scale is zero.
 // @retail 0x141590
-void function_141590(
+void matrix4x3_invert(
 	transform4x3f const *in,
 	transform4x3f *out)
 {
@@ -53,8 +54,9 @@ void function_141590(
 	}
 }
 
+// Builds a transform that only moves to a position.
 // @retail 0x1416c0
-void function_1416c0(
+void matrix4x3_from_position(
 	point3f const *position,
 	transform4x3f *out)
 {
@@ -92,14 +94,14 @@ void matrix4x3_from_forward_and_up(
 	real_point3d_set(&out->position, 0.f, 0.f, 0.f);
 }
 
-real function_30bf0(vector3f *v);
-bool function_143120(vector3f const *forward, vector3f const *left, vector3f const *up);
+real vector3f_normalize_get_length(vector3f *v);
+bool vector3f_axes_are_orthonormal(vector3f const *forward, vector3f const *left, vector3f const *up);
 
 quaternionf *g_4687cc = (quaternionf *)&g_440b0c;
 extern transform4x3f *g_4687d0;
 
 /* rotates a vector by a unit quaternion: the vector form of quaternion_rotate_point
-   (src/unknown_11cb00.cpp), with the same terms; here w squared is named and the doubled
+   (src/quaternion_and_segment_math.cpp), with the same terms; here w squared is named and the doubled
    w comes after the dot, the order retail computes them in (w2 from a fresh 2.0) */
 static inline void quaternion_transform_vector(
 	quaternionf const *q,
@@ -152,7 +154,7 @@ void matrix4x3_rotation_between_vectors(
 	}
 	else if (cosine < 0.f)
 	{
-		function_11d000(arg_5f338b, (vector3f *)&rotation);
+		vector3f_get_any_perpendicular(arg_5f338b, (vector3f *)&rotation);
 		rotation.w = 0.f;
 	}
 	else
@@ -164,17 +166,18 @@ void matrix4x3_rotation_between_vectors(
 	quaternion_transform_vector(&rotation, &matrix->forward, &matrix->forward);
 	quaternion_transform_vector(&rotation, &matrix->up, &matrix->up);
 	quaternion_transform_vector(&rotation, &matrix->left, &matrix->left);
-	if (!function_143120(&matrix->forward, &matrix->left, &matrix->up))
+	if (!vector3f_axes_are_orthonormal(&matrix->forward, &matrix->left, &matrix->up))
 	{
-		function_30bf0(&matrix->up);
+		vector3f_normalize_get_length(&matrix->up);
 		cross3f_staged(&matrix->up, &matrix->forward, &matrix->left);
-		function_30bf0(&matrix->left);
+		vector3f_normalize_get_length(&matrix->left);
 		cross3f_staged(&matrix->left, &matrix->up, &matrix->forward);
 	}
 }
 
+// Builds a rotation at the origin from yaw, pitch and roll.
 // @retail 0x141ce0
-void function_141ce0(
+void matrix4x3_from_euler_angles(
 	real a,
 	real b,
 	real c,
@@ -205,8 +208,9 @@ void function_141ce0(
 	out->position.z = 0.f;
 }
 
+// Builds the rotation matrix of a quaternion, which need not have unit length.
 // @retail 0x141e10
-matrix3x3 *function_141e10(
+matrix3x3 *matrix3x3_from_quaternion(
 	matrix3x3 *out,
 	quaternionf const *q)
 {
@@ -236,8 +240,9 @@ matrix3x3 *function_141e10(
 	return out;
 }
 
+// Computes the quaternion of a rotation matrix, with its real part not negative.
 // @retail 0x141f60
-quaternionf *function_141f60(
+quaternionf *quaternion_from_matrix3x3(
 	matrix3x3 const *matrix,
 	quaternionf *out)
 {
@@ -279,10 +284,11 @@ quaternionf *function_141f60(
 	return out;
 }
 
-void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
+void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 
+// Builds a transform from a position and its forward and up vectors.
 // @retail 0x1420f0
-void function_1420f0(
+void matrix4x3_from_position_and_axes(
 	transform4x3f *out,
 	point3f const *position,
 	vector3f const *forward,
@@ -304,13 +310,14 @@ void function_1420f0(
 	out->position = *position;
 }
 
+// Builds a transform from a position and a quaternion.
 // @retail 0x1421b0
-void function_1421b0(
+void matrix4x3_from_position_and_quaternion(
 	transform4x3f *out,
 	point3f const *position,
 	quaternionf const *rotation)
 {
-	function_141e10(&out->rotation, rotation);
+	matrix3x3_from_quaternion(&out->rotation, rotation);
 	out->position.x = 0.f;
 	out->position.y = 0.f;
 	out->position.z = 0.f;
@@ -322,8 +329,9 @@ static real const g_45dbdc = 0.0001f;
 extern const real g_45dbc0;
 __declspec(align(16)) static const unsigned long g_453750[4] = {0x80000000, 0, 0, 0x80000000};
 
+// Builds a transform from an orientation: quaternion, position and scale.
 // @retail 0x1421f0
-void __stdcall function_1421f0(
+void __stdcall matrix4x3_to(
 	transform4x3f *out,
 	rigid_transform_scaled const *orientation)
 {
@@ -416,12 +424,12 @@ void orientation_from_matrix4x3(
 	transform4x3f const *matrix,
 	rigid_transform_scaled *out)
 {
-	function_141f60(&matrix->rotation, &out->rotation);
+	quaternion_from_matrix3x3(&matrix->rotation, &out->rotation);
 	out->position = matrix->position;
 	out->scale = matrix->scale;
 }
 
-void function_142390(
+void matrix4x3_on_plane(
 	plane3f const *plane,
 	transform4x3f *out);
 
@@ -435,11 +443,11 @@ static __forceinline void matrix4x3_basis_store(transform4x3f *out, point3f cons
 	out->position = *position;
 }
 
-static __forceinline void function_x7a3668(plane3f const *plane, transform4x3f *out)
+static __forceinline void matrix4x3_get_frame(plane3f const *plane, transform4x3f *out)
 {
 	vector3f w;
 	point3f position;
-	function_11d000(&plane->n, &w);
+	vector3f_get_any_perpendicular(&plane->n, &w);
 	normalize3d(&w);
 	position.x = plane->d * plane->n.i;
 	position.y = plane->n.j * plane->d;
@@ -447,16 +455,17 @@ static __forceinline void function_x7a3668(plane3f const *plane, transform4x3f *
 	matrix4x3_basis_store(out, &position, &w, &plane->n);
 }
 
+// Builds a transform that lies on a plane, with the normal as its up vector.
 // @retail 0x142390
-void function_142390(
+void matrix4x3_on_plane(
 	plane3f const *plane,
 	transform4x3f *out)
 {
-	function_x7a3668(plane, out);
+	matrix4x3_get_frame(plane, out);
 }
 
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-void function_11d790(quaternionf const *q, real *angle, vector3f *axis);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+void quaternion_get_angle_and_axis(quaternionf const *q, real *angle, vector3f *axis);
 
 // @retail 0x1424f0
 vector3f *matrix4x3_rotation_between(
@@ -469,10 +478,10 @@ vector3f *matrix4x3_rotation_between(
 	quaternionf rotation;
 	real angle;
 
-	function_141590(a, &inverse);
-	function_142a60(b, &inverse, &relative);
-	function_141f60(&relative.rotation, &rotation);
-	function_11d790(&rotation, &angle, out);
+	matrix4x3_invert(a, &inverse);
+	matrix4x3_concatenate(b, &inverse, &relative);
+	quaternion_from_matrix3x3(&relative.rotation, &rotation);
+	quaternion_get_angle_and_axis(&rotation, &angle, out);
 	out->i *= angle;
 	out->j *= angle;
 	out->k *= angle;
@@ -505,8 +514,9 @@ point3f *transform4x3f_apply_point(
 	return out;
 }
 
+// Scales and rotates a vector by a transform, without its position.
 // @retail 0x142640
-vector3f *function_142640(
+vector3f *matrix4x3_turn_and_scale_vector(
 	transform4x3f const *matrix,
 	vector3f const *vector,
 	vector3f *out)
@@ -526,8 +536,9 @@ vector3f *function_142640(
 	return out;
 }
 
+// Takes a point from the space around a transform into the space of the transform.
 // @retail 0x142700
-point3f *function_142700(
+point3f *matrix4x3_unapply_point(
 	transform4x3f const *matrix,
 	point3f const *point,
 	point3f *out)
@@ -557,8 +568,9 @@ point3f *function_142700(
 	return out;
 }
 
+// Takes a vector from the space around a transform into its space, without the position.
 // @retail 0x1427f0
-vector3f *function_1427f0(
+vector3f *matrix4x3_unapply_vector(
 	transform4x3f const *matrix,
 	vector3f const *vector,
 	vector3f *out)
@@ -579,8 +591,8 @@ vector3f *function_1427f0(
 	return out;
 }
 
-inline bool function_a0190(vector3f const *vector);
-__declspec(noinline) bool function_a0200(real a, real b);
+inline bool vector3f_is_unit_length(vector3f const *vector);
+__declspec(noinline) bool real_is_nearly_equal(real a, real b);
 
 static __forceinline real basis_dot_xzy_vertical(vector3f const *a, vector3f const *b)
 {
@@ -604,26 +616,27 @@ static __forceinline real basis_dot_xyz(vector3f const *a, vector3f const *b)
 	return result;
 }
 
+// Returns whether three vectors have unit length and stand at right angles to each other.
 // @retail 0x143120
-bool function_143120(
+bool vector3f_axes_are_orthonormal(
 	vector3f const *forward,
 	vector3f const *left,
 	vector3f const *up)
 {
-	return function_a0190(forward) &&
-		function_a0190(left) &&
-		function_a0190(up) &&
-		function_a0200(basis_dot_xzy(forward, left), 0.f) &&
-		function_a0200(basis_dot_xyz(left, up), 0.f) &&
-		function_a0200(basis_dot_xzy_vertical(forward, up), 0.f);
+	return vector3f_is_unit_length(forward) &&
+		vector3f_is_unit_length(left) &&
+		vector3f_is_unit_length(up) &&
+		real_is_nearly_equal(basis_dot_xzy(forward, left), 0.f) &&
+		real_is_nearly_equal(basis_dot_xyz(left, up), 0.f) &&
+		real_is_nearly_equal(basis_dot_xzy_vertical(forward, up), 0.f);
 }
 
-inline void function_143250(unsigned long n, real const *a, real const *b, real *out);
+inline void square_matrix_multiply_vector(unsigned long n, real const *a, real const *b, real *out);
 
 /* out = the n x n matrix a times the vector b. The output comes last: at all three of retail's calls its address is
    set up before n, and a and b sit at [esp+4] and [esp+8] */
 // @retail 0x143250
-void function_143250(
+void square_matrix_multiply_vector(
 	unsigned long n,
 	real const *a,
 	real const *b,
@@ -644,7 +657,7 @@ void function_143250(
 // multiplies the r3 cube first and still sums matrix[34]'s r3 term ahead of the r4 term, which only this order of
 // first use gives.
 // @retail 0x143600
-real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
+real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
 	real matrix[49];
 	real r0 = rotation[0];
@@ -667,7 +680,7 @@ real *function_143600(real *result, real const *rotation, real const *coefficien
 	matrix[6] = r3;
 	matrix[7] = 0.0f - r6;
 	matrix[8] = r0;
-	function_143250(3, matrix, coefficients + 1, result + 1);
+	square_matrix_multiply_vector(3, matrix, coefficients + 1, result + 1);
 	if (order <= 2)
 		return result;
 	{
@@ -714,7 +727,7 @@ real *function_143600(real *result, real const *rotation, real const *coefficien
 		matrix[22] = r6_r6 * s5_s15 * 0.1f - r7_r7 * s5_s15 * 0.1f;
 		matrix[23] = r7_r1 - r6_r0;
 		matrix[24] = (r4_r4 + r0_r0) * 0.5f - r1_r1 * 0.5f - r3_r3 * 0.5f;
-		function_143250(5, matrix, coefficients + 4, result + 4);
+		square_matrix_multiply_vector(5, matrix, coefficients + 4, result + 4);
 	}
 	if (order <= 3)
 		return result;
@@ -997,7 +1010,7 @@ real *function_143600(real *result, real const *rotation, real const *coefficien
 			+ s105_r1_r1_r6 * s35_s2 * 0.007142857f - r4_r3_r7 * s105_s35_s2 * 0.014285714f;
 		matrix[48] = r4_r4_r0 * 0.75f - r1_r1_r0 * 0.75f - r3_r3_r0 * 0.75f + r0_r0_r0 * 0.25f
 			+ r3_r1_r4 * 1.5f;
-		function_143250(7, matrix, coefficients + 9, result + 9);
+		square_matrix_multiply_vector(7, matrix, coefficients + 9, result + 9);
 	}
 	return result;
 }

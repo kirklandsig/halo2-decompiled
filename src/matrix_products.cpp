@@ -1,12 +1,13 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_1428B0.CPP: matrix math */
+/* MATRIX_PRODUCTS.CPP: matrix math */
 
-#include "unknown_11c920.h"
-#include "unknown_1428b0.h"
+#include "base_definitions.h"
+#include "matrix_products.h"
 #include <math.h>
 
+// Swaps the rows and columns of a matrix, also in place.
 // @retail 0x142b80
-matrix3x3 *function_142b80(
+matrix3x3 *matrix3x3_swap_rows_and_columns(
 	matrix3x3 const *in,
 	matrix3x3 *out)
 {
@@ -42,8 +43,9 @@ __inline vector3f *cross3f(
 	return result;
 }
 
+// Builds a rotation matrix from its forward and up vectors.
 // @retail 0x142d10
-matrix3x3 *function_142d10(
+matrix3x3 *matrix3x3_from_axes(
 	matrix3x3 *out,
 	vector3f const *forward,
 	vector3f const *up)
@@ -65,7 +67,7 @@ matrix3x3 *function_142d10(
 /* out = left * right; the right matrix comes first, which gives retail's
    operand order in the products */
 // @retail 0x142eb0
-matrix3x3 *function_142eb0(
+matrix3x3 *matrix3x3_concatenate(
 	matrix3x3 const *right,
 	matrix3x3 const *left,
 	matrix3x3 *out)
@@ -93,10 +95,11 @@ matrix3x3 *function_142eb0(
 	return out;
 }
 
-__declspec(noinline) vector3f *function_143070(matrix3x3 const *m, vector3f const *v, vector3f *out);
+__declspec(noinline) vector3f *matrix3x3_apply_to_vector(matrix3x3 const *m, vector3f const *v, vector3f *out);
 
+// Rotates a vector by a matrix, also in place.
 // @retail 0x143070
-vector3f *function_143070(
+vector3f *matrix3x3_apply_to_vector(
 	matrix3x3 const *m,
 	vector3f const *v,
 	vector3f *out)
@@ -122,8 +125,9 @@ vector3f *function_143070(
 	return out;
 }
 
+// Builds a rotation matrix from yaw, pitch and roll.
 // @retail 0x142da0
-matrix3x3 *function_142da0(
+matrix3x3 *matrix3x3_from_euler_angles(
 	real yaw,
 	real pitch,
 	real roll,
@@ -150,8 +154,9 @@ matrix3x3 *function_142da0(
 	out->up.k = cos_pitch * cos_roll;
 	return out;
 }
+// Computes the inverse of a matrix whose determinant is given.
 // @retail 0x142bf0
-matrix3x3 *function_142bf0(
+matrix3x3 *matrix3x3_adjugate_over_determinant(
 	matrix3x3 const *in,
 	real scale,
 	matrix3x3 *out)
@@ -182,8 +187,9 @@ matrix3x3 *function_142bf0(
 	return out;
 }
 
+// Transforms an array of points into another array.
 // @retail 0x1429d0
-int __stdcall function_1429d0(
+int __stdcall matrix4x3_apply_to_point_array(
 	transform4x3f const *matrix,
 	long count,
 	point3f const *source,
@@ -237,11 +243,11 @@ int __stdcall function_1429d0(
    (0xb98e0's stores keep their order, 0xeb960's frame). tools/build.py reads the
    declaration under the marker, as naked goes on a definition only. */
 // @retail 0x142a60
-int __fastcall function_142a60(
+int __fastcall matrix4x3_concatenate(
 	transform4x3f const *a,
 	transform4x3f const *b,
 	transform4x3f *result);
-__declspec(naked) int __fastcall function_142a60(
+__declspec(naked) int __fastcall matrix4x3_concatenate(
 	transform4x3f const *a,
 	transform4x3f const *b,
 	transform4x3f *result)
@@ -319,8 +325,9 @@ __declspec(naked) int __fastcall function_142a60(
 		ret 4
 	}
 }
+// Takes a plane from the space around a transform into the space of the transform.
 // @retail 0x1428b0
-plane3f *function_1428b0(
+plane3f *matrix4x3_unapply_plane(
 	transform4x3f const *matrix,
 	plane3f const *plane,
 	plane3f *out)

@@ -8,7 +8,7 @@
 # (0x26, finish_profile_create), whose B (that player's) closes it, back to the
 # sign-in. The first gamepad's A goes on to the split screen lobby with four
 # players; there the fourth, third and second players' B each sign that player
-# out (more than one signed in: function_2511b6, function_251242), and the
+# out (more than one signed in: session_lobby_back_pressed, session_lobby_remove_controller), and the
 # first player's B leaves; B back to the main menu, B there (the sign-out
 # dialog) and B again (the profile stays signed in). A step for another gamepad
 # has "pad N" (port/menus/README.md, "A second player"). Times are seconds

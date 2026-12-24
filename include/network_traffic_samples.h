@@ -1,10 +1,10 @@
-/* UNKNOWN_092870_2.H: the traffic statistics of a link direction, a
-   connection and an observer channel (unknown_092870.cpp, unknown_075870.cpp) */
+/* NETWORK_TRAFFIC_SAMPLES.H: the traffic statistics of a link direction, a
+   connection and an observer channel (link_endpoints_and_routes.cpp, session_channel_observer.cpp) */
 
-#ifndef UNKNOWN_092870_2_H
-#define UNKNOWN_092870_2_H
+#ifndef NETWORK_TRAFFIC_SAMPLES_H
+#define NETWORK_TRAFFIC_SAMPLES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 #define NUMBER_OF_STATISTICS_SAMPLES 20
 

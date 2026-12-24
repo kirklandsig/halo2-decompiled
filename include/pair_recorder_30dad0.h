@@ -3,56 +3,56 @@
 // Shared layout of the existing pair/group recording operations.
 #include "growable_array_2d91d0.h"
 
-struct pair_30dc30
+struct s_havok_removed_collision_pair
 {
-	struct link_30dad0 *first;
-	struct link_30dad0 *second;
+	struct s_havok_broadphase_pair_link *first;
+	struct s_havok_broadphase_pair_link *second;
 };
 
-class class_30dc30
+class c_havok_island_pair_removals
 {
 public:
-	void function_30dc30(pair_30dc30 const *pair);
+	void havok_island_queue_pair_removal(s_havok_removed_collision_pair const *pair);
 };
 
-ELEMENTS_2D91D0(pairs_30dad0, pair_30dc30);
+ELEMENTS_2D91D0(pairs_30dad0, s_havok_removed_collision_pair);
 
-struct group_30dad0
+struct s_havok_island_pair_queue
 {
 	char unknown0[0x80];
 	pairs_30dad0 pairs;
 };
 
-struct owner_30dad0
+struct s_havok_pair_owner_entity
 {
 	char unknown0[0x40];
 	bool fixed;
 	char unknown41[3];
-	group_30dad0 *group;
+	s_havok_island_pair_queue *group;
 };
 
 // the part of an entity a pair points to
-struct link_30dad0
+struct s_havok_broadphase_pair_link
 {
 	long field_0;
 };
 
-struct head_30dad0
+struct s_havok_collidable_shape_header
 {
 	char unknown0[0x10];
 };
 
-struct entity_30dad0 : head_30dad0, link_30dad0
+struct s_havok_pair_collidable : s_havok_collidable_shape_header, s_havok_broadphase_pair_link
 {
 	char unknown14[0x20 - 0x14];
-	owner_30dad0 *owner;
+	s_havok_pair_owner_entity *owner;
 };
 
-struct groups_30dad0
+struct s_havok_affected_island_list
 {
-	ELEMENTS_2D91D0_MEMBERS(group_30dad0 *)
+	ELEMENTS_2D91D0_MEMBERS(s_havok_island_pair_queue *)
 
-	__forceinline long index_of(group_30dad0 *group) const
+	__forceinline long index_of(s_havok_island_pair_queue *group) const
 	{
 		long const &count = size;
 		for (long i = 0; i < count; i++)
@@ -66,7 +66,7 @@ struct groups_30dad0
 	}
 
 	// appends the group when it isn't in the list yet
-	__forceinline void add(group_30dad0 *group)
+	__forceinline void add(s_havok_island_pair_queue *group)
 	{
 		if (index_of(group) == -1)
 		{
@@ -75,24 +75,24 @@ struct groups_30dad0
 	}
 };
 
-class class_30dad0
+class c_havok_pair_recorder_view
 {
 public:
 	long field_0;
-	entity_30dad0 *body;
-	groups_30dad0 groups;
+	s_havok_pair_collidable *body;
+	s_havok_affected_island_list groups;
 
 	// the entity in the pair that isn't this one's
-	__forceinline entity_30dad0 *other(pair_30dc30 const *pair) const
+	__forceinline s_havok_pair_collidable *other(s_havok_removed_collision_pair const *pair) const
 	{
-		link_30dad0 *body_link = static_cast<link_30dad0 *>(body);
-		link_30dad0 *link = pair->first == body_link ? pair->second : pair->first;
-		return static_cast<entity_30dad0 *>(link);
+		s_havok_broadphase_pair_link *body_link = static_cast<s_havok_broadphase_pair_link *>(body);
+		s_havok_broadphase_pair_link *link = pair->first == body_link ? pair->second : pair->first;
+		return static_cast<s_havok_pair_collidable *>(link);
 	}
 
 
-	void function_30dad0(pair_30dc30 const *pair);
-	void function_30dba0(pair_30dc30 const *pair);
+	void function_30dad0(s_havok_removed_collision_pair const *pair);
+	void function_30dba0(s_havok_removed_collision_pair const *pair);
 };
 
 #endif

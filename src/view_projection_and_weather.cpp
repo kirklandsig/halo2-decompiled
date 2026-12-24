@@ -2,12 +2,12 @@
 #include "shader_storage.h"
 #include "timed_effect.h"
 #include "visibility_storage.h"
-/* UNKNOWN_02B400.CPP: vector math and rectangular grid placement */
+/* VIEW_PROJECTION_AND_WEATHER.CPP: vector math and rectangular grid placement */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "frame_storage.h"
 #include "reset_storage.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <math.h>
 #include "globals.h"
 #include "render_view_storage.h"
@@ -17,20 +17,21 @@
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
-void __stdcall function_c3340(long light_index, long unused);
-void function_3eec0();
+void __stdcall light_submit_lens_flare(long light_index, long unused);
+void sky_queue_light_flares();
 
+// Adds the lens flares of the visible lights and of the sky to the view, if world effects are on.
 // @retail 0x2c340
-void function_2c340(bool enabled)
+void lens_flares_submit_for_view(bool enabled)
 {
 	if (enabled)
 	{
-		masked_list_iterate(g_547f98, 0xffff, (masked_list_proc)function_c3340);
-		function_3eec0();
+		masked_list_iterate(g_547f98, 0xffff, (masked_list_proc)light_submit_lens_flare);
+		sky_queue_light_flares();
 	}
 }
 
-struct s_2f800_source
+struct s_camera_placement
 {
 	point3f position;
 	byte unknown0c[0x14];
@@ -41,7 +42,7 @@ struct s_2f800_source
 	real scale;
 };
 
-struct s_2f800_view
+struct s_view_camera_fields
 {
 	point3f position;
 	vector3f forward;
@@ -57,7 +58,7 @@ struct s_2f800_view
 	bool flag58;
 };
 
-struct s_2f800_size
+struct s_view_grid_size
 {
 	short width, height;
 };
@@ -67,7 +68,7 @@ real g_5234dc;
 // Retail startup at 0x3763b0 copies the default view angle.
 static bool const initialize_default_view_angle = (g_5234dc = g_45e628, true);
 
-struct s_2f970_view
+struct s_render_camera_viewport
 {
 	byte unknown00[0x30];
 	short top, left, bottom, right;
@@ -81,13 +82,14 @@ struct s_2f970_view
 	real offset_x, offset_y;
 };
 
-struct s_short_bounds_3f660
+struct s_viewport_bounds
 {
 	short top, left, bottom, right;
 };
 
+// Computes the clip rectangle of a view from its viewport, with its zoom crop or its pixel offset.
 // @retail 0x2f970
-bool function_2f970(s_2f970_view const *view, real *out)
+bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *out)
 {
     real center_x = (view->outer_right + view->outer_left) * 0.5f;
     real center_y = (view->outer_top + view->outer_bottom) * 0.5f;
@@ -125,8 +127,9 @@ bool function_2f970(s_2f970_view const *view, real *out)
     return true;
 }
 
+// Fills a render camera from a camera placement, scaling the field of view to its split-screen shape.
 // @retail 0x2f800
-void function_2f800(s_2f800_view *view, s_2f800_source const *source, s_2f800_size const *first, s_2f800_size const *second)
+void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source, s_view_grid_size const *first, s_view_grid_size const *second)
 {
 	(void)&second;
 	if (source)
@@ -163,8 +166,8 @@ void function_2f800(s_2f800_view *view, s_2f800_source const *source, s_2f800_si
 }
 
 extern byte g_485ac2;
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 
 struct s_projection_scalars
 {
@@ -176,10 +179,11 @@ struct s_projection_scalars
 	real left, right, bottom, top;
 };
 
-byte function_016a90();
+byte render_is_widescreen();
 
+// Computes the scales, offsets and frustum edges of a camera from its angle, aspect and clip rectangle.
 // @retail 0x2fb70
-void function_2fb70(s_2f800_view const *view, box2f const *clip, s_projection_scalars *out)
+void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f const *clip, s_projection_scalars *out)
 {
     short const *viewport = (short const *)view->unknown30;
     out->width = (real)(viewport[3] - viewport[1]);
@@ -197,7 +201,7 @@ void function_2fb70(s_2f800_view const *view, box2f const *clip, s_projection_sc
     out->offset_y = (out->clip.y0 + out->clip.y1) / out->half_height * -0.5f;
     real tangent = (real)tan((double)(view->angle * 0.5f));
     real aspect = out->width / out->height;
-    if (function_016a90())
+    if (render_is_widescreen())
     {
         aspect *= 4.0f / 3.0f;
         if (g_510c50 && ((byte *)g_510c50)[5])
@@ -225,7 +229,7 @@ void function_2fb70(s_2f800_view const *view, box2f const *clip, s_projection_sc
    constants after each call (0x184f0d, 0x184f68); without the keyword both keep those values in XMM registers
    across the calls. With it 0x48ee0 matches byte for byte. */
 // @retail 0x48e70
-inline long function_48e70(real value)
+inline long real_ceiled_to_long(real value)
 {
 	long bits = *(long *)&value;
 	long exponent = (bits >> 23) & 255;
@@ -249,8 +253,9 @@ struct s_sphere_plane_volume
 	plane3f *planes;
 };
 
+// Tells whether a point lies in the sphere of a volume and behind all of its planes.
 // @retail 0x38390
-bool function_38390(point3f const *point, s_sphere_plane_volume const *volume)
+bool sphere_plane_volume_contains_point(point3f const *point, s_sphere_plane_volume const *volume)
 {
 	vector3f delta;
 	delta.i = point->x - volume->center.x;
@@ -278,28 +283,32 @@ bool function_38390(point3f const *point, s_sphere_plane_volume const *volume)
 	return result;
 }
 
+// Returns the absolute value of a real.
 // @retail 0x1c1a0
-double __cdecl function_1c1a0(real value)
+double __cdecl real_absolute_value(real value)
 {
 	return fabs(value);
 }
 
+// Returns the smallest whole number that is not below a value.
 // @retail 0x1d6d0
-double __stdcall function_1d6d0(real value)
+double __stdcall real_ceiling(real value)
 {
 	return ceil(value);
 }
 
+// Returns the largest whole number that is not above a value.
 // @retail 0x2b460
-double __cdecl function_2b460(real value)
+double __cdecl real_floor(real value)
 {
 	return floor(value);
 }
 
-__declspec(noinline) double __stdcall function_2b480(real value);
+__declspec(noinline) double __stdcall real_whole_part_below(real value);
 
+// Returns the largest whole number that is not above a value; a second copy of the same routine.
 // @retail 0x2b480
-double __stdcall function_2b480(real value)
+double __stdcall real_whole_part_below(real value)
 {
 	return floor(value);
 }
@@ -321,8 +330,9 @@ inline real normalize2d(point2f *v)
 	return 0.f;
 }
 
+// Scales a vector to length one, unless it is zero, and returns it.
 // @retail 0x4efb0
-inline vector3f *function_4efb0(vector3f *v)
+inline vector3f *vector3f_normalize_in_place(vector3f *v)
 {
 	real length_squared = v->i * v->i + v->j * v->j + v->k * v->k;
 	if (length_squared != 0.0f)
@@ -335,8 +345,9 @@ inline vector3f *function_4efb0(vector3f *v)
 	return v;
 }
 
+// Returns one if two points are no farther apart than a radius, else zero.
 // @retail 0x461c0
-long function_461c0(point3f const *a, point3f const *b, real radius)
+long points_are_within_distance(point3f const *a, point3f const *b, real radius)
 {
 	/* Retail receives the radius on the stack. */
 	real const *radius_reference = &radius;
@@ -356,8 +367,9 @@ struct s_grid_pair
 	short y;
 };
 
+// Finds the smallest grid of columns and rows that holds a number of views, for the chosen layout.
 // @retail 0x2f600
-void function_2f600(long count, long mode, s_grid_pair *out)
+void split_screen_choose_grid(long count, long mode, s_grid_pair *out)
 {
 	long x = 1;
 	long y = 1;
@@ -381,8 +393,9 @@ void function_2f600(long count, long mode, s_grid_pair *out)
 	out->y = (short)y;
 }
 
+// Finds the grid cell of a view and its extent; the first view takes two cells if one is left over.
 // @retail 0x2f640
-void function_2f640(long index, s_grid_pair const *dimensions, s_grid_pair *extent,
+void split_screen_place_view(long index, s_grid_pair const *dimensions, s_grid_pair *extent,
 	long count, long mode, s_grid_pair *out)
 {
 	extent->x = extent->y = 1;
@@ -410,7 +423,7 @@ void function_2f640(long index, s_grid_pair const *dimensions, s_grid_pair *exte
 
 
 #include <string.h>
-void function_141590(transform4x3f const *in, transform4x3f *out);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 
 PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
 {
@@ -424,7 +437,7 @@ PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
     }
 }
 
-struct s_2fd90_projection
+struct s_view_projection_matrices
 {
     transform4x3f inverse;
     transform4x3f camera;
@@ -433,12 +446,13 @@ struct s_2fd90_projection
     real half_width, half_height;
 };
 
+// Builds the view transform, its inverse, the frustum edges and the projection matrix of a camera.
 // @retail 0x2fd90
-void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
+void view_compute_projection_matrices(s_view_camera_fields const *view, box2f const *clip, byte *out)
 {
-    s_2fd90_projection *projection = (s_2fd90_projection *)out;
+    s_view_projection_matrices *projection = (s_view_projection_matrices *)out;
     s_projection_scalars scalars;
-    function_2fb70(view, clip, &scalars);
+    render_camera_get_projection_terms(view, clip, &scalars);
     vector3f right, up, backward;
     cross3f(&view->forward, &view->up, &right);
     cross3f(&right, &view->forward, &up);
@@ -451,7 +465,7 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
     projection->camera.up = backward;
     projection->camera.position = view->position;
     projection->camera.scale = 1.0f;
-    function_141590(&projection->camera, &projection->inverse);
+    matrix4x3_invert(&projection->camera, &projection->inverse);
     projection->half_width = scalars.width * scalars.scale_x * 0.5f;
     projection->half_height = scalars.height * scalars.scale_y * 0.5f;
     memcpy(projection->bounds, &scalars.left, sizeof(projection->bounds));
@@ -495,7 +509,7 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 }
 
 struct s_view_setup;
-struct s_view_collection_1733e0;
+struct s_visible_cluster_collection;
 struct s_predicted_resource_block;
 struct s_planar_camera_source;
 struct s_planar_camera
@@ -516,32 +530,33 @@ struct s_planar_camera
     long count;
     point2f corners[4];
 };
-void function_441b0(s_planar_camera_source const *source, s_planar_camera *state, byte const *view);
-void function_1726d0(s_view_setup *view, point3f const *position, vector3f const *forward, vector3f const *up);
-void __stdcall function_173130(long camera_count, byte *cameras, long cluster_index, s_view_collection_1733e0 *collection);
-bool function_16e5e0(s_predicted_resource_block const *block, short mode);
-void function_146de0(void);
-void function_146b80(void);
+void planar_camera_from_view(s_planar_camera_source const *source, s_planar_camera *state, byte const *view);
+void camera_view_build_from_axes(s_view_setup *view, point3f const *position, vector3f const *forward, vector3f const *up);
+void __stdcall visibility_find_clusters_through_portals(long camera_count, byte *cameras, long cluster_index, s_visible_cluster_collection *collection);
+bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
+void havok_overflow_pools_dispose(void);
+void havok_scratch_pool_initialize(void);
 extern byte *g_510c44;
 extern bool g_510c48;
 
+// Requests the resources of every cluster that would be visible from a camera at the given matrix.
 // @retail 0x3f660
-void function_3f660(transform4x3f const *matrix)
+void camera_request_visible_resources(transform4x3f const *matrix)
 {
     bool restore = g_47989c != NULL;
     if (restore)
-        function_146de0();
+        havok_overflow_pools_dispose();
     byte *collection = g_510c44;
     g_510c48 = true;
     byte setup[0x54];
-    function_1726d0((s_view_setup *)setup, &matrix->position,
+    camera_view_build_from_axes((s_view_setup *)setup, &matrix->position,
         &matrix->forward, &matrix->up);
-    s_2f970_view view;
-    function_2f800((s_2f800_view *)&view, (s_2f800_source const *)setup, NULL, NULL);
+    s_render_camera_viewport view;
+    view_camera_from_placement((s_view_camera_fields *)&view, (s_camera_placement const *)setup, NULL, NULL);
     view.top = view.left = 0;
     view.right = 640;
     view.bottom = 480;
-    *(s_short_bounds_3f660 *)&view.outer_top = *(s_short_bounds_3f660 const *)&view.top;
+    *(s_viewport_bounds *)&view.outer_top = *(s_viewport_bounds const *)&view.top;
     view.outer_left = (short)(view.outer_left + 48.0f);
     view.outer_top = (short)(view.outer_top + 48.0f);
     view.outer_right = (short)(view.outer_right - 48.0f);
@@ -551,27 +566,27 @@ void function_3f660(transform4x3f const *matrix)
     view.offset = false;
     view.offset_x = view.offset_y = 0.0f;
     box2f clip;
-    function_2f970(&view, (real *)&clip);
+    render_camera_get_clip_bounds(&view, (real *)&clip);
     byte projection[0xc0];
-    function_2fd90((s_2f800_view *)&view, &clip, projection);
+    view_compute_projection_matrices((s_view_camera_fields *)&view, &clip, projection);
     s_planar_camera camera;
     long cluster_index = *(short *)(setup + 0x10);
     long const &kept = cluster_index;
-    function_441b0((s_planar_camera_source const *)&view, &camera, projection);
-    function_173130(1, (byte *)&camera, kept, (s_view_collection_1733e0 *)collection);
+    planar_camera_from_view((s_planar_camera_source const *)&view, &camera, projection);
+    visibility_find_clusters_through_portals(1, (byte *)&camera, kept, (s_visible_cluster_collection *)collection);
     byte *structure = (byte *)g_4e0348;
     for (long i = 0; i < *(short *)(collection + 0xa6c); ++i)
     {
         short cluster = *(short *)(collection + 0xa6e + i * 0x1a);
         byte *entry = *(byte **)(structure + 0xa0) + cluster * 0xb0;
-        function_16e5e0((s_predicted_resource_block *)(entry + 0x84), 0);
+        predicted_resources_request((s_predicted_resource_block *)(entry + 0x84), 0);
     }
     g_510c48 = false;
     if (restore)
-        function_146b80();
+        havok_scratch_pool_initialize();
 }
 
-struct s_28580_view
+struct s_layered_fog_state
 {
     bool initialized;
     byte field_01[3];
@@ -589,7 +604,7 @@ struct s_28580_view
     real duration;
 };
 
-struct s_28580_definition
+struct s_layered_fog_wind
 {
     byte field_00[0x2c];
     real speed_low, speed_high;
@@ -632,13 +647,14 @@ static __forceinline real random_real_range_28580(real lower, real upper)
 }
 
 long g_4b9a00;
-s_28580_view g_4b9a04[5];
+s_layered_fog_state g_4b9a04[5];
 
+// Turns and speeds the wind of the layered fog at random and returns its movement since the last call.
 // @retail 0x28580
-void function_28580(long tag, real time, vector3f *out)
+void layered_fog_update_wind(long tag, real time, vector3f *out)
 {
-    s_28580_definition const *definition =
-        (s_28580_definition const *)g_4e3b44[tag & 0xffff].data;
+    s_layered_fog_wind const *definition =
+        (s_layered_fog_wind const *)g_4e3b44[tag & 0xffff].data;
     long view_index = g_4b9a00;
     point2f *direction = &g_4b9a04[view_index].direction;
     real delta = time - g_4b9a04[view_index].previous_time;
@@ -706,10 +722,10 @@ void function_28580(long tag, real time, vector3f *out)
 #include <string.h>
 extern transform4x3f *g_4687d0;
 
-void function_141590(transform4x3f const *in, transform4x3f *out);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
-struct s_27aa0_record
+struct s_layered_fog_sheet
 {
     long bitmap;
     real fraction;
@@ -747,13 +763,14 @@ PRIVATE __forceinline void vector4f_set(real *vector, real i, real j, real k, re
     vector[3] = l;
 }
 
+// Moves the four texture layers of the fog with camera and wind and sets their weights and coordinates.
 // @retail 0x27aa0 standard
-void function_27aa0(void)
+void layered_fog_update(void)
 {
     if (g_4857b8 == NONE || !g_4857b8) return;
     real time = (real)g_4858a0;
-    s_28580_view *state = g_4b9a04 + g_4b9a00;
-    s_27aa0_record *records = (s_27aa0_record *)g_4b9c74 + 1;
+    s_layered_fog_state *state = g_4b9a04 + g_4b9a00;
+    s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_4b9c74 + 1;
     byte *definition = g_4e3b44[g_4857b8 & 0xffff].bytes;
     byte *bitmap = g_4e3b44[*(long *)(definition + 0x18) & 0xffff].bytes;
     g_4b9a00 = g_485600;
@@ -778,14 +795,14 @@ void function_27aa0(void)
         state->initialized = true;
     }
     vector3f motion;
-    function_28580(g_4857b8, time, &motion);
+    layered_fog_update_wind(g_4857b8, time, &motion);
     identity.position.x = *(real *)(definition + 0x44) + motion.i;
     identity.position.y = *(real *)(definition + 0x48) + motion.j;
     identity.position.z = *(real *)(definition + 0x4c) + motion.k;
     transform4x3f relative;
-    function_141590(previous, &relative);
-    function_142a60(&identity, &relative, &relative);
-    function_142a60((transform4x3f *)g_48568c, &relative, &relative);
+    matrix4x3_invert(previous, &relative);
+    matrix4x3_concatenate(&identity, &relative, &relative);
+    matrix4x3_concatenate((transform4x3f *)g_48568c, &relative, &relative);
     *previous = *(transform4x3f *)g_48568c;
     real_bounds const *bounds = &g_frame_storage.field_1dc_bounds.value;
     if (!(bounds->hi > bounds->lo)) return;
@@ -864,23 +881,23 @@ void function_27aa0(void)
         state->points[index].y -= (dy * cosine * g_4b9d94 - dx * sine) * *(real *)(definition + 8) * radius * 0.5f;
         if (*(real *)(definition + 0x28) != 0.0f)
         {
-            real t = ((s_27aa0_record *)g_4b9c74 + 1)[index].fraction;
+            real t = ((s_layered_fog_sheet *)g_4b9c74 + 1)[index].fraction;
             real bounded = PIN(fraction, 0.0f, 1.0f);
             real weight_third = PIN(t * t * weight, 0.0f, 1.0f);
             real weight_second = PIN((t * 2.0f) * (1.0f - t) * weight, 0.0f, 1.0f);
             real weight_first = PIN(((1.0f - t) * (1.0f - t)) * weight, 0.0f, 1.0f);
-            vector4f_set(((s_27aa0_record *)g_4b9c74 + 1)[index].weights, weight_first, weight_second, weight_third,
+            vector4f_set(((s_layered_fog_sheet *)g_4b9c74 + 1)[index].weights, weight_first, weight_second, weight_third,
                 bounded);
         }
         else
         {
             real bounded = PIN(fraction, 0.0f, 1.0f);
             real clamped = PIN(weight, 0.0f, 1.0f);
-            vector4f_set(((s_27aa0_record *)g_4b9c74 + 1)[index].weights, 0.0f, clamped, 0.0f, bounded);
+            vector4f_set(((s_layered_fog_sheet *)g_4b9c74 + 1)[index].weights, 0.0f, clamped, 0.0f, bounded);
         }
-        vector4f_set(&((s_27aa0_record *)g_4b9c74 + 1)[index].coordinates[0], size * cosine * 0.5f,
+        vector4f_set(&((s_layered_fog_sheet *)g_4b9c74 + 1)[index].coordinates[0], size * cosine * 0.5f,
             size * sine * aspect * 0.5f, 0.0f, state->points[index].x);
-        vector4f_set(&((s_27aa0_record *)g_4b9c74 + 1)[index].coordinates[4], size * sine * -0.5f,
+        vector4f_set(&((s_layered_fog_sheet *)g_4b9c74 + 1)[index].coordinates[4], size * sine * -0.5f,
             size * cosine * aspect * 0.5f, 0.0f, state->points[index].y);
     }
 }
@@ -889,24 +906,24 @@ void function_27aa0(void)
 #include "geometry_cache.h"
 extern real g_509418, g_4670fc;
 
-struct s_38450_vertex
+struct s_weather_particle_vertex
 {
     point3f position;
     real size;
     dword color;
 };
-struct s_38450_particle
+struct s_weather_particle_motion
 {
     vector3f velocity;
     real jitter_x, jitter_y, jitter_z;
     real lifetime, age;
 };
-struct s_38450_records
+struct s_weather_particle_block
 {
     long count;
-    s_38450_vertex *vertices;
+    s_weather_particle_vertex *vertices;
     long field_08;
-    s_38450_particle *particles;
+    s_weather_particle_motion *particles;
 };
 
 PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
@@ -942,8 +959,9 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
     out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
+// Moves the weather particles, wraps them round the camera, and drops those near it or in closed volumes.
 // @retail 0x38450
-bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
+bool __stdcall weather_particles_update(byte *state, byte const *definition, real remaining)
 {
     struct s_extent { real width, height, depth, field_14; };
     s_extent extent = *(s_extent *)(state + 8);
@@ -957,9 +975,9 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
         else fade = 0.0f;
     }
     *(real *)(state + 0x80) += g_509418;
-    if (function_12de70((s_geometry_block_info *)(state + 0x40), 3))
+    if (geometry_cache_block_acquire((s_geometry_block_info *)(state + 0x40), 3))
     {
-        s_38450_records *records = *(s_38450_records **)(state + 0x68);
+        s_weather_particle_block *records = *(s_weather_particle_block **)(state + 0x68);
         short players = *(short *)((byte *)g_4e8c20 + 8);
         long count = records->count / PIN(players, 1, 4);
         long start = g_485600 * count;
@@ -984,8 +1002,8 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
         long active = 0;
         for (long j = start; j < start + count; ++j)
         {
-            s_38450_vertex *vertex = records->vertices + j;
-            s_38450_particle *particle = records->particles + j;
+            s_weather_particle_vertex *vertex = records->vertices + j;
+            s_weather_particle_motion *particle = records->particles + j;
             if (particle->age >= 0.0f)
             {
                 particle->age += g_509418;
@@ -1095,7 +1113,7 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
                 {
                     for (long k = 0; k < nearby_count; ++k)
                     {
-                        if (function_38390(&vertex->position, nearby[k]))
+                        if (sphere_plane_volume_contains_point(&vertex->position, nearby[k]))
                         {
                             inside = true;
                             break;
@@ -1141,15 +1159,15 @@ extern byte *g_485a80;
 extern long g_4858b8;
 struct s_render_reset_state;
 struct s_shader_cache;
-void function_16b10(s_render_reset_state *);
-void function_1c590(s_shader_cache *, long, long);
-void function_12fa0(bool, byte const *, real const *, long);
-bool function_39780(bool);
-void function_1cf80();
-bool function_143c0(long, short, short, real);
+void shader_state_reset(s_render_reset_state *);
+void vertex_shader_load(s_shader_cache *, long, long);
+void render_view_set_constants(bool, byte const *, real const *, long);
+bool weather_particles_set_shader(bool);
+void texture_stages_apply_all();
+bool texture_stage_bind_tag_bitmap(long, short, short, real);
 
 
-dword function_1cbe0(long mode, dword index, long slot_index);
+dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
 
 /* a real's bits passed by value: the point-scale zeroes go to the device
    straight from the SSE register, as retail stores them */
@@ -1161,20 +1179,20 @@ static __forceinline dword real_bits_391f0(real value)
 /* draws the weather particles of one state as points or as lines
    (lines from each particle's previous position, faded by two alphas) */
 // @retail 0x391f0
-bool __stdcall function_391f0(void *state_address)
+bool __stdcall weather_particles_render(void *state_address)
 {
     byte *state = (byte *)state_address;
     bool result = true;
     bool lines = *(short *)(state + 0x6c) == 2;
-    bool geometry_ready = function_12de70((s_geometry_block_info *)(state + 0x40), 3);
+    bool geometry_ready = geometry_cache_block_acquire((s_geometry_block_info *)(state + 0x40), 3);
     if (geometry_ready)
     {
-        s_38450_records *records = *(s_38450_records **)(state + 0x68);
+        s_weather_particle_block *records = *(s_weather_particle_block **)(state + 0x68);
         g_4670bc = 1;
-        function_16b10((s_render_reset_state *)g_485b48);
-        function_1cbe0(0, 0, 22);
-        function_12fa0(false, (byte *)&g_485618, g_48568c, g_4858b8);
-        result = function_39780(lines);
+        shader_state_reset((s_render_reset_state *)g_485b48);
+        vertex_shader_select_global_variant(0, 0, 22);
+        render_view_set_constants(false, (byte *)&g_485618, g_48568c, g_4858b8);
+        result = weather_particles_set_shader(lines);
         if (!lines)
         {
             D3DDevice_SetRenderState(D3DRS_POINTSPRITEENABLE, TRUE);
@@ -1195,8 +1213,8 @@ bool __stdcall function_391f0(void *state_address)
         D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
         D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
         D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-        if (!lines) function_143c0(*(long *)(state + 4), 0, 3, 0.0f);
-        function_1cf80();
+        if (!lines) texture_stage_bind_tag_bitmap(*(long *)(state + 4), 0, 3, 0.0f);
+        texture_stages_apply_all();
         if (*(short *)(state + 0x6c) != 2)
         {
             D3DDevice::Begin(D3DPT_POINTLIST);
@@ -1213,8 +1231,8 @@ bool __stdcall function_391f0(void *state_address)
         long first = g_485600 * count;
         for (long i = first; i < first + count; ++i)
         {
-            s_38450_vertex *vertex = records->vertices + i;
-            s_38450_particle *particle = records->particles + i;
+            s_weather_particle_vertex *vertex = records->vertices + i;
+            s_weather_particle_motion *particle = records->particles + i;
             if (!(particle->age > 0.0f)) continue;
             if (!lines)
             {
@@ -1241,7 +1259,7 @@ bool __stdcall function_391f0(void *state_address)
         D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
         D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
         g_4670bc = 1;
-        function_16b10((s_render_reset_state *)g_485b48);
+        shader_state_reset((s_render_reset_state *)g_485b48);
     }
     return result;
 }

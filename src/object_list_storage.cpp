@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xmmintrin.h>
 #include <math.h>
 #include "globals.h"
@@ -37,8 +37,9 @@ PRIVATE __forceinline long object_list_next_inlined(long *index)
 	return result;
 }
 
+// Returns the object at the current link and advances to the next link, or returns -1 at the end.
 // @retail 0x1dee80
-long function_1dee80(long *index)
+long object_list_advance_reference(long *index)
 {
 	if (*index != NONE)
 	{
@@ -76,15 +77,16 @@ struct s_counted_object_header
 
 extern s_record_pool *g_4f55d8;
 
+// Counts objects in the list whose body vitality has not been depleted.
 // @retail 0x1defb0
-short function_1defb0(long list_index)
+short object_list_get_survivor_count(long list_index)
 {
 	struct { long reference; } state;
 	long count = 0;
 	if (list_index != NONE)
 	{
 		state.reference = ((s_counted_object_list *)g_4f55d8->data)[list_index & 0xffff].first;
-		long object_index = function_1dee80(&state.reference);
+		long object_index = object_list_advance_reference(&state.reference);
 		while (object_index != NONE)
 		{
 			s_counted_object *object = ((s_counted_object_header *)g_4e0300->data)[object_index & 0xffff].object;
@@ -106,26 +108,28 @@ struct s_mutable_object_list
  long first;
 };
 
-s_record_pool *function_296270(char const *name, long size, long count);
-void function_296330(s_record_pool *pool, long *head, long key);
-bool function_296370(long *head, s_record_pool *pool, long key);
-void function_2963b0(s_record_pool *pool, long index);
+s_record_pool *reference_list_create_pool(char const *name, long size, long count);
+void reference_list_unlink_first_match(s_record_pool *pool, long *head, long key);
+bool reference_list_has_key(long *head, s_record_pool *pool, long key);
+void reference_list_free(s_record_pool *pool, long index);
 
+// Allocates the pools for script object list headers and their links.
 // @retail 0x1ded00
-void function_1ded00(void)
+void object_list_allocate_pools(void)
 {
  g_4f55d8 = data_new_inlined("object list header", 0x30, 12, 0, g_510c2c);
- g_4f55d4 = function_296270("list object", 0, 0x80);
+ g_4f55d4 = reference_list_create_pool("list object", 0, 0x80);
 }
 
+// Removes the first reference to an object, decreases the list count and reports whether it was found.
 // @retail 0x1dee00
-bool function_1dee00(long list_index, long object_index)
+bool object_list_erase_reference(long list_index, long object_index)
 {
  s_mutable_object_list *list = &((s_mutable_object_list *)g_4f55d8->data)[list_index & 0xffff];
  bool result = false;
- if (function_296370(&list->first, g_4f55d4, object_index))
+ if (reference_list_has_key(&list->first, g_4f55d4, object_index))
  {
-  function_296330(g_4f55d4, &list->first, object_index);
+  reference_list_unlink_first_match(g_4f55d4, &list->first, object_index);
   --list->count;
   result = true;
  }
@@ -136,14 +140,14 @@ bool function_1dee00(long list_index, long object_index)
 void object_lists_garbage_collect(void)
 {
  s_record_pool *lists = g_4f55d8;
- long index = data_datum_index(lists, function_16bc00(lists, 0));
+ long index = data_datum_index(lists, record_pool_get_next_used_index(lists, 0));
  while (index != NONE)
  {
   s_mutable_object_list *list = &((s_mutable_object_list *)lists->data)[index & 0xffff];
   if (list->users == 0 && index != NONE)
   {
    #pragma inline_depth(0)
-   function_2963b0(g_4f55d4, list->first);
+   reference_list_free(g_4f55d4, list->first);
    #pragma inline_depth()
    record_pool_release(lists, index);
   }
@@ -152,8 +156,9 @@ void object_lists_garbage_collect(void)
 }
 
 
+// Centers a sphere between the two farthest points and expands its radius to enclose all the points.
 // @retail 0x1df080
-void function_1df080(point3f const *points, long count, point3f *center, real *radius)
+void bounding_sphere_from_points(point3f const *points, long count, point3f *center, real *radius)
 {
  long b = 0;
  long a = 0;

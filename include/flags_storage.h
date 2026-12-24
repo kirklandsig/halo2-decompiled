@@ -2,8 +2,8 @@
 #define FLAGS_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 
 struct s_flag_entry

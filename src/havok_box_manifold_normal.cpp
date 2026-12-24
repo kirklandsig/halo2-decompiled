@@ -4,7 +4,7 @@
 // own normal otherwise.
 #include <xmmintrin.h>
 
-struct feature_3059e0
+struct s_havok_box_normal_source
 {
 	char pad_0[0x20];
 	__m128 normal;
@@ -14,25 +14,26 @@ struct feature_3059e0
 };
 
 // a flag passed by value
-struct flag_3059e0
+struct s_havok_new_contact_flag
 {
-	flag_3059e0(bool value_) : value(value_) {}
-	flag_3059e0(flag_3059e0 const &other) : value(other.value) {}
+	s_havok_new_contact_flag(bool value_) : value(value_) {}
+	s_havok_new_contact_flag(s_havok_new_contact_flag const &other) : value(other.value) {}
 
 	bool value;
 };
 
-class box_3059e0
+class c_havok_box_normal_builder
 {
 public:
 	char pad_0[0x40];
 	__m128 edges[3];
 
-	void function_3059e0(__m128 *out, unsigned short const *index, feature_3059e0 const *feature, flag_3059e0 unused) const;
+	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_normal_source const *feature, s_havok_new_contact_flag unused) const;
 };
 
+// Sets the shared contact normal from a signed face axis of either box or the edge contact normal.
 // @retail 0x3059e0
-void box_3059e0::function_3059e0(__m128 *out, unsigned short const *index, feature_3059e0 const *feature, flag_3059e0 unused) const
+void c_havok_box_normal_builder::havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_normal_source const *feature, s_havok_new_contact_flag unused) const
 {
 	int const type = feature->type;
 	if (type <= 2)

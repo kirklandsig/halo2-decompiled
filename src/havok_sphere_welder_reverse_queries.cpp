@@ -6,37 +6,38 @@
 #include "swapped_query_2ed2a0.h"
 #include "lane_b_flip_collectors.h"
 
-void __cdecl function_2ea640(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
+// Finds closest points on the wrapped child with the sphere first and flips the contacts back.
 // @retail 0x2facf0
-void __cdecl function_2facf0(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, long value)
+void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
 {
 	/* the caller's collector, wrapped in the one that turns what the
 	   swapped query finds back (retail table 0x412970) */
 	lane_b_flip_point_collector collector((lane_b_cd_point_collector *)value);
-	body_2ea940 child(a, a->placement, (wrapper_2f9950 const *)a->shape);
-	function_2ea940(b, &child, input, &collector);
+	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
+	havok_tree_query_closest_points(b, &child, input, &collector);
 }
 
 // a second copy of 0x2f99d0: the query with the first side replaced by the
 // child of the shape that wraps it, and the two sides the other way round
 // @retail 0x2fad70
-void __cdecl function_2fad70(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void __cdecl havok_sphere_welder_reverse_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	query_2ed2a0 const *query = (query_2ed2a0 const *)input;
-	query_2ed2a0 swapped;
+	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
+	s_havok_swapped_cast_query swapped;
 	swap_query_2ed2a0(&swapped, query);
 	swapped_collector_2ed2a0 first(query->direction, collector);
-	body_2ea940 const *side = (body_2ea940 const *)a;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
 	if (second_collector)
 	{
 		swapped_collector_2ed2a0 second(query->direction, second_collector);
-		body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
-		function_2ea640(b, &child, &swapped, &first, &second);
+		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
+		havok_tree_query_linear_cast(b, &child, &swapped, &first, &second);
 	}
 	else
 	{
-		body_2ea940 child(side, side->placement, (wrapper_2f9950 const *)side->shape);
-		function_2ea640(b, &child, &swapped, &first, 0);
+		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
+		havok_tree_query_linear_cast(b, &child, &swapped, &first, 0);
 	}
 }

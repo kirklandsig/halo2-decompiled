@@ -7,9 +7,9 @@ This is the path-search cluster: 18 inventory
 entries, 8,939 retail bytes. Lane C's existing initializer `0x271300`
 through `0x2713bf` is explicitly excluded and remains untouched.
 
-Keep `src/unknown_271e50.cpp` unchanged, including its initializer,
-differing `function_271e50` (`0x271e50`) and matched
-`function_271ef0` (`0x271ef0`). All 16 other entries now have source.
+Keep `src/path_search_heap.cpp` unchanged, including its initializer,
+differing `path_heap_sift_up` (`0x271e50`) and matched
+`path_heap_sift_down` (`0x271ef0`). All 16 other entries now have source.
 The 18 claimed entries contain five exact matches and thirteen with byte
 differences.
 The preceding obstacle-query helper `0x270400` and following scenario
@@ -19,7 +19,7 @@ claim other path-related routines or scattered initializers.
 Issue #9 and every open PR were checked before claiming. No claimed lane
 range overlaps these two ranges. Existing lane C stubs within the claim
 are replaced as their implementations land: `0x270750`, `0x2715a0`, and
-`function_272700` at `0x272700`. Parameter types are retained.
+`path_find_search_node` at `0x272700`. Parameter types are retained.
 The approved return-type correction for `0x270750` is described below.
 
 ## Evidence
@@ -27,7 +27,7 @@ The approved return-type correction for `0x270750` is described below.
 The setters at `0x270590`, `0x2705c0` and `0x2713c0` are identified by their
 retail field stores and the established path state/source layouts, not by
 address order alone. Retail copies a 16-byte start or destination value and
-has an extra attractor flag. The 16-byte value is the existing `s_type_c3b527`
+has an extra attractor flag. The 16-byte value is the existing `s_path_node_position`
 (actor movement stores one at +0x4ec, and its caller passes that address to
 the destination setter). Unknown fields keep neutral names.
 
@@ -70,7 +70,7 @@ wraps with `& 4095`, and stops at NONE or a node with the requested key.
 Retail's hash table begins at state +0x120b6; node keys are at
 state +0xb8 + index*0x44. The local lookup view covers the full nodes,
 1025 heap entries, and hash table without altering the existing partial
-`s_type_136112`/`s_type_f17a25` views. There are no globals or external calls in
+`s_path_node_heap_view`/`s_path_search_state` views. There are no globals or external calls in
 these four routines.
 
 Validation against upstream `6f40393`:
@@ -90,18 +90,18 @@ Validation against upstream `6f40393`:
 Three more routines are implemented. The checker records all three as
 `todo` with byte differences; no earlier match was lost.
 
-- `function_270600`: 63/63 bytes, first difference +0. Tests a location's
+- `path_location_has_blocked_edge`: 63/63 bytes, first difference +0. Tests a location's
   signed count, entries with a NONE short field and matching node key,
   and the corresponding active bit in its signed-short mask. The local
   view is 0x1c bytes: mask +0, count +2, three 8-byte entries +4 (short
   field +0, key +4). Registers, initial boolean setup, alignment padding,
   and return blocks differ. The original name is unknown.
-- `function_271fd0`: 65/65 bytes, first difference +1. If signed heap
+- `path_heap_push`: 65/65 bytes, first difference +1. If signed heap
   count is below 1024, increment it, write node/cost at the old index,
-  then call the existing `function_271e50`. Only register allocation
+  then call the existing `path_heap_sift_up`. Only register allocation
   differs (including the existing callee's selected argument register).
   That helper's source and flags remain unchanged.
-- `function_272740`: 216/206 bytes, first difference +3.
+- `path_attractor_sample_segment`: 216/206 bytes, first difference +3.
   Uses `delta = end - start`. For positive squared length, retail's
   numerator is `(start-attractor) dot delta`, summed in y/z/x order.
   A parameter below zero or above one selects `end`; otherwise it
@@ -139,7 +139,7 @@ repository.
 
 Two more routines are implemented, both currently checker `todo`:
 
-- `function_270640` (`0x270640`): 243/263 bytes, first difference
+- `path_find_approach_point` (`0x270640`): 243/263 bytes, first difference
   +7. Finds a node with the existing hash lookup, then walks its parents
   while coordinate-space indices agree and a segment trace reports clear.
   At a root it returns the source's start point with `arg_c793c4 = true`;
@@ -147,9 +147,9 @@ Two more routines are implemented, both currently checker `todo`:
   A missing hash key returns false without touching either output.
   Argument registers/stack cleanup, the trace stub convention, early
   failure, and loop/return layout differ from retail.
-- `function_272810` (`0x272810`): 408/402 bytes, first difference +3.
+- `path_segment_cost_modifier` (`0x272810`): 408/402 bytes, first difference +3.
   Converts the endpoint and attractor into the start point's space through
-  existing `function_210690`, ignoring its boolean result as retail does.
+  existing `path_node_point_from_world`, ignoring its boolean result as retail does.
   Uses retail's `(start-attractor)` projection and endpoint policy. Returns
   zero weight and `FLT_MAX` distance unless squared distance is strictly
   below squared radius. Inside the radius, writes sqrt(distance squared)
@@ -191,7 +191,7 @@ replace when its implementation becomes available.
 
 ## Fourth batch results
 
-`function_270750` corresponds to the old `path_distance_estimate`
+`path_estimate_distance` corresponds to the old `path_distance_estimate`
 helper. It finds the requested node, adds its stored path distance to the
 distance from its entry point to the target, and optionally returns an
 attractor distance and normalized travel direction. Requesting direction
@@ -201,12 +201,12 @@ accumulated entry distances reach 0.8. A missing key returns false,
 
 Retail returns a boolean. The upstream stub and declaration previously
 returned void. With explicit user approval, this PR changes that return type
-to bool in `include/unknown_0259a0.h` and replaces the stub. All six parameter
+to bool in `include/actor_shared_records.h` and replaces the stub. All six parameter
 types remain unchanged, including the two longs that hold optional pointer
 values. The existing caller `0x1c0b80` ignores the return value; its source
 is unchanged.
 
-`function_2713f0` (`0x2713f0`) rejects absent pathfinding data, invalid start
+`path_search_seed` (`0x2713f0`) rejects absent pathfinding data, invalid start
 node indices, and a start z that is not greater than -1000. With a destination,
 it quantizes the distance by truncating distance*10 and rejects values at
 least 32767. It fills the first search node, copies the start point, derives
@@ -214,8 +214,8 @@ two flags from the pathfinding node, sets closest-node information when a
 destination exists, records the hash entry, and calls the existing heap
 insertion helper. It does not clear unrelated state bytes.
 
-Both new routines remain checker `todo`: `function_270750` is 450/467
-bytes, first difference +4; `function_2713f0` is 425/425 bytes, first
+Both new routines remain checker `todo`: `path_estimate_distance` is 450/467
+bytes, first difference +4; `path_search_seed` is 425/425 bytes, first
 difference +0. The former differs in argument registers and stack cleanup,
 branch layout, x87 sum order, and scheduling. The initializer differs in
 register allocation, scheduling, and loading the exact multiplier 10 as a
@@ -252,14 +252,14 @@ The distance-helper discrepancy remains documented for future recovery.
 
 ## Fifth batch results
 
-`function_2715a0` resets node/heap counts and the hash table, clears closest-node information,
+`path_search_run` resets node/heap counts and the hash table, clears closest-node information,
 then calls the initializer and traversal. On failure, it advances the
 signed location mask: zero becomes 32; other values increment, wrapping to
 zero above 32. It retains upstream's `bool(byte *)` declaration and replaces
 its lane C stub. The checker reports 137/135 bytes, first difference +47:
 boolean initialization scheduling and loading/updating the short mask differ.
 
-`function_271630` (`0x271630`) removes nodes from the heap, stops at a
+`path_expand_open_nodes` (`0x271630`) removes nodes from the heap, stops at a
 matching destination sector or the distance pruning threshold, and expands
 up to 64 links per sector. It filters previous sectors, flags, excluded
 locations, blocked surfaces, and narrow links. It selects a midpoint or
@@ -276,7 +276,7 @@ order, and heap insertion inlining differ. Both new routines remain checker
 `todo`; no attributes, artificial callers, or flag changes were added.
 
 `src/stubs/path.cpp` temporarily supplies claimed routine `0x272020` as
-`function_272020`, pending its recovery. Retail passes four stack
+`path_collect_outgoing_links`, pending its recovery. Retail passes four stack
 arguments (pathfinding data, current node, output links, state) and cleans
 16 bytes, so this stub uses that convention. This stub means
 normal execution cannot yet expand links. The earlier trace stub `0x26c4e0`
@@ -307,7 +307,7 @@ Validation after rebasing onto upstream `d66e2fc`:
 
 ## Sixth batch results
 
-`function_272020` (`0x272020`) now replaces its temporary stub.
+`path_collect_outgoing_links` (`0x272020`) now replaces its temporary stub.
 It walks the sector's surface chain, dispatches enabled surface types,
 and then walks the edge ring when the sector is traversable or a root has
 no surface links. The local views preserve the 16-byte edge, 20-byte surface,
@@ -317,7 +317,7 @@ and pathfinding-data offsets without changing shared types.
   endpoint vertices. Surface-derived links set the second link flag true;
   links from the final edge ring set it false.
 - Types 1/6 filter by movement settings, optional proximity, and transitions
-  between coordinate spaces. Conversions use existing `function_2104b0`;
+  between coordinate spaces. Conversions use existing `path_node_point_to_world`;
   their return values are ignored. Enabled movement types are tried in order,
   stopping at a successful feasibility check or the surface's movement mask.
   Type 6 sets the special-entry flag.
@@ -343,7 +343,7 @@ cleanup, matching retail without the old stub's explicit `__stdcall`.
 Traversal is now 2044/2076 bytes after linking the real callee; earlier exact
 matches and all other earlier path function sizes are unchanged.
 
-Added only `function_26f150`, a missing transition-feasibility dependency,
+Added only `path_is_jump_feasible`, a missing transition-feasibility dependency,
 to `src/stubs/path.cpp`. It accepts a movement type, start/end points, and
 two optional alternate points; this caller passes NULL for both alternates.
 Retail uses type EAX, end ECX, alternate start EBX, and two stack arguments;
@@ -376,7 +376,7 @@ Validation after rebasing onto upstream `d7c29cc`:
 
 ## Result construction
 
-The final two entries now have source. `function_270d90` reconstructs the
+The final two entries now have source. `path_reconstruct_steps` reconstructs the
 parent chain into 28-byte steps and captures up to ten link descriptors.
 It preserves depth truncation, special transition handling, edge projection
 with a `1.2 * radius` margin, and the 40-unit distance cap. The cap is tested
@@ -384,7 +384,7 @@ only for steps associated with a valid edge. Transition processing can write
 through the parent node-key pointer; the later walk reads the modified key.
 Unsigned vertex words retain retail's ineffective comparison with long NONE.
 
-`function_270930` (`0x270930`) selects
+`path_finalize_actor_route` (`0x270930`) selects
 the destination or closest node, reconstructs up to 40 steps, and calls the
 smoothing and finalization dependencies. Closest-node acceptance uses a
 strict radius comparison. Actor flag +0x478 bypasses finalization and leaves

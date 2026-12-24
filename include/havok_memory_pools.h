@@ -1,13 +1,13 @@
-/* UNKNOWN_146A20.H: the memory Havok allocates from (src/unknown_146a20.cpp).
+/* HAVOK_MEMORY_POOLS.H: the memory Havok allocates from (src/havok_memory_pools.cpp).
    The game builds its allocators in place, in one block of virtual memory
    (g_479888): a fixed buffer (0x15000 bytes), a Havok pool, and two more
    fixed buffers made on demand, one in the ai's scratch buffers and one in
    physical memory. */
 
-#ifndef UNKNOWN_146A20_H
-#define UNKNOWN_146A20_H
+#ifndef HAVOK_MEMORY_POOLS_H
+#define HAVOK_MEMORY_POOLS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <new.h>
 
 /* the reference count Havok's objects start with */
@@ -56,7 +56,7 @@ public:
 	}
 
 	/* sets the first two of m_unknown08 (library code, 0x2d6fc0) */
-	void function_2d6fc0(void *buffer, long size);
+	void havok_allocator_set_stack_buffer(void *buffer, long size);
 
 	long m_unknown08[4];
 };
@@ -162,9 +162,9 @@ public:
 	{
 	}
 
-	void *function_22c330(long alignment, long limit, long size, s_fixed_memory_entry *entry, long offset);
+	void *havok_fixed_memory_place_block(long alignment, long limit, long size, s_fixed_memory_entry *entry, long offset);
 
-	/* unknown_22c0a0.cpp */
+	/* havok_fixed_memory.cpp */
 	virtual void *allocate(long size, long memory_class);
 	virtual void deallocate(void *address);
 	virtual void *allocate_aligned(long alignment, long size, long memory_class);

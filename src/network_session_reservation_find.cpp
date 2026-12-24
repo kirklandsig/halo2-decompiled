@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* UNKNOWN_062F40.CPP: network session reservations */
+/* NETWORK_SESSION_RESERVATION_FIND.CPP: network session reservations */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
 #define MAXIMUM_RESERVATIONS 16
@@ -20,8 +20,9 @@ struct s_reservation_session
 	s_reservation reservations[MAXIMUM_RESERVATIONS];
 };
 
+// Finds the active reservation made for the player identity, and tells whether there is one.
 // @retail 0x62f40
-bool function_062f40(s_reservation_session *session, const void *identity, s_reservation **reservation_out)
+bool network_session_find_reservation(s_reservation_session *session, const void *identity, s_reservation **reservation_out)
 {
 	s_reservation *reservation = session->reservations;
 	s_reservation *end = reservation + MAXIMUM_RESERVATIONS;

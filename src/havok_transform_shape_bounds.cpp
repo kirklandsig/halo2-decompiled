@@ -1,17 +1,17 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): copying an object's description
 // out, and passing a call on with the object's transform applied first.
-#include "unknown_182d90.h"
+#include "havok_shape_extents.h"
 
-struct class_2df1f0
+struct c_havok_shape_user_value
 {
 	char unknown0[8];
 	long field_8;
 
-	void function_2df210(long *value) const;
+	void havok_shape_get_user_value(long *value) const;
 };
 
-struct s_2de810
+struct s_havok_transform_shape_values
 {
 	long field_0;
 	long field_4;
@@ -22,7 +22,7 @@ struct s_2de810
 	__m128 field_40;
 };
 
-class class_2de850_target
+class c_havok_bounded_child
 {
 public:
 	virtual void slot0() = 0;
@@ -34,24 +34,25 @@ public:
 	virtual void slot6(s_extent_transform const *transform, long arg_1, long arg_2) = 0;
 };
 
-class class_2de810
+class c_havok_transform_shape_view
 {
 public:
 	char field_0[0xc];
-	class_2de850_target *target;
+	c_havok_bounded_child *target;
 	__m128 field_10;
 	__m128 field_20;
 	__m128 field_30;
 	__m128 field_40;
 
-	void function_2de810(s_2de810 *out) const;
-	void function_2de850(s_extent_transform const *transform, long arg_1, long arg_2);
+	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
+	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2);
 };
 
+// Copies the user value, child and transform of a transformed shape into a description.
 // @retail 0x2de810
-void class_2de810::function_2de810(s_2de810 *out) const
+void c_havok_transform_shape_view::havok_transform_shape_get_description(s_havok_transform_shape_values *out) const
 {
-	((class_2df1f0 const *)this)->function_2df210(&out->field_0);
+	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->field_0);
 	out->field_4 = (long)target;
 	out->field_10 = field_10;
 	out->field_20 = field_20;
@@ -59,8 +60,9 @@ void class_2de810::function_2de810(s_2de810 *out) const
 	out->field_40 = field_40;
 }
 
+// Combines the given transform with its own and asks the child for its bounds under the result.
 // @retail 0x2de850
-void class_2de810::function_2de850(s_extent_transform const *transform, long arg_1, long arg_2)
+void c_havok_transform_shape_view::havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2)
 {
 	s_extent_transform combined;
 	combined.compose(transform, (s_extent_transform const *)&field_10);

@@ -13,7 +13,7 @@ inline __m128 splat_2df220(float value)
 }
 
 // a 3x4 transform of SSE columns
-struct transform_2df220
+struct s_havok_bounds_transform
 {
 	__m128 columns[4];
 
@@ -31,13 +31,13 @@ struct transform_2df220
 	}
 };
 
-struct bounds_2df220
+struct s_havok_local_bounds
 {
 	__m128 lower;
 	__m128 upper;
 };
 
-class shape_2df220
+class c_havok_bounded_shape
 {
 public:
 	virtual void slot_0() {}
@@ -47,19 +47,19 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 	// the bounding box under a transform, grown by a tolerance
-	virtual void slot_6(transform_2df220 const &transform, float tolerance, bounds_2df220 &out) const {}
+	virtual void slot_6(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
 
-	float function_2df220(__m128 const &direction) const;
+	float havok_shape_reach_from_bounds(__m128 const &direction) const;
 };
 
 // the corner of the untransformed bounding box furthest along the direction,
 // measured along it
 // @retail 0x2df220
-float shape_2df220::function_2df220(__m128 const &direction) const
+float c_havok_bounded_shape::havok_shape_reach_from_bounds(__m128 const &direction) const
 {
-	transform_2df220 identity;
+	s_havok_bounds_transform identity;
 	identity.load_unit_columns();
-	bounds_2df220 bounds;
+	s_havok_local_bounds bounds;
 	slot_6(identity, 0.0f, bounds);
 	__m128 const d = direction;
 	__m128 const lower = bounds.lower;

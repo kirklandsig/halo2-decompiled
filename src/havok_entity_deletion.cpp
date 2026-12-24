@@ -3,4 +3,4 @@
 // given back with tag 0x28.
 #include "tagged_objects_2e4ff0.h"
 
-// @retail 0x30c0b0 deleting class_30bf50
+// @retail 0x30c0b0 deleting c_havok_physics_entity

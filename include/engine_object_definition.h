@@ -1,11 +1,11 @@
 /* ENGINE_OBJECT_DEFINITION.H: the multiplayer globals tag and the definitions
-   of the objects the engines create from it (src/unknown_2420a0.cpp and
-   src/unknown_2bd960.cpp) */
+   of the objects the engines create from it (src/ctf_assault.cpp and
+   src/hill_and_territories.cpp) */
 
 #ifndef ENGINE_OBJECT_DEFINITION_H
 #define ENGINE_OBJECT_DEFINITION_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* the engine's constants in the multiplayer globals tag */

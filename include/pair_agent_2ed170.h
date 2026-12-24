@@ -4,9 +4,9 @@
 // shapes, which moves the first's placement into world space and keeps what
 // the handler a table picks by the two shapes' types returns.
 #include "pair_query_2f4380.h"
-#include "unknown_182d90.h"
+#include "havok_shape_extents.h"
 
-class typed_2ed170
+class c_havok_transform_type_view
 {
 public:
 	virtual void slot_0() {}
@@ -17,20 +17,20 @@ public:
 	virtual long type() { return 0; }
 };
 
-struct shape_2ed170
+struct s_havok_transform_wrapper_view
 {
 	char field_0[0xc];
-	typed_2ed170 *child;
+	c_havok_transform_type_view *child;
 	s_extent_transform transform;
 };
 
-struct placement_2ed170
+struct s_havok_transform_agent_placement
 {
 	__m128 field_0;
 	__m128 field_10;
 	s_extent_transform transform;
 
-	placement_2ed170(placement_2ed170 const &other)
+	s_havok_transform_agent_placement(s_havok_transform_agent_placement const &other)
 	{
 		field_0 = other.field_0;
 		field_10 = other.field_10;
@@ -41,14 +41,14 @@ struct placement_2ed170
 	}
 };
 
-struct description_2ed170
+struct s_havok_transform_agent_side
 {
-	shape_2ed170 const *shape;
+	s_havok_transform_wrapper_view const *shape;
 	long field_4;
-	placement_2ed170 const *placement;
-	description_2ed170 const *parent;
+	s_havok_transform_agent_placement const *placement;
+	s_havok_transform_agent_side const *parent;
 
-	description_2ed170(description_2ed170 const *parent_, placement_2ed170 const *placement_, shape_2ed170 const *shape_)
+	s_havok_transform_agent_side(s_havok_transform_agent_side const *parent_, s_havok_transform_agent_placement const *placement_, s_havok_transform_wrapper_view const *shape_)
 	{
 		placement = placement_;
 		parent = parent_;
@@ -57,9 +57,9 @@ struct description_2ed170
 	}
 };
 
-typedef long (__cdecl *handler_2ed170)(description_2ed170 const *description, typed_2ed170 **other, void *dispatcher, long arg_3);
+typedef long (__cdecl *handler_2ed170)(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, void *dispatcher, long arg_3);
 
-struct dispatcher_2ed170
+struct s_havok_transform_factory_table
 {
 	char field_0[0x18c];
 	handler_2ed170 handlers[1][32];
@@ -67,13 +67,13 @@ struct dispatcher_2ed170
 
 // The pair keeps the allocator's size and the factory argument at +8.
 // Its deleting destructor uses the shared reference teardown and tag 0x1a.
-class sized_2ed170 : public c_valued_pair_query
+class c_havok_transform_agent_base : public c_valued_pair_query
 {
 public:
-	sized_2ed170(long value) : c_valued_pair_query(value) {}
+	c_havok_transform_agent_base(long value) : c_valued_pair_query(value) {}
 };
 
-class pair_agent_2ed170 : public sized_2ed170
+class c_havok_transform_agent : public c_havok_transform_agent_base
 {
 public:
 	long result;
@@ -86,15 +86,15 @@ public:
 	virtual void is_symmetric(bool *result);
 	virtual void update_filter(void const *a, void const *b, void *input);
 
-	__forceinline pair_agent_2ed170(description_2ed170 const *description, typed_2ed170 **other, dispatcher_2ed170 **dispatcher, long arg_3) :
-		sized_2ed170(arg_3)
+	__forceinline c_havok_transform_agent(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long arg_3) :
+		c_havok_transform_agent_base(arg_3)
 	{
-		shape_2ed170 const *shape = description->shape;
-		typed_2ed170 *inner_shape = shape->child;
-		placement_2ed170 placement(*description->placement);
+		s_havok_transform_wrapper_view const *shape = description->shape;
+		c_havok_transform_type_view *inner_shape = shape->child;
+		s_havok_transform_agent_placement placement(*description->placement);
 		placement.transform.compose(&description->placement->transform, &shape->transform);
-		description_2ed170 child(description, &placement, (shape_2ed170 const *)inner_shape);
-		dispatcher_2ed170 *table = *dispatcher;
+		s_havok_transform_agent_side child(description, &placement, (s_havok_transform_wrapper_view const *)inner_shape);
+		s_havok_transform_factory_table *table = *dispatcher;
 		long first = inner_shape->type();
 		long second = (*other)->type();
 		handler_2ed170 handler = table->handlers[first][second];
@@ -103,11 +103,11 @@ public:
 };
 
 // the same with the two shapes the other way round
-class swapped_pair_agent_2ed170 : public pair_agent_2ed170
+class c_havok_transform_agent_swapped : public c_havok_transform_agent
 {
 public:
-	__forceinline swapped_pair_agent_2ed170(typed_2ed170 **other, description_2ed170 const *description, dispatcher_2ed170 **dispatcher, long arg_3) :
-		pair_agent_2ed170(description, other, dispatcher, arg_3)
+	__forceinline c_havok_transform_agent_swapped(c_havok_transform_type_view **other, s_havok_transform_agent_side const *description, s_havok_transform_factory_table **dispatcher, long arg_3) :
+		c_havok_transform_agent(description, other, dispatcher, arg_3)
 	{
 	}
 

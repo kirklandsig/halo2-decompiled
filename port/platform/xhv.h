@@ -54,7 +54,7 @@ typedef struct port_xhv_voice_mask
 /* voice_xhv_reset_masks loads 0xbf800000 */
 #define XHV_VOICE_MASK_PARAM_DISABLED (-1.0f)
 
-/* the game's mask table (function_53810, 0x53810, indexes it at
+/* the game's mask table (voice_apply_player_voice_mask, 0x53810, indexes it at
    0x85efb8 in our build): the first entry is four 0xbf800000, the second
    0x3f733333 0x3f000000 0x3eb33333 0xbf800000, in field order */
 #define XHV_VOICE_MASK_NONE { -1.0f, -1.0f, -1.0f, -1.0f }
@@ -139,9 +139,9 @@ struct XHVEngine
 
 /* Offline, from the callers. The game creates the engine at the main
    menu even without sign-in: there the voice pool's mode is 2
-   (function_53310 0x53310, stage 1 from function_18eeb0 0x18eeb0), and
+   (voice_memory_initialize 0x53310, stage 1 from game_memory_select_stage 0x18eeb0), and
    voice_start_engine 0x53510 runs once the sound layer has loaded its
-   effects image (unknown_191270.cpp) and again after sign-in attempts.
+   effects image (sound_effects_image.cpp) and again after sign-in attempts.
    voice_xhv_create 0x55810 calls XHVEngineCreate only when the sound
    layer gave an effects image description (voice_xhv_get_runtime_parameters
    0x55780); without one, voice stays uninitialised and nothing below is
@@ -150,7 +150,7 @@ struct XHVEngine
    (any non-NULL object). A failure does not leave voice off: retail's
    voice_xhv_create (matched) then still returns true, so voice is marked
    initialised with no engine, and voice_do_work 0x53580 (from the voice
-   update, function_53610 0x53610) then calls DoWork through the null
+   update, voice_run_frame 0x53610) then calls DoWork through the null
    pointer. The stand-in's methods each return S_OK, and:
    GetLocalTalkerStatus reports XHV_VOICE_COMMUNICATOR_STATUS_REMOVED (no
    headset, so communicator_present stays false), GetRemoteTalkers a count
@@ -171,7 +171,7 @@ struct XHVEngine
    - GetLocalTalkerStatus reports INSERTED for a port with a headset.
      voice_xhv_create keeps it in communicator_present, and the game then
      marks the port's player as one that can talk (voice_port_can_talk
-     0x536b0, function_541a0 0x541a0) and publishes that with the
+     0x536b0, voice_update_local_talker 0x541a0) and publishes that with the
      player's properties. A headset put in or taken out later reaches the
      game through CommunicatorStatusUpdate (0x555b0), made from DoWork.
    - RegisterRemoteTalker and UnregisterRemoteTalker keep a list; the
@@ -183,11 +183,11 @@ struct XHVEngine
    - DoWork calls LocalChatDataReady (0x555f0) once for each frame a
      headset has ready, with 10 bytes: the only size the game queues
      (voice_channels_add_packet 0x56130) and the size it hands back at
-     the far end (function_55e10 0x55e10). It makes at most 8 calls a
+     the far end (voice_channel_read_entries 0x55e10). It makes at most 8 calls a
      port in one DoWork, since a channel's queue holds 15 frames between
      two sends (voice_channel_add_packet 0x55b40).
    - The 10 bytes are the engine's own: the game copies them whole and
-     sends nothing with them that counts (function_55c40 0x55c40). The
+     sends nothing with them that counts (voice_channel_write_entries 0x55c40). The
      engine's first byte is its running number for the port; the other
      nine are the headset's.
    - SubmitIncomingVoicePacket succeeds for a registered talker's 10
@@ -199,13 +199,13 @@ struct XHVEngine
      come or have been given up (online_native.cpp says for how long).
    - IsTalking is TRUE while a registered talker's last frame is no more
      than a quarter of a second old (voice_xhv_is_talking 0x551c0, which
-     function_53750 0x53750 asks for the game's talker marks).
+     voice_player_is_speaking 0x53750 asks for the game's talker marks).
    - EnableProcessingMode and SetProcessingMode succeed and keep what they
      are given. The game's table of modes (g_52731c) holds the library's
      own objects on the console and four stand-ins in a build from source
      (src/view_limits.cpp), so the engine reads nothing behind a mode:
      the game itself drops the frames of a port that is off or not allowed
-     (function_53a20 0x53a20).
+     (voice_send_local_chat_data 0x53a20).
    - SetVoiceMask keeps the mask of the player's profile (the game's table
      of masks, g_43fe48), and what the port's microphone picks up is sent
      changed by it: the pitch and the whisper are used. The first field
@@ -219,17 +219,17 @@ struct XHVEngine
      with SetPlaybackPriority 0 and off with -1 (the only two values it
      gives), and gives the talker's mix bins for them with
      SetMixBinMapping: a count and a pointer to pairs of a bin and a
-     volume (function_57eb0 0x57eb0, function_58590 0x58590,
-     function_583c0). The engine passes both on to the sound device's
+     volume (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590,
+     voice_talker_set_headset_listeners). The engine passes both on to the sound device's
      voice source, and every frame of the talker's that carries speech
      goes there too, decoded; the voice source plays it only while the
      talker is on. Voice mail the game forces onto the speakers goes the
      same way. When the game turns a talker on there (measured
      in the game test): in the lobby, for a listener with no headset
-     (function_57960 0x57960, route 2, bins 0 to 2); in a game, for any
-     listener the talker is in reach of (function_56df0 0x56df0, route
+     (voice_player_settings_update_passive 0x57960, route 2, bins 0 to 2); in a game, for any
+     listener the talker is in reach of (voice_talker_update_active_routes 0x56df0, route
      3, bins from the talker's place).
-   - Voice mail (the voice message screen, unknown_2c8f36.cpp, through
+   - Voice mail (the voice message screen, voice_message_record_screen.cpp, through
      voice_xhv_record_voice_mail 0x55520 and voice_xhv_play_voice_mail
      0x554c0). VoiceMailRecord succeeds on a port with a headset and
      takes its frames into the game's buffer, not into chat, until it

@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_1946f0.h"
+#include "base_definitions.h"
+#include "bitstream_vectors.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
@@ -43,7 +43,7 @@ PRIVATE __forceinline void direction_scale(vector3f const *vector, real scale, v
 
 /* Projects a unit direction and packs its face and two six-bit coordinates. */
 // @retail 0x24f590
-long __fastcall function_24f590(vector3f const *direction)
+long __fastcall direction_pack_unit_vector(vector3f const *direction)
 {
 	real cosine;
 	long index = icosahedron_nearest_face(direction, &cosine);

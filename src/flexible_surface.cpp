@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 #include "shader_storage.h"
 #include "view_context_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "object_markers.h"
@@ -78,10 +78,10 @@ static inline real surface_normalize_horizontal(vector3f *v)
 	return length;
 }
 
-void function_ba1d0(long, vector3f *, vector3f *);
-real function_30bf0(vector3f *);
-long function_155760(long);
-long function_14de70(long local_player_index);
+void object_root_read_velocities(long, vector3f *, vector3f *);
+real vector3f_normalize_get_length(vector3f *);
+long camera_get_view_type(long);
+long player_get_index(long local_player_index);
 void object_widget_delete(long, long);
 extern dword g_4ba034;
 long g_55e710;
@@ -89,36 +89,38 @@ bool g_55e714;
 real g_55ecd0;
 vector3f g_55ecd4;
 
-bool function_1171a0(long);
-bool function_1173e0(long, long);
-void function_117510(long);
-void __stdcall function_117790(long);
-void function_117a80(long);
-void function_117dd0(long, vector3f *);
-void function_118140(long);
-void __stdcall function_118430(long);
-void function_117080(long);
+bool cloth_choose_attachments(long);
+bool cloth_place_on_object(long, long);
+void cloth_update_normals(long);
+void __stdcall cloth_solve_links(long);
+void cloth_follow_object(long);
+void cloth_get_wind(long, vector3f *);
+void cloth_move_vertices(long);
+void __stdcall cloth_reset_to_rest_shape(long);
+void cloth_delete_if_owner_dead(long);
 
+// Moves every cloth on by a tick and deletes those of bipeds that have long been dead.
 // @retail 0x1168a0
-void __stdcall function_1168a0(real elapsed)
+void __stdcall cloths_update(real elapsed)
 {
-	long index = data_datum_index(g_4e0338, function_16bc00(g_4e0338, 0));
+	long index = data_datum_index(g_4e0338, record_pool_get_next_used_index(g_4e0338, 0));
 	while (index != NONE)
 	{
 		long slot = index & 0xffff;
 		s_surface_record *const &record = surface_record(index);
 		record->unknown_c = 0.0f;
-		function_117790(index);
-		function_118140(index);
-		function_117510(index);
-		function_117080(index);
+		cloth_solve_links(index);
+		cloth_move_vertices(index);
+		cloth_update_normals(index);
+		cloth_delete_if_owner_dead(index);
 		long next = index == NONE ? 0 : slot + 1;
 		index = data_datum_index(g_4e0338, data_find_index(g_4e0338, next));
 	}
 }
 
+// Creates a cloth on an object, or returns -1 when the object lacks the markers to hang it from.
 // @retail 0x116980
-long __stdcall function_116980(long tag_index, long object_index)
+long __stdcall cloth_new(long tag_index, long object_index)
 {
 	long result = NONE;
 	if (tag_index != NONE && object_index != NONE)
@@ -130,7 +132,7 @@ long __stdcall function_116980(long tag_index, long object_index)
 			record->tag_index = tag_index;
 			record->object_index = object_index;
 			record->unknown_c = 0.0f;
-			if (!function_1173e0(object_index, result))
+			if (!cloth_place_on_object(object_index, result))
 			{
 				record_pool_release(g_4e0338, result);
 				result = NONE;
@@ -140,8 +142,9 @@ long __stdcall function_116980(long tag_index, long object_index)
 	return result;
 }
 
+// Deletes the cloth of a biped that has been dead and not updated for ten seconds.
 // @retail 0x117080
-void function_117080(long index)
+void cloth_delete_if_owner_dead(long index)
 {
 	long object_index = surface_record(index)->object_index;
 	if (object_index != NONE)
@@ -154,8 +157,9 @@ void function_117080(long index)
 	}
 }
 
+// Tells whether to draw a cloth: not when the viewing player wears it and sees in first person.
 // @retail 0x117100
-bool function_117100(long index)
+bool cloth_is_visible(long index)
 {
 	bool result = true;
 	long object_index = surface_record(index)->object_index;
@@ -166,17 +170,18 @@ bool function_117100(long index)
 		object_index = *(long *)(surface_object_header(object_index)->object + 0x14);
 	}
 	s_surface_object_header *header = surface_object_header(root);
-	if (!header->inactive && g_4b9ed8 != NONE && function_155760(g_4b9ed8) == 0)
+	if (!header->inactive && g_4b9ed8 != NONE && camera_get_view_type(g_4b9ed8) == 0)
 	{
 		byte *object = header->object;
-		if (function_14de70(g_4b9ed8) == *(long *)(object + 0x13c))
+		if (player_get_index(g_4b9ed8) == *(long *)(object + 0x13c))
 			result = false;
 	}
 	return result;
 }
 
+// Spreads the markers of the object, sorted along one axis, over the first column of a cloth.
 // @retail 0x1171a0
-bool function_1171a0(long index)
+bool cloth_choose_attachments(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
@@ -184,7 +189,7 @@ bool function_1171a0(long index)
 	long order[6] = {0, 1, 2, 3};
 	long marker_name = definition->marker_name;
 	long object_index = record->object_index;
-	record->attachment_count = function_b8d30(object_index, marker_name, markers, 6, false);
+	record->attachment_count = object_find_markers(object_index, marker_name, markers, 6, false);
 	long axis = 2;
 	if (definition->flags & 2) axis = 0;
 	for (long i = 0; i < record->attachment_count; ++i)
@@ -215,12 +220,13 @@ bool function_1171a0(long index)
 	return record->attachment_count > 0;
 }
 
+// Puts the rest shape of a new cloth at its object and lets it settle for a few steps.
 // @retail 0x1173e0
-bool function_1173e0(long object_index, long index)
+bool cloth_place_on_object(long object_index, long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
-	bool result = function_1171a0(index);
+	bool result = cloth_choose_attachments(index);
 	if (result)
 	{
 		byte *object = surface_object_header(object_index)->object;
@@ -234,13 +240,14 @@ bool function_1173e0(long object_index, long index)
 			vertex->position.z = source->z + origin.z;
 			record->pinned[i >> 5] &= ~(1 << (i & 31));
 		}
-		for (long iteration = 0; iteration < 5; ++iteration) function_117790(index);
+		for (long iteration = 0; iteration < 5; ++iteration) cloth_solve_links(index);
 	}
 	return result;
 }
 
+// Computes the normal of each vertex of a cloth from the triangles around it.
 // @retail 0x117510
-void function_117510(long index)
+void cloth_update_normals(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
@@ -265,12 +272,13 @@ void function_117510(long index)
 		if (normalize3d(&record->vertices[i].normal) == 0.0f) record->vertices[i].normal = *g_4687a8;
 }
 
+// Pulls the linked vertices of a cloth back to their rest distance, in more passes at higher speed.
 // @retail 0x117790
-void __stdcall function_117790(long index)
+void __stdcall cloth_solve_links(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
-	function_117a80(index);
+	cloth_follow_object(index);
 	long iterations = (long)((real)definition->iterations + record->speed * 3.0f);
 	if (iterations < 1) iterations = 1;
 	else if (iterations > 15) iterations = 15;
@@ -305,14 +313,15 @@ void __stdcall function_117790(long index)
 				vector3f_add((vector3f *)b, &direction, (vector3f *)b);
 				if (bit_vector_test(record->pinned, link->a)) vector3f_add((vector3f *)b, &direction, (vector3f *)b);
 			}
-			if (fabs(length) > 2.0f) { function_118430(index); --iteration; }
+			if (fabs(length) > 2.0f) { cloth_reset_to_rest_shape(index); --iteration; }
 		}
-		function_117a80(index);
+		cloth_follow_object(index);
 	}
 }
 
+// Moves a cloth along with its object and pins its attached vertices to the object's markers.
 // @retail 0x117a80
-void function_117a80(long index)
+void cloth_follow_object(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
@@ -332,7 +341,7 @@ void function_117a80(long index)
 		}
 	}
 	vector3f velocity;
-	function_ba1d0(record->object_index, &velocity, NULL);
+	object_root_read_velocities(record->object_index, &velocity, NULL);
 	record->origin = origin;
 	record->speed = (real)sqrt(velocity.i*velocity.i + (velocity.j*velocity.j + velocity.k*velocity.k));
 	for (long i = 0; i < record->attachment_count; ++i)
@@ -340,7 +349,7 @@ void function_117a80(long index)
 		s_object_marker markers[6];
 		long marker_name = definition->marker_name;
 		long object_index = record->object_index;
-		if (function_b8d30(object_index, marker_name, markers, 6, false) > 0)
+		if (object_find_markers(object_index, marker_name, markers, 6, false) > 0)
 		{
 			s_surface_attachment *attachment = &record->attachments[i];
 			record->vertices[attachment->vertex].position = markers[attachment->marker].matrix.position;
@@ -349,8 +358,9 @@ void function_117a80(long index)
 	}
 }
 
+// Copies a unit vector and keeps it at least the given angle away from straight up or down.
 // @retail 0x117c80
-void function_117c80(vector3f const *input, vector3f *output, real angle)
+void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angle)
 {
 	real limit = (real)cos(angle);
 	real magnitude = (real)fabs(input->k);
@@ -367,21 +377,21 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 }
 
 vector3f *random_unit_vector(dword *seed, vector3f *result);
-long function_146650(void); /* src/unknown_146240.cpp */
+long game_time_clock_tick_count(void); /* src/game_time_and_random.cpp */
 
 // The turn about the random axis is written out here. The two copies of the cosine, the order of the two-step cross terms and
 // the axis read partly through random_unit_vector's result are match-only.
 // @retail 0x117dd0
-void function_117dd0(long index, vector3f *wind)
+void cloth_get_wind(long index, vector3f *wind)
 {
 	s_surface_definition *definition = surface_definition(surface_record(index));
-	real time = (real)function_146650() * g_510c54->field_2_3;
-	real fraction = function_x82e52f(&g_4e7408->seed, NULL, 0);
+	real time = (real)game_time_clock_tick_count() * g_510c54->field_2_3;
+	real fraction = random_next_real(&g_4e7408->seed, NULL, 0);
 	real angle = fraction * (real)cos(time * 0.005f) * (real)cos(time * 0.005f) * 0.15f;
 	if (!g_55e714)
 	{
 		g_55ecd4 = g_4417f0[random_index(&g_4e7408->seed, 1026)];
-		if (!(fabs(function_30bf0(&g_55ecd4)) < 0.0001f)) g_55e714 = true;
+		if (!(fabs(vector3f_normalize_get_length(&g_55ecd4)) < 0.0001f)) g_55e714 = true;
 	}
 	if ((long)g_4ba034 > g_55e710)
 	{
@@ -399,7 +409,7 @@ void function_117dd0(long index, vector3f *wind)
 		g_55ecd4.i = g_55ecd4.i * cosine + projection * axis.i - cross_i * sine;
 		g_55ecd4.j = g_55ecd4.j * cosine + projection * unit->j - cross_j * sine;
 		g_55ecd4.k = g_55ecd4.k * cosine + projection * unit->k - cross_k * sine;
-		function_117c80(&g_55ecd4, &g_55ecd4, 0.34906584f);
+		vector3f_limit_steepness(&g_55ecd4, &g_55ecd4, 0.34906584f);
 		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */
 		g_55e710 = *(dword const *)&g_4ba034;
 	}
@@ -410,14 +420,15 @@ void function_117dd0(long index, vector3f *wind)
 	double strength = (fabs(g_55ecd0) + 0.0075f) * definition->wind_scale * 0.08000000566244125f;
 	wind->i = (real)(g_55ecd4.i * strength); wind->j = (real)(g_55ecd4.j * strength); wind->k = (real)(g_55ecd4.k * strength);
 }
+// Moves the loose vertices of a cloth by their speed, gravity and the wind.
 // @retail 0x118140
-void function_118140(long index)
+void cloth_move_vertices(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
 	s_surface_vertex *vertex;
 	vector3f wind;
-	function_117dd0(index, &wind);
+	cloth_get_wind(index, &wind);
 	if (record->speed < 1.5f)
 	{
 		vector3f acceleration = *g_4687a4;
@@ -457,8 +468,9 @@ void function_118140(long index)
 	}
 }
 
+// Puts a cloth back into its rest shape and attaches it to its object again.
 // @retail 0x118430
-void __stdcall function_118430(long index)
+void __stdcall cloth_reset_to_rest_shape(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
@@ -471,14 +483,14 @@ void __stdcall function_118430(long index)
 		vertex->normal = *g_4687ac;
 	}
 	record->origin = *g_468788;
-	function_117a80(index);
+	cloth_follow_object(index);
 }
 
 #include "flexible_surface_calls.h"
 #include "shader_cache.h"
 extern s_record_pool *g_509434;
-long __stdcall function_3ddd0(long);
-void function_1cf50();
+long __stdcall object_cached_state_acquire(long);
+void texture_stages_apply();
 byte *g_485a80;
 // Render-state storage read by the two external state helpers.
 // Attribute pairs terminated by 255, as consumed by the retail state helper.
@@ -497,26 +509,27 @@ public:
 static inline byte *surface_tag(long index) { return g_4e3b44[index & 0xffff].bytes; }
 static inline byte *surface_pointer(byte *base, long offset) { return *(byte **)(base + offset); }
 
+// Draws both sides of a cloth with one pass of its material.
 // @retail 0x116b00
-void __stdcall function_116b00(long tag_index, long unused, long group, long variant, long pass, long index, void *context)
+void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long variant, long pass, long index, void *context)
 {
-	if (!function_117100(index)) return;
+	if (!cloth_is_visible(index)) return;
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
 	long object_index = record->object_index;
 	void *lighting = NULL;
-	long lighting_index = function_3ddd0(object_index);
+	long lighting_index = object_cached_state_acquire(object_index);
 	if (lighting_index != NONE)
 		lighting = g_509434->data + (lighting_index & 0xffff)*0x100 + 0x44;
-	function_1bd50(lighting);
-	function_1cdd0(0, 0);
-	function_4b2d0(tag_index, group, ((byte *)context)[4], variant, pass);
+	shader_inputs_set_context(lighting);
+	vertex_compression_set_constants(0, 0);
+	material_pass_select(tag_index, group, ((byte *)context)[4], variant, pass);
 	long material_index = tag_index == NONE ? *(long *)(g_485a80 + 0xd0) : tag_index;
 	byte *reference;
 	dword kind = *(dword *)&g_4e3b44[(short)material_index];
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
-		c_type_4e7709 *provider = function_137bd0(material_index);
+		c_particle_tag_interface *provider = particle_get_tag_interface(material_index);
 		// This slot returns a tag-reference pointer in retail. The existing
 		// interface leaves this slot untyped; keep its public declaration.
 		reference = ((c_surface_reference_view *)provider)->reference();
@@ -535,8 +548,8 @@ void __stdcall function_116b00(long tag_index, long unused, long group, long var
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
 	select_immediate_descriptor(59);
-	function_1c710(g_51f0f0);
-	function_1cf50();
+	vertex_shader_apply(g_51f0f0);
+	texture_stages_apply();
 	for (long side = 0; side < 2; ++side)
 	{
 		real sign = (real)(side == 0 ? 1 : -1);
@@ -558,10 +571,11 @@ void __stdcall function_116b00(long tag_index, long unused, long group, long var
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, old_cull);
 }
 
+// Draws each transparent layer of the material of a cloth.
 // @retail 0x117060
-void __stdcall function_117060(void *submission)
+void __stdcall cloth_draw_transparent_layers(void *submission)
 {
-	function_40f60(submission, function_d4bc0, function_116b00);
+	material_draw_transparent_layers(submission, render_queue_fill_surface_record, cloth_draw_pass);
 }
 
 s_shader_storage g_shader_storage;

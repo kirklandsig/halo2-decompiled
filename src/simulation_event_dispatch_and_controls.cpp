@@ -1,8 +1,8 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_08b110.h"
-#include "unknown_096ed0.h"
-#include "unknown_0662e0.h"
+#include "simulation_event_dispatch_and_controls.h"
+#include "replication_entity_channel.h"
+#include "network_configuration_records.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -13,11 +13,11 @@ c_replication_view_storage::c_replication_view_storage()
 
 struct s_z_input_packet;
 struct s_z_transform_state;
-void function_aaef0(s_bitstream *stream, s_z_input_packet const *state);
-void function_ab7f0(s_bitstream *stream, s_z_transform_state const *state);
+void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const *state);
+void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state const *state);
 
 // @retail 0x8b9e0
-void c_vtable_450c94::v3(s_node_450d1c *node, long a2, long a3, long key,
+void c_control_replicator::v3(s_replication_event_node *node, long a2, long a3, long key,
 	s_bitstream *stream, long reserved_bits)
 {
 	long index = (long)node;
@@ -26,12 +26,12 @@ void c_vtable_450c94::v3(s_node_450d1c *node, long a2, long a3, long key,
 	stream_write_checked(stream, index, 5);
 	stream_write_bit(stream, (active_mask & (1 << index)) != 0);
 	if (active_mask & (1 << index))
-		function_aaef0(stream, (const s_z_input_packet *)&data18[index]);
+		simulation_write_player_control(stream, (const s_z_input_packet *)&data18[index]);
 	stream_write_bit(stream, (unknown718 & (1 << index)) != 0);
 	if (unknown718 & (1 << index))
-		function_ab7f0(stream, (const s_z_transform_state *)&data720[index]);
+		simulation_write_player_motion(stream, (const s_z_transform_state *)&data720[index]);
 	if ((stream->size_in_bytes << 3) - stream->bit_position < reserved_bits)
-		stream->function_194710(true);
+		stream->bitstream_pop_saved_position(true);
 	else
 	{
 		stream->checkpoint_count--;
@@ -42,9 +42,9 @@ void c_vtable_450c94::v3(s_node_450d1c *node, long a2, long a3, long key,
 }
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-long function_a5930(long index);
-long function_a5980(long index);
+s_object *object_try_get(long object_index, dword type_mask);
+long simulation_object_get_owned_entity(long index);
+long simulation_object_get_received_entity(long index);
 
 struct s_object_relevance_source
 {
@@ -63,20 +63,21 @@ struct s_object_relevance_result
 	long identifier;
 };
 
+// Copies an aim target for sending, with its object replaced by its replicated entity.
 // @retail 0x82ac0
-void function_82ac0(s_object_relevance_source *source, s_object_relevance_result *result)
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result)
 {
 	if (source->first > 0.0f || source->second > 0.0f)
 	{
 		long index = source->object_index;
-		if (index != NONE && function_badc0(index, (dword)NONE))
+		if (index != NONE && object_try_get(index, (dword)NONE))
 		{
 			long mode = ((long *)g_4cf77c)[2];
 			long mapped;
 			if (mode != 3 && mode != 5)
-				mapped = function_a5930(index);
+				mapped = simulation_object_get_owned_entity(index);
 			else
-				mapped = function_a5980(index);
+				mapped = simulation_object_get_received_entity(index);
 			if (mapped != NONE)
 			{
 				result->object_index = mapped;
@@ -89,18 +90,18 @@ void function_82ac0(s_object_relevance_source *source, s_object_relevance_result
 }
 
 // @retail 0x8b110
-long c_vtable_450cb8::v0(long index, long a2, long a3, long *count, s_item_450cb8 *items, void *a6)
+long c_simulation_event_dispatcher::v0(long index, long a2, long a3, long *count, s_replication_payload_item *items, void *a6)
 {
 	long result = 0;
 	if (index >= 0 && index < handlers->count)
 	{
-		c_handler_450cb8 *handler = handlers->handlers[index];
+		c_simulation_event_definition *handler = handlers->handlers[index];
 		long size = handler->v2();
 		if (size > 0)
 		{
-			void *block = function_96e90(size);
+			void *block = network_heap_allocate(size);
 			long error = 0;
-			s_item_450cb8 *item;
+			s_replication_payload_item *item;
 			if (block)
 			{
 				if (handler->v10(size, block, a6))
@@ -139,9 +140,9 @@ long c_vtable_450cb8::v0(long index, long a2, long a3, long *count, s_item_450cb
 }
 
 // @retail 0x8b1e0
-void c_vtable_450cb8::v1(long index, long a2, long a3, s_item_450cb8 *item)
+void c_simulation_event_dispatcher::v1(long index, long a2, long a3, s_replication_payload_item *item)
 {
-	c_handler_450cb8 *handler = handlers->handlers[index];
+	c_simulation_event_definition *handler = handlers->handlers[index];
 	long count = handler->v3();
 	long value = count > 0 ? a2 : 0;
 	long size;
@@ -169,22 +170,22 @@ void c_vtable_450cb8::v1(long index, long a2, long a3, s_item_450cb8 *item)
 }
 
 // @retail 0x8b270
-void c_vtable_450cb8::v2(long index, long a2, long a3, long a4)
+void c_simulation_event_dispatcher::v2(long index, long a2, long a3, long a4)
 {
 	handlers->handlers[index]->v9(a2, a3, a4);
 }
 
 // @retail 0x8b2a0
-void c_vtable_450cb8::v4(s_message_450cb8 *a1, s_context_450cb8 *a2, real *a3, long *a4)
+void c_simulation_event_dispatcher::v4(s_simulation_event_header *a1, s_simulation_event_context *a2, real *a3, long *a4)
 {
-	c_handler_450cb8 *handler = handlers->handlers[a1->type];
+	c_simulation_event_definition *handler = handlers->handlers[a1->type];
 	long count = handler->v3();
 	for (long i = 0; i < count; i++)
 	{
 		long handle = a1->handles[i];
 		if (handle != NONE)
 		{
-			s_table_450cb8 *table = &a2->world->a->block->table;
+			s_replication_entity_channel_view *table = &a2->world->a->block->table;
 			long index = handle & 0x3ff;
 			if (index >= 0 && (dword)index < 0x400 && table->slots[index].handle == handle)
 			{
@@ -194,7 +195,7 @@ void c_vtable_450cb8::v4(s_message_450cb8 *a1, s_context_450cb8 *a2, real *a3, l
 				if (table->slots[index].state == 3 && !(flags & 2))
 					continue;
 			}
-			if (!handler->v4() || !function_979f0(a2->world, handle))
+			if (!handler->v4() || !replication_entity_is_being_deleted(a2->world, handle))
 				goto fail;
 		}
 	}
@@ -202,7 +203,7 @@ void c_vtable_450cb8::v4(s_message_450cb8 *a1, s_context_450cb8 *a2, real *a3, l
 	if (handler->v5(a1, a2))
 	{
 		handler->v6(a1, a2, a4);
-		s_definition_4ced60 *definition = &g_4ced60[a1->type];
+		s_simulation_event_configuration *definition = &g_4ced60[a1->type];
 		real value;
 		if (definition->unknown00 > 0.0f)
 		{
@@ -225,21 +226,21 @@ fail:
 	*a4 = 0;
 }
 // @retail 0x8b450
-void c_vtable_450cb8::v3(s_message_450cb8 *a1)
+void c_simulation_event_dispatcher::v3(s_simulation_event_header *a1)
 {
 	if (handlers->handlers[a1->type]->v4())
 	{
 		long handle = a1->handles[0];
 		if (handle != NONE)
 		{
-			s_datum_450cb8 *datum = datum_try_get_450cb8(datums, handle);
+			s_simulation_event_entity *datum = datum_try_get_450cb8(datums, handle);
 			if (datum != 0)
 				datum->counter--;
 		}
 		handle = a1->handles[1];
 		if (handle != NONE)
 		{
-			s_datum_450cb8 *datum = datum_try_get_450cb8(datums, handle);
+			s_simulation_event_entity *datum = datum_try_get_450cb8(datums, handle);
 			if (datum != 0)
 				datum->counter--;
 		}
@@ -247,24 +248,24 @@ void c_vtable_450cb8::v3(s_message_450cb8 *a1)
 }
 
 // @retail 0x8b410
-void c_vtable_450cb8::v5(s_message_450cb8 *a1, long a2, long a3, long a4)
+void c_simulation_event_dispatcher::v5(s_simulation_event_header *a1, long a2, long a3, long a4)
 {
-	c_handler_450cb8 *handler = handlers->handlers[a1->type];
+	c_simulation_event_definition *handler = handlers->handlers[a1->type];
 	long index = handler->v0();
 	handler->v8(a1, a2, g_4ced60[index].unknown08, a3, a4);
 }
 
 // @retail 0x8b870
-bool c_vtable_450c94::v0()
+bool c_control_replicator::v0()
 {
 	return active_mask != 0 || unknown718 != 0;
 }
 
 // @retail 0x8b890
-long c_vtable_450c94::v1(long a1, long max_count, void *entries)
+long c_control_replicator::v1(long a1, long max_count, void *entries)
 {
 	long count = 0;
-	s_entry_450c94 *entry_pointer = (s_entry_450c94 *)entries;
+	s_replication_update_candidate *entry_pointer = (s_replication_update_candidate *)entries;
 	long i;
 	dword *time_pointer;
 	for (i = 0, time_pointer = times; i < 32; i++, time_pointer++)
@@ -276,7 +277,7 @@ long c_vtable_450c94::v1(long a1, long max_count, void *entries)
 		bool flag_b = (unknown718 & (1 << i)) != 0;
 		if (flag_a || flag_b)
 		{
-			s_entry_450c94 *entry = entry_pointer;
+			s_replication_update_candidate *entry = entry_pointer;
 			
 			count++;
 			entry_pointer++;
@@ -314,7 +315,7 @@ long c_vtable_450c94::v1(long a1, long max_count, void *entries)
 }
 
 // @retail 0x8bf10
-void c_vtable_450c94::v6(s_block_450c94 *block)
+void c_control_replicator::v6(s_replication_receive_block *block)
 {
 	long index = block->index;
 	if (block->data[1] != 0)
@@ -330,19 +331,19 @@ void c_vtable_450c94::v6(s_block_450c94 *block)
 }
 
 // @retail 0x9c7c0
-long c_interface_450c94::v2()
+long c_view_replicator::v2()
 {
 	return 1;
 }
 
 // @retail 0x8bbc0
-void c_interface_450c94::v4(long a1, s_counter_450c94 *a2)
+void c_view_replicator::v4(long a1, s_replication_stream_cursor *a2)
 {
 	a2->count++;
 }
 
 // @retail 0x8b760
-void c_vtable_450c94::reset(c_source_450c94 *new_source)
+void c_control_replicator::reset(c_control_relevance_source *new_source)
 {
 	source = new_source;
 	initialized = true;
@@ -355,7 +356,7 @@ void c_vtable_450c94::reset(c_source_450c94 *new_source)
 }
 
 // @retail 0x8b7f0
-bool c_vtable_450c94::take_data18(long index, s_dword34 *data)
+bool c_control_replicator::take_data18(long index, s_dword34 *data)
 {
 	bool result = false;
 	dword bit = 1 << index;
@@ -369,14 +370,14 @@ bool c_vtable_450c94::take_data18(long index, s_dword34 *data)
 }
 
 // @retail 0x8b830
-void c_vtable_450c94::set_data720(long index, s_dword40 const *data)
+void c_control_replicator::set_data720(long index, s_dword40 const *data)
 {
 	data720[index] = *data;
 	unknown718 |= 1 << index;
 }
 
-bool function_ab2f0(s_bitstream *stream, s_z_input_packet *state);
-bool function_ab960(s_bitstream *stream, s_z_transform_state *state);
+bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state);
+bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *state);
 
 static __forceinline void release_input_block(void *block, long *size)
 {
@@ -388,13 +389,13 @@ static __forceinline void release_input_block(void *block, long *size)
 }
 
 // @retail 0x8bbd0
-long c_vtable_450c94::v5(dword a1, s_bitstream *stream, long max_blocks, s_block_450c94 *blocks, long *count)
+long c_control_replicator::v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
 {
  long result = 0;
  long used = 0;
  while (stream_read_bit(stream))
  {
-  long index = function_1959c0(stream, 5);
+  long index = bitstream_read_number(stream, 5);
   if (index < 0 || index >= 32)
   {
    result = 3;
@@ -413,7 +414,7 @@ long c_vtable_450c94::v5(dword a1, s_bitstream *stream, long max_blocks, s_block
    input = (s_z_input_packet *)handle_allocate(0x34);
    if (input)
    {
-    if (!function_ab2f0(stream, input)) result = 3;
+    if (!simulation_read_player_control(stream, input)) result = 3;
    }
    else result = 2;
   }
@@ -423,7 +424,7 @@ long c_vtable_450c94::v5(dword a1, s_bitstream *stream, long max_blocks, s_block
    transform = (s_z_transform_state *)handle_allocate(0x40);
    if (transform)
    {
-    if (!function_ab960(stream, transform)) result = 3;
+    if (!simulation_read_player_motion(stream, transform)) result = 3;
    }
    else result = 2;
   }
@@ -431,16 +432,16 @@ long c_vtable_450c94::v5(dword a1, s_bitstream *stream, long max_blocks, s_block
    result = 3;
   if (!result)
   {
-   s_block_450c94 *block = &blocks[used++];
+   s_replication_receive_block *block = &blocks[used++];
    block->index = index;
-   ((s_item_450cb8 *)block->data)[0].size = input ? 0x34 : 0;
-   ((s_item_450cb8 *)block->data)[0].data = input;
+   ((s_replication_payload_item *)block->data)[0].size = input ? 0x34 : 0;
+   ((s_replication_payload_item *)block->data)[0].data = input;
    block->unknown00 = NONE;
    block->count = 2;
-   ((s_item_450cb8 *)block->data)[0].type = 9;
-   ((s_item_450cb8 *)block->data)[1].type = 10;
-   ((s_item_450cb8 *)block->data)[1].size = transform ? 0x40 : 0;
-   ((s_item_450cb8 *)block->data)[1].data = transform;
+   ((s_replication_payload_item *)block->data)[0].type = 9;
+   ((s_replication_payload_item *)block->data)[1].type = 10;
+   ((s_replication_payload_item *)block->data)[1].size = transform ? 0x40 : 0;
+   ((s_replication_payload_item *)block->data)[1].data = transform;
   }
   else
   {
@@ -454,17 +455,18 @@ long c_vtable_450c94::v5(dword a1, s_bitstream *stream, long max_blocks, s_block
  return result;
 }
 
-long function_a58d0(long index);
+long simulation_entity_get_object(long index);
 
+// Copies a received aim target, with its entity replaced by the object it stands for.
 // @retail 0x82b30
-void function_82b30(const s_object_relevance_result *source, s_object_relevance_source *result)
+void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result)
 {
  if (source->first > 0.0f || source->second > 0.0f)
  {
   long index = source->object_index;
   if (index != NONE)
   {
-   long object = function_a58d0(index);
+   long object = simulation_entity_get_object(index);
    if (object != NONE)
    {
     result->object_index = object;
@@ -477,7 +479,7 @@ void function_82b30(const s_object_relevance_result *source, s_object_relevance_
 }
 
 
-#include "unknown_067e10.h"
+#include "simulation_view_records.h"
 #include <string.h>
 
 struct s_view_iterator
@@ -485,22 +487,23 @@ struct s_view_iterator
  dword mask;
  long index;
 };
-bool world_next_view(c_class_6a600 *world, s_view_iterator *iterator, c_simulation_view **view);
+bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **view);
 struct s_weapon_activity_result;
-struct s_unit_state_c6ef0;
-void function_82740(const s_weapon_activity_result *input, s_unit_state_c6ef0 *state);
+struct s_unit_control_input;
+void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_unit_control_input *state);
 
+// Gets the control state of an actor, newly received or stored, unless it is too old.
 // @retail 0x8b660
-bool __stdcall function_8b660(s_simulation_world_actor *actor, long *object_index, s_unit_state_c6ef0 *output)
+bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {
  bool result = false;
  s_simulation_world_actor *const *actor_reference = &actor;
  c_simulation_view *view = 0;
  s_view_iterator iterator = { 0xa, 0 };
- world_next_view((c_class_6a600 *)(*actor_reference)->unknown08, &iterator, &view);
+ world_next_view((c_simulation_world_state *)(*actor_reference)->unknown08, &iterator, &view);
  if (view)
  {
-  c_vtable_450c94 *source = (c_vtable_450c94 *)((byte *)view->data + 0x5098);
+  c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
   if (source)
   {
    long index = actor->actor_index + 16;
@@ -510,7 +513,7 @@ bool __stdcall function_8b660(s_simulation_world_actor *actor, long *object_inde
     s_dword34 activity = source->data18[index];
     source->mask14 &= ~bit;
     dword state[0x1f];
-    function_82740((const s_weapon_activity_result *)&activity, (s_unit_state_c6ef0 *)state);
+    simulation_control_to_actor_state((const s_weapon_activity_result *)&activity, (s_unit_control_input *)state);
     memcpy(actor->state, state, sizeof(state));
     actor->time = g_510c54->game_time;
    }

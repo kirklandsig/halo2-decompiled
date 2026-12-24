@@ -1,21 +1,21 @@
 // @flags /O1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-struct s_widget_quad_2b11;
+struct s_widget_quad;
 struct s_float_rect;
-struct s_4e6950;
-extern s_4e6950 g_4e6950;
+struct s_shader_player_values;
+extern s_shader_player_values g_4e6950;
 extern color3f *g_46871c;
-void function_1392c5(long);
-void function_22a664(s_widget_quad_2b11 const *, s_float_rect const *, long, long, long);
+void new_hud_set_colored_player(long);
+void interface_render_textured_widget(s_widget_quad const *, s_float_rect const *, long, long, long);
 
-struct s_22bbca
+struct s_bitmap_quad_bounds
 {
 	short field_0, field_2, field_4, field_6;
 };
 
-struct s_4e6950
+struct s_shader_player_values
 {
 	color3f field_0;
 	byte field_c[0xc];
@@ -31,8 +31,9 @@ inline void point2f_set(point2f *point, real x, real y)
 	point->y = y;
 }
 
+// Sets the player colors and opacity and draws the full icon bitmap inside the supplied rectangle.
 // @retail 0x22bbca
-void function_22bbca(s_22bbca const *arg_0, long arg_1, long arg_2, long arg_3,
+void new_hud_draw_player_icon(s_bitmap_quad_bounds const *arg_0, long arg_1, long arg_2, long arg_3,
 	long arg_4, real arg_5)
 {
 	point2f local_0[4];
@@ -55,8 +56,8 @@ void function_22bbca(s_22bbca const *arg_0, long arg_1, long arg_2, long arg_3,
 		g_4e6950.field_0 = *g_46871c;
 		g_4e6950.field_18 = 0.0f;
 		g_4e6950.field_1c = arg_5;
-		function_1392c5(arg_4);
-		function_22a664((s_widget_quad_2b11 const *)local_0,
+		new_hud_set_colored_player(arg_4);
+		interface_render_textured_widget((s_widget_quad const *)local_0,
 			(s_float_rect const *)local_1, arg_2, arg_3, arg_1);
 	}
 }

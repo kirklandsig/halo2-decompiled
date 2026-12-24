@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_effect_color_query;
 
@@ -8,4 +8,4 @@ struct s_effect_color_query;
 
 
 
-struct s_collision_result_1697c0;
+struct s_collision_test_result;

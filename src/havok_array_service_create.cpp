@@ -7,8 +7,9 @@
 // array that does not own its storage.
 #include "array_owner_2dc150.h"
 
+// Creates the service that holds a list of eight-byte elements, empty at first.
 // @retail 0x2dc150
-array_owner_2dc150 *__cdecl function_2dc150()
+c_havok_array_service *__cdecl havok_array_service_make()
 {
-	return new array_owner_2dc150();
+	return new c_havok_array_service();
 }

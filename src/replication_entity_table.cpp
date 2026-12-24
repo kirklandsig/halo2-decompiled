@@ -3,8 +3,8 @@
    of 8 bytes, a 4-bit sequence in the handle's top bits) and the up to 15
    handle tables that send them (lane D) */
 
-#include "unknown_11c920.h"
-#include "unknown_096ed0.h"
+#include "base_definitions.h"
+#include "replication_entity_channel.h"
 #include <string.h>
 
 #define HANDLE_INDEX(handle) ((handle) & 0x3ff)
@@ -87,7 +87,7 @@ long replication_table_create(s_handle_peers *peers, long index)
 	for (short i = 0; i < 15; i++)
 	{
 		if (peers->tables[i])
-			function_99690(peers->tables[i], handle, 1);
+			replication_entity_set_state(peers->tables[i], handle, 1);
 	}
 	return handle;
 }
@@ -156,7 +156,7 @@ void replication_table_reset(s_handle_peers *peers)
 	for (short i = 0; i < 15; i++)
 	{
 		if (peers->tables[i])
-			peers->tables[i]->function_97fe0();
+			peers->tables[i]->release_all_entities();
 	}
 	memset(peers->peers, 0, sizeof(peers->peers));
 	peers->next_free = 0;
@@ -172,14 +172,14 @@ void replication_table_initialize(s_handle_peers *peers)
 	for (short j = 0; j < 15; j++)
 	{
 		if (peers->tables[j])
-			peers->tables[j]->function_97fe0();
+			peers->tables[j]->release_all_entities();
 	}
 	memset(peers->peers, 0, sizeof(peers->peers));
 	peers->next_free = 0;
 }
 
-/* src/unknown_096ed0.cpp */
-void function_995c0(c_handle_table_450cd0 *self, long handle);
+/* src/replication_entity_channel.cpp */
+void replication_entity_queue_deletion(c_replication_entity_channel *self, long handle);
 
 /* a handle changed: the owner and every table that sends it hear of it, and
    the owner releases it when no machine holds it */
@@ -194,7 +194,7 @@ void replication_table_update(s_handle_peers *peers, long handle)
 		for (long i = 0; i < 15; i++)
 		{
 			if (peers->table_mask & (1 << i))
-				function_995c0(peers->tables[i], handle);
+				replication_entity_queue_deletion(peers->tables[i], handle);
 		}
 	}
 	if (peer->mask == 0)
@@ -224,7 +224,7 @@ void replication_table_update_chain(s_handle_peers *peers, long handle)
 			if (peers->table_mask & (1 << table))
 			{
 				for (i = count - 1; i >= 0; i--)
-					function_995c0(peers->tables[table], handles[i]);
+					replication_entity_queue_deletion(peers->tables[table], handles[i]);
 			}
 		}
 	}
@@ -240,13 +240,13 @@ void replication_table_update_chain(s_handle_peers *peers, long handle)
 }
 
 /* marks a handle in every table that sends it (as the tables' own
-   function_980d0, inlined) */
+   mark_entity_changed, inlined) */
 // @retail 0x89710
 void replication_table_mark(s_handle_peers *peers, long handle, dword mask)
 {
 	for (long i = 0; i < 15; i++)
 	{
-		c_handle_table_450cd0 *table = peers->tables[i];
+		c_replication_entity_channel *table = peers->tables[i];
 		if (table)
 		{
 			long index = HANDLE_INDEX(handle);
@@ -266,8 +266,9 @@ public:
 	virtual dword get_pending_mask(long handle) = 0;
 };
 
+// Makes the handles that another machine created its own when this one takes over, and renews all sequences.
 // @retail 0x89a20
-void function_89a20(s_handle_peers *peers)
+void replication_table_take_ownership(s_handle_peers *peers)
 {
 	for (long i = 0; i < 1024; i++)
 	{
@@ -319,7 +320,7 @@ void function_89a20(s_handle_peers *peers)
 }
 
 // @retail 0x898c0
-void replication_table_attach_sender(s_handle_peers *peers, long index, c_handle_table_450cd0 *sender)
+void replication_table_attach_sender(s_handle_peers *peers, long index, c_replication_entity_channel *sender)
 {
 	peers->tables[index] = sender;
 	peers->table_mask |= 1 << index;
@@ -329,10 +330,10 @@ void replication_table_attach_sender(s_handle_peers *peers, long index, c_handle
 		if ((peer->flags & 1) && (peer->flags & 4) && !(peer->flags & 2))
 		{
 			long handle = (peer->unknown01 << 28) | i;
-			function_99690(peers->tables[index], handle, 1);
+			replication_entity_set_state(peers->tables[index], handle, 1);
 			dword mask = ((c_handle_owner_with_mask *)peers->owner)->get_pending_mask(handle);
 			if (mask)
-				peers->tables[index]->function_980d0(handle, mask);
+				peers->tables[index]->mark_entity_changed(handle, mask);
 		}
 	}
 }

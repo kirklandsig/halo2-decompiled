@@ -26,34 +26,34 @@ struct c_query_point
 	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
 };
 
-struct sphere_2f23c0
+struct s_havok_sphere_radius_view
 {
 	char unknown0[0xc];
 	float radius;
 };
 
 // a box: its radius and its half extents
-struct box_2f23c0
+struct s_havok_rounded_box_geometry
 {
 	char unknown0[0xc];
 	float radius;
 	__m128 half_extents;
 };
 
-struct motion_2f23c0
+struct s_havok_sphere_box_placement
 {
 	char unknown0[0x20];
 	c_query_transform transform;
 };
 
-struct body_2f23c0
+struct s_havok_sphere_box_body
 {
 	void const *shape;
 	long key;
-	motion_2f23c0 const *motion;
+	s_havok_sphere_box_placement const *motion;
 };
 
-struct input_2f2130
+struct s_havok_sphere_box_input
 {
 	long field_0;
 	long field_4;
@@ -62,7 +62,7 @@ struct input_2f2130
 
 // where two shapes touch: the point, with the separation in its fourth lane,
 // and the normal
-struct contact_point_2f1ea0
+struct s_havok_sphere_box_contact
 {
 	__m128 point;
 	__m128 normal;
@@ -96,17 +96,17 @@ inline __m128 splat_2f2130(float value)
 
 // the contact of sphere `a` with box `b`; false when they are farther apart
 // than the input's tolerance
-__forceinline bool sphere_box_contact_2f1ea0(void const *a_, void const *b_, void const *input_, contact_point_2f1ea0 &contact)
+__forceinline bool sphere_box_contact_2f1ea0(void const *a_, void const *b_, void const *input_, s_havok_sphere_box_contact &contact)
 {
-	body_2f23c0 const *a = (body_2f23c0 const *)a_;
-	body_2f23c0 const *b = (body_2f23c0 const *)b_;
-	input_2f2130 const *input = (input_2f2130 const *)input_;
+	s_havok_sphere_box_body const *a = (s_havok_sphere_box_body const *)a_;
+	s_havok_sphere_box_body const *b = (s_havok_sphere_box_body const *)b_;
+	s_havok_sphere_box_input const *input = (s_havok_sphere_box_input const *)input_;
 	c_query_point local;
 	__m128 magnitude;
 	__m128 const *centre = &a->motion->transform.position;
 	local.inverse_transform(&b->motion->transform, centre);
-	box_2f23c0 const *box = (box_2f23c0 const *)b->shape;
-	sphere_2f23c0 const *sphere = (sphere_2f23c0 const *)a->shape;
+	s_havok_rounded_box_geometry const *box = (s_havok_rounded_box_geometry const *)b->shape;
+	s_havok_sphere_radius_view const *sphere = (s_havok_sphere_radius_view const *)a->shape;
 	magnitude = _mm_and_ps(local.value, *(__m128 const *)g_magnitude_mask_455940);
 	__m128 const outside = _mm_sub_ps(_mm_min_ps(magnitude, box->half_extents), magnitude);
 	float separation;

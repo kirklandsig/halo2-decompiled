@@ -1,11 +1,11 @@
-/* UNKNOWN_218850.H: the sound cache (src/unknown_218850.cpp): sound data
+/* SOUND_CACHE.H: the sound cache (src/sound_cache.cpp): sound data
    chunks are paged into cache pages, and g_502104 tracks one 16-byte entry per
    page */
 
-#ifndef UNKNOWN_218850_H
-#define UNKNOWN_218850_H
+#ifndef SOUND_CACHE_H
+#define SOUND_CACHE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 
 /* a chunk of sound data in the cache file (12 bytes) */
@@ -57,7 +57,7 @@ extern s_sound_cache_allocator *g_50210c;
 #define SOUND_CACHE_ENTRY(index) (&((s_sound_cache_entry *)g_502104->data)[(index) & 0xffff])
 #define SOUND_CACHE_PAGE(index) (&((s_sound_cache_page *)g_50210c->pages->data)[(index) & 0xffff])
 
-dword __stdcall function_218850(long owner, s_sound_chunk *chunk, dword flags);
+dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags);
 byte *sound_cache_chunk_get_data(s_sound_chunk *chunk);
 
 #endif

@@ -6,25 +6,25 @@
 // half extents.
 #include "allocated_hull_shape.h"
 
-void __cdecl function_2fe730(const void *points, long count, long stride, void *output);
+void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output);
 
-struct info_2fdcf0
+struct s_havok_hull_creation_info
 {
 	long user_value;
 	float radius;
 	float const *points;
 	long point_count;
 	long field_10;
-	plane_list_2fdcf0 planes;
+	s_havok_hull_plane_view planes;
 };
 
 // the points, `stride` bytes apart, kept in blocks of four, and the box
 // around them
 // @retail 0x2fdaa0
-void c_shape_arrays::function_2fdaa0(float const *points, long stride, long count)
+void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride, long count)
 {
 	long const padded = (count + 3) & ~3;
-	blocks_2fdaa0 *const list = &blocks;
+	s_havok_hull_vertex_array *const list = &blocks;
 	point_count = count;
 	list->resize(padded / 4);
 	char const *point = (char const *)points;
@@ -42,8 +42,8 @@ void c_shape_arrays::function_2fdaa0(float const *points, long stride, long coun
 		list->data[i >> 2].y.m128_f32[i & 3] = last[1];
 		list->data[i >> 2].z.m128_f32[i & 3] = last[2];
 	}
-	bounds_2fdaa0 bounds;
-	function_2fe730(points, count, stride, &bounds);
+	s_havok_hull_bounds bounds;
+	havok_compute_strided_point_bounds(points, count, stride, &bounds);
 	centre.set_add(bounds.lower, bounds.upper);
 	centre.scale(0.5f);
 	half_extents.set_sub(bounds.upper, bounds.lower);
@@ -52,22 +52,22 @@ void c_shape_arrays::function_2fdaa0(float const *points, long stride, long coun
 
 // @retail 0x2fdcf0
 c_shape_arrays::c_shape_arrays(void const *source) :
-	radius_shape_2de750(*(radius_info_2de750 const *)source)
+	c_havok_rounded_shape_base(*(s_havok_rounded_primitive_settings const *)source)
 {
-	info_2fdcf0 const *info = (info_2fdcf0 const *)source;
+	s_havok_hull_creation_info const *info = (s_havok_hull_creation_info const *)source;
 	planes.assign(info->planes);
-	function_2fdaa0(info->points, 0x10, info->point_count);
+	havok_hull_set_vertices(info->points, 0x10, info->point_count);
 }
 
-struct object_4802a8;
-struct class_2df1c0
+struct s_havok_rounded_shape_type;
+struct c_havok_shape_descriptor_provider
 {
-	object_4802a8 *function_2df1c0();
+	s_havok_rounded_shape_type *havok_radius_shape_get_type();
 };
 
 void *c_allocated_convex_shape::v3()
 {
-	return ((class_2df1c0 *)this)->function_2df1c0();
+	return ((c_havok_shape_descriptor_provider *)this)->havok_radius_shape_get_type();
 }
 
 float c_allocated_convex_shape::reach(__m128 const &direction) const
@@ -77,7 +77,7 @@ float c_allocated_convex_shape::reach(__m128 const &direction) const
 
 void c_allocated_convex_shape::collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const
 {
-	((c_convex_shape const *)this)->c_convex_shape::collect_hit(ray, (body_2df110 const *)body, (collector_2df110 *)collector);
+	((c_convex_shape const *)this)->c_convex_shape::collect_hit(ray, (s_havok_hit_body_view const *)body, (c_havok_ray_hit_collector *)collector);
 }
 
 void *c_shape_arrays::v3()
@@ -85,15 +85,15 @@ void *c_shape_arrays::v3()
 	return ((c_shape_array_members *)this)->c_shape_array_members::v3();
 }
 
-void c_shape_arrays::get_bounds(void const *transform, float tolerance, bounds_2fbcc0 *out) const
+void c_shape_arrays::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
 	((c_shape_array_members const *)this)->c_shape_array_members::get_bounds((__m128 const *)transform, tolerance, (__m128 *)out);
 }
 
-answer_2fbb70 c_shape_arrays::cast_ray(ray_2fbb70 const *ray, hit_2fbb70 *hit) const
+c_havok_ray_test_result c_shape_arrays::cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const
 {
-	answer_2fbb70 result;
-	result.value = ((c_shape_array_members const *)this)->c_shape_array_members::cast_ray((ray_2fd5c0 const *)ray, (hit_2fd5c0 *)hit).value;
+	c_havok_ray_test_result result;
+	result.value = ((c_shape_array_members const *)this)->c_shape_array_members::cast_ray((s_havok_hull_ray const *)ray, (s_havok_hull_ray_hit *)hit).value;
 	return result;
 }
 
@@ -112,7 +112,7 @@ void c_shape_arrays::gather(unsigned short const *indices, int count, __m128 *ou
 	((c_shape_array_members const *)this)->c_shape_array_members::gather(indices, count, out);
 }
 
-void c_shape_arrays::get_first_vertex(s_2fd230 *out) const
+void c_shape_arrays::get_first_vertex(s_havok_first_shape_vertex *out) const
 {
 	((c_shape_array_members const *)this)->c_shape_array_members::get_first_vertex(out);
 }

@@ -2,19 +2,20 @@
 // Havok (third-party physics library): a constructor around the object
 // whose only field starts cleared.
 
-struct class_2df1e0
+struct s_havok_shape_description
 {
 	long field_0;
 
-	class_2df1e0();
+	s_havok_shape_description();
 };
 
-struct class_2df1d0 : class_2df1e0
+struct s_havok_convex_description : s_havok_shape_description
 {
-	class_2df1d0();
+	s_havok_convex_description();
 };
 
+// Adds nothing to the settings that every shape is built with.
 // @retail 0x2df1d0
-class_2df1d0::class_2df1d0()
+s_havok_convex_description::s_havok_convex_description()
 {
 }

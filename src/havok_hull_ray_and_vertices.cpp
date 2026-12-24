@@ -6,14 +6,14 @@
 #include "convex_hull_shape.h"
 
 // a segment from one point to another
-struct ray_2fd5c0
+struct s_havok_hull_ray
 {
 	__m128 from;
 	__m128 to;
 };
 
 // what a cast fills in: the normal, the key and the fraction along the ray
-struct hit_2fd5c0
+struct s_havok_hull_ray_hit
 {
 	__m128 normal;
 	long key;
@@ -21,27 +21,27 @@ struct hit_2fd5c0
 };
 
 // four vertices: their x, y and z terms
-struct vertex_block_2fd730
+struct s_havok_hull_vertex_group
 {
 	float x[4];
 	float y[4];
 	float z[4];
 };
 
-class convex_2fd5c0
+class c_havok_hull_geometry_view
 {
 public:
 	char unknown0[0xc];
 	float radius;
 	char unknown10[0x20];
-	vertex_block_2fd730 *vertex_blocks;
+	s_havok_hull_vertex_group *vertex_blocks;
 	char unknown34[0x9c];
 	long vertex_count;
 	__m128 *planes;
 	long planes_used;
 
-	answer_2fd5c0 function_2fd5c0(ray_2fd5c0 const *ray, hit_2fd5c0 *hit) const;
-	__m128 *function_2fd730(__m128 *out) const;
+	c_havok_hull_ray_result havok_hull_cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const;
+	__m128 *havok_hull_get_vertices(__m128 *out) const;
 };
 
 // a point's signed distance from a plane (normal and offset)
@@ -56,7 +56,7 @@ inline float plane_distance_2fd5c0(__m128 const &plane, __m128 const &offset, __
 // the ray clipped against every plane: where it enters the last plane it
 // crosses inward, unless it leaves first or starts behind none of them
 // @retail 0x2fd5c0
-answer_2fd5c0 convex_2fd5c0::function_2fd5c0(ray_2fd5c0 const *ray, hit_2fd5c0 *hit) const
+c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const
 {
 	float enter = -1.0f;
 	float leave = hit->fraction;
@@ -118,7 +118,7 @@ inline void set_2fd730(__m128 &vector, float x, float y, float z, float w)
 }
 
 // a vector a copy is stored in
-struct vertex_2fd730
+struct s_havok_expanded_hull_vertex
 {
 	__m128 value;
 
@@ -128,11 +128,12 @@ struct vertex_2fd730
 	}
 };
 
+// Writes each hull vertex as a vector with the shape radius in its fourth component.
 // @retail 0x2fd730
-__m128 *convex_2fd5c0::function_2fd730(__m128 *out) const
+__m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 {
-	vertex_block_2fd730 const *block = vertex_blocks;
-	vertex_2fd730 *next = (vertex_2fd730 *)out;
+	s_havok_hull_vertex_group const *block = vertex_blocks;
+	s_havok_expanded_hull_vertex *next = (s_havok_expanded_hull_vertex *)out;
 	__m128 vertex;
 	int index = vertex_count - 1;
 	for (; index >= 3; index -= 4)
@@ -165,12 +166,12 @@ __m128 *convex_2fd5c0::function_2fd730(__m128 *out) const
 	return out;
 }
 
-answer_2fd5c0 c_shape_array_members::cast_ray(ray_2fd5c0 const *ray, hit_2fd5c0 *hit) const
+c_havok_hull_ray_result c_shape_array_members::cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const
 {
-	return ((convex_2fd5c0 const *)this)->function_2fd5c0(ray, hit);
+	return ((c_havok_hull_geometry_view const *)this)->havok_hull_cast_ray(ray, hit);
 }
 
 __m128 *c_shape_array_members::get_vertices(__m128 *out) const
 {
-	return ((convex_2fd5c0 const *)this)->function_2fd730(out);
+	return ((c_havok_hull_geometry_view const *)this)->havok_hull_get_vertices(out);
 }

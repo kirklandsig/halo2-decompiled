@@ -12,7 +12,7 @@ long c_motion_dispatch::output_size()
 
 // a diagonal 3x3 matrix of the reciprocals of three values
 // @retail 0x31aad0
-void class_31ad80::inertia(__m128 *rows) const
+void c_havok_diagonal_inertia_motion::inertia(__m128 *rows) const
 {
     float x = 1.0f / diagonal[0];
     float y = 1.0f / diagonal[1];

@@ -1,21 +1,22 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_06DEC0.CPP: one update of the session manager's state machine:
+/* SESSION_STATE_MACHINE.CPP: one update of the session manager's state machine:
    the owner's helper first, then every requested change of state (the old
    state leaves, the new one enters with the request's data), then the
    current state's update, until it is done and no change is pending */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
-#include "unknown_058dd0.h"
-#include "unknown_058ee0.h"
+#include "session_states.h"
+#include "party_and_match_sessions.h"
 
-void __stdcall function_6d4c0(void *object);
-void function_6dec0(s_session_owner_view *owner);
+void __stdcall session_client_update_requests(void *object);
+void session_owner_update(s_session_owner_view *owner);
 
+// Answers join requests, changes the session state as asked and updates it until nothing is pending.
 // @retail 0x6dec0
-void function_6dec0(s_session_owner_view *owner)
+void session_owner_update(s_session_owner_view *owner)
 {
-	function_6d4c0(owner->unknown3c);
+	session_client_update_requests(owner->unknown3c);
 	for (;;)
 	{
 		if (owner->failed)

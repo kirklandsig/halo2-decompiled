@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_219110.CPP: sound permutation selection and animation state accessors */
+/* SOUND_PERMUTATION_SELECTION.CPP: sound permutation selection and animation state accessors */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <math.h>
 #include <string.h>
 
@@ -19,8 +19,9 @@ struct s_set_ref
 	short base;
 };
 
+// Picks among unused permutations, applies skip probabilities and resets the mask when all have been tried.
 // @retail 0x219110
-short function_219110(
+short sound_choose_unused_permutation(
 	s_set_ref *ref,
 	short offset,
 	dword *used_mask,
@@ -86,8 +87,9 @@ short function_219110(
 	return index;
 }
 
+// Returns the next chunk index or -1 if the permutation is missing or has no more chunks.
 // @retail 0x219290
-long function_219290(s_permutation_group *group, short index)
+long sound_permutation_next_chunk(s_permutation_group *group, short index)
 {
 	if (group && index < group->count - 1)
 	{
@@ -100,7 +102,7 @@ struct s_animation_entry
 {
 	byte unknown00[0xa];
 	/* flags word: Bungie tested these as (bool)bitfield, which compiles to
-	   mov al,[..]; shr al,N; test al,1 (see TEST_FLAG_BIT in unknown_11c920.h) */
+	   mov al,[..]; shr al,N; test al,1 (see TEST_FLAG_BIT in base_definitions.h) */
 	word flag0 : 1;
 	word flag1 : 1;
 	word flag2 : 1;
@@ -135,8 +137,8 @@ struct s_animation_state
 	char b;
 	word c;
 
-	void function_2192b0(s_animation_ref *ref, byte value);
-	void function_219310(s_animation_ref *ref, short value);
+	void sound_set_previous_permutation(s_animation_ref *ref, byte value);
+	void sound_set_pending_permutation(s_animation_ref *ref, short value);
 };
 
 struct s_animation_ref
@@ -152,8 +154,9 @@ PRIVATE s_animation_entry *get_animation_entry(s_animation_ref *ref)
 	return &g_4e3b44[header->datum_index & 0xffff].data->entries[ref->index];
 }
 
+// Records the last selected permutation unless the sound class keeps separate history.
 // @retail 0x2192b0
-void s_animation_state::function_2192b0(s_animation_ref *ref, byte value)
+void s_animation_state::sound_set_previous_permutation(s_animation_ref *ref, byte value)
 {
 	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
 	{
@@ -163,7 +166,7 @@ void s_animation_state::function_2192b0(s_animation_ref *ref, byte value)
 
 /* stores the state's b unless the set's entry has flag 5 */
 // @retail 0x219310
-void s_animation_state::function_219310(s_animation_ref *ref, short value)
+void s_animation_state::sound_set_pending_permutation(s_animation_ref *ref, short value)
 {
 	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
 	{
@@ -174,7 +177,7 @@ void s_animation_state::function_219310(s_animation_ref *ref, short value)
 /* the state's a (the last permutation), or NONE when the set's entry has flag 5;
    callers take it as a short */
 // @retail 0x219370
-short function_219370(s_animation_state *state, s_animation_ref *ref)
+short sound_get_previous_permutation(s_animation_state *state, s_animation_ref *ref)
 {
 	long result;
 	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
@@ -188,8 +191,9 @@ short function_219370(s_animation_state *state, s_animation_ref *ref)
 	return (short)result;
 }
 
+// Returns the permutation reserved for the next playback or -1 if none is available.
 // @retail 0x2193d0
-long function_2193d0(s_animation_state *state, s_animation_ref *ref)
+long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *ref)
 {
 	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
 	{
@@ -198,8 +202,9 @@ long function_2193d0(s_animation_state *state, s_animation_ref *ref)
 	return NONE;
 }
 
+// Returns the starting bit of the separate permutation history or -1 if the range has none.
 // @retail 0x219430
-long function_219430(s_animation_state *state, s_animation_ref *ref)
+long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_ref *ref)
 {
 	if (TEST_FIELD_BIT(get_animation_entry(ref)->flag5))
 	{
@@ -219,8 +224,9 @@ struct s_object_ref
 	char index;
 };
 
+// Returns the platform playback settings indexed by the sound tag or null if none are specified.
 // @retail 0x2194a0
-byte *function_2194a0(s_object_ref *ref)
+byte *sound_definition_get_platform_playback(s_object_ref *ref)
 {
 	if (ref->index == NONE)
 	{
@@ -237,8 +243,9 @@ struct s_packed_value
 	short bit_count;
 };
 
+// Reads the used permutation mask for a pitch range or returns zero if no mask is stored here.
 // @retail 0x2194c0
-dword function_2194c0(s_animation_ref *ref, s_packed_value *value)
+dword sound_permutation_get_used_mask(s_animation_ref *ref, s_packed_value *value)
 {
 	dword result = 0;
 	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
@@ -251,8 +258,9 @@ dword function_2194c0(s_animation_ref *ref, s_packed_value *value)
 	return result;
 }
 
+// Stores the used permutation mask for a pitch range that keeps local history and has multiple choices.
 // @retail 0x219560
-void function_219560(s_packed_value *value, s_animation_ref *ref, dword data)
+void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref, dword data)
 {
 	if (!(TEST_FIELD_BIT(get_animation_entry(ref)->flag5)))
 	{
@@ -263,4 +271,4 @@ void function_219560(s_packed_value *value, s_animation_ref *ref, dword data)
 	}
 }
 
-/* 0x2195f0 (unknown_2197f0.cpp): decibels to a linear gain */
+/* 0x2195f0 (sound_gain_curves.cpp): decibels to a linear gain */

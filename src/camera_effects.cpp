@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 #include "projection_storage.h"
-/* UNKNOWN_153950.CPP: the game speed (time dilation and camera shake) slots */
+/* CAMERA_EFFECTS.CPP: the game speed (time dilation and camera shake) slots */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
 #include <math.h>
@@ -58,8 +58,8 @@ char const *g_468cfc[7] =
 	g_45398c.synchronized_camera,
 };
 
-real function_17ca10(real x, short curve);
-real function_30bf0(vector3f *v);
+real curve_evaluate_transition(real x, short curve);
+real vector3f_normalize_get_length(vector3f *v);
 vector3f *random_unit_vector(dword *seed, vector3f *result);
 
 static __forceinline bool local_player_present(long index)
@@ -71,8 +71,9 @@ static __forceinline bool local_player_present(long index)
 	return result;
 }
 
+// Advances fades and shake timers, dims damage indicators and clears effects for absent players.
 // @retail 0x153950
-void function_153950(void)
+void camera_effects_update(void)
 {
 	s_game_speed *speed = g_510c5c;
 	long index;
@@ -160,10 +161,11 @@ void function_153950(void)
 	}
 }
 
-void function_1542a0(short seconds, real x, real y, real z);
+void screen_fade_to_color(short seconds, real x, real y, real z);
 
+// Clears all camera effects and sets the initial screen color and fade for the current game.
 // @retail 0x1538b0
-void function_1538b0(void)
+void camera_effects_initialize(void)
 {
 	s_game_speed *speed = g_510c5c;
 
@@ -176,18 +178,19 @@ void function_1538b0(void)
 	{
 		if (g_4e0350->flags & 0x80)
 		{
-			function_1542a0(0, 1.0f, 1.0f, 1.0f);
+			screen_fade_to_color(0, 1.0f, 1.0f, 1.0f);
 		}
 		else
 		{
-			function_1542a0(0, 0.0f, 0.0f, 0.0f);
+			screen_fade_to_color(0, 0.0f, 0.0f, 0.0f);
 		}
 		g_510c60 = true;
 	}
 }
 
+// Cancels the screen color effect and its timer for a local player.
 // @retail 0x153b80
-void function_153b80(long index)
+void camera_effects_clear_flash(long index)
 {
 	if (index != NONE)
 	{
@@ -199,11 +202,12 @@ void function_153b80(long index)
 	}
 }
 
-void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale);
-void function_155240(s_speed_values *values, s_speed_slot *slot, real priority);
+void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, real scale);
+void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority);
 
+// Increases a white flash, camera shake and rumble during the three-second countdown to damage.
 // @retail 0x153bd0
-void function_153bd0(long index, real scale)
+void camera_effects_warn_of_damage(long index, real scale)
 {
 	if (index != NONE)
 	{
@@ -225,13 +229,14 @@ void function_153bd0(long index, real scale)
 		s_speed_table_entry *entry = &g_502120->entries[index];
 		entry->value80 = scale;
 		entry->value84 = scale;
-		function_154d70(&request, slot, scale);
-		function_155240(&values, slot, scale);
+		camera_effects_request_flash(&request, slot, scale);
+		camera_effects_request_shake(&values, slot, scale);
 	}
 }
 
+// Zeros both base rumble levels for the local user assigned to a player.
 // @retail 0x153cd0
-void function_153cd0(long player_index)
+void rumble_reset_motor_levels(long player_index)
 {
 	long index = *(short *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x28);
 
@@ -244,8 +249,9 @@ void function_153cd0(long player_index)
 	}
 }
 
+// Starts a timed fade from the specified color back to the game view.
 // @retail 0x154220
-void function_154220(real x, short seconds, real y, real z)
+void screen_fade_from_color(real x, short seconds, real y, real z)
 {
 	s_game_time_globals *time = g_510c54;
 	s_game_speed *speed;
@@ -264,8 +270,9 @@ void function_154220(real x, short seconds, real y, real z)
 	g_510c60 = false;
 }
 
+// Fades the screen to the specified color and holds it there.
 // @retail 0x1542a0
-void function_1542a0(short seconds, real x, real y, real z)
+void screen_fade_to_color(short seconds, real x, real y, real z)
 {
 	s_game_time_globals *time = g_510c54;
 	s_game_speed *speed;
@@ -283,8 +290,9 @@ void function_1542a0(short seconds, real x, real y, real z)
 	speed->start_time = time->game_time;
 }
 
+// Gets the current screen color and opacity, giving a global fade precedence over a local flash.
 // @retail 0x154310
-void function_154310(long index, s_speed_result *result)
+void screen_fade_evaluate(long index, s_speed_result *result)
 {
 	s_game_speed *speed = g_510c5c;
 
@@ -317,7 +325,7 @@ void function_154310(long index, s_speed_result *result)
 				t = 0.0f;
 			else if (t > 1.0f)
 				t = 1.0f;
-			t = function_17ca10(t, 5);
+			t = curve_evaluate_transition(t, 5);
 		}
 		else
 		{
@@ -340,7 +348,7 @@ void function_154310(long index, s_speed_result *result)
 			result->shake = slot->request.shake;
 			if (slot->request.duration > 0.0f)
 			{
-				result->amount = function_17ca10((real)slot->timer7e / slot->request.duration, slot->request.curve) * slot->request.amount;
+				result->amount = curve_evaluate_transition((real)slot->timer7e / slot->request.duration, slot->request.curve) * slot->request.amount;
 			}
 			else
 			{
@@ -351,8 +359,9 @@ void function_154310(long index, s_speed_result *result)
 	}
 }
 
+// Sets a random rotation axis and offset direction for the requested angle and distance.
 // @retail 0x1544e0
-void function_1544e0(transform4x3f *matrix, real distance, real angle)
+void camera_shake_randomize_transform(transform4x3f *matrix, real distance, real angle)
 {
 	s_random_globals *random = g_4e7408;
 
@@ -402,10 +411,11 @@ void function_1544e0(transform4x3f *matrix, real distance, real angle)
 }
 
 union vector2f;
-real function_11cc90(vector2f const *a, vector2f const *b); /* src/unknown_11cc90.cpp */
+real vector2f_signed_angle_between(vector2f const *a, vector2f const *b); /* src/vector_angle_and_perpendicular.cpp */
 
+// Starts a scaled screen flash unless a longer, higher priority flash takes precedence or the type is off.
 // @retail 0x154d70
-void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
+void camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, real scale)
 {
 	s_game_time_globals *time = g_510c54;
 
@@ -424,8 +434,9 @@ void function_154d70(s_speed_request *request, s_speed_slot *slot, real scale)
 	slot->flags |= 1;
 }
 
+// Starts a camera kick relative to the view direction with a random perpendicular offset.
 // @retail 0x154df0
-void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
+void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slot *slot, vector3f *direction, real priority)
 {
 	real timer = (real)slot->timer80;
 
@@ -436,18 +447,18 @@ void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vec
 
 		v = *direction;
 		v.k = 0.0f;
-		function_30bf0(&v);
+		vector3f_normalize_get_length(&v);
 
-		s_unknown_185ab0_entry *view = g_4ed284->entries + index;
+		s_player_control_view *view = g_4ed284->entries + index;
 		s_view_angles angles = view->angles;
 
 		direction_from_angles(&w, angles.yaw, angles.pitch);
 		w.k = 0.0f;
-		function_30bf0(&w);
+		vector3f_normalize_get_length(&w);
 
 		if (fabs(length_sq3f(&v) - 1.0f) < 0.0001f && fabs(length_sq3f(&w) - 1.0f) < 0.0001f)
 		{
-			real angle = function_11cc90((vector2f const *)&w, (vector2f const *)&v);
+			real angle = vector2f_signed_angle_between((vector2f const *)&w, (vector2f const *)&v);
 
 			slot->bounds = *bounds;
 			slot->priority9c = priority;
@@ -458,10 +469,10 @@ void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vec
 			slot->forward.j = (real)sin(angle);
 			slot->forward.k = 0.0f;
 
-			real scale = function_259d0(&g_4e7408->seed, __FILE__, __LINE__, slot->bounds.lower, slot->bounds.upper);
-			real rotation = function_259d0(&g_4e7408->seed, __FILE__, __LINE__, 0.0f, 6.2831855f);
+			real scale = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, slot->bounds.lower, slot->bounds.upper);
+			real rotation = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, 0.0f, 6.2831855f);
 			cross3f_staged(&slot->forward, g_4687b0, &slot->vector);
-			function_30bf0(&slot->vector);
+			vector3f_normalize_get_length(&slot->vector);
 
 			rotate_vector_170d70(&slot->vector, &slot->forward, (real)sin(rotation), (real)cos(rotation));
 			vector3f_scale(&slot->vector, scale, &slot->vector);
@@ -470,8 +481,9 @@ void function_154df0(long index, s_speed_bounds *bounds, s_speed_slot *slot, vec
 	}
 }
 
+// Starts a timed camera shake if its duration or priority warrants replacing the current shake.
 // @retail 0x155240
-void function_155240(s_speed_values *values, s_speed_slot *slot, real priority)
+void camera_effects_request_shake(s_speed_values *values, s_speed_slot *slot, real priority)
 {
 	s_game_time_globals *time = g_510c54;
 
@@ -485,37 +497,37 @@ void function_155240(s_speed_values *values, s_speed_slot *slot, real priority)
 }
 
 struct s_object;
-s_object *function_badc0(long index, dword mask);
-point3f *function_b9dd0(long index, point3f *point);
-void function_caf60(long index, point3f *point);
-__declspec(noinline) s_player_state *function_16f3a0(long index);
-bool function_14ddc0(long local_player_index);
-long function_14de70(long local_player_index);
-long function_189fe0(s_sound_request const *request, long tag_index);
+s_object *object_try_get(long index, dword mask);
+point3f *object_get_world_position(long index, point3f *point);
+void unit_locate_head(long index, point3f *point);
+__declspec(noinline) s_player_state *camera_observer_player_get_view_state(long index);
+bool local_player_is_active(long local_player_index);
+long player_get_index(long local_player_index);
+long sound_play_request(s_sound_request const *request, long tag_index);
 void rumble_player_play_effect(long player_index, long definition_index, long effect_index, real scale);
-void function_225df0(long tag_index, long entry_index);
+void sound_effect_start_damage_track(long tag_index, long entry_index);
 
-struct s_camera_effect_153d10
+struct s_damage_screen_response
 {
     short type;
     short unknown02;
     s_speed_request request;
     byte unknown24[0x4c - 0x24];
 };
-struct s_camera_effect_tag_153d10
+struct s_damage_feedback_definition
 {
     byte unknown00[0x14];
     dword flags;
     byte unknown18[0x6c - 0x18];
     long count;
-    s_camera_effect_153d10 *effects;
+    s_damage_screen_response *effects;
     s_speed_bounds bounds;
     s_speed_values values;
     byte unknowna8[4];
     long sound_index;
 };
 
-struct s_player_axes_153d10
+struct s_player_view_axes
 {
 	byte unknown00[0x20];
 	vector3f forward;
@@ -527,16 +539,16 @@ struct s_player_axes_153d10
    read through the forward pointer and the forward dot accumulated in two
    statements give retail's operand orders (any other spelling flips one of them) */
 // @retail 0x153d10
-void __stdcall function_153d10(long user_index, long tag_index, void *owner, void *direction, long unused, real scale, real priority, bool directional)
+void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused, real scale, real priority, bool directional)
 {
     long local_index = user_index;
     if (local_index == NONE)
         return;
-    s_camera_effect_tag_153d10 *definition = (s_camera_effect_tag_153d10 *)g_4e3b44[tag_index & 0xffff].bytes;
+    s_damage_feedback_definition *definition = (s_damage_feedback_definition *)g_4e3b44[tag_index & 0xffff].bytes;
     s_speed_slot *slot = &g_510c5c->slots[local_index];
-    if (function_14ddc0(local_index))
+    if (local_player_is_active(local_index))
     {
-        long player_index = function_14de70(local_index);
+        long player_index = player_get_index(local_index);
         long unit_index = *(long *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x2c);
         if (unit_index != NONE)
         {
@@ -544,7 +556,7 @@ void __stdcall function_153d10(long user_index, long tag_index, void *owner, voi
             bool active = *(real *)(unit + 0xf0) > 0.0f;
             for (long i = 0; i < definition->count; i++)
             {
-                s_camera_effect_153d10 *effect = &definition->effects[i];
+                s_damage_screen_response *effect = &definition->effects[i];
                 if ((active && effect->type != 1) || (!active && effect->type != 0))
                 {
                     if (effect->request.duration > 0.05f && effect->request.amount > 0.05f)
@@ -580,17 +592,17 @@ void __stdcall function_153d10(long user_index, long tag_index, void *owner, voi
                             request.type = 1;
                             request.curve = 0;
                         }
-                        function_154d70(&request, slot, function_17ca10(scale, 2));
+                        camera_effects_request_flash(&request, slot, curve_evaluate_transition(scale, 2));
                     }
                     rumble_player_play_effect(local_index, tag_index, i, priority);
-                    function_225df0(tag_index, i);
+                    sound_effect_start_damage_track(tag_index, i);
                     break;
                 }
             }
         }
     }
-    function_154df0(local_index, &definition->bounds, slot, (vector3f *)direction, priority);
-    function_155240(&definition->values, slot, priority);
+    camera_effects_request_kick(local_index, &definition->bounds, slot, (vector3f *)direction, priority);
+    camera_effects_request_shake(&definition->values, slot, priority);
     if (definition->sound_index != NONE)
     {
         s_sound_request request;
@@ -604,7 +616,7 @@ void __stdcall function_153d10(long user_index, long tag_index, void *owner, voi
         request.marker = NULL;
         request.source = NULL;
         request.variant = NULL;
-        function_189fe0(&request, definition->sound_index);
+        sound_play_request(&request, definition->sound_index);
     }
     if (directional && ((long *)owner)[1] != NONE)
     {
@@ -614,24 +626,24 @@ void __stdcall function_153d10(long user_index, long tag_index, void *owner, voi
             return;
         }
         long unit_index;
-        if (function_14ddc0(local_index))
+        if (local_player_is_active(local_index))
         {
-            long player = function_14de70(local_index);
+            long player = player_get_index(local_index);
             unit_index = *(long *)(g_4e8c24->data + (player & 0xffff) * 0x21c + 0x2c);
         }
         else
         {
             unit_index = NONE;
         }
-        if (function_badc0(unit_index, 3) && function_badc0(((long *)owner)[1], (dword)NONE))
+        if (object_try_get(unit_index, 3) && object_try_get(((long *)owner)[1], (dword)NONE))
         {
-            s_player_state *state = function_16f3a0(local_index);
+            s_player_state *state = camera_observer_player_get_view_state(local_index);
             if (state)
             {
                 point3f origin, target;
-                function_caf60(unit_index, &origin);
-                function_b9dd0(((long *)owner)[1], &target);
-                s_player_axes_153d10 *axes = (s_player_axes_153d10 *)state;
+                unit_locate_head(unit_index, &origin);
+                object_get_world_position(((long *)owner)[1], &target);
+                s_player_view_axes *axes = (s_player_view_axes *)state;
                 vector3f const *forward = &axes->forward;
                 vector3f const *up = &axes->up;
                 vector3f delta = { target.x - origin.x, target.y - origin.y, target.z - origin.z };
@@ -648,7 +660,7 @@ void __stdcall function_153d10(long user_index, long tag_index, void *owner, voi
                 *(real *)((byte *)slot + 0x90) = relative.k;
                 *(real *)((byte *)slot + 0x94) = relative.j;
                 slot->decay89 = 0xff;
-                if (function_30bf0(&relative) != 0.0f)
+                if (vector3f_normalize_get_length(&relative) != 0.0f)
                 {
                     if (fabs(relative.k) > 0.5f)
                     {
@@ -669,18 +681,18 @@ void __stdcall function_153d10(long user_index, long tag_index, void *owner, voi
 }
 
 extern transform4x3f *g_4687d0;
-void function_141ce0(real a, real b, real c, transform4x3f *out);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-real function_17c900(short curve, real input);
+void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+real curve_evaluate_periodic(short curve, real input);
 
 /* a random real in [0, 1] from the seed; the cast keeps its 1/65535 scale
    apart from the caller's constants, as retail has it */
-static inline real random_real_1546f0(dword *seed)
+static inline real camera_shake_random_fraction(dword *seed)
 {
 	return (real)(_random(seed, 0, 0) * (1.f / 65535.f));
 }
 
-static inline void point_set_1546f0(point3f *point, real x, real y, real z)
+static inline void point3f_set_coordinates(point3f *point, real x, real y, real z)
 {
 	point->z = z;
 	point->y = y;
@@ -688,7 +700,7 @@ static inline void point_set_1546f0(point3f *point, real x, real y, real z)
 }
 
 /* the rotation by the angle about the unit axis, with no translation */
-static __forceinline void rotation_from_axis_1546f0(transform4x3f *matrix, vector3f const *axis, real angle)
+static __forceinline void matrix4x3_from_axis_angle(transform4x3f *matrix, vector3f const *axis, real angle)
 {
     real s = (real)sin(angle);
     real c = (real)cos(angle);
@@ -737,8 +749,9 @@ struct s_flag_word_bits
 	word bit15 : 1;
 };
 
+// Applies global shake or the local directional kick and periodic shake to the view transform.
 // @retail 0x1546f0
-void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
+void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matrix)
 {
     if (local_index == NONE)
         return;
@@ -768,26 +781,26 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
            gives every axis a draw of its own */
         _random(&random->seed, 0, 0);
         _random(&random->seed, 0, 0);
-        real shake = random_real_1546f0(&random->seed) * 2.0f - 1.0f;
-        function_141ce0(shake * speed->angles[0] * amount, shake * speed->angles[1] * amount,
+        real shake = camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f;
+        matrix4x3_from_euler_angles(shake * speed->angles[0] * amount, shake * speed->angles[1] * amount,
             shake * speed->angles[2] * amount, &transform);
         point3f pos_offset;
         _random(&random->seed, 0, 0);
         _random(&random->seed, 0, 0);
-        shake = random_real_1546f0(&random->seed) * 2.0f - 1.0f;
-        point_set_1546f0(&pos_offset, shake * speed->point.y * amount, shake * speed->point.x * amount,
+        shake = camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f;
+        point3f_set_coordinates(&pos_offset, shake * speed->point.y * amount, shake * speed->point.x * amount,
             shake * speed->point.z * amount);
 #else
-        function_141ce0((random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[0] * amount,
-            (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[1] * amount,
-            (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[2] * amount, &transform);
+        matrix4x3_from_euler_angles((camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->angles[0] * amount,
+            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->angles[1] * amount,
+            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->angles[2] * amount, &transform);
         point3f pos_offset;
-        point_set_1546f0(&pos_offset, (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.y * amount,
-            (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.x * amount,
-            (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.z * amount);
+        point3f_set_coordinates(&pos_offset, (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->point.y * amount,
+            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->point.x * amount,
+            (camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * speed->point.z * amount);
 #endif
         real_point3d_set(&transform.position, pos_offset.x, pos_offset.y, pos_offset.z);
-        function_142a60(matrix, &transform, matrix);
+        matrix4x3_concatenate(matrix, &transform, matrix);
     }
     else
     {
@@ -804,13 +817,13 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
                 real age = duration - (real)slot->timer80;
                 real priority = slot->priority9c;
                 word curve_type = *(word *)&bounds->unknown04[0];
-                real curve_val = function_17ca10(1.0f - age / duration, (short)curve_type);
+                real curve_val = curve_evaluate_transition(1.0f - age / duration, (short)curve_type);
                 amount = curve_val * priority;
             }
             transform4x3f transform;
             vector3f axis;
             cross3f(g_4687b0, &slot->forward, &axis);
-            rotation_from_axis_1546f0(&transform, &axis, amount * bounds->unknown04[1]);
+            matrix4x3_from_axis_angle(&transform, &axis, amount * bounds->unknown04[1]);
             real distance = bounds->unknown04[2] * amount;
             vector3f offset;
             offset.i = slot->forward.i * distance;
@@ -819,7 +832,7 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
             transform.position.x = slot->vector.i * amount + offset.i;
             transform.position.y = slot->vector.j * amount + offset.j;
             transform.position.z = slot->vector.k * amount + offset.k;
-            function_142a60(matrix, &transform, matrix);
+            matrix4x3_concatenate(matrix, &transform, matrix);
         }
         if (slot->timer82 > 0 || (slot->flags & 4))
         {
@@ -834,11 +847,11 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
                 real age = duration - (real)slot->timer82 * time->rate;
                 real priority = slot->priority98;
                 word curve_type = *(word *)&slot->values50.value[1];
-                real curve_val = function_17ca10(1.0f - age / duration, (short)curve_type);
+                real curve_val = curve_evaluate_transition(1.0f - age / duration, (short)curve_type);
                 amount = curve_val * priority;
             }
             real elapsed = (slot->values50.value[0] - (real)slot->timer82 * time->rate) / slot->values50.value[5];
-            real curve = function_17c900(*(short *)&slot->values50.value[4], elapsed);
+            real curve = curve_evaluate_periodic(*(short *)&slot->values50.value[4], elapsed);
             real scale = (slot->values50.value[6] * curve + (1.0f - slot->values50.value[6])) * amount;
             real raw_distance = slot->values50.value[2] * scale;
             real distance = raw_distance > 0.0f ? raw_distance : 0.0f;
@@ -855,8 +868,8 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
                 entry->value80 = value80;
                 entry->value84 = value84;
             }
-            function_1544e0(&transform, distance, angle);
-            function_142a60(matrix, &transform, matrix);
+            camera_shake_randomize_transform(&transform, distance, angle);
+            matrix4x3_concatenate(matrix, &transform, matrix);
         }
     }
 }

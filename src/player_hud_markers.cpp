@@ -1,14 +1,14 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "font_loading.h"
 #include "globals.h"
-#include "unknown_0259a0.h"
-#include "unknown_13927e.h"
+#include "actor_shared_records.h"
+#include "map_marker_lists.h"
 #include "network_voice_state.h"
 
 // @flags /O2 /arch:SSE /Gr
 #include "view_context_storage.h"
 
-/* UNKNOWN_162550.CPP: the marker list the multiplayer engines show over a
+/* PLAYER_HUD_MARKERS.CPP: the marker list the multiplayer engines show over a
    player: placed at the head marker of the player's unit and colored by team,
    or, with no unit, at the player's last position in the multiplayer globals
    with a fill of w12 / w10. Fills a marker list for 24e59f and says whether
@@ -40,7 +40,7 @@ extern c_voice_xhv g_476fc8;
 extern long g_4ba04c;
 
 /* not decompiled yet (src/stubs/lane_h.cpp) */
-bool function_53750(long player_index);
+bool voice_player_is_speaking(long player_index);
 
 static inline bool engine_mode_one_active()
 {
@@ -56,8 +56,8 @@ static inline s_marker_player *marker_player_get(long player_index)
 	return (s_marker_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_marker_player));
 }
 
-/* the same body as function_122540 (font_loading.cpp), with the table entry read into a local */
-static inline long font_height_162550(long font)
+/* the same body as font_table_entry_line_spacing (font_loading.cpp), with the table entry read into a local */
+static inline long player_marker_get_font_height(long font)
 {
 	long index = g_4e28f4[font];
 	s_font_header *header = font_get(index);
@@ -68,14 +68,15 @@ static inline long font_height_162550(long font)
 	return result;
 }
 
+// Builds a head marker colored by speech or activity, or a timed marker where the player died.
 // @retail 0x162550
-bool function_162550(long player_index, s_marker_list *list)
+bool player_marker_build(long player_index, s_marker_list *list)
 {
 	long absolute_index = player_index & 0xffff;
 	s_marker_player *player = marker_player_get(player_index);
 	s_player_info *info = &g_4e9ae8->players[absolute_index];
 	bool result = true;
-	short height = (short)font_height_162550(g_4ba04c > 1 ? 5 : 6);
+	short height = (short)player_marker_get_font_height(g_4ba04c > 1 ? 5 : 6);
 
 	list->r14 = 0.05f;
 	list->b0 = false;
@@ -98,7 +99,7 @@ bool function_162550(long player_index, s_marker_list *list)
 		s_object_marker marker;
 
 		list->b0 = info->b14 != 0;
-		function_b8d30(player->unit_index, 0x4000095, &marker, 1, false);
+		object_find_markers(player->unit_index, 0x4000095, &marker, 1, false);
 		list->position = marker.matrix.position;
 
 		s_color_bits *color = (s_color_bits *)&g_468c80[0].red;
@@ -116,7 +117,7 @@ bool function_162550(long player_index, s_marker_list *list)
 		}
 		list->color24 = *color;
 
-		if (engine_mode_one_active() && function_53750(absolute_index))
+		if (engine_mode_one_active() && voice_player_is_speaking(absolute_index))
 		{
 			list->b1 = true;
 			list->color30 = *(s_color_bits *)g_468710;
@@ -126,7 +127,7 @@ bool function_162550(long player_index, s_marker_list *list)
 			switch ((char)info->b14)
 			{
 			case 0:
-				list->color30 = *function_13927e(g_4b9ed8);
+				list->color30 = *player_get_marker_color(g_4b9ed8);
 				break;
 			case 1:
 				list->b1 = true;

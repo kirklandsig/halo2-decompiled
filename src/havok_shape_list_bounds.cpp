@@ -6,7 +6,7 @@
 #include "shape_child_list.h"
 
 // @retail 0x2fc120
-void list_shape_2fc120::get_bounds(__m128 const *transform, float tolerance, aabb_2fc120 *out) const
+void c_havok_shape_list::get_bounds(__m128 const *transform, float tolerance, aabb_2fc120 *out) const
 {
 	children[0].shape->box_around(transform, tolerance, out);
 	for (long i = 1; i < child_count; i++)

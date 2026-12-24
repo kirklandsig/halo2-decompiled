@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-struct s_47f0d0
+struct s_sound_wma_codec_view
 {
 	byte unknown0[0x14];
 	void *field14;
@@ -10,22 +10,24 @@ struct s_47f0d0
 class c_wma_codec;
 extern c_wma_codec g_47f0d0;
 
-void function_2ae1d0(s_47f0d0 *p);
+void sound_wma_allocate_packets(s_sound_wma_codec_view *p);
 
+// Allocates space for two WMA packets and clears their status when memory stage one starts.
 // @retail 0x21ebc0
-void __stdcall function_21ebc0(long stage)
+void __stdcall sound_wma_memory_initialize(long stage)
 {
 	if (stage == 1)
 	{
-		function_2ae1d0((s_47f0d0 *)&g_47f0d0);
+		sound_wma_allocate_packets((s_sound_wma_codec_view *)&g_47f0d0);
 	}
 }
 
+// Clears the WMA packet buffer pointer when the memory stage ends.
 // @retail 0x21ebe0
-void function_21ebe0(void)
+void sound_wma_memory_dispose(void)
 {
-	if (((s_47f0d0 *)&g_47f0d0)->field14)
+	if (((s_sound_wma_codec_view *)&g_47f0d0)->field14)
 	{
-		((s_47f0d0 *)&g_47f0d0)->field14 = 0;
+		((s_sound_wma_codec_view *)&g_47f0d0)->field14 = 0;
 	}
 }

@@ -1,13 +1,13 @@
 // @flags /O2 /Gr
 /* PHYSICS_PART_TABLES.CPP: the shape objects that biped ('bipd', at +0x264)
    and creature ('crea', at +0xd4) tags hold in place in three blocks
-   (unknown_11c840.cpp constructs them after the tags load). The objects
+   (map_physics_shapes.cpp constructs them after the tags load). The objects
    have virtual functions, so they must be constructed where they lie;
-   unknown_0a9ef0.cpp asks the first one for its shape type (7) and its
+   simulation_object_motion.cpp asks the first one for its shape type (7) and its
    radius at +0xc. */
 
-#include "unknown_11c920.h"
-#include "unknown_26b230.h"
+#include "base_definitions.h"
+#include "ai_clumps.h"
 #include "globals.h"
 #include "physics_part_tables.h"
 #include "convex_shape_queries.h"
@@ -86,20 +86,20 @@ c_part *s_part_table::get_shape(long index)
 
 
 // The radius-only tag shape uses the sphere operations at 0x4554c0.
-struct s_2decd0_body;
-struct object_480348;
-struct class_2df3f0
+struct s_havok_sphere_placement;
+struct s_havok_sphere_type;
+struct c_havok_sphere_type_source
 {
-    object_480348 *function_2df3f0();
+    s_havok_sphere_type *havok_sphere_get_type();
 };
 
-struct descriptor_2decd0
+struct s_havok_sphere_vertex_layout
 {
 	long kind;
 	bool flag;
 	long stride;
 
-	descriptor_2decd0(long kind_, long stride_, bool flag_)
+	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
 	{
 		kind = kind_;
 		stride = stride_;
@@ -107,7 +107,7 @@ struct descriptor_2decd0
 	}
 };
 
-class class_2decd0
+class c_havok_centered_sphere
 {
 public:
 	long field_0;
@@ -115,14 +115,14 @@ public:
 	long field_8;
 	float radius;
 
-	descriptor_2decd0 get_descriptor() const;
-	void function_2decf0(long a, __m128 *out) const;
-	void function_2ded10(long a, int count, __m128 *out) const;
-	void function_2ded40(__m128 *out) const;
-	void get_bounds(const s_2decd0_body *body, float tolerance, __m128 *out) const;
+	s_havok_sphere_vertex_layout get_descriptor() const;
+	void havok_sphere_get_support_vertex(long a, __m128 *out) const;
+	void havok_sphere_gather_vertices(long a, int count, __m128 *out) const;
+	void havok_sphere_get_first_vertex(__m128 *out) const;
+	void get_bounds(const s_havok_sphere_placement *body, float tolerance, __m128 *out) const;
 };
 
-class class_2defb0
+class c_havok_sphere_vertex_source
 {
 public:
 	long field_0;
@@ -130,11 +130,11 @@ public:
 	long field_8;
 	float field_c;
 
-	__m128 *function_2defb0(__m128 *out) const;
+	__m128 *havok_sphere_get_vertices(__m128 *out) const;
 };
 
-typedef char assert_tag_sphere_radius[(offsetof(c_part_a, radius) == offsetof(sphere_2deda0, radius)) ? 1 : -1];
-typedef char assert_tag_sphere_size[(sizeof(c_part_a) == sizeof(sphere_2deda0)) ? 1 : -1];
+typedef char assert_tag_sphere_radius[(offsetof(c_part_a, radius) == offsetof(c_havok_sphere_cast_view, radius)) ? 1 : -1];
+typedef char assert_tag_sphere_size[(sizeof(c_part_a) == sizeof(c_havok_sphere_cast_view)) ? 1 : -1];
 
 unsigned int c_part_registry::v1(char *buffer, unsigned int size)
 {
@@ -148,7 +148,7 @@ void c_part_registry::v2(char const *name)
 
 void *c_part_a::v3()
 {
-	return ((class_2df3f0 *)this)->function_2df3f0();
+	return ((c_havok_sphere_type_source *)this)->havok_sphere_get_type();
 }
 
 void c_part_registry::v4(dword value)
@@ -156,9 +156,9 @@ void c_part_registry::v4(dword value)
 	((c_a *)this)->c_a::v4(value);
 }
 
-void c_part_a::get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const
+void c_part_a::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 {
-	((class_2decd0 const *)this)->get_bounds((s_2decd0_body const *)&transform, tolerance, (__m128 *)&out);
+	((c_havok_centered_sphere const *)this)->get_bounds((s_havok_sphere_placement const *)&transform, tolerance, (__m128 *)&out);
 }
 
 float c_radius_part::reach(__m128 const *direction) const
@@ -166,69 +166,69 @@ float c_radius_part::reach(__m128 const *direction) const
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);
 }
 
-answer_2deda0 c_part_a::cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const
+s_havok_sphere_cast_answer c_part_a::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
-	return ((sphere_2deda0 const *)this)->function_2deda0(segment, hit);
+	return ((c_havok_sphere_cast_view const *)this)->havok_sphere_cast_segment(segment, hit);
 }
 
-void c_radius_part::collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const
+void c_radius_part::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	((c_convex_shape const *)this)->c_convex_shape::collect_hit(query, body, collector);
 }
 
-descriptor_2decd0 c_part_a::get_descriptor() const
+s_havok_sphere_vertex_layout c_part_a::get_descriptor() const
 {
-	return ((class_2decd0 const *)this)->get_descriptor();
+	return ((c_havok_centered_sphere const *)this)->get_descriptor();
 }
 
 __m128 *c_part_a::get_vertices(__m128 *out) const
 {
-	return ((class_2defb0 const *)this)->function_2defb0(out);
+	return ((c_havok_sphere_vertex_source const *)this)->havok_sphere_get_vertices(out);
 }
 
 void c_part_a::get_support(__m128 const *direction, __m128 *out) const
 {
-	((class_2decd0 const *)this)->function_2decf0((long)direction, out);
+	((c_havok_centered_sphere const *)this)->havok_sphere_get_support_vertex((long)direction, out);
 }
 
 void c_part_a::gather(unsigned short const *indices, int count, __m128 *out) const
 {
-	((class_2decd0 const *)this)->function_2ded10((long)indices, count, out);
+	((c_havok_centered_sphere const *)this)->havok_sphere_gather_vertices((long)indices, count, out);
 }
 
 void c_part_a::get_first_vertex(__m128 *out) const
 {
-	((class_2decd0 const *)this)->function_2ded40(out);
+	((c_havok_centered_sphere const *)this)->havok_sphere_get_first_vertex(out);
 }
 
-struct object_480320;
-struct class_2df310
+struct s_havok_capsule_type;
+struct c_havok_capsule_type_source
 {
-    object_480320 *function_2df310();
+    s_havok_capsule_type *havok_capsule_get_type();
 };
 
-class capsule_2de1b0
+class c_havok_capsule_cast_view
 {
 public:
 	char unknown0[0xc];
 	float radius;
 	__m128 vertices[2];
 
-	answer_2deda0 function_2de1b0(segment_2deda0 const *segment, hit_2deda0 *hit);
+	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
-typedef char assert_segment_first_end[(offsetof(c_part_c, field_10) == offsetof(capsule_2de1b0, vertices)) ? 1 : -1];
+typedef char assert_segment_first_end[(offsetof(c_part_c, field_10) == offsetof(c_havok_capsule_cast_view, vertices)) ? 1 : -1];
 typedef char assert_segment_last_end[(offsetof(c_part_c, field_20) == 0x20) ? 1 : -1];
-typedef char assert_segment_size[(sizeof(c_part_c) == sizeof(capsule_2de1b0)) ? 1 : -1];
+typedef char assert_segment_size[(sizeof(c_part_c) == sizeof(c_havok_capsule_cast_view)) ? 1 : -1];
 
 void *c_part_c::v3()
 {
-	return ((class_2df310 *)this)->function_2df310();
+	return ((c_havok_capsule_type_source *)this)->havok_capsule_get_type();
 }
 
-answer_2deda0 c_part_c::cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const
+s_havok_sphere_cast_answer c_part_c::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
-	return ((capsule_2de1b0 *)this)->function_2de1b0(segment, hit);
+	return ((c_havok_capsule_cast_view *)this)->havok_capsule_cast_segment(segment, hit);
 }
 
 long *c_part_c::get_vertex_storage(long index)
@@ -242,52 +242,52 @@ void c_part_c::gather(unsigned short const *offsets, int count, __m128 *out) con
 }
 
 
-struct object_480370;
-struct class_2df4b0
+struct s_havok_transform_shape_type;
+struct c_havok_transform_type_source
 {
-	object_480370 *function_2df4b0();
+	s_havok_transform_shape_type *havok_transform_shape_get_type();
 };
 
-struct class_2de7a0
+struct c_havok_transform_shape_kind
 {
-	long function_2de7a0();
+	long havok_transform_shape_get_kind();
 };
 
-struct s_2de810;
-class class_2de850_target;
+struct s_havok_transform_shape_values;
+class c_havok_bounded_child;
 
-class class_2de810
+class c_havok_transform_shape_view
 {
 public:
 	char field_0[0xc];
-	class_2de850_target *target;
+	c_havok_bounded_child *target;
 	__m128 field_10;
 	__m128 field_20;
 	__m128 field_30;
 	__m128 field_40;
 
-	void function_2de810(s_2de810 *out) const;
-	void function_2de850(s_extent_transform const *transform, long arg_1, long arg_2);
+	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
+	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long arg_1, long arg_2);
 };
 
 typedef char assert_transform_query_child[
-	(offsetof(class_2de810, target) == offsetof(c_part_b, owner)) ? 1 : -1];
+	(offsetof(c_havok_transform_shape_view, target) == offsetof(c_part_b, owner)) ? 1 : -1];
 typedef char assert_transform_query_matrix[
-	(offsetof(class_2de810, field_10) == offsetof(c_part_b, transform)) ? 1 : -1];
+	(offsetof(c_havok_transform_shape_view, field_10) == offsetof(c_part_b, transform)) ? 1 : -1];
 
 void *c_part_b::v3()
 {
-	return ((class_2df4b0 *)this)->function_2df4b0();
+	return ((c_havok_transform_type_source *)this)->havok_transform_shape_get_type();
 }
 
 long c_part_b::shape_kind() const
 {
-	return ((class_2de7a0 *)this)->function_2de7a0();
+	return ((c_havok_transform_shape_kind *)this)->havok_transform_shape_get_kind();
 }
 
 void c_part_b::get_bounds(s_extent_transform const *transform, float tolerance, __m128 *bounds)
 {
 	union { float value; long bits; } distance;
 	distance.value = tolerance;
-	((class_2de810 *)this)->function_2de850(transform, distance.bits, (long)bounds);
+	((c_havok_transform_shape_view *)this)->havok_transform_shape_get_bounds(transform, distance.bits, (long)bounds);
 }

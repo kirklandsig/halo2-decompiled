@@ -4,7 +4,7 @@
 
 #include "child_shape_2dbfc0.h"
 
-struct target_2dbd30
+struct c_havok_first_vertex_shape
 {
     virtual void v0() = 0;
     virtual void v1() = 0;
@@ -24,7 +24,7 @@ struct target_2dbd30
 };
 
 // @retail 0x2dbd30
-void c_2dbfc0::get_first_vertex(__m128 *out) const
+void c_havok_swept_shape::get_first_vertex(__m128 *out) const
 {
-    ((target_2dbd30 const *)child)->get_first_vertex(out);
+    ((c_havok_first_vertex_shape const *)child)->get_first_vertex(out);
 }

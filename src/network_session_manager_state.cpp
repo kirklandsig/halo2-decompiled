@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* UNKNOWN_0592D0.CPP: a global getter */
+/* NETWORK_SESSION_MANAGER_STATE.CPP: a global getter */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_058ee0.h"
+#include "party_and_match_sessions.h"
 
+// Returns the index of the session manager's state, or 0 before it is set up.
 // @retail 0x592d0
-dword function_0592d0(void)
+dword network_session_manager_current_state(void)
 {
 	dword result = 0;
 	if (g_527330.initialized)

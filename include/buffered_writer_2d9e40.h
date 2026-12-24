@@ -2,46 +2,46 @@
 #ifndef BUFFERED_WRITER_2D9E40_H
 #define BUFFERED_WRITER_2D9E40_H
 #include "sized_reference_a9ef0.h"
-struct bool_2d9e00
+struct s_havok_stream_status
 {
 	bool value;
-	bool_2d9e00(bool value_) { value = value_; }
+	s_havok_stream_status(bool value_) { value = value_; }
 };
-class bool_2d9e40
+class c_havok_writer_ownership_flag
 {
 	char value;
 public:
-	bool_2d9e40(bool value_) : value(value_) {}
+	c_havok_writer_ownership_flag(bool value_) : value(value_) {}
 	operator bool() const { return value != 0; }
 };
 void __cdecl release_stream_storage_2d7860(void *block);
 
-class stream_writer_2d9e40 : public c_sized_reference_a9ef0
+class c_havok_stream_writer : public c_sized_reference_base
 {
 public:
-	virtual bool_2d9e00 status() = 0;
+	virtual s_havok_stream_status status() = 0;
 	virtual int write(const void *data, int size) = 0;
 	virtual void flush_stream() = 0;
 	virtual void query(bool *result);
 	virtual long seek(long arg_0, long arg_1);
 	virtual long tell() { return -1; }
 };
-class buffered_writer_2d9e40 : public stream_writer_2d9e40
+class c_havok_buffered_writer : public c_havok_stream_writer
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
-	stream_writer_2d9e40 *stream;
+	c_havok_stream_writer *stream;
 	char *buffer;
 	int size;
 	int capacity;
-	bool_2d9e40 owns_buffer;
-	buffered_writer_2d9e40(stream_writer_2d9e40 *stream_, long capacity_);
-	buffered_writer_2d9e40(char *storage, long length, bool zero);
-	virtual ~buffered_writer_2d9e40();
-	virtual bool_2d9e00 status();
+	c_havok_writer_ownership_flag owns_buffer;
+	c_havok_buffered_writer(c_havok_stream_writer *stream_, long capacity_);
+	c_havok_buffered_writer(char *storage, long length, bool zero);
+	virtual ~c_havok_buffered_writer();
+	virtual s_havok_stream_status status();
 	virtual int write(const void *data, int count);
 	virtual void flush_stream();
 	int flush();
 };
-#include "../src/unknown_2d9ce0.cpp"
+#include "../src/havok_buffered_writer_flush.cpp"
 #endif

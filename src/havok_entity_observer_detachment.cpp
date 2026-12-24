@@ -6,7 +6,7 @@
 
 class c_havok_entity_observer;
 
-struct listener_array_30bd50
+struct s_havok_entity_observer_array
 {
 	c_havok_entity_observer **data;
 	int size;
@@ -25,13 +25,13 @@ struct listener_array_30bd50
 	}
 };
 
-struct entity_30bd50
+struct s_havok_entity_observer_view
 {
 	char unknown0[0x60];
-	listener_array_30bd50 listeners;
+	s_havok_entity_observer_array listeners;
 };
 
-// the declaration game code calls (include/unknown_1cec30.h)
+// the declaration game code calls (include/havok_components.h)
 class c_physics_body_island_view
 {
 public:
@@ -41,16 +41,16 @@ public:
 // @retail 0x30bd50
 void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer *listener)
 {
-	listener_array_30bd50 &listeners = ((entity_30bd50 *)this)->listeners;
+	s_havok_entity_observer_array &listeners = ((s_havok_entity_observer_view *)this)->listeners;
 	int index = listeners.index_of(listener);
 	listeners.data[index] = 0;
 }
 
 // fills the description from the object, with the byte and the word it adds
 // @retail 0x30bd90
-void class_30bd90::function_30bd90(description_30bd90 *description) const
+void c_havok_entity_configuration::havok_entity_get_description(s_havok_entity_description *description) const
 {
-	function_312430(description);
+	havok_world_object_get_description(description);
 	description->field_18 = field_48;
 	description->field_1a = field_5c;
 }

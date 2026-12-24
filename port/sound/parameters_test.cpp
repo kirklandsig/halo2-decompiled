@@ -1,5 +1,5 @@
 /* Feed deterministic authoring values through the game's channel parameter writer. */
-#include "../../src/unknown_21e330.cpp"
+#include "../../src/sound_driver_channels.cpp"
 
 s_bink_sound_settings *g_51ebe4;
 static s_sound_driver_globals driver;
@@ -26,7 +26,7 @@ void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, 
         filter.coefficients[0].lower = 1200;
         parameters.filter = &filter;
     }
-    function_2201f0(0, &parameters, true);
+    sound_driver_apply_channel_effects(0, &parameters, true);
 }
 
 void program_envelope(LPDIRECTSOUNDSTREAM stream, real attack, real release)

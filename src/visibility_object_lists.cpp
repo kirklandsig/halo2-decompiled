@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
-/* UNKNOWN_165A20.CPP: the object lists of a visibility pass: adding objects
+/* VISIBILITY_OBJECT_LISTS.CPP: the object lists of a visibility pass: adding objects
    and clearing the flags of the ones a viewer's own object hides */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 /* a list of visible objects */
@@ -27,7 +27,7 @@ struct s_visibility_object_lists
 };
 
 /* the objects, as read here */
-struct s_165a20_object
+struct s_visibility_object_view
 {
 	long definition_index;
 	dword unknown_flags : 31;
@@ -36,15 +36,15 @@ struct s_165a20_object
 	byte type;
 };
 
-struct s_165a20_object_header
+struct s_visibility_object_header_view
 {
 	byte unknown00[8];
-	s_165a20_object *object;
+	s_visibility_object_view *object;
 };
 
-static inline s_165a20_object *visibility_object_get(long object_index)
+static inline s_visibility_object_view *visibility_object_get(long object_index)
 {
-	return ((s_165a20_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+	return ((s_visibility_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
 /* clears the shadow flags of the objects of a pass but a viewer's own */
@@ -54,7 +54,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 {
 	if (object_index != NONE)
 	{
-		s_165a20_object *object = visibility_object_get(object_index);
+		s_visibility_object_view *object = visibility_object_get(object_index);
 		byte *definition = g_4e3b44[object->definition_index & 0xffff].bytes;
 
 		if (*(long *)(definition + 0x38) != NONE)
@@ -86,7 +86,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 				else
 				{
 					long flags = lists->extra_objects->flags[(short)i] & ~0x2000;
-					s_165a20_object *other = visibility_object_get(lists->extra_objects->object_indices[(short)i]);
+					s_visibility_object_view *other = visibility_object_get(lists->extra_objects->object_indices[(short)i]);
 
 					if (!(type_mask & (1 << other->type)) && !TEST_FIELD_BIT(other->hidden))
 					{

@@ -6,7 +6,7 @@
 #include "pair_agents_2eab70.h"
 #include "timer_mark_2ebc80.h"
 
-class shape_2ea410
+class c_havok_part_container
 {
 public:
 	virtual void slot_0() {}
@@ -23,30 +23,30 @@ public:
 	virtual void slot_11() {}
 	virtual void slot_12() {}
 	// a container's part, built in the buffer given when it must be
-	virtual shape_2ea410 const *part(long key, char *buffer) const { return 0; }
+	virtual c_havok_part_container const *part(long key, char *buffer) const { return 0; }
 };
 
 // a shape holding a tree over the parts of a container
-class tree_shape_2ea410 : public shape_2ea410
+class c_havok_part_tree_shape : public c_havok_part_container
 {
 public:
 	long field_4;
 	long field_8;
-	shape_2ea410 const *container;
+	c_havok_part_container const *container;
 };
 
 // one side of a query: a shape, the key of the part concerned, where it sits,
 // and the side it is a part of
-struct body_2ea410
+struct s_havok_part_container_side
 {
-	shape_2ea410 const *shape;
+	c_havok_part_container const *shape;
 	long key;
 	void const *placement;
-	body_2ea410 const *parent;
+	s_havok_part_container_side const *parent;
 };
 
 // runs the queries of one part of a pair
-class pair_agent_2ea410
+class c_havok_part_agent
 {
 public:
 	virtual void slot_0() {}
@@ -57,75 +57,77 @@ public:
 };
 
 // a part's shape and key, set together
-struct geometry_2ea410
+struct s_havok_part_shape_and_key
 {
-	shape_2ea410 const *shape;
+	c_havok_part_container const *shape;
 	long key;
 };
 
 // one side of a query whose shape and key are set together
-struct part_2ea410 : geometry_2ea410
+struct s_havok_part_query_side : s_havok_part_shape_and_key
 {
 	void const *placement;
-	body_2ea410 const *parent;
+	s_havok_part_container_side const *parent;
 };
 
 // the agent entries and their count, as an array
-struct entries_2ea410
+struct s_havok_part_agent_array
 {
-	agent_entry_2ea410 *data;
+	s_havok_part_agent_entry *data;
 	long size;
 };
 
 // one past the last entry
-inline agent_entry_2ea410 *end_of_2ea410(entries_2ea410 &array)
+inline s_havok_part_agent_entry *havok_part_agents_end(s_havok_part_agent_array &array)
 {
 	return array.data + array.size;
 }
 
+// Collects the contacts of a tree shape through its child agents.
 // @retail 0x2ea410
-void class_2ea410::function_2ea410(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(void const *a, void const *b, void const *input, void *collector)
 {
 	timer_add_2ebc80("LtBvTree");
-	((class_2e96a0 *)this)->function_2e96a0(a, b, input, function_2e90f0);
-	agent_entry_2ea410 const *entry = entries;
-	agent_entry_2ea410 const *const end = end_of_2ea410(*(entries_2ea410 *)&entries);
-	body_2ea410 const *container_body = (body_2ea410 const *)b;
-	part_2ea410 part;
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
+	s_havok_part_agent_entry const *entry = entries;
+	s_havok_part_agent_entry const *const end = havok_part_agents_end(*(s_havok_part_agent_array *)&entries);
+	s_havok_part_container_side const *container_body = (s_havok_part_container_side const *)b;
+	s_havok_part_query_side part;
 	part.placement = container_body->placement;
 	part.parent = container_body;
 	timer_add_2ebc80("StNarrowPhase");
-	shape_2ea410 const *container = ((tree_shape_2ea410 const *)container_body->shape)->container;
+	c_havok_part_container const *container = ((c_havok_part_tree_shape const *)container_body->shape)->container;
 	__declspec(align(16)) char buffer[0x100];
 	for (; entry != end; entry++)
 	{
-		shape_2ea410 const *shape = container->part(entry->key, buffer);
-		geometry_2ea410 const geometry = { shape, entry->key };
-		static_cast<geometry_2ea410 &>(part) = geometry;
+		c_havok_part_container const *shape = container->part(entry->key, buffer);
+		s_havok_part_shape_and_key const geometry = { shape, entry->key };
+		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
 		entry->agent->slot_4(a, &part, input, collector);
 	}
 	timer_add_2ebc80("lt");
 }
 
+// Casts along a path against a tree shape through its child agents.
 // @retail 0x2ea530
-void class_2ea530::function_2ea530(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
 	timer_add_2ebc80("LtBvTree");
-	((class_2e9d90 *)this)->function_2e9d90(a, b, input, function_2e90f0);
+	((c_havok_tree_swept_updater *)this)->havok_tree_agent_update_swept_overlaps(a, b, input, havok_create_pair_agent);
 	timer_add_2ebc80("StNarrowPhase");
-	agent_entry_2ea410 const *entry = entries;
-	agent_entry_2ea410 const *const end = end_of_2ea410(*(entries_2ea410 *)&entries);
-	body_2ea410 const *container_body = (body_2ea410 const *)b;
-	part_2ea410 part;
+	s_havok_part_agent_entry const *entry = entries;
+	s_havok_part_agent_entry const *const end = havok_part_agents_end(*(s_havok_part_agent_array *)&entries);
+	s_havok_part_container_side const *container_body = (s_havok_part_container_side const *)b;
+	s_havok_part_query_side part;
 	part.parent = container_body;
 	part.placement = container_body->placement;
-	shape_2ea410 const *container = ((tree_shape_2ea410 const *)container_body->shape)->container;
+	c_havok_part_container const *container = ((c_havok_part_tree_shape const *)container_body->shape)->container;
 	__declspec(align(16)) char buffer[0x100];
 	for (; entry != end; entry++)
 	{
-		shape_2ea410 const *shape = container->part(entry->key, buffer);
-		geometry_2ea410 const geometry = { shape, entry->key };
-		static_cast<geometry_2ea410 &>(part) = geometry;
+		c_havok_part_container const *shape = container->part(entry->key, buffer);
+		s_havok_part_shape_and_key const geometry = { shape, entry->key };
+		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
 		entry->agent->slot_3(a, &part, input, collector, second_collector);
 	}
 	timer_add_2ebc80("lt");

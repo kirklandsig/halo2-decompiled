@@ -1,30 +1,31 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* UNKNOWN_22F6CA.CPP: building a screen from its definition:
+/* SCREEN_WIDGET_BUILDER.CPP: building a screen from its definition:
    its title and subtitle, its panes (their buttons, list, texts, bitmaps,
    models and widget groups) and the widgets of its widget set */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include "screen_widgets.h"
-#include "unknown_19b516.h"
-#include "unknown_234c64.h"
-#include "unknown_2312b4.h"
+#include "ui_widget_base.h"
+#include "window_channels.h"
+#include "online_y_menu.h"
 
-s_screen_definition *function_22f871(c_class_1473c9 *screen);
-void function_08cc20(struct s_name_buffer *buffer, const wchar_t *name);
-void function_253765(c_text_widget_45a5e0 *widget, short index, s_text_block const *definition);
-void function_2538a6(c_text_widget_45a5e0 *widget, short value04, short font, short flags, color4f const *color, s_widget_bounds const *bounds);
-void function_253bc9(c_text_widget_458940 *widget, long subtitle_type);
-void function_253cff(c_class_19b8b1 *button);
-void function_24bc12(c_class_1474e8 *list, bool remove_extra);
-c_widget_45adf0 *function_2baf38(c_class_1a2c81 *parent, s_widget_block_24 *definition);
+s_screen_definition *screen_get_definition(c_ui_screen *screen);
+void name_buffer_set(struct s_name_buffer *buffer, const wchar_t *name);
+void widget_text_apply_definition(c_label_widget_base *widget, short index, s_text_block const *definition);
+void widget_text_set_style(c_label_widget_base *widget, short value04, short font, short flags, color4f const *color, s_widget_bounds const *bounds);
+void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
+void widget_button_apply_definition(c_menu_push_button *button);
+void list_layout_items(c_ui_item_list *list, bool remove_extra);
+c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *definition);
 
 /* ---- the widgets a pane holds ---- */
 
+// Creates a text widget with a short or long buffer, attaches it to the screen and applies its definition.
 // @retail 0x22f9bf
-c_text_widget_45a5e0 *function_22f9bf(c_class_1473c9 *screen, long index, s_text_block *definition)
+c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long index, s_text_block *definition)
 {
-	c_text_widget_45a5e0 *text;
+	c_label_widget_base *text;
 
 	if (definition->flags & 0x10)
 	{
@@ -32,21 +33,22 @@ c_text_widget_45a5e0 *function_22f9bf(c_class_1473c9 *screen, long index, s_text
 	}
 	else
 	{
-		text = new c_text_widget_458940(screen->user_flags);
+		text = new c_long_label_widget(screen->user_flags);
 	}
 	if (text)
 	{
 		text->m6c = true;
 		screen->add_child(text);
-		function_253765(text, (short)index, definition);
+		widget_text_apply_definition(text, (short)index, definition);
 	}
 	return text;
 }
 
+// Creates a bitmap widget from its definition and attaches it to the parent.
 // @retail 0x22fa30
-c_class_1a2c81 *function_22fa30(c_class_1a2c81 *parent, s_bitmap_block *definition)
+c_ui_widget *widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition)
 {
-	c_class_2b01eb *bitmap = new c_class_2b01eb(definition);
+	c_ui_image *bitmap = new c_ui_image(definition);
 
 	if (bitmap)
 	{
@@ -56,10 +58,11 @@ c_class_1a2c81 *function_22fa30(c_class_1a2c81 *parent, s_bitmap_block *definiti
 	return bitmap;
 }
 
+// Creates a model widget from its definition and attaches it to the parent.
 // @retail 0x22fa5b
-c_class_1a2c81 *function_22fa5b(c_class_1a2c81 *parent, s_model_block *definition)
+c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 {
-	c_class_2b0b5e *model = new c_class_2b0b5e(definition);
+	c_ui_model_view *model = new c_ui_model_view(definition);
 
 	if (model)
 	{
@@ -69,10 +72,11 @@ c_class_1a2c81 *function_22fa5b(c_class_1a2c81 *parent, s_model_block *definitio
 	return model;
 }
 
+// Creates a group on the screen and positions its widgets in the grid cell for the given index.
 // @retail 0x22fa7d
-c_widget_45ad18 *function_22fa7d(c_class_1473c9 *screen, long index, s_widget_block_18 *definition)
+c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widget_block_18 *definition)
 {
-	c_widget_45ad18 *widget = new c_widget_45ad18(index, definition);
+	c_widget_group *widget = new c_widget_group(index, definition);
 
 	if (widget)
 	{
@@ -89,13 +93,13 @@ c_widget_45ad18 *function_22fa7d(c_class_1473c9 *screen, long index, s_widget_bl
 /* removes and deletes the screen's own widgets (not its title and
    subtitle), before its pane is built again */
 // @retail 0x22fba9
-void function_22fba9(c_class_1473c9 *screen)
+void screen_remove_pane_widgets(c_ui_screen *screen)
 {
-	c_class_1a2c81 *widget = screen->child;
+	c_ui_widget *widget = screen->child;
 
 	while (widget)
 	{
-		c_class_1a2c81 *next_widget = widget->next;
+		c_ui_widget *next_widget = widget->next;
 
 		if (widget->type > 1 && widget->type > 5 &&
 			(widget->type != 6 || widget != &screen->title && widget != &screen->subtitle))
@@ -104,8 +108,8 @@ void function_22fba9(c_class_1473c9 *screen)
 			widget->v2();
 			if (widget->m6c)
 			{
-				widget->~c_class_1a2c81();
-				function_1a4826(widget);
+				widget->~c_ui_widget();
+				user_interface_memory_pool_return_block(widget);
 			}
 		}
 		widget = next_widget;
@@ -114,18 +118,18 @@ void function_22fba9(c_class_1473c9 *screen)
 
 /* the widgets of the current pane: bitmaps, groups, texts and models */
 // @retail 0x22fc08
-void __stdcall function_22fc08(c_class_1473c9 *screen)
+void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 {
 	s_screen_pane *pane = screen->get_current_pane();
 
 	if (pane)
 	{
 		long i = 0;
-		bool animating = function_22f0ff((c_widget *)screen);
+		bool animating = widget_is_transitioning((c_widget *)screen);
 
 		for (; i < pane->bitmap_count; i++)
 		{
-			c_class_1a2c81 *bitmap = function_22fa30(screen, &pane->bitmaps[i]);
+			c_ui_widget *bitmap = widget_add_bitmap(screen, &pane->bitmaps[i]);
 
 			if (bitmap)
 			{
@@ -138,7 +142,7 @@ void __stdcall function_22fc08(c_class_1473c9 *screen)
 		}
 		for (i = 0; i < pane->block_24_count; i++)
 		{
-			c_class_1a2c81 *widget = function_2baf38(screen, &pane->blocks_24[i]);
+			c_ui_widget *widget = widget_add_emblem(screen, &pane->blocks_24[i]);
 
 			if (widget)
 			{
@@ -156,7 +160,7 @@ void __stdcall function_22fc08(c_class_1473c9 *screen)
 
 			for (j = 0; j < block->count; j++)
 			{
-				c_class_1a2c81 *widget = function_22fa7d(screen, j, block);
+				c_ui_widget *widget = screen_add_widget_group(screen, j, block);
 
 				if (widget)
 				{
@@ -170,7 +174,7 @@ void __stdcall function_22fc08(c_class_1473c9 *screen)
 		}
 		for (i = 0; i < pane->text_count; i++)
 		{
-			c_class_1a2c81 *text = function_22f9bf(screen, i, &pane->texts[i]);
+			c_ui_widget *text = screen_add_text_widget(screen, i, &pane->texts[i]);
 
 			if (text && animating)
 			{
@@ -179,7 +183,7 @@ void __stdcall function_22fc08(c_class_1473c9 *screen)
 		}
 		for (i = 0; i < pane->model_count; i++)
 		{
-			c_class_1a2c81 *model = function_22fa5b(screen, &pane->models[i]);
+			c_ui_widget *model = widget_add_model(screen, &pane->models[i]);
 
 			if (model)
 			{
@@ -195,13 +199,13 @@ void __stdcall function_22fc08(c_class_1473c9 *screen)
 
 /* the models and bitmaps of a widget set of the user interface globals */
 // @retail 0x22facd
-void function_22facd(c_class_1473c9 *screen, short set_index)
+void screen_add_widget_set(c_ui_screen *screen, short set_index)
 {
-	bool animating = function_22f0ff((c_widget *)screen);
+	bool animating = widget_is_transitioning((c_widget *)screen);
 
 	if (set_index >= 0 && set_index < 0x20)
 	{
-		s_type_954545 *globals = ui_definition_get();
+		s_ui_globals_definition *globals = ui_definition_get();
 
 		if (globals && set_index < globals->widget_set_count)
 		{
@@ -210,7 +214,7 @@ void function_22facd(c_class_1473c9 *screen, short set_index)
 
 			for (i = 0; i < set->model_count; i++)
 			{
-				c_class_1a2c81 *model = function_22fa5b(screen, &set->models[i]);
+				c_ui_widget *model = widget_add_model(screen, &set->models[i]);
 
 				if (model && animating)
 				{
@@ -219,7 +223,7 @@ void function_22facd(c_class_1473c9 *screen, short set_index)
 			}
 			for (i = 0; i < set->bitmap_count; i++)
 			{
-				c_class_1a2c81 *bitmap = function_22fa30(screen, &set->bitmaps[i]);
+				c_ui_widget *bitmap = widget_add_bitmap(screen, &set->bitmaps[i]);
 
 				if (bitmap)
 				{
@@ -239,12 +243,12 @@ void function_22facd(c_class_1473c9 *screen, short set_index)
 /* builds the screen's current pane: its buttons or its list, then the rest
    of its widgets */
 // @retail 0x22f6ca
-void function_22f6ca(c_class_1473c9 *screen, s_screen_layout *layout, bool rebuild)
+void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, bool rebuild)
 {
 	if (rebuild || (screen->value5f0 >= 0 && screen->value5f0 < layout->count))
 	{
 		long i;
-		s_screen_definition *definition = function_22f871(screen);
+		s_screen_definition *definition = screen_get_definition(screen);
 		s_screen_pane *pane = screen->get_current_pane();
 
 		if (definition && pane)
@@ -254,19 +258,19 @@ void function_22f6ca(c_class_1473c9 *screen, s_screen_layout *layout, bool rebui
 			{
 				for (i = 0; i < pane->button_count; i++)
 				{
-					c_class_1a2c81 *button = layout->lists[screen->value5f0].widget[i];
+					c_ui_widget *button = layout->lists[screen->value5f0].widget[i];
 
 					if (!button)
 					{
 						break;
 					}
 					screen->add_child(button);
-					function_253cff((c_class_19b8b1 *)layout->lists[screen->value5f0].widget[i]);
+					widget_button_apply_definition((c_menu_push_button *)layout->lists[screen->value5f0].widget[i]);
 				}
 				if (pane->list_count > 0)
 				{
 					screen->add_child(layout->lists[screen->value5f0].list);
-					function_24bc12(layout->lists[screen->value5f0].list, rebuild);
+					list_layout_items(layout->lists[screen->value5f0].list, rebuild);
 					goto configure_list;
 				}
 			}
@@ -281,13 +285,13 @@ void function_22f6ca(c_class_1473c9 *screen, s_screen_layout *layout, bool rebui
 				for (i = 0; i < count; i++)
 				{
 					screen->add_child(layout->lists[screen->value5f0].widget[i]);
-					function_253cff((c_class_19b8b1 *)layout->lists[screen->value5f0].widget[i]);
+					widget_button_apply_definition((c_menu_push_button *)layout->lists[screen->value5f0].widget[i]);
 				}
 			}
 			else if (layout->lists[screen->value5f0].list)
 			{
 				screen->add_child(layout->lists[screen->value5f0].list);
-				function_24bc12(layout->lists[screen->value5f0].list, false);
+				list_layout_items(layout->lists[screen->value5f0].list, false);
 configure_list:
 				if (definition->flag1)
 				{
@@ -297,17 +301,17 @@ configure_list:
 					delegate_register(*head_reference, (c_list_item_delegate *)&screen->delegate);
 				}
 			}
-			function_22fc08(screen);
+			screen_build_pane_widgets(screen);
 		}
 	}
 }
 
 /* the title: its text and size come from the definition */
 // @retail 0x22fda6
-void __stdcall function_22fda6(c_class_1473c9 *screen)
+void __stdcall screen_initialize_title(c_ui_screen *screen)
 {
-	s_type_954545 *globals = ui_definition_get();
-	s_screen_definition *definition = function_22f871(screen);
+	s_ui_globals_definition *globals = ui_definition_get();
+	s_screen_definition *definition = screen_get_definition(screen);
 	word name[0x100];
 	short pane_value;
 	color4f color;
@@ -353,25 +357,25 @@ void __stdcall function_22fda6(c_class_1473c9 *screen)
 					font = globals->title_fonts[0];
 					bounds = globals->title_bounds[0].title;
 				}
-				screen->title.function_253b1a(definition->title_string_id);
-				function_08cc20((s_name_buffer *)name, (const wchar_t *)screen->title.function_22f52e()->function_22f52e());
+				screen->title.widget_text_set_from_screen(definition->title_string_id);
+				name_buffer_set((s_name_buffer *)name, (const wchar_t *)screen->title.widget_get_text_buffer()->widget_get_text_buffer());
 			}
 		}
-		function_2538a6(&screen->title, pane_value, (short)font, 1, &color, &bounds);
-		c_class_22cc8e *text = screen->title.function_22f52e();
-		c_class_22cc8e *const *text_reference = &text;
+		widget_text_set_style(&screen->title, pane_value, (short)font, 1, &color, &bounds);
+		c_ui_text_base *text = screen->title.widget_get_text_buffer();
+		c_ui_text_base *const *text_reference = &text;
 		(*text_reference)->value14 |= 2;
-		screen->title.function_22f52e()->set_text(name);
+		screen->title.widget_get_text_buffer()->set_text(name);
 		screen->title.value6a = 0x7fff;
 	}
 }
 
 /* the subtitle: the user's gamertag */
 // @retail 0x22ff53
-void __stdcall function_22ff53(c_class_1473c9 *screen)
+void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 {
-	s_type_954545 *globals = ui_definition_get();
-	s_screen_definition *definition = function_22f871(screen);
+	s_ui_globals_definition *globals = ui_definition_get();
+	s_screen_definition *definition = screen_get_definition(screen);
 	short pane_value = screen->get_first_pane_value();
 	word name[0x100];
 	color4f color;
@@ -412,12 +416,12 @@ void __stdcall function_22ff53(c_class_1473c9 *screen)
 			{
 				bounds = globals->title_bounds[0].subtitle;
 			}
-			function_253bc9(&screen->subtitle, subtitle_type);
-			function_08cc20((s_name_buffer *)name, (const wchar_t *)screen->subtitle.function_22f52e()->function_22f52e());
+			widget_text_set_subtitle(&screen->subtitle, subtitle_type);
+			name_buffer_set((s_name_buffer *)name, (const wchar_t *)screen->subtitle.widget_get_text_buffer()->widget_get_text_buffer());
 		}
 	}
-	function_2538a6(&screen->subtitle, pane_value, 1, 2, &color, &bounds);
-	screen->subtitle.function_22f52e()->set_text(name);
+	widget_text_set_style(&screen->subtitle, pane_value, 1, 2, &color, &bounds);
+	screen->subtitle.widget_get_text_buffer()->set_text(name);
 	screen->subtitle.value6a = 0x7fff;
 }
 
@@ -425,12 +429,12 @@ void __stdcall function_22ff53(c_class_1473c9 *screen)
    (each pane a child of the layout's container when there are several) and
    its widget set */
 // @retail 0x22f8df
-void c_class_1473c9::build(s_screen_layout *layout)
+void c_ui_screen::build(s_screen_layout *layout)
 {
-	s_screen_definition *definition = function_22f871(this);
+	s_screen_definition *definition = screen_get_definition(this);
 
-	function_22fda6(this);
-	function_22ff53(this);
+	screen_initialize_title(this);
+	screen_initialize_subtitle(this);
 	if (definition)
 	{
 		bool rebuild = layout->count == NONE;
@@ -442,7 +446,7 @@ void c_class_1473c9::build(s_screen_layout *layout)
 
 			if (definition->pane_count > 1 && layout->container)
 			{
-				c_class_1473c9 *pane = (c_class_1473c9 *)layout->container->child;
+				c_ui_screen *pane = (c_ui_screen *)layout->container->child;
 				short i;
 
 				value5f0 = 0;
@@ -451,16 +455,16 @@ void c_class_1473c9::build(s_screen_layout *layout)
 				for (i = 0; i < definition->pane_count; i++)
 				{
 					pane->value5f0 = i;
-					function_22f6ca(pane, layout, rebuild);
-					pane = (c_class_1473c9 *)pane->next;
+					screen_build_current_pane(pane, layout, rebuild);
+					pane = (c_ui_screen *)pane->next;
 				}
 			}
 			else if (definition->pane_count == 1 || definition->flag1)
 			{
 				value5f0 = 0;
-				function_22f6ca(this, layout, rebuild);
+				screen_build_current_pane(this, layout, rebuild);
 			}
-			function_22facd(this, definition->widget_set - 1);
+			screen_add_widget_set(this, definition->widget_set - 1);
 		}
 	}
 }

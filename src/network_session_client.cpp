@@ -2,17 +2,17 @@
 /* NETWORK_SESSION_CLIENT.CPP: the session client's request queue, the
    session owner and the joining state's helpers (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "globals.h"
-#include "unknown_058dd0.h"
-#include "unknown_058ee0.h"
-#include "unknown_0662e0.h"
+#include "session_states.h"
+#include "party_and_match_sessions.h"
+#include "network_configuration_records.h"
 #include "online_tasks.h"
-#include "unknown_234c64.h"
-#include "unknown_19b510.h"
+#include "window_channels.h"
+#include "dialog_screens.h"
 
 #define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
 
@@ -30,20 +30,20 @@ struct s_session_summary
 
 	bool remove_machine(s_session_id *id);
 };
-long __stdcall function_063190(void *summary, long user);
+long __stdcall session_summary_find_player(void *summary, long user);
 long session_summary_get_player_value(s_session_summary *summary, long player_index, long variant_index);
-long network_session_find_member(c_class_58d20 *session, const s_session_member_identity *identity);
-void network_session_disband_member(c_class_58d20 *session, long member_index);
-__declspec(noinline) long network_session_cancel_reservations(c_class_58d20 *session, const s_session_id *id);
-bool network_session_host_set_summary(c_class_58d20 *session, const s_session_summary *summary);
+long network_session_find_member(c_network_game_session *session, const s_session_member_identity *identity);
+void network_session_disband_member(c_network_game_session *session, long member_index);
+__declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
+bool network_session_host_set_summary(c_network_game_session *session, const s_session_summary *summary);
 
 /* disbands the other members that share the machine id, cancels its
    reservations and takes the machine out of the published summary */
 // @retail 0x6d380
-void __stdcall function_06d380(c_session_client *client, const s_session_id *id)
+void __stdcall session_client_remove_machine(c_session_client *client, const s_session_id *id)
 {
 	{
-		c_class_58d20 *session = client->session;
+		c_network_game_session *session = client->session;
 		long current = session->current_member;
 		long found = 0;
 		long count = session->member_count;
@@ -82,8 +82,9 @@ void __stdcall function_06d380(c_session_client *client, const s_session_id *id)
 	}
 }
 
+// Fills one player entry of the game from a session player: machine, controller, name, rating and team.
 // @retail 0x6e910
-void function_6e910(const s_network_session_player *player, const s_session_machine *machines,
+void session_player_table_build_entry(const s_network_session_player *player, const s_session_machine *machines,
 	const byte *variant, s_session_summary *summary, char default_team, s_session_player *output, long variant_index)
 {
 	output->active = true;
@@ -95,7 +96,7 @@ void function_6e910(const s_network_session_player *player, const s_session_mach
 	memcpy(output->name, player->propertiesa8, sizeof(player->propertiesa8));
 	if (variant_index != NONE)
 	{
-		long index = function_063190(summary, (long)player);
+		long index = session_summary_find_player(summary, (long)player);
 		if (index != NONE)
 		{
 			*(long *)((byte *)output + 0xa0) = variant_index;
@@ -122,8 +123,9 @@ void function_6e910(const s_network_session_player *player, const s_session_mach
 	}
 }
 
+// Queues a join request with its address, if there are fewer than 30; false if it could not.
 // @retail 0x6dd00
-bool c_session_client::function_06dd00(long a, s_session_remote *remote)
+bool c_session_client::session_client_add_request(long a, s_session_remote *remote)
 {
 	bool result = false;
 	if (request_count < 30)
@@ -150,7 +152,7 @@ bool c_session_client::function_06dd00(long a, s_session_remote *remote)
 	return result;
 }
 
-static __forceinline void function_6ddb0(s_allocator_globals *arg_0, s_session_request *arg_1)
+static __forceinline void join_request_release_memory(s_allocator_globals *arg_0, s_session_request *arg_1)
 {
  arg_0->allocator->release(arg_1, NONE);
  if (arg_1)
@@ -168,13 +170,14 @@ void session_client_remove_request(c_session_client *client, s_session_request *
 		*link = (*link)->next;
 		long info;
 		g_4d87f8->allocator->get_info(request, &info);
-		function_6ddb0(g_4d87f8, request);
+		join_request_release_memory(g_4d87f8, request);
 		client->request_count--;
 	}
 }
 
+// Tells whether a request with the same key is in the queue already.
 // @retail 0x6de10
-bool c_session_client::function_06de10(s_session_remote *remote)
+bool c_session_client::session_client_has_request_from(s_session_remote *remote)
 {
 	s_session_request *request = requests;
 	bool found = false;
@@ -189,7 +192,7 @@ bool c_session_client::function_06de10(s_session_remote *remote)
 }
 
 // @retail 0x6de50
-void s_session_owner::session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c)
+void s_session_owner::session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b, void *unknown3c)
 {
 	s_session_owner_view *owner = (s_session_owner_view *)this;
 	memset(owner->states, 0, sizeof(owner->states));
@@ -206,8 +209,9 @@ void s_session_owner::session_owner_initialize(long unknown40, long unknown44, v
 	owner->failed = false;
 }
 
+// Asks for a change to another session state, with the data to hand to it.
 // @retail 0x6df60
-inline void function_06df60(s_session_owner *o, long a, long b, long c)
+inline void session_owner_request_state(s_session_owner *o, long a, long b, long c)
 {
 	o->failed = true;
 	o->error_code = a;
@@ -219,7 +223,7 @@ inline void function_06df60(s_session_owner *o, long a, long b, long c)
 }
 
 // @retail 0x6e0f0
-inline bool network_session_members_ready(c_class_58d20 *session, dword *unready_mask)
+inline bool network_session_members_ready(c_network_game_session *session, dword *unready_mask)
 {
 	dword mask = 0;
 	bool ready = true;
@@ -263,7 +267,7 @@ void session_state_joining_initialize(c_session_state_joining *state_, s_session
 void session_state_joining_check_target(c_session_state_joining *state_)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
-	c_class_58d20 *local_0 = state->owner->session_c;
+	c_network_game_session *local_0 = state->owner->session_c;
 	long session_state = *(volatile long *)&local_0->state;
 	if (session_state != 1)
 	{
@@ -279,7 +283,7 @@ void session_state_joining_check_target(c_session_state_joining *state_)
 	}
 }
 
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 void qos_release(long handle);
 
 /* clears the joining state's progress */
@@ -296,16 +300,17 @@ static inline void session_state_joining_reset(s_session_state_joining_view *sta
 	state->unknownec = 0;
 }
 
+// Ends the joining: releases the search and probe, leaves the target session and clears the progress.
 // @retail 0x6f0f0
-void c_session_state_joining::function_06f0f0()
+void c_session_state_joining::session_state_joining_clean_up()
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
-	c_class_58d20 *session = state->owner->session_c;
+	c_network_game_session *session = state->owner->session_c;
 	if (!state->unknown104)
 		state->unknown104 = 16;
 	if (state->unknownf0 != NONE)
 	{
-		function_6b640(state->unknownf0);
+		online_task_close(state->unknownf0);
 		state->unknownf0 = NONE;
 	}
 	if (state->unknownf4 != NONE)
@@ -313,7 +318,7 @@ void c_session_state_joining::function_06f0f0()
 		qos_release(state->unknownf4);
 		state->unknownf4 = NONE;
 	}
-	if (session->state && !function_058d90(session))
+	if (session->state && !network_session_has_begun_leaving(session))
 		network_session_leave(session, false);
 	session_state_joining_reset(state);
 }
@@ -355,29 +360,31 @@ void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session
 	state->unknowna94 = 0;
 }
 
+// Sets an error when the present state rules out joining or the local machine does not lead its session.
 // @retail 0x6f1a0
-void c_session_state_joining::function_06f1a0()
+void c_session_state_joining::session_state_joining_check_allowed()
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
 	s_session_owner_view *owner = state->owner;
 	long mode = owner->mode;
-	c_class_58d20 *session = owner->session_a;
+	c_network_game_session *session = owner->session_a;
 	if (mode != 1 && mode != 0 && mode != 4 && mode != 9)
 		state->unknown104 = 15;
 	if (!state->unknown104)
 	{
-		if (session->state && !function_058d50(session))
+		if (session->state && !network_session_local_is_leader(session))
 			state->unknown104 = 14;
 	}
 }
 
+// Starts joining a session that is known by its id only and has to be looked up online first.
 // @retail 0x6f200
-void c_session_state_joining::function_06f200(bool flag, const void *target, long count, const void *entries)
+void c_session_state_joining::session_state_joining_begin_by_id(bool flag, const void *target, long count, const void *entries)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
 	state->unknown104 = 0;
 	state->unknown11 = flag;
-	function_06f1a0();
+	session_state_joining_check_allowed();
 	if (!state->unknown104)
 	{
 		s_session_owner *owner = (s_session_owner *)state->owner;
@@ -386,12 +393,13 @@ void c_session_state_joining::function_06f200(bool flag, const void *target, lon
 		memset(state->entries, 0, sizeof(state->entries));
 		memcpy(state->entries, entries, count * 12);
 		state->unknown10 = true;
-		function_06df60(owner, 5, 0, 0);
+		session_owner_request_state(owner, 5, 0, 0);
 	}
 }
 
+// Sets an error when the session has another version or network, is full, or cannot be joined now.
 // @retail 0x6f2b0
-void c_session_state_joining::function_06f2b0(const s_session_description *description, long count)
+void c_session_state_joining::session_state_joining_check_description(const s_session_description *description, long count)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
 	long minimum_version = *(volatile long *)&description->unknown0c;
@@ -432,14 +440,15 @@ void c_session_state_joining::function_06f2b0(const s_session_description *descr
 		state->unknown104 = 13;
 }
 
+// Starts joining a session whose description and address a search has found.
 // @retail 0x6f3a0
-void c_session_state_joining::function_06f3a0(const s_session_description *description, long count, const void *entries)
+void c_session_state_joining::session_state_joining_begin_with_description(const s_session_description *description, long count, const void *entries)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)this;
 	state->unknown104 = 0;
-	function_06f1a0();
+	session_state_joining_check_allowed();
 	if (!state->unknown104)
-		function_06f2b0(description, count);
+		session_state_joining_check_description(description, count);
 	if (!state->unknown104)
 	{
 		s_session_owner *owner = (s_session_owner *)state->owner;
@@ -452,7 +461,7 @@ void c_session_state_joining::function_06f3a0(const s_session_description *descr
 		*(XNADDR *)state->part.unknown1c = description->address;
 		state->part.unknown40 = description->unknown10;
 		state->unknown68 = true;
-		function_06df60(owner, 5, 0, 0);
+		session_owner_request_state(owner, 5, 0, 0);
 	}
 }
 
@@ -466,20 +475,20 @@ static inline long session_time_get(void)
 	return time;
 }
 
-void network_session_set_mode(c_class_58d20 *session, long mode);
-bool network_session_parameters_set_mode(c_class_58d20 *session, long mode);
-bool network_session_parameters_set_data5ddc(c_class_58d20 *session, const s_parameters_part *data);
-bool network_session_id_differs(c_class_58d20 *session, const s_parameters_part *part);
-long function_75890(long time);
+void network_session_set_mode(c_network_game_session *session, long mode);
+bool network_session_parameters_set_mode(c_network_game_session *session, long mode);
+bool network_session_parameters_set_data5ddc(c_network_game_session *session, const s_parameters_part *data);
+bool network_session_id_differs(c_network_game_session *session, const s_parameters_part *part);
+long network_clock_elapsed(long time);
 
 // @retail 0x6f9d0
 void session_state_joining_request_host_mode(c_session_state_joining *state_)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
-	c_class_58d20 *session = state->owner->session_a;
-	c_class_58d20 *target = state->owner->session_c;
+	c_network_game_session *session = state->owner->session_a;
+	c_network_game_session *target = state->owner->session_c;
 	state->unknowne8 = true;
-	if (session->function_058d20())
+	if (session->is_session_host())
 	{
 		long target_state = target->state;
 		if (!target_state)
@@ -498,12 +507,12 @@ void session_state_joining_request_host_mode(c_session_state_joining *state_)
 void session_state_joining_check_ready(c_session_state_joining *state_)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
-	c_class_58d20 *session = state->owner->session_a;
-	c_class_58d20 *target = state->owner->session_c;
+	c_network_game_session *session = state->owner->session_a;
+	c_network_game_session *target = state->owner->session_c;
 	state->unknowne8 = true;
 	if (session_state_is_live(target))
 	{
-		if (session->function_058d20())
+		if (session->is_session_host())
 		{
 			long start = state->unknown100;
 			long now = session_time_get();
@@ -525,7 +534,7 @@ void session_state_joining_check_ready(c_session_state_joining *state_)
 void __stdcall session_state_joining_set_mode(c_session_state_joining *state_)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
-	c_class_58d20 *session = state->owner->session_a;
+	c_network_game_session *session = state->owner->session_a;
 	if (session->type != 1)
 	{
 		long last = state->unknownec;
@@ -541,13 +550,13 @@ void __stdcall session_state_joining_set_mode(c_session_state_joining *state_)
 void __stdcall session_state_joining_send_target(c_session_state_joining *state_)
 {
 	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
-	c_class_58d20 *session = state->owner->session_a;
+	c_network_game_session *session = state->owner->session_a;
 	if (state->unknown68 && network_session_id_differs(session, &state->part))
 	{
 		if (session->type != 15)
 		{
 			long last = state->unknowne4;
-			if (!last || function_75890(last) > g_network_configuration.value184)
+			if (!last || network_clock_elapsed(last) > g_network_configuration.value184)
 			{
 				network_session_parameters_set_data5ddc(session, &state->part);
 				network_session_parameters_set_mode(session, 15);
@@ -562,12 +571,12 @@ void __stdcall session_state_joining_send_target(c_session_state_joining *state_
 }
 
 /* sets the session's machine limit while it is live and hosting */
-static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
+static inline bool session_set_machine_limit(c_network_game_session *session, long value)
 {
 	bool result = false;
 	if (SESSION_STATE_IS_LIVE(session->state))
 	{
-		if (session->function_058d20())
+		if (session->is_session_host())
 		{
 			session->value4990 = value;
 			session->update_count++;
@@ -579,7 +588,7 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 
 // Build missing session tables from member addresses and players with assigned controllers.
 // @retail 0x6e720
-bool function_06e720(c_class_58d20 *session)
+bool network_session_build_game_roster(c_network_game_session *session)
 {
 	bool result = false;
 	if (session->state == 5)
@@ -616,7 +625,7 @@ bool function_06e720(c_class_58d20 *session)
 				long variant_index;
 				memcpy(&variant_index, &session->value49c8, sizeof(variant_index));
 				if ((roster & (1 << i)) && session->players[i].unknown14 != NONE)
-					function_6e910(&session->players[i], addresses,
+					session_player_table_build_entry(&session->players[i], addresses,
 						variant, summary, (char)i, &players[i], variant_index);
 			}
 
@@ -632,15 +641,15 @@ bool function_06e720(c_class_58d20 *session)
 	return result;
 }
 
-void function_148823();
+void window_manager_sign_out();
 void window_manager_reset_all_windows();
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller);
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller);
 bool __stdcall pause_game_quit_confirmed(long controller);
-void network_session_check_tracking(c_class_58d20 *session);
-void network_session_close(c_class_58d20 *session);
+void network_session_check_tracking(c_network_game_session *session);
+void network_session_close(c_network_game_session *session);
 
-static inline bool session_dialog_is(c_class_1473c9 *screen, long id)
+static inline bool session_dialog_is(c_ui_screen *screen, long id)
 {
  bool result = false;
  if (screen && screen->screen_id >= 7 &&
@@ -649,10 +658,11 @@ static inline bool session_dialog_is(c_class_1473c9 *screen, long id)
  return result;
 }
 
+// Closes all windows and both sessions and shows the lost connection dialog to a signed in user.
 // @retail 0x6d270
-void function_6d270(void)
+void online_connection_lost_leave_sessions(void)
 {
- function_148823();
+ window_manager_sign_out();
  window_manager_reset_all_windows();
  long id = 0x38;
  dialog_choice_callback accept = dialog_callback_dashboard_network_configuration;
@@ -671,13 +681,13 @@ void function_6d270(void)
   else
    dialog_ok_show(1, id, 4, (word)-1, accept, 0);
  }
- c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+ c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
  if (session->state)
  {
   network_session_check_tracking(session);
   network_session_close(session);
  }
- session = (c_class_58d20 *)g_527330.session_b;
+ session = (c_network_game_session *)g_527330.session_b;
  if (session->state)
  {
   network_session_check_tracking(session);
@@ -687,11 +697,12 @@ void function_6d270(void)
 
 
 struct s_session_join_request;
-long network_session_evaluate_join_request(c_class_58d20 *session, const s_session_join_request *request);
-bool function_630f0(c_class_58d20 *session, long address, const s_session_join_request *request, long reason);
+long network_session_evaluate_join_request(c_network_game_session *session, const s_session_join_request *request);
+bool network_session_reply_join_request(c_network_game_session *session, long address, const s_session_join_request *request, long reason);
 
+// Answers every queued join request with the reason given, or with its own result, and empties the queue.
 // @retail 0x6dc60 standard
-void __stdcall function_06dc60(c_session_client *client, long reason)
+void __stdcall session_client_answer_all_requests(c_session_client *client, long reason)
 {
  s_session_request *request = client->requests;
  while (request)
@@ -701,33 +712,34 @@ void __stdcall function_06dc60(c_session_client *client, long reason)
   if (!rejection)
    rejection = network_session_evaluate_join_request(client->session,
     (const s_session_join_request *)&request->remote);
-  function_630f0(client->session, (long)request->key04,
+  network_session_reply_join_request(client->session, (long)request->key04,
    (const s_session_join_request *)&request->remote, rejection);
   session_client_remove_request(client, request);
   request = next;
  }
 }
 
-long function_19989d(void);
+long session_lobby_get_mode(void);
 
+// Closes the sessions and tells the player when the network transport shuts down.
 // @retail 0x6cad0
-void __stdcall function_6cad0(long unused)
+void __stdcall network_sessions_on_link_lost(long unused)
 {
  long const *argument_reference = &unused;
  if (g_467214 != NONE)
-  function_6d270();
+  online_connection_lost_leave_sessions();
  else
  {
-  long state = function_19989d();
+  long state = session_lobby_get_mode();
   if ((state == 2 || state == 3) && g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 2)
   {
-   c_class_58d20 *session = (c_class_58d20 *)g_527330.session_a;
+   c_network_game_session *session = (c_network_game_session *)g_527330.session_a;
    if (session->state)
    {
     network_session_check_tracking(session);
     network_session_close(session);
    }
-   session = (c_class_58d20 *)g_527330.session_b;
+   session = (c_network_game_session *)g_527330.session_b;
    if (session->state)
    {
     network_session_check_tracking(session);
@@ -754,19 +766,20 @@ struct s_qos_target
  XNADDR xna;
 };
 #include "network_qos.h"
-bool function_90160(long task_index, s_match_result_data *result);
+bool online_match_get_found_session(long task_index, s_match_result_data *result);
 long online_match_session_find(XNKID const *session_id);
 long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets);
 bool qos_is_complete(long handle);
 bool session_description_decode_buffer(long size, const byte *data, void *description);
 
-PRIVATE __forceinline bool function_6f4b1(const s_qos_result *arg_0, s_session_description *arg_1)
+PRIVATE __forceinline bool qos_result_decode_description(const s_qos_result *arg_0, s_session_description *arg_1)
 {
  return session_description_decode_buffer(arg_0->data_size, arg_0->data, arg_1);
 }
 
+// Looks the target session up online, then probes its host for the description and checks it.
 // @retail 0x6f4b0
-void function_06f4b0(c_session_state_joining *self)
+void session_state_joining_update_lookup(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
  if (state->unknowne9)
@@ -783,7 +796,7 @@ void function_06f4b0(c_session_state_joining *self)
   case 2:
    {
     s_match_result_data result;
-    if (function_90160(state->unknownf0, &result))
+    if (online_match_get_found_session(state->unknownf0, &result))
     {
      s_qos_target target;
      target.kid = result.id;
@@ -799,7 +812,7 @@ void function_06f4b0(c_session_state_joining *self)
    break;
   default: break;
   }
-  function_6b640(state->unknownf0);
+  online_task_close(state->unknownf0);
   state->unknownf0 = NONE;
  }
  else if (state->unknownf4 != NONE)
@@ -811,9 +824,9 @@ void function_06f4b0(c_session_state_joining *self)
   {
    struct { s_session_description description; byte remaining[0x714 - sizeof(s_session_description)]; } buffer;
    s_session_description *description = &buffer.description;
-   if (function_6f4b1(&result, description))
+   if (qos_result_decode_description(&result, description))
    {
-    self->function_06f2b0(description, state->entry_count);
+    self->session_state_joining_check_description(description, state->entry_count);
     state->unknown10 = false;
     state->unknown11 = false;
     if (!state->unknown104)
@@ -844,7 +857,7 @@ local_1:
  return;
 }
 
-bool __stdcall function_59e50(c_class_58d20 *session, long mode, long local,
+bool __stdcall network_session_join(c_network_game_session *session, long mode, long local,
  const XNKID *kid, const XNKEY *key, const s_session_member_identity *host,
  long count, const dword *identities, const long *values, const long *other_values,
  bool reserve, long timeout, const s_session_id *id, const void *extra);
@@ -853,10 +866,10 @@ bool __stdcall function_59e50(c_class_58d20 *session, long mode, long local,
 // each copy when all players are taken, otherwise the stored entries in one copy whose byte size is bound to a
 // const long & (that binding keeps the count in its register across the copy, as retail does).
 // @retail 0x6fe90 standard
-bool __stdcall function_6fe90(c_session_state_joining *state, bool all_players, bool reserve)
+bool __stdcall session_state_joining_connect(c_session_state_joining *state, bool all_players, bool reserve)
 {
- c_class_58d20 *current = state->owner->session_a;
- c_class_58d20 *joining = state->owner->session_c;
+ c_network_game_session *current = state->owner->session_a;
+ c_network_game_session *joining = state->owner->session_c;
  long count = 0;
  network_session_close(joining);
  __declspec(align(8)) dword identities[16][3];
@@ -885,22 +898,23 @@ bool __stdcall function_6fe90(c_session_state_joining *state, bool all_players, 
  }
  s_session_id id;
  memset(&id, 0, sizeof(id));
- if (function_59e50(joining, *(long *)((byte *)state + 0xac), *(long *)((byte *)state + 0x6c),
+ if (network_session_join(joining, *(long *)((byte *)state + 0xac), *(long *)((byte *)state + 0x6c),
   (const XNKID *)((byte *)state + 0x70), (const XNKEY *)((byte *)state + 0x78),
   (const s_session_member_identity *)((byte *)state + 0x88), count, identities[0], first, second,
   reserve, g_network_configuration.value180, &id, 0))
   return true;
  if (SESSION_STATE_IS_LIVE(current->state))
  {
-  if (current->function_058d20())
+  if (current->is_session_host())
    network_session_set_mode(current, 1);
  }
  *(long *)((byte *)state + 0x104) = 16;
  return false;
 }
 
+// Advances the joining of a machine that is in no session: connects, then watches the target.
 // @retail 0x6fcc0
-void function_06fcc0(c_session_state_joining *self)
+void session_state_joining_update_alone(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
  if (state->unknowne9)
@@ -911,7 +925,7 @@ void function_06fcc0(c_session_state_joining *self)
  {
   if (!state->unknownf9)
   {
-   if (function_6fe90(self, false, true))
+   if (session_state_joining_connect(self, false, true))
     state->unknownf9 = true;
   }
   if (state->unknownf9)
@@ -919,11 +933,12 @@ void function_06fcc0(c_session_state_joining *self)
  }
 }
 
+// Takes the target the leader set, asks it to admit all players of the party and goes to the next step.
 // @retail 0x6f940
-void function_6f940(c_session_state_joining *self)
+void session_state_joining_reserve_for_party(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
- c_class_58d20 *session = state->owner->session_a;
+ c_network_game_session *session = state->owner->session_a;
  state->unknowne8 = true;
  long value = session->state;
  if (value == 5 || value == 6 || value == 7 || value == 8)
@@ -932,7 +947,7 @@ void function_6f940(c_session_state_joining *self)
   {
    memcpy(&state->part, session->data5ddc, 0x44);
    state->unknown68 = true;
-   if (function_6fe90(self, true, true))
+   if (session_state_joining_connect(self, true, true))
     network_session_set_mode(session, 16);
   }
   else
@@ -945,18 +960,19 @@ void function_6f940(c_session_state_joining *self)
 }
 
 
-bool network_session_players_match(c_class_58d20 *session, c_class_58d20 *other);
+bool network_session_players_match(c_network_game_session *session, c_network_game_session *other);
 
+// Joins the target with the local players; the host waits until all players of the party are there.
 // @retail 0x6fa60
-void function_6fa60(c_session_state_joining *self)
+void session_state_joining_transfer_party(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
- c_class_58d20 *current = state->owner->session_a;
- c_class_58d20 *joining = state->owner->session_c;
+ c_network_game_session *current = state->owner->session_a;
+ c_network_game_session *joining = state->owner->session_c;
  state->unknowne8 = true;
  if (current->type == 17)
  {
-  if (current->function_058d20())
+  if (current->is_session_host())
   {
    if (session_state_is_live(joining))
    {
@@ -965,7 +981,7 @@ void function_6fa60(c_session_state_joining *self)
      network_session_set_mode(current, 18);
      state->unknown100 = g_510548 ? g_51054c : GetTickCount();
     }
-    else if (function_75890(state->unknownfc) > g_network_configuration.value178)
+    else if (network_clock_elapsed(state->unknownfc) > g_network_configuration.value178)
      state->unknown104 = 16;
    }
    else
@@ -989,7 +1005,7 @@ void function_6fa60(c_session_state_joining *self)
      i++;
     } while (i < 16);
     state->unknown68 = true;
-    function_6fe90(self, false, false);
+    session_state_joining_connect(self, false, false);
    }
   }
  }
@@ -997,12 +1013,13 @@ void function_6fa60(c_session_state_joining *self)
 
 // Enabling this queue processor currently changes shared call conventions.
 
+// Advances the joining of a whole session to another one, by the step the session is in.
 // @retail 0x6f700
-void function_06f700(c_session_state_joining *self)
+void session_state_joining_update_with_party(c_session_state_joining *self)
 {
  s_session_state_joining_view *state = (s_session_state_joining_view *)self;
  bool cancelled = state->unknowne9;
- c_class_58d20 *session = state->owner->session_a;
+ c_network_game_session *session = state->owner->session_a;
  if (cancelled)
  {
   bool local = false;
@@ -1021,9 +1038,9 @@ void function_06f700(c_session_state_joining *self)
  {
   switch (session->type)
   {
-  case 15: function_6f940(self); return;
+  case 15: session_state_joining_reserve_for_party(self); return;
   case 16: session_state_joining_request_host_mode(self); return;
-  case 17: function_6fa60(self); return;
+  case 17: session_state_joining_transfer_party(self); return;
   case 18: session_state_joining_check_ready(self); return;
   }
   bool local = false;

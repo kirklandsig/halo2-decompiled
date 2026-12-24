@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_138180.CPP: game session options (validate, compare, initialize) */
+/* SESSION_OPTIONS.CPP: game session options (validate, compare, initialize) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_059ad0.h"
+#include "network_session_records.h"
 #include <string.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -31,7 +31,7 @@ static inline dword string_length_bounded(const char *string, dword maximum_leng
    distinct machines, valid and distinct players on known machines, and a
    player count the session type allows */
 // @retail 0x138180
-bool __stdcall function_138180(const s_session_options *options)
+bool __stdcall session_options_are_valid(const s_session_options *options)
 {
 	bool result;
 	if (options->type >= 0 && options->type < 6 &&
@@ -126,8 +126,9 @@ bool __stdcall function_138180(const s_session_options *options)
 	return result;
 }
 
+// Tells whether two options have the same map, type, tick rate, local players and type specific settings.
 // @retail 0x1384a0
-bool __stdcall function_1384a0(const s_session_options *a, const s_session_options *b)
+bool __stdcall session_options_match(const s_session_options *a, const s_session_options *b)
 {
 	if (strcmp(a->name, b->name) == 0 && a->type == b->type && a->unknown6 == b->unknown6)
 	{
@@ -166,8 +167,9 @@ bool __stdcall function_1384a0(const s_session_options *a, const s_session_optio
 	return false;
 }
 
+// Compares two controller indices for sorting, with empty ones last.
 // @retail 0x138600
-int __cdecl function_138600(const void *a, const void *b)
+int __cdecl controller_index_compare(const void *a, const void *b)
 {
 	short x = *(const short *)a;
 	short y = *(const short *)b;
@@ -196,8 +198,9 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
+// Fills in the local machine and the given number of players, connected controllers first.
 // @retail 0x138640
-void __stdcall function_138640(long count, s_session_options *options)
+void __stdcall session_options_add_local_players(long count, s_session_options *options)
 {
 	options->machine_mask = 1;
 	memset(&options->machines[0], 0, sizeof(s_session_machine));
@@ -242,7 +245,7 @@ void __stdcall function_138640(long count, s_session_options *options)
 		order[i] = controller;
 		used[controller] = true;
 	}
-	qsort(order, MAXIMUM_CONTROLLERS, sizeof(long), function_138600);
+	qsort(order, MAXIMUM_CONTROLLERS, sizeof(long), controller_index_compare);
 
 	memset(options->players, 0, sizeof(options->players));
 	for (long i = 0; i < count; i++)

@@ -5,13 +5,13 @@
 #ifndef XBOX_LIVE_MESSAGE_SEND_SCREEN_H
 #define XBOX_LIVE_MESSAGE_SEND_SCREEN_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include "screen_widgets.h"
 #include "online_message_entries.h"
 
-/* the player the online screens act on, as function_14887e returns it:
+/* the player the online screens act on, as window_manager_get_target_player returns it:
    a user (type 1) or a friend (type 2) */
 struct s_message_send_selection
 {
@@ -46,7 +46,7 @@ enum e_message_send_item
 
 /* "xbox live message send list" (vtable 0x45c068): send, edit the text,
    record a voice message */
-class c_xbox_live_message_send_list : public c_class_1474e8
+class c_xbox_live_message_send_list : public c_ui_item_list
 {
 public:
 	c_xbox_live_message_send_list(word user_flags);
@@ -58,14 +58,14 @@ public:
 	virtual void *get_item_data() { return items; }
 	/* folded with c_squad_privacy_setting_list's */
 	virtual long get_item_count() { return 3; }
-	virtual void v20(c_class_1a2c81 *widget, long index);
+	virtual void v20(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	void send(s_controller_reference **controller);
 	void open_text_editor(s_controller_reference **controller);
 	void set_default_text();
 
-	c_class_14750b items[3];
+	c_ui_list_entry items[3];
 	/* the message's type, 1 to 4 (finish_message_gamertag sends type 1,
 	   finish_friend_gamertag type 2; type 4 is the default, and is not sent
 	   without text or a voice recording) */
@@ -77,7 +77,7 @@ public:
 	XUID const *recipients;
 	long recipient_count;
 	long task_index;
-	/* send to the gamertag of the settings (function_14887e) */
+	/* send to the gamertag of the settings (window_manager_get_target_player) */
 	bool to_gamertag;
 	byte unknown41d[3];
 	c_list_item_handler handler;
@@ -105,13 +105,13 @@ public:
 typedef char assert_message_send_screen_list[(offsetof(c_xbox_live_message_send_screen, list) + offsetof(c_xbox_live_message_send_list, recipients) == 0xa24) ? 1 : -1];
 typedef char assert_message_send_screen_opener[(offsetof(c_xbox_live_message_send_screen, opener) == 0xa50) ? 1 : -1];
 
-c_class_1473c9 *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);
-c_class_1473c9 *__stdcall xbox_live_message_send_screen_load_type1(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall xbox_live_message_send_screen_load_type2(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall xbox_live_message_send_screen_load_type1_to_gamertag(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall xbox_live_message_send_screen_load_type2_to_gamertag(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall xbox_live_message_send_screen_load_type3(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall xbox_live_message_send_screen_load_type4(s_screen_parameters *parameters);
+c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1_to_gamertag(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2_to_gamertag(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_type3(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_type4(s_screen_parameters *parameters);
 void xbox_live_message_send_record_voice(s_controller_reference **controller);
 
 #endif

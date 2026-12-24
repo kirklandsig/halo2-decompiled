@@ -4,8 +4,9 @@
 
 #include "physics_shape_list.h"
 
+// Copies the user value and separates the shape entries into arrays of child pointers and filters.
 // @retail 0x2fde10
-void __cdecl function_2fde10(class_2fc200 const *object, lists_2fc200 *lists)
+void __cdecl havok_shape_list_export_description(c_havok_shape_list_storage const *object, s_havok_shape_list_info *lists)
 {
-	object->function_2fc200(lists);
+	object->havok_shape_list_export_entries(lists);
 }

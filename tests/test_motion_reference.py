@@ -113,7 +113,7 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
                 if original:
                     assert words(uc, OBJECT)[0] == expected
                 else:
-                    name = 'c_sized_reference' if slot == 0 else 'c_314710'
+                    name = 'c_sized_reference' if slot == 0 else 'c_havok_motion_deactivator'
                     assert words(uc, OBJECT)[0] == symbol_address(symbols, '??_7' + name + '@@6B@')
                 struct.pack_into('<I', heap, OBJECT - HEAP, expected)
                 value = uc.reg_read(UC_X86_REG_EAX)

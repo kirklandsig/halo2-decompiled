@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_137650.CPP: render model node matrices */
+/* RENDER_MODEL_MATRICES.CPP: render model node matrices */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <xmmintrin.h>
 
 /* a render model's node (0x60 bytes): the inverse of its default matrix at
@@ -52,10 +52,11 @@ struct s_node_matrix
 	real rows[3][4];
 };
 
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 
+// Counts the node matrices needed to draw a render model at a detail level with the chosen sections.
 // @retail 0x137650
-long function_137650(long model_index, long lod, byte const *permutations)
+long render_model_count_matrices(long model_index, long lod, byte const *permutations)
 {
 	s_render_model_view *model = (s_render_model_view *)g_4e3b44[model_index & 0xffff].bytes;
 	long count;
@@ -81,8 +82,9 @@ long function_137650(long model_index, long lod, byte const *permutations)
 	return count;
 }
 
+// Builds the matrix of each node, relative to its default pose, in the row form that vertex programs read.
 // @retail 0x1376c0
-long function_1376c0(long model_index, s_node_matrix *matrices, transform4x3f const *nodes)
+long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes)
 {
 	s_render_model_view *model = (s_render_model_view *)g_4e3b44[model_index & 0xffff].bytes;
 
@@ -96,7 +98,7 @@ long function_1376c0(long model_index, s_node_matrix *matrices, transform4x3f co
 		_mm_prefetch((char const *)&definition[1].inverse + 0x20, _MM_HINT_T0);
 
 		transform4x3f matrix;
-		function_142a60(&nodes[node_index], &definition->inverse, &matrix);
+		matrix4x3_concatenate(&nodes[node_index], &definition->inverse, &matrix);
 
 		out->rows[0][0] = matrix.forward.i * matrix.scale;
 		out->rows[0][1] = matrix.left.i * matrix.scale;

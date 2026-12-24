@@ -8,7 +8,7 @@
 #ifndef ENGINE_PEER_H
 #define ENGINE_PEER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_stats;
 struct s_event;
@@ -67,7 +67,7 @@ public:
 	virtual void p48(long, long, long, long) {}
 	virtual bool p49(long, long, long, long) { return false; }
 	/* the text of a token of an event's message that the engine knows
-	   (unknown_19de80.cpp), returning its length or 0 */
+	   (game_engine_event_responses.cpp), returning its length or 0 */
 	virtual long get_event_token_text(word const *, long, s_event *, word *, long) { return 0; }
 };
 

@@ -1,11 +1,11 @@
 // @flags /O2 /Gr /arch:SSE
-/* UNKNOWN_1CAC60.CPP: adds a thing to the cluster partition (see
-   src/unknown_1cabc0.cpp): it links the thing into every cluster it touches.
+/* CLUSTER_PARTITION_INSERTION.CPP: adds a thing to the cluster partition (see
+   src/cluster_reference_lists.cpp): it links the thing into every cluster it touches.
    Its own file because retail builds it with SSE and its neighbours without */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <string.h>
 
 /* a cluster's link to one thing */
@@ -37,10 +37,11 @@ struct s_partition_location
 
 #include "cluster_marks_storage.h"
 short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters);
-short __stdcall function_14a5b0(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
+short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
+// Links a member with at most 256 clusters, copies its optional payload and reports cluster list overflow.
 // @retail 0x1cac60
-void function_1cac60(dword const *bits, s_cluster_partition *partition, long data_index,
+void cluster_partition_add(dword const *bits, s_cluster_partition *partition, long data_index,
 	long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
 	long payload_size, void const *payload, bool *overflow)
 {
@@ -68,7 +69,7 @@ void function_1cac60(dword const *bits, s_cluster_partition *partition, long dat
 			{
 				++g_4e7414;
 				g_4e7411 = true;
-				count = function_14a5b0(cluster, point, radius, 0x100, clusters);
+				count = structure_flood_from_sphere(cluster, point, radius, 0x100, clusters);
 				g_4e7411 = false;
 			}
 			else

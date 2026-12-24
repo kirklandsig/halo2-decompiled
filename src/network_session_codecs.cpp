@@ -1,16 +1,16 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_07A9A0.CPP: the transport layer's local address cache, address
+/* NETWORK_SESSION_CODECS.CPP: the transport layer's local address cache, address
    resolution against the XNet key registry, and the QoS handle pool */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "data_iterator.h"
 #include "globals.h"
 #include "bitstream.h"
-#include "unknown_07aec0.h"
-#include "unknown_1946f0.h"
-#include "unknown_07f720.h"
+#include "network_address_checks.h"
+#include "bitstream_vectors.h"
+#include "player_team_colors.h"
 #include <xtl.h>
 #include <string.h>
 
@@ -46,8 +46,9 @@ static __inline dword byte_swap_long(dword v)
 	return (((v & 0xff0000) | (v >> 16)) >> 8) | (((v << 16) | (v & 0xff00)) << 8);
 }
 
+// Reads the title's network address until it is known, and tells whether it is.
 // @retail 0x7a9b0
-bool function_07a9b0(void)
+bool transport_title_address_update(void)
 {
 	if (!g_4cf791)
 	{
@@ -79,8 +80,9 @@ bool function_07a9b0(void)
 	return g_4cf791;
 }
 
+// Finds the console's network address, the key and the key's index that belong to a secure address.
 // @retail 0x7ab60
-bool function_07ab60(const s_type_99af70 *address, long local, long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
+bool transport_security_resolve_address(const s_network_address_and_port *address, long local, long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
 {
 	bool result = false;
 	long index = NONE;
@@ -100,7 +102,7 @@ bool function_07ab60(const s_type_99af70 *address, long local, long *index_out, 
 			xnaddr_out->ina.s_addr = ina;
 			result = true;
 		}
-		else if (function_07aec0(address, &ina))
+		else if (transport_address_to_secure_xnet_ip(address, &ina))
 		{
 			IN_ADDR in_addr;
 
@@ -140,15 +142,16 @@ bool function_07ab60(const s_type_99af70 *address, long local, long *index_out, 
 	return result;
 }
 
-__declspec(noinline) bool function_07acc0(const s_type_99af70 *address);
+__declspec(noinline) bool transport_security_connect(const s_network_address_and_port *address);
 
+// Starts connecting to a secure address, and tells whether that worked.
 // @retail 0x7acc0
-bool function_07acc0(const s_type_99af70 *address)
+bool transport_security_connect(const s_network_address_and_port *address)
 {
 	bool result = false;
 	dword ina;
 
-	if (function_07aec0(address, &ina))
+	if (transport_address_to_secure_xnet_ip(address, &ina))
 	{
 		IN_ADDR in_addr;
 
@@ -160,12 +163,13 @@ bool function_07acc0(const s_type_99af70 *address)
 	return result;
 }
 
+// Returns the connect status of an address, or 4 when it is not a secure one.
 // @retail 0x7acf0
-long function_07acf0(const s_type_99af70 *address)
+long transport_security_get_connect_status(const s_network_address_and_port *address)
 {
 	dword ina;
 
-	if (function_07aec0(address, &ina))
+	if (transport_address_to_secure_xnet_ip(address, &ina))
 	{
 		IN_ADDR in_addr;
 
@@ -186,8 +190,9 @@ long function_07acf0(const s_type_99af70 *address)
 	return 4;
 }
 
+// Fills eight bytes with random values that are not all zero.
 // @retail 0x7ad50
-void function_07ad50(byte *buffer)
+void transport_get_random_identifier(byte *buffer)
 {
 	do
 	{
@@ -196,8 +201,9 @@ void function_07ad50(byte *buffer)
 	while (memcmp(g_46725c, buffer, 8) == 0);
 }
 
+// Reads the console's Ethernet address and keeps it.
 // @retail 0x7ae70
-void function_07ae70(void)
+void transport_store_hardware_address(void)
 {
 	XNADDR xna;
 
@@ -206,15 +212,17 @@ void function_07ae70(void)
 	memcpy(g_4cf7cc, xna.abEnet, 6);
 }
 
+// Creates the pool that holds the quality of service attempts.
 // @retail 0x7b3e0
-void function_07b3e0(void)
+void qos_attempts_initialize(void)
 {
 	memset(&g_4cf8d4, 0, 8);
 	g_4cf8d8 = data_new_inlined("transport qos attempts", 0x20, 8, 0, g_468758);
 }
 
+// Releases every quality of service attempt and shuts their pool down.
 // @retail 0x7b430
-void function_07b430(void)
+void qos_attempts_release_all(void)
 {
 	if (g_4cf8d4)
 	{
@@ -281,11 +289,12 @@ struct s_session_packet
 			bits++; \
 		} \
 		while (((1 << bits) - 1) < (maximum)); \
-		function_1947e0((stream), (value), bits); \
+		bitstream_write_number_checked((stream), (value), bits); \
 	}
 
+// Writes a game variant into a bit stream, with the settings of its game type.
 // @retail 0x7cc50
-void __stdcall function_07cc50(s_bitstream *stream, void *part)
+void __stdcall game_variant_encode(s_bitstream *stream, void *part)
 {
 	const s_session_packet *packet = (const s_session_packet *)part;
 	long i;
@@ -298,7 +307,7 @@ void __stdcall function_07cc50(s_bitstream *stream, void *part)
 		for (; i < 32; i++)
 		{
 			word c = packet->name[i];
-			function_195720(stream, c, 16);
+			bitstream_write_number(stream, c, 16);
 			if (c == 0)
 			{
 				break;
@@ -374,21 +383,22 @@ void __stdcall function_07cc50(s_bitstream *stream, void *part)
 		}
 	}
 }
-bool function_153750(s_player_appearance *appearance);
+bool player_appearance_is_valid(s_player_appearance *appearance);
 
+// Reads a player's colors and emblem from a bit stream, and tells whether they are valid.
 // @retail 0x7efa0
-bool function_7efa0(s_bitstream *stream, s_player_appearance *appearance)
+bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance)
 {
 	memset(appearance, 0, sizeof(*appearance));
-	appearance->colors[0] = (char)(function_1959c0(stream, 5) - 1);
-	appearance->colors[1] = (char)(function_1959c0(stream, 5) - 1);
-	appearance->colors[2] = (char)(function_1959c0(stream, 5) - 1);
-	appearance->colors[3] = (char)(function_1959c0(stream, 5) - 1);
-	appearance->unknown04[0] = (byte)(function_1959c0(stream, 3) - 1);
-	appearance->unknown04[1] = (byte)function_1959c0(stream, 6);
-	appearance->unknown04[2] = (byte)function_1959c0(stream, 6);
-	appearance->unknown04[3] = (byte)function_1959c0(stream, 4);
-	return function_153750(appearance);
+	appearance->colors[0] = (char)(bitstream_read_number(stream, 5) - 1);
+	appearance->colors[1] = (char)(bitstream_read_number(stream, 5) - 1);
+	appearance->colors[2] = (char)(bitstream_read_number(stream, 5) - 1);
+	appearance->colors[3] = (char)(bitstream_read_number(stream, 5) - 1);
+	appearance->unknown04[0] = (byte)(bitstream_read_number(stream, 3) - 1);
+	appearance->unknown04[1] = (byte)bitstream_read_number(stream, 6);
+	appearance->unknown04[2] = (byte)bitstream_read_number(stream, 6);
+	appearance->unknown04[3] = (byte)bitstream_read_number(stream, 4);
+	return player_appearance_is_valid(appearance);
 }
 
 struct s_player_message_properties
@@ -410,47 +420,48 @@ struct s_player_message_properties
 	long value8c;
 };
 
+// Reads a player's properties from a bit stream, and tells whether they are valid.
 // @retail 0x7ca70
-byte function_07ca70(s_bitstream *stream, void *destination)
+byte player_properties_decode(s_bitstream *stream, void *destination)
 {
 	s_player_message_properties *properties = (s_player_message_properties *)destination;
 	read_word_string(stream, properties->name, 32);
-	bool appearance_valid = function_7efa0(stream, &properties->appearance);
-	if (function_1957d0(stream))
+	bool appearance_valid = player_appearance_decode(stream, &properties->appearance);
+	if (bitstream_read_flag(stream))
 	{
-		function_195820(stream, properties->identity, 96);
-		function_194fa0(stream, properties->group_name, 16);
+		bitstream_read_buffer(stream, properties->identity, 96);
+		bitstream_read_wide_string(stream, properties->group_name, 16);
 	}
 	else
 	{
 		memset(properties->identity, 0, sizeof(properties->identity));
 		memset(properties->group_name, 0, sizeof(properties->group_name));
 	}
-	if (function_1957d0(stream))
-		properties->index = (char)function_1959c0(stream, 4);
+	if (bitstream_read_flag(stream))
+		properties->index = (char)bitstream_read_number(stream, 4);
 	else
 		properties->index = NONE;
-	if (function_1957d0(stream))
-		properties->value7e = (char)function_1959c0(stream, 7);
+	if (bitstream_read_flag(stream))
+		properties->value7e = (char)bitstream_read_number(stream, 7);
 	else
 		properties->value7e = NONE;
-	if (function_1957d0(stream))
-		properties->value7f = (char)function_1959c0(stream, 7);
+	if (bitstream_read_flag(stream))
+		properties->value7f = (char)bitstream_read_number(stream, 7);
 	else
 		properties->value7f = NONE;
-	if (function_1957d0(stream))
+	if (bitstream_read_flag(stream))
 	{
-		properties->value84 = function_1959c0(stream, 4);
-		if (function_1957d0(stream))
-			properties->value88 = (short)function_1959c0(stream, 7);
+		properties->value84 = bitstream_read_number(stream, 4);
+		if (bitstream_read_flag(stream))
+			properties->value88 = (short)bitstream_read_number(stream, 7);
 		else
 			properties->value88 = NONE;
-		if (function_1957d0(stream))
-			properties->value8a = (short)function_1959c0(stream, 7);
+		if (bitstream_read_flag(stream))
+			properties->value8a = (short)bitstream_read_number(stream, 7);
 		else
 			properties->value8a = NONE;
-		if (function_1957d0(stream))
-			properties->value8c = function_1959c0(stream, 30);
+		if (bitstream_read_flag(stream))
+			properties->value8c = bitstream_read_number(stream, 30);
 		else
 			properties->value8c = NONE;
 	}
@@ -461,9 +472,9 @@ byte function_07ca70(s_bitstream *stream, void *destination)
 		properties->value88 = NONE;
 		properties->value8c = NONE;
 	}
-	properties->flags = (byte)function_1959c0(stream, 2);
-	properties->flag80 = function_1957d0(stream) != 0;
-	properties->value81 = (char)function_1959c0(stream, 3);
+	properties->flags = (byte)bitstream_read_number(stream, 2);
+	properties->flag80 = bitstream_read_flag(stream) != 0;
+	properties->value81 = (char)bitstream_read_number(stream, 3);
 	if (wcslen((const wchar_t *)properties->name) < 32 && appearance_valid &&
 		(properties->index == NONE || (properties->index >= 0 && properties->index < 16)) &&
 		properties->value81 >= 0 && properties->value81 < 8)
@@ -500,8 +511,9 @@ struct s_session_message_values
 	dword identities[16][3];
 };
 
+// Tells whether the values of a matchmaking session's description lie within their limits.
 // @retail 0x7da60
-bool function_7da60(const s_session_message_values *values)
+bool matchmaking_session_is_valid(const s_session_message_values *values)
 {
 	if (values && values->type >= 0 && values->type < 2 &&
 		values->mode >= 0 && values->mode < 5 &&
@@ -517,47 +529,49 @@ bool function_7da60(const s_session_message_values *values)
 	return false;
 }
 
+// Reads a matchmaking session's description from a bit stream, and tells whether it is valid.
 // @retail 0x7df00
-bool function_7df00(s_bitstream *stream, s_session_message_values *values)
+bool matchmaking_session_decode(s_bitstream *stream, s_session_message_values *values)
 {
-	values->unknown00 = (short)function_1959c0(stream, 8);
-	values->type = (short)function_1959c0(stream, 2);
-	values->mode = function_1959c0(stream, 3);
-	values->value08 = function_1959c0(stream, 16) - 1;
-	values->value0c = function_1959c0(stream, 16) - 1;
-	values->value10 = function_1959c0(stream, 4);
-	function_195820(stream, values->data14, 64);
-	function_195820(stream, values->data1c, 128);
-	function_195820(stream, values->data2c, 288);
-	function_195820(stream, &values->value50, 32);
-	function_195820(stream, &values->value54, 32);
-	values->count58 = function_1959c0(stream, 5);
-	values->count5c = function_1959c0(stream, 5);
-	values->count60 = function_1959c0(stream, 5);
-	values->count64 = function_1959c0(stream, 5);
-	values->value68 = function_1959c0(stream, 16);
-	values->value6c = function_1959c0(stream, 16);
-	values->index70 = function_1959c0(stream, 4);
-	function_195820(stream, &values->value74, 32);
-	values->value78 = function_1959c0(stream, 7);
-	values->value7c = function_1959c0(stream, 7);
-	values->value80 = function_1959c0(stream, 7);
-	values->value84 = function_1959c0(stream, 7);
-	values->count88 = function_1959c0(stream, 4);
+	values->unknown00 = (short)bitstream_read_number(stream, 8);
+	values->type = (short)bitstream_read_number(stream, 2);
+	values->mode = bitstream_read_number(stream, 3);
+	values->value08 = bitstream_read_number(stream, 16) - 1;
+	values->value0c = bitstream_read_number(stream, 16) - 1;
+	values->value10 = bitstream_read_number(stream, 4);
+	bitstream_read_buffer(stream, values->data14, 64);
+	bitstream_read_buffer(stream, values->data1c, 128);
+	bitstream_read_buffer(stream, values->data2c, 288);
+	bitstream_read_buffer(stream, &values->value50, 32);
+	bitstream_read_buffer(stream, &values->value54, 32);
+	values->count58 = bitstream_read_number(stream, 5);
+	values->count5c = bitstream_read_number(stream, 5);
+	values->count60 = bitstream_read_number(stream, 5);
+	values->count64 = bitstream_read_number(stream, 5);
+	values->value68 = bitstream_read_number(stream, 16);
+	values->value6c = bitstream_read_number(stream, 16);
+	values->index70 = bitstream_read_number(stream, 4);
+	bitstream_read_buffer(stream, &values->value74, 32);
+	values->value78 = bitstream_read_number(stream, 7);
+	values->value7c = bitstream_read_number(stream, 7);
+	values->value80 = bitstream_read_number(stream, 7);
+	values->value84 = bitstream_read_number(stream, 7);
+	values->count88 = bitstream_read_number(stream, 4);
 	for (long i = 0; i < 16; i++)
 	{
 		if (i < values->count88)
-			function_195820(stream, values->identities[i], 96);
+			bitstream_read_buffer(stream, values->identities[i], 96);
 		else
 			memset(values->identities[i], 0, sizeof(values->identities[i]));
 	}
-	if (!stream_overflowed(stream) && function_7da60(values))
+	if (!stream_overflowed(stream) && matchmaking_session_is_valid(values))
 		return true;
 	return false;
 }
 
+// Reads a matchmaking session's description from the data of a quality of service reply.
 // @retail 0x7e080
-bool function_7e080(const byte *data, long size, s_session_message_values *values)
+bool matchmaking_session_decode_buffer(const byte *data, long size, s_session_message_values *values)
 {
 	bool result = false;
 	if (size > 0 && data)
@@ -565,8 +579,8 @@ bool function_7e080(const byte *data, long size, s_session_message_values *value
 		s_bitstream stream;
 		stream.unknown08 = 1;
 		stream_set_buffer(&stream, data, size);
-		function_1947a0(&stream);
-		result = function_7df00(&stream, values) && stream.bit_position <= (stream.size_in_bytes << 3) && !stream.error;
+		bitstream_begin_reading(&stream);
+		result = matchmaking_session_decode(&stream, values) && stream.bit_position <= (stream.size_in_bytes << 3) && !stream.error;
 	}
 	return result;
 }
@@ -590,8 +604,9 @@ struct s_message_identities
 	s_message_player_identity players[16];
 };
 
+// Tells whether all players of a session belong to one group, and if not, whether any has none.
 // @retail 0x7ed20
-bool function_7ed20(const s_message_identities *message, s_message_identity *common, bool *missing_out, bool *different_out)
+bool session_players_share_group(const s_message_identities *message, s_message_identity *common, bool *missing_out, bool *different_out)
 {
 	bool found = false;
 	bool missing = false;
@@ -629,8 +644,9 @@ bool function_7ed20(const s_message_identities *message, s_message_identity *com
 	return result;
 }
 
+// Writes a player's colors and emblem into a bit stream.
 // @retail 0x7ee10
-void function_7ee10(s_bitstream *stream, const s_player_appearance *appearance)
+void player_appearance_encode(s_bitstream *stream, const s_player_appearance *appearance)
 {
 	stream_write_checked(stream, appearance->colors[0] + 1, 5);
 	stream_write_checked(stream, appearance->colors[1] + 1, 5);
@@ -645,10 +661,10 @@ void function_7ee10(s_bitstream *stream, const s_player_appearance *appearance)
 /* the title's address: the XNet address and the transport address, read
    again while the transport runs; true when the title has one */
 // @retail 0x7aaa0
-bool function_07aaa0(XNADDR *xnaddr, s_type_99af70 *address)
+bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *address)
 {
 	if (g_transport_globals.initialized && g_transport_globals.started)
-		function_07a9b0();
+		transport_title_address_update();
 	if (xnaddr)
 		*xnaddr = g_4cf793;
 	if (address)
@@ -656,7 +672,7 @@ bool function_07aaa0(XNADDR *xnaddr, s_type_99af70 *address)
 	return g_4cf792;
 }
 
-#include "unknown_0662e0.h"
+#include "network_configuration_records.h"
 
 struct s_member_quality_entry
 {
@@ -674,8 +690,9 @@ struct s_member_quality_collection
 	s_member_quality_entry entries[16];
 };
 
+// Finds the member with the best bandwidth that reaches all others, and how many players it can host.
 // @retail 0x7e100
-void function_7e100(long current, const s_member_quality_collection *collection,
+void network_session_choose_best_host(long current, const s_member_quality_collection *collection,
 	long *selected, long *first, long *second, long *level)
 {
 	long best = NONE;
@@ -752,8 +769,9 @@ struct s_session_description_payload
 	byte identities[16][12];
 };
 
+// Writes a matchmaking session's description into a bit stream.
 // @retail 0x7db10
-void function_7db10(s_bitstream *stream, const s_session_description_payload *message)
+void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message)
 {
 	stream_write_checked(stream, message->field0, 8);
 	stream_write_checked(stream, message->field2, 2);
@@ -761,11 +779,11 @@ void function_7db10(s_bitstream *stream, const s_session_description_payload *me
 	stream_write_checked(stream, message->field8 + 1, 16);
 	stream_write_checked(stream, message->fieldc + 1, 16);
 	stream_write_checked(stream, message->field10, 4);
-	function_1955d0(stream, message->field14, 64);
-	function_1955d0(stream, message->field1c, 128);
-	function_1955d0(stream, message->field2c, 288);
-	function_1955d0(stream, &message->field50, 32);
-	function_1955d0(stream, &message->field54, 32);
+	bitstream_write_buffer(stream, message->field14, 64);
+	bitstream_write_buffer(stream, message->field1c, 128);
+	bitstream_write_buffer(stream, message->field2c, 288);
+	bitstream_write_buffer(stream, &message->field50, 32);
+	bitstream_write_buffer(stream, &message->field54, 32);
 	stream_write_checked(stream, message->field58, 5);
 	stream_write_checked(stream, message->field5c, 5);
 	stream_write_checked(stream, message->field60, 5);
@@ -773,51 +791,52 @@ void function_7db10(s_bitstream *stream, const s_session_description_payload *me
 	stream_write_checked(stream, message->field68, 16);
 	stream_write_checked(stream, message->field6c, 16);
 	stream_write_checked(stream, message->field70, 4);
-	function_1955d0(stream, &message->field74, 32);
+	bitstream_write_buffer(stream, &message->field74, 32);
 	stream_write_checked(stream, message->field78, 7);
 	stream_write_checked(stream, message->field7c, 7);
 	stream_write_checked(stream, message->field80, 7);
 	stream_write_checked(stream, message->field84, 7);
 	stream_write_checked(stream, message->count, 4);
 	for (long i = 0; i < message->count; i++)
-		function_1955d0(stream, message->identities[i], 96);
+		bitstream_write_buffer(stream, message->identities[i], 96);
 }
 
-#include "unknown_19d220.h"
-bool function_19d650(s_game_variant *variant);
+#include "game_variant_validation.h"
+bool game_variant_validate_or_reset(s_game_variant *variant);
 
 #define SESSION_READ_RANGE(destination, type, maximum) \
 	{ \
 		long bits = 0; \
 		do { bits++; } while (((1 << bits) - 1) < (maximum)); \
-		(destination) = (type)function_1959c0(stream, bits); \
+		(destination) = (type)bitstream_read_number(stream, bits); \
 	}
 
+// Reads a game variant from a bit stream, and tells whether it is valid.
 // @retail 0x7d520
-bool function_07d520(s_bitstream *stream, void *part)
+bool game_variant_decode(s_bitstream *stream, void *part)
 {
 	bool result = true;
 	s_session_packet *packet = (s_session_packet *)part;
-	packet->type = function_1959c0(stream, 4);
+	packet->type = bitstream_read_number(stream, 4);
 	if (packet->type)
 	{
-		packet->flag0 = (word)function_1959c0(stream, 1);
-		function_194fa0(stream, packet->name, 32);
-		packet->field3 = (char)(function_1959c0(stream, 7) - 1);
-		packet->field48 = (dword)function_1959c0(stream, 15);
+		packet->flag0 = (word)bitstream_read_number(stream, 1);
+		bitstream_read_wide_string(stream, packet->name, 32);
+		packet->field3 = (char)(bitstream_read_number(stream, 7) - 1);
+		packet->field48 = (dword)bitstream_read_number(stream, 15);
 		SESSION_READ_RANGE(packet->field4c, dword, 6);
-		packet->field50 = (dword)function_1959c0(stream, 16);
-		packet->field54 = (dword)function_1959c0(stream, 16);
+		packet->field50 = (dword)bitstream_read_number(stream, 16);
+		packet->field54 = (dword)bitstream_read_number(stream, 16);
 		SESSION_READ_RANGE(packet->field58, dword, 3);
 		SESSION_READ_RANGE(packet->field74, dword, 0x10);
 		SESSION_READ_RANGE(packet->field78, dword, 0x10);
-		packet->field7c = (dword)function_1959c0(stream, 16);
-		packet->field80 = (dword)function_1959c0(stream, 16);
-		packet->field84 = (dword)function_1959c0(stream, 16);
+		packet->field7c = (dword)bitstream_read_number(stream, 16);
+		packet->field80 = (dword)bitstream_read_number(stream, 16);
+		packet->field84 = (dword)bitstream_read_number(stream, 16);
 		SESSION_READ_RANGE(packet->field88, dword, 2);
 		SESSION_READ_RANGE(packet->fielda4, dword, 2);
 		SESSION_READ_RANGE(packet->fielda8, dword, 2);
-		packet->fieldac = (dword)function_1959c0(stream, 16);
+		packet->fieldac = (dword)bitstream_read_number(stream, 16);
 		SESSION_READ_RANGE(packet->fieldb4, dword, 8);
 		SESSION_READ_RANGE(packet->fieldcc[0], char, 3);
 		SESSION_READ_RANGE(packet->fieldcc[1], char, 7);
@@ -835,38 +854,38 @@ bool function_07d520(s_bitstream *stream, void *part)
 		switch (packet->type)
 		{
 		case 9:
-			packet->u.w[12] = (short)function_1959c0(stream, 16);
-			packet->u.w[13] = (short)function_1959c0(stream, 16);
+			packet->u.w[12] = (short)bitstream_read_number(stream, 16);
+			packet->u.w[13] = (short)bitstream_read_number(stream, 16);
 		case 1:
-			packet->u.d[0] = (dword)function_1959c0(stream, 8);
-			packet->u.d[1] = (dword)function_1959c0(stream, 16);
+			packet->u.d[0] = (dword)bitstream_read_number(stream, 8);
+			packet->u.d[1] = (dword)bitstream_read_number(stream, 16);
 			SESSION_READ_RANGE(packet->u.d[2], dword, 2);
 			SESSION_READ_RANGE(packet->u.d[3], dword, 1);
 			SESSION_READ_RANGE(packet->u.d[4], dword, 3);
 			SESSION_READ_RANGE(packet->u.d[5], dword, 2);
 			break;
 		case 2:
-			packet->u.d[0] = (dword)function_1959c0(stream, 3);
+			packet->u.d[0] = (dword)bitstream_read_number(stream, 3);
 			break;
 		case 3:
-			packet->u.d[0] = (dword)function_1959c0(stream, 3);
+			packet->u.d[0] = (dword)bitstream_read_number(stream, 3);
 			SESSION_READ_RANGE(packet->u.w[2], short, 3);
 			SESSION_READ_RANGE(packet->u.w[3], short, 1);
 			SESSION_READ_RANGE(packet->u.w[4], short, 2);
 			SESSION_READ_RANGE(packet->u.w[5], short, 3);
 			break;
 		case 4:
-			packet->u.d[0] = (dword)function_1959c0(stream, 5);
-			packet->u.w[2] = (short)function_1959c0(stream, 16);
+			packet->u.d[0] = (dword)bitstream_read_number(stream, 5);
+			packet->u.w[2] = (short)bitstream_read_number(stream, 16);
 			break;
 		case 7:
-			packet->u.d[0] = (dword)function_1959c0(stream, 7);
+			packet->u.d[0] = (dword)bitstream_read_number(stream, 7);
 			SESSION_READ_RANGE(packet->u.w[2], short, 2);
 			break;
 		case 8:
 			SESSION_READ_RANGE(packet->u.w[0], short, 8);
-			packet->u.w[1] = (short)function_1959c0(stream, 16);
-			packet->u.w[2] = (short)function_1959c0(stream, 16);
+			packet->u.w[1] = (short)bitstream_read_number(stream, 16);
+			packet->u.w[2] = (short)bitstream_read_number(stream, 16);
 			break;
 		default:
 			result = false;
@@ -876,7 +895,7 @@ bool function_07d520(s_bitstream *stream, void *part)
 		{
 			s_game_variant checked;
 			memcpy(&checked, packet, sizeof(checked));
-			result = function_19d650(&checked);
+			result = game_variant_validate_or_reset(&checked);
 		}
 	}
 	else
@@ -887,26 +906,27 @@ bool function_07d520(s_bitstream *stream, void *part)
 #undef SESSION_READ_RANGE
 
 
+// Writes a player's properties into a bit stream.
 // @retail 0x7c5a0
-void function_07c5a0(s_bitstream *stream, const void *source)
+void player_properties_encode(s_bitstream *stream, const void *source)
 {
 	const s_player_message_properties *properties = (const s_player_message_properties *)source;
 	for (long i = 0; i < 32; i++)
 	{
 		word character = properties->name[i];
-		function_195720(stream, character, 16);
+		bitstream_write_number(stream, character, 16);
 		if (!character) break;
 	}
-	function_7ee10(stream, &properties->appearance);
+	player_appearance_encode(stream, &properties->appearance);
 	bool has_identity = memcmp(properties->identity, g_440070, sizeof(properties->identity)) != 0;
 	stream_write_bit(stream, has_identity);
 	if (has_identity)
 	{
-		function_1955d0(stream, properties->identity, 96);
+		bitstream_write_buffer(stream, properties->identity, 96);
 		for (long i = 0; i < 16; i++)
 		{
 			word character = properties->group_name[i];
-			function_195720(stream, character, 16);
+			bitstream_write_number(stream, character, 16);
 			if (!character) break;
 		}
 	}
@@ -932,17 +952,17 @@ void function_07c5a0(s_bitstream *stream, const void *source)
 	stream_write_checked(stream, properties->value81, 3);
 }
 
-#include "unknown_059ad0.h"
-#include "unknown_058dd0.h"
+#include "network_session_records.h"
+#include "session_states.h"
 #include "matchmaking_hopper.h"
 
-long function_1931a0(long count, s_surface_description *variant);
-long function_193250(s_surface_description *variant);
-long function_1932c0(s_surface_description *variant);
-long function_193300(s_surface_description *variant);
-bool function_193470(s_surface_description *variant);
-long function_193400(s_surface_description *variant);
-long network_session_get_maximum_players(c_class_58d20 *session);
+long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description *variant);
+long matchmaking_hopper_maximum_party_size(s_surface_description *variant);
+long matchmaking_hopper_get_minimum_players(s_surface_description *variant);
+long matchmaking_hopper_get_player_capacity(s_surface_description *variant);
+bool matchmaking_hopper_is_party_limited(s_surface_description *variant);
+long matchmaking_hopper_get_maximum_imbalance(s_surface_description *variant);
+long network_session_get_maximum_players(c_network_game_session *session);
 bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_parties, long minimum,
 	long maximum, bool use_parties, long player_count, const long *parties, long *imbalance);
 bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool flag_parties,
@@ -950,11 +970,11 @@ bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_
 
 struct s_session_summary;
 long session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index);
-long function_193440(s_surface_description *variant);
-long function_1933d0(s_surface_description *variant);
-long function_1933a0(s_surface_description *variant);
-bool function_1934b0(s_surface_description *variant);
-bool function_1934d0(s_surface_description *variant);
+long matchmaking_hopper_get_team_count(s_surface_description *variant);
+long matchmaking_hopper_minimum_party_team(s_surface_description *variant);
+long matchmaking_hopper_maximum_party_team(s_surface_description *variant);
+bool matchmaking_hopper_has_teams(s_surface_description *variant);
+bool matchmaking_hopper_has_party_teams(s_surface_description *variant);
 
 struct s_ratings_summary
 {
@@ -1006,7 +1026,7 @@ static inline long summary_get_player_value(s_session_summary *summary, long pla
 		{
 			long highest = session_summary_get_machine_highest_value(summary, ratings->groups[player_index]);
 			if (highest != NONE)
-				result = value > function_1931a0(highest, variant) ? value : function_1931a0(highest, variant);
+				result = value > matchmaking_hopper_lowest_matched_rating(highest, variant) ? value : matchmaking_hopper_lowest_matched_rating(highest, variant);
 		}
 	}
 	return result;
@@ -1016,10 +1036,10 @@ static inline long summary_get_player_value(s_session_summary *summary, long pla
 // the parties are here for tools/build.py's inline limit of 71; at retail's 64 a `for` loop and one condition for each
 // group of tests match too (docs/INLINE_LIMIT.md).
 // @retail 0x7e210
-bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
+bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *out)
 {
 	long variant_index = session->get_value_49c8();
-	s_surface_description *variant = function_192e60(variant_index);
+	s_surface_description *variant = matchmaking_hopper_get(variant_index);
 	const s_ratings_summary *summary = (const s_ratings_summary *)session_get_data_4a00(session);
 	long capacity = network_session_get_maximum_players(session);
 	bool result = true;
@@ -1031,9 +1051,9 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 	{
 		if (!variant)
 			result = false;
-		else if (capacity > function_193300(variant))
+		else if (capacity > matchmaking_hopper_get_player_capacity(variant))
 			result = false;
-		else if (capacity < function_1932c0(variant))
+		else if (capacity < matchmaking_hopper_get_minimum_players(variant))
 			result = false;
 	}
 	if (result)
@@ -1116,12 +1136,12 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 			long valid_count = 0;
 			long team_counts[16];
 			memset(team_counts, 0, sizeof(team_counts));
-			if (function_1934d0(variant))
+			if (matchmaking_hopper_has_party_teams(variant))
 			{
 				for (long k = 0; k < out->group_count; k++)
 				{
 					long size = out->total_counts[k];
-					if (size >= function_1933d0(variant) && size <= function_1933a0(variant))
+					if (size >= matchmaking_hopper_minimum_party_team(variant) && size <= matchmaking_hopper_maximum_party_team(variant))
 					{
 						team_counts[size - 1]++;
 						valid_count++;
@@ -1133,14 +1153,14 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 				}
 				if (spread > ratings_party_spread(variant))
 					result = false;
-				if (valid_count > function_193440(variant))
+				if (valid_count > matchmaking_hopper_get_team_count(variant))
 					result = false;
 			}
 			out->add_mask = out->group_mask = 0;
-			if (function_1934d0(variant) && valid_count > 0 && valid_count < function_193440(variant))
+			if (matchmaking_hopper_has_party_teams(variant) && valid_count > 0 && valid_count < matchmaking_hopper_get_team_count(variant))
 			{
 				complete = true;
-				for (long size = function_1933d0(variant); size <= function_1933a0(variant); size++)
+				for (long size = matchmaking_hopper_minimum_party_team(variant); size <= matchmaking_hopper_maximum_party_team(variant); size++)
 				{
 					if (largest - size <= ratings_party_spread(variant) && size - smallest <= ratings_party_spread(variant))
 						out->group_mask |= 1 << (size - 1);
@@ -1149,40 +1169,40 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 			}
 			long team_count = NONE;
 			long team_size = NONE;
-			if (function_1934b0(variant))
+			if (matchmaking_hopper_has_teams(variant))
 			{
-				team_count = function_193440(variant);
+				team_count = matchmaking_hopper_get_team_count(variant);
 				team_size = capacity / team_count;
 			}
-			if (function_1934b0(variant))
+			if (matchmaking_hopper_has_teams(variant))
 			{
-				bool use_parties = function_193470(variant);
-				if (!balance_teams_by_count(team_count, team_size, function_1934d0(variant), function_1933d0(variant),
-					function_1933a0(variant), use_parties, out->player_count, out->groups, &out->imbalance))
+				bool use_parties = matchmaking_hopper_is_party_limited(variant);
+				if (!balance_teams_by_count(team_count, team_size, matchmaking_hopper_has_party_teams(variant), matchmaking_hopper_minimum_party_team(variant),
+					matchmaking_hopper_maximum_party_team(variant), use_parties, out->player_count, out->groups, &out->imbalance))
 					result = false;
 			}
 			else
 				out->imbalance = 0;
 			if (!complete)
 			{
-				long excess = out->imbalance <= function_193400(variant) ? 0 : out->imbalance - function_193400(variant);
+				long excess = out->imbalance <= matchmaking_hopper_get_maximum_imbalance(variant) ? 0 : out->imbalance - matchmaking_hopper_get_maximum_imbalance(variant);
 				if (excess > available)
 					result = false;
 			}
 			if (result && !complete && variant->type != 5)
 			{
-				if (function_193470(variant))
+				if (matchmaking_hopper_is_party_limited(variant))
 				{
-					if (function_1934b0(variant))
+					if (matchmaking_hopper_has_teams(variant))
 					{
 						long minimum = variant->type > 3 ? (variant->type != 4 ? variant->teams.minimum_size : variant->teams.minimum_party_size) : 1;
-						long maximum = function_193250(variant);
-						if (function_1934d0(variant))
-							maximum = function_1933d0(variant) - 1;
+						long maximum = matchmaking_hopper_maximum_party_size(variant);
+						if (matchmaking_hopper_has_party_teams(variant))
+							maximum = matchmaking_hopper_minimum_party_team(variant) - 1;
 						for (long size = minimum; size <= maximum; size++)
 						{
-							if (size <= available && balance_teams_can_add(size, team_count, team_size, function_1934d0(variant),
-								function_1933d0(variant), function_1933a0(variant), true, function_193400(variant), out->player_count, out->groups))
+							if (size <= available && balance_teams_can_add(size, team_count, team_size, matchmaking_hopper_has_party_teams(variant),
+								matchmaking_hopper_minimum_party_team(variant), matchmaking_hopper_maximum_party_team(variant), true, matchmaking_hopper_get_maximum_imbalance(variant), out->player_count, out->groups))
 								out->add_mask |= 1 << (size - 1);
 						}
 					}

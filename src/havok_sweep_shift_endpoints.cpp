@@ -8,18 +8,18 @@
 #include "axis_sweep_2e1090.h"
 #include <xmmintrin.h>
 
-struct endpoint_2e1640
+struct s_havok_shifted_endpoint
 {
 	unsigned short value;
 	unsigned short id;
 };
 
-struct axis_2e1640
+struct s_havok_shifted_axis
 {
-	ELEMENTS_2D91D0_MEMBERS(endpoint_2e1640)
+	ELEMENTS_2D91D0_MEMBERS(s_havok_shifted_endpoint)
 };
 
-struct object_2e1640
+struct s_havok_sweep_box_owner
 {
 	long field_0;
 	long field_4;
@@ -27,7 +27,7 @@ struct object_2e1640
 	void *field_c;
 };
 
-ELEMENTS_2D91D0(pointers_2e1640, void *);
+ELEMENTS_2D91D0(s_havok_clamped_owner_array, void *);
 
 // a float to an integer in the current rounding mode
 __forceinline long round_2e1640(float value)
@@ -41,21 +41,22 @@ __forceinline long round_2e1640(float value)
 	return result;
 }
 
-class class_2e1640
+class c_havok_endpoint_shifter
 {
 public:
 	char unknown0[0x30];
 	float scale[4];
-	object_2e1640 *objects;
+	s_havok_sweep_box_owner *objects;
 	long object_count;
 	long object_capacity;
-	axis_2e1640 axes[3];
+	s_havok_shifted_axis axes[3];
 
-	void function_2e1640(__m128 const *offset, __m128 *applied, pointers_2e1640 *clamped);
+	void havok_sweep_shift_all_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 };
 
+// Shifts all endpoints by an offset in whole steps, clamps them and lists the owners of clamped boxes.
 // @retail 0x2e1640
-void class_2e1640::function_2e1640(__m128 const *offset, __m128 *applied, pointers_2e1640 *clamped)
+void c_havok_endpoint_shifter::havok_sweep_shift_all_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped)
 {
 	__declspec(align(16)) float shifted[4];
 	*(__m128 *)shifted = *offset;
@@ -72,10 +73,10 @@ void class_2e1640::function_2e1640(__m128 const *offset, __m128 *applied, pointe
 	for (k = 0; k < 3; k++)
 	{
 		long step = steps[k];
-		axis_2e1640 *axis = &axes[k];
+		s_havok_shifted_axis *axis = &axes[k];
 		for (long j = 1; j < axis->size - 1; j++)
 		{
-			endpoint_2e1640 *endpoint = &axis->data[j];
+			s_havok_shifted_endpoint *endpoint = &axis->data[j];
 			long value = endpoint->value;
 			if (value > 1 && value < 0xfffc)
 			{
@@ -96,7 +97,7 @@ void class_2e1640::function_2e1640(__m128 const *offset, __m128 *applied, pointe
 	}
 }
 
-void class_2e1090::shift_endpoints(__m128 const *offset, __m128 *applied, pointers_2e1640 *clamped)
+void c_havok_axis_sweep::shift_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped)
 {
-	((class_2e1640 *)this)->function_2e1640(offset, applied, clamped);
+	((c_havok_endpoint_shifter *)this)->havok_sweep_shift_all_endpoints(offset, applied, clamped);
 }

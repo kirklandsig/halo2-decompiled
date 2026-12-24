@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_1967D0.CPP: game speed (the input recording: counter clamps, the
+/* GAME_RESULTS_RECORD_AND_UPDATES.CPP: game speed (the input recording: counter clamps, the
    snapshot of the input state into a record, and the packet codecs that
    write a record's changes into a bit stream and merge them back) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "bitstream.h"
 #include "input_record.h"
@@ -102,8 +102,9 @@ s_counter_bits g_46ddc0[86] =
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
+// Adds to a statistic of a player, a team or both, held within the limits of that statistic.
 // @retail 0x001967d0
-void function_1967d0(long a, long c, long b, long delta)
+void game_results_add_statistic(long a, long c, long b, long delta)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -122,8 +123,9 @@ void function_1967d0(long a, long c, long b, long delta)
 	}
 }
 
+// Sets a statistic of a player, a team or both, held within the limits of that statistic.
 // @retail 0x001968b0
-void function_1968b0(long a, long c, long b, long value)
+void game_results_set_statistic(long a, long c, long b, long value)
 {
 	if (g_510ca0 && !g_510ca1)
 	{
@@ -142,8 +144,9 @@ void function_1968b0(long a, long c, long b, long value)
 	}
 }
 
+// Reads a statistic of a player or a team, whether or not the results are final.
 // @retail 0x00196960
-long function_196960(long a, long b, long c)
+long game_results_peek_statistic(long a, long b, long c)
 {
 	long result = NONE;
 	if (a != NONE)
@@ -153,8 +156,9 @@ long function_196960(long a, long b, long c)
 	return result;
 }
 
+// Copies the times, players, teams, statistics and machines of the results into a record to compare and send.
 // @retail 0x00197360
-void function_197360(s_input_record *record)
+void game_results_take_snapshot(s_input_record *record)
 {
 	memset(record, 0, sizeof(*record));
 	record->flag1 = g_511020.flag;
@@ -171,8 +175,9 @@ void function_197360(s_input_record *record)
 	memcpy(record->addresses, g_51e8d4, sizeof(record->addresses));
 }
 
+// Writes a list of counters: a bit for each, and the value of those that changed in its own number of bits.
 // @retail 0x00197480
-void function_197480(s_bitstream *stream, s_input_counter *counters, long count, s_counter_bits *ranges)
+void game_results_counters_encode(s_bitstream *stream, s_input_counter *counters, long count, s_counter_bits *ranges)
 {
 	long i;
 	for (i = 0; i < count; i++)
@@ -186,8 +191,9 @@ void function_197480(s_bitstream *stream, s_input_counter *counters, long count,
 	}
 }
 
+// Reads a list of changed counters; false if a value is above the maximum of its statistic.
 // @retail 0x00197590
-bool function_197590(s_bitstream *stream, s_input_counter *counters, long count, s_counter_bits *ranges)
+bool game_results_counters_decode(s_bitstream *stream, s_input_counter *counters, long count, s_counter_bits *ranges)
 {
 	bool result = true;
 	long i;
@@ -196,7 +202,7 @@ bool function_197590(s_bitstream *stream, s_input_counter *counters, long count,
 		counters[i].flag = stream_read_bit(stream);
 		if (counters[i].flag)
 		{
-			long value = function_1959c0(stream, ranges[i].bits) + ranges[i].minimum;
+			long value = bitstream_read_number(stream, ranges[i].bits) + ranges[i].minimum;
 			result = result && value <= ranges[i].maximum;
 			counters[i].value = value;
 		}
@@ -206,7 +212,7 @@ bool function_197590(s_bitstream *stream, s_input_counter *counters, long count,
 
 /* writes an update (198540) into the bit stream */
 // @retail 0x197680
-void function_197680(s_bitstream *stream, void *results)
+void game_results_update_encode(s_bitstream *stream, void *results)
 {
 	s_input_update *update = (s_input_update *)results;
 	long i;
@@ -214,10 +220,10 @@ void function_197680(s_bitstream *stream, void *results)
 
 	stream_write_bit(stream, update->flag0);
 	if (update->flag0)
-		function_1955d0(stream, &update->value4, 32);
+		bitstream_write_buffer(stream, &update->value4, 32);
 	stream_write_bit(stream, update->flag8);
 	if (update->flag8)
-		function_1955d0(stream, &update->valuec, 32);
+		bitstream_write_buffer(stream, &update->valuec, 32);
 
 	for (i = 0; i < 16; i++)
 	{
@@ -229,7 +235,7 @@ void function_197680(s_bitstream *stream, void *results)
 			stream_write_bit(stream, device->full);
 			if (device->full)
 			{
-				function_1955d0(stream, &device->view, sizeof(device->view) * 8);
+				bitstream_write_buffer(stream, &device->view, sizeof(device->view) * 8);
 			}
 			else
 			{
@@ -249,13 +255,13 @@ void function_197680(s_bitstream *stream, void *results)
 			stream_write_bit(stream, entry->full);
 			if (entry->full)
 			{
-				function_1955d0(stream, &entry->entry, sizeof(entry->entry) * 8);
+				bitstream_write_buffer(stream, &entry->entry, sizeof(entry->entry) * 8);
 			}
 			else
 			{
 				stream_write_bit(stream, entry->entry.active);
 				stream_write_checked(stream, (char)entry->entry.unknown01 + 1, 5);
-				function_195720(stream, entry->entry.value & 0xffff, 16);
+				bitstream_write_number(stream, entry->entry.value & 0xffff, 16);
 			}
 		}
 	}
@@ -266,15 +272,15 @@ void function_197680(s_bitstream *stream, void *results)
 
 		stream_write_bit(stream, group->flag0);
 		if (group->flag0)
-			function_197480(stream, group->first, 45, g_46ddc0);
+			game_results_counters_encode(stream, group->first, 45, g_46ddc0);
 		stream_write_bit(stream, group->flag1);
 		if (group->flag1)
-			function_197480(stream, group->second, 32, &g_46ddc0[54]);
+			game_results_counters_encode(stream, group->second, 32, &g_46ddc0[54]);
 		for (j = 0; j < 45; j++)
 		{
 			stream_write_bit(stream, group->entries[j].flag);
 			if (group->entries[j].flag)
-				function_197480(stream, group->entries[j].counters, 7, &g_46ddc0[45]);
+				game_results_counters_encode(stream, group->entries[j].counters, 7, &g_46ddc0[45]);
 		}
 	}
 
@@ -286,7 +292,7 @@ void function_197680(s_bitstream *stream, void *results)
 
 			stream_write_bit(stream, pair->flag);
 			if (pair->flag)
-				function_197480(stream, pair->counters, 2, &g_46ddc0[52]);
+				game_results_counters_encode(stream, pair->counters, 2, &g_46ddc0[52]);
 		}
 	}
 
@@ -296,7 +302,7 @@ void function_197680(s_bitstream *stream, void *results)
 
 		stream_write_bit(stream, counters->flag);
 		if (counters->flag)
-			function_197480(stream, counters->counters, 45, g_46ddc0);
+			game_results_counters_encode(stream, counters->counters, 45, g_46ddc0);
 	}
 
 	for (i = 0; i < 16; i++)
@@ -306,7 +312,7 @@ void function_197680(s_bitstream *stream, void *results)
 		stream_write_bit(stream, address->flag);
 		if (address->flag)
 		{
-			function_1955d0(stream, address->address.data, 48);
+			bitstream_write_buffer(stream, address->address.data, 48);
 			stream_write_bit(stream, address->address.data[6]);
 			stream_write_bit(stream, address->address.data[7]);
 			stream_write_bit(stream, address->address.data[9]);
@@ -319,7 +325,7 @@ void function_197680(s_bitstream *stream, void *results)
 /* reads a 16 bit signed value */
 static inline short stream_read_short(s_bitstream *stream)
 {
-	long value = function_1959c0(stream, 16);
+	long value = bitstream_read_number(stream, 16);
 
 	if (value & 0x8000)
 		value |= 0xffff0000;
@@ -329,7 +335,7 @@ static inline short stream_read_short(s_bitstream *stream)
 /* reads an update (197680) from the bit stream; false when a counter is out
    of its range or the stream ran out */
 // @retail 0x197d80
-byte function_197d80(s_bitstream *stream, void *results)
+byte game_results_update_decode(s_bitstream *stream, void *results)
 {
 	s_input_update *update = (s_input_update *)results;
 	bool success = true;
@@ -337,12 +343,12 @@ byte function_197d80(s_bitstream *stream, void *results)
 	long j;
 
 	memset(update, 0, sizeof(*update));
-	update->flag0 = function_1957d0(stream);
+	update->flag0 = bitstream_read_flag(stream);
 	if (update->flag0)
-		function_195820(stream, &update->value4, 32);
-	update->flag8 = function_1957d0(stream);
+		bitstream_read_buffer(stream, &update->value4, 32);
+	update->flag8 = bitstream_read_flag(stream);
 	if (update->flag8)
-		function_195820(stream, &update->valuec, 32);
+		bitstream_read_buffer(stream, &update->valuec, 32);
 
 	for (i = 0; i < 16; i++)
 	{
@@ -354,12 +360,12 @@ byte function_197d80(s_bitstream *stream, void *results)
 			device->full = stream_read_bit(stream);
 			if (device->full)
 			{
-				function_195820(stream, &device->view, sizeof(device->view) * 8);
+				bitstream_read_buffer(stream, &device->view, sizeof(device->view) * 8);
 			}
 			else
 			{
 				device->view.active = stream_read_bit(stream);
-				device->view.button = (char)function_1959c0(stream, 5) - 1;
+				device->view.button = (char)bitstream_read_number(stream, 5) - 1;
 			}
 		}
 	}
@@ -374,12 +380,12 @@ byte function_197d80(s_bitstream *stream, void *results)
 			entry->full = stream_read_bit(stream);
 			if (entry->full)
 			{
-				function_195820(stream, &entry->entry, sizeof(entry->entry) * 8);
+				bitstream_read_buffer(stream, &entry->entry, sizeof(entry->entry) * 8);
 			}
 			else
 			{
 				entry->entry.active = stream_read_bit(stream);
-				entry->entry.unknown01 = (char)function_1959c0(stream, 5) - 1;
+				entry->entry.unknown01 = (char)bitstream_read_number(stream, 5) - 1;
 				entry->entry.value = stream_read_short(stream);
 			}
 		}
@@ -391,15 +397,15 @@ byte function_197d80(s_bitstream *stream, void *results)
 
 		group->flag0 = stream_read_bit(stream);
 		if (group->flag0)
-			success = success && function_197590(stream, group->first, 45, g_46ddc0);
+			success = success && game_results_counters_decode(stream, group->first, 45, g_46ddc0);
 		group->flag1 = stream_read_bit(stream);
 		if (group->flag1)
-			success = success && function_197590(stream, group->second, 32, &g_46ddc0[54]);
+			success = success && game_results_counters_decode(stream, group->second, 32, &g_46ddc0[54]);
 		for (j = 0; j < 45; j++)
 		{
 			group->entries[j].flag = stream_read_bit(stream);
 			if (group->entries[j].flag)
-				success = success && function_197590(stream, group->entries[j].counters, 7, &g_46ddc0[45]);
+				success = success && game_results_counters_decode(stream, group->entries[j].counters, 7, &g_46ddc0[45]);
 		}
 	}
 
@@ -411,7 +417,7 @@ byte function_197d80(s_bitstream *stream, void *results)
 
 			pair->flag = stream_read_bit(stream);
 			if (pair->flag)
-				success = success && function_197590(stream, pair->counters, 2, &g_46ddc0[52]);
+				success = success && game_results_counters_decode(stream, pair->counters, 2, &g_46ddc0[52]);
 		}
 	}
 
@@ -421,7 +427,7 @@ byte function_197d80(s_bitstream *stream, void *results)
 
 		counters->flag = stream_read_bit(stream);
 		if (counters->flag)
-			success = success && function_197590(stream, counters->counters, 45, g_46ddc0);
+			success = success && game_results_counters_decode(stream, counters->counters, 45, g_46ddc0);
 	}
 
 	for (i = 0; i < 16; i++)
@@ -431,7 +437,7 @@ byte function_197d80(s_bitstream *stream, void *results)
 		address->flag = stream_read_bit(stream);
 		if (address->flag)
 		{
-			function_195820(stream, address->address.data, 48);
+			bitstream_read_buffer(stream, address->address.data, 48);
 			address->address.data[6] = stream_read_bit(stream);
 			address->address.data[7] = stream_read_bit(stream);
 			address->address.data[9] = stream_read_bit(stream);
@@ -443,8 +449,9 @@ byte function_197d80(s_bitstream *stream, void *results)
 	return success && !stream_overflowed(stream);
 }
 
+// Marks and copies the counters that differ from the previous ones; true if any does.
 // @retail 0x001984e0
-bool function_1984e0(s_input_counter *current, long count, s_input_counter *previous, s_input_counter *out)
+bool game_results_counters_find_changes(s_input_counter *current, long count, s_input_counter *previous, s_input_counter *out)
 {
 	bool changed = false;
 	long i;
@@ -468,7 +475,7 @@ bool function_1984e0(s_input_counter *current, long count, s_input_counter *prev
    changed values, and the whole device or entry when more than its active
    flag and button (or value) changed */
 // @retail 0x198540
-void __stdcall function_198540(s_input_record const *previous, s_input_record const *current, s_input_update *update)
+void __stdcall game_results_build_update(s_input_record const *previous, s_input_record const *current, s_input_update *update)
 {
 	long i;
 	long j;
@@ -541,11 +548,11 @@ void __stdcall function_198540(s_input_record const *previous, s_input_record co
 
 	for (i = 0; i < 16; i++)
 	{
-		update->groups[i].flag0 = function_1984e0((s_input_counter *)current->groups[i], 45, (s_input_counter *)previous->groups[i], update->groups[i].first);
-		update->groups[i].flag1 = function_1984e0((s_input_counter *)&current->groups[i][45], 32, (s_input_counter *)&previous->groups[i][45], update->groups[i].second);
+		update->groups[i].flag0 = game_results_counters_find_changes((s_input_counter *)current->groups[i], 45, (s_input_counter *)previous->groups[i], update->groups[i].first);
+		update->groups[i].flag1 = game_results_counters_find_changes((s_input_counter *)&current->groups[i][45], 32, (s_input_counter *)&previous->groups[i][45], update->groups[i].second);
 		for (j = 0; j < 45; j++)
 		{
-			update->groups[i].entries[j].flag = function_1984e0((s_input_counter *)&current->groups[i][78 + j * 8], 7, (s_input_counter *)&previous->groups[i][78 + j * 8], update->groups[i].entries[j].counters);
+			update->groups[i].entries[j].flag = game_results_counters_find_changes((s_input_counter *)&current->groups[i][78 + j * 8], 7, (s_input_counter *)&previous->groups[i][78 + j * 8], update->groups[i].entries[j].counters);
 		}
 	}
 
@@ -553,13 +560,13 @@ void __stdcall function_198540(s_input_record const *previous, s_input_record co
 	{
 		for (j = 0; j < 16; j++)
 		{
-			update->pairs[i][j].flag = function_1984e0((s_input_counter *)current->pairs[i][j], 2, (s_input_counter *)previous->pairs[i][j], update->pairs[i][j].counters);
+			update->pairs[i][j].flag = game_results_counters_find_changes((s_input_counter *)current->pairs[i][j], 2, (s_input_counter *)previous->pairs[i][j], update->pairs[i][j].counters);
 		}
 	}
 
 	for (i = 0; i < 16; i++)
 	{
-		update->counters[i].flag = function_1984e0((s_input_counter *)current->counters[i], 45, (s_input_counter *)previous->counters[i], update->counters[i].counters);
+		update->counters[i].flag = game_results_counters_find_changes((s_input_counter *)current->counters[i], 45, (s_input_counter *)previous->counters[i], update->counters[i].counters);
 	}
 
 	for (i = 0; i < 16; i++)
@@ -580,7 +587,7 @@ void __stdcall function_198540(s_input_record const *previous, s_input_record co
 }
 
 /* copies the counters an update flags into the record's counters */
-static inline void counters_apply_1988e0(s_input_counter *counters, long count, s_input_counter const *update)
+static inline void game_results_counters_apply_changes(s_input_counter *counters, long count, s_input_counter const *update)
 {
 	long i;
 
@@ -597,7 +604,7 @@ static inline void counters_apply_1988e0(s_input_counter *counters, long count, 
    (the first group loop's `[eax + edi]` and the entries block's `add edx, eax; lea eax, [edx + ecx + 0xc6c]`)
    come out only with this count */
 // @retail 0x001988e0
-void function_1988e0(s_input_record *record, s_input_update *update)
+void game_results_apply_update(s_input_record *record, s_input_update *update)
 {
 	record->flag1 = update->flag0;
 	if (record->flag1)
@@ -638,13 +645,13 @@ void function_1988e0(s_input_record *record, s_input_update *update)
 		s_counter_group_update *group = &update->groups[i];
 
 		if (group->flag0)
-			counters_apply_1988e0(record->groups[i], 45, group->first);
+			game_results_counters_apply_changes(record->groups[i], 45, group->first);
 		if (group->flag1)
-			counters_apply_1988e0(&record->groups[i][45], 32, group->second);
+			game_results_counters_apply_changes(&record->groups[i][45], 32, group->second);
 		for (long j = 0; j < 45; j++)
 		{
 			if (group->entries[j].flag)
-				counters_apply_1988e0(&record->groups[i][78 + j * 8], 7, group->entries[j].counters);
+				game_results_counters_apply_changes(&record->groups[i][78 + j * 8], 7, group->entries[j].counters);
 		}
 	}
 
@@ -657,7 +664,7 @@ void function_1988e0(s_input_record *record, s_input_update *update)
 			if (pair->flag)
 			{
 				for (long k = 0; k < 2; k++)
-					counters_apply_1988e0(record->pairs[i][j], 2, pair->counters);
+					game_results_counters_apply_changes(record->pairs[i][j], 2, pair->counters);
 			}
 		}
 	}
@@ -667,7 +674,7 @@ void function_1988e0(s_input_record *record, s_input_update *update)
 		s_counters_update *group = &update->counters[i];
 
 		if (group->flag)
-			counters_apply_1988e0(record->counters[i], 45, group->counters);
+			game_results_counters_apply_changes(record->counters[i], 45, group->counters);
 	}
 
 	for (long i = 0; i < 16; i++)
@@ -679,8 +686,9 @@ void function_1988e0(s_input_record *record, s_input_update *update)
 	}
 }
 
+// Tells whether a player sorts after another: by a worse standing, or by a lower score when equal.
 // @retail 0x00199010
-bool __stdcall function_199010(long a, long b, const void *context)
+bool __stdcall game_results_player_is_ranked_below(long a, long b, const void *context)
 {
 	long result = input_device(a)->button - input_device(b)->button;
 	if (result == 0)
@@ -688,8 +696,9 @@ bool __stdcall function_199010(long a, long b, const void *context)
 	return result > 0;
 }
 
+// Tells whether a team sorts after another: by a worse standing, or by a lower score when equal.
 // @retail 0x00199060
-bool __stdcall function_199060(long a, long b, const void *context)
+bool __stdcall game_results_team_is_ranked_below(long a, long b, const void *context)
 {
 	long result = (char)g_511a74[a].unknown01 - (char)g_511a74[b].unknown01;
 	if (result == 0)
@@ -702,7 +711,7 @@ bool __stdcall function_199060(long a, long b, const void *context)
 
 /* lists the active devices and the active entries, each sorted */
 // @retail 0x1990b0
-void function_1990b0(long *devices, long *device_count, long *entry_count, long *entries)
+void game_results_list_players_and_teams(long *devices, long *device_count, long *entry_count, long *entries)
 {
 	if (g_510cb0 && g_510cb1)
 	{
@@ -717,7 +726,7 @@ void function_1990b0(long *devices, long *device_count, long *entry_count, long 
 		{
 			c_array_sorter sorter;
 
-			sorter.sort_4byte(devices, *device_count, function_199010, 0);
+			sorter.sort_4byte(devices, *device_count, game_results_player_is_ranked_below, 0);
 		}
 
 		*entry_count = 0;
@@ -729,7 +738,7 @@ void function_1990b0(long *devices, long *device_count, long *entry_count, long 
 		{
 			c_array_sorter sorter;
 
-			sorter.sort_4byte(entries, *entry_count, function_199060, 0);
+			sorter.sort_4byte(entries, *entry_count, game_results_team_is_ranked_below, 0);
 		}
 	}
 	else
@@ -749,8 +758,9 @@ struct s_address_table
 	} entries[16];
 };
 
+// Puts a machine address into the first free place of the results; returns its index, or -1 when full.
 // @retail 0x001991f0
-long function_1991f0(s_address_table *table, byte const *address)
+long game_results_add_machine(s_address_table *table, byte const *address)
 {
 	long index = NONE;
 	dword i;
@@ -771,8 +781,9 @@ long function_1991f0(s_address_table *table, byte const *address)
 	return index;
 }
 
+// Finds the place of a machine in the results by its address, or -1.
 // @retail 0x00199250
-long function_199250(s_address_table *table, byte const *address)
+long game_results_find_machine(s_address_table *table, byte const *address)
 {
 	long result = NONE;
 	dword i;
@@ -785,13 +796,14 @@ long function_199250(s_address_table *table, byte const *address)
 }
 
 
+// Gets a statistic of a player or a team once the results are final, or -1.
 // @retail 0x1969a0
-long function_1969a0(long a, long c, long b)
+long game_results_get_statistic(long a, long c, long b)
 {
 	long result = NONE;
 	if (g_510cb0 && g_510cb1)
 	{
-		result = function_196960(a, b, c);
+		result = game_results_peek_statistic(a, b, c);
 	}
 	return result;
 }
@@ -803,8 +815,9 @@ struct s_results_globals_view
 	s_input_address addresses[16];
 };
 
+// Finds the machine in the results that hosts the game at present, or -1.
 // @retail 0x199290
-long function_199290(byte *results)
+long game_results_find_host_machine(byte *results)
 {
 	s_results_globals_view *view = (s_results_globals_view *)results;
 	long result = NONE;
@@ -871,8 +884,9 @@ static inline s_machine_player *machine_player_try_get(long index)
 	return 0;
 }
 
+// Notes which machine each player is on, drops the machines without players and adds the new ones.
 // @retail 0x199310
-void function_199310(byte *results)
+void game_results_update_player_machines(byte *results)
 {
 	s_machine_addresses machines = ((s_machine_table_view *)g_4e8c20)->machines;
 	s_results_players_view *view = (s_results_players_view *)results;
@@ -886,7 +900,7 @@ void function_199310(byte *results)
 		s_machine_player *player = machine_player_try_get(i);
 
 		if (player && player->machine_index != NONE)
-			view->players[i].address_index = (byte)function_199250(table, machines.addresses[player->machine_index]);
+			view->players[i].address_index = (byte)game_results_find_machine(table, machines.addresses[player->machine_index]);
 		if (view->players[i].active && view->players[i].address_index != 0xff)
 			used |= 1 << view->players[i].address_index;
 	}
@@ -903,26 +917,26 @@ void function_199310(byte *results)
 
 		if (player && player->machine_index != NONE && view->players[j].address_index == 0xff)
 		{
-			view->players[j].address_index = (byte)function_199250(table, machines.addresses[player->machine_index]);
+			view->players[j].address_index = (byte)game_results_find_machine(table, machines.addresses[player->machine_index]);
 			if (view->players[j].address_index == 0xff)
-				view->players[j].address_index = (byte)function_1991f0(table, machines.addresses[player->machine_index]);
+				view->players[j].address_index = (byte)game_results_add_machine(table, machines.addresses[player->machine_index]);
 		}
 	}
 }
 
 #include "online_round_state.h"
 
-long __stdcall function_73b10(long a, long b);
-void function_73ca0(byte *results);
-void __stdcall function_b3e90(byte *results);
-void function_232d77(void);
+long __stdcall online_round_get_status(long a, long b);
+void online_round_report_results(byte *results);
+void __stdcall online_result_upload_game_results(byte *results);
+void postgame_statistics_build_rows(void);
 
-#include "unknown_157450.h"
+#include "game_engine_shared_rules.h"
 
 struct s_score_display;
-void function_23f3e0(s_score_display *display, long mode, bool fallback);
-long function_1587f0(long team);
-void function_199460(void);
+void game_engine_build_standings(s_score_display *display, long mode, bool fallback);
+long statborg_get_team_score(long team);
+void game_results_set_start_time(void);
 struct s_network_observer;
 struct s_simulation_world_owner;
 struct s_session_machine_address;
@@ -931,7 +945,7 @@ long simulation_watcher_find_machine(s_simulation_world_owner const *watcher, s_
 long network_observer_find_channel_by_machine(s_network_observer *observer, long owner, s_session_machine_address const *address);
 
 /* the players and teams in the order of their ranks (0x6c bytes, filled by 0x23f3e0) */
-struct s_results_ranking_195ed0
+struct s_results_ranking
 {
 	long players[16];
 	short teams[8];
@@ -942,7 +956,7 @@ struct s_results_ranking_195ed0
 };
 
 /* a player's record in the game results (0xa4 bytes, sixteen from 0x511034) */
-struct s_results_player_195ed0
+struct s_game_results_player
 {
 	bool active;
 	byte address_index;
@@ -962,22 +976,22 @@ struct s_results_player_195ed0
 
 /* inline copies of game_engine_team_is_active (0x161e60) and of the team
    score (0x1587f0), which retail inlines here */
-static __forceinline bool team_is_active_195ed0(long team)
+static __forceinline bool game_results_team_is_in_game(long team)
 {
 	bool result = false;
 
-	if (function_x340af0() && team >= 0 && team < 8)
+	if (game_engine_is_team_variant() && team >= 0 && team < 8)
 	{
-		result = (function_xaee93d()->team_mask & (1 << team)) != 0;
+		result = (game_engine_multiplayer_state()->team_mask & (1 << team)) != 0;
 	}
 	return result;
 }
 
-static __forceinline long team_score_195ed0(long team)
+static __forceinline long game_results_read_running_team_score(long team)
 {
 	long result = NONE;
 
-	if (game_engine_statborg_inline() && function_x340af0() && team_is_active_195ed0(team))
+	if (game_engine_statborg_inline() && game_engine_is_team_variant() && game_results_team_is_in_game(team))
 	{
 		result = game_engine_statborg_inline()->teams[team].score;
 	}
@@ -992,13 +1006,13 @@ static __forceinline long team_score_195ed0(long team)
 // (this function is their only caller), the rank loop's team is a short, and the third team-score read is the call
 // to 0x1587f0 that retail keeps out of line.
 // @retail 0x195ed0
-void function_195ed0(void)
+void game_results_update(void)
 {
 	if (g_510ca0 && !g_510cb1)
 	{
 		if (!g_511020.flag)
 		{
-			function_199460();
+			game_results_set_start_time();
 		}
 		long team = 0;
 		while (team < 16)
@@ -1022,7 +1036,7 @@ void function_195ed0(void)
 
 			if (player)
 			{
-				s_results_player_195ed0 *record = (s_results_player_195ed0 *)((s_input_device_view *)((byte *)g_game_results.input.entries + 4) + index);
+				s_game_results_player *record = (s_game_results_player *)((s_input_device_view *)((byte *)g_game_results.input.entries + 4) + index);
 
 				memcpy(&record->configuration, (byte *)player + 0x44, sizeof(record->configuration));
 				record->address_index = 0xff;
@@ -1045,26 +1059,26 @@ void function_195ed0(void)
 				g_511bf4.groups[index][0].value = 1;
 			}
 		}
-		if ((bool)((function_xaee93d()->flags >> 5) & 1))
+		if ((bool)((game_engine_multiplayer_state()->flags >> 5) & 1))
 		{
-			s_results_ranking_195ed0 ranking;
+			s_results_ranking ranking;
 			long rank;
 
-			function_23f3e0((s_score_display *)&ranking, 1, false);
+			game_engine_build_standings((s_score_display *)&ranking, 1, false);
 			for (rank = 0; rank < ranking.team_count; rank++)
 			{
 				short team = ranking.teams[rank];
 				s_input_entry *entry = &g_511a74[team];
 
 				entry->unknown01 = ranking.team_ranks[rank] / 2;
-				entry->value = (short)(team_score_195ed0(team) < 0 ? 0 : (team_score_195ed0(team) > 0x7fff ? 0x7fff : function_1587f0(team)));
+				entry->value = (short)(game_results_read_running_team_score(team) < 0 ? 0 : (game_results_read_running_team_score(team) > 0x7fff ? 0x7fff : statborg_get_team_score(team)));
 			}
 			for (rank = 0; rank < ranking.player_count; rank++)
 			{
-				((s_results_player_195ed0 *)((s_input_device_view *)((byte *)g_game_results.input.entries + 4) + (ranking.players[rank] & 0xffff)))->rank = ranking.player_ranks[rank] / 2;
+				((s_game_results_player *)((s_input_device_view *)((byte *)g_game_results.input.entries + 4) + (ranking.players[rank] & 0xffff)))->rank = ranking.player_ranks[rank] / 2;
 			}
 		}
-		function_199310(&g_510cb0);
+		game_results_update_player_machines(&g_510cb0);
 		for (long index = 0; index < 16; index++)
 		{
 			s_input_address *address = &g_51e8d4[index];
@@ -1106,22 +1120,22 @@ void function_195ed0(void)
 /* starts the game results: the host records its own address and the
    results go to the session's link */
 // @retail 0x196390
-void function_196390(void)
+void game_results_finish(void)
 {
 	g_510cb1 = true;
 	if (2 == g_4e6948->state)
 	{
 		long index;
-		index = function_199290(&g_510cb0);
+		index = game_results_find_host_machine(&g_510cb0);
 		bool local = false;
 
 		if (index != NONE)
 		{
-			local = function_199250((s_address_table *)&g_510cb0, g_4cf7cc) == index;
+			local = game_results_find_machine((s_address_table *)&g_510cb0, g_4cf7cc) == index;
 		}
-		if (function_73b10(g_510de0, g_510de4) == 2)
+		if (online_round_get_status(g_510de0, g_510de4) == 2)
 		{
-			function_73ca0(&g_510cb0);
+			online_round_report_results(&g_510cb0);
 		}
 		else if (g_510518)
 		{
@@ -1132,15 +1146,16 @@ void function_196390(void)
 		{
 			if (!g_510cb2)
 			{
-				function_b3e90(&g_510cb0);
+				online_result_upload_game_results(&g_510cb0);
 			}
 		}
 	}
-	function_232d77();
+	postgame_statistics_build_rows();
 }
 
+// Stops recording when the map is left, and closes results that are not final as cut short.
 // @retail 0x195e90
-void function_195e90(void)
+void game_results_finish_incomplete(void)
 {
 	if (g_55e4d0[g_4e9ae8->engine_index])
 	{
@@ -1151,14 +1166,14 @@ void function_195e90(void)
 		if (!g_510cb1)
 		{
 			g_510cb2 = true;
-			function_196390();
+			game_results_finish();
 		}
 	}
 }
 
 /* plays the record of one tick back into the input globals */
 // @retail 0x1973f0
-void function_1973f0(s_input_record *record)
+void game_results_load_snapshot(s_input_record *record)
 {
 	if (!g_510cb1)
 	{
@@ -1172,15 +1187,16 @@ void function_1973f0(s_input_record *record)
 		memcpy(g_51e8d4, record->addresses, sizeof(record->addresses));
 		if (record->flag0)
 		{
-			function_196390();
+			game_results_finish();
 		}
 	}
 }
 
+// Stores the time the game started and marks the machine that hosted it then.
 // @retail 0x199460
-void function_199460(void)
+void game_results_set_start_time(void)
 {
-	long index = function_199290(&g_510cb0);
+	long index = game_results_find_host_machine(&g_510cb0);
 
 	g_511020.flag = true;
 	g_511020.value = time(NULL);
@@ -1190,8 +1206,9 @@ void function_199460(void)
 	}
 }
 
+// Marks one machine of the results as the host and clears the mark of all others.
 // @retail 0x1994a0
-void function_1994a0(long index)
+void game_results_set_host_machine(long index)
 {
 	long i;
 
@@ -1204,18 +1221,18 @@ void function_1994a0(long index)
 	}
 }
 
-/* retail calls function_1994a0 here; LTCG inlines it in this build */
+/* retail calls game_results_set_host_machine here; LTCG inlines it in this build */
 // @retail 0x196430
-void function_196430(void)
+void game_results_set_end_time(void)
 {
-	long index = function_199290(&g_510cb0);
+	long index = game_results_find_host_machine(&g_510cb0);
 
 	g_511028.flag = true;
 	g_511028.value = time(NULL);
 	if (index == NONE)
 	{
-		index = function_199250((s_address_table *)&g_510cb0, g_4cf7cc);
-		function_1994a0(index);
+		index = game_results_find_machine((s_address_table *)&g_510cb0, g_4cf7cc);
+		game_results_set_host_machine(index);
 	}
 }
 
@@ -1248,8 +1265,8 @@ struct s_counter_pair
 	s_input_counter counters[2];
 };
 
-/* the samples' two player indices (unknown_196d20.cpp) */
-struct s_196d20_sample
+/* the samples' two player indices (game_results_recording.cpp) */
+struct s_game_results_event_words
 {
 	dword data[9];
 };
@@ -1261,7 +1278,7 @@ struct s_record_sample
 	byte unknown03[0x24 - 3];
 };
 
-#define g_515c34 (*(s_196d20_sample (*)[1000])g_game_results.samples)
+#define g_515c34 (*(s_game_results_event_words (*)[1000])g_game_results.samples)
 
 static inline s_record_player *record_player_try_get(long index)
 {
@@ -1295,7 +1312,7 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 /* the players changed: moves each player's devices, counters and samples
    from the slot of its identifier to its own index */
 // @retail 0x196470
-void function_196470(void)
+void game_results_rearrange_players(void)
 {
 	if (g_510ca0 && !g_510cb1)
 	{
@@ -1405,7 +1422,7 @@ void function_196470(void)
 					*player = NONE;
 			}
 		}
-		function_199310(&g_510cb0);
+		game_results_update_player_machines(&g_510cb0);
 	}
 }
 
@@ -1418,7 +1435,7 @@ struct s_results_player
 	byte unknown34[0x21c - 0x34];
 };
 
-point3f *function_b9dd0(long object_index, point3f *result);
+point3f *object_get_world_position(long object_index, point3f *result);
 
 inline long results_player_unit(s_results_player const *player)
 {
@@ -1435,7 +1452,7 @@ inline long results_player_unit(s_results_player const *player)
 /* where a player's unit, or its dead unit, is. Retail passes position on the
    stack: reading it through its address keeps it there */
 // @retail 0x1994d0
-bool function_1994d0(long player_index, point3f *position)
+bool player_get_body_position(long player_index, point3f *position)
 {
 	bool result = false;
 	s_results_player *player = (s_results_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_results_player));
@@ -1444,7 +1461,7 @@ bool function_1994d0(long player_index, point3f *position)
 
 	if (unit_index != NONE)
 	{
-		function_b9dd0(unit_index, *position_reference);
+		object_get_world_position(unit_index, *position_reference);
 		result = true;
 	}
 
@@ -1454,7 +1471,7 @@ bool game_engine_team_is_active(long team);
 
 /* marks every active team as in the game */
 // @retail 0x196780
-void function_196780(void)
+void game_results_mark_active_teams(void)
 {
 	if (g_510ca0 && !g_510cb1)
 	{
@@ -1475,11 +1492,11 @@ void function_196780(void)
 // This core body remains disabled until that storage has one valid binding.
 
 #include "matchmaking_hopper.h"
-#include "unknown_067e10.h"
+#include "simulation_view_records.h"
 
-s_surface_description *function_192e60(long index);
-bool function_193470(s_surface_description *p);
-bool function_1934b0(s_surface_description *p);
+s_surface_description *matchmaking_hopper_get(long index);
+bool matchmaking_hopper_is_party_limited(s_surface_description *p);
+bool matchmaking_hopper_has_teams(s_surface_description *p);
 void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
 static inline s_machine_address results_host_machine(byte const *address)
@@ -1521,7 +1538,7 @@ static inline bool results_machine_is_connected(byte const *address)
 
 /* starts the game results: clears them and fills in the options, the players, the teams and the machines */
 // @retail 0x195a40
-void function_195a40(void)
+void game_results_start(void)
 {
 	memset(&g_510cb0, 0, sizeof(g_game_results) - offsetof(s_game_results, valid));
 	g_510ca4 = 0;
@@ -1535,14 +1552,14 @@ void function_195a40(void)
 		g_game_results.variant_index = options->variant_index;
 		if (g_game_results.variant_index != NONE)
 		{
-			s_surface_description *variant = function_192e60(options->variant_index);
+			s_surface_description *variant = matchmaking_hopper_get(options->variant_index);
 
 			if (variant)
 			{
 				g_game_results.flag13a = variant->type == _matchmaking_hopper_type_teams_party_of_team;
-				long flag138 = function_193470(variant);
+				long flag138 = matchmaking_hopper_is_party_limited(variant);
 				*(byte *)&g_game_results.flag138 = (byte)flag138;
-				long flag139 = function_1934b0(variant);
+				long flag139 = matchmaking_hopper_has_teams(variant);
 				*(byte *)&g_game_results.flag139 = (byte)flag139;
 				char const (*names)[0x10] = variant->names;
 				for (long i = 0; i < k_matchmaking_hopper_language_count; i++)
@@ -1557,16 +1574,16 @@ void function_195a40(void)
 		for (dword i = 0; i < 16; i++)
 		{
 			s_game_options_player const *player = &options->players[i];
-			s_results_player_195ed0 *record = (s_results_player_195ed0 *)&g_game_results.players[i];
+			s_game_results_player *record = (s_game_results_player *)&g_game_results.players[i];
 
 			record->active = player->active;
 			if (record->active)
 			{
 				memcpy(record->unknown02, player->identity, sizeof(player->identity));
 				memcpy(&record->configuration, player->configuration, sizeof(record->configuration));
-				record->address_index = (byte)function_199250((s_address_table *)&g_510cb0, player->address);
+				record->address_index = (byte)game_results_find_machine((s_address_table *)&g_510cb0, player->address);
 				if (record->address_index == 0xff)
-					record->address_index = (byte)function_1991f0((s_address_table *)&g_510cb0, player->address);
+					record->address_index = (byte)game_results_add_machine((s_address_table *)&g_510cb0, player->address);
 			}
 		}
 		g_510ddb = g_510e30 & 1;
@@ -1574,7 +1591,7 @@ void function_195a40(void)
 		{
 			for (dword i = 0; i < 16; i++)
 			{
-				s_results_player_195ed0 *record = (s_results_player_195ed0 *)&g_game_results.players[i];
+				s_game_results_player *record = (s_game_results_player *)&g_game_results.players[i];
 
 				if (record->active)
 				{
@@ -1631,8 +1648,8 @@ void function_195a40(void)
 		{
 			g_510ca0 = true;
 			g_510ca1 = false;
-			function_196470();
-			function_196780();
+			game_results_rearrange_players();
+			game_results_mark_active_teams();
 		}
 	}
 }

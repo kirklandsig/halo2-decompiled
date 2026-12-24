@@ -5,24 +5,27 @@
 #include "kind_object_3192b0.h"
 #include <new>
 
+// Provides the reference base shared by the entity deactivator and class descriptors.
 // @retail 0x3192b0
-kind_reference_3192b0::~kind_reference_3192b0()
+c_havok_typed_reference_base::~c_havok_typed_reference_base()
 {
 }
 
+// Provides a shared entity deactivator that returns false for both deactivation tests.
 // @retail 0x3192c0
-__forceinline kind_object_3192b0::kind_object_3192b0()
+__forceinline c_havok_shared_deactivator::c_havok_shared_deactivator()
 {
 }
 
 // The deleting wrapper calls the shared teardown before optionally releasing storage.
-// @retail 0x3192d0 deleting kind_object_3192b0
+// @retail 0x3192d0 deleting c_havok_shared_deactivator
 
+// Allocates and constructs a deactivator that returns false for both sleep tests.
 // @retail 0x31c4f0
-kind_object_3192b0 *__cdecl function_31c4f0()
+c_havok_shared_deactivator *__cdecl havok_deactivator_create_no_sleep()
 {
-	kind_object_3192b0 *object = (kind_object_3192b0 *)g_memory_2d88a0->allocate_block(
-		sizeof(kind_object_3192b0), 0x26);
-	object->flags = sizeof(kind_object_3192b0);
-	return ::new (object) kind_object_3192b0;
+	c_havok_shared_deactivator *object = (c_havok_shared_deactivator *)g_memory_2d88a0->allocate_block(
+		sizeof(c_havok_shared_deactivator), 0x26);
+	object->flags = sizeof(c_havok_shared_deactivator);
+	return ::new (object) c_havok_shared_deactivator;
 }

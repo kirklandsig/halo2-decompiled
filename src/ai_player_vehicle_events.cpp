@@ -1,13 +1,13 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
-#include "unknown_1fb7e0.h"
+#include "havok_components.h"
+#include "ai_dialogue_requests.h"
 #include <math.h>
 // @flags /O2 /arch:SSE /Gr
 
-void function_b9fc0(long arg_0, vector3f *arg_1, vector3f *arg_2);
+void object_get_facing_in_world(long arg_0, vector3f *arg_1, vector3f *arg_2);
 
-PRIVATE inline real function_1c81c1(point3f const *arg_0, point3f const *arg_1)
+PRIVATE inline real ai_point_distance(point3f const *arg_0, point3f const *arg_1)
 {
  real local_0 = arg_0->x - arg_1->x;
  real local_1 = arg_0->y - arg_1->y;
@@ -18,8 +18,9 @@ PRIVATE inline real function_1c81c1(point3f const *arg_0, point3f const *arg_1)
  return (real)sqrt(local_0);
 }
 
+// Lets seat reservations lapse when players move away and requests dialogue on landings and rollovers.
 // @retail 0x1c81c0
-void function_1c81c0()
+void ai_players_update_vehicles()
 {
  long local_0 = 0;
  long local_1 = 2;
@@ -35,7 +36,7 @@ void function_1c81c0()
     if (local_2->unknown0a > 0 && local_2->unit_index != NONE)
     {
      byte *local_5 = (byte *)havok_object_get(local_2->unit_index);
-     if (!(function_1c81c1((point3f *)(local_5 + 0x30), (point3f *)(local_4 + 0x30)) - *(real *)(local_5 + 0x3c) < 3.0f))
+     if (!(ai_point_distance((point3f *)(local_5 + 0x30), (point3f *)(local_4 + 0x30)) - *(real *)(local_5 + 0x3c) < 3.0f))
      {
       if (--local_2->unknown0a <= 0)
       {
@@ -52,13 +53,13 @@ void function_1c81c0()
      byte *local_10 = (byte *)havok_object_get(local_9);
      vector3f local_11;
      vector3f local_12;
-     function_b9fc0(local_9, &local_12, &local_11);
+     object_get_facing_in_world(local_9, &local_12, &local_11);
      if (*(long *)(local_10 + 0x248) == *(long *)(local_3 + 0x2c))
      {
       if (local_10[0x34f] > 0 && (signed char)((byte *)local_2)[0x18] > g_510c54->field_2_3 && local_11.k > 0.7071067690849304f)
-       function_20ba60(0x55, *(long *)(local_3 + 0x2c), NONE, NONE, NONE, NULL);
+       vocalization_request(0x55, *(long *)(local_3 + 0x2c), NONE, NONE, NONE, NULL);
       else if (local_11.k < 0.0f && !((byte *)local_2)[0x19])
-       ((byte *)local_2)[0x19] = function_20ba60(0x57, *(long *)(local_3 + 0x2c), NONE, NONE, NONE, NULL);
+       ((byte *)local_2)[0x19] = vocalization_request(0x57, *(long *)(local_3 + 0x2c), NONE, NONE, NONE, NULL);
      }
      ((byte *)local_2)[0x18] = local_10[0x34c];
     }

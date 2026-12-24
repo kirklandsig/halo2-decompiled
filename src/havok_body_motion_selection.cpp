@@ -14,10 +14,10 @@
 #include "lane_a_motion_leaves.h"
 
 // an object's part, as the object reaches it
-class part_311940
+class c_havok_body_motion
 {
 public:
-	virtual ~part_311940() {}
+	virtual ~c_havok_body_motion() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
@@ -49,8 +49,8 @@ public:
 	virtual void slot_27() {}
 	virtual void slot_28() {}
 	virtual void slot_29() {}
-	virtual void slot_30(part_311940 *other) {}
-	virtual void slot_31(part_311940 *other) {}
+	virtual void slot_30(c_havok_body_motion *other) {}
+	virtual void slot_31(c_havok_body_motion *other) {}
 
 	// destroyed through its table, known not to be null
 	void delete_311e40() { delete this; }
@@ -66,20 +66,20 @@ public:
 };
 
 // a 3x3 matrix, one row to a vector
-struct matrix_311940
+struct s_havok_body_inertia_matrix
 {
 	float rows[3][4];
 };
 
 // an object's description
-struct s_311340
+struct s_havok_body_description
 {
 	char unknown0[0x20];
 	__m128 field_20;
 	__m128 field_30;
 	__m128 field_40;
 	__m128 field_50;
-	matrix_311940 field_60;
+	s_havok_body_inertia_matrix field_60;
 	__m128 field_90;
 	float field_a0;
 	float field_a4;
@@ -93,25 +93,25 @@ struct s_311340
 // a part object for the given kind; for kind 1, 0x311890's when the matrix's
 // diagonal terms are within a tenth of their sum of each other, else 0x31ad80's
 // @retail 0x311940
-static part_311940 *__cdecl function_311940(int kind, void const *first, void const *second,
-	float value, matrix_311940 const *matrix, void const *vector)
+static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void const *first, void const *second,
+	float value, s_havok_body_inertia_matrix const *matrix, void const *vector)
 {
 	// retail keeps the kind on the stack, where the caller pushes it
 	int const *kind_reference = &kind;
-	part_311940 *part;
+	c_havok_body_motion *part;
 	switch (kind)
 	{
 	case 2:
-		part = (part_311940 *)new class_311890(first, second);
+		part = (c_havok_body_motion *)new c_havok_sphere_motion(first, second);
 		break;
 	case 4:
-		part = (part_311940 *)new class_31ad80(first, second);
+		part = (c_havok_body_motion *)new c_havok_diagonal_inertia_motion(first, second);
 		break;
 	case 3:
-		part = (part_311940 *)new class_311920(first, second);
+		part = (c_havok_body_motion *)new c_havok_scaled_sphere_motion(first, second);
 		break;
 	case 5:
-		part = (part_311940 *)new class_31a870(first, second);
+		part = (c_havok_body_motion *)new c_havok_mean_velocity_motion(first, second);
 		break;
 	case 1:
 	{
@@ -122,19 +122,19 @@ static part_311940 *__cdecl function_311940(int kind, void const *first, void co
 		float const spread = (float)fabs(x - y) + (float)fabs(y - z) + (float)fabs(x - z);
 		if (spread < sum * 0.1f)
 		{
-			part = (part_311940 *)new class_311890(first, second);
+			part = (c_havok_body_motion *)new c_havok_sphere_motion(first, second);
 		}
 		else
 		{
-			part = (part_311940 *)new class_31ad80(first, second);
+			part = (c_havok_body_motion *)new c_havok_diagonal_inertia_motion(first, second);
 		}
 		break;
 	}
 	case 6:
-		part = (part_311940 *)new class_3193c0(first, second);
+		part = (c_havok_body_motion *)new c_havok_keyframed_motion(first, second);
 		break;
 	default:
-		part = (part_311940 *)new class_31a6b0(first, second);
+		part = (c_havok_body_motion *)new c_havok_fixed_motion(first, second);
 		break;
 	}
 	if (kind != 6)
@@ -163,20 +163,20 @@ public:
 };
 
 // the object as 0x311690 sees it
-class c_library_311690
+class c_havok_entity_deactivator_view
 {
 public:
 	void update(long value);
 };
 
 // the object as 0x3117b0 sees it
-class bounded_shape_3117b0
+class c_havok_motion_radius_calculator
 {
 public:
-	void function_3117b0();
+	void havok_motion_compute_bounding_radius();
 };
 
-inline void c_311ba0::activate_if_inactive_311ba0()
+inline void c_havok_rigid_body::activate_if_inactive_311ba0()
 {
 	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && group != 0)
 	{
@@ -184,19 +184,20 @@ inline void c_311ba0::activate_if_inactive_311ba0()
 	}
 }
 
+// Builds a rigid body with the shape and motion specified by its description.
 // @retail 0x311ba0
-c_311ba0::c_311ba0(s_311340 const *description) : class_30bf50(description)
+c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *description) : c_havok_physics_entity(description)
 {
 	bool const is_kind_7 = description->kind == 7;
 	if (is_kind_7)
 	{
 		kind_7 = true;
-		part = (part_311940 *)new class_31a6b0(&description->field_20, &description->field_30);
+		part = (c_havok_body_motion *)new c_havok_fixed_motion(&description->field_20, &description->field_30);
 		field_14 = (char *)part + 0x60;
 	}
 	else
 	{
-		part = function_311940(description->kind, &description->field_20, &description->field_30,
+		part = havok_body_create_motion(description->kind, &description->field_20, &description->field_30,
 			description->field_a0, &description->field_60, &description->field_90);
 		activate_if_inactive_311ba0();
 		part->slot_20(&description->field_40);
@@ -205,10 +206,10 @@ c_311ba0::c_311ba0(s_311340 const *description) : class_30bf50(description)
 		part->field_14 = description->field_a4;
 		part->field_18 = description->field_a8;
 		field_14 = (char *)part + 0x60;
-		((c_library_311690 *)this)->update(description->field_b5);
+		((c_havok_entity_deactivator_view *)this)->update(description->field_b5);
 		if (shape != 0)
 		{
-			((bounded_shape_3117b0 *)this)->function_3117b0();
+			((c_havok_motion_radius_calculator *)this)->havok_motion_compute_bounding_radius();
 		}
 	}
 	field_4c = description->field_ac;
@@ -222,40 +223,40 @@ struct s_scale_holder
 };
 
 // the part a part was made from, if any (0x30c180)
-struct class_30c180
+struct s_havok_saved_motion_slot
 {
-	long function_30c180() const;
+	long havok_get_saved_dynamic_motion() const;
 };
 
 // the world's bookkeeping for a body that becomes or stops being kind 7
-class entity_316000;
-struct constraints_30fb40;
-class class_30e140
+class c_havok_indexed_island_entity;
+struct s_havok_removable_constraint_list;
+class c_havok_entity_remover
 {
 public:
-	void function_30f960(entity_316000 *entity);
-	void function_30fb40(entity_316000 *entity, constraints_30fb40 *removed);
+	void havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity);
+	void havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed);
 };
 
-struct member_30c8e0;
-struct constraints_30f380;
-class owner_30c8e0
+struct s_havok_world_entity;
+struct s_havok_entity_constraints;
+class c_havok_entity_inserter
 {
 public:
-	void function_30f340(member_30c8e0 *member);
-	void function_30f380(member_30c8e0 *member, constraints_30f380 const *added);
+	void havok_world_reinsert_entity(s_havok_world_entity *member);
+	void havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added);
 };
 
 // an array of four-byte values whose storage comes from the allocator's stack
-// area (src/unknown_311d10.cpp)
-struct array_311d10
+// area (src/havok_constraint_stack_storage.cpp)
+struct s_havok_detached_constraint_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	array_311d10() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_311d10()
+	s_havok_detached_constraint_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_detached_constraint_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -264,23 +265,23 @@ struct array_311d10
 	}
 };
 
-struct stack_array_311d10 : array_311d10
+struct s_havok_constraint_stack_array : s_havok_detached_constraint_array
 {
 	long *stack_block;
 	long stack_capacity;
 
-	stack_array_311d10(long capacity);
-	~stack_array_311d10();
+	s_havok_constraint_stack_array(long capacity);
+	~s_havok_constraint_stack_array();
 };
 
 // an inertia matrix as a part gives it
-struct inertia_311e40
+struct s_havok_saved_inertia
 {
 	__m128 rows[3];
 };
 
 // whether a kind of part moves (kinds 6 and 7 do not)
-static inline bool kind_moves_311e40(int kind)
+static inline bool havok_motion_is_dynamic(int kind)
 {
 	return !(kind == 7 || kind == 6);
 }
@@ -295,31 +296,31 @@ static inline bool kind_moves_311e40(int kind)
 // field_14 pointer): read in place, the compiler picks other registers and
 // merges the two delete tails that retail keeps apart.
 // @retail 0x311e40
-void class_3115a0::function_311e40(int kind)
+void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 {
-	c_311ba0 *body = (c_311ba0 *)this;
+	c_havok_rigid_body *body = (c_havok_rigid_body *)this;
 	int const current = body->part->slot_6();
 	if (current == kind)
 	{
 		return;
 	}
-	bool const moves = kind_moves_311e40(kind);
-	bool const moved = kind_moves_311e40(current);
-	if (moves && !moved && ((class_30c180 *)body->part)->function_30c180() == 0)
+	bool const moves = havok_motion_is_dynamic(kind);
+	bool const moved = havok_motion_is_dynamic(current);
+	if (moves && !moved && ((s_havok_saved_motion_slot *)body->part)->havok_get_saved_dynamic_motion() == 0)
 	{
 		return;
 	}
 	void *const world = body->world;
-	stack_array_311d10 constraints(0x10);
+	s_havok_constraint_stack_array constraints(0x10);
 	if (world)
 	{
 		if (current == 7)
 		{
-			((class_30e140 *)world)->function_30fb40((entity_316000 *)this, (constraints_30fb40 *)&constraints);
+			((c_havok_entity_remover *)world)->havok_entity_extract_world_constraints((c_havok_indexed_island_entity *)this, (s_havok_removable_constraint_list *)&constraints);
 		}
 		if (kind == 7)
 		{
-			((class_30e140 *)world)->function_30f960((entity_316000 *)this);
+			((c_havok_entity_remover *)world)->havok_entity_transfer_fixed_connections((c_havok_indexed_island_entity *)this);
 		}
 	}
 	if (moves)
@@ -328,11 +329,11 @@ void class_3115a0::function_311e40(int kind)
 		{
 			if (kind != 1)
 			{
-				part_311940 *old = body->part;
-				inertia_311e40 inertia;
+				c_havok_body_motion *old = body->part;
+				s_havok_saved_inertia inertia;
 				old->slot_9(&inertia);
-				part_311940 *created = function_311940(kind, old->field_b0, old->field_30,
-					((s_scale_holder const *)old)->get_inverse_scale(), (matrix_311940 const *)&inertia, old->field_20);
+				c_havok_body_motion *created = havok_body_create_motion(kind, old->field_b0, old->field_30,
+					((s_scale_holder const *)old)->get_inverse_scale(), (s_havok_body_inertia_matrix const *)&inertia, old->field_20);
 				old->slot_30(created);
 				created->field_14 = old->field_14;
 				created->field_18 = old->field_18;
@@ -342,21 +343,21 @@ void class_3115a0::function_311e40(int kind)
 		}
 		else
 		{
-			part_311940 *old = body->part;
-			body->part = (part_311940 *)((class_30c180 *)old)->function_30c180();
+			c_havok_body_motion *old = body->part;
+			body->part = (c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion();
 			if (body->part->slot_6() != kind && kind != 1)
 			{
-				inertia_311e40 inertia;
-				part_311940 *underneath = body->part;
+				s_havok_saved_inertia inertia;
+				c_havok_body_motion *underneath = body->part;
 				underneath->slot_9(&inertia);
-				part_311940 *created = function_311940(kind, underneath->field_b0, underneath->field_30,
-					((s_scale_holder const *)underneath)->get_inverse_scale(), (matrix_311940 const *)&inertia, underneath->field_20);
+				c_havok_body_motion *created = havok_body_create_motion(kind, underneath->field_b0, underneath->field_30,
+					((s_scale_holder const *)underneath)->get_inverse_scale(), (s_havok_body_inertia_matrix const *)&inertia, underneath->field_20);
 				created->field_14 = underneath->field_14;
 				created->field_18 = underneath->field_18;
 				body->part = created;
 				underneath->delete_311e40();
 			}
-			part_311940 *const replacement = body->part;
+			c_havok_body_motion *const replacement = body->part;
 			old->slot_30(replacement);
 			old->slot_31(0);
 			old->delete_311e40();
@@ -364,28 +365,28 @@ void class_3115a0::function_311e40(int kind)
 	}
 	else
 	{
-		part_311940 *created;
+		c_havok_body_motion *created;
 		if (kind == 7)
 		{
-			created = (part_311940 *)new class_31a6b0(body->part->field_b0, body->part->field_30);
+			created = (c_havok_body_motion *)new c_havok_fixed_motion(body->part->field_b0, body->part->field_30);
 		}
 		else
 		{
-			created = (part_311940 *)new class_3193c0(body->part->field_b0, body->part->field_30);
+			created = (c_havok_body_motion *)new c_havok_keyframed_motion(body->part->field_b0, body->part->field_30);
 		}
 		if (moved)
 		{
-			part_311940 *const previous = body->part;
+			c_havok_body_motion *const previous = body->part;
 			created->slot_31(previous);
 			body->part = created;
 		}
 		else
 		{
-			part_311940 *old = body->part;
-			if (((class_30c180 *)old)->function_30c180())
+			c_havok_body_motion *old = body->part;
+			if (((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion())
 			{
-				old->slot_30((part_311940 *)((class_30c180 *)old)->function_30c180());
-				created->slot_31((part_311940 *)((class_30c180 *)old)->function_30c180());
+				old->slot_30((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
+				created->slot_31((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
 			}
 			body->part = created;
 			delete old;
@@ -398,11 +399,11 @@ void class_3115a0::function_311e40(int kind)
 	{
 		if (current == 7)
 		{
-			((owner_30c8e0 *)world)->function_30f380((member_30c8e0 *)this, (constraints_30f380 const *)&constraints);
+			((c_havok_entity_inserter *)world)->havok_world_reinsert_constrained_entity((s_havok_world_entity *)this, (s_havok_entity_constraints const *)&constraints);
 		}
 		if (kind == 7)
 		{
-			((owner_30c8e0 *)world)->function_30f340((member_30c8e0 *)this);
+			((c_havok_entity_inserter *)world)->havok_world_reinsert_entity((s_havok_world_entity *)this);
 		}
 	}
 }

@@ -3,15 +3,16 @@
 // block back to the allocator, with the size the object keeps at +4.
 #include "physics_allocator.h"
 
-struct s_2da9d0
+struct s_havok_contact_listener_block
 {
 	void *vtable;
 	unsigned short allocation_size;
 	short reference_count;
 };
 
+// Gives the block of the contact speed listener back to the allocator, with the size it keeps.
 // @retail 0x2da9d0
-void __cdecl function_2da9d0(s_2da9d0 *object)
+void __cdecl havok_contact_listener_free_block(s_havok_contact_listener_block *object)
 {
 	havok_allocator()->release(object, object->allocation_size, 0xb);
 }

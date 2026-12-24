@@ -1,10 +1,10 @@
 // @flags /O2 /Gr
-/* UNKNOWN_0DC3A0.CPP: the game's indices of the two Havok entities of one
+/* HAVOK_COMPONENT_CONTACT_PROPERTIES.CPP: the game's indices of the two Havok entities of one
    of a havok component's contacts */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
 // @retail 0x0dc3a0
 void havok_component_contact_properties_get(

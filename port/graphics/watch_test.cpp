@@ -744,7 +744,7 @@ static void lost_part(void)
 	}
 }
 
-/* a visibility test begun, as function_20bb0 does it (method 0x17c8, 0x17cc) */
+/* a visibility test begun, as visibility_slots_draw does it (method 0x17c8, 0x17cc) */
 static void begin_count(void)
 {
 	DWORD **device = (DWORD **)g_device;
@@ -895,7 +895,7 @@ static void again_part(int losses, int opened, int on, int rest)
 
 /* ---- stop ---- */
 
-/* the game's count of blanks (function_14280, main_vblank_callback's) */
+/* the game's count of blanks (render_device_count_vblanks, main_vblank_callback's) */
 static volatile long blanks_given;
 static void __cdecl count_blank(D3DVBLANKDATA *)
 {

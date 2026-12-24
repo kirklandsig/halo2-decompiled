@@ -1,11 +1,11 @@
-/* UNKNOWN_1FA590.H: the pathfinding data of the structure bsp (g_4e0348
-   +0xc4) and the lookups of src/unknown_1fa590.cpp on it */
+/* PATHFINDING_SURFACES.H: the pathfinding data of the structure bsp (g_4e0348
+   +0xc4) and the lookups of src/pathfinding_surfaces.cpp on it */
 
-#ifndef UNKNOWN_1FA590_H
-#define UNKNOWN_1FA590_H
+#ifndef PATHFINDING_SURFACES_H
+#define PATHFINDING_SURFACES_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 /* a node: flags in the first word, then the first of its surfaces (8 bytes) */
 struct s_pathfinding_node
@@ -85,7 +85,7 @@ struct s_edge_iterator
 	short count;
 };
 
-s_pathfinding_edge *function_1fa720(s_edge_iterator *iterator);
-bool function_1fa6b0(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node);
+s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator);
+bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node);
 
 #endif

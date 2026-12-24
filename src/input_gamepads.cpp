@@ -1,9 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_1248B0.CPP: gamepads, rumble and memory units through XInput */
+/* INPUT_GAMEPADS.CPP: gamepads, rumble and memory units through XInput */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1248b0.h"
+#include "input_gamepads.h"
 #include <xtl.h>
 #include <string.h>
 
@@ -34,12 +34,13 @@ s_input_globals g_4e61b8;
 extern byte const g_440c38[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
 extern byte const g_440c40[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
-void function_2184a0(dword device_changes);
+void input_on_gamepad_change(dword device_changes);
 
-void function_124950(void);
+void input_update_all(void);
 
+// Prepares the gamepad and headset devices, clears the input state and reads the gamepads once.
 // @retail 0x1248b0
-bool function_1248b0(void)
+bool input_open_devices(void)
 {
 	XDEVICE_PREALLOC_TYPE device_types[] =
 	{
@@ -52,13 +53,14 @@ bool function_1248b0(void)
 	memset(&g_4e61b8, 0, sizeof(g_4e61b8));
 	g_4e61b8.memory_units |= 1;
 	g_4e61b8.initialized = true;
-	function_124950();
+	input_update_all();
 
 	return g_4e61b8.initialized;
 }
 
+// Closes all open gamepads.
 // @retail 0x124920
-void function_124920(void)
+void input_close_all(void)
 {
 	for (short i = 0; i < k_maximum_gamepads; i++)
 	{
@@ -130,7 +132,7 @@ void input_update_device_changes(void)
 	if (XGetDeviceChanges(XDEVICE_TYPE_MEMORY_UNIT, &memory_unit_insertions, &memory_unit_removals))
 		g_4e61b8.memory_unit_change_time = GetTickCount();
 
-	function_2184a0(device_changes);
+	input_on_gamepad_change(device_changes);
 }
 
 PRIVATE inline short input_thumbstick_dead_zone(short value)
@@ -145,8 +147,9 @@ PRIVATE inline short input_thumbstick_dead_zone(short value)
 	return result;
 }
 
+// Reads each gamepad: its buttons, how long each has been held, and the sticks past the dead zone.
 // @retail 0x124c00
-void function_124c00(long milliseconds)
+void input_read_gamepads(long milliseconds)
 {
 	for (short i = 0; i < k_maximum_gamepads; i++)
 	{
@@ -155,7 +158,7 @@ void function_124c00(long milliseconds)
 		if (!g_4e61b8.gamepads[i] || !SUCCEEDED(XInputGetState(g_4e61b8.gamepads[i], &state)))
 			continue;
 
-		s_type_ff3a2a *gamepad = &g_4e61b8.gamepad_states[i];
+		s_input_controller_sample *gamepad = &g_4e61b8.gamepad_states[i];
 		short j;
 
 		for (j = 0; j < k_gamepad_analog_button_count; j++)
@@ -199,8 +202,9 @@ void function_124c00(long milliseconds)
 	}
 }
 
+// Sends each gamepad its motor speeds, or 0 while the game is paused or input is suppressed.
 // @retail 0x124ee0
-void function_124ee0(void)
+void input_send_rumble(void)
 {
 	bool stopped = g_4e61b8.feedback_suppressed || g_4e61b8.suppressed;
 
@@ -227,8 +231,9 @@ void function_124ee0(void)
 	}
 }
 
+// Notes gamepads put in or taken out, reads the others and sends them their rumble.
 // @retail 0x124950
-void function_124950(void)
+void input_update_all(void)
 {
 	if (!g_4e61b8.initialized)
 		return;
@@ -240,14 +245,15 @@ void function_124950(void)
 	g_4e61b8.suppressed = false;
 	g_4e61b8.update_time = time;
 	input_update_device_changes();
-	function_124c00(milliseconds);
-	function_124ee0();
+	input_read_gamepads(milliseconds);
+	input_send_rumble();
 }
 
+// Gets the state of a gamepad: null without one, the blank state while input is suppressed.
 // @retail 0x1249a0
-s_type_ff3a2a const *function_1249a0(short gamepad_index)
+s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index)
 {
-	s_type_ff3a2a const *result = NULL;
+	s_input_controller_sample const *result = NULL;
 
 	if (g_4e61b8.gamepads[gamepad_index])
 	{
@@ -261,15 +267,16 @@ s_type_ff3a2a const *function_1249a0(short gamepad_index)
 
 /* 1 for a standard gamepad, 2 for the alternate one, 0 for none */
 // @retail 0x1249d0
-long function_1249d0(short gamepad_index)
+long input_get_gamepad_type(short gamepad_index)
 {
 	if (g_4e61b8.gamepads[gamepad_index])
 		return g_4e61b8.gamepad_types[gamepad_index];
 	return 0;
 }
 
+// Gets the drive letter of a memory unit, or of the built-in save drive for 0; false if absent.
 // @retail 0x1249f0
-bool function_1249f0(long memory_unit, char *drive_letter)
+bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 {
 	dword mask = 1 << memory_unit;
 
@@ -287,8 +294,9 @@ bool function_1249f0(long memory_unit, char *drive_letter)
 	return (g_4e61b8.memory_units & mask) ? true : false;
 }
 
+// Sets the speeds of the two rumble motors of a gamepad, or 0 when its player turned vibration off.
 // @retail 0x124a40
-void function_124a40(short gamepad_index, word left, word right)
+void input_set_gamepad_rumble(short gamepad_index, word left, word right)
 {
 	bool enabled = true;
 

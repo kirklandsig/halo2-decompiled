@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr /GL-
-/* UNKNOWN_183DA0.CPP: a small havok.cpp method that retail compiled without
+/* HAVOK_QUERY_NODE_CHAIN.CPP: a small havok.cpp method that retail compiled without
    link-time code generation (this in ecx) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "query_node.h"
 
 // @retail 0x183da0

@@ -43,8 +43,7 @@ This is the procedure for one function, written for a person or a subagent.
    - the structures in `include/`.
 3. **Write the function** in the `src/` file it belongs to. Group functions by
    what you can see in the executable: neighbouring addresses, shared data,
-   and type or callback tables. Name a file after what its code does, or use
-   `src/unknown_<va>.cpp`.
+   and type or callback tables. Name a file after what its code does.
    - Put `// @retail 0x<va>` on the line above it.
    - Write `static` functions as `PRIVATE`.
 4. **Set the file's flags** with a `// @flags <flags>` line among the first 30
@@ -94,7 +93,7 @@ This is the procedure for one function, written for a person or a subagent.
    - **bit tests:**
      - Retail's `shr reg, N; test reg8, 1` before a branch comes from a
        one-bit value converted to `bool`: `TEST_FIELD_BIT` on a one-bit
-       field (`include/unknown_11c920.h`), or `(bool)((x >> n) & 1)`.
+       field (`include/base_definitions.h`), or `(bool)((x >> n) & 1)`.
      - A mask (`x & 0x1000`) or a bare `(x >> n) & 1` in a condition
        compiles to `test reg, mask` instead.
      - To find candidates, look for `shr reg, N` followed by `test reg8, 1`
@@ -226,12 +225,12 @@ learned so far:
   only after inlining and the caller's code stays the same. The helper is then
   the marked function, and a function the helper itself calls still loses its
   `ebx` arguments, so keep the calls that need `ebx` out of the helper
-  (`src/unknown_279410.cpp`).
-- **Link order.** Sources link in name order, so a file named after its
-  subsystem links before every `unknown_*` file. The code LTCG generates for a
-  few functions depends on the order in which it reaches them. When you rename
-  or move a file, run the full check; if a match is lost, choose a name that
-  keeps the file's place relative to its neighbours.
+  (`src/havok_contact_impact.cpp`).
+- **Link order.** `config/source_order.txt` lists the sources in the order in
+  which they compile and link; a file it does not list comes after those, by
+  name. The code LTCG generates for some functions depends on that order. When
+  you rename a file, change its line there and leave the line where it is, then
+  run the full check.
 
 ## Stand-ins: marking functions
 
@@ -260,19 +259,19 @@ share the source's translation unit, so:
 
   The checker compares it with the compiler's `??_G`/`??_E`.
 - **Implicit destructors:** when retail keeps a class's implicit (non-deleting) destructor out of line, mark it with a standalone `// @retail 0x<va> destructor <class>` line. The marker only names the compiler-generated `<class>::~<class>`; the checker compares its bytes like any other function.
-- **Pointers to virtual member functions:** taking `&T::method` of a virtual method makes the compiler emit a thunk that calls through its vtable slot (`mov eax, [ecx] ; jmp [eax + 0x5c]`). No source function corresponds to it. When retail holds such a thunk, mark it with a standalone `// @retail 0x<va> vcall <vtable offset>` line in the source that takes the pointer. The checker compares it with the compiler's own thunk for that offset (`??_9`); it gets no stand-in, so if nothing in the source takes such a pointer the checker reports it missing. 0x234c5f (`src/unknown_232d43.cpp`) is the model case.
+- **Pointers to virtual member functions:** taking `&T::method` of a virtual method makes the compiler emit a thunk that calls through its vtable slot (`mov eax, [ecx] ; jmp [eax + 0x5c]`). No source function corresponds to it. When retail holds such a thunk, mark it with a standalone `// @retail 0x<va> vcall <vtable offset>` line in the source that takes the pointer. The checker compares it with the compiler's own thunk for that offset (`??_9`); it gets no stand-in, so if nothing in the source takes such a pointer the checker reports it missing. 0x234c5f (`src/postgame_statistics.cpp`) is the model case.
 - **Functions called from library code:** when Havok, the C runtime or an XDK library calls a game function directly, retail keeps that function's standard convention, because those callers were built without LTCG. The build reads those callers from `config/functions.csv` and stores the function's address in a generated global, so the source needs nothing special.
 - **Standard convention with no visible reason (last resort):** a few retail functions keep the standard stack convention (`__stdcall`, `ret N`) although nothing in retail's image holds their address and every caller is LTCG code. Under LTCG such a function gets a register convention unless its address escapes. For these, and only these, mark the function with `// @retail 0x<va> standard`. The build then gives it the same generated address global as a function called from library code. That global is data, so the checker never compares it.
   - **When it is allowed:** only after the body matches retail byte for byte with the standard convention, and the ordinary idioms have failed. Write the function `__stdcall` (or as the method it is) as Bungie would have. Never use the marker to steer a function whose retail convention is a register one, and never on stubs or destructors; the build rejects those.
   - **Before the body matches (frame alignment):** the marker may go on an unmatched function when retail's own bytes show the case: its prologue self-aligns its frame (`and esp, -8`), which our build does for such a function only when its address escapes, and it takes no arguments, or retail's callers push every argument as the standard convention does. Its evidence comment says the body doesn't match yet and names the callers the marker lets match. 0x217c40 is the model case.
-  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`src/unknown_2c4e9c.cpp`) is the model case: in retail it lies on a call cycle through code this project has not written yet, and LTCG keeps the default convention for a cycle member it reaches through a back edge.
+  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`src/profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle through code this project has not written yet, and LTCG keeps the default convention for a cycle member it reaches through a back edge.
   - **Abstract classes:** a constructor stand-in normally constructs the class into a buffer with placement new, which C++ refuses for a class with pure virtual members. Mark such a constructor `abstract` (`// @retail 0x31bbd0 abstract`) and its stand-in calls it on the buffer explicitly instead (`p->c::c(...)`, which MSVC accepts). Nothing else changes; derived classes still call it as usual. 0x31bbd0 (`src/lane_b_rigid_constraint.cpp`) is the model case.
   - **Evidence:** put a comment above the function that records three things:
     1. Retail's body matches only with the standard convention: the build with the marker matches, and without it LTCG moves the arguments into registers.
     2. Retail holds no reference to the function's address: no data or code in retail holds it, and its callers (list them) are all LTCG code that pushes every argument.
     3. Which idioms were tried and what each gave, for example taking a parameter's address (which keeps the arguments on the stack but changes the body) or `/GL-`.
 
-  0x218850 (the sound cache request, `src/unknown_218850.cpp`) is the model case.
+  0x218850 (the sound cache request, `src/sound_cache.cpp`) is the model case.
 - **Function pointers in data:** a table or struct of function pointers belongs in the source only when retail's data holds those addresses. Write it as that data, named by its retail address. Never use a global, or a dummy parameter, only to steer a calling convention; the `standard` marker above is the only way to do that, and the build, not the source, holds the address.
 
 A class or struct passed by value is read through a plain pointer into that
@@ -311,10 +310,9 @@ conventions don't depend on the rest of the program.
     `__m128` locals realign their frame (`and esp, -16`), as retail does.
   - Scalars use plain `float`.
   - Every function is 16-byte aligned, with `int3` fill.
-- **Files:** name a file `src/unknown_<lowest address>.cpp` and group
-  neighbouring functions in it. Don't use a name that sorts before
-  `src/unknown_058dd0.cpp`: code linked ahead of that file costs `0x73360` its
-  match.
+- **Files:** group neighbouring functions in a file named `havok_` and what
+  they do. A new file links after those of `config/source_order.txt`; leave it
+  there.
 - **Calls:** Havok calls back into the game through ordinary `cdecl` calls and
   through a game-provided object's vtable. A Havok function's game callees
   never change its convention.
@@ -329,7 +327,7 @@ The compiler's link-time inliner makes some decisions differently once the
 whole program passes a certain size. While developing the build we observed
 that adding about 30 KB of LTCG code anywhere in `src/`, in any link order,
 made small helpers stop inlining across the image. Pull request #28 lost 18
-matches that way, such as `function_6b910`'s callers and Bink's allocator.
+matches that way, such as `online_task_from_index`'s callers and Bink's allocator.
 
 `tools/build.py` keeps the result stable as code is added:
 - It links a generated ballast object, `build/gen/ltcg_ballast.cpp`: 9,000

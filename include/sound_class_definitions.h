@@ -1,11 +1,11 @@
-/* UNKNOWN_221810.H: the sound classes tag (0x5c bytes per class), found
-   through the tag header globals (g_4e034c). function_221810
-   (src/unknown_221490.cpp) is the out-of-line lookup; the gain bounds
-   (src/unknown_218c60.cpp) inline the same lookup. */
-#ifndef UNKNOWN_221810_H
-#define UNKNOWN_221810_H
+/* SOUND_CLASS_DEFINITIONS.H: the sound classes tag (0x5c bytes per class), found
+   through the tag header globals (g_4e034c). sound_class_by_index
+   (src/sound_driver_voices_and_fades.cpp) is the out-of-line lookup; the gain bounds
+   (src/sound_definition_bounds.cpp) inline the same lookup. */
+#ifndef SOUND_CLASS_DEFINITIONS_H
+#define SOUND_CLASS_DEFINITIONS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 struct s_sound_tag_data
@@ -27,6 +27,6 @@ static inline s_unknown_5c *sound_class_definition_get(short index)
 	return (s_unknown_5c *)table->unknown4 + index;
 }
 
-s_unknown_5c *function_221810(short index);
+s_unknown_5c *sound_class_by_index(short index);
 
 #endif

@@ -15,8 +15,9 @@ static __forceinline unsigned long &advance_hash_state(unsigned long &state,
 	return state;
 }
 
+// Computes one of the physics library's start-up values from a text.
 // @retail 0x31c540
-unsigned long __cdecl function_31c540(char const *text)
+unsigned long __cdecl havok_solver_startup_value_from_text(char const *text)
 {
 	// Capture the input before initializing the local weights.
 	char const *const volatile &input_argument = text;

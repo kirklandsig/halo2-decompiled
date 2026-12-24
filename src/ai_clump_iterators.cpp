@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
-#include "unknown_26b230.h"
+#include "base_definitions.h"
+#include "ai_clumps.h"
 #include "globals.h"
 
 struct s_clump_view
@@ -66,15 +66,17 @@ struct s_game_object_header
 
 #define OBJECT(index) (((s_game_object_header *)(g_4e0300->data) + ((index) & 0xffff))->object)
 
+// Starts an actor iterator at the first member of the clump.
 // @retail 0x26bda0
-void function_26bda0(long clump_index, s_iterator *iterator)
+void clump_actor_iterator_begin(long clump_index, s_iterator *iterator)
 {
 	s_clump_view *clump = (s_clump_view *)(g_502420->data + (clump_index & 0xffff) * sizeof(s_clump_view));
 	iterator->next = clump->first_object;
 }
 
+// Returns the next clump member and saves its index, or returns null at the end.
 // @retail 0x26bdd0
-s_clump_object_view *function_26bdd0(s_iterator *iterator)
+s_clump_object_view *clump_advance_member_walk(s_iterator *iterator)
 {
 	s_clump_object_view *object = 0;
 	long index = iterator->next;
@@ -89,15 +91,17 @@ s_clump_object_view *function_26bdd0(s_iterator *iterator)
 	return object;
 }
 
+// Starts an iterator at the first prop reference belonging to the actor.
 // @retail 0x26be00
-void function_26be00(long clump_index, s_iterator *iterator)
+void actor_prop_iterator_begin(long clump_index, s_iterator *iterator)
 {
 	s_clump_object_view *object = (s_clump_object_view *)(g_4f55f0->data + (clump_index & 0xffff) * sizeof(s_clump_object_view));
 	iterator->next = object->value58;
 }
 
+// Returns the next actor prop reference and saves its index, or returns null at the end.
 // @retail 0x26be30
-s_node_view *function_26be30(s_iterator *iterator)
+s_node_view *actor_advance_contact_walk(s_iterator *iterator)
 {
 	s_node_view *node = 0;
 	long index = iterator->next;
@@ -112,8 +116,9 @@ s_node_view *function_26be30(s_iterator *iterator)
 	return node;
 }
 
+// Allows a ground location update unless the biped uses walking physics and is airborne.
 // @retail 0x26be60
-bool function_26be60(long object_index)
+bool biped_can_update_ground_location(long object_index)
 {
 	s_game_object *object = OBJECT(object_index);
 
@@ -124,8 +129,9 @@ bool function_26be60(long object_index)
 	return true;
 }
 
+// Rejects an airborne walking biped or creature at the root of the object hierarchy.
 // @retail 0x26be90
-bool function_26be90(long object_index)
+bool path_can_update_root_location(long object_index)
 {
 	long root = NONE;
 
@@ -157,8 +163,9 @@ bool function_26be90(long object_index)
 	}
 }
 
+// Accepts a biped with a surface or a probe this tick, or a creature that passes the ground check.
 // @retail 0x26bf10
-bool function_26bf10(long object_index)
+bool path_can_use_ground_contact(long object_index)
 {
 	bool root_check_outcome = false;
     long root = NONE;

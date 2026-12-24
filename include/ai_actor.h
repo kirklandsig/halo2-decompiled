@@ -6,10 +6,10 @@
 #ifndef AI_ACTOR_H
 #define AI_ACTOR_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
-#include "unknown_20fe20.h"
+#include "path_point_positions.h"
 #include "slot_handler.h"
 
 struct s_ai_object
@@ -60,15 +60,15 @@ struct s_slot_type_bits
 
 #define SLOT_TYPE_BITS ((s_slot_type_bits *)g_557c40)
 
-/* the actor helpers (unknown_1e1f20.cpp, unknown_1e4290.cpp,
-   character_tag_accessors.cpp, unknown_1e9700.cpp) */
-long function_1e1f20(long actor_index);
-bool function_1e2030(long actor_index);
-void function_1e4290(long actor_index, bool value);
-void function_1e4650(long actor_index, bool value);
-void *function_1e5280(long actor_index, long key);
-void *function_1e5240(long actor_index);
-void *function_1e5380(long actor_index);
-real function_1e9700(short row);
+/* the actor helpers (actor_unit_management.cpp, actor_state_and_controls.cpp,
+   character_tag_accessors.cpp, multiplayer_score_tracking.cpp) */
+long actor_find_active_weapon(long actor_index);
+bool actor_can_fire(long actor_index);
+void actor_set_boost(long actor_index, bool value);
+void actor_set_aggressive_pursuit(long actor_index, bool value);
+void *actor_get_character_weapon_settings(long actor_index, long key);
+void *actor_get_current_weapon_settings(long actor_index);
+void *actor_get_current_grenade_settings(long actor_index);
+real game_get_campaign_modifier(short row);
 
 #endif

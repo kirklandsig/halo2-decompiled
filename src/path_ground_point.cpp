@@ -1,18 +1,18 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_210420.CPP: a node point from an object's marker (lane I's outside
+/* PATH_GROUND_POINT.CPP: a node point from an object's marker (lane I's outside
    function; 0x26bfa0's only callee among the node point helpers of
-   unknown_20fe20.cpp) */
+   vocalization_selection.cpp) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 
-short function_210310(long object_index, long a); /* unknown_20fe20.cpp */
-bool function_210690(short output_index, point3f const *point, point3f *out); /* unknown_20fe20.cpp */
+short path_get_object_node_index(long object_index, long a); /* vocalization_selection.cpp */
+bool path_node_point_from_world(short output_index, point3f const *point, point3f *out); /* vocalization_selection.cpp */
 
 /* the point relative to the object's output when it has one, otherwise the
    point itself */
 // @retail 0x210420
-bool function_210420(point3f const *point, long object_index, long marker, s_type_c3b527 *node_point)
+bool path_point_from_ground_contact(point3f const *point, long object_index, long marker, s_path_node_position *node_point)
 {
 	if (object_index == NONE)
 	{
@@ -21,7 +21,7 @@ bool function_210420(point3f const *point, long object_index, long marker, s_typ
 		return true;
 	}
 
-	short output_index = function_210310(object_index, marker);
+	short output_index = path_get_object_node_index(object_index, marker);
 
 	if (output_index == NONE)
 	{
@@ -29,7 +29,7 @@ bool function_210420(point3f const *point, long object_index, long marker, s_typ
 		node_point->output_index = output_index;
 		return true;
 	}
-	if (function_210690(output_index, point, &node_point->point))
+	if (path_node_point_from_world(output_index, point, &node_point->point))
 	{
 		node_point->output_index = output_index;
 		return true;

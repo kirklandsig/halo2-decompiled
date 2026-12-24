@@ -13,37 +13,37 @@
 #include "triangle_terms_2f0e70.h"
 
 // a shape with a radius: a sphere, or a triangle whose corners follow
-struct rounded_2f1080
+struct s_havok_sphere_triangle_update_shape
 {
 	char unknown0[0xc];
 	float radius;
 	__m128 corners[3];
 };
 
-struct transform_2f1080
+struct s_havok_sphere_triangle_update_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
 // where a body sits: two vectors, then its transform
-struct placement_2f1080
+struct s_havok_sphere_triangle_update_placement
 {
 	__m128 field_0;
 	__m128 field_10;
-	transform_2f1080 transform;
+	s_havok_sphere_triangle_update_transform transform;
 };
 
 // one side of a query: a shape, a key, where it sits, and its parent side
-struct body_2f1080
+struct s_havok_sphere_triangle_update_body
 {
-	rounded_2f1080 const *shape;
+	s_havok_sphere_triangle_update_shape const *shape;
 	long key;
-	placement_2f1080 const *placement;
-	body_2f1080 const *parent;
+	s_havok_sphere_triangle_update_placement const *placement;
+	s_havok_sphere_triangle_update_body const *parent;
 };
 
-struct input_2f1080
+struct s_havok_sphere_triangle_update_input
 {
 	char unknown0[8];
 	float tolerance;
@@ -51,7 +51,7 @@ struct input_2f1080
 
 // a contact: its point, with the separation in the fourth lane, its normal,
 // and its id
-struct contact_2f1080
+struct s_havok_sphere_triangle_kept_contact
 {
 	union
 	{
@@ -62,19 +62,19 @@ struct contact_2f1080
 	unsigned short id;
 };
 
-ELEMENTS_2D91D0_ALIGNED(contacts_2f1080, contact_2f1080);
+ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_triangle_kept_contacts, s_havok_sphere_triangle_kept_contact);
 
-struct results_2f1080
+struct s_havok_sphere_triangle_results
 {
-	contacts_2f1080 *contacts;
+	s_havok_sphere_triangle_kept_contacts *contacts;
 };
 
 // a point placed by a transform
-struct placed_point_2f1080
+struct s_havok_sphere_triangle_update_point
 {
 	__m128 value;
 
-	void set_transformed(transform_2f1080 const *transform, __m128 const *point)
+	void set_transformed(s_havok_sphere_triangle_update_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
 		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
@@ -85,31 +85,31 @@ struct placed_point_2f1080
 };
 
 // @retail 0x2f1080
-void triangle_terms_2f0e70::process_contacts(void const *a_, void const *b_, void const *input_, hit_collector_2f88a0 *collector)
+void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_swapped_contact_collector *collector)
 {
 	timer_add_2ebc80("TtSphereTriangle");
-	body_2f1080 const *a = (body_2f1080 const *)a_;
-	body_2f1080 const *b = (body_2f1080 const *)b_;
-	input_2f1080 const *input = (input_2f1080 const *)input_;
-	results_2f1080 *results = (results_2f1080 *)collector;
-	contact_2f1080 *contact = &results->contacts->next_slot();
+	s_havok_sphere_triangle_update_body const *a = (s_havok_sphere_triangle_update_body const *)a_;
+	s_havok_sphere_triangle_update_body const *b = (s_havok_sphere_triangle_update_body const *)b_;
+	s_havok_sphere_triangle_update_input const *input = (s_havok_sphere_triangle_update_input const *)input_;
+	s_havok_sphere_triangle_results *results = (s_havok_sphere_triangle_results *)collector;
+	s_havok_sphere_triangle_kept_contact *contact = &results->contacts->next_slot();
 	int result;
 	{
-		rounded_2f1080 const *sphere = a->shape;
-		rounded_2f1080 const *triangle = b->shape;
+		s_havok_sphere_triangle_update_shape const *sphere = a->shape;
+		s_havok_sphere_triangle_update_shape const *triangle = b->shape;
 		__m128 const *centre = &a->placement->transform.position;
-		transform_2f1080 const *frame = &b->placement->transform;
-		placed_point_2f1080 corners[3];
+		s_havok_sphere_triangle_update_transform const *frame = &b->placement->transform;
+		s_havok_sphere_triangle_update_point corners[3];
 		__m128 const *vertex = triangle->corners;
-		placed_point_2f1080 *corner = corners;
+		s_havok_sphere_triangle_update_point *corner = corners;
 		for (int count = 3; count != 0; count--)
 		{
 			corner->set_transformed(frame, vertex);
 			corner++;
 			vertex++;
 		}
-		closest_308d90 closest;
-		int status = function_308d90(centre, &corners[0].value, terms, &closest);
+		s_havok_point_triangle_distance closest;
+		int status = havok_triangle_get_point_distance(centre, &corners[0].value, terms, &closest);
 		float const radii = sphere->radius + triangle->radius;
 		if (radii + input->tolerance > closest.distance)
 		{
@@ -132,7 +132,7 @@ void triangle_terms_2f0e70::process_contacts(void const *a_, void const *b_, voi
 	{
 		if (id == 0xffff)
 		{
-			id = owner->add_contact(a, b, input, (kept_contact_2f0100 *)contact);
+			id = owner->add_contact(a, b, input, (s_havok_sphere_capsule_kept_contact *)contact);
 		}
 		unsigned short held = id;
 		if (held != 0xffff)

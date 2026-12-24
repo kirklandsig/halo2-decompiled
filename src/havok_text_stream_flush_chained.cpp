@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): flushing a stream.
 
-class class_2d9070_stream
+class c_havok_flushed_stream
 {
 public:
 	virtual void slot0() = 0;
@@ -10,15 +10,16 @@ public:
 	virtual void flush() = 0;
 };
 
-struct class_2d9070
+struct c_havok_flushed_text_stream
 {
 	void *vtable;
 	long field_4;
-	class_2d9070_stream *stream;
+	c_havok_flushed_stream *stream;
 };
 
+// Flushes a text stream and returns it.
 // @retail 0x2d9070
-class_2d9070 *__cdecl function_2d9070(class_2d9070 *writer)
+c_havok_flushed_text_stream *__cdecl havok_text_stream_flush_and_return(c_havok_flushed_text_stream *writer)
 {
 	writer->stream->flush();
 	return writer;

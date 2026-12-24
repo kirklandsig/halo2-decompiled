@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_0B7B40.CPP: creating an object from its placement data: the
+/* OBJECT_CREATION.CPP: creating an object from its placement data: the
    header and object datum are allocated and filled, the per-object blocks
    (nodes, regions, collision, animation) are sized, and the type's own
    creation runs. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
-#include "unknown_1cafc0.h"
+#include "animation_state.h"
 #include "effects.h"
-#include "unknown_16d180.h"
+#include "model_name_lookup.h"
 #include "bit_vector.h"
 #include "placement_identifier.h"
 #include <string.h>
@@ -30,38 +30,38 @@ struct s_object_create_header
 #define OBJECT_HEADER_GET(index) (&((s_object_create_header *)g_4e0300->data)[(index) & 0xffff])
 #define OBJECT_GET(index) (OBJECT_HEADER_GET(index)->object)
 
-void __stdcall function_b8600(long object_index, long location);
-void function_b7360(long object_index);
-void __stdcall function_bd020(long object_index);
-bool function_bf510(long object_index, s_location *location);
-void __stdcall function_b8540(long object_index);
-void function_146bf0();
-void function_108a40(long *placement);
-long __stdcall function_bc280(short size);
-void __stdcall function_bc300(long index);
-bool function_bc380(long index, long field, short size, long alignment);
-bool function_bf9a0(long index, long *render_model, long *second_index);
+void __stdcall object_add_to_clusters(long object_index, long location);
+void object_wake_with_parents(long object_index);
+void __stdcall object_refresh_nodes_and_bounds(long object_index);
+bool object_find_location(long object_index, s_location *location);
+void __stdcall object_request_deletion(long object_index);
+void havok_memory_relieve_pressure();
+void object_dispatch_adjust_placement(long *placement);
+long __stdcall object_allocate(short size);
+void __stdcall object_free(long index);
+bool object_memory_append(long index, long field, short size, long alignment);
+bool object_get_lightmap_models(long index, long *render_model, long *second_index);
 bool object_dispatch_create(long index, long placement, long failed);
 void object_dispatch_finish_creation(long index);
 void object_dispatch_remove(long index);
-void function_ba540(long index, string_handle name);
-void __stdcall function_ba590(long index, dword mask);
-void __stdcall function_be240(long index, dword colors, color3f const *values);
-bool __stdcall function_be8e0(long index);
-void function_ba3d0(long index);
-void function_be1d0(long index);
-void __stdcall function_b8890(long index);
-void function_be690(long index);
-void function_2e1e0(long index);
+void object_set_variant(long index, string_handle name);
+void __stdcall object_choose_permutations(long index, dword mask);
+void __stdcall object_choose_tint_colors(long index, dword colors, color3f const *values);
+bool __stdcall object_update_tint_colors(long index);
+void object_cancel_pose_blend(long index);
+void object_adjust_node_matrices(long index);
+void __stdcall object_physics_add_to_world(long index);
+void object_widgets_and_attachments_new(long index);
+void visibility_slots_release_object(long index);
 void object_list_insert(long index);
-long function_b8820();
+long objects_are_connected_to_map();
 bool havok_object_type_can_have_component(long tag);
-void function_b9c60(long object_index, bool flag);
-void function_d5c90(long object_index, real *body_vitality, real *shield_vitality);
+void object_hide_or_show(long object_index, bool flag);
+void object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
 
 #define TEST_BIT(flags, bit) ((bool)(((flags) >> (bit)) & 1))
 
-/* sets or clears one bit of a flags word (as in scenery.cpp and unknown_0b9fc0.cpp; the word one is word_flags_set of
+/* sets or clears one bit of a flags word (as in scenery.cpp and machine_object_type.cpp; the word one is word_flags_set of
    bit_vector.h) */
 static inline void flags_set_bit(dword *flags, long bit, bool value)
 {
@@ -72,14 +72,14 @@ static inline void flags_set_bit(dword *flags, long bit, bool value)
 }
 
 /* creates the object a placement describes and returns its index, NONE when it
-   cannot be created. Retail inlines function_b9c60 and function_d5c90 here. */
+   cannot be created. Retail inlines object_hide_or_show and object_set_vitality_limits here. */
 // @retail 0xb7b40
-long __stdcall function_b7b40(void *creation)
+long __stdcall object_new_from_placement(void *creation)
 {
     byte *placement = (byte *)creation;
     long result = NONE;
     bool failed = false;
-    if (!(*(dword *)(placement + 0x18) & 0x10) && *(long *)placement != NONE) function_108a40((long *)placement);
+    if (!(*(dword *)(placement + 0x18) & 0x10) && *(long *)placement != NONE) object_dispatch_adjust_placement((long *)placement);
     if (*(long *)placement != NONE)
     {
         byte *definition = g_4e3b44[*(long *)placement & 0xffff].bytes;
@@ -88,8 +88,8 @@ long __stdcall function_b7b40(void *creation)
         byte *model = 0;
         long model_tag = *(long *)(definition + 0x38);
         if (model_tag != NONE) model = g_4e3b44[model_tag & 0xffff].bytes;
-        if ((1 << type) & 0x1883) function_146bf0();
-        result = function_bc280(*(word *)(object_type + 8));
+        if ((1 << type) & 0x1883) havok_memory_relieve_pressure();
+        result = object_allocate(*(word *)(object_type + 8));
         if (result != NONE)
         {
             s_object_create_header *header = OBJECT_HEADER_GET(result);
@@ -126,7 +126,7 @@ long __stdcall function_b7b40(void *creation)
             flags_set_bit((dword *)(object + 4), 10, TEST_BIT(*(dword *)(placement + 0x18), 0));
             flags_set_bit((dword *)(object + 4), 9, model && *(long *)(model + 0xc) != NONE);
             long render_index, animation_index;
-            flags_set_bit((dword *)(object + 4), 31, function_bf9a0(result, &render_index, &animation_index));
+            flags_set_bit((dword *)(object + 4), 31, object_get_lightmap_models(result, &render_index, &animation_index));
             header->unknown04 = NONE;
             *(long *)(object + 0x28) = NONE;
             *(short *)(object + 0x2c) = NONE;
@@ -141,7 +141,7 @@ long __stdcall function_b7b40(void *creation)
             object[0x108] = 0xff;
             object[0x109] = 0xff;
             if (definition[2] & 1) *(dword *)(object + 4) |= 0x10000;
-            function_b9c60(result, false);
+            object_hide_or_show(result, false);
             *(short *)(object + 0xc2) = *(short *)(placement + 0x70);
             *(long *)(object + 0xc4) = *(long *)(placement + 0x68);
             *(long *)(object + 0xc8) = *(long *)(placement + 0x6c);
@@ -176,14 +176,14 @@ long __stdcall function_b7b40(void *creation)
                     temporary.channels_clear_partial();
                 }
             }
-            bool allocated = function_bc380(result, 0x11c, (word)(*(word *)(definition + 0x94) * 8), 0) &&
-                function_bc380(result, 0x120, collision_count * 8, 0) &&
-                function_bc380(result, 0x124, (word)(*(word *)(definition + 0xac) * 0x18), 0) &&
-                function_bc380(result, 0x114, node_count * 0x34, 0) &&
-                function_bc380(result, 0x118, region_count * 10, 0) &&
-                function_bc380(result, 0x110, orientations ? node_count * 0x20 : 0, 4) &&
-                function_bc380(result, 0x10c, orientations ? node_count * 0x20 : 0, 4) &&
-                function_bc380(result, 0x128, animated ? 0x90 : 0, 0) &&
+            bool allocated = object_memory_append(result, 0x11c, (word)(*(word *)(definition + 0x94) * 8), 0) &&
+                object_memory_append(result, 0x120, collision_count * 8, 0) &&
+                object_memory_append(result, 0x124, (word)(*(word *)(definition + 0xac) * 0x18), 0) &&
+                object_memory_append(result, 0x114, node_count * 0x34, 0) &&
+                object_memory_append(result, 0x118, region_count * 10, 0) &&
+                object_memory_append(result, 0x110, orientations ? node_count * 0x20 : 0, 4) &&
+                object_memory_append(result, 0x10c, orientations ? node_count * 0x20 : 0, 4) &&
+                object_memory_append(result, 0x128, animated ? 0x90 : 0, 0) &&
                 havok_object_type_can_have_component(*(long *)placement);
             if (!allocated) failed = true;
             object = (byte *)OBJECT_GET(result);
@@ -204,39 +204,39 @@ long __stdcall function_b7b40(void *creation)
                 {
                     bool hidden = TEST_BIT(*(dword *)(object + 4), 17);
                     if ((*(dword *)(placement + 0x18) & 2) || (*(dword *)(placement + 0x18) & 4)) flags_set_bit((dword *)(object + 4), 17, false);
-                    function_ba540(result, *(string_handle *)(placement + 0xc));
-                    function_ba590(result, *(dword *)(placement + 0xac));
-                    function_be240(result, *(dword *)(placement + 0x74), (color3f const *)(placement + 0x78));
-                    function_d5c90(result, 0, 0);
-                    function_be8e0(result);
+                    object_set_variant(result, *(string_handle *)(placement + 0xc));
+                    object_choose_permutations(result, *(dword *)(placement + 0xac));
+                    object_choose_tint_colors(result, *(dword *)(placement + 0x74), (color3f const *)(placement + 0x78));
+                    object_set_vitality_limits(result, 0, 0);
+                    object_update_tint_colors(result);
                     *(long *)(object + 0x24) = *(long *)(placement + 0xa8);
-                    if (*(short *)((byte *)OBJECT_GET(result) + 0x12a) != NONE) function_ba3d0(result);
-                    function_bd020(result);
+                    if (*(short *)((byte *)OBJECT_GET(result) + 0x12a) != NONE) object_cancel_pose_blend(result);
+                    object_refresh_nodes_and_bounds(result);
                     if (g_4de2f4 && *(byte *)g_4de2f4)
                     {
-                        if (!placement[0xb8]) placement[0xb8] = function_bf510(result, (s_location *)(placement + 0xbc));
-                        function_b8600(result, placement[0xb8] ? (long)(placement + 0xbc) : 0);
+                        if (!placement[0xb8]) placement[0xb8] = object_find_location(result, (s_location *)(placement + 0xbc));
+                        object_add_to_clusters(result, placement[0xb8] ? (long)(placement + 0xbc) : 0);
                     }
-                    function_be1d0(result);
-                    function_b7360(result);
+                    object_adjust_node_matrices(result);
+                    object_wake_with_parents(result);
                     word_flags_set((word *)(object + 0xc0), 1, TEST_BIT(*(dword *)(placement + 0x18), 5));
-                    function_b8890(result);
-                    function_be690(result);
+                    object_physics_add_to_world(result);
+                    object_widgets_and_attachments_new(result);
                     object_dispatch_finish_creation(result);
                     long effect = *(long *)(definition + 0x50);
-                    if (effect != NONE) function_176780(effect, (s_effect_owner const *)(placement + 0x68), result, 0.0f, 0.0f, 0, 0);
-                    function_2e1e0(result);
+                    if (effect != NONE) effect_start_at_object_position(effect, (s_effect_owner const *)(placement + 0x68), result, 0.0f, 0.0f, 0, 0);
+                    visibility_slots_release_object(result);
                     flags_set_bit((dword *)(object + 4), 17, hidden);
                     object_list_insert(result);
-                    if (TEST_BIT(*(dword *)(object + 4), 17) && !(header->flags & 1) && (byte)function_b8820() &&
+                    if (TEST_BIT(*(dword *)(object + 4), 17) && !(header->flags & 1) && (byte)objects_are_connected_to_map() &&
                         !(*(dword *)(placement + 0x18) & 2) &&
                         (!(*(dword *)(placement + 0x18) & 4) || *(short *)(object + 0x2c) != NONE))
-                        function_b8540(result);
+                        object_request_deletion(result);
                     goto done;
                 }
                 object_dispatch_remove(result);
             }
-            function_bc300(result);
+            object_free(result);
             result = NONE;
         }
     }

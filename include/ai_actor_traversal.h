@@ -1,10 +1,10 @@
 #ifndef __UNKNOWN_1E46C0_H__
 #define __UNKNOWN_1E46C0_H__
 
-/* UNKNOWN_1E46C0.H: iterating the actors (g_4f55f0); function_1e46c0 is
-   0x1e46c0 (actors.cpp), function_x66da2b is inlined everywhere */
+/* AI_ACTOR_TRAVERSAL.H: iterating the actors (g_4f55f0); actor_iterator_advance is
+   0x1e46c0 (actors.cpp), actor_iterator_initialize is inlined everywhere */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "globals.h"
 
@@ -16,7 +16,7 @@ struct s_actor_iterator
 	long actor_index;
 };
 
-static inline void function_x66da2b(s_actor_iterator *iterator, bool active_only)
+static inline void actor_iterator_initialize(s_actor_iterator *iterator, bool active_only)
 {
 	if (g_4f55d0->active)
 	{
@@ -27,6 +27,6 @@ static inline void function_x66da2b(s_actor_iterator *iterator, bool active_only
 	}
 }
 
-void *function_1e46c0(s_actor_iterator *iterator);
+void *actor_iterator_advance(s_actor_iterator *iterator);
 
 #endif

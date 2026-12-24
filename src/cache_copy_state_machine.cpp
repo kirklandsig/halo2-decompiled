@@ -1,8 +1,8 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 // @flags /O2 /Gr
 #include "async.h"
 #include "async_write.h"
-#include "unknown_122870.h"
+#include "map_tags_and_load_progress.h"
 #include <string.h>
 #include "map_file_path.h"
 #include "cache_copy_globals.h"
@@ -33,8 +33,9 @@ void cache_copy_forget(char const *map_name);
 bool map_copy_request(char const *map_name, long priority);
 void __stdcall cache_copy_record_use(char const *map_name);
 
+// Runs one stage of a map copy and routes failures through cleanup and a possible retry.
 // @retail 0x2141f0
-bool function_2141f0(void)
+bool cache_copy_advance(void)
 {
 	long priority = g_448fd4[g_55b4f0.requests[0].priority];
 	long state = g_55b4f0.state;
@@ -55,7 +56,7 @@ bool function_2141f0(void)
 		g_55b4f0.result = 0;
 		break;
 	case 1:
-		g_55b4f0.task = function_1a0b40(g_55b4f0.path, 1, 0, 1, 1, priority, &g_55b4f0.file, &g_55b4f0.done);
+		g_55b4f0.task = async_open_queue_task(g_55b4f0.path, 1, 0, 1, 1, priority, &g_55b4f0.file, &g_55b4f0.done);
 		state = 2;
 		break;
 	case 2:
@@ -64,7 +65,7 @@ bool function_2141f0(void)
 		break;
 	case 3:
 		memset(&g_55b4f0.header, 0, sizeof(g_55b4f0.header));
-		g_55b4f0.task = function_1a0f10(g_55b4f0.file, &g_55b4f0.header, 0x800, 0, 1, priority, &g_55b4f0.transfer_size, &g_55b4f0.done);
+		g_55b4f0.task = async_read_queue_task(g_55b4f0.file, &g_55b4f0.header, 0x800, 0, 1, priority, &g_55b4f0.transfer_size, &g_55b4f0.done);
 		state = 4;
 		break;
 	case 4:
@@ -93,7 +94,7 @@ bool function_2141f0(void)
 		}
 		break;
 	case 5:
-		g_55b4f0.task = function_1a15f0(g_55b4f0.file, 1, priority, (dword *)&g_55b4f0.progress.total, &g_55b4f0.done);
+		g_55b4f0.task = async_size_queue_task(g_55b4f0.file, 1, priority, (dword *)&g_55b4f0.progress.total, &g_55b4f0.done);
 		state = 6;
 		break;
 	case 6:
@@ -205,7 +206,7 @@ bool function_2141f0(void)
 	case 18:
 		if (g_55b4f0.file.handle != INVALID_HANDLE_VALUE)
 		{
-			g_55b4f0.task = function_1a1550(g_55b4f0.file, 0, 6, &g_55b4f0.done);
+			g_55b4f0.task = async_close_queue_task(g_55b4f0.file, 0, 6, &g_55b4f0.done);
 		}
 		state = 19;
 		break;

@@ -1,9 +1,9 @@
 #ifndef INDEX_CACHE_STORAGE_H
 #define INDEX_CACHE_STORAGE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-struct s_44940_entry
+struct s_visible_geometry_entry
 {
     dword unknown00;
     long tag;
@@ -22,7 +22,7 @@ struct s_index_cache
 
 struct s_render_index_cache_block
 {
-    s_44940_entry entries[32];
+    s_visible_geometry_entry entries[32];
     long index;
     short count;
     short unknown406;

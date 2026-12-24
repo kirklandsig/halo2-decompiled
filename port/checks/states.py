@@ -56,8 +56,8 @@ checks = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(checks)
 
 # the game's functions host/states.cpp stands in front of
-NAMES = ("?game_state_cache_allocate@@YIPAXJJ@Z", "?function_12b0e0@@YIMXZ",
-         "?function_137dd0@@YIXPBUs_game_options@@@Z", "?function_16f200@@YIXXZ")
+NAMES = ("?game_state_cache_allocate@@YIPAXJJ@Z", "?main_time_advance_frame@@YIMXZ",
+         "?game_options_apply@@YIXPBUs_game_options@@@Z", "?resource_loading_start_requested_waits@@YIXXZ")
 START = "port/link/start.cpp=port/checks/host/states.cpp"
 # the opening alone: nothing pressed in it, and the next level left as it begins
 PLAY = ["--script", "campaign", "--drive", "--drive-opt", "skip=0", "--drive-opt", "level2=0", "--no-trace",

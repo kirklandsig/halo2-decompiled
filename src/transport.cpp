@@ -1,10 +1,10 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /Gr
 /* TRANSPORT.CPP: the transport layer's startup and shutdown: XNet, Winsock and
    Xbox Live start when the Ethernet link comes up, and the network modules'
    registered transition functions follow them (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -16,7 +16,7 @@ s_transport_globals g_transport_globals;
 /* the last Ethernet link status seen */
 DWORD g_55e704;
 
-/* the XNet key registry (unknown_07a9a0.cpp) */
+/* the XNet key registry (network_session_codecs.cpp) */
 struct s_xnet_registry_entry
 {
 	bool valid;
@@ -31,18 +31,18 @@ struct s_xnet_registry_entry
 
 
 
-/* the transport address cache and the security keys (unknown_07a9a0.cpp;
+/* the transport address cache and the security keys (network_session_codecs.cpp;
    0x7a840 is not decompiled yet: src/stubs/lane_d.cpp) */
-void function_07a840(void);
-void function_07b3e0(void);
-void function_07b430(void);
-bool function_07a9b0(void);
-void function_07ae70(void);
+void transport_address_cache_initialize(void);
+void qos_attempts_initialize(void);
+void qos_attempts_release_all(void);
+bool transport_title_address_update(void);
+void transport_store_hardware_address(void);
 
-void function_8d840(void);
+void transport_start_network_libraries(void);
 void transport_shutdown(void);
 
-/* function_16b790, which retail inlines here (unknown_16b570.cpp is /Ob1) */
+/* record_pool_activate, which retail inlines here (record_pool.cpp is /Ob1) */
 static inline void transport_data_make_valid(s_record_pool *data)
 {
 	data->valid = true;
@@ -57,15 +57,16 @@ static inline bool transport_link_up(void)
 	return (status & XNET_ETHERNET_LINK_ACTIVE) != 0;
 }
 
+// Sets up the transport layer, and starts it at once when the Ethernet link is up.
 // @retail 0x8d690
-void function_8d690(void)
+void transport_layer_create(void)
 {
 	memset(&g_transport_globals, 0, sizeof(g_transport_globals));
-	function_07a840();
-	function_07b3e0();
+	transport_address_cache_initialize();
+	qos_attempts_initialize();
 	g_transport_globals.initialized = true;
 	if (transport_link_up())
-		function_8d840();
+		transport_start_network_libraries();
 }
 
 // @retail 0x8d6d0
@@ -74,7 +75,7 @@ void transport_dispose(void)
 	if (g_transport_globals.initialized)
 	{
 		transport_shutdown();
-		function_07b430();
+		qos_attempts_release_all();
 		if (g_4cf8d8)
 		{
 			data_dispose(g_4cf8d8);
@@ -117,17 +118,18 @@ void transport_update(void)
 		{
 			g_transport_globals.link_up = link_up;
 			if (link_up)
-				function_8d840();
+				transport_start_network_libraries();
 			else
 				transport_shutdown();
 		}
 		if (g_transport_globals.link_up && !g_4cf791)
-			function_07a9b0();
+			transport_title_address_update();
 	}
 }
 
+// Starts the network libraries and the online service, then calls the startup functions of the network modules.
 // @retail 0x8d840
-void function_8d840(void)
+void transport_start_network_libraries(void)
 {
 	if (!g_transport_globals.started)
 	{
@@ -155,8 +157,8 @@ void function_8d840(void)
 				if (XOnlineStartup((XONLINE_STARTUP_PARAMS *)&online_parameters) == 0)
 				{
 					g_transport_globals.started = true;
-					function_07ae70();
-					function_07a9b0();
+					transport_store_hardware_address();
+					transport_title_address_update();
 					if (!g_4cf8d4)
 					{
 						transport_data_make_valid(g_4cf8d8);
@@ -192,7 +194,7 @@ void transport_shutdown(void)
 			if (g_transport_globals.shutdown_functions[i])
 				g_transport_globals.shutdown_functions[i](g_transport_globals.contexts[i]);
 		}
-		function_07b430();
+		qos_attempts_release_all();
 		for (long key = 0; key < 8; key++)
 		{
 			s_xnet_registry_entry *entry = &g_4cf7d4[key];
@@ -209,14 +211,15 @@ void transport_shutdown(void)
 	}
 }
 
-void __stdcall function_07a9a0(long unused);
+void __stdcall transport_title_address_forget(long unused);
 
+// Clears the title address and the key registry, and has the address forgotten on shutdown and reset.
 // @retail 0x7a840
-void function_07a840(void)
+void transport_address_cache_initialize(void)
 {
     memset(&g_4cf790, 0, 0x144);
     transport_register_transition_functions(0,
-        (transport_transition_function)function_07a9a0,
-        (transport_transition_function)function_07a9a0, 0);
+        (transport_transition_function)transport_title_address_forget,
+        (transport_transition_function)transport_title_address_forget, 0);
     g_4cf790 = 1;
 }

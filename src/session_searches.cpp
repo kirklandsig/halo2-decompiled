@@ -1,13 +1,13 @@
 // @flags /O2 /Gr
-/* UNKNOWN_072C80.CPP: the two searches of the session manager (0x477088):
+/* SESSION_SEARCHES.CPP: the two searches of the session manager (0x477088):
    each holds two online tasks; the first one also knows the matchmaking
    state (decompiled by lane D for the session manager, outside its region) */
 
-#include "unknown_11c920.h"
-#include "unknown_058dd0.h"
+#include "base_definitions.h"
+#include "session_states.h"
 #include "session_searches.h"
 
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 
 s_session_searches g_477088;
 
@@ -31,12 +31,12 @@ static inline void session_search_dispose(c_helper_a *search)
 {
 	if (search->lc != NONE)
 	{
-		function_6b640(search->lc);
+		online_task_close(search->lc);
 		search->lc = NONE;
 	}
 	if (search->l14 != NONE)
 	{
-		function_6b640(search->l14);
+		online_task_close(search->l14);
 		search->l14 = NONE;
 	}
 	search->b8 = false;

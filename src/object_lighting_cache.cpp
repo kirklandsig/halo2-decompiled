@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_03D2C0.CPP: the first-person view's object, and the lighting cache
+/* OBJECT_LIGHTING_CACHE.CPP: the first-person view's object, and the lighting cache
    of an object (built with SSE, apart from its neighbours in
-   unknown_02b5a0.cpp) */
+   object_render_cache.cpp) */
 
 #include "target_cache_storage.h"
 #include "view_context_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "globals.h"
 #include <string.h>
@@ -13,20 +13,20 @@
 extern s_record_pool *g_509434;
 extern dword g_4ba034;
 
-struct s_3dd10_object_header
+struct s_object_render_header_view
 {
 	byte unknown00[8];
 	byte *object;
 };
 
-void function_3dd10(long object_index, bool force);
+void object_render_state_update_colors(long object_index, bool force);
 struct s_interface_function_context;
-void function_2c3b0(s_interface_function_context *context);
-void function_ba690(long object_index, long *state_count, byte **states, long *a, long *b);
-real __stdcall function_be8b0(long object_index, long name);
+void render_context_initialize(s_interface_function_context *context);
+void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
+real __stdcall object_get_function_value_or_zero(long object_index, long name);
 struct s_object_list;
 extern s_object_list *g_4de2f4;
-long function_baf80(long object_index);
+long object_get_root(long object_index);
 
 struct s_effect_color_query
 {
@@ -44,7 +44,7 @@ struct s_lighting_record
     vector3f direction2;
     dword unknown50;
 };
-struct s_3dfe0_cache
+struct s_object_lighting_cache
 {
     short identifier;
     bool valid, initialized;
@@ -56,63 +56,65 @@ struct s_3dfe0_cache
     s_lighting_record lighting;
     byte unknowna8[0x58];
 };
-long function_d1850(long object_index, bool value, s_effect_color_query *query);
-void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
+long object_lighting_sample_environment(long object_index, bool value, s_effect_color_query *query);
+void object_lighting_build_record(long type, s_effect_color_query const *query, long flag, s_lighting_record *record);
 struct s_object;
-s_object *function_badc0(long object_index, dword mask);
-void function_3dfe0(long cache_index, long object_index, real priority);
+s_object *object_try_get(long object_index, dword mask);
+void object_render_state_update_lighting(long cache_index, long object_index, real priority);
 
 extern s_lighting_record g_55ee60;
 
 struct s_first_person_model;
 struct s_unknown_78;
 extern s_unknown_78 *g_510c6c;
-long function_155760(long player_index);
+long camera_get_view_type(long player_index);
 long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum, s_first_person_model *models);
 extern long g_4b72c0;
 
-long __stdcall function_3ddd0(long object_index);
+long __stdcall object_cached_state_acquire(long object_index);
 
-bool function_14ddc0(long local_player_index);
-long function_16c2b0(void);
+bool local_player_is_active(long local_player_index);
+long camera_scripting_get_first_person_unit(void);
 
+// Finds the unit through whose eyes the view is drawn and collects its first-person models.
 // @retail 0x3d2c0
-void function_3d2c0()
+void first_person_render_models_update()
 {
     g_4c1bd0 = NONE;
     g_4c1bd4 = 0;
-    g_4c1bd0 = function_16c2b0();
+    g_4c1bd0 = camera_scripting_get_first_person_unit();
     if (g_4c1bd0 == NONE)
     {
         g_4c1bd0 = g_4b72c0;
-        if (g_4c1bd0 == NONE && g_4b9ed8 != NONE && !function_155760(g_4b9ed8))
+        if (g_4c1bd0 == NONE && g_4b9ed8 != NONE && !camera_get_view_type(g_4b9ed8))
         {
-            long unit = function_14ddc0(g_4b9ed8) ? *(long *)(g_4e8c24->data + (g_4e8c20->entries[g_4b9ed8] & 0xffff) * 0x21c + 0x2c) : NONE;
+            long unit = local_player_is_active(g_4b9ed8) ? *(long *)(g_4e8c24->data + (g_4e8c20->entries[g_4b9ed8] & 0xffff) * 0x21c + 0x2c) : NONE;
             g_4c1bd0 = unit;
             g_4c1bd4 = first_person_weapons_get_models(g_4b9ed8, unit, 4, (s_first_person_model *)g_4c1bd8);
         }
     }
 }
+// Returns the lighting to draw the object with, from its cluster, its root's cached state or worked out anew.
 // @retail 0x3db00
-s_lighting_record *function_3db00(long object_index, real priority)
+s_lighting_record *object_lighting_for_drawing(long object_index, real priority)
 {
-    byte *object = ((s_3dd10_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    byte *object = ((s_object_render_header_view *)g_4e0300->data)[object_index & 0xffff].object;
     if (object[7] & 1) return (s_lighting_record *)((byte *)g_4de2f4 + 0x1c);
     short cluster = *(short *)(object + 0xd0);
     if (cluster != NONE)
         return (s_lighting_record *)(*(byte **)((byte *)g_4e0348 + 0x230) + cluster * 0x5c + 8);
-    long parent_index = function_baf80(object_index);
-    long cache_index = function_3ddd0(parent_index);
+    long parent_index = object_get_root(object_index);
+    long cache_index = object_cached_state_acquire(parent_index);
     if (cache_index != NONE)
     {
-        s_3dfe0_cache *cache = (s_3dfe0_cache *)(g_509434->data + (cache_index & 0xffff) * 0x100);
-        if (parent_index == object_index) function_3dfe0(cache_index, object_index, priority);
+        s_object_lighting_cache *cache = (s_object_lighting_cache *)(g_509434->data + (cache_index & 0xffff) * 0x100);
+        if (parent_index == object_index) object_render_state_update_lighting(cache_index, object_index, priority);
         else
         {
-            long child_cache_index = function_3ddd0(object_index);
+            long child_cache_index = object_cached_state_acquire(object_index);
             if (child_cache_index != NONE)
             {
-                s_3dfe0_cache *child = (s_3dfe0_cache *)(g_509434->data + (child_cache_index & 0xffff) * 0x100);
+                s_object_lighting_cache *child = (s_object_lighting_cache *)(g_509434->data + (child_cache_index & 0xffff) * 0x100);
                 child->lighting = cache->lighting;
                 child->target = cache->current;
                 child->current = cache->current;
@@ -120,20 +122,21 @@ s_lighting_record *function_3db00(long object_index, real priority)
         }
         return &cache->lighting;
     }
-    byte *parent = ((s_3dd10_object_header *)g_4e0300->data)[parent_index & 0xffff].object;
+    byte *parent = ((s_object_render_header_view *)g_4e0300->data)[parent_index & 0xffff].object;
     byte *definition = g_4e3b44[*(long *)parent & 0xffff].bytes;
     long special = 0;
     if ((bool)(((*(dword *)(parent + 4)) >> 13) & 1)) special = 1;
     if ((bool)((*(word *)(definition + 2) >> 1) & 1)) special |= 1;
     s_effect_color_query query;
-    function_d1850(parent_index, 1, &query);
-    function_d4080(*(short *)definition, &query, special, &g_55ee60);
+    object_lighting_sample_environment(parent_index, 1, &query);
+    object_lighting_build_record(*(short *)definition, &query, special, &g_55ee60);
     return &g_55ee60;
 }
+// Returns the object's cached render state, making one from the longest unused state if none is free.
 // @retail 0x3ddd0
-long __stdcall function_3ddd0(long object_index)
+long __stdcall object_cached_state_acquire(long object_index)
 {
-    byte *object = ((s_3dd10_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+    byte *object = ((s_object_render_header_view *)g_4e0300->data)[object_index & 0xffff].object;
     long cache_index = *(long *)(object + 0xcc);
     long result = NONE;
     bool initialize = false;
@@ -149,7 +152,7 @@ long __stdcall function_3ddd0(long object_index)
         if (cache_index == NONE)
         {
             real oldest = -3.402823466e+38f;
-            long index = data_datum_index(g_509434, function_16bc00(g_509434, 0));
+            long index = data_datum_index(g_509434, record_pool_get_next_used_index(g_509434, 0));
             while (index != NONE)
             {
                 long slot = index & 0xffff;
@@ -161,7 +164,7 @@ long __stdcall function_3ddd0(long object_index)
                     oldest = age;
                     result = index;
                 }
-                index = data_datum_index(g_509434, function_16bc00(g_509434, index == NONE ? 0 : slot + 1));
+                index = data_datum_index(g_509434, record_pool_get_next_used_index(g_509434, index == NONE ? 0 : slot + 1));
             }
             acquired = result;
         }
@@ -182,17 +185,17 @@ long __stdcall function_3ddd0(long object_index)
             *(long *)(record + 0xc) = NONE;
             record[2] = 0;
             record[3] = 0;
-            function_2c3b0((s_interface_function_context *)(record + 0x44));
+            render_context_initialize((s_interface_function_context *)(record + 0x44));
             *(long *)(record + 0x44) = object_index;
-            *(long *)(record + 0x48) = (long)function_be8b0;
+            *(long *)(record + 0x48) = (long)object_get_function_value_or_zero;
             *(long *)(record + 0xbc) = NONE;
             long state_count;
             byte *states;
-            function_ba690(object_index, &state_count, &states, NULL, NULL);
+            object_get_region_arrays(object_index, &state_count, &states, NULL, NULL);
             for (long i = 0; i < 4; ++i)
                 memcpy(record + 0xc0 + i * 16, states, state_count);
             *(long *)(object + 0xcc) = result;
-            function_3dd10(object_index, true);
+            object_render_state_update_colors(object_index, true);
         }
     }
     return result;

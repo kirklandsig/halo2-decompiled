@@ -3,7 +3,7 @@
    the players met and the recent players) and the user's pending online
    messages */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <stddef.h>
@@ -11,18 +11,18 @@
 #include "globals.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
-#include "unknown_234c64.h"
-#include "unknown_2312b4.h"
+#include "window_channels.h"
+#include "online_y_menu.h"
 
 #pragma intrinsic(memcpy)
 
 struct s_message;
-void function_149f49(s_message *message, word a, dword *id, short b, long c, long d, long e);
-void function_236299(long sound);
-void function_148523();
+void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
+void ui_play_sound(long sound);
+void window_manager_online_menu_close();
 void voice_initialize_menu_pool(void);
 void voice_dispose_menu_pool(void);
-void function_148995(s_window_manager_e94 *value);
+void window_manager_set_menu_user(s_window_manager_e94 *value);
 void friends_list_reset(bool dispose);
 struct s_friend_request
 {
@@ -32,17 +32,17 @@ bool friend_request_get(s_friend_request *request);
 bool friends_list_contains(XUID const *xuid);
 bool players_list_contains(XUID const *xuid);
 bool friends_list_task_running();
-bool function_1a325a();
-void function_1a31ff();
-void function_1a303b(long controller_index);
+bool clan_members_list_is_ready();
+void friends_lists_update();
+void friends_lists_create(long controller_index);
 void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
 void online_message_delete(DWORD controller_index, DWORD message_id, bool block_sender);
-long function_1480ff(long screen_id);
-void function_18ff47(long player, dword *out);
-struct s_widget_view_2b0a;
-void function_2b0a14(s_widget_view_2b0a *widget, short index);
+long ui_definition_get_screen_tag(long screen_id);
+void player_slot_get_online_user(long player, dword *out);
+struct s_picture_widget_view;
+void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
 
-static inline void widget_set_user_flags(c_class_1a2c81 *widget, word user_flags)
+static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 {
 	widget->user_flags = user_flags;
 }
@@ -59,16 +59,16 @@ typedef char assert_player_slot_messages_changed[(offsetof(s_player_slot_message
 extern char g_54d5a8;
 #endif
 
-c_class_1473c9 *__stdcall function_2312c2(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_2313a8(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall online_y_menu_open(s_screen_parameters *parameters);
+c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters);
 
 /* ---- the tabs ---- */
 
 /* the tabs share the menu's screen kind */
 // @retail 0x23148e abstract
 c_y_menu_tab_screen::c_y_menu_tab_screen(long a, long b, word user_flags) :
-	c_class_1473c9(g_54d5a8 == 2 ? 0x1a : 0x1c, a, b, user_flags),
+	c_ui_screen(g_54d5a8 == 2 ? 0x1a : 0x1c, a, b, user_flags),
 	shows_online_status(false)
 {
 }
@@ -112,24 +112,24 @@ struct s_profile_record;
 struct s_player_slot_blockb82;
 struct s_name_buffer;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-void function_18fd94(long index, dword *xuid, s_profile_record *record);
-bool function_18ffc3(long index, s_player_slot_blockb82 *block);
-void function_1a4714(long state, word *buffer);
-void function_23620d(long string_handle, word *buffer);
-word *function_1630e0(word *buffer, const word *format, ...);
-void function_08cc20(s_name_buffer *buffer, const wchar_t *name);
+void player_slot_get_session_record(long index, dword *xuid, s_profile_record *record);
+bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block);
+void clan_rank_get_name(long state, word *buffer);
+void ui_definition_get_string(long string_handle, word *buffer);
+word *unicode_string_format(word *buffer, const word *format, ...);
+void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
 bool voice_port_can_talk(long port);
-void function_2b01a2(long value, s_widget_item *item);
-void function_22f042(s_widget_item *items, c_class_1a2c81 *widget, long count);
+void widget_item_set_value_range(long value, s_widget_item *item);
+void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* shows the user: the gamertag with the online status (the players tab)
    or the second name, and the voice and muted icons */
 // @retail 0x2314ce
 void c_y_menu_tab_screen::v3()
 {
-	c_class_1a2c81 *voice_bitmap;
-	c_class_1a2c81 *muted_bitmap;
-	c_class_1a2c81 *bitmap4;
+	c_ui_widget *voice_bitmap;
+	c_ui_widget *muted_bitmap;
+	c_ui_widget *bitmap4;
 	s_y_menu_profile_view profile;
 	long profile_index;
 	s_y_menu_record_view record;
@@ -137,55 +137,55 @@ void c_y_menu_tab_screen::v3()
 	word state[0x100];
 	word format[0x100];
 
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 	voice_bitmap = find_child(8, 5, false);
 	muted_bitmap = find_child(8, 6, false);
 	bitmap4 = find_child(8, 4, false);
 	s_widget_item item;
 
 	player_slot_get_profile(get_controller_index(), (s_player_profile *)&profile, &profile_index);
-	function_18fd94(get_controller_index(), NULL, (s_profile_record *)&record);
-	function_2b01a2(record.value7f, &item);
+	player_slot_get_session_record(get_controller_index(), NULL, (s_profile_record *)&record);
+	widget_item_set_value_range(record.value7f, &item);
 	memcpy(item.value48, record.value40, sizeof(item.value48));
 	item.flags |= 2;
-	if (shows_online_status && function_18ffc3(get_controller_index(), (s_player_slot_blockb82 *)&status))
+	if (shows_online_status && player_slot_get_online_status(get_controller_index(), (s_player_slot_blockb82 *)&status))
 	{
 		state[0] = 0;
 		format[0] = 0;
-		function_1a4714(status.state, state);
-		function_23620d(0x280006be, format);
-		function_1630e0(text.text, format, record.gamertag, state);
+		clan_rank_get_name(status.state, state);
+		ui_definition_get_string(0x280006be, format);
+		unicode_string_format(text.text, format, record.gamertag, state);
 	}
 	else if (record.second_name[0])
 	{
 		format[0] = 0;
-		function_23620d(0x220006bd, format);
-		function_1630e0(text.text, format, record.gamertag, record.second_name);
+		ui_definition_get_string(0x220006bd, format);
+		unicode_string_format(text.text, format, record.gamertag, record.second_name);
 	}
 	else
 	{
-		function_08cc20((s_name_buffer *)text.text, record.gamertag);
+		name_buffer_set((s_name_buffer *)text.text, record.gamertag);
 	}
 	item.flags |= 1;
 	item.value4 = (long)text.text;
-	function_22f042(&item, this, 1);
+	widget_populate_item_groups(&item, this, 1);
 	if (voice_bitmap)
 	{
 		if (profile.voice_state == 1)
 		{
 			voice_bitmap->value6e = true;
-			function_2b0a14((s_widget_view_2b0a *)voice_bitmap, 5);
+			bitmap_widget_set_frame((s_picture_widget_view *)voice_bitmap, 5);
 		}
 		else if (voice_port_can_talk(get_controller_index()))
 		{
 			voice_bitmap->value6e = true;
 			if (profile.voice_state == 3)
 			{
-				function_2b0a14((s_widget_view_2b0a *)voice_bitmap, 3);
+				bitmap_widget_set_frame((s_picture_widget_view *)voice_bitmap, 3);
 			}
 			else
 			{
-				function_2b0a14((s_widget_view_2b0a *)voice_bitmap, 4);
+				bitmap_widget_set_frame((s_picture_widget_view *)voice_bitmap, 4);
 			}
 		}
 		else
@@ -205,7 +205,7 @@ void c_y_menu_tab_screen::v3()
 		}
 		else
 		{
-			function_2b0a14((s_widget_view_2b0a *)muted_bitmap, 0);
+			bitmap_widget_set_frame((s_picture_widget_view *)muted_bitmap, 0);
 			muted_bitmap->value6e = true;
 		}
 	}
@@ -216,7 +216,7 @@ void c_y_menu_tab_screen::v3()
 // @retail 0x2312b4
 void c_y_menu_friends_screen::v18(void *parameters)
 {
-	c_class_1a2c81::v1();
+	c_ui_widget::v1();
 }
 
 /* the friends tab and its list */
@@ -244,7 +244,7 @@ bool c_y_menu_friends_screen::v10(s_widget_event *event)
 		case 1:
 		case 3:
 		case 0xd:
-			function_148523();
+			window_manager_online_menu_close();
 			return true;
 		case 2:
 		{
@@ -252,7 +252,7 @@ bool c_y_menu_friends_screen::v10(s_widget_event *event)
 			c_friends_options_screen *screen;
 
 			parameters.field_c = 0;
-			function_149f49((s_message *)&parameters, 0, 0, 1 << event->controller_index, 3, 4, (long)function_2313a8);
+			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << event->controller_index, 3, 4, (long)friends_options_screen_load);
 			screen = (c_friends_options_screen *)parameters.load(&parameters);
 			if (screen)
 			{
@@ -266,7 +266,7 @@ bool c_y_menu_friends_screen::v10(s_widget_event *event)
 		}
 		}
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 /* the players tab shows the user's online status */
@@ -290,7 +290,7 @@ bool c_y_menu_players_screen::v10(s_widget_event *event)
 		case 1:
 		case 3:
 		case 0xd:
-			function_148523();
+			window_manager_online_menu_close();
 			return true;
 		case 2:
 		{
@@ -302,7 +302,7 @@ bool c_y_menu_players_screen::v10(s_widget_event *event)
 				c_clan_options_screen *screen;
 
 				parameters.field_c = 0;
-				function_149f49((s_message *)&parameters, 0, 0, 1 << event->controller_index, 3, 4, (long)function_2312c2);
+				screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << event->controller_index, 3, 4, (long)clan_options_screen_load);
 				screen = (c_clan_options_screen *)parameters.load(&parameters);
 				if (screen)
 				{
@@ -315,13 +315,13 @@ bool c_y_menu_players_screen::v10(s_widget_event *event)
 			}
 			else
 			{
-				function_236299(2);
+				ui_play_sound(2);
 			}
 			return true;
 		}
 		}
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 /* the recent players tab and its list */
@@ -348,25 +348,25 @@ bool c_y_menu_recent_players_screen::v10(s_widget_event *event)
 		case 1:
 		case 3:
 		case 0xd:
-			function_148523();
+			window_manager_online_menu_close();
 			return true;
 		}
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }
 
 /* ---- the menu ---- */
 
 /* loads the online Y menu */
 // @retail 0x231995
-c_class_1473c9 *__stdcall online_y_menu_open(s_screen_parameters *parameters)
+c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 {
 	c_online_y_menu_screen *screen = new c_online_y_menu_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	if (screen)
 	{
 		screen->m6c = true;
-		screen->function_147f6d(parameters);
+		screen->screen_queue_in_window(parameters);
 	}
 	return screen;
 }
@@ -374,7 +374,7 @@ c_class_1473c9 *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 /* the menu reserves the voice pool its tabs use */
 // @retail 0x2319d6
 c_online_y_menu_screen::c_online_y_menu_screen(long a, long b, word user_flags) :
-	c_class_1473c9(g_54d5a8 == 2 ? 0x1a : 0x1c, a, b, user_flags),
+	c_ui_screen(g_54d5a8 == 2 ? 0x1a : 0x1c, a, b, user_flags),
 	controller_index(NONE),
 	tab_bar(user_flags),
 	friends(a, b, user_flags),
@@ -405,8 +405,8 @@ screen_load_proc c_online_y_menu_screen::get_load_proc()
 // @retail 0x231c8c
 void c_online_y_menu_screen::v2()
 {
-	c_class_1a2c81::v2();
-	function_148995(0);
+	c_ui_widget::v2();
+	window_manager_set_menu_user(0);
 	friends_list_reset(true);
 }
 
@@ -414,7 +414,7 @@ void c_online_y_menu_screen::v2()
 // @retail 0x231ac4
 void c_online_y_menu_screen::v17()
 {
-	c_class_1473c9 *tab;
+	c_ui_screen *tab;
 
 	tab = &friends;
 	tab->v17();
@@ -446,19 +446,19 @@ void online_y_menu_delete_strangers_messages(s_entry *messages, long count, c_on
 // @retail 0x231cea
 void c_online_y_menu_screen::v3()
 {
-	c_class_1a2c81 *current = tab_bar.focused;
+	c_ui_widget *current = tab_bar.focused;
 
-	function_1a31ff();
+	friends_lists_update();
 	message_count = 0x7d;
 	online_messages_enumerate(controller_index, messages, &message_count);
-	if (!strangers_messages_deleted && friends_list_task_running() && function_1a325a())
+	if (!strangers_messages_deleted && friends_list_task_running() && clan_members_list_is_ready())
 	{
 		online_y_menu_delete_strangers_messages(messages, message_count, this);
 		strangers_messages_deleted = true;
 	}
 	if (current)
 	{
-		c_class_1a2c81 *bitmap = current->find_child(8, 1, false);
+		c_ui_widget *bitmap = current->find_child(8, 1, false);
 
 		if (bitmap)
 		{
@@ -480,11 +480,11 @@ void c_online_y_menu_screen::v3()
 			{
 				goto done;
 			}
-			function_2b0a14((s_widget_view_2b0a *)bitmap, index);
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, index);
 		}
 	}
 done:
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 }
 
 /* the user's controller, the tabs and their lists, and the user's messages */
@@ -516,7 +516,7 @@ void c_online_y_menu_screen::v18(void *parameters)
 	strangers_messages_deleted = false;
 	long one = 1;
 	friends_list_reset(one != 0);
-	function_1a303b(controller_index);
+	friends_lists_create(controller_index);
 	{
 		c_y_menu_friends_screen *tab = &friends;
 		long controller = controller_index;
@@ -542,14 +542,14 @@ void c_online_y_menu_screen::v18(void *parameters)
 		list->user_flags = (word)(one << list->value88);
 	}
 	/* Preserve the write before the layout reuses this parameter slot. */
-	*(void *volatile *)&parameters = (void *)function_1480ff(screen_id);
+	*(void *volatile *)&parameters = (void *)ui_definition_get_screen_tag(screen_id);
 	{
 		s_screen_layout layout =
 		{
 			&tab_bar,
 			3,
 			{
-				{ 0, 0, (c_class_1474e8 *)(parameters = &friends.list), 0 },
+				{ 0, 0, (c_ui_item_list *)(parameters = &friends.list), 0 },
 				{ 0, 0, &players.list, 0 },
 				{ 0, 0, &recent_players.list, 0 }
 			}
@@ -563,12 +563,12 @@ void c_online_y_menu_screen::v18(void *parameters)
 	{
 		s_window_manager_e94 user;
 
-		function_18ff47(controller_index, user.data);
-		function_148995(&user);
+		player_slot_get_online_user(controller_index, user.data);
+		window_manager_set_menu_user(&user);
 	}
 	message_count = 0x7d;
 	online_messages_enumerate(controller_index, messages, &message_count);
 	((s_player_slot_messages_view *)&g_54e8e0[controller_index])->messages_changed = false;
-	c_class_1a2c81::v1();
-	friends.v7((c_class_1a2c81 *)parameters);
+	c_ui_widget::v1();
+	friends.v7((c_ui_widget *)parameters);
 }

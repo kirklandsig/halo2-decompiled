@@ -7,7 +7,7 @@
 
 // the closest point on the first segment, the offset from the closest point
 // on the second, and the square of that offset's length
-struct closest_points_308590
+struct s_havok_segment_closest_points
 {
 	__m128 first_point;
 	__m128 offset;
@@ -17,7 +17,7 @@ struct closest_points_308590
 // flags: 1 the first segment's end, 2 its start, 4 the second segment's
 // end, 8 its start
 // @retail 0x308590
-int __cdecl function_308590(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, closest_points_308590 *result)
+int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result)
 {
 #ifdef GAME_BUILD
 	// The console works these out on its float unit: the products are not

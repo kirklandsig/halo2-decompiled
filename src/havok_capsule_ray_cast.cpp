@@ -13,10 +13,10 @@ inline float dot3_2dddf0(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-class line_query_2dddf0
+class c_havok_line_pair_query
 {
 public:
-	void function_2dddf0(__m128 const *first_point, __m128 const *first_direction, __m128 const *second_point, __m128 const *second_direction,
+	void havok_lines_closest_points(__m128 const *first_point, __m128 const *first_direction, __m128 const *second_point, __m128 const *second_direction,
 		float *distance_squared, float *first_fraction, float *second_fraction, __m128 *first_closest, __m128 *second_closest);
 };
 
@@ -24,7 +24,7 @@ public:
 // the square of their distance; nearly parallel lines take the first line's
 // point as its closest
 // @retail 0x2dddf0
-void line_query_2dddf0::function_2dddf0(__m128 const *first_point, __m128 const *first_direction, __m128 const *second_point, __m128 const *second_direction,
+void c_havok_line_pair_query::havok_lines_closest_points(__m128 const *first_point, __m128 const *first_direction, __m128 const *second_point, __m128 const *second_direction,
 	float *distance_squared, float *first_fraction, float *second_fraction, __m128 *first_closest, __m128 *second_closest)
 {
 	__m128 const between = _mm_sub_ps(*second_point, *first_point);
@@ -60,10 +60,10 @@ void line_query_2dddf0::function_2dddf0(__m128 const *first_point, __m128 const 
 // given point.
 #include <xmmintrin.h>
 
-class segment_2ddfc0
+class c_havok_segment_point_query
 {
 public:
-	void function_2ddfc0(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
+	void havok_segment_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 };
 
 // three-term dot product of two vectors
@@ -76,7 +76,7 @@ inline void dot3_2ddfc0(float *result, __m128 const &a, __m128 const &b)
 // out: start when the point projects before it, end when it projects past
 // it, else the projection itself
 // @retail 0x2ddfc0
-void segment_2ddfc0::function_2ddfc0(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
+void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
 {
 	__m128 const b = start;
 	__m128 const c = end;
@@ -109,18 +109,18 @@ void segment_2ddfc0::function_2ddfc0(__m128 const &point, __m128 const &start, _
 // the nearer end point. The temporary sphere needs exception cleanup.
 #include <math.h>
 #include <xmmintrin.h>
-#include "unknown_0a9f20.h"
-#include "unknown_1c58f0.h"
+#include "counted_reference_objects.h"
+#include "havok_simd_scalar.h"
 
 static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 
-// the sphere an end cap is cast as (src/unknown_2def90.cpp; its base's
+// the sphere an end cap is cast as (src/havok_sphere_shape.cpp; its base's
 // destructor is 0xdc370)
-class c_2def90 : public c_reference_a9f20
+class c_havok_sphere_shape : public c_reference_object
 {
 public:
-	c_2def90(real arg_0);
+	c_havok_sphere_shape(real arg_0);
 
 	long user_value;
 	float radius;
@@ -129,7 +129,7 @@ public:
 #include "sphere_2deda0.h"
 
 // a segment cast at an end cap, as the sphere's cast takes it
-struct cap_segment_2de1b0
+struct s_havok_capsule_cap_ray
 {
 	__m128 start;
 	__m128 end;
@@ -180,29 +180,30 @@ __forceinline __m128 interpolate_2de1b0(__m128 const &a, __m128 const &b, float 
 	return _mm_add_ps(first, second);
 }
 
-class capsule_2de1b0
+class c_havok_capsule_cast_view
 {
 public:
 	char unknown0[0xc];
 	float radius;
 	__m128 vertices[2];
 
-	answer_2deda0 function_2de1b0(segment_2deda0 const *segment, hit_2deda0 *hit);
+	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
+// Casts a segment against a capsule and gives the fraction and normal of the hit on its side or a cap.
 // @retail 0x2de1b0
-answer_2deda0 capsule_2de1b0::function_2de1b0(segment_2deda0 const *segment, hit_2deda0 *hit)
+s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit)
 {
 	__m128 start;
 	{
 		__m128 closest;
-		((segment_2ddfc0 *)this)->function_2ddfc0(segment->start, vertices[0], vertices[1], closest);
+		((c_havok_segment_point_query *)this)->havok_segment_closest_point(segment->start, vertices[0], vertices[1], closest);
 		start = segment->start;
 		float distance;
 		_mm_store_ss(&distance, _mm_sqrt_ss(length_squared_2de1b0(_mm_sub_ps(start, closest))));
 		if (distance < radius)
 		{
-			return answer_2deda0(false);
+			return s_havok_sphere_cast_answer(false);
 		}
 	}
 
@@ -217,12 +218,12 @@ answer_2deda0 capsule_2de1b0::function_2de1b0(segment_2deda0 const *segment, hit
 		float axis_fraction;
 		__m128 ray_closest;
 		__m128 axis_closest;
-		((line_query_2dddf0 *)this)->function_2dddf0(&segment->start, &ray, &vertices[0], &axis,
+		((c_havok_line_pair_query *)this)->havok_lines_closest_points(&segment->start, &ray, &vertices[0], &axis,
 			&distance_squared, &ray_fraction, &axis_fraction, &ray_closest, &axis_closest);
 	}
 	if (distance_squared > radius * radius)
 	{
-		return answer_2deda0(false);
+		return s_havok_sphere_cast_answer(false);
 	}
 
 	// the axis's direction and length
@@ -254,7 +255,7 @@ answer_2deda0 capsule_2de1b0::function_2de1b0(segment_2deda0 const *segment, hit
 	ray_fraction = ray_fraction - back;
 	if (ray_fraction > 1.0f)
 	{
-		return answer_2deda0(false);
+		return s_havok_sphere_cast_answer(false);
 	}
 
 	float const a_along = dot3_2de1b0(a, normal);
@@ -263,7 +264,7 @@ answer_2deda0 capsule_2de1b0::function_2de1b0(segment_2deda0 const *segment, hit
 	if (ray_fraction >= 0.0f && entry_along > 0.0f && entry_along < axis_length)
 	{
 		// the side
-		s_1c58f0 const fraction(entry_along / axis_length);
+		s_havok_simd_scalar const fraction(entry_along / axis_length);
 		__m128 const scale = _mm_shuffle_ps(fraction.field_0, fraction.field_0, 0);
 		__m128 const second = _mm_mul_ps(scale, b);
 		__m128 const first = _mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, scale), a);
@@ -273,7 +274,7 @@ answer_2deda0 capsule_2de1b0::function_2de1b0(segment_2deda0 const *segment, hit
 		hit->normal = _mm_mul_ps(_mm_shuffle_ps(inverse, inverse, 0), outward);
 		hit->fraction = ray_fraction;
 		hit->part = -1;
-		return answer_2deda0(true);
+		return s_havok_sphere_cast_answer(true);
 	}
 
 	// an end cap: none when the start is outside the capsule's radius and
@@ -284,9 +285,9 @@ answer_2deda0 capsule_2de1b0::function_2de1b0(segment_2deda0 const *segment, hit
 	_mm_store_ss(&start_distance, _mm_sqrt_ss(length_squared_2de1b0(_mm_sub_ps(start, start_on_axis))));
 	if (start_distance > radius && ray_fraction < 0.0f)
 	{
-		return answer_2deda0(false);
+		return s_havok_sphere_cast_answer(false);
 	}
-	cap_segment_2de1b0 cap;
+	s_havok_capsule_cap_ray cap;
 	cap.unknown24 = 0;
 	if (entry_along <= 0.0f)
 	{
@@ -301,7 +302,7 @@ answer_2deda0 capsule_2de1b0::function_2de1b0(segment_2deda0 const *segment, hit
 	cap.start = start;
 	cap.end = end;
 	{
-		c_2def90 sphere(radius);
-		return ((sphere_2deda0 const *)&sphere)->function_2deda0((segment_2deda0 const *)&cap, hit);
+		c_havok_sphere_shape sphere(radius);
+		return ((c_havok_sphere_cast_view const *)&sphere)->havok_sphere_cast_segment((s_havok_sphere_cast_segment const *)&cap, hit);
 	}
 }

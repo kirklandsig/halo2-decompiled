@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
-#include "unknown_26e370.h"
+#include "ai_joint_behaviors.h"
 #include "props.h"
 
 /* slot type 0x12 */
@@ -19,13 +19,13 @@ struct s_slot_12
 	byte unknown24[0x40 - 0x24];
 };
 
-short __stdcall function_1b7e40(long actor_index);
-short __stdcall function_1b81c0(long actor_index, s_slot *slot, bool active);
-long __stdcall function_1b8070(long actor_index, s_slot *slot);
-bool __stdcall function_1b82d0(long actor_index, s_slot *slot, long index);
+short __stdcall actor_behavior_stalk_priority(long actor_index);
+short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bool active);
+long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot);
+bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long index);
 struct s_invite_data;
-short __stdcall function_1b83b0(long actor_index, long leader_index, s_slot *slot, s_invite_data *data);
-void function_265c30(long prop_index, long actor_index, bool unknown);
+short __stdcall actor_behavior_stalk_invite(long actor_index, long leader_index, s_slot *slot, s_invite_data *data);
+void prop_mark_unreachable(long prop_index, long actor_index, bool unknown);
 
 struct s_invite_data
 {
@@ -34,16 +34,18 @@ struct s_invite_data
 };
 
 
+// Counts down the time left for the stalk.
 // @retail 0x1b8360
-void __stdcall function_1b8360(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long index)
 {
 	s_slot_12 *state = (s_slot_12 *)slot;
 
 	state->unknown20--;
 }
 
+// Makes the actor crouch and look at its target.
 // @retail 0x1b8370
-void __stdcall function_1b8370(long actor_index, s_slot *slot, s_slot_target_list *list)
+void __stdcall actor_behavior_stalk_sneak_up_crouch(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -53,27 +55,28 @@ void __stdcall function_1b8370(long actor_index, s_slot *slot, s_slot_target_lis
 	actor->unknown44a = true;
 }
 
+// Clears the joint's target when that object goes away.
 // @retail 0x1b8460
-void __stdcall function_1b8460(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long index)
 {
 	s_slot_12 *state = (s_slot_12 *)slot;
-	s_502424_element *element = element_502424_get(state->element_index);
+	s_actor_joint_state *element = element_502424_get(state->element_index);
 
 	if (element->target.unknown0 == index)
 		element->target.unknown0 = NONE;
 }
 
-void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 
 bool actor_has_joint_invitation(long actor_index, short type);
-long function_25d810(long object_index, long actor_index, bool create);
-bool function_25d9b0(long prop_index);
+long actor_resolve_object_prop(long object_index, long actor_index, bool create);
+bool prop_is_marked_unreachable(long prop_index);
 
 // the actor's priority for joining a prop joint: the participant priority of the first invitation whose joint
 // targets the actor's prop node (or a prop it can acquire), else 3 for a settled prop; 0 unless the target is
 // between 1.6 and 15 away, nearly still, under the view threshold, not in use and not busy
 // @retail 0x1b7e40
-short __stdcall function_1b7e40(long actor_index)
+short __stdcall actor_behavior_stalk_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long prop_index = actor->prop_index;
@@ -88,10 +91,10 @@ short __stdcall function_1b7e40(long actor_index)
 		iterator.actor_index = actor_index;
 		iterator.reference.unknown2 = 0x12;
 		iterator.reference.unknown0 = NONE;
-		while (function_26f0c0(&iterator))
+		while (joint_next_unexpired_invitation(&iterator))
 		{
 			short invitation_index = iterator.reference.unknown0;
-			s_502424_element *joint = element_502424_get(((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].joint_index);
+			s_actor_joint_state *joint = element_502424_get(((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].joint_index);
 			if (node && joint->target.unknown0 == node->object_index)
 			{
 				target = node;
@@ -100,7 +103,7 @@ short __stdcall function_1b7e40(long actor_index)
 			else
 			{
 				long new_prop;
-				if (actor->unknown086 >= 4 || (new_prop = function_25d810(joint->target.unknown0, actor_index, false)) == NONE)
+				if (actor->unknown086 >= 4 || (new_prop = actor_resolve_object_prop(joint->target.unknown0, actor_index, false)) == NONE)
 				{
 					joint_decline(actor_index, iterator.reference.unknown0);
 					continue;
@@ -119,12 +122,12 @@ short __stdcall function_1b7e40(long actor_index)
 	}
 	if (priority > 0)
 	{
-		s_type_5cfb45 *state = function_25d690((s_prop_datum *)target);
+		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)target);
 		s_prop_view_fields *view = prop_node_view(target);
 		vector3f velocity;
-		function_ba1d0(target->object_index, &velocity, NULL);
+		object_root_read_velocities(target->object_index, &velocity, NULL);
 		if (!(target->unknown28 > 1.6f && (real)sqrt((double)(velocity.i * velocity.i + velocity.j * velocity.j + velocity.k * velocity.k)) < 1.0f &&
-			view->unknown54 < 0.31 && target->unknown28 <= 15.0f && !state->unknown64 && !function_25d9b0(actor->prop_index)))
+			view->unknown54 < 0.31 && target->unknown28 <= 15.0f && !state->unknown64 && !prop_is_marked_unreachable(actor->prop_index)))
 			priority = 0;
 	}
 	else
@@ -137,7 +140,7 @@ short __stdcall function_1b7e40(long actor_index)
    distance is at most 15; finished (g_46fbe4) otherwise. Retail calls the view getter out
    of line here; LTCG inlines it unless the node test guards the call. */
 // @retail 0x1b81c0
-short __stdcall function_1b81c0(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_slot_12 *state = (s_slot_12 *)slot;
 	short result = g_46fbe4;
@@ -158,7 +161,7 @@ short __stdcall function_1b81c0(long actor_index, s_slot *slot, bool active)
 				s_prop_view_fields *view = node ? prop_node_view(node) : NULL;
 				vector3f velocity;
 
-				function_ba1d0(node->object_index, &velocity, NULL);
+				object_root_read_velocities(node->object_index, &velocity, NULL);
 				if (view && sqrt(length_sq3f(&velocity)) < 1.0f && view->unknown54 < 0.31 && node->unknown28 <= 15.0f)
 					result = g_46fbe8;
 			}
@@ -167,8 +170,9 @@ short __stdcall function_1b81c0(long actor_index, s_slot *slot, bool active)
 	return result;
 }
 
+// Moves the actor to its target, closer when it leads; fails when the target changes or has no path.
 // @retail 0x1b82d0
-bool __stdcall function_1b82d0(long actor_index, s_slot *slot, long index)
+bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long index)
 {
 	bool result = true;
 	long local_0 = ((s_slot_12 *)slot)->unknown1c;
@@ -181,12 +185,12 @@ bool __stdcall function_1b82d0(long actor_index, s_slot *slot, long index)
 	if (local_1)
 	{
 		if (((s_slot_12 *)slot)->unknown0c)
-			local_1 = function_1f4810(actor_index, actor->prop_index, 0.3f, 0);
+			local_1 = actor_set_prop_goal(actor_index, actor->prop_index, 0.3f, 0);
 		else
-			local_1 = function_1f4810(actor_index, actor->prop_index, 3.5f, 0);
+			local_1 = actor_set_prop_goal(actor_index, actor->prop_index, 3.5f, 0);
 		if (!local_1)
 		{
-			function_265c30(actor->prop_index, actor_index, true);
+			prop_mark_unreachable(actor->prop_index, actor_index, true);
 			actor_get(actor_index)->unknown040 = local_1;
 		}
 		result = local_1;
@@ -204,8 +208,9 @@ PRIVATE __forceinline s_actor_view *actor_step_1b83b0(long *index, long *current
     return actor;
 }
 
+// Invites the other members of the actor's clump to the stalk and returns how many were asked.
 // @retail 0x1b83b0
-short __stdcall function_1b83b0(long actor_index, long leader_index, s_slot *slot, s_invite_data *data)
+short __stdcall actor_behavior_stalk_invite(long actor_index, long leader_index, s_slot *slot, s_invite_data *data)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -220,7 +225,7 @@ short __stdcall function_1b83b0(long actor_index, long leader_index, s_slot *slo
 		s_actor_view *other;
 		while ((other = actor_step_1b83b0(&index, &other_index)) != NULL)
 		{
-			if (actor != other && function_26eae0(leader_index, other_index, 3, 1.0f))
+			if (actor != other && joint_add_candidate(leader_index, other_index, 3, 1.0f))
 				count++;
 		}
 	}
@@ -236,22 +241,23 @@ s_slot_handler_2x g_47e898 =
 	{
 		{
 			0x12, 2, 0, -2, 0,
-			function_1b7e40, function_1b81c0, joint_initiate, joint_leave, NONE, {0},
-			0, 0, function_1b8460, 0, 0, 0, 1
+			actor_behavior_stalk_priority, actor_behavior_stalk_evaluate, joint_initiate, joint_leave, NONE, {0},
+			0, 0, actor_behavior_stalk_release, 0, 0, 0, 1
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
-	(t_slot_proc)function_1b8070, 0, (t_slot_release)function_1b82d0, function_1b8360, function_1b8370, (t_slot_proc4)function_1b83b0,
+	(t_slot_proc)actor_behavior_stalk_join, 0, (t_slot_release)actor_behavior_stalk_move, actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_invite,
 	1, 10, 1.0f, 0
 };
 static c_slot_mask_initializer initialize_mask_47e898(g_47e898.base.head.mask, g_46fb84);
 
 
-void function_26ee40(s_joint_behavior_state *behavior);
-void function_267770(long prop_index, long actor_index);
+void joint_remove_participant(s_joint_behavior_state *behavior);
+void actor_change_combat_focus(long prop_index, long actor_index);
 
+// Accepts an invitation to stalk or starts a joint about the actor's target, with ten seconds to do it.
 // @retail 0x1b8070
-long __stdcall function_1b8070(long actor_index, s_slot *slot)
+long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 {
     s_actor_view *actor = actor_get(actor_index);
     s_slot_entry_iterator iterator;
@@ -261,9 +267,9 @@ long __stdcall function_1b8070(long actor_index, s_slot *slot)
     s_slot_memory_entry *entry;
     register s_slot_12 *state = (s_slot_12 *)slot;
     long joint_index = NONE;
-    while ((entry = function_26f0c0(&iterator)) != NULL)
+    while ((entry = joint_next_unexpired_invitation(&iterator)) != NULL)
     {
-        if (function_26ecc0(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+        if (joint_accept_invitation(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
         {
             joint_index = entry->unknown4;
             break;
@@ -271,7 +277,7 @@ long __stdcall function_1b8070(long actor_index, s_slot *slot)
     }
     if (joint_index == NONE)
     {
-        long candidate = function_26e940(actor_index);
+        long candidate = joint_create(actor_index);
         if (candidate != NONE)
         {
             state->unknown0c = true;
@@ -281,7 +287,7 @@ long __stdcall function_1b8070(long actor_index, s_slot *slot)
     }
     if (joint_index != NONE)
     {
-        s_502424_element *element = element_502424_get(joint_index);
+        s_actor_joint_state *element = element_502424_get(joint_index);
         if (state->unknown0c)
         {
             element->target.unknown0 = prop_node_get(actor->prop_index)->object_index;
@@ -289,12 +295,12 @@ long __stdcall function_1b8070(long actor_index, s_slot *slot)
         }
         else
         {
-            long prop_index = function_25d810(element->target.unknown0, actor_index, false);
+            long prop_index = actor_resolve_object_prop(element->target.unknown0, actor_index, false);
             if (prop_index != NONE)
             {
                 state->unknown1c = prop_index;
                 if (prop_index != actor->prop_index)
-                    function_267770(prop_index, actor_index);
+                    actor_change_combat_focus(prop_index, actor_index);
             }
             else
                 goto failed;
@@ -306,7 +312,7 @@ done:
 failed:
     if (joint_index != NONE)
     {
-        function_26ee40((s_joint_behavior_state *)slot);
+        joint_remove_participant((s_joint_behavior_state *)slot);
         return NONE;
     }
     goto done;

@@ -4,17 +4,17 @@
    its host occlusion queries), and the two calls that end a test and read
    its result.
 
-   What the game does (unknown_020560.cpp, function_20bb0, for
-   function_2dd30's lens flares and function_3c270's one test): for each
+   What the game does (render_filters_and_visibility.cpp, visibility_slots_draw, for
+   lens_flares_test_visibility's lens flares and water_test_visibility's one test): for each
    slot it writes method 0x17c8 with two words, 1 and 1, into the push
    buffer itself (the first clears the count, the second, 0x17cc, turns
-   counting on), calls the slot's draw (function_2e540: a screen square of
+   counting on), calls the slot's draw (lens_flare_draw_test_quad: a screen square of
    the flare's size, depth on w, less or equal, no depth or colour write;
-   function_3bf20: a quad over the view with the stencil on), keeps what
+   water_draw_visibility_quad: a quad over the view with the stencil on), keeps what
    the draw returns (the pixels it covers: the square's area, or 0x4b000,
    640 x 480) and ends the test with D3DDevice_EndVisibilityTest(slot * 3
    + frame % 3). Before it tests the slot again with the same index it reads
-   the last result; function_020770 reads each slot's result two frames
+   the last result; visibility_slots_read_results reads each slot's result two frames
    later and divides the pixels by what the draw covered: the flare's
    visible fraction (kept within 0 and 1, then times 256).
 
@@ -34,16 +34,16 @@
    answered with the last one known, and goes to the slot when it comes.
 
    Round 379 (lane 5's finding of its round 354): the two tests' answers do
-   not weigh the same. The flares' go to a brightness. function_3c270's, of
-   the quad at the water's depth, says whether function_3c3c0 draws the
+   not weigh the same. The flares' go to a brightness. water_test_visibility's, of
+   the quad at the water's depth, says whether water_render draws the
    water at all: it leaves it out when the test of two frames before counted
    no pixel, and draws it when there was no such test. So a last known count
    of 0, from before the player turned to the sea, left the sea out of the
    next drawn frame. Where a count is not known, that test's answer is the
    last known one or, where that is 0, one pixel, which is enough for the
-   water (function_020770 makes no fraction of a count above 0 less than
+   water (visibility_slots_read_results makes no fraction of a count above 0 less than
    one step); the depth test then hides what is hidden. The test is told by
-   its draw, function_3bf20's: the only one that marks the stencil.
+   its draw, water_draw_visibility_quad's: the only one that marks the stencil.
 
    With every frame drawn a read waits for its own test, and is not
    answered with the last known count: a slot freed and given to another
@@ -65,13 +65,13 @@
 
 #include "graphics.h"
 
-/* function_20bb0's indices are slot * 3 + set, with 511 slots
+/* visibility_slots_draw's indices are slot * 3 + set, with 511 slots
    (visibility_slot.h's s_visibility_storage) and three sets: below 1533 */
 #define PORT_VISIBILITY_TESTS 2048
 /* the tests whose counts may still be out, by serial: the backend's
    queries, and since round 369 the software path's queued draws. A test's
    index is tested again three frames later and every slot is tested at
-   most once a frame (function_20bb0), so the serials of the tests that
+   most once a frame (visibility_slots_draw), so the serials of the tests that
    can still wait for a count lie within 3 * 512 of each other: 2048
    keeps them apart (64 before round 369, when only the backend's few
    queries were out) */
@@ -113,7 +113,7 @@ static struct
 	unsigned long pixels, pending;
 } port_visibility_ring[PORT_VISIBILITY_RING];
 
-/* round 371: the last whole count of each slot (function_20bb0's index is
+/* round 371: the last whole count of each slot (visibility_slots_draw's index is
    slot * 3 + set), and the tests ended in a frame left out, by index */
 static unsigned long port_visibility_known[PORT_VISIBILITY_TESTS / 3 + 1];
 static unsigned char port_visibility_passed[PORT_VISIBILITY_TESTS];   /* round 379: 2 when its answer decides */
@@ -209,7 +209,7 @@ static void port_visibility_look(void)
 
 /* ---- the push words (graphics_draw.c's reader) ---- */
 
-/* method 0x17c8: the game writes 1 (function_20bb0), which clears the
+/* method 0x17c8: the game writes 1 (visibility_slots_draw), which clears the
    pixel count; other values (no writer in the game) are another report's
    and leave it */
 void port_visibility_clear(DWORD value)
@@ -235,7 +235,7 @@ void port_visibility_clear(DWORD value)
 	port_visibility_now.ended = 0;
 }
 
-/* method 0x17cc: 1 from function_20bb0 turns counting on; 0 off */
+/* method 0x17cc: 1 from visibility_slots_draw turns counting on; 0 off */
 void port_visibility_enable(DWORD value)
 {
 	port_visibility_now.counting = value != 0;
@@ -249,9 +249,9 @@ unsigned long port_visibility_serial(void)
 /* ---- the draws' pixels ---- */
 
 /* round 379: a draw begins, in a drawn frame or one left out. Of the two
-   draws the game tests with, function_3bf20's alone has the stencil on,
-   always passed and replaced; the flares' (function_2dd30, function_2e540)
-   have it off (function_16b10) */
+   draws the game tests with, water_draw_visibility_quad's alone has the stencil on,
+   always passed and replaced; the flares' (lens_flares_test_visibility, lens_flare_draw_test_quad)
+   have it off (shader_state_reset) */
 void port_visibility_drawing(void)
 {
 	if (port_visibility_serial() && D3D__RenderState[D3DRS_STENCILENABLE] &&
@@ -346,7 +346,7 @@ static void port_visibility_log(char const *what, DWORD index, struct port_visib
 
 /* ---- the calls ---- */
 
-/* D3DDevice_EndVisibilityTest(index): function_20bb0 ends the test it
+/* D3DDevice_EndVisibilityTest(index): visibility_slots_draw ends the test it
    began with its own push words, after the slot's draw, with index slot *
    3 + set (below 1533), and keeps the test's bit only when the result is
    S_OK; it reads the result before it begins a test with the same index
@@ -418,8 +418,8 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 }
 
 /* D3DDevice_GetVisibilityTestResult(index, pixels, timestamp):
-   function_20bb0 reads it for a test whose bit it set and goes on to test
-   the slot again only on S_OK; function_020770 reads it two frames after
+   visibility_slots_draw reads it for a test whose bit it set and goes on to test
+   the slot again only on S_OK; visibility_slots_read_results reads it two frames after
    the test, on S_OK divides the pixels by the count the test's draw
    covered (the slot's k, at most 65535) and keeps the fraction. Both read
    the timestamp into a local and use it no further: it is the frames

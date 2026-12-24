@@ -10,64 +10,66 @@
 #include "shader_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
-/* UNKNOWN_03BCB0.CPP: predicting one bitmap's texture (unknown_03bcb0.h);
+/* RENDER_QUEUE.CPP: predicting one bitmap's texture (bitmap_texture_fetch.h);
    its own /Ob1 file because retail calls it out of line from 0x16e5e0 */
 
-#include "unknown_11c920.h"
-#include "unknown_03bcb0.h"
+#include "base_definitions.h"
+#include "bitmap_texture_fetch.h"
 #include <xtl.h>
 #include "globals.h"
 #include "geometry_cache.h"
-#include "unknown_044e90.h"
-#include "unknown_0259d0.h"
+#include "visible_geometry_frustums.h"
+#include "real_math_types.h"
 #include "vector_products.h"
 #include "projection_outline.h"
 
-void function_3c650(byte const *state);
-void function_3d000(real const *state);
+void water_set_ripple_matrices(byte const *state);
+void water_set_vertex_constants(real const *state);
 
+// Sets the ripple matrices and the vertex constants of the water plane.
 // @retail 0x3bf00
-bool function_3bf00(byte const *state)
+bool water_set_shader_constants(byte const *state)
 {
-	function_3c650(state);
-	function_3d000((real const *)state);
+	water_set_ripple_matrices(state);
+	water_set_vertex_constants((real const *)state);
 	return true;
 }
 
 extern byte g_4670bc;
 extern long g_4858b8;
 struct s_render_reset_state;
-void function_16b10(s_render_reset_state *state);
-void __stdcall function_352e0(long target, bool multiple);
-void function_14bc0(short index, short element, bool use_depth);
+void shader_state_reset(s_render_reset_state *state);
+void __stdcall render_target_copy_screen(long target, bool multiple);
+void surface_select_with_viewport(short index, short element, bool use_depth);
 byte g_509430;
 
+// Copies the view to the refraction target once a frame when the structure has a water plane.
 // @retail 0x3bea0
-bool function_3bea0(void)
+bool water_capture_refraction(void)
 {
     if (!g_509430)
     {
         g_4670bc = true;
-        function_16b10((s_render_reset_state *)g_485b48);
+        shader_state_reset((s_render_reset_state *)g_485b48);
         if (*(long *)((byte *)g_4e0348 + 0x214) > 0)
         {
             long target = g_4858b8;
-            function_352e0(22, true);
-            function_14bc0((short)target, 0, true);
+            render_target_copy_screen(22, true);
+            surface_select_with_viewport((short)target, 0, true);
         }
         g_509430 = true;
         g_4670bc = true;
-        function_16b10((s_render_reset_state *)g_485b48);
+        shader_state_reset((s_render_reset_state *)g_485b48);
     }
     return true;
 }
 
 #include <string.h>
-struct s_frustum_1648d0;
-struct s_camera_163db0;
-bool function_163db0(s_camera_163db0 const *camera, long identifier, box2f const *rectangle, s_frustum_1648d0 *result);
-void function_141590(transform4x3f const *in, transform4x3f *out);
-real function_30bf0(vector3f *vector);
+struct s_view_frustum;
+struct s_frustum_camera_view;
+bool frustum_build_from_camera(s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+real vector3f_normalize_get_length(vector3f *vector);
 
 struct s_planar_camera
 {
@@ -99,23 +101,24 @@ struct s_planar_camera_source
 
 PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f *out);
 
+// Builds the camera, clip plane, outline and frustum that the visibility search uses from a view.
 // @retail 0x441b0
-void function_441b0(s_planar_camera_source const *source, s_planar_camera *state, byte const *view)
+void planar_camera_from_view(s_planar_camera_source const *source, s_planar_camera *state, byte const *view)
 {
 	memset(state, 0, sizeof(*state));
 	state->disabled = false;
 	state->matrix.left = source->horizontal;
-	function_30bf0(&state->matrix.left);
+	vector3f_normalize_get_length(&state->matrix.left);
 	vector3f *up = &state->matrix.up;
 	up->i = 0.0f - source->normal.i;
 	up->j = 0.0f - source->normal.j;
 	up->k = 0.0f - source->normal.k;
-	function_30bf0(up);
+	vector3f_normalize_get_length(up);
 	matrix_cross(&state->matrix.left, &state->matrix.up, &state->matrix.forward);
-	function_30bf0(&state->matrix.forward);
+	vector3f_normalize_get_length(&state->matrix.forward);
 	state->matrix.position = source->origin;
 	state->matrix.scale = 1.0f;
-	function_141590(&state->matrix, &state->inverse);
+	matrix4x3_invert(&state->matrix, &state->inverse);
 	state->has_plane = true;
 	state->offset = source->offset;
 	vector3f const &normal = source->normal;
@@ -127,17 +130,17 @@ void function_441b0(s_planar_camera_source const *source, s_planar_camera *state
 	rectangle_corners(rectangle, state->outline.points);
 	state->outline.count = 4;
 	state->valid = true;
-	function_163db0((s_camera_163db0 *)state, 0, rectangle, (s_frustum_1648d0 *)state->frustum);
+	frustum_build_from_camera((s_frustum_camera_view *)state, 0, rectangle, (s_view_frustum *)state->frustum);
 }
 
-struct s_3c9a0_matrix
+struct s_water_matrix
 {
 	real scale;
 	vector3f forward, left, up;
 	point3f position;
 };
 
-real function_30bf0(vector3f *vector);
+real vector3f_normalize_get_length(vector3f *vector);
 
 PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f *out)
 {
@@ -149,15 +152,16 @@ PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f 
 	out->k = k;
 }
 
+// Builds a matrix at the origin that keeps the up vector and squares the forward vector against it.
 // @retail 0x3c9a0
-void function_3c9a0(s_3c9a0_matrix *matrix, vector3f const *forward, vector3f const *up)
+void matrix4x3_from_up_and_forward(s_water_matrix *matrix, vector3f const *forward, vector3f const *up)
 {
 	matrix->scale = 1.0f;
 	matrix->up = *up;
 	matrix_cross(up, forward, &matrix->left);
-	function_30bf0(&matrix->left);
+	vector3f_normalize_get_length(&matrix->left);
 	matrix_cross(&matrix->left, up, &matrix->forward);
-	function_30bf0(&matrix->forward);
+	vector3f_normalize_get_length(&matrix->forward);
 	matrix->position.x = 0.0f;
 	matrix->position.y = 0.0f;
 	matrix->position.z = 0.0f;
@@ -166,8 +170,9 @@ void function_3c9a0(s_3c9a0_matrix *matrix, vector3f const *forward, vector3f co
 struct s_bitmap_view;
 D3DTexture *fetch_bitmap_texture(s_bitmap_view *, dword, real);
 
+// Asks the texture cache for the texture of a bitmap ahead of its use.
 // @retail 0x3bcb0
-D3DTexture *function_3bcb0(s_bitmap_data *bitmap)
+D3DTexture *bitmap_predict_texture(s_bitmap_data *bitmap)
 {
 	return fetch_bitmap_texture((s_bitmap_view *)bitmap, 0xe, 0.0f);
 }
@@ -198,10 +203,10 @@ struct s_record_source
 	word unknown16;
 };
 
-class c_type_4e7709;
+class c_particle_tag_interface;
 class c_particle_interface;
 class c_particle_model_interface;
-c_type_4e7709 *function_137bd0(long tag_index);
+c_particle_tag_interface *particle_get_tag_interface(long tag_index);
 extern c_particle_interface g_479868;
 extern c_particle_model_interface g_479874;
 
@@ -237,7 +242,7 @@ PRIVATE __forceinline byte *record_format_groups(long tag_index)
 	dword kind = *(dword *)g_4e3b44[(short)tag_index].unknown00;
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
-		c_record_reference_view *provider = (c_record_reference_view *)function_137bd0(tag_index);
+		c_record_reference_view *provider = (c_record_reference_view *)particle_get_tag_interface(tag_index);
 		reference = provider->reference();
 	}
 	else
@@ -245,14 +250,15 @@ PRIVATE __forceinline byte *record_format_groups(long tag_index)
 	return *(byte **)(g_4e3b44[*reference & 0xffff].bytes + 0x5c);
 }
 
-long function_30cd0(bool a, bool b);
-long function_30d10(bool a, bool b, bool c);
-long function_30da0(bool a, bool b);
-long function_30e00(bool a);
-bool function_0226d0(void);
+long light_shadow_caster_pass_variant(bool a, bool b);
+long light_shadow_receiver_pass_variant(bool a, bool b, bool c);
+long light_color_pass_variant(bool a, bool b);
+long light_second_color_pass_variant(bool a);
+bool lightmap_matches_structure(void);
 
+// Picks the shader variant a material uses in a stage, or -1 when it draws nothing there.
 // @retail 0x15d70
-long function_15d70(long tag, long stage, long pass, bool first, bool second)
+long material_stage_choose_variant(long tag, long stage, long pass, bool first, bool second)
 {
 	byte *definition = g_4e3b44[tag & 0xffff].bytes;
 	long result = 0;
@@ -263,11 +269,11 @@ long function_15d70(long tag, long stage, long pass, bool first, bool second)
 	{
 		switch (stage)
 		{
-		case 10: result = function_30cd0(second, first); break;
-		case 11: result = function_30d10(*(word *)(definition + 0x3e) != 0, true, second); break;
-		case 12: result = function_30da0(*(word *)(definition + 0x3e) != 0, true); break;
-		case 13: result = function_30e00(*(word *)(definition + 0x3e) != 0); break;
-		case 3: result = function_0226d0() ? NONE : 3; break;
+		case 10: result = light_shadow_caster_pass_variant(second, first); break;
+		case 11: result = light_shadow_receiver_pass_variant(*(word *)(definition + 0x3e) != 0, true, second); break;
+		case 12: result = light_color_pass_variant(*(word *)(definition + 0x3e) != 0, true); break;
+		case 13: result = light_second_color_pass_variant(*(word *)(definition + 0x3e) != 0); break;
+		case 3: result = lightmap_matches_structure() ? NONE : 3; break;
 		}
 	}
 	else
@@ -275,7 +281,7 @@ long function_15d70(long tag, long stage, long pass, bool first, bool second)
 	return result;
 }
 
-__declspec(noinline) long function_4cbb0(long tag_index, dword block_index);
+__declspec(noinline) long vertex_shader_has_variant(long tag_index, dword block_index);
 
 PRIVATE __forceinline byte *record_material(long tag, long pass, long stage, long entry)
 {
@@ -286,15 +292,16 @@ PRIVATE __forceinline byte *record_material(long tag, long pass, long stage, lon
 	return *(byte **)(*(byte **)(g_4e3b44[material & 0xffff].bytes + 0x20) + 4);
 }
 
+// Fills the draw record of placed objects of the kinds stored as ready quads or triangles.
 // @retail 0x4dfa0
-bool __stdcall function_4dfa0(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
+bool __stdcall placement_geometry_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
 {
 	(void)&tag; (void)&context; (void)&pass; (void)&stage;
 	(void)&entry; (void)&handle; (void)&out;
 	byte *table = placement_table_get();
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
 	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
-	if (function_12de70(block, 3) && *(word *)(record + 0xe) > 0)
+	if (geometry_cache_block_acquire(block, 3) && *(word *)(record + 0xe) > 0)
 	{
 		out->value0c = handle;
 		out->unknown04 = 0;
@@ -306,14 +313,15 @@ bool __stdcall function_4dfa0(long tag, long context, long pass, long stage, lon
 		out->unknown14 = 0;
 		// The helper returns 0 or 1, so its low byte is the bool result.
 		union { long value; bool ready; } result;
-		result.value = function_4cbb0(*(long *)((byte *)out->value10 + 0x100), 0);
+		result.value = vertex_shader_has_variant(*(long *)((byte *)out->value10 + 0x100), 0);
 		return result.ready;
 	}
 	return false;
 }
 
+// Fills the draw record of placed objects that repeat a model, when model and placements are loaded.
 // @retail 0x4de20
-bool __stdcall function_4de20(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
+bool __stdcall placement_model_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
 {
     bool final_value;
 	(void)&tag; (void)&context; (void)&pass; (void)&stage;
@@ -325,7 +333,7 @@ bool __stdcall function_4de20(long tag, long context, long pass, long stage, lon
 	long record_tag = (*(long **)((byte *)g_4e0350 + 0x37c))[(signed char)record[0] * 2 + 1];
 	byte *definition = g_4e3b44[record_tag & 0xffff].bytes;
 	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
-	if (function_12de70((s_geometry_block_info *)(definition + 0x38), 3) && function_12de70(block, 3))
+	if (geometry_cache_block_acquire((s_geometry_block_info *)(definition + 0x38), 3) && geometry_cache_block_acquire(block, 3))
 	{
 		dword index = out->unknown04;
 		out->group = 1;
@@ -336,7 +344,7 @@ bool __stdcall function_4de20(long tag, long context, long pass, long stage, lon
 		out->value08 = 1;
 		out->unknown14 = 0;
 		union { long value; bool ready; } availability;
-		availability.value = function_4cbb0(*(long *)((byte *)out->value10 + 0x100), 1);
+		availability.value = vertex_shader_has_variant(*(long *)((byte *)out->value10 + 0x100), 1);
 		final_value = availability.ready;
 		goto complete;
 	}
@@ -345,7 +353,7 @@ complete:
     return final_value;
 }
 
-static __forceinline byte *record_format_groups_4e0d0(long tag_index)
+static __forceinline byte *material_get_format_groups(long tag_index)
 {
 	long *reference;
 	dword const *kind_pointer = (dword const *)g_4e3b44[(short)tag_index].unknown00;
@@ -353,7 +361,7 @@ static __forceinline byte *record_format_groups_4e0d0(long tag_index)
 	dword kind = *kept_kind;
 	if (kind == 0x5052544d || kind == 0x70727433)
 	{
-		c_record_reference_view *provider = (c_record_reference_view *)function_137bd0(tag_index);
+		c_record_reference_view *provider = (c_record_reference_view *)particle_get_tag_interface(tag_index);
 		reference = provider->reference();
 	}
 	else
@@ -367,9 +375,9 @@ static __forceinline byte *record_format_groups_4e0d0(long tag_index)
 	return *(byte **)(kept_format + 0x5c);
 }
 
-static __forceinline byte *record_material_4e0d0(long tag, long pass, long stage, long entry)
+static __forceinline byte *material_stage_get_block(long tag, long pass, long stage, long entry)
 {
-	byte *groups = record_format_groups_4e0d0(tag);
+	byte *groups = material_get_format_groups(tag);
 	word const *group_pointer = (word const *)(*(byte **)(groups + 4) + pass * 10);
 	word const *const &kept_group = group_pointer;
 	long group = *kept_group & 0x1ff;
@@ -386,8 +394,9 @@ static __forceinline byte *record_material_4e0d0(long tag, long pass, long stage
 	return *(byte **)(kept_block + 4);
 }
 
+// Fills the draw record of placed objects drawn as quads, with a vertex program chosen by their kind.
 // @retail 0x4e0d0
-bool __stdcall function_4e0d0(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
+bool __stdcall placement_quads_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
 {
 	(void)&tag; (void)&context; (void)&pass; (void)&stage;
 	(void)&entry; (void)&handle; (void)&out;
@@ -400,13 +409,13 @@ bool __stdcall function_4e0d0(long tag, long context, long pass, long stage, lon
 	long record_tag = kept_pair[1];
 	byte *definition = g_4e3b44[record_tag & 0xffff].bytes;
 	byte *part = *(byte **)(definition + 0x14) + record[1] * 20;
-	if (function_12de70(block, 3) && *(word *)(record + 0xe) > 0)
+	if (geometry_cache_block_acquire(block, 3) && *(word *)(record + 0xe) > 0)
 	{
 		out->value0c = handle;
 		out->unknown04 = 0;
 		out->group = 4;
 		out->subkey = 0xffff;
-		byte *material = record_material_4e0d0(tag, pass, stage, entry);
+		byte *material = material_stage_get_block(tag, pass, stage, entry);
 		out->value10 = (dword)material;
 		switch (part[4])
 		{
@@ -416,7 +425,7 @@ bool __stdcall function_4e0d0(long tag, long context, long pass, long stage, lon
 		}
 		out->unknown14 = 0;
 		union { long value; bool ready; } availability;
-		availability.value = function_4cbb0(*(long *)(material + 0x100), out->value08);
+		availability.value = vertex_shader_has_variant(*(long *)(material + 0x100), out->value08);
 		return availability.ready;
 	}
 	return false;
@@ -424,8 +433,9 @@ bool __stdcall function_4e0d0(long tag, long context, long pass, long stage, lon
 
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
 
+// Adds a material with its fill and draw callbacks and its stage flags to a render queue.
 // @retail 0x3b9d0
-bool function_3b9d0(s_record_sources *data, long tag_index, long pass, dword and_mask, dword or_mask,
+bool render_queue_add_source(s_record_sources *data, long tag_index, long pass, dword and_mask, dword or_mask,
 	t_record_fill fill, dword value04, void *context, byte value14)
 {
 	bool result = false;
@@ -449,8 +459,9 @@ bool function_3b9d0(s_record_sources *data, long tag_index, long pass, dword and
 
 s_render_source_storage g_render_source_storage;
 
+// Allocates the three render queues, for 2560, 1024 and 512 sources.
 // @retail 0x3b8a0
-void function_3b8a0(void)
+void render_queues_initialize(void)
 {
 	g_4c1a48[0].unknown00 = 0xa00;
 	g_4c1a48[0].count = 0;
@@ -469,8 +480,9 @@ void function_3b8a0(void)
 	g_4c1a48[2].sources = (s_record_source *)buffer;
 }
 
+// Frees the memory of the three render queues.
 // @retail 0x3b950
-void function_3b950(void)
+void render_queues_dispose(void)
 {
 	if (g_4c1a48[0].sources)
 	{
@@ -491,7 +503,7 @@ void function_3b950(void)
 
 // Returns bool: its one caller (0x2bcd0) stores AL straight to a byte slot (0x2c10e) with no 0/1 normalisation.
 // @retail 0x3ba90
-bool function_3ba90(long bit, s_record_sources const *data)
+bool render_queue_stage_is_empty(long bit, s_record_sources const *data)
 {
 	long result;
 	/* Retail keeps the source-table pointer on the stack. */
@@ -501,8 +513,9 @@ bool function_3ba90(long bit, s_record_sources const *data)
 	return !result;
 }
 
+// Orders two draw records by shader block first, then by material, group and vertex program.
 // @retail 0x3bb80
-bool __stdcall function_3bb80(void const *a, void const *b, void const *context)
+bool __stdcall render_record_compare_shader(void const *a, void const *b, void const *context)
 {
 	s_sort_record const *left = (s_sort_record const *)a;
 	s_sort_record const *right = (s_sort_record const *)b;
@@ -517,8 +530,9 @@ bool __stdcall function_3bb80(void const *a, void const *b, void const *context)
 	return false;
 }
 
+// Orders two draw records by group first, then by shader block, material and geometry.
 // @retail 0x3bbd0
-bool __stdcall function_3bbd0(void const *a, void const *b, void const *context)
+bool __stdcall render_record_compare_group(void const *a, void const *b, void const *context)
 {
 	s_sort_record const *left = (s_sort_record const *)a;
 	s_sort_record const *right = (s_sort_record const *)b;
@@ -539,10 +553,11 @@ bool __stdcall function_3bbd0(void const *a, void const *b, void const *context)
 
 typedef bool (__stdcall *t_record_compare)(void const *, void const *, void const *);
 typedef void (__stdcall *t_record_draw)(long, void *, long, long, long, void *, s_sort_record *);
-void function_13da70(void *elements, unsigned long count, unsigned long element_size, t_record_compare compare, void const *context);
+void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_record_compare compare, void const *context);
 
+// Asks each source of a queue that draws in a stage for its record, then sorts the records.
 // @retail 0x3bab0
-long function_3bab0(s_record_sources *data, void *context, long mode, s_sort_record *out)
+long render_queue_collect_records(s_record_sources *data, void *context, long mode, s_sort_record *out)
 {
 	/* All four arguments occupy stack slots in retail. */
 	(void)&data;
@@ -564,19 +579,20 @@ long function_3bab0(s_record_sources *data, void *context, long mode, s_sort_rec
 				--count;
 		}
 	}
-	t_record_compare compare = function_3bb80;
+	t_record_compare compare = render_record_compare_shader;
 	if (mode == 5)
-		compare = function_3bbd0;
-	function_13da70(out, count, sizeof(s_sort_record), compare, data);
+		compare = render_record_compare_group;
+	array_quicksort(out, count, sizeof(s_sort_record), compare, data);
 	return count;
 }
 
+// Collects the records of a stage in a render queue and calls the draw callback of each.
 // @retail 0x3bc30
-void function_3bc30(void *context, s_record_sources *data, long mode)
+void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
 {
     void *const *context_reference = &context;
     s_sort_record records[2560];
-    long count = function_3bab0(data, *context_reference, mode, records);
+    long count = render_queue_collect_records(data, *context_reference, mode, records);
     if (count > 0)
     {
         s_sort_record *record = records;
@@ -600,16 +616,17 @@ void function_3bc30(void *context, s_record_sources *data, long mode)
 
 #include "flexible_surface_calls.h"
 
-struct s_40f60_source
+struct s_material_submission
 {
 	long tag;
 	long context;
 };
 
+// Fills and draws at once each layer that a material has in its transparent stage.
 // @retail 0x40f60
-void function_40f60(void *submission, surface_render_test fill, surface_render_draw submit)
+void material_draw_transparent_layers(void *submission, surface_render_test fill, surface_render_draw submit)
 {
-	s_40f60_source const *source = (s_40f60_source const *)submission;
+	s_material_submission const *source = (s_material_submission const *)submission;
 	(void)&fill;
 	(void)&submit;
 	byte *groups = record_format_groups(source->tag);
@@ -623,14 +640,15 @@ void function_40f60(void *submission, surface_render_test fill, surface_render_d
 	}
 }
 
-bool __stdcall function_4cbf0(long, long, long, long, long, long, void *);
-void __stdcall function_4d0b0(long, long, long, long, long, long, void *);
+bool __stdcall visible_part_fill_record(long, long, long, long, long, long, void *);
+void __stdcall visible_part_draw_record(long, long, long, long, long, long, void *);
 
+// Draws the transparent layers of a visible part when its turn in the depth order comes.
 // @retail 0x41020
-void __stdcall function_41020(void *submission)
+void __stdcall visible_part_draw_transparent(void *submission)
 {
 	void *const *submission_reference = &submission;
-	function_40f60(*submission_reference, function_4cbf0, function_4d0b0);
+	material_draw_transparent_layers(*submission_reference, visible_part_fill_record, visible_part_draw_record);
 }
 
 extern long g_467130;
@@ -640,25 +658,27 @@ long g_4858b0;
 byte g_485a75, g_485a76;
 extern byte g_4670bc;
 struct s_render_reset_state;
-void function_16b10(s_render_reset_state *state);
+void shader_state_reset(s_render_reset_state *state);
 
+// Draws the queued materials of the current render mode after resetting the shader state.
 // @retail 0x44550
-void function_44550(void)
+void render_mode_draw_queue(void)
 {
     g_4858b0 = g_467130;
     g_4670bc = true;
-    function_16b10((s_render_reset_state *)g_485b48);
+    shader_state_reset((s_render_reset_state *)g_485b48);
     long mode = g_467130;
     if (((1 << mode) & 0xbffdee) &&
         (mode != 16 || g_48574c == 3 || g_485a75 || g_485a76))
-        function_3bc30(g_467134, g_467138, mode);
+        render_queue_draw_stage(g_467134, g_467138, mode);
     g_4858b0 = NONE;
 }
 
 extern real g_485b28[7];
 
+// Picks the pass of a material for a distance and detail level and tells whether there is one.
 // @retail 0x1bf50
-bool function_1bf50(long level, long tag, real distance, long *out)
+bool material_choose_detail_pass(long level, long tag, real distance, long *out)
 {
     long selected = 0;
     long const *tag_pointer = &tag;
@@ -703,37 +723,38 @@ bool function_1bf50(long level, long tag, real distance, long *out)
     return result < count;
 }
 
-void function_1cf50(void);
+void texture_stages_apply(void);
 
-struct s_4daa0_part
+struct s_draw_part
 {
     byte unknown00[6];
     word first, count;
     short subpart, subpart_count;
 };
-struct s_4daa0_subpart
+struct s_draw_subpart
 {
     word first, count;
     dword unknown04;
 };
-struct s_4daa0_geometry
+struct s_draw_geometry
 {
     byte unknown00[0xc];
-    s_4daa0_subpart *subparts;
+    s_draw_subpart *subparts;
     byte unknown10[0x14];
     word *indices;
 };
 
+// Draws a part whole or only its subparts marked visible in a mask, and returns the number of indices.
 // @retail 0x4daa0
-long function_4daa0(bool filtered, bool strip, s_4daa0_geometry const *geometry,
-    s_4daa0_part const *part, dword const *mask)
+long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry const *geometry,
+    s_draw_part const *part, dword const *mask)
 {
     long result = 0;
     if (!filtered)
     {
         long count = part->count;
         word *indices = geometry->indices + part->first;
-        function_1cf50();
+        texture_stages_apply();
         D3DDevice_DrawIndexedVertices(strip ? D3DPT_TRIANGLESTRIP : D3DPT_TRIANGLELIST, count, indices);
         result = count;
     }
@@ -743,11 +764,11 @@ long function_4daa0(bool filtered, bool strip, s_4daa0_geometry const *geometry,
         {
             if (mask[i >> 5] & (1 << (i & 31)))
             {
-                s_4daa0_subpart const *subpart = &geometry->subparts[i];
+                s_draw_subpart const *subpart = &geometry->subparts[i];
                 long count = subpart->count;
                 result += count;
                 word *indices = geometry->indices + subpart->first;
-                function_1cf50();
+                texture_stages_apply();
                 D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLESTRIP, count, indices);
             }
         }
@@ -760,7 +781,7 @@ long function_4daa0(bool filtered, bool strip, s_4daa0_geometry const *geometry,
         {
             if (mask[i >> 5] & (1 << (i & 31)))
             {
-                s_4daa0_subpart const *subpart = &geometry->subparts[i];
+                s_draw_subpart const *subpart = &geometry->subparts[i];
                 if (first == NONE)
                 {
                     first = subpart->first;
@@ -769,7 +790,7 @@ long function_4daa0(bool filtered, bool strip, s_4daa0_geometry const *geometry,
                 else if (subpart->first != last + 1)
                 {
                     word *indices = geometry->indices + first;
-                    function_1cf50();
+                    texture_stages_apply();
                     D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, last - first + 1, indices);
                     result += last - first + 1;
                     first = subpart->first;
@@ -782,7 +803,7 @@ long function_4daa0(bool filtered, bool strip, s_4daa0_geometry const *geometry,
         if (first != NONE)
         {
             word *indices = geometry->indices + first;
-            function_1cf50();
+            texture_stages_apply();
             D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, last - first + 1, indices);
             result += last - first + 1;
         }
@@ -790,18 +811,18 @@ long function_4daa0(bool filtered, bool strip, s_4daa0_geometry const *geometry,
     return result;
 }
 
-void function_40e30(short group, long tag, real distance, long level, long kind,
+void render_queue_add_material(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context);
 
 struct s_cache_record;
-s_cache_record *function_1e2d0(void);
-long function_40e10(bool first, bool second);
+s_cache_record *transparent_queue_new_item(void);
+long render_sort_type_from_flags(bool first, bool second);
 
 
 
 typedef void (__stdcall *t_41490_callback)(void *);
 
-struct s_41490_record
+struct s_depth_sorted_record
 {
     long type;
     real depth;
@@ -841,26 +862,26 @@ PRIVATE __forceinline long record_definition_sort_type(byte const *definition)
 {
     bool first = (*(word const *)(definition + 0x16) & 1) != 0;
     bool second = ((*(word const *)(definition + 0x16) >> 1) & 1) != 0;
-    return function_40e10(first, second);
+    return render_sort_type_from_flags(first, second);
 }
 
 /* queues a material's render records for one group and, for a group-0 pass with flag 0x8000, a depth-sorted
    record at the position (its depth along the camera's forward axis, its sort type from the definition's flags) */
 // @retail 0x41490
-void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
+void render_queue_add_surface(short group, long tag, long kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
 {
     byte *definition = record_definition(tag);
     long pass;
-    function_1bf50(record_definition_level(definition), tag, distance, &pass);
+    material_choose_detail_pass(record_definition_level(definition), tag, distance, &pass);
     byte *groups = record_format_groups(tag);
     dword flags = record_pass_flags(groups, pass);
     if (flags & 0x10006e)
-        function_40e30(group, tag, distance, record_definition_level(definition), kind,
+        render_queue_add_material(group, tag, distance, record_definition_level(definition), kind,
             0xffffffff, 0, fill, value, context);
     if ((flags & 0x8000) && group == 0)
     {
-        s_41490_record *record = (s_41490_record *)function_1e2d0();
+        s_depth_sorted_record *record = (s_depth_sorted_record *)transparent_queue_new_item();
         if (record)
         {
             vector3f delta;
@@ -880,8 +901,9 @@ void function_41490(short group, long tag, long kind, real distance, t_record_fi
 #include <math.h>
 dword __cdecl pack_color3f(color3f const *color);
 
+// Sets the direction, depth fade and wave constants of the water plane and its fog color.
 // @retail 0x3d000
-void function_3d000(real const *state)
+void water_set_vertex_constants(real const *state)
 {
     real direction[4] = { 1.0f, -1.0f, -1.0f, 0.5f };
     D3DDevice_SetVertexShaderConstant(-75, direction, 1);
@@ -940,11 +962,11 @@ void function_3d000(real const *state)
 struct s_shader_cache;
 extern byte *g_485a80;
 extern long g_4858b8;
-void function_1c590(s_shader_cache *state, long tag, long index);
-void __stdcall function_1c710(void *state);
-void function_14bc0(short index, short element, bool use_depth);
-void function_12d50(bool scaled, real const *projection, real *output);
-dword function_1cbe0(long mode, dword index, long slot_index);
+void vertex_shader_load(s_shader_cache *state, long tag, long index);
+void __stdcall vertex_shader_apply(void *state);
+void surface_select_with_viewport(short index, short element, bool use_depth);
+void render_projection_set_constants(bool scaled, real const *projection, real *output);
+dword vertex_shader_select_global_variant(long mode, dword index, long slot_index);
 point3f g_4c1b08[4];
 
 #pragma inline_depth(0)
@@ -963,14 +985,15 @@ PRIVATE __forceinline void submit_quad_vertices(void)
 }
 #pragma inline_depth()
 
+// Draws the water plane as a quad that writes no color, so that its visible pixels can be counted.
 // @retail 0x3bf20
-long __stdcall function_3bf20(s_slot *slot, byte *data)
+long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data)
 {
     g_4670bc = true;
-    function_16b10((s_render_reset_state *)g_485b48);
-    function_1cbe0(0, 0, 2);
-    function_1c710(g_51f0f0);
-    function_14bc0((short)g_4858b8, 0, true);
+    shader_state_reset((s_render_reset_state *)g_485b48);
+    vertex_shader_select_global_variant(0, 0, 2);
+    vertex_shader_apply(g_51f0f0);
+    surface_select_with_viewport((short)g_4858b8, 0, true);
     D3DPIXELSHADERDEF program;
     memset(&program, 0, sizeof(program));
     program.PSRGBOutputs[0] = 0xc0;
@@ -988,7 +1011,7 @@ long __stdcall function_3bf20(s_slot *slot, byte *data)
     program.PSC1Mapping = 0xffffffff;
     program.PSFinalCombinerConstants = 0x1ff;
     D3DDevice_SetPixelShaderProgram(&program);
-    function_12d50(false, NULL, NULL);
+    render_projection_set_constants(false, NULL, NULL);
     sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
     sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     sampler_state_write(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
@@ -1023,15 +1046,16 @@ long __stdcall function_3bf20(s_slot *slot, byte *data)
 
 
 #include <math.h>
-s_3c9a0_matrix g_4c1b9c;
+s_water_matrix g_4c1b9c;
 
 PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETYPE component, real value)
 {
     D3DDevice_SetTextureStageState(stage, component, *(dword *)&value);
 }
 
+// Turns the bump offsets of three texture stages by the camera heading and the wave angle.
 // @retail 0x3c650
-void function_3c650(byte const *state)
+void water_set_ripple_matrices(byte const *state)
 {
     vector3f view_forward = g_4b9dac;
     double offset = *(real const *)(state + 0x8c);
@@ -1078,14 +1102,15 @@ void function_3c650(byte const *state)
 
 
 
-byte function_016a90();
-s_3c9a0_matrix g_4c1b68;
+byte render_is_widescreen();
+s_water_matrix g_4c1b68;
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
+// Places and scales the water mesh so that it fills the view, and finds its four corners.
 // @retail 0x3ca90
-void function_3ca90(byte const *state)
+void water_update_transform(byte const *state)
 {
 	if (*(real const *)(state + 0x7c) == 0.0f) return;
 	real height = *(real const *)(state + 0x84);
@@ -1095,14 +1120,14 @@ void function_3ca90(byte const *state)
 	if (distance < 0.0f) distance = 0.0f - distance;
 	if (distance < 0.0001f) distance = 0.0001f;
 	/* retail passes the view forward vector itself (eax = 0x4b9dac) */
-	function_3c9a0(&g_4c1b68, (vector3f const *)&g_4b9dac, g_4687b0);
+	matrix4x3_from_up_and_forward(&g_4c1b68, (vector3f const *)&g_4b9dac, g_4687b0);
 	g_4c1b68.position.x = camera.x;
 	g_4c1b68.position.y = camera.y;
 	g_4c1b68.position.z = height - distance * offset;
 	g_4c1b68.scale = distance;
 	real aspect = ((real)(short)g_48564e - (real)(short)g_48564a) / ((short)g_48564c - (short)g_485648);
 	real tangent = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
-	if (function_016a90())
+	if (render_is_widescreen())
 		aspect *= 1.5f;
 	real half_angle = MIN(g_485640 * 0.5f, 0.7806857824325562f);
 	real view_tangent = tanf(half_angle) * aspect;
@@ -1158,8 +1183,8 @@ void function_3ca90(byte const *state)
 }
 
 
-void *function_44940(short index, bool instance);
-long function_1cb20(long mode, dword index, long tag);
+void *visible_geometry_get_section_info(short index, bool instance);
+long vertex_shader_get_variant(long mode, dword index, long tag);
 extern byte *g_485a80;
 extern byte g_485a75, g_485a76;
 
@@ -1174,15 +1199,15 @@ struct s_render_part_context
     real priority;
 };
 extern real g_4670e4;
-long function_40de0(long index, bool first, bool second);
+long render_queue_choose(long index, bool first, bool second);
 
 // Queues one visible part for drawing: its material passes through 0x40e30 and, for a sorted material, a depth record.
 // @retail 0x41040
-void function_41040(long index, long part_index, long group, byte weight,
+void render_queue_add_visible_part(long index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask)
 {
-    s_44940_entry const *entry = &g_4ba138[(short)index];
+    s_visible_geometry_entry const *entry = &g_4ba138[(short)index];
     byte const *geometry = visible_entry_geometry((short)index);
     byte const *part = *(byte **)(geometry + 4) + part_index * 0x48;
     dword handle = (((dword)weight << 16) | index) << 8 | part_index;
@@ -1193,7 +1218,7 @@ void function_41040(long index, long part_index, long group, byte weight,
     if (material == NONE) material = context->material;
     byte const *definition = record_definition(material);
     long pass;
-    function_1bf50(record_definition_level(definition), material, priority, &pass);
+    material_choose_detail_pass(record_definition_level(definition), material, priority, &pass);
     byte const *groups = record_format_groups(material);
     dword flags = record_pass_flags(groups, pass);
     if (material_override != NONE)
@@ -1209,15 +1234,15 @@ void function_41040(long index, long part_index, long group, byte weight,
         bool first = (entry->unknown00 & 2) != 0;
         bool second = (entry->unknown00 & 4) && group != 3;
         if (first && second && group != 0)
-            function_40e30(2, material, priority, record_definition_level(definition), *(word const *)part,
-                and_mask, or_mask, (t_record_fill)function_4cbf0, (dword)function_4d0b0, (void *)handle);
-        function_40e30((short)function_40de0(group, first, second), material, priority,
+            render_queue_add_material(2, material, priority, record_definition_level(definition), *(word const *)part,
+                and_mask, or_mask, (t_record_fill)visible_part_fill_record, (dword)visible_part_draw_record, (void *)handle);
+        render_queue_add_material((short)render_queue_choose(group, first, second), material, priority,
             record_definition_level(definition), *(word const *)part, and_mask, or_mask,
-            (t_record_fill)function_4cbf0, (dword)function_4d0b0, (void *)handle);
+            (t_record_fill)visible_part_fill_record, (dword)visible_part_draw_record, (void *)handle);
     }
     if ((flags & 0x8000) && !force && group == 0)
     {
-        s_41490_record *record = (s_41490_record *)function_1e2d0();
+        s_depth_sorted_record *record = (s_depth_sorted_record *)transparent_queue_new_item();
         if (record)
         {
             vector3f delta;
@@ -1226,7 +1251,7 @@ void function_41040(long index, long part_index, long group, byte weight,
             record->context = (void *)handle;
             record->type = record_definition_sort_type(definition);
             record->flags = 0;
-            record->callback = function_41020;
+            record->callback = visible_part_draw_transparent;
             real depth = dot3f(&delta, &g_485618.forward);
             record->depth = (0.0f - depth) - context->radius;
             record->position = context->position;
@@ -1241,15 +1266,15 @@ void function_41040(long index, long part_index, long group, byte weight,
 // out->value10, the primitive switch only picks which section byte to use (the table sends 1, 2, 3 and the default
 // to the first arm), and case 16 tests its bits as `(bits >> n) & 1` like the other bit reads here.
 // @retail 0x4cbf0
-bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
+bool __stdcall visible_part_fill_record(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
 {
     bool result = false;
     s_sort_record *out = (s_sort_record *)record;
     short key = handle & 0xff;
     short index = (short)(handle >> 8);
-    s_44940_entry *source = &g_4ba138[index];
-    long mode = function_15d70(tag, stage, pass, source->tag != NONE,
+    s_visible_geometry_entry *source = &g_4ba138[index];
+    long mode = material_stage_choose_variant(tag, stage, pass, source->tag != NONE,
         (bool)((source->unknown00 >> 10) & 1));
     switch (stage)
     {
@@ -1328,10 +1353,10 @@ bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
         }
         else
             out->group = 1;
-        byte *section = (byte *)function_44940(index, (bool)((source->unknown00 >> 12) & 1));
+        byte *section = (byte *)visible_geometry_get_section_info(index, (bool)((source->unknown00 >> 12) & 1));
         byte *geometry;
         {
-            s_44940_entry *entry = &g_4ba138[index];
+            s_visible_geometry_entry *entry = &g_4ba138[index];
             if (entry->tag != NONE)
             {
                 byte *definition = g_4e3b44[entry->tag & 0xffff].bytes;
@@ -1372,11 +1397,11 @@ bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
             break;
         }
         byte selection = first ? section[0x10] : section[0x11];
-        long shader = function_1cb20(*(word *)(section + 0x14), (signed char)selection,
+        long shader = vertex_shader_get_variant(*(word *)(section + 0x14), (signed char)selection,
             *(long *)((byte *)out->value10 + 0x100));
         out->value08 = (word)shader;
         out->unknown14 = *(dword *)source->unknown10;
-        result = (byte)function_4cbb0(*(long *)((byte *)out->value10 + 0x100), (word)shader) != 0;
+        result = (byte)vertex_shader_has_variant(*(long *)((byte *)out->value10 + 0x100), (word)shader) != 0;
         if (stage == 5)
             result = (bool)((source->unknown00 >> 13) & 1);
     }
@@ -1391,20 +1416,21 @@ bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
 
 
 
-bool __stdcall function_3c270(dword value);
-dword function_1cbb0(long mode, dword index, long tag);
-void function_151c0(real const *constants);
+bool __stdcall water_test_visibility(dword value);
+dword vertex_shader_select_variant(long mode, dword index, long tag);
+void vertex_constants_set_transform(real const *constants);
 struct s_stream_description;
-void function_1cda0(s_stream_description const *stream);
-void function_1bd50(void *state);
-void function_1cdd0(real const *bounds, long flags);
-void function_1bbf0(long tag, long first, long second, long third, long fourth, real scale);
-bool __stdcall function_1c8a0(D3DPRIMITIVETYPE type, word const *indices, long count);
-void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil);
-bool __stdcall function_3bd00(real height, dword color);
+void vertex_stream_add_buffer(s_stream_description const *stream);
+void shader_inputs_set_context(void *state);
+void vertex_compression_set_constants(real const *bounds, long flags);
+void shader_pass_set(long tag, long first, long second, long third, long fourth, real scale);
+bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices, long count);
+void __stdcall render_target_clear(dword flags, dword color, real depth, byte stencil);
+bool __stdcall render_sky_reflection(real height, dword color);
 
+// Draws the water plane of the structure with its reflection, and asks for its textures early.
 // @retail 0x3c3c0
-bool __stdcall function_3c3c0(bool render, bool clear)
+bool __stdcall water_render(bool render, bool clear)
 {
     byte *structure = (byte *)g_4e0348;
     if (*(long *)(structure + 0x214) > 0)
@@ -1412,9 +1438,9 @@ bool __stdcall function_3c3c0(bool render, bool clear)
         byte *state = *(byte **)(structure + 0x218);
         if (*(real *)(state + 0x7c) != 0.0f && render)
         {
-            function_3ca90(state);
+            water_update_transform(state);
             long tag;
-            if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
+            if (water_test_visibility((dword)state) && geometry_cache_block_acquire((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
             {
                 s_tag_instance *instance = g_4e3b44 + (short)tag;
                 byte *material_reference;
@@ -1422,7 +1448,7 @@ bool __stdcall function_3c3c0(bool render, bool clear)
                 {
                 case 0x5052544d:
                 case 0x70727433:
-                    material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
+                    material_reference = (byte *)((c_record_reference_view *)particle_get_tag_interface(tag))->reference();
                     break;
                 default:
                     material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
@@ -1437,21 +1463,21 @@ bool __stdcall function_3c3c0(bool render, bool clear)
                 long shader_index = *(long *)(shader + 0x100);
                 dword flags = *(dword *)(shader + 0x118);
                 render = (bool)((flags >> 19) & 1);
-                if ((bool)((flags >> 20) & 1)) function_3bea0();
-                if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
-                if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
+                if ((bool)((flags >> 20) & 1)) water_capture_refraction();
+                if (render) render_sky_reflection(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
+                if (clear) render_target_clear(0x10, 0xffffff, 0.0f, 0);
                 byte *geometry = *(byte **)(state + 0xc);
-                function_1cbb0(1, 1, shader_index);
-                function_151c0((real const *)g_4c1b38);
-                function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
-                function_1c710(g_51f0f0);
+                vertex_shader_select_variant(1, 1, shader_index);
+                vertex_constants_set_transform((real const *)g_4c1b38);
+                vertex_stream_add_buffer(*(s_stream_description const **)(geometry + 0x3c));
+                vertex_shader_apply(g_51f0f0);
                 memset(g_4c1a90, 0, 0x78);
-                function_1bd50(g_4c1a90);
-                function_1cdd0(0, 0);
-                function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
-                function_12d50(false, 0, 0);
-                function_3bf00(state);
-                function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
+                shader_inputs_set_context(g_4c1a90);
+                vertex_compression_set_constants(0, 0);
+                shader_pass_set(tag, 0, 3, 0, 0, 100000.0f);
+                render_projection_set_constants(false, 0, 0);
+                water_set_shader_constants(state);
+                geometry_draw_indexed((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
             }
             tag = *(long *)(state + 4);
             if (tag != NONE)
@@ -1466,7 +1492,7 @@ bool __stdcall function_3c3c0(bool render, bool clear)
                     for (long j = 0; j < *(long *)(definition + 0x44); ++j)
                     {
                         byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
-                        if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                        if (bitmap) bitmap_predict_texture((s_bitmap_data *)bitmap);
                     }
                 }
             }
@@ -1478,15 +1504,16 @@ bool __stdcall function_3c3c0(bool render, bool clear)
 
 
 
+// Queues a material in a render group with the pass that suits its distance and detail level.
 // @retail 0x40e30
-void function_40e30(short group, long tag, real distance, long level, long kind,
+void render_queue_add_material(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context)
 {
     long const *level_reference = &level;
     long const *kind_reference = &kind;
     (void)*kind_reference;
-    if (group != NONE && function_1bf50(*level_reference, tag, distance, (long *)&distance))
-        function_3b9d0(&g_4c1a48[group], tag, *(long *)&distance, and_mask, or_mask, fill, value, context, 0);
+    if (group != NONE && material_choose_detail_pass(*level_reference, tag, distance, (long *)&distance))
+        render_queue_add_source(&g_4c1a48[group], tag, *(long *)&distance, and_mask, or_mask, fill, value, context, 0);
 }
 
 s_material_constants_storage g_material_constants_storage;
@@ -1496,43 +1523,43 @@ s_material_shader_storage g_material_shader_storage;
 struct s_render_transform_record;
 struct s_primitive_definition;
 struct s_primitive_header;
-struct s_24490_definition;
-struct s_1c8c0_stream;
-void function_1c0d0(long tag, long stage);
-void function_4d830(s_render_transform_record const *record);
-void function_4d7c0(dword const *record, word const *kind);
+struct s_light_transfer_definition;
+struct s_vertex_buffer_view;
+void shader_update_render_textures(long tag, long stage);
+void visible_entry_set_transform(s_render_transform_record const *record);
+void visible_geometry_set_vertex_bounds(dword const *record, word const *kind);
 struct s_surface_size;
-void function_024040(long key, s_surface_size const *size, long index);
-void *function_24490(long key, s_24490_definition *definition, long entry);
-s_primitive_header *function_4dc60(s_primitive_definition *, long, bool, long);
-void function_015c90(long stage, long index);
-bool function_1caa0(long, byte const *, word const *, byte const *,
-    s_1c8c0_stream const *, s_1c8c0_stream const *, s_1c8c0_stream const *);
-void function_4d9c0(byte const *, long, byte, short, long, long, long, long);
-void __stdcall function_4d640(short, long, bool);
-void function_4d720(short, long, bool);
+void light_transfer_set_shader_constants(long key, s_surface_size const *size, long index);
+void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *definition, long entry);
+s_primitive_header *lightmap_get_vertex_color_stream(s_primitive_definition *, long, bool, long);
+void lightmap_palette_select(long stage, long index);
+bool geometry_part_set_vertex_shader(long, byte const *, word const *, byte const *,
+    s_vertex_buffer_view const *, s_vertex_buffer_view const *, s_vertex_buffer_view const *);
+void visible_part_apply_shader(byte const *, long, byte, short, long, long, long, long);
+void __stdcall visible_entry_begin_draw(short, long, bool);
+void visible_entry_end_draw(short, long, bool);
 
-struct s_primitive_mapping_4d0b0
+struct s_lightmap_bitmap_mapping
 {
     short bitmap;
     signed char texture;
     byte pad;
 };
 
-struct s_primitive_storage_4d0b0
+struct s_lightmap_buffer_storage
 {
     byte pad00[4];
     long *mask_header;
 };
 
-struct s_primitive_buffer_4d0b0
+struct s_lightmap_vertex_buffer
 {
     byte flags;
     byte pad01[0x33];
-    s_primitive_storage_4d0b0 *storage;
+    s_lightmap_buffer_storage *storage;
 };
 
-struct s_primitive_group_4d0b0
+struct s_lightmap_vertex_group
 {
     word unknown00;
     word buffer_index;
@@ -1540,24 +1567,24 @@ struct s_primitive_group_4d0b0
     word *counts;
 };
 
-struct s_primitive_data_4d0b0
+struct s_lightmap_geometry_view
 {
     byte pad00[0x2c];
-    s_primitive_mapping_4d0b0 *section_mappings;
+    s_lightmap_bitmap_mapping *section_mappings;
     byte pad30[0x14];
-    s_primitive_buffer_4d0b0 *buffers;
+    s_lightmap_vertex_buffer *buffers;
     byte pad48[4];
-    s_primitive_mapping_4d0b0 *group_mappings;
+    s_lightmap_bitmap_mapping *group_mappings;
     byte pad50[4];
-    s_primitive_group_4d0b0 *groups;
+    s_lightmap_vertex_group *groups;
     byte pad58[0xc];
-    s_primitive_group_4d0b0 *groups_alt;
+    s_lightmap_vertex_group *groups_alt;
 };
 
-PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index, bool first, long element)
+PRIVATE inline void *primitive_mask_get(s_lightmap_geometry_view *data, long index, bool first, long element)
 {
     void *result = NULL;
-    s_primitive_group_4d0b0 *group;
+    s_lightmap_vertex_group *group;
     long size;
     if (first)
     {
@@ -1569,7 +1596,7 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
         group = &data->groups_alt[index];
         size = group->counts[element] * 4;
     }
-    s_primitive_buffer_4d0b0 *buffer = &data->buffers[group->buffer_index];
+    s_lightmap_vertex_buffer *buffer = &data->buffers[group->buffer_index];
     if (buffer->flags & 1)
     {
         result = buffer->storage->mask_header;
@@ -1580,8 +1607,9 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 }
 
 
+// Draws a visible part from its record: lightmap, vertex streams, shader state and triangles.
 // @retail 0x4d0b0
-void __stdcall function_4d0b0(long tag, long first, long second, long mode,
+void __stdcall visible_part_draw_record(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
 {
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
@@ -1597,25 +1625,25 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     bool compound = (definition[0x16] & 1) != 0;
     long entry_index = index;
     dword entry_flags = g_4ba138[entry_index].unknown00;
-    s_44940_entry *entry = &g_4ba138[entry_index];
+    s_visible_geometry_entry *entry = &g_4ba138[entry_index];
     bool texture_applied = false;
     if ((entry_flags & 0x4000) && mode == 16) return;
     byte *geometry = visible_entry_geometry(entry, entry_flags);
     byte *part = *(byte **)(geometry + 4) + part_index * 0x48;
-    function_1c0d0(tag, mode);
-    function_4d830((s_render_transform_record *)entry);
-    function_4d7c0((dword *)entry, (word *)part);
-    byte const *selection = (byte const *)function_44940(index, (entry->unknown00 & 0x1000) != 0);
+    shader_update_render_textures(tag, mode);
+    visible_entry_set_transform((s_render_transform_record *)entry);
+    visible_geometry_set_vertex_bounds((dword *)entry, (word *)part);
+    byte const *selection = (byte const *)visible_geometry_get_section_info(index, (entry->unknown00 & 0x1000) != 0);
     void *extra = 0;
     if (mode == 5 && entry->tag != NONE && !compound)
     {
         byte *model = g_4e3b44[entry->tag & 0xffff].bytes;
         if (*(long *)(model + 0x74) > 0)
         {
-            s_24490_definition *resource = *(s_24490_definition **)(model + 0x78);
+            s_light_transfer_definition *resource = *(s_light_transfer_definition **)(model + 0x78);
             long key = **(long **)entry->unknown10;
-            function_024040(key, (s_surface_size const *)resource, entry->flags & 15);
-            extra = function_24490(key, resource, ((entry->flags >> 9) & 0x1ff));
+            light_transfer_set_shader_constants(key, (s_surface_size const *)resource, entry->flags & 15);
+            extra = light_transfer_get_vertex_stream(key, resource, ((entry->flags >> 9) & 0x1ff));
         }
     }
     void *mask = 0, *stream = 0;
@@ -1629,32 +1657,32 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
             {
                 if ((entry->unknown00 >> 29) != 2)
                 {
-                    s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
+                    s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_4e0344 + 0x84);
                     mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
-                    stream = function_4dc60((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
+                    stream = lightmap_get_vertex_color_stream((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
                     bitmap = NONE;
                 }
             }
             else
             {
-                s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
+                s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_4e0344 + 0x84);
                 mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), true, NONE);
-                stream = function_4dc60((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), true, NONE);
-                s_primitive_mapping_4d0b0 *mapping = &data->group_mappings[(entry->flags >> 18) & 0x7ff];
+                stream = lightmap_get_vertex_color_stream((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), true, NONE);
+                s_lightmap_bitmap_mapping *mapping = &data->group_mappings[(entry->flags >> 18) & 0x7ff];
                 texture = mapping->texture;
                 bitmap = mapping->bitmap;
             }
         }
         else if (entry->tag == NONE)
         {
-            s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
-            s_primitive_mapping_4d0b0 *mapping = &data->section_mappings[(entry->flags >> 9) & 0x1ff];
+            s_lightmap_geometry_view *data = *(s_lightmap_geometry_view **)((byte *)g_4e0344 + 0x84);
+            s_lightmap_bitmap_mapping *mapping = &data->section_mappings[(entry->flags >> 9) & 0x1ff];
             texture = mapping->texture;
             bitmap = mapping->bitmap;
         }
         if (texture != NONE)
         {
-            function_015c90(3, texture);
+            lightmap_palette_select(3, texture);
             texture_applied = true;
         }
         g_485a60 = bitmap;
@@ -1683,17 +1711,17 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
             }
         }
         if ((bool)((*(dword *)(*(byte **)(record + 0x10) + 0x118) >> 20) & 1))
-            function_3bea0();
+            water_capture_refraction();
     }
-    if (function_1caa0(*(long *)(*(byte **)(record + 0x10) + 0x100), selection, (word *)part, geometry,
-        (s_1c8c0_stream *)extra, (s_1c8c0_stream *)mask, (s_1c8c0_stream *)stream))
+    if (geometry_part_set_vertex_shader(*(long *)(*(byte **)(record + 0x10) + 0x100), selection, (word *)part, geometry,
+        (s_vertex_buffer_view *)extra, (s_vertex_buffer_view *)mask, (s_vertex_buffer_view *)stream))
     {
-        function_4d9c0(part, mode, value, entry_index, tag, second, fourth, record[4]);
-        function_4d640(entry_index, mode, compound);
+        visible_part_apply_shader(part, mode, value, entry_index, tag, second, fourth, record[4]);
+        visible_entry_begin_draw(entry_index, mode, compound);
         bool strip = TEST_FIELD_BIT((entry->unknown00 >> 9) & 1) && !(part[2] & 8);
         bool filtered = (entry->unknown00 & 0x40) && *(long *)(entry->unknown10 + 4) && *(long *)(geometry + 8);
-        function_4daa0(filtered, strip, (s_4daa0_geometry *)geometry,
-            (s_4daa0_part *)part, *(dword **)(entry->unknown10 + 4));
-        function_4d720(entry_index, mode, texture_applied);
+        geometry_part_draw_triangles(filtered, strip, (s_draw_geometry *)geometry,
+            (s_draw_part *)part, *(dword **)(entry->unknown10 + 4));
+        visible_entry_end_draw(entry_index, mode, texture_applied);
     }
 }

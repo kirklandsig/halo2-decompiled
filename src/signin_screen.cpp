@@ -1,19 +1,19 @@
 // @flags /O1 /Gr
-/* UNKNOWN_2523E3.CPP: the screen where up to four users sign in (vtable
+/* SIGNIN_SCREEN.CPP: the screen where up to four users sign in (vtable
    0x45a490, screen 0x1e); its mode says what it signs them in for */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include "screen_widgets.h"
-#include "unknown_234c64.h"
-#include "unknown_19b510.h"
-#include "unknown_19b516.h"
-#include "unknown_24b5bc.h"
+#include "window_channels.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
+#include "player_slot_sign_in.h"
 #include "globals.h"
 
-long function_1480ff(long screen_id);
+long ui_definition_get_screen_tag(long screen_id);
 
-class c_4way_signin_screen : public c_class_1473c9
+class c_4way_signin_screen : public c_ui_screen
 {
 public:
 	c_4way_signin_screen(long a, long b, word user_flags);
@@ -28,15 +28,15 @@ public:
 };
 
 struct s_player_profile { dword data[0x78]; };
-struct s_widget_view_2b0a;
-class c_class_2b0b5e;
+struct s_picture_widget_view;
+class c_ui_model_view;
 bool controller_is_connected(short index);
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-long function_1249d0(short index);
+long input_get_gamepad_type(short index);
 long player_slot_iterate_next(long index);
-void function_2b10a3(c_class_2b0b5e *widget, dword const *appearance, long type);
-void function_2b0a14(s_widget_view_2b0a *widget, short index);
-void function_22f042(s_widget_item *items, c_class_1a2c81 *widget, long count);
+void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
+void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
+void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
 /* retail calls everything here, the item array's constructor iterator included */
 #pragma inline_depth(0)
@@ -97,7 +97,7 @@ void c_4way_signin_screen::v3()
             break;
         }
         set_child_value6e(6, (short)name, signed_in);
-        c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, (short)connection, false);
+        c_label_widget_base *text = (c_label_widget_base *)find_child(6, (short)connection, false);
         if (text)
         {
             if (connected)
@@ -107,22 +107,22 @@ void c_4way_signin_screen::v3()
                 else
                 {
                     text->value6e = true;
-                    text->function_253b1a(0xf00028a);
+                    text->widget_text_set_from_screen(0xf00028a);
                 }
             }
             else
             {
                 text->value6e = true;
-                text->function_253b1a(0x1100028b);
+                text->widget_text_set_from_screen(0x1100028b);
             }
         }
-        text = (c_text_widget_45a5e0 *)find_child(6, (short)warning, false);
+        text = (c_label_widget_base *)find_child(6, (short)warning, false);
         if (text)
         {
             if (signed_in)
             {
                 text->value6e = true;
-                text->function_253b1a(0x1300028c);
+                text->widget_text_set_from_screen(0x1300028c);
             }
             else
                 text->value6e = false;
@@ -130,13 +130,13 @@ void c_4way_signin_screen::v3()
         set_child_value6e(6, (short)live0, signed_in);
         set_child_value6e(6, (short)live1, live);
         set_child_value6e(6, (short)live2, live);
-        c_class_1a2c81 *model = find_child(7, (short)model0, false);
+        c_ui_widget *model = find_child(7, (short)model0, false);
         if (model)
-            function_2b10a3((c_class_2b0b5e *)model, appearance, 0);
+            model_widget_show_player((c_ui_model_view *)model, appearance, 0);
         model = find_child(7, (short)model1, false);
         if (model)
-            function_2b10a3((c_class_2b0b5e *)model, appearance, 1);
-        c_class_1a2c81 *bitmap = find_child(8, (short)active_bitmap, false);
+            model_widget_show_player((c_ui_model_view *)model, appearance, 1);
+        c_ui_widget *bitmap = find_child(8, (short)active_bitmap, false);
         if (bitmap)
             bitmap->value6e = signed_in;
         bitmap = find_child(8, (short)missing_bitmap, false);
@@ -145,20 +145,20 @@ void c_4way_signin_screen::v3()
             bitmap->value6e = !signed_in;
             if (!signed_in)
             {
-                short frame = function_1249d0((short)controller) > 1 ? (short)(connected != 0) : (short)(connected ? 2 : 0);
-                function_2b0a14((s_widget_view_2b0a *)bitmap, frame);
+                short frame = input_get_gamepad_type((short)controller) > 1 ? (short)(connected != 0) : (short)(connected ? 2 : 0);
+                bitmap_widget_set_frame((s_picture_widget_view *)bitmap, frame);
             }
         }
         controller = player_slot_iterate_next(controller);
     } while (controller != NONE);
-    function_22f042(items, this, 4);
-    c_class_1a2c81::v3();
+    widget_populate_item_groups(items, this, 4);
+    c_ui_widget::v3();
 }
 #pragma inline_depth()
 
 // @retail 0x2524cc
 c_4way_signin_screen::c_4way_signin_screen(long a, long b, word user_flags) :
-	c_class_1473c9(0x1e, a, b, user_flags),
+	c_ui_screen(0x1e, a, b, user_flags),
 	mode(1)
 {
 }
@@ -172,53 +172,58 @@ c_4way_signin_screen *signin_screen_new(s_screen_parameters *parameters)
 	return screen;
 }
 
+// Creates the sign in screen that goes on to a campaign session.
 // @retail 0x2524a8
-c_class_1473c9 *__stdcall function_2524a8(s_screen_parameters *parameters)
+c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *parameters)
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
 	screen->mode = 0;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
+// Creates the sign in screen that goes on to a split screen session.
 // @retail 0x25240c
-c_class_1473c9 *__stdcall function_25240c(s_screen_parameters *parameters)
+c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters)
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
 	screen->mode = 1;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
+// Creates the sign in screen that goes on to the system link squad browser.
 // @retail 0x252433
-c_class_1473c9 *__stdcall function_252433(s_screen_parameters *parameters)
+c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters)
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
 	screen->mode = 2;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
+// Creates the sign in screen that goes on to the Xbox Live menu.
 // @retail 0x25245a
-c_class_1473c9 *__stdcall function_25245a(s_screen_parameters *parameters)
+c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *parameters)
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
 	screen->mode = 3;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
+// Creates the sign in screen that goes on to join the game of an accepted invitation.
 // @retail 0x252481
-c_class_1473c9 *__stdcall function_252481(s_screen_parameters *parameters)
+c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *parameters)
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
 	screen->mode = 4;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -228,22 +233,22 @@ screen_load_proc c_4way_signin_screen::get_load_proc()
 	switch (mode)
 	{
 	case 0:
-		return function_2524a8;
+		return signin_screen_load_campaign;
 	case 1:
-		return function_25240c;
+		return signin_screen_load_split_screen;
 	case 2:
-		return function_252433;
+		return signin_screen_load_system_link;
 	case 3:
-		return function_25245a;
+		return signin_screen_load_xbox_live;
 	}
-	return function_252481;
+	return signin_screen_load_join_invite;
 }
 
 /* builds the screen; no user is signing in yet */
 // @retail 0x2524f8
 void c_4way_signin_screen::v18(void *parameters)
 {
-	volatile long definition_index = function_1480ff(screen_id);
+	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
 		0,
@@ -254,24 +259,24 @@ void c_4way_signin_screen::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_class_1a2c81::v1();
+	c_ui_widget::v1();
 	g_54d598.m1224 = NONE;
 	g_54d598.m1220 = false;
 }
 
-c_class_1473c9 *__stdcall press_start_screen_open(s_screen_parameters *parameters);
+c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters);
 short player_slot_count_active(void);
-bool function_6c7e0();
-void function_1905bf(long controller, bool flag);
+bool online_is_logged_on();
+void player_slot_open_profile_screen(long controller, bool flag);
 
 /* back to the press start screen */
 // @retail 0x252a32
-bool __stdcall function_252a32(long controller)
+bool __stdcall signin_screen_back_confirmed(long controller)
 {
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 0, 0, (word)(1 << controller), 5, 4, (long)press_start_screen_open);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, (word)(1 << controller), 5, 4, (long)press_start_screen_open);
 	parameters.load(&parameters);
 	return true;
 }
@@ -279,36 +284,36 @@ bool __stdcall function_252a32(long controller)
 /* A signs the controller in; B asks whether to go back when no one is
    signed in */
 // @retail 0x252a67
-bool function_252a67(c_4way_signin_screen *screen, s_widget_event *event)
+bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *event)
 {
 	long param = event->param;
 
 	if (param == 0 || param == 12)
 	{
-		bool live = function_6c7e0() || screen->mode == 4;
+		bool live = online_is_logged_on() || screen->mode == 4;
 
-		function_1905bf(event->controller_index, live);
+		player_slot_open_profile_screen(event->controller_index, live);
 	}
 	else if ((param == 1 || param == 13) && player_slot_count_active() == 0)
 	{
-		dialog_choice_show(3, 0x7e, 4, (1 << event->controller_index), function_252a32, 0, 0);
+		dialog_choice_show(3, 0x7e, 4, (1 << event->controller_index), signin_screen_back_confirmed, 0, 0);
 	}
 	return true;
 }
 
 bool window_manager_channel_in_use(long channel);
-bool function_148044(long channel, long index, long value);
-void __stdcall function_1483c3(long reason);
-short function_1900ff(long controller);
-bool function_199df9(bool offline, bool system_link);
-void function_199a57(void);
-void function_199a03(long mode);
-void function_121100(long *value);
-void function_148d42(long value);
-bool function_19a76d(short index);
-void __stdcall function_238f3f(long controller_index, void *message, unsigned __int64 value);
-c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_253185(s_screen_parameters *parameters);
+bool window_manager_return_to_screen(long channel, long index, long value);
+void __stdcall window_manager_open_initial_screen(long reason);
+short player_slot_count_guests(long controller);
+bool session_lobby_host_new_game(bool offline, bool system_link);
+void session_lobby_reset_settings(void);
+void session_lobby_initialize_game(long mode);
+void global_preferences_get_lobby_difficulty(long *value);
+void window_manager_set_campaign_difficulty(long value);
+bool session_lobby_set_difficulty(short index);
+void __stdcall online_message_join_invited_game(long controller_index, void *message, unsigned __int64 value);
+c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern bool g_54e7cc;
 #endif
@@ -316,7 +321,7 @@ extern bool g_54e7cc;
 /* A goes on to what the screen signs the users in for; B leaves, or signs
    the user out */
 // @retail 0x25286d
-bool function_25286d(c_4way_signin_screen *screen, s_widget_event *event)
+bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event *event)
 {
 	bool result = true;
 	long param = event->param;
@@ -326,42 +331,42 @@ bool function_25286d(c_4way_signin_screen *screen, s_widget_event *event)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		function_149f49((s_message *)&parameters, 0, 0, (word)(1 << event->controller_index), 5, 4, 0);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, (word)(1 << event->controller_index), 5, 4, 0);
 		switch (screen->mode)
 		{
 		case 0:
 		{
-			bool live = function_6c7e0();
+			bool live = online_is_logged_on();
 
-			if (function_199df9(true, live))
+			if (session_lobby_host_new_game(true, live))
 			{
 				long value;
 
-				function_199a57();
-				function_199a03(0);
-				function_121100(&value);
-				function_148d42(value);
+				session_lobby_reset_settings();
+				session_lobby_initialize_game(0);
+				global_preferences_get_lobby_difficulty(&value);
+				window_manager_set_campaign_difficulty(value);
 				g_54e7cc = false;
-				function_19a76d((short)value);
+				session_lobby_set_difficulty((short)value);
 			}
 			break;
 		}
 		case 1:
-			if (function_199df9(true, false))
+			if (session_lobby_host_new_game(true, false))
 			{
-				function_199a03(2);
+				session_lobby_initialize_game(2);
 			}
 			break;
 		case 2:
-			parameters.load = function_253185;
+			parameters.load = network_squad_browser_screen_load_system_link;
 			break;
 		case 3:
-			parameters.load = function_2310b7;
+			parameters.load = xbox_live_menu_screen_load;
 			break;
 		case 4:
-			if (function_6c7e0())
+			if (online_is_logged_on())
 			{
-				function_238f3f(event->controller_index, NULL, 0);
+				online_message_join_invited_game(event->controller_index, NULL, 0);
 				screen->mode = 3;
 			}
 			else
@@ -379,16 +384,16 @@ bool function_25286d(c_4way_signin_screen *screen, s_widget_event *event)
 	{
 		if (player_slot_count_active() == 1)
 		{
-			if (!function_148044(5, 4, 0xba) && !function_148044(5, 4, 6))
+			if (!window_manager_return_to_screen(5, 4, 0xba) && !window_manager_return_to_screen(5, 4, 6))
 			{
-				function_1483c3(1);
+				window_manager_open_initial_screen(1);
 			}
 		}
 		else
 		{
 			long controller = event->controller_index;
 
-			if (function_1900ff(controller) > 0)
+			if (player_slot_count_guests(controller) > 0)
 			{
 				dialog_ok_show(3, 0x88, 4, (word)(1 << controller), 0, 0);
 			}
@@ -427,23 +432,23 @@ bool c_4way_signin_screen::v10(s_widget_event *event)
 		{
 			if (event->type != 5)
 			{
-				return c_class_1473c9::v10(event);
+				return c_ui_screen::v10(event);
 			}
-			handled = function_25286d(this, event);
+			handled = signin_screen_continue_pressed(this, event);
 		}
 		else
 		{
 			if (event->type != 5)
 			{
-				return c_class_1473c9::v10(event);
+				return c_ui_screen::v10(event);
 			}
-			handled = function_252a67(this, event);
+			handled = signin_screen_join_pressed(this, event);
 		}
 		if (handled)
 		{
 			return handled;
 		}
-		return c_class_1473c9::v10(event);
+		return c_ui_screen::v10(event);
 	}
 	return true;
 }

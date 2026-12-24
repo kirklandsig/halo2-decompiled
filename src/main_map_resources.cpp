@@ -1,12 +1,12 @@
 // @flags /O2 /Gr
-/* UNKNOWN_18EC20.CPP: saved game and map loading helpers: pushing the
+/* MAIN_MAP_RESOURCES.CPP: saved game and map loading helpers: pushing the
    physical memory heap, and the kind of a saved game */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_12b400.h"
+#include "physical_memory_stages.h"
 #include "online_tasks.h"
-#include "unknown_058ee0.h"
+#include "party_and_match_sessions.h"
 #include <string.h>
 #include "data_array.h"
 
@@ -20,23 +20,24 @@ extern bool g_510c21;
 
 long g_4ed294;
 
+// Marks the map as loading and starts a new memory stage unless the current one is being reused.
 // @retail 0x18ec20
-void function_18ec20(bool keep)
+void main_map_enter_loading_state(bool keep)
 {
 	g_4ed294 = 1;
 	if (!keep)
 	{
-		function_xe0ae94();
+		physical_memory_begin_nested_heap();
 	}
 }
 
-void texture_cache_initialize_for_new_map(void); /* unknown_12c0d0.cpp */
+void texture_cache_initialize_for_new_map(void); /* texture_cache_bitmaps.cpp */
 
 /* starts the physical memory stage of a new map and the texture cache in it */
 // @retail 0x18ee60
-void function_18ee60(void)
+void main_map_enter_unloaded_state(void)
 {
-	function_xe0ae94();
+	physical_memory_begin_nested_heap();
 	texture_cache_initialize_for_new_map();
 	g_4ed294 = 5;
 }
@@ -57,10 +58,10 @@ struct s_main_game_string_tables
 	s_main_game_string_table tables[1];
 };
 
-long function_11ca80(long value);
-void function_2186f0(void); /* unknown_218850.cpp */
-void texture_cache_dispose_from_old_map(void); /* unknown_12c0d0.cpp */
-void geometry_cache_dispose_from_old_map(void); /* unknown_12de70.cpp */
+long language_from_console_setting(long value);
+void sound_cache_unload_map(void); /* sound_cache.cpp */
+void texture_cache_dispose_from_old_map(void); /* texture_cache_bitmaps.cpp */
+void geometry_cache_dispose_from_old_map(void); /* geometry_cache_blocks.cpp */
 void animation_cache_deactivate(void);
 void cache_files_dispose_map(void);
 
@@ -74,7 +75,7 @@ static inline long current_language()
 {
 	if (g_47ff38 == NONE)
 	{
-		g_47ff38 = function_11ca80(XGetLanguage());
+		g_47ff38 = language_from_console_setting(XGetLanguage());
 	}
 	return g_47ff38;
 }
@@ -94,19 +95,20 @@ static inline void main_game_string_table_unload()
 
 /* unloads the map's caches and tags and pops its physical memory stage */
 #pragma inline_depth(0)
+// Optionally unloads map caches and tags, then pops the map memory stage and resets the load state.
 // @retail 0x18ed00
-void function_18ed00(bool unload)
+void main_map_release_memory_stage(bool unload)
 {
 	if (unload)
 	{
-		function_2186f0();
+		sound_cache_unload_map();
 		texture_cache_dispose_from_old_map();
 		geometry_cache_dispose_from_old_map();
 
 		long local_0 = g_47ff38;
 		if (local_0 == NONE)
 		{
-			g_47ff38 = function_11ca80(XGetLanguage());
+			g_47ff38 = language_from_console_setting(XGetLanguage());
 			local_0 = g_47ff38;
 		}
 		s_main_game_string_table *local_1 = &((s_main_game_string_tables *)g_4e034c)->tables[local_0];
@@ -134,7 +136,7 @@ void function_18ed00(bool unload)
 
 char g_4ed298[0x104];
 
-static inline char *function_x91aa57(char *destination, char const *source, dword size)
+static inline char *string_copy_bounded(char *destination, char const *source, dword size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
@@ -143,16 +145,17 @@ static inline char *function_x91aa57(char *destination, char const *source, dwor
 
 /* unloads the map's caches and forgets the map's name */
 #pragma inline_depth(0)
+// Disposes map caches, releases the current language table and clears the loaded map name.
 // @retail 0x18edb0
-void function_18edb0(void)
+void main_map_unload_caches(void)
 {
-	function_2186f0();
+	sound_cache_unload_map();
 	texture_cache_dispose_from_old_map();
 	geometry_cache_dispose_from_old_map();
 	long local_0 = g_47ff38;
 	if (local_0 == NONE)
 	{
-		g_47ff38 = function_11ca80(XGetLanguage());
+		g_47ff38 = language_from_console_setting(XGetLanguage());
 		local_0 = g_47ff38;
 	}
 	s_main_game_string_table *local_1 = &((s_main_game_string_tables *)g_4e034c)->tables[local_0];
@@ -185,8 +188,9 @@ struct s_saved_game_header
 	bool flag12c;
 };
 
+// Selects the memory stage from the game type, simulation mode, cooperative play flag and online status.
 // @retail 0x18eeb0
-long function_18eeb0(s_saved_game_header const *header)
+long game_memory_select_stage(s_saved_game_header const *header)
 {
 	long result = 1;
 
@@ -213,10 +217,11 @@ struct s_callback_pair
 extern s_callback_pair g_453c00[8];
 long g_4ed290;
 
+// Replaces the memory stage and restarts its subsystems when the requested game needs a different stage.
 // @retail 0x18ef00
-void function_18ef00(s_saved_game_header const *header)
+void game_memory_switch_stage(s_saved_game_header const *header)
 {
-	long stage = function_18eeb0(header);
+	long stage = game_memory_select_stage(header);
 
 	if (g_4ed290 != stage)
 	{
@@ -233,7 +238,7 @@ void function_18ef00(s_saved_game_header const *header)
 			}
 			g_global_f9ae07.field_0--;
 		}
-		function_xe0ae94();
+		physical_memory_begin_nested_heap();
 		g_4ed290 = stage;
 		for (i = 0; i < sizeof(g_453c00) / sizeof(g_453c00[0]); i++)
 		{
@@ -258,43 +263,45 @@ struct s_game_options
 };
 
 struct s_session_options;
-void function_138110(s_game_options *options);
-void __stdcall function_138640(long count, s_session_options *options);
-void __stdcall function_1483c3(long value);
-void function_18e790(s_game_options const *options);
+void game_options_set_defaults(s_game_options *options);
+void __stdcall session_options_add_local_players(long count, s_session_options *options);
+void __stdcall window_manager_open_initial_screen(long value);
+void main_request_map_change(s_game_options const *options);
 
 #pragma inline_depth(0)
+// Queues the main menu map or opens the requested screen immediately if that map is already running.
 // @retail 0x18f1c0
-void __stdcall function_18f1c0(long reason)
+void __stdcall main_menu_request(long reason)
 {
 	s_game_options options;
 	if (!g_4e6948 || !g_4e6948->flag1120 || g_4e6948->state != 3)
 	{
-		function_138110(&options);
+		game_options_set_defaults(&options);
 		options.field_0_2 = 3;
 		strncpy(options.field_1c_2, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.field_1c_2));
 		options.field_1c_2[sizeof(options.field_1c_2) - 1] = 0;
 		options.difficulty = reason;
-		function_138640(1, (s_session_options *)&options);
-		function_18e790(&options);
+		session_options_add_local_players(1, (s_session_options *)&options);
+		main_request_map_change(&options);
 	}
 	else
 	{
-		function_1483c3(reason);
+		window_manager_open_initial_screen(reason);
 	}
 }
 #pragma inline_depth(255)
 
-/* unknown_12be90.cpp */
+/* main_requests.cpp */
 extern bool g_4ed39d;
 extern bool g_4ed39e;
 extern dword g_4ed3a0;
 s_game_options g_4ed3a8;
 
-void function_593e0(void);
+void network_session_manager_reset(void);
 
+// Queues a map load or unload, records the request time and resets the network session when needed.
 // @retail 0x18e790
-void function_18e790(s_game_options const *options)
+void main_request_map_change(s_game_options const *options)
 {
 	if (options)
 	{
@@ -317,23 +324,24 @@ void function_18e790(s_game_options const *options)
 				return;
 			}
 		}
-		function_593e0();
+		network_session_manager_reset();
 	}
 }
 
 struct s_session_options;
-void function_138110(s_game_options *options);
-void __stdcall function_138640(long count, s_session_options *options);
-void __stdcall function_1483c3(long value);
+void game_options_set_defaults(s_game_options *options);
+void __stdcall session_options_add_local_players(long count, s_session_options *options);
+void __stdcall window_manager_open_initial_screen(long value);
 
+// Sets up the main menu map with one local player and the supplied reason for opening it.
 // @retail 0x18f170
-void function_18f170(s_game_options *options, long value)
+void main_menu_build_game_options(s_game_options *options, long value)
 {
-	function_138110(options);
+	game_options_set_defaults(options);
 	options->field_0_2 = 3;
-	function_x91aa57(options->field_1c_2, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->field_1c_2));
+	string_copy_bounded(options->field_1c_2, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->field_1c_2));
 	options->difficulty = value;
-	function_138640(1, (s_session_options *)options);
+	session_options_add_local_players(1, (s_session_options *)options);
 }
 
 struct s_string_table;
@@ -347,8 +355,9 @@ extern long g_4e6470;
 extern long g_4e6488;
 extern s_record_pool *g_502104;
 
+// Initializes caches and localized strings unless reused, then records the name of the loaded map.
 // @retail 0x18ec60
-void function_18ec60(bool keep, char const *map_name)
+void main_map_activate_caches(bool keep, char const *map_name)
 {
 	if (!keep)
 	{
@@ -366,6 +375,6 @@ void function_18ec60(bool keep, char const *map_name)
 		record_pool_release_all(data);
 	}
 	g_4ed294 = 2;
-	function_x91aa57(g_4ed298, map_name, sizeof(g_4ed298));
+	string_copy_bounded(g_4ed298, map_name, sizeof(g_4ed298));
 }
 

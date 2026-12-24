@@ -3,12 +3,12 @@
    them. Part of the platform layer's xtl.h; declarations only.
 
    Values and field offsets were read from the game's own compiled code:
-   function_136970 (access, sharing, attribute and flag words, the error
-   switch), function_1a0b40 (creation dispositions, no-buffering), file_ref_seek
-   and function_136970 (seek methods), function_137000 (search data),
-   file_ref_modified_time and file_ref_size (attribute data), function_2164c0
+   file_ref_open (access, sharing, attribute and flag words, the error
+   switch), async_open_queue_task (creation dispositions, no-buffering), file_ref_seek
+   and file_ref_open (seek methods), file_search_next (search data),
+   file_ref_modified_time and file_ref_size (attribute data), saved_game_storage_list_files
    (saved-game search data), content_item_from_find_data (content search
-   data) and function_121120 (signature flag). */
+   data) and global_preferences_write_if_changed (signature flag). */
 #ifndef PORT_SYSTEM_FILES_H
 #define PORT_SYSTEM_FILES_H
 
@@ -61,7 +61,7 @@ typedef struct port_file_attribute_data
 
 /* one search result: attributes at +0, last write time at +0x14, the name
    at +0x2c; 0x140 bytes in all (a saved-game search result's directory
-   follows it at +0x140, and function_136770's 0x388-byte search state holds
+   follows it at +0x140, and file_search_list_files's 0x388-byte search state holds
    it at +0x248) */
 typedef struct port_find_data
 {
@@ -74,7 +74,7 @@ typedef struct port_find_data
 } WIN32_FIND_DATA;
 
 /* saved games: the search data first, the save's directory at +0x140, its
-   display name at +0x244 (function_2164c0 has 0x104 bytes of stack for the
+   display name at +0x244 (saved_game_storage_list_files has 0x104 bytes of stack for the
    name before its next local) */
 typedef struct port_game_find_data
 {

@@ -5,19 +5,21 @@
 #include "description_312430.h"
 #include "entity_listeners_315c00.h"
 
+// Extends the world object description with a material kind and a contact notification delay.
 // @retail 0x315be0
-description_30bd90::description_30bd90()
+s_havok_entity_description::s_havok_entity_description()
 {
 	field_18 = 1;
 	field_1a = -1;
 }
 
+// Tells listeners, constraints and actions that the entity is being destroyed.
 // @retail 0x315c00
-void __cdecl function_315c00(entity_315c00 *entity)
+void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 {
 	for (int i = entity->listeners.size - 1; i >= 0; i--)
 	{
-		entity_listener_315c00 *listener = entity->listeners.data[i];
+		c_havok_entity_lifetime_listener *listener = entity->listeners.data[i];
 		if (listener)
 		{
 			listener->slot_1(entity);
@@ -25,7 +27,7 @@ void __cdecl function_315c00(entity_315c00 *entity)
 	}
 	for (int j = 0; j < entity->objects_88.size; j++)
 	{
-		listening_315c00 *object = entity->objects_88.data[j];
+		c_havok_entity_attachment *object = entity->objects_88.data[j];
 		if (object)
 		{
 			object->slot_1(entity);
@@ -33,7 +35,7 @@ void __cdecl function_315c00(entity_315c00 *entity)
 	}
 	for (int k = 0; k < entity->objects_94.size; k++)
 	{
-		listening_315c00 *object = entity->objects_94.data[k];
+		c_havok_entity_attachment *object = entity->objects_94.data[k];
 		if (object)
 		{
 			object->slot_1(entity);
@@ -41,12 +43,13 @@ void __cdecl function_315c00(entity_315c00 *entity)
 	}
 }
 
+// Tells listeners, constraints and actions that the entity is leaving its world.
 // @retail 0x315c90
-void __cdecl function_315c90(entity_315c00 *entity)
+void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity)
 {
 	for (int i = entity->listeners.size - 1; i >= 0; i--)
 	{
-		entity_listener_315c00 *listener = entity->listeners.data[i];
+		c_havok_entity_lifetime_listener *listener = entity->listeners.data[i];
 		if (listener)
 		{
 			listener->slot_2(entity);
@@ -54,7 +57,7 @@ void __cdecl function_315c90(entity_315c00 *entity)
 	}
 	for (int j = 0; j < entity->objects_88.size; j++)
 	{
-		listening_315c00 *object = entity->objects_88.data[j];
+		c_havok_entity_attachment *object = entity->objects_88.data[j];
 		if (object)
 		{
 			object->slot_2(entity);
@@ -62,7 +65,7 @@ void __cdecl function_315c90(entity_315c00 *entity)
 	}
 	for (int k = 0; k < entity->objects_94.size; k++)
 	{
-		listening_315c00 *object = entity->objects_94.data[k];
+		c_havok_entity_attachment *object = entity->objects_94.data[k];
 		if (object)
 		{
 			object->slot_2(entity);

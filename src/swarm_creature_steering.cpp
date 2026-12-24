@@ -1,11 +1,11 @@
 // @flags /O2 /Gr /arch:SSE
-#include "unknown_2551c0.h"
+#include "ai_object_iterators.h"
 #include "globals.h"
 #include "object_markers.h"
 #include "normalize3d.h"
 #include "vector_products.h"
 
-struct s_28e770
+struct s_swarm_actor_orders
 {
 	byte field_0[0x1c];
 	long field_1c;
@@ -17,7 +17,7 @@ struct s_28e770
 	byte field_4ac[0x888 - 0x4ac];
 };
 
-struct s_28e771
+struct s_swarm_gather_state
 {
 	byte field_0[8];
 	point3f field_8;
@@ -27,7 +27,7 @@ struct s_28e771
 	byte field_31[3];
 };
 
-struct s_28e600
+struct s_swarm_creature_motion
 {
 	word field_0;
 	byte field_2[0x12];
@@ -53,7 +53,7 @@ struct s_28e600
 	vector3f field_98;
 };
 
-struct s_28e772
+struct s_swarm_steering_object
 {
 	byte field_0[0x14];
 	long field_14;
@@ -74,7 +74,7 @@ struct s_28e772
 	vector3f field_1f0;
 };
 
-struct s_28e773
+struct s_swarm_steering_distances
 {
 	real field_0;
 	real field_4;
@@ -84,40 +84,41 @@ struct s_28e773
 };
 
 struct s_object_ai_data;
-struct s_28f0e0;
-void *function_1e4b50(long arg_0);
+struct s_swarm_attachment_marker;
+void *actor_get_character_swarm_settings(long arg_0);
 void swarm_creature_update_countdown(long arg_0, s_object_ai_data *arg_1);
 bool swarm_target_get_location(long arg_0, short arg_1, long *arg_2, point3f *arg_3, vector3f *arg_4);
-real function_30bf0(vector3f *arg_0);
-bool function_2900b0(long arg_0, point3f const *arg_1, real arg_2, real arg_3, vector3f *arg_4);
-long function_1469f0(real arg_0);
-byte function_118f70(long arg_0);
-void function_b9a90(long arg_0);
-point3f *function_b9dd0(long arg_0, point3f *arg_1);
-bool function_28f0e0(long arg_2, s_28f0e0 const *arg_1, vector3f const *arg_0, long arg_3);
-bool function_28f290(long arg_0, vector3f *arg_1, vector3f *arg_2);
-void function_28e600(long arg_0, s_28e600 *arg_1);
+real vector3f_normalize_get_length(vector3f *arg_0);
+bool swarm_creature_solve_launch_velocity(long arg_0, point3f const *arg_1, real arg_2, real arg_3, vector3f *arg_4);
+long game_time_seconds_to_ticks(real arg_0);
+byte creature_is_playing_request(long arg_0);
+void object_detach_from_parent(long arg_0);
+point3f *object_get_world_position(long arg_0, point3f *arg_1);
+bool swarm_creature_attach_to_body(long arg_2, s_swarm_attachment_marker const *arg_1, vector3f const *arg_0, long arg_3);
+bool swarm_creature_get_script_movement(long arg_0, vector3f *arg_1, vector3f *arg_2);
+void swarm_creature_align_facing(long arg_0, s_swarm_creature_motion *arg_1);
 vector3f *g_4687b4 = (vector3f *)&g_440b60.forward;
 
-__forceinline void function_28e774(point3f const *arg_0, point3f const *arg_1, vector3f *arg_2)
+__forceinline void swarm_get_displacement(point3f const *arg_0, point3f const *arg_1, vector3f *arg_2)
 {
 	arg_2->i = arg_0->x - arg_1->x;
 	arg_2->j = arg_0->y - arg_1->y;
 	arg_2->k = arg_0->z - arg_1->z;
 }
 
+// Sets facing, movement and pending jumps from the swarm order, parent object or individual target.
 // @retail 0x28e770
-void __stdcall function_28e770(long arg_0, long arg_1)
+void __stdcall swarm_creature_update_steering(long arg_0, long arg_1)
 {
-	s_28e770 *local_0 = &((s_28e770 *)g_4f55f0->data)[arg_0 & 0xffff];
-	s_28e772 *local_1 = (s_28e772 *)handler_object_get(arg_1);
-	s_28e773 *local_2 = (s_28e773 *)function_1e4b50(arg_0);
+	s_swarm_actor_orders *local_0 = &((s_swarm_actor_orders *)g_4f55f0->data)[arg_0 & 0xffff];
+	s_swarm_steering_object *local_1 = (s_swarm_steering_object *)handler_object_get(arg_1);
+	s_swarm_steering_distances *local_2 = (s_swarm_steering_distances *)actor_get_character_swarm_settings(arg_0);
 	if (!local_1->flags134)
 	{
-		s_28e600 *local_3 = (s_28e600 *)((byte *)local_1 + local_1->ai_offset);
+		s_swarm_creature_motion *local_3 = (s_swarm_creature_motion *)((byte *)local_1 + local_1->ai_offset);
 		if (local_3 && local_2)
 		{
-			s_28e771 *local_4 = (s_28e771 *)perception_get(local_0->field_1c);
+			s_swarm_gather_state *local_4 = (s_swarm_gather_state *)perception_get(local_0->field_1c);
 			swarm_creature_update_countdown(arg_1, (s_object_ai_data *)local_3);
 			short local_5 = local_0->field_4a4;
 			short local_6 = local_0->field_4a5;
@@ -169,8 +170,8 @@ void __stdcall function_28e770(long arg_0, long arg_1)
 					else
 					{
 						vector3f goal_direction;
-						function_28e774(&local_4->field_24, &local_3->field_14, &goal_direction);
-						if (function_30bf0(&goal_direction) > 0.0f)
+						swarm_get_displacement(&local_4->field_24, &local_3->field_14, &goal_direction);
+						if (vector3f_normalize_get_length(&goal_direction) > 0.0f)
 						{
 							local_3->field_80 = goal_direction;
 							local_3->field_98 = *g_4687a8;
@@ -184,8 +185,8 @@ void __stdcall function_28e770(long arg_0, long arg_1)
 			case 2:
 				if (local_11)
 				{
-					function_28e774(&local_8, &local_3->field_14, &local_13);
-					real target_distance = function_30bf0(&local_13);
+					swarm_get_displacement(&local_8, &local_3->field_14, &local_13);
+					real target_distance = vector3f_normalize_get_length(&local_13);
 					if (target_distance > 0.0f && !local_3->field_57 && !(bool)local_1->field_12c)
 					{
 						if (local_3->field_4c > 0)
@@ -194,11 +195,11 @@ void __stdcall function_28e770(long arg_0, long arg_1)
 						local_3->field_98 = *g_4687a8;
 						if (dot3f(&local_3->field_80, local_14) > 0.95f)
 						{
-							if (function_2900b0(arg_1, (point3f const *)&target_velocity, 0.9f, 2.7f, (vector3f *)&local_3->field_58))
+							if (swarm_creature_solve_launch_velocity(arg_1, (point3f const *)&target_velocity, 0.9f, 2.7f, (vector3f *)&local_3->field_58))
 							{
-								real local_20 = function_259d0((dword *)g_4e7408, NULL, 0, 1.0f, 3.0f);
+								real local_20 = random_real_between((dword *)g_4e7408, NULL, 0, 1.0f, 3.0f);
 								local_3->field_57 = true;
-								local_3->field_4c = (short)function_1469f0(local_20);
+								local_3->field_4c = (short)game_time_seconds_to_ticks(local_20);
 							}
 						}
 					}
@@ -208,8 +209,8 @@ void __stdcall function_28e770(long arg_0, long arg_1)
 			local_21:
 				if (local_11)
 				{
-					function_28e774(&local_8, &local_3->field_14, &local_13);
-					real local_22 = function_30bf0(&local_13);
+					swarm_get_displacement(&local_8, &local_3->field_14, &local_13);
+					real local_22 = vector3f_normalize_get_length(&local_13);
 					if (local_22 > 0.0f)
 					{
 						local_3->field_80 = local_13;
@@ -229,20 +230,20 @@ void __stdcall function_28e770(long arg_0, long arg_1)
 				}
 				break;
 			case 4:
-				if (!function_118f70(arg_1) && (real)local_3->field_26 * g_510c54->rate > 1.0f)
+				if (!creature_is_playing_request(arg_1) && (real)local_3->field_26 * g_510c54->rate > 1.0f)
 				{
-					function_b9a90(arg_1);
+					object_detach_from_parent(arg_1);
 					if (local_11)
 					{
 						point3f placed_point;
-						function_b9dd0(arg_1, &placed_point);
+						object_get_world_position(arg_1, &placed_point);
 						vector3f offset;
-						function_28e774(&placed_point, &local_8, &offset);
+						swarm_get_displacement(&placed_point, &local_8, &offset);
 						offset.k = 0.0f;
-						if (function_30bf0(&offset) > 0.0f)
+						if (vector3f_normalize_get_length(&offset) > 0.0f)
 						{
 							vector3f_add((vector3f const *)&placed_point, &offset, (vector3f *)&local_8);
-							if (function_2900b0(arg_1, &local_8, 0.9f, 2.7f, (vector3f *)&local_3->field_58))
+							if (swarm_creature_solve_launch_velocity(arg_1, &local_8, 0.9f, 2.7f, (vector3f *)&local_3->field_58))
 								local_3->field_57 = true;
 						}
 					}
@@ -254,22 +255,22 @@ void __stdcall function_28e770(long arg_0, long arg_1)
 					short local_23 = 0;
 					switch (local_3->field_54)
 					{
-					case 0: local_23 = function_b8d30(local_10, 0xf0005b4, &local_15, 1, false); break;
-					case 1: local_23 = function_b8d30(local_10, 0xe0005b5, &local_15, 1, false); break;
+					case 0: local_23 = object_find_markers(local_10, 0xf0005b4, &local_15, 1, false); break;
+					case 1: local_23 = object_find_markers(local_10, 0xe0005b5, &local_15, 1, false); break;
 					}
 					if (local_23 > 0)
 					{
 						point3f placed_point;
-						function_b9dd0(arg_1, &placed_point);
-						function_28e774(&local_15.matrix.position, &placed_point, &direction);
-						real local_24 = function_30bf0(&direction);
+						object_get_world_position(arg_1, &placed_point);
+						swarm_get_displacement(&local_15.matrix.position, &placed_point, &direction);
+						real local_24 = vector3f_normalize_get_length(&direction);
 						if (!(local_24 > 0.0f))
 							break;
 						local_3->field_80 = direction;
 						local_3->field_98 = *g_4687a8;
 						if (local_24 < 0.2f)
 						{
-							function_28f0e0(arg_1, (s_28f0e0 const *)&local_15, &direction, local_10);
+							swarm_creature_attach_to_body(arg_1, (s_swarm_attachment_marker const *)&local_15, &direction, local_10);
 							break;
 						}
 						if (local_1->field_17c != 1 || (bool)local_1->field_12c)
@@ -285,23 +286,23 @@ void __stdcall function_28e770(long arg_0, long arg_1)
 			case 6:
 				if (local_11)
 				{
-					function_28e774(&local_3->field_14, &local_8, &local_13);
-					real local_26 = function_30bf0(&local_13);
+					swarm_get_displacement(&local_3->field_14, &local_8, &local_13);
+					real local_26 = vector3f_normalize_get_length(&local_13);
 					if (local_26 > 0.0f)
 					{
 						if (local_26 < local_2->field_4)
 						{
 							local_3->field_80 = local_13;
 							local_3->field_98 = *g_4687a8;
-							function_28e774(&local_3->field_14, &local_4->field_8, &direction);
-							if (function_30bf0(&direction) > 0.0f)
+							swarm_get_displacement(&local_3->field_14, &local_4->field_8, &direction);
+							if (vector3f_normalize_get_length(&direction) > 0.0f)
 							{
 								real local_27 = (real)local_3->field_26 * g_510c54->rate;
 								local_27 = local_27 < 0.0f ? 0.0f : local_27 > 5.0f ? 5.0f : local_27;
 								vector3f contribution;
 								vector3f_scale(&direction, (1.0f - local_27 * (1.0f / 3.0f)) * 2.0f, &contribution);
 								vector3f_add(&local_3->field_80, &contribution, &local_3->field_80);
-								if (function_30bf0(&local_3->field_80) == 0.0f)
+								if (vector3f_normalize_get_length(&local_3->field_80) == 0.0f)
 									local_3->field_80 = local_13;
 							}
 						}
@@ -314,12 +315,12 @@ void __stdcall function_28e770(long arg_0, long arg_1)
 				}
 				break;
 			case 7:
-				function_28f290(arg_1, &local_3->field_80, &local_3->field_98);
+				swarm_creature_get_script_movement(arg_1, &local_3->field_80, &local_3->field_98);
 				break;
 			}
 			local_3->field_24 = local_5;
 			if (local_5 != 0) local_4->field_30 = false;
-			function_28e600(arg_1, local_3);
+			swarm_creature_align_facing(arg_1, local_3);
 		}
 	}
 }

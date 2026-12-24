@@ -4,7 +4,7 @@
 #ifndef VEHICLE_RAY_H
 #define VEHICLE_RAY_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 /* a ray: a point, a vector, the fraction along it something was hit and the
    normal there */

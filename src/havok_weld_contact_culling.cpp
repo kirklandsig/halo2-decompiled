@@ -4,52 +4,52 @@
 // each time.
 #include <xmmintrin.h>
 
-struct answer_2f97e0
+struct s_havok_welded_contact_answer
 {
 	char value;
 
-	answer_2f97e0(bool value_) : value((char)value_) {}
+	s_havok_welded_contact_answer(bool value_) : value((char)value_) {}
 };
 
-struct ray_2f97e0
+struct s_havok_welding_surface_ray
 {
 	__m128 start;
 	__m128 direction;
 };
 
-struct limits_2f97e0;
+struct s_havok_weld_limits;
 
 // a vector copied as a whole
-struct vector_2fa0d0
+struct s_havok_weld_vector
 {
 	__m128 value;
 
-	vector_2fa0d0() {}
-	vector_2fa0d0(vector_2fa0d0 const &other) : value(other.value) {}
+	s_havok_weld_vector() {}
+	s_havok_weld_vector(s_havok_weld_vector const &other) : value(other.value) {}
 
-	void operator=(vector_2fa0d0 const &other)
+	void operator=(s_havok_weld_vector const &other)
 	{
 		value = other.value;
 	}
 };
 
-struct surface_2f97e0
+struct s_havok_weld_surface
 {
-	vector_2fa0d0 point;
-	vector_2fa0d0 direction;
+	s_havok_weld_vector point;
+	s_havok_weld_vector direction;
 
-	surface_2f97e0() {}
+	s_havok_weld_surface() {}
 };
 
-struct entry_2fa0d0
+struct s_havok_weld_candidate
 {
-	vector_2fa0d0 field_0;
-	vector_2fa0d0 field_10;
+	s_havok_weld_vector field_0;
+	s_havok_weld_vector field_10;
 	float field_20;
 	float field_24;
-	vector_2fa0d0 field_30;
-	vector_2fa0d0 field_40;
-	surface_2f97e0 surface;
+	s_havok_weld_vector field_30;
+	s_havok_weld_vector field_40;
+	s_havok_weld_surface surface;
 	long field_70;
 	long field_74;
 	long field_78;
@@ -57,30 +57,30 @@ struct entry_2fa0d0
 	char field_7d;
 };
 
-struct entries_2fa0d0
+struct s_havok_weld_range
 {
-	entry_2fa0d0 *data;
+	s_havok_weld_candidate *data;
 };
 
-class ray_test_2f97e0
+class c_havok_contact_welding_test
 {
 public:
-	answer_2f97e0 function_2f97e0(ray_2f97e0 const *ray, surface_2f97e0 const *surface, limits_2f97e0 const *limits);
-	int function_2fa0d0(ray_2f97e0 const *ray, entries_2fa0d0 *entries, int first, int end, limits_2f97e0 const *limits);
+	s_havok_welded_contact_answer havok_weld_contact_is_visible(s_havok_welding_surface_ray const *ray, s_havok_weld_surface const *surface, s_havok_weld_limits const *limits);
+	int havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits);
 };
 
 // returns the range's new end
 // @retail 0x2fa0d0
-int ray_test_2f97e0::function_2fa0d0(ray_2f97e0 const *ray, entries_2fa0d0 *entries, int first, int end, limits_2f97e0 const *limits)
+int c_havok_contact_welding_test::havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits)
 {
 	for (int i = first; i < end;)
 	{
-		entry_2fa0d0 *data = entries->data;
-		if (data[i].state == 1 && !function_2f97e0(ray, &data[i].surface, limits).value)
+		s_havok_weld_candidate *data = entries->data;
+		if (data[i].state == 1 && !havok_weld_contact_is_visible(ray, &data[i].surface, limits).value)
 		{
-			entry_2fa0d0 &last = data[end - 1];
-			entry_2fa0d0 &current = data[i];
-			entry_2fa0d0 kept(current);
+			s_havok_weld_candidate &last = data[end - 1];
+			s_havok_weld_candidate &current = data[i];
+			s_havok_weld_candidate kept(current);
 			current = last;
 			last = kept;
 			end--;

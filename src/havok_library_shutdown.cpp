@@ -1,24 +1,25 @@
 // @flags /O2 /GL-
-#include "unknown_146a20.h"
+#include "havok_memory_pools.h"
 #include "sized_reference_a9ef0.h"
-class error_handler_2d97d0;
-class reporter_2ff210;
-void __cdecl function_2d7dd0();
-void __cdecl function_2d73f0(error_handler_2d97d0 *replacement);
-void __cdecl function_2d7460(reporter_2ff210 *replacement);
-void __cdecl function_2d74d0(c_sized_reference_a9ef0 *replacement);
-void __cdecl function_2d6fe0(c_havok_abstract_allocator *replacement);
+class c_havok_error_handler_interface;
+class c_havok_output_stream_source;
+void __cdecl havok_registered_services_release();
+void __cdecl havok_set_error_handler(c_havok_error_handler_interface *replacement);
+void __cdecl havok_set_output_streams(c_havok_output_stream_source *replacement);
+void __cdecl havok_set_stream_factory(c_sized_reference_base *replacement);
+void __cdecl havok_set_memory_allocator(c_havok_abstract_allocator *replacement);
 unsigned char g_48014c;
+// Releases the registered services, the error handler, the streams and the allocator, if started.
 // @retail 0x2d7f00
-int __cdecl function_2d7f00()
+int __cdecl havok_library_shut_down()
 {
 	if (g_48014c == 1)
 	{
-		function_2d7dd0();
-		function_2d73f0(0);
-		function_2d7460(0);
-		function_2d74d0(0);
-		function_2d6fe0(0);
+		havok_registered_services_release();
+		havok_set_error_handler(0);
+		havok_set_output_streams(0);
+		havok_set_stream_factory(0);
+		havok_set_memory_allocator(0);
 		g_48014c = 0;
 	}
 	return 0;

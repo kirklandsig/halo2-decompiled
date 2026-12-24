@@ -1,10 +1,10 @@
-/* UNKNOWN_222930.H: the impulse parameters of a sound effect (src/unknown_222930.cpp),
-   which the driver's impulse buffers play (function_21f720, src/unknown_21e330.cpp) */
+/* SOUND_EFFECT_IMPULSES.H: the impulse parameters of a sound effect (src/sound_effect_impulses.cpp),
+   which the driver's impulse buffers play (sound_driver_trigger_impulse, src/sound_driver_channels.cpp) */
 
-#ifndef UNKNOWN_222930_H
-#define UNKNOWN_222930_H
+#ifndef SOUND_EFFECT_IMPULSES_H
+#define SOUND_EFFECT_IMPULSES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_tag_data;
 
@@ -18,7 +18,7 @@ struct s_looping_impulse_parameters
 	long identifier;
 };
 
-void function_222930(long tag_index, long handle, s_looping_impulse_parameters *parameters);
-void __stdcall function_21f720(s_looping_impulse_parameters const *parameters);
+void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters);
+void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *parameters);
 
 #endif

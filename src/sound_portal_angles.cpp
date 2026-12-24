@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <math.h>
 
 struct s_sound_portal
@@ -32,13 +32,14 @@ struct s_sound_portal_angles
 	real vertical_scale;
 };
 
-struct s_14b240_owner;
+struct s_structure_bsp_planes_view;
 struct s_bsp3d_disk;
-real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, point3f const *point);
-real function_50650(real cosine);
+real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
+real arccosine_clamped(real cosine);
 
+// Computes the portal azimuth range and horizontal and vertical scales in listener space.
 // @retail 0x18ab70
-void function_18ab70(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index, point3f const *point, real radius, bool reverse, s_sound_portal_angles *angles)
+void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index, point3f const *point, real radius, bool reverse, s_sound_portal_angles *angles)
 {
 	point3f const *const *point_reference = &point;
 	if (portal_index != NONE)
@@ -48,7 +49,7 @@ void function_18ab70(s_sound_listener_rotation const *listener, s_sound_portal_b
 		direction.i = (*point_reference)->x - portal->center.x;
 		direction.j = (*point_reference)->y - portal->center.y;
 		direction.k = (*point_reference)->z - portal->center.z;
-		real distance = function_14b240((s_14b240_owner const *)bsp, (s_bsp3d_disk const *)portal, *point_reference);
+		real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp, (s_bsp3d_disk const *)portal, *point_reference);
 		real i = direction.i;
 		real j = direction.j;
 		real k = direction.k;
@@ -67,7 +68,7 @@ void function_18ab70(s_sound_listener_rotation const *listener, s_sound_portal_b
 			}
 			real ratio = distance / (radius > 0.001f ? radius : 0.001f);
 			ratio = ratio < -1.0f ? -1.0f : (ratio > 1.0f ? 1.0f : ratio);
-			real sphere_angle = function_50650(ratio);
+			real sphere_angle = arccosine_clamped(ratio);
 			real disk_angle = (real)atan2(portal->radius, distance);
 			real azimuth = (real)atan2(direction.j, direction.i);
 			real angle;

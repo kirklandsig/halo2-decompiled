@@ -3,17 +3,17 @@
    that updates every subsystem in turn), queries on the game options
    (g_4e6948), the revert and finish countdowns, the cluster masks the game
    keeps for the subsystems, and the d:\launch.txt script launch.
-   game_finish (0x1388e0) is in unknown_1388e0.cpp: see there why */
+   game_finish (0x1388e0) is in progress_on_game_finish.cpp: see there why */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "device_setup_storage.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "main_globals.h"
 #include "globals.h"
 #include "hud_messages.h"
-#include "unknown_067e10.h"
-#include "unknown_440dd8.h"
+#include "simulation_view_records.h"
+#include "game_subsystem_callbacks.h"
 #include "object_queries.h"
 #include "game_loop.h"
 #include <float.h>
@@ -28,17 +28,17 @@ bool game_loop_running();
 /* the seconds of the last frame the game updated */
 real g_game_loop_frame_seconds;
 extern double g_4ba040;
-void function_17bc40(real seconds);
-void function_17d690(void);
-void __stdcall function_d4db0(long seconds_bits);
-void __stdcall function_18c060(real seconds);
-void function_2118c0(void);
+void contrails_advance_frame(real seconds);
+void decals_frame_update(void);
+void __stdcall object_widgets_update_frame(long seconds_bits);
+void __stdcall game_looping_sounds_update(real seconds);
+void particle_direction_cells_update(void);
 void scenario_ramps_update(real seconds);
-void function_14980(void);
-bool function_128c0(s_128c0_settings const *settings);
-bool function_14600(void);
-void __stdcall function_39e50(real seconds);
-void function_176f60(real seconds);
+void frame_buffers_release(void);
+bool render_device_configure(s_render_device_settings const *settings);
+bool frame_buffers_create(void);
+void __stdcall camera_tumbling_axes_update(real seconds);
+void effects_advance_frame(real seconds);
 
 /* updates the game for a frame of the given seconds, and resets the device
    when its configuration changed */
@@ -47,28 +47,28 @@ void game_loop_frame_update(real seconds)
 {
 	if (seconds > 0.0f)
 	{
-		function_17bc40(seconds);
-		function_17d690();
-		function_d4db0(*(long *)&seconds);
-		function_18c060(seconds);
-		function_2118c0();
+		contrails_advance_frame(seconds);
+		decals_frame_update();
+		object_widgets_update_frame(*(long *)&seconds);
+		game_looping_sounds_update(seconds);
+		particle_direction_cells_update();
 		scenario_ramps_update(seconds);
 		if (memcmp(&g_runtime_device_configuration, &g_43ed80, sizeof(g_43ed80)) != 0)
 		{
-			function_14980();
-			function_128c0(&g_43ed80);
-			function_14600();
+			frame_buffers_release();
+			render_device_configure(&g_43ed80);
+			frame_buffers_create();
 		}
 		g_game_loop_frame_seconds = seconds;
-		function_39e50(seconds);
+		camera_tumbling_axes_update(seconds);
 	}
-	function_176f60(seconds);
+	effects_advance_frame(seconds);
 	g_4ba040 += seconds;
 }
 
-/* 0x12be90 (unknown_12be90.cpp): whether the main loop has an event pending
+/* 0x12be90 (main_requests.cpp): whether the main loop has an event pending
    that must stop the ticks */
-bool function_12be90(void);
+bool main_has_pending_request(void);
 void game_loop_tick(void);
 
 /* runs up to tick_count ticks; when an event stops them early, takes the
@@ -79,7 +79,7 @@ void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 	long ticks_run = 0;
 	while (ticks_run < tick_count)
 	{
-		if (function_12be90())
+		if (main_has_pending_request())
 			break;
 		game_loop_tick();
 		ticks_run++;
@@ -101,70 +101,70 @@ void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 struct s_unknown_78;
 extern s_unknown_78 *g_510c6c;
 
-void function_682e0(s_simulation_block_data *block);
-void __stdcall function_683a0(byte *block);
-void function_684e0(byte *block);
-void __stdcall function_14d3a0(byte const *input);
+void simulation_get_next_tick_update(s_simulation_block_data *block);
+void __stdcall simulation_apply_tick_update(byte *block);
+void simulation_distribute_tick_update(byte *block);
+void __stdcall players_update_spawns_and_actions(byte const *input);
 void game_random_seed_stir(s_game_input_view const *input);
-void function_1c83c0();
-void function_1fb510(void);
-void function_20b660(void);
-void function_15c150();
-void function_195ed0(void);
+void ai_run_tick();
+void recorded_animation_update(void);
+void sound_update_cooldowns(void);
+void game_engine_tick_gameplay();
+void game_results_update(void);
 void hs_scheduler_update(void);
 void game_clusters_update(void);
-void function_b6f10();
-void function_1c3d30();
-void function_b7060();
-void function_b7150();
+void objects_run_tick_updates();
+void havok_world_step();
+void objects_update_after_physics();
+void objects_finish_tick();
 void impacts_update(void);
-void function_176e40(void);
-void function_c1400();
-void function_15ca10();
-void function_14d8b0(void);
-void function_1df500(void);
+void effects_advance_tick(void);
+void lights_advance_tick();
+void game_engine_update_round_transitions();
+void players_late_update(void);
+void game_allegiances_update(void);
 void game_revert_countdown_update();
 void game_finish_countdown_update();
-void function_226050(void);
-void function_13c680(void);
+void checkpoint_sequence_update(void);
+void cutscene_update(void);
 void animation_cache_update(void);
-void function_225730(void);
-void function_165dc1(void);
-void function_153950(void);
-void function_1917b2(void);
-void function_16f200(void);
+void player_betrayal_limits_update(void);
+void first_person_users_tick_all(void);
+void camera_effects_update(void);
+void hud_tick_all_players(void);
+void resource_loading_start_requested_waits(void);
 
 static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 {
-	function_14d3a0((byte const *)block);
+	players_update_spawns_and_actions((byte const *)block);
 	game_random_seed_stir((s_game_input_view const *)block);
-	function_1c83c0();
-	function_1fb510();
-	function_20b660();
-	function_15c150();
-	function_195ed0();
+	ai_run_tick();
+	recorded_animation_update();
+	sound_update_cooldowns();
+	game_engine_tick_gameplay();
+	game_results_update();
 	hs_scheduler_update();
 	game_clusters_update();
-	function_b6f10();
-	function_1c3d30();
-	function_b7060();
-	function_b7150();
+	objects_run_tick_updates();
+	havok_world_step();
+	objects_update_after_physics();
+	objects_finish_tick();
 	impacts_update();
-	function_176e40();
-	function_c1400();
-	function_15ca10();
-	function_14d8b0();
-	function_1df500();
+	effects_advance_tick();
+	lights_advance_tick();
+	game_engine_update_round_transitions();
+	players_late_update();
+	game_allegiances_update();
 	game_revert_countdown_update();
 	game_finish_countdown_update();
-	function_226050();
-	function_13c680();
+	checkpoint_sequence_update();
+	cutscene_update();
 	animation_cache_update();
-	function_225730();
-	function_165dc1();
-	function_153950();
-	function_1917b2();
-	function_16f200();
+	player_betrayal_limits_update();
+	first_person_users_tick_all();
+	camera_effects_update();
+	hud_tick_all_players();
+	resource_loading_start_requested_waits();
 	s_game_loop_tick_timer *timer = (s_game_loop_tick_timer *)g_510c6c;
 	timer->ticks_left = timer->ticks_left - 1 < 0 ? 0 : timer->ticks_left - 1;
 	timer->elapsed_seconds += g_510c54->rate;
@@ -172,7 +172,7 @@ static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 
 static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 {
-	function_684e0((byte *)block);
+	simulation_distribute_tick_update((byte *)block);
 	return block->bytes[0] != 0;
 }
 
@@ -186,8 +186,8 @@ void game_loop_tick(void)
 {
 	s_simulation_block_data block;
 	_control87(0x9001f, 0xfffff);
-	function_682e0(&block);
-	function_683a0((byte *)&block);
+	simulation_get_next_tick_update(&block);
+	simulation_apply_tick_update((byte *)&block);
 	if (block.bytes[0])
 		game_loop_tick_update(&block);
 	if (game_loop_tick_end(&block))
@@ -202,14 +202,14 @@ void game_state_rollback_done();
 
 /* whether a campaign is running with the options' flag at +0x134 */
 // @retail 0x138820
-bool function_138820()
+bool game_has_two_players()
 {
 	return g_4e6948->state == _game_state_campaign && g_4e6948->flag134;
 }
 
 /* whether the options' mode is 2 to 5 */
 // @retail 0x138840
-bool function_138840()
+bool game_mode_uses_network()
 {
 	bool result = false;
 	long mode = g_4e6948->mode;
@@ -223,7 +223,7 @@ bool function_138840()
 /* whether the options' mode is 4 (the copy retail expands in 0x104150 compares the widened mode, which the switch
    keeps) */
 // @retail 0x138880
-bool function_138880()
+bool game_is_distributed_client()
 {
 	bool result = false;
 	long mode = g_4e6948->mode;
@@ -238,9 +238,9 @@ bool function_138880()
 
 /* whether the options' mode is not 4 */
 // @retail 0x138860
-bool function_138860()
+bool game_decides_own_outcomes()
 {
-	return !function_138880();
+	return !game_is_distributed_client();
 }
 
 static inline bool game_mode_campaign_active()
@@ -260,7 +260,7 @@ static inline short game_active_difficulty()
 
 /* false in a campaign while g_4f55e7 is set, or at difficulty 3 */
 // @retail 0x1388a0
-bool function_1388a0()
+bool game_allows_cooperative_respawn()
 {
 	s_game_options_view *options = g_4e6948;
 	long state = options->state;
@@ -307,8 +307,8 @@ bool game_finish_countdown_done()
 	return g_4e6948->flag1128 && g_4e6948->finish_ticks_left == 0;
 }
 
-/* 0x188cd0 (unknown_1887d0.cpp): fades the ambient sound classes out */
-void function_188cd0(void);
+/* 0x188cd0 (object_looping_sound_lifecycle.cpp): fades the ambient sound classes out */
+void sound_classes_fade_on_finish(void);
 
 /* counts the finish countdown down a tick, fading the sound out for its
    last two seconds */
@@ -321,7 +321,7 @@ void game_finish_countdown_update()
 		options->finish_ticks_left--;
 		if (!options->finish_sound_faded && k_game_finish_sound_fade_seconds >= options->finish_ticks_left * g_510c54->rate)
 		{
-			function_188cd0();
+			sound_classes_fade_on_finish();
 			g_4e6948->finish_sound_faded = true;
 		}
 	}
@@ -336,7 +336,7 @@ void game_revert_countdown_update()
 	if (options->state == _game_state_campaign && options->mode != 4)
 	{
 		bool start;
-		if (options->flag134 && !function_1388a0())
+		if (options->flag134 && !game_allows_cooperative_respawn())
 		{
 			start = ((s_game_players_view *)g_4e8c20)->revert_requested_flag134;
 		}
@@ -363,9 +363,9 @@ void game_revert_countdown_update()
 /* ---- the cluster the game focuses on ---- */
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-long function_baf80(long object_index);
-void function_11bed0(s_location *location, point3f const *point);
+s_object *object_try_get(long object_index, dword type_mask);
+long object_get_root(long object_index);
+void location_find_for_position(s_location *location, point3f const *point);
 
 /* focuses the game on the cluster holding the scenario point, or on nothing */
 // @retail 0x138a40
@@ -378,7 +378,7 @@ void game_focus_point_set(short point_index)
 	}
 
 	s_location location;
-	function_11bed0(&location, &((s_scenario_points_view *)g_4e0350)->points[point_index].position);
+	location_find_for_position(&location, &((s_scenario_points_view *)g_4e0350)->points[point_index].position);
 	if (location.cluster_index == NONE)
 	{
 		g_4e6948->value11fa = _game_focus_none;
@@ -400,9 +400,9 @@ short game_focus_cluster_get()
 	switch (options->value11fa)
 	{
 	case _game_focus_object:
-		if (function_badc0(options->value11fc, NONE))
+		if (object_try_get(options->value11fc, NONE))
 		{
-			long object_index = function_baf80(g_4e6948->value11fc);
+			long object_index = object_get_root(g_4e6948->value11fc);
 			s_object_location_view *object = ((s_object_header_location_view *)g_4e0300->data)[object_index & 0xffff].object;
 			if (TEST_FIELD_BIT(object->has_location) && object->location.cluster_index != NONE)
 				result = object->location.cluster_index;
@@ -458,7 +458,7 @@ bool player_iterator_next(long *iterator);
 /* with at most 8 players and the options' value at +0x1130 under 3, true
    for type 0, and for type 1 when that value is under 2 */
 // @retail 0x138fa0
-bool function_138fa0(long type)
+bool game_can_start_ragdoll(long type)
 {
 	bool result = false;
 	struct
@@ -530,9 +530,9 @@ void game_launch_file_wake_script(void)
 
 /* ---- the cluster masks ---- */
 
-/* 0x150820 (unknown_1502e0.cpp): ors the clusters the players (or only the
+/* 0x150820 (player_interaction.cpp): ors the clusters the players (or only the
    local players) see into the mask */
-void function_150820(dword *bits, bool local_only);
+void players_add_visible_clusters(dword *bits, bool local_only);
 /* 0x13e3e0 (bitset.cpp): destination = a | b, over bit_count bits */
 void bitset_or(dword const *a, dword const *b, dword *destination, long bit_count);
 long camera_scripting_cluster_get(void);
@@ -554,7 +554,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	s_game_options_view *options = g_4e6948;
 	if (options->state != _game_loop_state_main_menu)
 	{
-		function_150820(clusters, local_only);
+		players_add_visible_clusters(clusters, local_only);
 	}
 	else
 	{
@@ -591,7 +591,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 }
 
 /* 0x1c9b50 (ai.cpp): the actors' clusters */
-bool function_1c9b50(dword *mask, short count);
+bool ai_build_actor_cluster_mask(dword *mask, short count);
 
 /* recomputes the game options' cluster masks and tells each subsystem
    (g_440dd8) whose mask changed */
@@ -606,7 +606,7 @@ void game_clusters_update(void)
 	memcpy(old_active, g_4e6948->active_clusters, sizeof(old_active));
 	game_visible_clusters_get(g_4e6948->visible_clusters, false, 0);
 	game_visible_clusters_get(g_4e6948->locally_visible_clusters, true, 0);
-	if (function_1c9b50(actor_clusters, (short)bsp->cluster_count))
+	if (ai_build_actor_cluster_mask(actor_clusters, (short)bsp->cluster_count))
 	{
 		bitset_or(g_4e6948->visible_clusters, actor_clusters, g_4e6948->active_clusters, bsp->cluster_count);
 	}

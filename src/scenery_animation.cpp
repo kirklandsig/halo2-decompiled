@@ -4,12 +4,12 @@
 
 #include "object_dispatch.h"
 #include "data_array.h"
-#include "unknown_1dacb0.h"
-#include "unknown_1cafc0.h"
+#include "animation_graph_lookups.h"
+#include "animation_state.h"
 #include "object_default_placement.h"
 #include "scenery_animation.h"
 
-void function_1ccb80(c_animation_channel *channel, real seconds);
+void animation_channel_set_time(c_animation_channel *channel, real seconds);
 
 /* plays the named animation of a graph on a scenery object from a frame;
    with an object to follow it is placed relative to that object */
@@ -29,7 +29,7 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 			if (state->graph_tag_index == animation_graph_index ||
 				state->initialize(animation_graph_index, definition->model_tag_index, true))
 			{
-				c_type_709360 animation_id = state->animation_find(animation_name);
+				c_animation_in_graph animation_id = state->animation_find(animation_name);
 				if (animation_id.index != NONE)
 				{
 					long channel_flags = interpolate ? 0x4001 : 0x3f;
@@ -40,26 +40,26 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 
 					if (state->play(animation_id, channel_flags))
 					{
-						function_1ccb80(&state->channels[0], (real)frame * (1.0f / 30.0f));
+						animation_channel_set_time(&state->channels[0], (real)frame * (1.0f / 30.0f));
 						scenery->flags &= ~1;
-						function_b7290(scenery_index);
+						object_make_active(scenery_index);
 						scenery->attached_object_index = attached_object_index;
 						if (attached_object_index != NONE)
 						{
-							function_b9a50(scenery_index);
+							object_detach_by_type(scenery_index);
 							if (TEST_FIELD_BIT(scenery->flag6))
-								function_b8840(scenery_index);
-							function_b75a0(scenery_index, g_468788, g_4687a8, g_4687b0, NULL, false);
-							function_b7360(scenery_index);
+								object_physics_remove_from_world(scenery_index);
+							object_set_position_and_axes(scenery_index, g_468788, g_4687a8, g_4687b0, NULL, false);
+							object_wake_with_parents(scenery_index);
 							s_object_default_placement_view *placed = (s_object_default_placement_view *)
 								((s_object_header_datum *)(g_4e0300->data + header_offset))->object;
 							placed->hidden = false;
 							if (!TEST_FIELD_BIT(placed->flag8) && g_4de2f4 && *(byte *)g_4de2f4)
-								function_b8600(scenery_index, 0);
-							function_b7290(scenery_index);
+								object_add_to_clusters(scenery_index, 0);
+							object_make_active(scenery_index);
 						}
-						function_b9b90(scenery_index, true);
-						function_bd020(scenery_index);
+						object_set_physics_at_rest(scenery_index, true);
+						object_refresh_nodes_and_bounds(scenery_index);
 						result = true;
 					}
 				}

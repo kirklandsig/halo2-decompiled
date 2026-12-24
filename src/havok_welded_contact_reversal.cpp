@@ -8,10 +8,10 @@
 // with the two sides the other way round, the normals of the hits it adds
 // flipped back
 // @retail 0x2faa60
-void class_2fa2f0::function_2faa60(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+void c_havok_convex_contact_welder::havok_reversed_convex_welder_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {
 	int i = collector->hits->size;
-	function_2fa2f0(b, a, input, collector);
+	havok_convex_welder_update_contacts(b, a, input, collector);
 	for (; i < collector->hits->size; i++)
 	{
 		__m128 *normal = &collector->hits->data[i].normal;

@@ -3,17 +3,17 @@
 
 #include "convex_shape_queries.h"
 
-struct ray_2fd5c0;
-struct hit_2fd5c0;
-struct descriptor_2fd210;
-struct s_2fd230;
-struct s_2fd230_source;
+struct s_havok_hull_ray;
+struct s_havok_hull_ray_hit;
+struct s_havok_hull_vertex_layout;
+struct s_havok_first_shape_vertex;
+struct s_havok_hull_coordinate_rows;
 
-class answer_2fd5c0
+class c_havok_hull_ray_result
 {
 public:
-	answer_2fd5c0() {}
-	answer_2fd5c0(bool value_) : value((char)value_) {}
+	c_havok_hull_ray_result() {}
+	c_havok_hull_ray_result(bool value_) : value((char)value_) {}
 
 	char value;
 };
@@ -57,13 +57,13 @@ struct c_shape_array_members : c_model_shape
 	virtual long shape_kind() const { return 8; }
 	virtual void get_bounds(__m128 const *matrix, float tolerance, __m128 *output) const;
 	virtual float reach(__m128 const *direction) const;
-	virtual answer_2fd5c0 cast_ray(ray_2fd5c0 const *ray, hit_2fd5c0 *hit) const;
-	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
-	virtual descriptor_2fd210 get_descriptor() const;
+	virtual c_havok_hull_ray_result cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const;
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
+	virtual s_havok_hull_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
-	virtual void get_first_vertex(s_2fd230 *out) const;
+	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
 	virtual long vertex_count() const { return -1; }
 };
 

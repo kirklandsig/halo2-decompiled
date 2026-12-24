@@ -1,8 +1,8 @@
 #include <string.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1efac0.h"
-#include "unknown_1c3b70.h"
+#include "havok_bsp_surface_keys.h"
+#include "havok_bsp_rigid_body.h"
 #include "word_holder_2df1f0.h"
 #include "shape_contact_listener.h"
 
@@ -24,9 +24,9 @@ struct c_d : c_shape_user_base
 		// This concrete class owns a fixed twelve-byte tag-0x22 allocation.
 		g_480118->allocate((long)block, 0xc, 0x22);
 	}
-	virtual void *v3() { return ((class_2df1f0 *)this)->function_2df1f0(); }
+	virtual void *v3() { return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type(); }
 	virtual long v5();
-	// Trivial folded default; canonical 0x2dae30 is marked in src/unknown_2dae10.cpp.
+	// Trivial folded default; canonical 0x2dae30 is marked in src/havok_pair_agent_free.cpp.
 	virtual void v6(long, long, long) {}
 	virtual real v7(long);
 	virtual void v8(byte *, long, long);
@@ -157,8 +157,9 @@ struct s_table_holder
 	s_table *table;
 };
 
+// Returns the collision BSP selected by the packed region, permutation and BSP indices.
 // @retail 0x1efd80
-void *function_1efd80(s_table_holder *holder, dword position)
+void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position)
 {
 	s_group *group = &holder->table->groups[position >> 24];
 	s_sub *sub = &group->subs[(position >> 16) & 0xff];
@@ -296,8 +297,9 @@ struct s_mix_output
 	long position;
 };
 
+// Starts a BSP iterator with the model permutations mapped to collision regions or supplied directly.
 // @retail 0x1efbd0
-void function_1efbd0(dword id, s_mix_output *output, s_mix_source *source, signed char *indices)
+void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices)
 {
 	output->id = id;
 	output->position = NONE;
@@ -341,7 +343,7 @@ struct s_slot_entry_list;
 extern s_slot_entry_list *g_4e0340;
 extern byte *g_4ed280;
 extern long *g_51e9cc;
-long function_184000(long index, long bit);
+long breakable_surface_is_intact(long index, long bit);
 
 struct s_surface_flags
 {
@@ -392,7 +394,7 @@ struct s_surface_object_header
 /* the first argument is the caller's shape owner (or its object reference); the body
    never reads it, but every retail caller still computes it before the call */
 // @retail 0x1ef3e0
-bool function_1ef3e0(void const *owner, dword key)
+bool havok_surface_key_is_active(void const *owner, dword key)
 {
 	bool result = true;
 	long object_index = key & 0xffff;
@@ -403,7 +405,7 @@ bool function_1ef3e0(void const *owner, dword key)
 		{
 			s_surface_globals *globals = (s_surface_globals *)g_4e0348;
 			s_surface_flags *surface = &globals->owners[globals->instances[object_index].owner].surfaces[surface_index];
-			if ((surface->flags & 8) && !(byte)function_184000(object_index, surface->bit))
+			if ((surface->flags & 8) && !(byte)breakable_surface_is_intact(object_index, surface->bit))
 				result = false;
 		}
 		break;
@@ -456,8 +458,9 @@ struct s_surface_key_array
 	long count;
 };
 
+// Removes inactive surface keys from the query results while preserving the order of the remaining keys.
 // @retail 0x1eece0
-void function_1eece0(s_surface_key_array *array, void *owner)
+void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner)
 {
  long index = 0;
  if (array->count > 0)
@@ -465,7 +468,7 @@ void function_1eece0(s_surface_key_array *array, void *owner)
   do
   {
    /* the owner's object reference, c_shape_owner::object */
-   if (!function_1ef3e0((byte *)owner + 0x14, array->keys[index]))
+   if (!havok_surface_key_is_active((byte *)owner + 0x14, array->keys[index]))
    {
     array->count--;
     for (long i = index; i < array->count; i++)
@@ -477,11 +480,11 @@ void function_1eece0(s_surface_key_array *array, void *owner)
 }
 
 struct s_bsp3d;
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-bool function_1efdc0(s_lookup *lookup, const point3f *point);
+bool collision_model_is_point_inside(s_lookup *lookup, const point3f *point);
 
-struct s_type_1a7926
+struct s_physics_node_matrices
 {
  byte unknown00[8];
  transform4x3f root_matrix;
@@ -491,7 +494,7 @@ struct s_type_1a7926
  transform4x3f *field_50;
 };
 
-bool function_20a9a0(s_type_1a7926 *matrices, long object_index);
+bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 
 struct s_model_choice
 {
@@ -521,12 +524,13 @@ struct s_model_regions
 
 PRIVATE inline bool surface_object_has_physics(long object_index)
 {
- s_type_1a7926 info;
- return function_20a9a0(&info, object_index);
+ s_physics_node_matrices info;
+ return object_model_bind_transforms(&info, object_index);
 }
 
+// Finds the next region and permutation with a usable physics body or collision model shape.
 // @retail 0x1ef500
-long function_1ef500(long object_index, long position)
+long havok_scenery_next_collision_permutation(long object_index, long position)
 {
  long region_index;
  long choice_index;
@@ -543,8 +547,8 @@ long function_1ef500(long object_index, long position)
  }
  if (surface_object_has_physics(object_index))
  {
-  s_type_1a7926 info;
-  function_20a9a0(&info, object_index);
+  s_physics_node_matrices info;
+  object_model_bind_transforms(&info, object_index);
   s_model_regions *model = *(s_model_regions **)&info.unknown3c[8];
   byte *physics = (byte *)info.node_indices;
   for (; result == NONE && region_index < model->count; ++region_index)
@@ -598,24 +602,25 @@ long function_1ef500(long object_index, long position)
  return result;
 }
 
-bool function_10a520(long object_index);
+bool scenery_has_collision_surfaces(long object_index);
 
+// Counts the region and permutation pairs that supply collision shapes for the scenery object.
 // @retail 0x1ef8d0
-long function_1ef8d0(long object_index)
+long havok_scenery_count_collision_permutations(long object_index)
 {
  long count = 0;
- if (function_10a520(object_index))
+ if (scenery_has_collision_surfaces(object_index))
  {
   s_object_view *object = ((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
   byte *definition = g_4e3b44[object->tag_index & 0xffff].bytes;
   s_model_regions *model = (s_model_regions *)g_4e3b44[*(long *)(definition + 0x38) & 0xffff].bytes;
   if (model->count > 0)
   {
-   long position = function_1ef500(object_index, NONE);
+   long position = havok_scenery_next_collision_permutation(object_index, NONE);
    while (position != NONE)
    {
     ++count;
-    position = function_1ef500(object_index, position);
+    position = havok_scenery_next_collision_permutation(object_index, position);
    }
   }
  }
@@ -631,12 +636,13 @@ static __forceinline long surface_object_count()
 static __forceinline bool surface_object_has_choices(long index, long *objects, s_record_pool *pool)
 {
  long object_index = objects[index];
- return object_index != NONE && function_1ef8d0(object_index) &&
+ return object_index != NONE && havok_scenery_count_collision_permutations(object_index) &&
   *(short *)((byte *)pool->data + (objects[index] & 0xffff) * 12 + 4) != NONE;
 }
 
+// Finds the next mapped scenery slot with collision shapes and a valid cluster, or returns -1.
 // @retail 0x1ef810
-long function_1ef810(long index)
+long havok_bsp_find_next_scenery(long index)
 {
  long *objects = g_51e9cc;
  s_record_pool *pool = g_4e0300;
@@ -696,21 +702,21 @@ dword c_shape_global_owner::next_key(dword key) const
  {
   object_index = objects[index];
   if (object_index != NONE)
-   next_position = function_1ef500(object_index, position);
+   next_position = havok_scenery_next_collision_permutation(object_index, position);
  }
  if (next_position == NONE)
  {
-  index = function_1ef810(index);
+  index = havok_bsp_find_next_scenery(index);
   if (index != NONE)
   {
    object_index = objects[index];
-   next_position = function_1ef500(object_index, NONE);
+   next_position = havok_scenery_next_collision_permutation(object_index, NONE);
   }
  }
  if (index != NONE)
  {
-  s_type_1a7926 info;
-  long next_kind = function_20a9a0(&info, object_index) ? 3 : 4;
+  s_physics_node_matrices info;
+  long next_kind = object_model_bind_transforms(&info, object_index) ? 3 : 4;
   return (((next_kind << 13) | next_position) << 16) | index;
  }
  return (dword)NONE;
@@ -723,8 +729,8 @@ c_a *surface_empty_shape(void *storage)
  return new (storage) c_d;
 }
 
-struct s_1de6d2;
-struct s_1de6d3
+struct s_bsp_collision_tree;
+struct s_bsp_trace_result
 {
  real field_0;
  plane3f const *field_4;
@@ -738,15 +744,15 @@ struct s_1de6d3
  long field_1c[256];
 };
 
-struct s_1de6d0
+struct s_bsp_trace_context
 {
  dword field_0;
- s_1de6d2 const *field_4;
+ s_bsp_collision_tree const *field_4;
  short field_8;
  dword const *field_c;
  point3f const *field_10;
  vector3f const *field_14;
- s_1de6d3 *field_18;
+ s_bsp_trace_result *field_18;
  long field_1c;
  byte field_20;
  long field_24;
@@ -757,11 +763,11 @@ struct s_lookup_ray_result
  dword position;
  short node;
  short item;
- s_1de6d3 hit;
+ s_bsp_trace_result hit;
 };
 
-void function_141590(const transform4x3f *matrix, transform4x3f *inverse);
-bool __stdcall function_1de6d0(s_1de6d0 *query, long root, real start, real end);
+void matrix4x3_invert(const transform4x3f *matrix, transform4x3f *inverse);
+bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *query, long root, real start, real end);
 
 void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)
 {

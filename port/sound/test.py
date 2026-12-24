@@ -20,10 +20,10 @@ SOUND = ROOT / "port" / "sound"
 OUT = ROOT / "build" / "port" / "sound"
 sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
-CALLERS = ("unknown_21e4b0", "unknown_21e330", "unknown_221490", "unknown_191270",
-           "unknown_21fa80", "unknown_124f90", "unknown_2ae170", "sound_stream_flush")
-GAME_SUPPORT = ("unknown_21e230", "unknown_21e270", "unknown_12c040", "unknown_0e4050",
-                "crc", "unknown_218850", "unknown_13b390", "unknown_17ca10")
+CALLERS = ("sound_driver_initialization", "sound_driver_channels", "sound_driver_voices_and_fades", "sound_effects_image",
+           "sound_driver_channel_properties", "sound_playback", "sound_stream_codecs", "sound_stream_flush")
+GAME_SUPPORT = ("sound_mixbins", "sound_filter_coefficients", "sound_driver_static_block", "biped_airborne",
+                "crc", "sound_cache", "tag_function", "curve_tables")
 FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "sources", "mixer", "processing")
 # port/link.py reads this literal for a whole-game build. Its double arithmetic
 # is SSE2's, as the link builds every port C object, so the tests check what
@@ -125,8 +125,8 @@ def inventory(header, nm, callers, log):
         member = call.rsplit("_", 1)[-1].rsplit(".", 1)[-1]
         if call not in patterns and member not in patterns:
             raise RuntimeError(f"no source call for {call}")
-    media = strip_comments((ROOT / "src/unknown_2ae170.cpp").read_text())
-    driver = strip_comments((ROOT / "src/unknown_21e330.cpp").read_text())
+    media = strip_comments((ROOT / "src/sound_stream_codecs.cpp").read_text())
+    driver = strip_comments((ROOT / "src/sound_driver_channels.cpp").read_text())
     receivers = {"decoder": r"\bm_decoder", "stream": r"(?:\bstream->stream|\(\*stream\))"}
     for key in virtual:
         kind, method = key.split(".")
@@ -154,14 +154,14 @@ def link_objects(objects, nm, log):
 def game_support(game, name, log):
     # The ratio helper and one virtual send exist only inline in their own
     # units. Force their ordinary out-of-line copies for the real callers.
-    if name in ("unknown_0e4050", "unknown_2ae170"):
+    if name in ("biped_airborne", "sound_stream_codecs"):
         path = OUT / ("keep_" + name + ".cpp")
         body = '/* Retain the inline game helper referenced by another unit. */\n'
-        if name == "unknown_2ae170":
+        if name == "sound_stream_codecs":
             body += '#define __forceinline inline\n'
         body += f'#include "{name}.cpp"\n'
-        if name == "unknown_0e4050":
-            body += 'auto *volatile keep_ratio = &function_12aff0;\n'
+        if name == "biped_airborne":
+            body += 'auto *volatile keep_ratio = &real_inverse_lerp_clamped;\n'
         else:
             body += ('void keep_send(c_sound_effects *e, s_mixbin_settings *bins) {\n'
                      '    e->c_sound_effects::add_send(0, 0, s_decibels(0ul), bins);\n}\n')
@@ -178,7 +178,7 @@ def startup_constants(game, log):
                        (ROOT / "src/globals.cpp").read_text(errors="replace"), re.M)
     path = OUT / "keep_startup_constants.cpp"
     path.write_text("/* The game's start-up constants, as src/globals.cpp defines them. */\n"
-                    '#include "unknown_11c920.h"\n' + "".join(line + "\n" for line in lines))
+                    '#include "base_definitions.h"\n' + "".join(line + "\n" for line in lines))
     return compile_one(game, path, "game_", log)
 
 
@@ -3939,7 +3939,7 @@ SIX_SHARE = {0: ("dry", 0), 6: ("dry", 0), 1: ("dry", 1), 7: ("dry", 1), 2: ("ce
              4: ("rear", 0), 8: ("rear", 0), 5: ("rear", 1), 9: ("rear", 1)}
 # A buffer that plays its own samples starts at its first level. The game's
 # impulse buffers play silence at no volume from its start-up, and the game
-# starts a curve in one (function_21f720) by rewriting it while paused,
+# starts a curve in one (sound_driver_trigger_impulse) by rewriting it while paused,
 # resuming it, seeking it to its first byte and giving it full volume. A
 # silent route that stayed known at zero would have that start glide up from
 # nothing over a block, so a seek forgets a buffer's gains, as its data and
@@ -3983,8 +3983,8 @@ def impulse_problems(data, width, lines):
 
 
 # A flushed stream starts at its own level. The game flushes a channel's
-# stream before the channel starts a sound (function_21ec00,
-# function_21f5d0), and a packet submitted at the device frame of the flush
+# stream before the channel starts a sound (sound_driver_begin_frame,
+# sound_driver_reset_channel), and a packet submitted at the device frame of the flush
 # must not find the gains of what was cut off still known: a stream whose
 # voice starts afresh forgets its gains (stream.c).
 # "restart" (levels_test.c) plays four packets of the test's sound on one
@@ -5121,15 +5121,15 @@ def measure(args, log):
     tests = {f: compile_one(game, SOUND / (f + "_test.cpp"), "test_", log) for f in families}
     support = []
     if "game" in families:
-        support = [callers[n] for n in ("unknown_21e4b0", "unknown_21e330", "unknown_221490",
-                                        "unknown_191270", "sound_stream_flush")]
-        support.extend(game_support(game, name, log) for name in (*GAME_SUPPORT, "unknown_2ae170"))
+        support = [callers[n] for n in ("sound_driver_initialization", "sound_driver_channels", "sound_driver_voices_and_fades",
+                                        "sound_effects_image", "sound_stream_flush")]
+        support.extend(game_support(game, name, log) for name in (*GAME_SUPPORT, "sound_stream_codecs"))
     processing = []
     if "processing" in tests:
-        processing = [obj for obj in support if obj != callers["unknown_21e330"]]
+        processing = [obj for obj in support if obj != callers["sound_driver_channels"]]
         processing += [compile_one(game, SOUND / "parameters_test.cpp", "test_", log),
                        compile_one(game, SOUND / "velocity_test.cpp", "test_", log),
-                       game_support(game, "unknown_219880", log), game_support(game, "unknown_2197f0", log),
+                       game_support(game, "sound_random_parameters", log), game_support(game, "sound_gain_curves", log),
                        game_support(game, "sound_level_constants", log),
                        startup_constants(game, log)]
     objects = link_objects(list(dict.fromkeys([*native, *runtime, observe, *tests.values(), *support,
@@ -5152,7 +5152,7 @@ def measure(args, log):
             inputs += support
         elif family == "processing":
             inputs += processing
-        wrap = ["-Wl,--wrap=?function_1915f0~~YIXXZ"] if family == "game" else []
+        wrap = ["-Wl,--wrap=?sound_effects_reload_image~~YIXXZ"] if family == "game" else []
         run(LINK + wrap + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary] +
             [objects[obj] for obj in inputs] + ["-lpthread", "-lm", "-ldl"], log)
         p = subprocess.run([binary], cwd=OUT, env=env, capture_output=True, text=True, timeout=15)

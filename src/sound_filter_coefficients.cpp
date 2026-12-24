@@ -1,13 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_21E270.CPP: DirectSound filter coefficients (the same object as
-   unknown_21e230.cpp in retail; /Ob1 keeps them out of line, as retail's
+/* SOUND_FILTER_COEFFICIENTS.CPP: DirectSound filter coefficients (the same object as
+   sound_mixbins.cpp in retail; /Ob1 keeps them out of line, as retail's
    other callers do) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <math.h>
-#include "unknown_0259d0.h"
-#include "unknown_21e230.h"
+#include "real_math_types.h"
+#include "sound_mixbins.h"
 
 // @retail 0x21e270
 long sound_filter_frequency_coefficient(real frequency)

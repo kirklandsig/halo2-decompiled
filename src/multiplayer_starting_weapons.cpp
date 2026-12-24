@@ -1,12 +1,12 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "engine_peer.h"
 
 // @flags /O2 /arch:SSE /Gr
 
-/* UNKNOWN_19EDA0.CPP: the multiplayer weapon choices (a weapon type names
+/* MULTIPLAYER_STARTING_WEAPONS.CPP: the multiplayer weapon choices (a weapon type names
    one of the multiplayer globals' weapon references, or a random one) and
    weighted random choices from a tag's list */
 
@@ -37,7 +37,7 @@ struct s_multiplayer_globals_definition
 /* the weapon of a weapon type: none, a random one other than the excluded
    one, one of the globals' weapons, or the default */
 // @retail 0x19eda0
-long __stdcall function_19eda0(long default_weapon, char type, long excluded)
+long __stdcall multiplayer_weapon_from_setting(long default_weapon, char type, long excluded)
 {
 	long result = default_weapon;
 	long index = g_4e034c->index & 0xffff;
@@ -51,7 +51,7 @@ long __stdcall function_19eda0(long default_weapon, char type, long excluded)
 	{
 		do
 		{
-			result = function_19eda0(default_weapon, (char)(random_index(&g_4e7408->unknown0, 16) + 3), excluded);
+			result = multiplayer_weapon_from_setting(default_weapon, (char)(random_index(&g_4e7408->unknown0, 16) + 3), excluded);
 		} while (result == excluded && excluded != NONE || result == NONE);
 		break;
 	}
@@ -179,7 +179,7 @@ long weighted_choice_random(long tag_index, long *extra)
 
 /* the same code as above for the vehicle collections, which the linker folded into 0x19f1a0
    (retail calls it from a separate block in 0x15aad0); keep the two bodies identical */
-long weighted_choice_random_15aad0(long tag_index, long *extra)
+long weighted_vehicle_choice_random(long tag_index, long *extra)
 {
 	s_weighted_choice_block *block = (s_weighted_choice_block *)g_4e3b44[tag_index & 0xffff].bytes;
 	long count = block->count;
@@ -246,16 +246,17 @@ struct s_weapon_rule_header
 };
 
 struct s_effect_owner;
-long function_15a090(long type, long count, short const *types);
-void __stdcall function_ccff0(long unit_index);
-void function_b7930(void *data, long tag_index, long object_index, s_effect_owner const *owner);
-long __stdcall function_b7b40(void *creation);
+long game_engine_type_list_find(long type, long count, short const *types);
+void __stdcall unit_strip_weapons(long unit_index);
+void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
+long __stdcall object_new_from_placement(void *creation);
 bool unit_has_weapon_definition(long unit_index, long definition_index);
-bool __stdcall function_cd0c0(long unit_index, long weapon_index, short mode);
-void __stdcall function_b8540(long object_index);
+bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
+void __stdcall object_request_deletion(long object_index);
 
+// Strips a unit, gives it the starting weapons of the scenario and variant, and adjusts its grenade counts.
 // @retail 0x19ef40
-void __stdcall function_19ef40(long unit_index, long *first_count, long *second_count)
+void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, long *second_count)
 {
     s_weapon_rule_globals *globals = (s_weapon_rule_globals *)g_4e0350;
     for (long i = 0; i < globals->count; i++)
@@ -265,9 +266,9 @@ void __stdcall function_19ef40(long unit_index, long *first_count, long *second_
         c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];
         if (engine)
             type = engine->p0();
-        if (function_15a090(type, 4, rule->types) != NONE)
+        if (game_engine_type_list_find(type, 4, rule->types) != NONE)
         {
-            function_ccff0(unit_index);
+            unit_strip_weapons(unit_index);
             long weapons[2];
             weapons[0] = NONE;
             weapons[1] = NONE;
@@ -292,29 +293,29 @@ void __stdcall function_19ef40(long unit_index, long *first_count, long *second_
             }
             if (*((byte *)g_4e6948 + 0x212) == 2)
             {
-                weapons[1] = function_19eda0(weapons[1], *((char *)g_4e6948 + 0x213), NONE);
-                weapons[0] = function_19eda0(weapons[0], *((char *)g_4e6948 + 0x212), weapons[1]);
+                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_4e6948 + 0x213), NONE);
+                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_4e6948 + 0x212), weapons[1]);
             }
             else
             {
-                weapons[0] = function_19eda0(weapons[0], *((char *)g_4e6948 + 0x212), NONE);
-                weapons[1] = function_19eda0(weapons[1], *((char *)g_4e6948 + 0x213), weapons[0]);
+                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_4e6948 + 0x212), NONE);
+                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_4e6948 + 0x213), weapons[0]);
             }
             for (long k = 0; k < 2; k++)
             {
                 if (weapons[k] != NONE)
                 {
                     byte creation[0xc4];
-                    function_b7930(creation, weapons[k], NONE, NULL);
+                    object_placement_set_defaults(creation, weapons[k], NONE, NULL);
                     *(long *)(creation + 0x0c) = 0;
-                    long weapon_index = function_b7b40(creation);
+                    long weapon_index = object_new_from_placement(creation);
                     if (weapon_index != NONE)
                     {
                         byte *weapon = ((s_weapon_rule_header *)g_4e0300->data)[weapon_index & 0xffff].object;
                         if (!unit_has_weapon_definition(unit_index, *(long *)weapon))
-                            function_cd0c0(unit_index, weapon_index, 1);
+                            unit_give_weapon(unit_index, weapon_index, 1);
                         else
-                            function_b8540(weapon_index);
+                            object_request_deletion(weapon_index);
                     }
                 }
             }
@@ -338,9 +339,9 @@ void __stdcall function_19ef40(long unit_index, long *first_count, long *second_
 #include "effects.h"
 #include "flexible_surface_calls.h"
 extern byte *g_485a80;
-void function_1ccb0(long format);
-void function_1cd90();
-void function_1cf50();
+void vertex_format_select_immediate(long format);
+void vertex_shader_apply_current();
+void texture_stages_apply();
 
 class c_polygon_material_reference_19f
 {
@@ -398,8 +399,9 @@ PRIVATE inline real planar_distance_19f(point2f const *a, point2f const *b)
     return (real)sqrt(x * x + y * y);
 }
 
+// Draws the upright band around a hill or goal area, fading as the camera gets farther away.
 // @retail 0x19f680
-void function_19f680(long tag, long group, long variant, long pass, void *context,
+void hill_ring_draw(long tag, long group, long variant, long pass, void *context,
     point2f const *vertices, long count, point3f const *center, real radius,
     real perimeter, point3f const *color, real height)
 {
@@ -414,14 +416,14 @@ void function_19f680(long tag, long group, long variant, long pass, void *contex
     {
         real spread = fade * radius * 2.0f;
         real maximum_distance = inner_radius + spread;
-        function_1bd50(0);
-        function_1cdd0(0, 0);
-        function_4b2d0(tag, group, ((byte *)context)[4], variant, pass);
+        shader_inputs_set_context(0);
+        vertex_compression_set_constants(0, 0);
+        material_pass_select(tag, group, ((byte *)context)[4], variant, pass);
         long material = tag == NONE ? *(long *)(g_485a80 + 0xd0) : tag;
         byte *reference;
         dword kind = *(dword *)&g_4e3b44[(short)material];
         if (kind == 0x5052544d || kind == 0x70727433)
-            reference = ((c_polygon_material_reference_19f *)function_137bd0(material))->reference();
+            reference = ((c_polygon_material_reference_19f *)particle_get_tag_interface(material))->reference();
         else
             reference = polygon_pointer_19f(polygon_tag_19f(material), 0x24);
         byte *groups = polygon_pointer_19f(polygon_tag_19f(*(long *)reference), 0x5c);
@@ -444,14 +446,14 @@ void function_19f680(long tag, long group, long variant, long pass, void *contex
         D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
         {
             byte const *descriptor = g_43f408[59];
-            function_1c6b0(g_51f0f0);
+            vertex_streams_reset(g_51f0f0);
             *(byte const **)((byte *)g_51f0f0 + 0x8c) = descriptor;
             if (*(byte const **)((byte *)g_51f0f0 + 0xcc) != descriptor)
                 *(bool *)((byte *)g_51f0f0 + 0x20c) = true;
-            function_1c710(g_51f0f0);
+            vertex_shader_apply(g_51f0f0);
         }
-        function_1c710(g_51f0f0);
-        function_1cf50();
+        vertex_shader_apply(g_51f0f0);
+        texture_stages_apply();
         D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
         real repetitions = perimeter / (height * 1.2f);
         long rounded = polygon_round_19f(repetitions);

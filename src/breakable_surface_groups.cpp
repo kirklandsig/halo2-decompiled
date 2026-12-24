@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /Gr
-/* UNKNOWN_183EE0.CPP: the structure bsp bit vectors (g_4ed280, allocated by
+/* BREAKABLE_SURFACE_GROUPS.CPP: the structure bsp bit vectors (g_4ed280, allocated by
    183e40) and the eight slot identifiers (g_4eca60) with the tables that map
    to them (g_4ea958, g_4eca80); the lifecycle callbacks of the
    entry with 183e40 (initialize_for_new_structure_bsp and
    dispose_from_old_structure_bsp) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
 
@@ -63,8 +63,8 @@ struct s_match_globals_slot_view
 
 s_slot_entry_list *g_4e0340;
 
-void function_b5920(long identifier, long object_index);
-void function_185630(void);
+void simulation_entity_delete(long identifier, long object_index);
+void breakable_surface_build_groups(void);
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -77,22 +77,24 @@ static inline byte *bsp_bit_vector(long index)
 	return &((s_bsp_bit_vectors *)g_4ed280)->bits[g_4686c4][index];
 }
 
+// Deletes group entities on the host and clears all active group identifiers.
 // @retail 0x185a30
-void function_185a30(void)
+void breakable_surface_release_groups(void)
 {
 	for (long i = 0; i < NUMBEROF(g_4eca60); i++)
 	{
 		if (g_4eca60[i] != NONE && g_4e6948->mode != 4)
 		{
-			function_b5920(g_4eca60[i], i);
+			simulation_entity_delete(g_4eca60[i], i);
 		}
 		g_4eca60[i] = NONE;
 	}
 	g_4ea958.active_slot_count = 0;
 }
 
+// Clears both directions of the mapping between surface slots and simulation bits.
 // @retail 0x185a70
-void function_185a70(void)
+void breakable_surface_clear_mappings(void)
 {
 	for (long i = 0; i < 0x100; i++)
 	{
@@ -103,27 +105,30 @@ void function_185a70(void)
 	memset(g_4ea958.owner_entry_slots, 0xff, sizeof(g_4ea958.owner_entry_slots));
 }
 
+// Rebuilds the surface groups for a new structure BSP in a networked simulation.
 // @retail 0x183ee0
-void function_183ee0(void)
+void breakable_surface_initialize_for_bsp(void)
 {
 	long mode = g_4e6948->mode;
 
 	if (mode >= 4 && mode <= 5)
 	{
-		function_185a30();
-		function_185630();
+		breakable_surface_release_groups();
+		breakable_surface_build_groups();
 	}
 }
 
+// Releases surface groups and clears their slot mappings as the structure BSP unloads.
 // @retail 0x183f00
-void function_183f00(void)
+void breakable_surface_dispose_from_bsp(void)
 {
-	function_185a30();
-	function_185a70();
+	breakable_surface_release_groups();
+	breakable_surface_clear_mappings();
 }
 
+// Resets the active group count and identifiers without deleting simulation entities.
 // @retail 0x183f10
-void function_183f10(void)
+void breakable_surface_forget_groups(void)
 {
 	g_4ea958.active_slot_count = 0;
 	for (long i = 0; i < NUMBEROF(g_4eca60); i++)
@@ -132,8 +137,9 @@ void function_183f10(void)
 	}
 }
 
+// Checks that a structure or instance surface exists, is breakable and belongs to the given slot.
 // @retail 0x183f50
-bool function_183f50(long owner_index, long entry_index, long slot)
+bool breakable_surface_has_slot(long owner_index, long entry_index, long slot)
 {
 	bool result = false;
 	s_slot_entry_list *list;
@@ -166,14 +172,16 @@ bool function_183f50(long owner_index, long entry_index, long slot)
 	return result;
 }
 
+// Returns the intact surface bits for the current structure or one of its geometry instances.
 // @retail 0x183fc0
-byte *function_183fc0(long index)
+byte *breakable_surface_intact_mask(long index)
 {
 	return bsp_bit_vector(index);
 }
 
+// Returns true for an unspecified slot or a surface whose intact bit is set.
 // @retail 0x184000
-long function_184000(long index, long bit)
+long breakable_surface_is_intact(long index, long bit)
 {
 	if (bit != NONE)
 	{
@@ -186,8 +194,9 @@ long function_184000(long index, long bit)
 	return TRUE;
 }
 
+// Looks up the simulation entity for the group containing a structure or instance surface slot.
 // @retail 0x184400
-long function_184400(long a, long b)
+long breakable_surface_get_group_entity(long a, long b)
 {
 	long result = NONE;
 	byte value = 0xff;
@@ -210,7 +219,7 @@ long function_184400(long a, long b)
 	return result;
 }
 
-void function_a8e90(long slot);
+void breakable_surface_group_create_entity(long slot);
 s_slot_table_globals g_4ea958;
 
 struct s_slot_group
@@ -250,7 +259,7 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 	g_4eca80[index].a = owner;
 	if (!used[slot])
 	{
-		function_a8e90(slot);
+		breakable_surface_group_create_entity(slot);
 		g_4ea958.active_slot_count++;
 		used[slot] = true;
 		if (g_4e6948->mode == 4 && slot >= 0 && slot < 8)
@@ -258,8 +267,9 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 	}
 }
 
+// Assigns breakable slots to groups of 32 and requests a simulation entity for each group.
 // @retail 0x185630
-void function_185630()
+void breakable_surface_build_groups()
 {
 	s_match_globals_slot_view *globals = (s_match_globals_slot_view *)g_4e0348;
 	s_slot_entry_list *list = g_4e0340;

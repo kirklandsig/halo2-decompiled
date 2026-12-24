@@ -1,17 +1,18 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "contact_shape.h"
 
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component,
 	point3f const *point);
-void function_141590(transform4x3f const *in, transform4x3f *out);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 extern transform4x3f *g_4687d0;
 
+// Gets the main body transform and point velocity, reports the velocity change and saves the new sample.
 // @retail 0x182020
-bool function_182020(long component_index, vector3f *previous_velocity, point3f const *point,
+bool havok_component_sample_point_motion(long component_index, vector3f *previous_velocity, point3f const *point,
 	transform4x3f const *transform, transform4x3f *matrix, vector3f *velocity,
 	vector3f *delta_velocity, matrix3x3 *rotation)
 {
@@ -36,9 +37,9 @@ bool function_182020(long component_index, vector3f *previous_velocity, point3f 
 			transform4x3f relative;
 			vector3f velocity_sample;
 			component->rigid_body_matrix_get(body_index, &body_matrix);
-			function_141590(&body_matrix, &inverse);
-			function_142a60(transform, &inverse, &relative);
-			function_141590(&relative, &relative);
+			matrix4x3_invert(&body_matrix, &inverse);
+			matrix4x3_concatenate(transform, &inverse, &relative);
+			matrix4x3_invert(&relative, &relative);
 			*rotation = relative.rotation;
 			havok_component_rigid_body_point_velocity_get(&velocity_sample, body_index, component, point);
 			*velocity = velocity_sample;
@@ -104,14 +105,15 @@ struct s_entity_material_view
 };
 
 struct s_lookup_source;
-short *function_1ee410(s_lookup_source const *source, short *result);
+short *havok_surface_get_material_index(s_lookup_source const *source, short *result);
 long havok_entity_component_index_get(hkEntity const *entity);
 extern short g_54e898;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
+// Looks up material, friction and restitution from a shape or its entity, with default values as fallback.
 // @retail 0x182b90
-void function_182b90(c_material_shape *shape, hkEntity const *entity,
+void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	real *friction, real *restitution, short *material)
 {
 	if (shape->type() == 0x17)
@@ -129,7 +131,7 @@ void function_182b90(c_material_shape *shape, hkEntity const *entity,
 		/* the material index of the shape, looked up into the upper half of a
 		   pair of shorts */
 		short material_indices[2];
-		*material = *function_1ee410((s_lookup_source *)shape, &material_indices[1]);
+		*material = *havok_surface_get_material_index((s_lookup_source *)shape, &material_indices[1]);
 		*friction = properties->friction;
 		*restitution = properties->restitution;
 		return;

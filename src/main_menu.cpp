@@ -2,13 +2,13 @@
 /* MAIN_MENU.CPP: the legal notice and main menu screens, which the window
    manager loads itself, and their lists */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
-#include "unknown_24b5bc.h"
-#include "unknown_19b510.h"
-#include "unknown_19b516.h"
+#include "player_slot_sign_in.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
 #include "main_menu.h"
 
 /* the legal notice screen (vtable 0x4537b8; its deleting destructor is
@@ -44,12 +44,12 @@ public:
 
 /* creates the legal notice screen */
 // @retail 0x14741b
-c_class_1473c9 *__stdcall legalese_open(s_screen_parameters *parameters)
+c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 {
 	c_legalese_screen *screen = new c_legalese_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -70,12 +70,12 @@ screen_load_proc c_legalese_screen::get_load_proc()
 
 /* creates the main menu screen */
 // @retail 0x14752c
-c_class_1473c9 *__stdcall main_menu_open(s_screen_parameters *parameters)
+c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 {
 	c_main_menu_screen *screen = new c_main_menu_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -100,11 +100,11 @@ screen_load_proc c_main_menu_screen::get_load_proc()
 /* the legal notice's two items: decline and accept */
 // @retail 0x2304d2
 c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
-	c_class_1474e8(user_flags),
+	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_legalese_acceptance_list::handle_item)
 {
 	data = user_interface_data_new("legalese acceptance list", 2, 4);
-	function_16b790(data);
+	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
 		record_pool_allocate(data);
@@ -116,11 +116,11 @@ c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 /* the main menu's five items */
 // @retail 0x230738
 c_main_menu_list::c_main_menu_list(word user_flags) :
-	c_class_1474e8(user_flags),
+	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_main_menu_list::handle_item)
 {
 	data = user_interface_data_new("main menu list", 5, 4);
-	function_16b790(data);
+	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
 		record_pool_allocate(data);
@@ -130,9 +130,9 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 
 /* the text of a legal notice item */
 // @retail 0x230591
-void c_legalese_acceptance_list::v20(c_class_1a2c81 *widget, long index)
+void c_legalese_acceptance_list::v20(c_ui_widget *widget, long index)
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
 
 	if (text)
 	{
@@ -150,12 +150,12 @@ void c_legalese_acceptance_list::v20(c_class_1a2c81 *widget, long index)
 			string_handle = 0;
 			break;
 		}
-		text->function_253b1a(string_handle);
+		text->widget_text_set_from_screen(string_handle);
 	}
 }
 
-void __stdcall function_1483c3(long reason);
-void function_2238f4(long page, dword context, dword parameter1, dword parameter2);
+void __stdcall window_manager_open_initial_screen(long reason);
+void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 
 /* a "no" launches the dashboard; a "yes" goes on to the main screen */
 // @retail 0x2305d0
@@ -164,10 +164,10 @@ void c_legalese_acceptance_list::handle_item(s_controller_reference **controller
 	switch ((short)*item)
 	{
 	case 0:
-		function_2238f4(0, 0, 0, 0);
+		xbox_open_system_menu(0, 0, 0, 0);
 		break;
 	case 1:
-		function_1483c3(0);
+		window_manager_open_initial_screen(0);
 		break;
 	}
 }
@@ -179,21 +179,21 @@ bool c_legalese_screen::v10(s_widget_event *event)
 	bool event_consumed_flag;
 	if (event->type == 6)
 	{
-		function_1483c3(0);
+		window_manager_open_initial_screen(0);
 		event_consumed_flag = true;
 	}
 	else
 	{
-		event_consumed_flag = c_class_1473c9::v10(event);
+		event_consumed_flag = c_ui_screen::v10(event);
 	}
 	return event_consumed_flag;
 }
 
 /* the text of a main menu item */
 // @retail 0x2307c8
-void c_main_menu_list::v20(c_class_1a2c81 *widget, long index)
+void c_main_menu_list::v20(c_ui_widget *widget, long index)
 {
-	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)widget->find_child(6, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
 
 	if (text)
 	{
@@ -220,7 +220,7 @@ void c_main_menu_list::v20(c_class_1a2c81 *widget, long index)
 			string_handle = NONE;
 			break;
 		}
-		text->function_253b1a(string_handle);
+		text->widget_text_set_from_screen(string_handle);
 	}
 }
 
@@ -229,25 +229,25 @@ struct s_player_profile
 	dword data[0x78];
 };
 
-bool function_19028d(void);
-bool function_8d7c0(void);
-bool function_6c7e0();
-word function_1901fc(void);
-void function_1906b4(void);
-void __stdcall function_18f1c0(long a);
+bool player_slots_has_online_user(void);
+bool transport_is_started(void);
+bool online_is_logged_on();
+word player_slots_signed_in_mask(void);
+void player_slots_sign_out_all(void);
+void __stdcall main_menu_request(long a);
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-c_class_1473c9 *__stdcall function_230616(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_230691(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_24b4a9(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_25240c(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_252433(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_25245a(s_screen_parameters *parameters);
+c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
+c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters);
+c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters);
+c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *parameters);
 bool __stdcall dialog_callback_split_screen_sign_in(long controller_index);
 bool __stdcall dialog_callback_system_link_sign_in(long controller_index);
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller_index);
 
-#if GAME_BUILD // fields of the saved preferences and the window manager in the whole game (unknown_120d80.h, globals.h)
-#include "unknown_120d80.h"
+#if GAME_BUILD // fields of the saved preferences and the window manager in the whole game (saved_preferences.h, globals.h)
+#include "saved_preferences.h"
 #else
 extern bool g_54d5a0;
 
@@ -270,7 +270,7 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)function_230616);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)campaign_options_dialog_load);
 		parameters.load(&parameters);
 		g_main_menu_campaign_chosen = true;
 	}
@@ -284,12 +284,12 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	if (function_19028d())
+	if (player_slots_has_online_user())
 	{
-		function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)function_25245a);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_xbox_live);
 		parameters.load(&parameters);
 	}
-	else if (function_8d7c0())
+	else if (transport_is_started())
 	{
 		c_main_menu_screen *screen = (c_main_menu_screen *)list->get_screen();
 		s_controller_reference *reference = *controller;
@@ -301,14 +301,14 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 		{
 			slot_profile->initialize(reference->controller_index);
 			slot_profile->set_profile_index(profile_index);
-			function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)function_24b4a9);
+			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)online_open_account_picker);
 			parameters.load(&parameters);
 			screen->pending_live_controller_index = (*controller)->controller_index;
 		}
 		else
 		{
-			function_1906b4();
-			function_18f1c0(0);
+			player_slots_sign_out_all();
+			main_menu_request(0);
 		}
 	}
 	else
@@ -330,13 +330,13 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		if (function_6c7e0())
+		if (online_is_logged_on())
 		{
 			dialog_choice_show(3, 0x78, 4, 1 << (*controller)->controller_index, dialog_callback_split_screen_sign_in, 0, 0);
 		}
 		else
 		{
-			function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)function_25240c);
+			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_split_screen);
 			parameters.load(&parameters);
 		}
 	}
@@ -346,7 +346,7 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 // @retail 0x230a64
 void main_menu_list_choose_system_link(s_controller_reference **controller)
 {
-	bool connected = function_8d7c0();
+	bool connected = transport_is_started();
 
 	if (g_54d5a0)
 	{
@@ -357,18 +357,18 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		if (function_6c7e0())
+		if (online_is_logged_on())
 		{
 			dialog_choice_show(3, 0x78, 4, 1 << (*controller)->controller_index, dialog_callback_system_link_sign_in, 0, 0);
 		}
 		else if (connected)
 		{
-			function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)function_252433);
+			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)signin_screen_load_system_link);
 			parameters.load(&parameters);
 		}
 		else
 		{
-			dialog_ok_show(1, 0x3b, 4, function_1901fc(), 0, 0);
+			dialog_ok_show(1, 0x3b, 4, player_slots_signed_in_mask(), 0, 0);
 		}
 	}
 }
@@ -380,7 +380,7 @@ void main_menu_list_choose_settings(s_controller_reference **controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)function_230691);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 5, 4, (long)settings_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -412,23 +412,23 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 	}
 }
 
-void __stdcall function_1483c3(long reason);
+void __stdcall window_manager_open_initial_screen(long reason);
 
 /* after the sign out, back to the main screen */
 // @retail 0x230c7d
 void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
 {
-	function_1483c3(1);
+	window_manager_open_initial_screen(1);
 }
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern bool g_54e7f8;
 #endif
 
-void function_199a03(long mode);
+void session_lobby_initialize_game(long mode);
 short player_slot_count_active(void);
-void function_148823();
-#include "unknown_234c64.h"
+void window_manager_sign_out();
+#include "window_channels.h"
 
 /* the main menu shows again: ends any profile edit, resets the session menu
    and selects the last item chosen */
@@ -437,15 +437,15 @@ void c_main_menu_screen::v19()
 {
 	if (g_54e5d0.profile_index != NONE)
 		profile_edit_end();
-	function_199a03(NONE);
+	session_lobby_initialize_game(NONE);
 	g_54e7c0 = NONE;
 	g_54e7c4 = NONE;
-	set_user_flags(function_1901fc());
-	c_class_1473c9::v19();
+	set_user_flags(player_slots_signed_in_mask());
+	c_ui_screen::v19();
 	if (player_slot_count_active() != 1)
 	{
-		function_148823();
-		function_18f1c0(0);
+		window_manager_sign_out();
+		main_menu_request(0);
 	}
 	if (g_main_menu_last_item >= 0 && g_main_menu_last_item < 5)
 		list.select_item((short)g_main_menu_last_item);
@@ -455,15 +455,15 @@ void c_main_menu_screen::v19()
 // @retail 0x230ba6
 void c_main_menu_screen::v3()
 {
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 	long controller_index = pending_live_controller_index;
 	if (controller_index != NONE)
 	{
-		if (!function_8d7c0())
+		if (!transport_is_started())
 		{
 			pending_live_controller_index = NONE;
 		}
-		else if (function_19028d())
+		else if (player_slots_has_online_user())
 		{
 			s_main_menu_selection press;
 			s_main_menu_selection *reference = &press;
@@ -478,7 +478,7 @@ void c_main_menu_screen::v3()
 	}
 	if (g_54e7f8)
 	{
-		dialog_ok_show(3, 0x2c, 4, function_1901fc(), 0, 0);
+		dialog_ok_show(3, 0x2c, 4, player_slots_signed_in_mask(), 0, 0);
 		g_54e7f8 = false;
 	}
 }
@@ -498,5 +498,5 @@ bool c_main_menu_screen::v10(s_widget_event *event)
 			return true;
 		}
 	}
-	return c_class_1473c9::v10(event);
+	return c_ui_screen::v10(event);
 }

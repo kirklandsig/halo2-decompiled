@@ -1,12 +1,12 @@
 // @flags /O2 /Ob1 /Gr
 #include "transaction_storage.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <xtl.h>
 #include <stdlib.h>
-#include "unknown_0b4da0.h"
+#include "network_socket.h"
 
 struct s_index_pair
 {
@@ -52,8 +52,9 @@ char *csprintf_256(char *buffer, const char *format, ...)
 	return buffer;
 }
 
+// Counts the characters of a string, up to 255.
 // @retail 0x000b6720
-unsigned long function_0b6720(const char *string)
+unsigned long string_length_255(const char *string)
 {
 	unsigned long length = 0;
 	for (; length < 0xff; length++)
@@ -64,22 +65,25 @@ unsigned long function_0b6720(const char *string)
 	return length;
 }
 
+// Tells whether an animation channel has both an animation graph and an animation.
 // @retail 0x000b6760
-inline bool function_0b6760(const s_index_pair *pair)
+inline bool animation_channel_has_animation(const s_index_pair *pair)
 {
 	return pair->index != NONE && pair->index2 != NONE;
 }
 
+// Tells whether an animation state has a graph and its first channel has an animation.
 // @retail 0x000b6780
-bool function_0b6780(const s_index_triple *triple)
+bool animation_state_has_animation(const s_index_triple *triple)
 {
 	return triple->index3 != NONE && triple->index != NONE && triple->index2 != NONE;
 }
 
-__declspec(noinline) short function_0b67a0(const s_small_index *data);
+__declspec(noinline) short havok_component_main_body_index(const s_small_index *data);
 
+// Gets the index of the component's main rigid body, or -1 if it has none.
 // @retail 0x000b67a0
-inline short function_0b67a0(const s_small_index *data)
+inline short havok_component_main_body_index(const s_small_index *data)
 {
 	signed char index = data->index;
 	if (index >= 0 && index < data->count)
@@ -87,8 +91,9 @@ inline short function_0b67a0(const s_small_index *data)
 	return NONE;
 }
 
+// Tells whether two strings are the same.
 // @retail 0xb6190
-byte function_b6190(char const *a, char const *b)
+byte string_is_equal(char const *a, char const *b)
 {
 	return strcmp(a, b) == 0;
 }
@@ -109,7 +114,7 @@ struct s_text512_ab
     char bytes[0x200];
     char const *get_chars() const { return bytes; }
     long find(long start, char const *substring) const;
-    bool function_b6220(long start, long count, char *destination) const;
+    bool copy_range(long start, long count, char *destination) const;
 };
 
 // @retail 0xb61d0
@@ -141,7 +146,7 @@ static __forceinline char *upload_copy_ab(char *destination, char const *source,
 // lands in start's EDI. As a free function, (start, string, ...) matched here but cost 0xb5f10 2; (string, start, ...)
 // summed into EAX.
 // @retail 0xb6220
-bool s_text512_ab::function_b6220(long start, long count, char *destination) const
+bool s_text512_ab::copy_range(long start, long count, char *destination) const
 {
 	char const *string = get_chars();
 	bool result = false;
@@ -159,8 +164,9 @@ bool s_text512_ab::function_b6220(long start, long count, char *destination) con
 	return result;
 }
 
+// Formats a string into a buffer of 16 characters.
 // @retail 0xb6290
-char *function_b6290(char *buffer, char const *format, ...)
+char *csprintf_16(char *buffer, char const *format, ...)
 {
 	va_list arguments;
 	va_start(arguments, format);
@@ -179,8 +185,9 @@ struct s_upload_file_ab
 
 
 
+// Empties an upload and gives it the default content type and file name.
 // @retail 0xb62b0
-s_upload_ab *function_b62b0(s_upload_ab *upload)
+s_upload_ab *http_upload_initialize(s_upload_ab *upload)
 {
     char *content_type = upload->content_type;
     char *filename = upload->filename;
@@ -213,8 +220,9 @@ static __forceinline bool upload_seek_ab(s_upload_file_ab *file)
     return result;
 }
 
+// Sets an upload, and the file it reads from, back to the start; false if the file cannot be moved.
 // @retail 0xb6570
-bool function_b6570(s_upload_ab *upload)
+bool http_upload_rewind(s_upload_ab *upload)
 {
     bool result = true;
     if (upload->kind == 2)
@@ -230,8 +238,9 @@ bool function_b6570(s_upload_ab *upload)
     return result;
 }
 
+// Builds the request header, the part header and the ending that go around the uploaded data.
 // @retail 0xb65f0
-void function_b65f0(s_upload_ab *upload)
+void http_upload_build_headers(s_upload_ab *upload)
 {
     upload_copy_ab(upload->ending, "\r\n--BUNGIEr0x0rz--\r\n", sizeof(upload->ending));
     unsigned long length = 0;
@@ -240,7 +249,7 @@ void function_b65f0(s_upload_ab *upload)
         if (!*string++) break;
     upload->ending_length = length;
     csprintf_256(upload->part, "--BUNGIEr0x0rz\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"%s\"\r\nContent-Type: %s\r\n\r\n", upload->filename, upload->content_type);
-    upload->part_length = function_0b6720(upload->part);
+    upload->part_length = string_length_255(upload->part);
     csprintf_1024(upload->header, "POST %s HTTP/1.0\r\nContent-type: multipart/form-data; boundary=BUNGIEr0x0rz\r\nContent-Length: %d\r\n%s\r\n", upload->path, upload->part_length + upload->ending_length + upload->file_length, upload->extra_headers);
     length = 0;
     string = upload->header;
@@ -252,8 +261,9 @@ void function_b65f0(s_upload_ab *upload)
 
 static char g_4530e8[] = "Content-Length: ";
 
+// Finds the body of a response by its content length and tells whether the server answered DONE.
 // @retail 0xb5f10
-bool function_b5f10(char const *response, bool *complete)
+bool http_response_check_done(char const *response, bool *complete)
 {
     s_text512_ab buffer;
     char length_text[0x200];
@@ -269,14 +279,14 @@ bool function_b5f10(char const *response, bool *complete)
         if (end != NONE)
         {
             length_text[0] = 0;
-            if (buffer.function_b6220(begin, end - begin, length_text))
+            if (buffer.copy_range(begin, end - begin, length_text))
             {
                 body[0] = 0;
                 long size = atoi(length_text);
-                if (buffer.function_b6220(end + 4, size, body))
+                if (buffer.copy_range(end + 4, size, body))
                 {
                     result = true;
-                    *(byte *)complete = function_b6190(body, "DONE");
+                    *(byte *)complete = string_is_equal(body, "DONE");
                 }
             }
         }
@@ -286,7 +296,7 @@ bool function_b5f10(char const *response, bool *complete)
 
 struct s_http_connection_ab
 {
-    s_type_99af70 address;
+    s_network_address_and_port address;
     char hostname[16];
     s_transport_endpoint internal_endpoint;
     s_transport_endpoint *endpoint;
@@ -309,9 +319,9 @@ struct s_http_connection_ab
     bool send();
 };
 
-bool function_b51b0(s_transport_endpoint *endpoint, s_type_99af70 const *address);
+bool transport_endpoint_begin_connection(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
-bool function_7af40(s_type_99af70 const *address);
+bool transport_address_is_set(s_network_address_and_port const *address);
 
 /* points the connection at an IPv4 address and port and opens its endpoint;
    on success counts the attempt and keeps the request path */
@@ -325,15 +335,15 @@ bool s_http_connection_ab::connect(long address, word port, char const *path, bo
     connection->address.ipv4_address = htonl(address);
     connection->address.port = htons(port);
     connection->hostname[0] = 0;
-    function_b6290(connection->hostname, "%d.%d.%d.%d", (byte)address, (byte)(address >> 8), (byte)(address >> 16), (byte)(address >> 24));
-    if (function_7af40(&connection->address))
+    csprintf_16(connection->hostname, "%d.%d.%d.%d", (byte)address, (byte)(address >> 8), (byte)(address >> 16), (byte)(address >> 24));
+    if (transport_address_is_set(&connection->address))
     {
         s_transport_endpoint *endpoint = connection->endpoint;
         endpoint->socket = NONE;
         endpoint->flags = 0;
         endpoint->type = 4;
         if (flag) connection->endpoint->flags |= 0x40;
-        bool opened = function_b51b0(connection->endpoint, &connection->address);
+        bool opened = transport_endpoint_begin_connection(connection->endpoint, &connection->address);
         if (opened)
             connection->attempt_count++;
         else
@@ -348,14 +358,15 @@ bool s_http_connection_ab::connect(long address, word port, char const *path, bo
     return false;
 }
 
+// Closes the connection if it is open and sets its upload back to the start.
 // @retail 0xb5e40
-bool __stdcall function_b5e40(void *block)
+bool __stdcall http_connection_close(void *block)
 {
     s_http_connection_ab *connection = (s_http_connection_ab *)block;
     bool result = true;
     if (connection->state)
     {
-        if (!function_b6570((s_upload_ab *)((byte *)connection + 0x30)))
+        if (!http_upload_rewind((s_upload_ab *)((byte *)connection + 0x30)))
             result = false;
         transport_endpoint_close(connection->endpoint);
         connection->attempt_count--;
@@ -364,30 +375,31 @@ bool __stdcall function_b5e40(void *block)
     return result;
 }
 
+// Closes the connection when the network transport shuts down.
 // @retail 0xb6180
-bool __stdcall function_b6180(void *block)
+bool __stdcall http_connection_on_transport_shutdown(void *block)
 {
-    return function_b5e40(block);
+    return http_connection_close(block);
 }
 
 void transport_register_transition_functions(transport_transition_function startup, transport_transition_function shutdown, transport_transition_function reset, void *context);
 
-/* an idle connection, with its close (function_b6180) registered as a transport shutdown
+/* an idle connection, with its close (http_connection_on_transport_shutdown) registered as a transport shutdown
    function; retail expands transport_register_transition_functions (src/transport.cpp) here.
    Retail's only caller is the dynamic initializer of the upload connection g_546a8c
-   (src/unknown_0b3d30.cpp), 0x376bf0, which passes the connection in edi */
+   (src/online_storage.cpp), 0x376bf0, which passes the connection in edi */
 // @retail 0xb5cd0
 s_http_connection_ab::s_http_connection_ab()
 {
     hostname[0] = 0;
-    function_b62b0((s_upload_ab *)((byte *)this + 0x30));
+    http_upload_initialize((s_upload_ab *)((byte *)this + 0x30));
     memset(&internal_endpoint, 0, sizeof(internal_endpoint));
     endpoint = &internal_endpoint;
     state = 0;
-    transport_register_transition_functions(0, (transport_transition_function)function_b6180, 0, this);
+    transport_register_transition_functions(0, (transport_transition_function)http_connection_on_transport_shutdown, 0, this);
 }
 
-short function_b4fa0(s_transport_endpoint *endpoint, void *buffer, short length);
+short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length);
 
 // @retail 0xb60e0
 bool s_http_connection_ab::receive(bool *complete)
@@ -395,13 +407,13 @@ bool s_http_connection_ab::receive(bool *complete)
     bool result = false;
     char *buffer = response + response_length;
     *complete = false;
-    long received = function_b4fa0(endpoint, buffer, (short)(0x1ff - response_length));
+    long received = transport_endpoint_receive(endpoint, buffer, (short)(0x1ff - response_length));
     if (received > 0)
     {
         response_length += received;
         response[(dword)response_length] = 0;
         bool done = false;
-        if (function_b5f10(response, &done))
+        if (http_response_check_done(response, &done))
         {
             if (done)
             {
@@ -417,9 +429,9 @@ bool s_http_connection_ab::receive(bool *complete)
     return result;
 }
 
-bool function_b6320(s_upload_ab *upload, byte *buffer, long maximum, long *written);
+bool http_upload_read_next(s_upload_ab *upload, byte *buffer, long maximum, long *written);
 
-short function_b5000(s_transport_endpoint *endpoint, void const *buffer, short length);
+short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
 /* sends the upload a buffer at a time until everything is out (then waits for the response) or the
    endpoint would block. A would-block leaves the loop with the result still false: the test after the
@@ -435,13 +447,13 @@ bool s_http_connection_ab::send()
         position = upload_position;
         long written = 0;
         result = false;
-        if (!function_b6320((s_upload_ab *)((byte *)this + 0x30), buffer, sizeof(buffer), &written))
+        if (!http_upload_read_next((s_upload_ab *)((byte *)this + 0x30), buffer, sizeof(buffer), &written))
             goto return_exit;
         short sent;
         if (!written)
             sent = 0;
         else
-            sent = function_b5000(endpoint, buffer, (short)written);
+            sent = transport_endpoint_send(endpoint, buffer, (short)written);
         if (sent < 0)
         {
             if (sent != -2)
@@ -469,8 +481,9 @@ return_exit:
 
 bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected);
 
+// Carries the connection on: waits for it to open, sends, then receives; closes it at the end or on failure.
 // @retail 0xb5e90
-bool function_b5e90(s_http_connection_ab *connection, bool *complete)
+bool http_connection_update(s_http_connection_ab *connection, bool *complete)
 {
     bool result = false;
     *complete = false;
@@ -495,6 +508,6 @@ bool function_b5e90(s_http_connection_ab *connection, bool *complete)
             result = true;
     }
     if (!result || *complete)
-        function_b5e40(connection);
+        http_connection_close(connection);
     return result;
 }

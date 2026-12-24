@@ -1,12 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1D6560.CPP: per-object physics setup: which entries of an object's
+/* PHYSICS_MODEL_BODY_ASSEMBLY.CPP: per-object physics setup: which entries of an object's
    physics model hold (judged by its damage sections), and the layer each of
    its rigid bodies collides in */
 
-#include "unknown_11c920.h"
-#include "unknown_0a58d0.h"
+#include "base_definitions.h"
+#include "simulation_objects.h"
 #include "globals.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
 /* a damage section an entry depends on (0xc bytes) */
 struct s_physics_entry_section
@@ -58,18 +58,19 @@ struct s_physics_object_header
 	byte *object;
 };
 
-bool function_db540(long object_index, long key_a, long key_b);
+bool damage_constraint_is_loosened(long object_index, long key_a, long key_b);
 
 /* sets the bit of each entry that has no sections, or one of whose flagged
    sections is gone; clears the others */
-PRIVATE __forceinline bool function_1d6561(s_havok_component const *arg_0, s_physics_entry_section const *arg_1)
+PRIVATE __forceinline bool havok_component_is_constraint_loosened(s_havok_component const *arg_0, s_physics_entry_section const *arg_1)
 {
     long local_0 = *(volatile long const *)&arg_0->object_index;
-    return function_db540(local_0, arg_1->key_a, arg_1->key_b);
+    return damage_constraint_is_loosened(local_0, arg_1->key_a, arg_1->key_b);
 }
 
+// Marks links with no sections or at least one flagged constraint that damage has not loosened.
 // @retail 0x1d6560
-void __stdcall function_1d6560(s_havok_component *component, s_physics_model_owner *owner, dword *mask)
+void __stdcall physics_model_build_link_mask(s_havok_component *component, s_physics_model_owner *owner, dword *mask)
 {
 	long i;
 
@@ -90,7 +91,7 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 			{
 				s_physics_entry_section *section = &entry->sections[j];
 
-				if ((section->flags & 1) && !function_1d6561(component, section))
+				if ((section->flags & 1) && !havok_component_is_constraint_loosened(component, section))
 				{
 					mask[i >> 5] |= 1 << (i & 31);
 					break;
@@ -102,7 +103,7 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 
 /* the collision layer of one of the object's rigid bodies, by object type */
 // @retail 0x1d69d0
-long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
+long havok_component_select_collision_layer(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
 	long object_index = component->object_index;
 	long type = ((s_physics_object_header *)g_4e0300->data)[object_index & 0xffff].type;
@@ -198,12 +199,12 @@ struct s_physics_body_groups
     s_physics_body_group groups[257];
 };
 
-bool function_db4c0(long object_index, long key_a, long key_b);
+bool damage_constraint_is_broken(long object_index, long key_a, long key_b);
 
 /* 0x1d6630 is a method of the component: retail passes it in ecx, the rest on the stack */
 struct s_physics_component_walk : s_havok_component
 {
-    void function_1d6630(s_physics_model_owner *owner, char const *kinds,
+    void physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *kinds,
         dword const *entry_mask, s_physics_body_groups *groups, void *context, long parent, long current,
         char *output, long *output_count, void *other_context, dword *visited, bool *active);
 };
@@ -218,16 +219,17 @@ static __forceinline bool entry_section_open(s_havok_component *component, s_phy
     for (long j = 0; j < entry->section_count; ++j)
     {
         s_physics_entry_section *section = &entry->sections[j];
-        bool section_open = !function_db540(component_object_index(component), section->key_a, section->key_b) &&
-            !function_db4c0(component_object_index(component), section->key_a, section->key_b);
+        bool section_open = !damage_constraint_is_loosened(component_object_index(component), section->key_a, section->key_b) &&
+            !damage_constraint_is_broken(component_object_index(component), section->key_a, section->key_b);
         if (section_open)
             return true;
     }
     return false;
 }
 
+// Follows intact links to collect bodies for a group, substituting enabled replacements and marking visits.
 // @retail 0x1d6630
-void s_physics_component_walk::function_1d6630(s_physics_model_owner *owner, char const *kinds,
+void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *kinds,
     dword const *entry_mask, s_physics_body_groups *groups, void *context, long parent, long current,
     char *output, long *output_count, void *other_context, dword *visited, bool *active)
 {
@@ -301,7 +303,7 @@ void s_physics_component_walk::function_1d6630(s_physics_model_owner *owner, cha
                 if (next == NONE)
                     *active = true;
                 else if (first_body != NONE)
-                    static_cast<s_physics_component_walk *>(component)->function_1d6630(owner, kinds, entry_mask, groups, context, current, next,
+                    static_cast<s_physics_component_walk *>(component)->physics_model_collect_linked_bodies(owner, kinds, entry_mask, groups, context, current, next,
                         output, output_count, other_context, visited, active);
             }
         }
@@ -369,9 +371,9 @@ public:
     c_physics_shape_list(c_havok_reference_counted **shapes, long count);
 };
 
-long __cdecl function_2dba80(s_physics_mass_array const *array, s_physics_mass *result);
-void function_141590(transform4x3f const *in, transform4x3f *out);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *out);
+long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array, s_physics_mass *result);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *out);
 extern transform4x3f *g_4687d0;
 
 PRIVATE __forceinline void physics_mass_frame(transform4x3f const *matrix, hkTransform *out)
@@ -408,8 +410,9 @@ PRIVATE __forceinline void physics_mass_copy(byte const *body, s_physics_mass_ar
     array->data[i].mass.inertia = *(hkRotation const *)(body + 0x50);
 }
 
+// Returns a shape and mass properties for the connected bodies, or null if the group is empty.
 // @retail 0x1d5ec0
-c_havok_reference_counted *__stdcall function_1d5ec0(s_havok_component *component,
+c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *component,
     s_physics_model_owner *owner, char const *kinds, char *output, long *output_count,
     s_physics_body_groups *groups, long current, dword *visited, real *mass,
     hkVector4 *center, hkRotation *inertia, bool *active, long *maximum,
@@ -419,8 +422,8 @@ c_havok_reference_counted *__stdcall function_1d5ec0(s_havok_component *componen
     *output_count = 0;
     *active = false;
     *mixed = false;
-    function_1d6560(component, owner, entry_mask);
-    static_cast<s_physics_component_walk *>(component)->function_1d6630(owner, kinds, entry_mask, groups, (void *)current, NONE,
+    physics_model_build_link_mask(component, owner, entry_mask);
+    static_cast<s_physics_component_walk *>(component)->physics_model_collect_linked_bodies(owner, kinds, entry_mask, groups, (void *)current, NONE,
         current, output, output_count, (void *)64, visited, active);
     long count = *output_count;
     if (count > 0)
@@ -482,8 +485,8 @@ c_havok_reference_counted *__stdcall function_1d5ec0(s_havok_component *componen
                 if (transformed)
                 {
                     transform4x3f inverse, relative;
-                    function_141590((transform4x3f *)(*(byte **)(render + 0x4c) + *(short *)body * 0x60 + 0x28), &inverse);
-                    function_142a60(root, &inverse, &relative);
+                    matrix4x3_invert((transform4x3f *)(*(byte **)(render + 0x4c) + *(short *)body * 0x60 + 0x28), &inverse);
+                    matrix4x3_concatenate(root, &inverse, &relative);
                     physics_mass_frame(&relative, &transform);
                     if (child->type() == 0x15)
                     {
@@ -513,7 +516,7 @@ c_havok_reference_counted *__stdcall function_1d5ec0(s_havok_component *componen
                 *maximum = *maximum > value ? *maximum : value;
                 flagged += ((dword)body[0x18] >> 2) & 1;
             }
-            function_2dba80(&array, &aggregate);
+            havok_parts_sum_mass_and_inertia(&array, &aggregate);
             *mass = aggregate.mass;
             *center = aggregate.center;
             c_physics_allocation_view *list_allocator = (c_physics_allocation_view *)g_480118;

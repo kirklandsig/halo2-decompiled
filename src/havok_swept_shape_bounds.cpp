@@ -4,7 +4,7 @@
 #include <xmmintrin.h>
 #include "child_shape_2dbfc0.h"
 
-class shape_2dbe10
+class c_havok_bounded_child_shape
 {
 public:
 	virtual void slot_0() {}
@@ -13,35 +13,35 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	virtual void box_around(void *transform, float tolerance, aabb_2dbe10 *out) {}
+	virtual void box_around(void *transform, float tolerance, s_havok_swept_bounds *out) {}
 };
 
-struct world_2dbe10
+struct s_havok_world_time_step
 {
 	char pad_0[0x150];
 	float time_step;
 };
 
-struct motion_2dbe10
+struct s_havok_body_linear_motion
 {
 	char pad_0[0x40];
 	__m128 velocity;
 };
 
-struct body_2dbe10
+struct s_havok_swept_shape_owner
 {
 	long field_0;
 	long field_4;
-	world_2dbe10 *world;
+	s_havok_world_time_step *world;
 	char pad_c[0x30];
-	motion_2dbe10 *motion;
+	s_havok_body_linear_motion *motion;
 };
 
 // @retail 0x2dbe10
-void c_2dbfc0::get_bounds(void *transform, float tolerance, aabb_2dbe10 *out)
+void c_havok_swept_shape::get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out)
 {
-	((shape_2dbe10 *)child)->box_around(transform, tolerance, out);
-	body_2dbe10 *owner = (body_2dbe10 *)field_34;
+	((c_havok_bounded_child_shape *)child)->box_around(transform, tolerance, out);
+	s_havok_swept_shape_owner *owner = (s_havok_swept_shape_owner *)field_34;
 	__m128 sweep;
 	if (owner && owner->world)
 	{

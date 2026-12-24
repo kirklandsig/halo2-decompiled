@@ -1,12 +1,12 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_07A8A0.CPP: the registered XNet keys and the secure addresses
+/* XNET_KEY_REGISTRY.CPP: the registered XNet keys and the secure addresses
    they give (lane D, outside its regions: the network session and observer
    register and resolve their keys through them). The key registry g_4cf7d4
-   is in unknown_07a9a0.cpp. */
+   is in network_session_codecs.cpp. */
 
-#include "unknown_11c920.h"
-#include "unknown_07aec0.h"
+#include "base_definitions.h"
+#include "network_address_checks.h"
 #include <xtl.h>
 
 struct s_xnet_registry_entry
@@ -70,7 +70,7 @@ bool transport_security_create_key(long local, long index, bool online)
 }
 
 // @retail 0x7adf0
-bool transport_security_get_address(long key_index, long local, const XNADDR *xnaddr, word port, s_type_99af70 *address)
+bool transport_security_get_address(long key_index, long local, const XNADDR *xnaddr, word port, s_network_address_and_port *address)
 {
 	s_xnet_registry_entry *entry = &g_4cf7d4[key_index];
 	bool result = false;
@@ -84,14 +84,15 @@ bool transport_security_get_address(long key_index, long local, const XNADDR *xn
 			address->ipv4_address = BYTE_SWAP_LONG(in_addr.s_addr);
 			address->port = port;
 			address->address_length = k_ipv4_address_length;
-			result = function_7af40(address);
+			result = transport_address_is_set(address);
 		}
 	}
 	return result;
 }
 
+// Turns a console's network address into a secure address with the given key, or with the first key that fits.
 // @retail 0x7ab10
-bool function_07ab10(long key_index, long local, word port, const XNADDR *xnaddr, s_type_99af70 *address)
+bool transport_security_find_address(long key_index, long local, word port, const XNADDR *xnaddr, s_network_address_and_port *address)
 {
 	if (key_index == NONE)
 	{

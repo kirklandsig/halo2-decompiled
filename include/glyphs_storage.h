@@ -2,11 +2,11 @@
 #define GLYPHS_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "font_render_cache.h"
 
 struct s_bitmap_view;
-union s_font_cursor_1f5c0
+union s_font_render_cursor
 {
     dword pair;
     struct { short next, x; } fields;
@@ -17,7 +17,7 @@ struct s_glyphs_storage
     byte field_0;
     byte unknown_1[0x1];
     short field_2;
-    s_font_cursor_1f5c0 field_4;
+    s_font_render_cursor field_4;
     short field_8;
     short field_a;
     s_bitmap_view * field_c;

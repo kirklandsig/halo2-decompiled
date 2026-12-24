@@ -970,18 +970,18 @@ for n in range(1, 13):                # a frame every 0.3 s, its number in the n
 for d in ("z", "n"):
     os.rmdir(os.path.join(root, d))
 with open(os.path.join(out, "run.txt"), "w") as f:
-    f.write("image-run.elf linked; the run stopped at signal 11 in function_31c100+0x2d "
-            "(src/unknown_31c100.cpp): a write at address 0x10; files the run opened: "
+    f.write("image-run.elf linked; the run stopped at signal 11 in havok_island_solve_constraints+0x2d "
+            "(src/havok_island_constraint_solver.cpp): a write at address 0x10; files the run opened: "
             "d: 3 files (secret_name.map)\n")
     f.write("pad\truntime\t8.00 s (line 6): start-button down (at 8.4 s of the run)\t\t\n")
     f.write("pad\truntime\t11.00 s (line 6): start-button up (at 11.5 s of the run)\t\t\n")
     f.write("pad\truntime\t12.00 s (line 7, read 61): dpad-down tap (at 12.5 s of the run)\t\t\n")
     f.write("pad\truntime\t13.00 s (line 9, tick 525 of level 3): pad 2: a-button tap (at 13.5 s of the run)\t\t\n")
     f.write("pad\truntime\t14.00 s (line 8, level 3, its tick 0): mark (at 14.5 s of the run)\t\t\n")
-    f.write("signal\t11\tfunction_31c100+0x2d (src/unknown_31c100.cpp)\ta write at address 0x10\t\n")
+    f.write("signal\t11\thavok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)\ta write at address 0x10\t\n")
     f.write("stack\t\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
     f.write("frame\t1\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
-    f.write("frame\t2\tsimulation_316a20::function_316a20+0x1f1 (src/unknown_316a20.cpp)\t\t\n")
+    f.write("frame\t2\tc_havok_island_integrator::havok_island_integrate+0x1f1 (src/havok_island_integration.cpp)\t\t\n")
 with open(os.path.join(out, "script-bodies.txt"), "w") as f:
     f.write("script 0 type 0 return 4\n")
 with open(os.path.join(out, "progress.tsv"), "w") as f:
@@ -1040,9 +1040,9 @@ def harness_whole_run():
     assert s["reached"]["draw calls"] == 40
     stop = s["stop"]
     assert stop["signal"] == 11 and stop["what"] == "a write at address 0x10"
-    assert stop["at"]["function"] == "function_31c100" and stop["at"]["offset"] == "0x2d"
-    assert stop["at"]["source"] == "src/unknown_31c100.cpp"
-    assert [c["function"] for c in stop["chain"]] == ["function_3193c0", "simulation_316a20::function_316a20"]
+    assert stop["at"]["function"] == "havok_island_solve_constraints" and stop["at"]["offset"] == "0x2d"
+    assert stop["at"]["source"] == "src/havok_island_constraint_solver.cpp"
+    assert [c["function"] for c in stop["chain"]] == ["function_3193c0", "c_havok_island_integrator::havok_island_integrate"]
     assert s["gamepad"][0]["note"] == "title screen" and s["gamepad"][0]["run second"] == 8.4
     # a step timed in the game's reads (the log form) keeps its read
     assert "read" not in s["gamepad"][0]
@@ -1063,7 +1063,7 @@ def harness_whole_run():
     report = open(os.path.join(run_dir, "report.txt")).read()
     for secret in ("secret_name", "other_secret"):
         assert secret not in report and secret not in json.dumps(rep), "a map file named in the report"
-    assert "function_31c100+0x2d (src/unknown_31c100.cpp)" in report
+    assert "havok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)" in report
     assert "pad 2: a-button tap" in report and "tick 525 of level 3" in report
     # the letters stay with their maps from run to run
     letters = run.MapLetters(os.path.join(work, "play", "map-letters.tsv"))
@@ -1071,7 +1071,7 @@ def harness_whole_run():
     # the report again from the kept files
     code, text = capture(["--name", "w", "--tag", "t", "--report-only", "--out", os.path.join(work, "play"),
                           "--port-out", os.path.join(work, "port-out"), "--link", fake])
-    assert code == 0 and "function_31c100" in text
+    assert code == 0 and "havok_island_solve_constraints" in text
     # the clean-up: frames and roots go, reports stay
     assert run.clean(os.path.join(work, "play")) >= 1
     assert not os.path.exists(os.path.join(run_dir, "frames"))
@@ -1100,9 +1100,9 @@ def ended_row():
     assert s["ended"] == {"kind": "exit", "words": "the program ended through exit with status 3 after 9 s"}
     s = stop_of("b", [], note)
     assert s["text"] == "the run ended by itself with status 3 after 9 s" and "ended" not in s, s
-    s = stop_of("c", [("signal", "11", "function_31c100+0x2d (src/unknown_31c100.cpp)", "a fault"),
+    s = stop_of("c", [("signal", "11", "havok_island_solve_constraints+0x2d (src/havok_island_constraint_solver.cpp)", "a fault"),
                       ("ended", "signal", "signal 11 in the game's code")], note)
-    assert s["signal"] == 11 and s["at"]["function"] == "function_31c100", s
+    assert s["signal"] == 11 and s["at"]["function"] == "havok_island_solve_constraints", s
     assert s["ended"]["kind"] == "signal", s
     s = stop_of("d", [("ended", "time limit")], note)
     assert s["text"] == "time limit" and s["ended"]["words"] == "", s
@@ -1560,12 +1560,12 @@ def time_per_frame():
     milliseconds per frame, the game's call into the port, stale return
     addresses ('?') left out, and the frame loop named once."""
     key = "calls (innermost first; ? a return address that may be stale)"
-    loop = " <- function_2234e0+0x2a3 (src/a.cpp) <- function_12b450+0x31d (src/b.cpp) <- main+0x28 (port/link/start.cpp)"
+    loop = " <- render_draw_game_views+0x2a3 (src/a.cpp) <- main_loop_run_frame+0x31d (src/b.cpp) <- main+0x28 (port/link/start.cpp)"
     flush = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
     draw = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
-            "function_4daa0+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- function_2b790+0x1 (src/d.cpp)"
+            "geometry_part_draw_triangles+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- render_player_view+0x1 (src/d.cpp)"
             + loop)
-    game = "function_2b790+0x40 (src/d.cpp)" + loop
+    game = "render_player_view+0x40 (src/d.cpp)" + loop
     samples = []
     for i in range(40):
         t = 10 + i * 0.5
@@ -1578,13 +1578,13 @@ def time_per_frame():
                 {"seconds": "29.50", "frames presented": "139"}, {"seconds": "40.00", "frames presented": "150"}]
     ft = run.frame_time(samples, progress, 10.0, 29.5)
     assert ft["frames"] == 39 and ft["samples"] == 40 and abs(ft["ms per frame"] - 500.0) < 0.1, ft
-    assert ft["in every sample"] == ["function_12b450", "function_2234e0"], ft["in every sample"]
+    assert ft["in every sample"] == ["main_loop_run_frame", "render_draw_game_views"], ft["in every sample"]
     calls = dict((t["name"], (t["share"], t["ms per frame"])) for t in ft["game call into the port"])
     assert calls["c_text_widget::v4+0x1a8 -> port_vk_flush"] == (50.0, 250.0), calls
-    assert calls["function_4daa0+0x2cd -> _D3DDevice_DrawIndexedVertices@12"] == (25.0, 125.0), calls
+    assert calls["geometry_part_draw_triangles+0x2cd -> _D3DDevice_DrawIndexedVertices@12"] == (25.0, 125.0), calls
     assert calls["function_9+0x1 itself (game code)"] == (25.0, 125.0), calls
     under = dict((t["name"], t["share"]) for t in ft["under game function"])
-    assert under["function_2b790"] == 50.0 and "old_function" not in under, under
+    assert under["render_player_view"] == 50.0 and "old_function" not in under, under
     doing = dict((t["name"], t["share"]) for t in ft["doing"])
     assert doing == {"waiting": 50.0, "running": 50.0}, doing
     text = "\n".join(run.frame_time_text(ft))
@@ -4207,7 +4207,7 @@ class ToyAim:
 
     @staticmethod
     def stretched(drive, x, y):
-        """The two axes as the game has them after its dead zone and both its stretches (function_217c40, 185be0)."""
+        """The two axes as the game has them after its dead zone and both its stretches (input_apply_layouts, 185be0)."""
         x, y = (0.0 if abs(v) <= drive.STICK_DEAD else
                 math.copysign((abs(v) - drive.STICK_DEAD) / (1.0 - drive.STICK_DEAD), v) for v in (x, y))
         if x or y:

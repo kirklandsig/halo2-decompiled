@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
@@ -38,10 +38,10 @@ struct s_score_sort_context
 	bool fallback;
 };
 
-bool function_15db80(long team);
-bool function_161e10(long team);
-bool function_15db30(long player_index);
-bool function_15eaf0();
+bool game_engine_team_is_eliminated(long team);
+bool game_engine_team_has_players(long team);
+bool player_is_out_of_lives(long player_index);
+bool game_engine_is_team_game();
 
 /* whether the current game engine plays in teams */
 PRIVATE inline bool score_has_teams(void)
@@ -52,8 +52,9 @@ PRIVATE inline bool score_has_teams(void)
 	return result;
 }
 
+// Compares two teams by one criterion such as participation, elimination, score or team index.
 // @retail 0x23f990
-long function_23f990(long first, long second, char criterion, bool fallback)
+long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
 	c_engine_peer *engine = g_55e4d0[g_4e9ae8->engine_index];
 	s_score_table *table = 0;
@@ -65,10 +66,10 @@ long function_23f990(long first, long second, char criterion, bool fallback)
 		switch (criterion)
 		{
 		case 10:
-			result = (function_161e10(second) ? 1L : 0L) - (function_161e10(first) ? 1L : 0L);
+			result = (game_engine_team_has_players(second) ? 1L : 0L) - (game_engine_team_has_players(first) ? 1L : 0L);
 			break;
 		case 11:
-			result = (long)!function_15db80(second) - (long)!function_15db80(first);
+			result = (long)!game_engine_team_is_eliminated(second) - (long)!game_engine_team_is_eliminated(first);
 			break;
 		case 12:
 			result = table->teams[second].values[7] - table->teams[first].values[7];
@@ -98,24 +99,26 @@ long function_23f990(long first, long second, char criterion, bool fallback)
 	return result;
 }
 
+// Applies ranking criteria in sequence until one separates the teams or returns zero for a tie.
 // @retail 0x23fba0
-long function_23fba0(const byte *criteria, long first, long second, bool fallback)
+long game_engine_compare_teams(const byte *criteria, long first, long second, bool fallback)
 {
 	long result = 0;
 	for (dword i = 0; criteria[i] != 0xff; i++)
 	{
-		result = function_23f990(first, second, criteria[i], fallback);
+		result = game_engine_compare_team_criterion(first, second, criteria[i], fallback);
 		if (result)
 			break;
 	}
 	return result;
 }
 
+// Tells the sorter whether the first team belongs after the second under the supplied ranking rules.
 // @retail 0x23fc10
-bool __stdcall function_23fc10(word first, word second, const void *context)
+bool __stdcall scoreboard_team_is_after(word first, word second, const void *context)
 {
 	const s_score_sort_context *sort = (const s_score_sort_context *)context;
-	return function_23fba0(sort->criteria, (short)first, (short)second, sort->fallback) > 0;
+	return game_engine_compare_teams(sort->criteria, (short)first, (short)second, sort->fallback) > 0;
 }
 
 struct s_score_player_view
@@ -137,8 +140,9 @@ PRIVATE inline s_score_player_view *score_player_at(long identifier)
 	return (s_score_player_view *)g_4e8c24->data + (identifier & 0xffff);
 }
 
+// Compares two players by one criterion using player status, individual statistics or their teams.
 // @retail 0x23f760
-long __stdcall function_23f760(long first, long second, char criterion, bool fallback)
+long __stdcall game_engine_compare_player_criterion(long first, long second, char criterion, bool fallback)
 {
 	s_score_table *table = 0;
 	if (g_55e4d0[g_4e9ae8->engine_index])
@@ -149,7 +153,7 @@ long __stdcall function_23f760(long first, long second, char criterion, bool fal
 	switch (criterion)
 	{
 	case 0:
-		if (!function_15eaf0())
+		if (!game_engine_is_team_game())
 			result = score_inactive_player_order(a, b);
 		break;
 	case 1:
@@ -160,7 +164,7 @@ long __stdcall function_23f760(long first, long second, char criterion, bool fal
 		}
 		break;
 	case 2:
-		result = (long)!function_15db30(second) - (long)!function_15db30(first);
+		result = (long)!player_is_out_of_lives(second) - (long)!player_is_out_of_lives(first);
 		break;
 	case 3:
 		{
@@ -189,30 +193,32 @@ long __stdcall function_23f760(long first, long second, char criterion, bool fal
 		result = table->players[second & 0xffff].values[8] - table->players[first & 0xffff].values[8];
 		break;
 	case 10: case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
-		result = function_23f990(a->team, b->team, criterion, fallback);
+		result = game_engine_compare_team_criterion(a->team, b->team, criterion, fallback);
 		break;
 	}
 	return result;
 }
 
+// Applies ranking criteria in sequence until one separates the players or returns zero for a tie.
 // @retail 0x23fb60
-long function_23fb60(const byte *criteria, long first, long second, bool fallback)
+long game_engine_compare_players(const byte *criteria, long first, long second, bool fallback)
 {
 	long result = 0;
 	for (dword i = 0; criteria[i] != 0xff; i++)
 	{
-		result = function_23f760(first, second, criteria[i], fallback);
+		result = game_engine_compare_player_criterion(first, second, criteria[i], fallback);
 		if (result)
 			break;
 	}
 	return result;
 }
 
+// Tells the sorter whether the first player belongs after the second under the supplied ranking rules.
 // @retail 0x23fbe0
-bool __stdcall function_23fbe0(long first, long second, const void *context)
+bool __stdcall scoreboard_player_is_after(long first, long second, const void *context)
 {
 	const s_score_sort_context *sort = (const s_score_sort_context *)context;
-	return function_23fb60(sort->criteria, first, second, sort->fallback) > 0;
+	return game_engine_compare_players(sort->criteria, first, second, sort->fallback) > 0;
 }
 
 PRIVATE const byte g_459cec[] = {0, 2, 3, 10, 12, 14, 18, 4, 6, 0xff};
@@ -241,8 +247,9 @@ PRIVATE inline const byte *score_criteria(long mode)
 	return criteria;
 }
 
+// Compares a team with every other team slot and returns twice the number ahead plus one for a tie.
 // @retail 0x23f360
-long function_23f360(long team, long mode)
+long game_engine_get_team_rank(long team, long mode)
 {
 	long tied = 0;
 	long better = 0;
@@ -252,7 +259,7 @@ long function_23f360(long team, long mode)
 	{
 		if (team != i)
 		{
-			long order = function_23fba0(criteria, team, i, false);
+			long order = game_engine_compare_teams(criteria, team, i, false);
 			if (order > 0)
 				better++;
 			else if (order == 0)
@@ -263,8 +270,9 @@ long function_23f360(long team, long mode)
 	return (tied > 0) + 2 * better;
 }
 
+// Counts teams ahead in the sorted display and returns twice that count plus one for a tie.
 // @retail 0x23fd10
-long function_23fd10(long mode, long team, const s_score_display *display)
+long scoreboard_get_team_rank(long mode, long team, const s_score_display *display)
 {
 	long better = 0;
 	long tied = 0;
@@ -274,7 +282,7 @@ long function_23fd10(long mode, long team, const s_score_display *display)
 		long other = display->teams[i];
 		if (team != other)
 		{
-			long order = function_23fba0(criteria, team, other, false);
+			long order = game_engine_compare_teams(criteria, team, other, false);
 			if (order > 0)
 				better++;
 			else if (order == 0)
@@ -286,8 +294,9 @@ long function_23fd10(long mode, long team, const s_score_display *display)
 	return (tied > 0) + 2 * better;
 }
 
+// Counts players ahead in the sorted display and returns twice that count plus one for a tie.
 // @retail 0x23fc40
-long function_23fc40(long mode, long player, const s_score_display *display)
+long scoreboard_get_player_rank(long mode, long player, const s_score_display *display)
 {
 	long better = 0;
 	long tied = 0;
@@ -301,7 +310,7 @@ long function_23fc40(long mode, long player, const s_score_display *display)
 			const byte *criterion = criteria;
 			while (*criterion != 0xff)
 			{
-				order = function_23f760(player, other, *criterion, false);
+				order = game_engine_compare_player_criterion(player, other, *criterion, false);
 				if (order)
 					break;
 				criterion++;
@@ -342,8 +351,9 @@ PRIVATE __forceinline byte *score_next_entry(s_record_pool *data, long *cursor, 
 	return entry;
 }
 
+// Returns twice the number of better players plus one for a tie, skipping players on the excluded team.
 // @retail 0x23f260
-long function_23f260(long player, long excluded_team, long mode)
+long game_engine_get_player_rank(long player, long excluded_team, long mode)
 {
 	long better = 0;
 	long tied = 0;
@@ -356,7 +366,7 @@ long function_23f260(long player, long excluded_team, long mode)
 	{
 		if (player != other && ((s_score_player_view *)entry)->team != (short)excluded_team)
 		{
-			long order = function_23fb60(criteria, player, other, false);
+			long order = game_engine_compare_players(criteria, player, other, false);
 			if (order > 0)
 				better++;
 			else if (order == 0)
@@ -376,8 +386,9 @@ PRIVATE inline bool score_team_present(long team)
 	return result;
 }
 
+// Sorts players and active teams by the selected criteria and records each rank with its tie flag.
 // @retail 0x23f3e0
-void function_23f3e0(s_score_display *display, long mode, bool fallback)
+void game_engine_build_standings(s_score_display *display, long mode, bool fallback)
 {
 	const byte *criteria = score_criteria(mode);
 	s_record_pool *data = g_4e8c24;
@@ -393,9 +404,9 @@ void function_23f3e0(s_score_display *display, long mode, bool fallback)
 	player_context.criteria = criteria;
 	player_context.fallback = fallback;
 	c_array_sorter sorter;
-	sorter.sort_4byte(display->players, display->player_count, function_23fbe0, &player_context);
+	sorter.sort_4byte(display->players, display->player_count, scoreboard_player_is_after, &player_context);
 	for (long i = 0; i < display->player_count; i++)
-		display->player_ranks[i] = (char)function_23fc40(mode, display->players[i], display);
+		display->player_ranks[i] = (char)scoreboard_get_player_rank(mode, display->players[i], display);
 	if (score_has_teams())
 	{
 		for (long team = 0; team < 8; team += 4)
@@ -412,9 +423,9 @@ void function_23f3e0(s_score_display *display, long mode, bool fallback)
 		s_score_sort_context team_context;
 		team_context.criteria = criteria;
 		team_context.fallback = fallback;
-		sorter.sort_2byte((word *)display->teams, display->team_count, function_23fc10, &team_context);
+		sorter.sort_2byte((word *)display->teams, display->team_count, scoreboard_team_is_after, &team_context);
 		for (long j = 0; j < display->team_count; j++)
-			display->team_ranks[j] = (char)function_23fd10(mode, display->teams[j], display);
+			display->team_ranks[j] = (char)scoreboard_get_team_rank(mode, display->teams[j], display);
 	}
 }
 
@@ -446,8 +457,9 @@ PRIVATE inline char score_player_rank(const s_score_display *display, long ident
 	return (char)rank;
 }
 
+// Compares old and new ranks and sends events for players or teams gaining, losing or tying for the lead.
 // @retail 0x23fdd0
-void __stdcall function_23fdd0(const s_score_display *previous, const s_score_display *current)
+void __stdcall game_engine_send_lead_events(const s_score_display *previous, const s_score_display *current)
 {
 	bool teams = false;
 	if (g_55e4d0[g_4e9ae8->engine_index])
@@ -524,16 +536,17 @@ void __stdcall function_23fdd0(const s_score_display *previous, const s_score_di
 	}
 }
 
+// Rebuilds round standings when marked for update, reports changes in the lead and saves the new standings.
 // @retail 0x23f6e0
-void function_23f6e0()
+void game_engine_refresh_round_leaders()
 {
 	s_score_display display;
 	s_mp_globals *globals = g_4e9ae8;
 	if (g_55e4d0[globals->engine_index] && globals->w6c == 1 &&
 		(g_4e6948->mode == 4 || globals->lc04 == 1) && (*(dword *)globals & 0x20))
 	{
-		function_23f3e0(&display, 0, false);
-		function_23fdd0((s_score_display *)((byte *)g_4e9ae8 + 0x74), &display);
+		game_engine_build_standings(&display, 0, false);
+		game_engine_send_lead_events((s_score_display *)((byte *)g_4e9ae8 + 0x74), &display);
 		memcpy((byte *)g_4e9ae8 + 0x74, &display, sizeof(display));
 		*(dword *)g_4e9ae8 &= ~0x20;
 	}

@@ -6,47 +6,50 @@
 
 #include "lane_b_constraint_entities.h"
 
-ELEMENTS_2D91D0(pointers_30be00, void *);
+ELEMENTS_2D91D0(s_havok_contact_listener_array, void *);
 
+// Appends a constraint to the list of objects listening for removal or destruction of the entity.
 // @retail 0x30bdc0
-void class_30bdc0::function_30bdc0(long value)
+void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long value)
 {
 	words.append(value);
 }
 
-struct s_1d1540
+struct s_havok_body_contact_listeners
 {
 	char unknown0[0x70];
-	pointers_30be00 pointers;
+	s_havok_contact_listener_array pointers;
 
-	void function_30be00(void *arg_0);
+	void havok_body_add_activation_listener(void *arg_0);
 };
 
+// Adds a listener for changes in the activation state of the body.
 // @retail 0x30be00
-void s_1d1540::function_30be00(void *arg_0)
+void s_havok_body_contact_listeners::havok_body_add_activation_listener(void *arg_0)
 {
 	pointers.append(arg_0);
 }
 
-struct s_47f048_object
+struct s_havok_body_observer_list
 {
 	char unknown0[0x60];
 	words_30bdc0 words;
 
-	void function_30be40(long value);
+	void havok_body_add_contact_listener(long value);
 };
 
+// Adds an observer for contact additions, removals and updates on the body.
 // @retail 0x30be40
-void s_47f048_object::function_30be40(long value)
+void s_havok_body_observer_list::havok_body_add_contact_listener(long value)
 {
 	words.append(value);
 }
 
 // sets the object from the description, with the byte and the word it adds
 // @retail 0x30be80
-void class_30bd90::function_30be80(description_30bd90 const *description)
+void c_havok_entity_configuration::havok_entity_apply_description(s_havok_entity_description const *description)
 {
-	function_3124c0(description);
+	havok_world_object_apply_properties(description);
 	field_48 = description->field_18;
 	field_5c = description->field_1a;
 }

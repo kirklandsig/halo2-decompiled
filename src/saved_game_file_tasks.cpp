@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_2ACCD0.CPP: saved game files on the Xbox hard disk: signed reads
+/* SAVED_GAME_FILE_TASKS.CPP: saved game files on the Xbox hard disk: signed reads
    and writes run as asynchronous tasks, and copying files */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
-#include "unknown_2accd0.h"
+#include "saved_game_file_tasks.h"
 #include "async.h"
 #include "language.h"
 #include "saved_game_storage.h"
@@ -59,22 +59,22 @@ struct s_saved_game_file_read_parameters
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 const char *saved_game_type_get_storage_name(long type);
-long function_217480(long type);
-char *function_122810(char *path, const char *name);
-char *function_11c9c0(char *buffer, long maximum_count, const char *format, ...);
-bool function_1249f0(long memory_unit, char *drive_letter);
-bool function_1367d0(s_type_acf665 *file);
-bool file_ref_truncate(s_type_acf665 *file, dword position);
+long saved_game_type_size_bytes(long type);
+char *string_append_suffix(char *path, const char *name);
+char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
+bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
+bool file_ref_create_on_disk(s_file_path_record *file);
+bool file_ref_truncate(s_file_path_record *file, dword position);
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location);
-bool function_2168b0(long flags, s_saved_game_file_location *location);
+bool saved_game_file_set_location(long flags, s_saved_game_file_location *location);
 
 /* the root of the memory unit a saved game file is on, or the hard disk's */
 inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)
 {
 	char drive_letter;
-	if (function_1249f0((file->flags >> 4) & 0xf, &drive_letter))
+	if (memory_unit_get_drive_letter((file->flags >> 4) & 0xf, &drive_letter))
 	{
-		function_11c9c0(root, 8, "%c:\\", drive_letter);
+		string_format_bounded(root, 8, "%c:\\", drive_letter);
 	}
 	else
 	{
@@ -82,51 +82,51 @@ inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)
 	}
 }
 
-void saved_game_file_read(s_type_acf665 *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
-void saved_game_file_write(s_type_acf665 *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
+void saved_game_file_read(s_file_path_record *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
+void saved_game_file_write(s_file_path_record *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
 
-inline char *function_x91aa57(char *destination, const char *source, dword size)
+inline char *string_copy_bounded(char *destination, const char *source, dword size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
 	return destination;
 }
 
-inline void function_x454397(s_type_acf665 *file)
+inline void file_ref_clear(s_file_path_record *file)
 {
 	memset(file, 0, sizeof(*file));
 	file->signature = FILE_REFERENCE_SIGNATURE;
 	file->location = NONE;
 }
 
-inline void function_x73bce5(s_type_acf665 *file, const char *name)
+inline void file_ref_set_name(s_file_path_record *file, const char *name)
 {
 	if (file->flags & 1)
 	{
-		function_1373c0(file->path);
+		file_path_string_cut_last_part(file->path);
 	}
-	function_137320(file->path, name);
+	file_path_append_name(file->path, name);
 	file->flags |= 1;
 }
 
-inline void function_xbb02d2(s_type_acf665 *file, const char *path)
+inline void file_ref_initialize_path(s_file_path_record *file, const char *path)
 {
-	function_x454397(file);
-	function_x73bce5(file, path);
+	file_ref_clear(file);
+	file_ref_set_name(file, path);
 }
 
 /* Bungie's argument order */
-inline bool function_xe8ca68(s_type_acf665 *file, dword size, const void *buffer)
+inline bool file_ref_write_buffer(s_file_path_record *file, dword size, const void *buffer)
 {
-	return function_136d00(file, size, buffer);
+	return file_ref_write(file, size, buffer);
 }
 
-inline bool function_xab2909(s_type_acf665 *file, dword size, bool silent, void *buffer)
+inline bool file_ref_read_buffer(s_file_path_record *file, dword size, bool silent, void *buffer)
 {
 	return file_ref_read(file, size, buffer, silent);
 }
 
-inline bool function_x8231f3(s_type_acf665 *file)
+inline bool file_ref_close_and_reset(s_file_path_record *file)
 {
 	bool success = false;
 	if (CloseHandle(file->handle))
@@ -147,11 +147,11 @@ inline bool function_x8231f3(s_type_acf665 *file)
 PRIVATE long __stdcall saved_game_file_read_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
 	s_saved_game_file_read_parameters *parameters = (s_saved_game_file_read_parameters *)parameters_view;
-	s_type_acf665 file;
+	s_file_path_record file;
 
 	parameters->task->succeeded = false;
 	parameters->task->state = 4;
-	function_xbb02d2(&file, parameters->task->path);
+	file_ref_initialize_path(&file, parameters->task->path);
 	saved_game_file_read(&file, parameters->buffer, parameters->size, parameters->non_roamable, parameters->task);
 	return 1;
 }
@@ -169,7 +169,7 @@ bool saved_game_file_read_begin(void *buffer, dword size, bool non_roamable, s_s
 	parameters.task = task;
 	task->succeeded = false;
 	task->progress = -1.0f;
-	function_x91aa57(task_path, path, sizeof(task->path));
+	string_copy_bounded(task_path, path, sizeof(task->path));
 	return async_task_add_work(saved_game_file_read_work, sizeof(parameters), &parameters, 2, &task->done) != NONE;
 }
 
@@ -197,14 +197,14 @@ PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *param
 		if (!error)
 		{
 			char path[0x100];
-			s_type_acf665 s_type_acf665;
+			s_file_path_record s_file_path_record;
 
 			parameters->task->state = 4;
 			path[0] = 0;
 			saved_game_file_get_path(file, path);
-			function_x454397(&s_type_acf665);
-			function_x73bce5(&s_type_acf665, path);
-			saved_game_file_write(&s_type_acf665, parameters->buffer, parameters->size, parameters->non_roamable, parameters->task);
+			file_ref_clear(&s_file_path_record);
+			file_ref_set_name(&s_file_path_record, path);
+			saved_game_file_write(&s_file_path_record, parameters->buffer, parameters->size, parameters->non_roamable, parameters->task);
 		}
 	}
 	else if (error)
@@ -297,27 +297,27 @@ bool saved_game_file_copy_create(s_saved_game_file *file)
 	wchar_t name[0x80];
 	char file_path[0x100];
 	s_saved_game_file_id id;
-	s_type_acf665 s_type_acf665;
+	s_file_path_record s_file_path_record;
 
 	name[0] = 0;
-	function_216da0(type, name, file->display_name, language);
+	saved_game_format_display_name(type, name, file->display_name, language);
 	if (saved_game_file_create_directory(file, name, path))
 	{
 		dword error;
 
 		file_path[0] = 0;
-		function_x91aa57(id.data, path, sizeof(id.data));
-		function_x91aa57(file_path, id.data, sizeof(file_path));
-		function_122810(file_path, saved_game_type_get_storage_name(type));
-		function_xbb02d2(&s_type_acf665, file_path);
-		if (function_1367d0(&s_type_acf665) && function_136970(&s_type_acf665, 2, &error))
+		string_copy_bounded(id.data, path, sizeof(id.data));
+		string_copy_bounded(file_path, id.data, sizeof(file_path));
+		string_append_suffix(file_path, saved_game_type_get_storage_name(type));
+		file_ref_initialize_path(&s_file_path_record, file_path);
+		if (file_ref_create_on_disk(&s_file_path_record) && file_ref_open(&s_file_path_record, 2, &error))
 		{
-			if (file_ref_truncate(&s_type_acf665, function_217480(type)))
+			if (file_ref_truncate(&s_file_path_record, saved_game_type_size_bytes(type)))
 			{
 				*(s_saved_game_file_id *)file->location.name = id;
 				result = true;
 			}
-			function_136bb0(&s_type_acf665);
+			file_ref_close(&s_file_path_record);
 		}
 	}
 	return result;
@@ -369,8 +369,8 @@ bool file_copy_open(s_saved_game_file *copy, bool *exists)
 	char source_path[0x100];
 	char destination_path[0x100];
 
-	function_x91aa57(source_path, copy->id.data, sizeof(source_path));
-	function_122810(source_path, "auxilary.bin");
+	string_copy_bounded(source_path, copy->id.data, sizeof(source_path));
+	string_append_suffix(source_path, "auxilary.bin");
 	copy->source = CreateFileA(source_path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
 	if (copy->source == INVALID_HANDLE_VALUE)
 	{
@@ -379,8 +379,8 @@ bool file_copy_open(s_saved_game_file *copy, bool *exists)
 		goto done;
 	}
 
-	function_x91aa57(destination_path, copy->location.name, sizeof(destination_path));
-	function_122810(destination_path, "auxilary.bin");
+	string_copy_bounded(destination_path, copy->location.name, sizeof(destination_path));
+	string_append_suffix(destination_path, "auxilary.bin");
 	copy->destination = CreateFileA(destination_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
 	if (copy->destination != INVALID_HANDLE_VALUE)
 	{
@@ -427,7 +427,7 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 		// a store through a pointer keeps retail's order against the flags load
 		char *language = &file->location.language;
 		*language = (char)get_current_language();
-		function_2168b0(file->flags, &file->location);
+		saved_game_file_set_location(file->flags, &file->location);
 	}
 	else
 	{
@@ -544,7 +544,7 @@ inline void saved_game_file_build_path(char *path, const char *folder, long type
 {
 	strncpy(path, folder, 0x100);
 	path[0xff] = 0;
-	function_122810(path, saved_game_type_get_storage_name(type));
+	string_append_suffix(path, saved_game_type_get_storage_name(type));
 }
 
 // @retail 0x2ad760
@@ -714,7 +714,7 @@ bool signed_file_read_begin(const char *path, void *header, dword header_size, v
 	task->succeeded = false;
 	task->progress = 0.0f;
 	task->state = 4;
-	function_x91aa57(task->path, path, sizeof(task->path));
+	string_copy_bounded(task->path, path, sizeof(task->path));
 	parameters.header = header;
 	parameters.header_size = header_size;
 	parameters.body = (byte *)body;
@@ -911,7 +911,7 @@ bool signed_file_write_begin(const char *path, void *header, dword header_size, 
 	task->succeeded = false;
 	task->progress = -1.0f;
 	task->state = 4;
-	function_x91aa57(task->path, path, sizeof(task->path));
+	string_copy_bounded(task->path, path, sizeof(task->path));
 	parameters.state = _signed_file_write_header;
 	parameters.header = header;
 	parameters.header_size = header_size;
@@ -926,14 +926,14 @@ bool signed_file_write_begin(const char *path, void *header, dword header_size, 
 }
 
 // @retail 0x2adf70
-void saved_game_file_read(s_type_acf665 *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
+void saved_game_file_read(s_file_path_record *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
 {
 	dword error;
 
-	if (function_136970(file, 0x11, &error))
+	if (file_ref_open(file, 0x11, &error))
 	{
 		task->state = 3;
-		if (function_xab2909(file, size, true, buffer))
+		if (file_ref_read_buffer(file, size, true, buffer))
 		{
 			HANDLE signature_handle = XCalculateSignatureBegin(non_roamable ? XCALCSIG_FLAG_NON_ROAMABLE : 0);
 			if (signature_handle != INVALID_HANDLE_VALUE)
@@ -951,19 +951,19 @@ void saved_game_file_read(s_type_acf665 *file, void *buffer, dword size, bool no
 				}
 			}
 		}
-		function_x8231f3(file);
+		file_ref_close_and_reset(file);
 	}
 }
 
 // @retail 0x2ae090
-void saved_game_file_write(s_type_acf665 *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
+void saved_game_file_write(s_file_path_record *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
 {
 	dword error;
 
-	if (function_136970(file, 2, &error))
+	if (file_ref_open(file, 2, &error))
 	{
 		task->state = 2;
-		if (function_xe8ca68(file, size, buffer))
+		if (file_ref_write_buffer(file, size, buffer))
 		{
 			HANDLE signature_handle = XCalculateSignatureBegin(non_roamable ? XCALCSIG_FLAG_NON_ROAMABLE : 0);
 			if (signature_handle != INVALID_HANDLE_VALUE)
@@ -979,6 +979,6 @@ void saved_game_file_write(s_type_acf665 *file, void *buffer, dword size, bool n
 				}
 			}
 		}
-		function_x8231f3(file);
+		file_ref_close_and_reset(file);
 	}
 }

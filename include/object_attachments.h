@@ -5,7 +5,7 @@
 #define OBJECT_ATTACHMENTS_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* an object: the next child of its parent, its own first child, the node of
    the parent it is attached to, its position, and the flag that rebuilds its

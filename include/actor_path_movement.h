@@ -1,23 +1,23 @@
-/* UNKNOWN_1E3920.H: the actor (0x888 bytes, g_4f55f0) as the movement code of
+/* ACTOR_PATH_MOVEMENT.H: the actor (0x888 bytes, g_4f55f0) as the movement code of
    0x1f0000..0x1fffff sees it (lane B). slot_handler.h's s_actor_view is the
    slot handlers' view of the same element; the two are not folded together
    yet because they disagree at two places: path[3] (0x59c..0x5b8) here covers
    s_actor_view's unknown5ac..unknown5b6, and unknown6fe here lies inside
    s_actor_view's dword unknown6fc. Elsewhere their offsets agree. */
 
-#ifndef UNKNOWN_1E3920_H
-#define UNKNOWN_1E3920_H
+#ifndef ACTOR_PATH_MOVEMENT_H
+#define ACTOR_PATH_MOVEMENT_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
-#include "unknown_20fe20.h"
+#include "path_point_positions.h"
 #include "path.h"
 
 /* a point of the actor's path (0x1c bytes, from +0x548) */
 struct s_actor_path_point
 {
-	s_type_c3b527 node;
+	s_path_node_position node;
 	byte unknown10[0x1c - 0x10];
 };
 
@@ -75,7 +75,7 @@ struct s_actor_moving
 	byte unknown4af[0x4b8 - 0x4af];
 	union
 	{
-		s_type_c3b527 unknown4b8;
+		s_path_node_position unknown4b8;
 		s_reference unknown4b8_reference;
 	};
 	byte unknown4c8[0x4cc - 0x4c8];
@@ -83,14 +83,14 @@ struct s_actor_moving
 	byte unknown4d0[0x4e8 - 0x4d0];
 	bool unknown4e8;
 	byte unknown4e9[0x4ec - 0x4e9];
-	s_type_c3b527 unknown4ec;
+	s_path_node_position unknown4ec;
 	byte unknown4fc[0x504 - 0x4fc];
 	short unknown504;
 	bool unknown506;
 	byte unknown507[0x50c - 0x507];
 	bool unknown50c;
 	byte unknown50d[0x528 - 0x50d];
-	s_type_c3b527 path_start;
+	s_path_node_position path_start;
 	bool unknown538;
 	char path_count;
 	char path_index;
@@ -119,7 +119,7 @@ struct s_actor_moving
 	real unknown62c;
 	real unknown630;
 	long unknown634;
-	s_type_c3b527 unknown638;
+	s_path_node_position unknown638;
 	vector3f unknown648;
 	byte unknown654[0x6c0 - 0x654];
 	bool unknown6c0;
@@ -163,22 +163,22 @@ inline s_moving_object *moving_object_get(long object_index)
 	return (s_moving_object *)((s_moving_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
-/* unknown_1e3920.cpp: the radius within which the actor counts as arrived */
-real function_1e3920(long actor_index);
+/* actor_lifecycle.cpp: the radius within which the actor counts as arrived */
+real actor_get_arrival_radius(long actor_index);
 
-/* unknown_1f2fe0.cpp */
-void function_1f2fe0(long actor_index);
-bool function_1f3100(long actor_index);
-void function_1f3190(long actor_index);
-bool function_1f3230(long actor_index, real radius);
-bool function_1f3430(long actor_index);
-bool function_1f34b0(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks);
-bool function_1f3540(long actor_index, vector3f *normal);
-bool function_1f3610(long actor_index, short value);
+/* actor_path_following.cpp */
+void actor_path_update_direction(long actor_index);
+bool actor_path_advance(long actor_index);
+void actor_update_path_following(long actor_index);
+bool actor_has_reached_destination(long actor_index, real radius);
+bool actor_path_finish_on_arrival(long actor_index);
+bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks);
+bool actor_get_movement_override(long actor_index, vector3f *normal);
+bool actor_extend_movement_pause(long actor_index, short value);
 
-/* unknown_1f8640.cpp */
-bool function_1f8660(long index);
-void function_1f86a0(long index);
-void function_1f8780(long actor_index, bool unknown);
+/* actor_path_planning.cpp */
+bool actor_is_following_path(long index);
+void actor_reset_movement_goal(long index);
+void actor_on_path_arrival(long actor_index, bool unknown);
 
 #endif

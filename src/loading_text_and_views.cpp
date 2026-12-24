@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 #include "allocator_storage.h"
-/* UNKNOWN_223080.CPP: the loading screen (the progress text in the
+/* LOADING_TEXT_AND_VIEWS.CPP: the loading screen (the progress text in the
    language of the console) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "language.h"
 #include <stdio.h>
@@ -82,7 +82,7 @@ struct s_grid_pair
 	short x, y;
 };
 
-struct s_2f6b0_point
+struct s_view_grid_point
 {
 	short x, y;
 };
@@ -97,11 +97,11 @@ struct short_rect_pair
 	short_rect a, b;
 };
 
-struct s_2f800_source;
-struct s_2f800_size;
-struct s_2f800_view;
+struct s_camera_placement;
+struct s_view_grid_size;
+struct s_view_camera_fields;
 
-struct s_223080
+struct s_render_view_setup
 {
 	long field_0, field_4, field_8;
 	byte field_c[0x74];
@@ -110,7 +110,7 @@ struct s_223080
 	byte field_c0[0x34];
 };
 
-struct s_223081
+struct s_render_camera_source
 {
 	point3f field_0;
 	byte field_c[0x14];
@@ -119,37 +119,38 @@ struct s_223081
 };
 
 extern vector3f *g_4687bc;
-struct s_unknown_485a88
+struct s_display_setup
 {
     byte flag;
     short_rect_pair rects;
 };
-extern s_unknown_485a88 g_unknown_485a88;
+extern s_display_setup g_unknown_485a88;
 #define g_485a8a (g_unknown_485a88.rects)
 extern long g_4e64a0;
 
 long window_manager_away_from_main_menu(void);
-void function_2f600(long arg_0, long arg_1, s_grid_pair *arg_2);
-void function_2f640(long arg_0, s_grid_pair const *arg_1, s_grid_pair *arg_2,
+void split_screen_choose_grid(long arg_0, long arg_1, s_grid_pair *arg_2);
+void split_screen_place_view(long arg_0, s_grid_pair const *arg_1, s_grid_pair *arg_2,
 	long arg_3, long arg_4, s_grid_pair *arg_5);
-void function_2f6b0(s_2f6b0_point const *arg_0, s_2f6b0_point const *arg_1,
-	s_2f6b0_point const *arg_2, short_rect *arg_3, short_rect *arg_4);
-void function_2f800(s_2f800_view *arg_3, s_2f800_source const *arg_0, s_2f800_size const *arg_1, s_2f800_size const *arg_2);
-void function_2c490(long arg_0);
-void function_3f450(long arg_0);
+void split_screen_get_view_bounds(s_view_grid_point const *arg_0, s_view_grid_point const *arg_1,
+	s_view_grid_point const *arg_2, short_rect *arg_3, short_rect *arg_4);
+void view_camera_from_placement(s_view_camera_fields *arg_3, s_camera_placement const *arg_0, s_view_grid_size const *arg_1, s_view_grid_size const *arg_2);
+void render_set_split_screen_detail(long arg_0);
+void cluster_predict_visible_resources(long arg_0);
 
+// Builds the camera and screen rectangles for a player in the chosen layout or for the full interface.
 // @retail 0x223080
-void function_223080(long arg_0, long arg_1, long arg_2, s_223080 *arg_3,
-	long arg_4, long arg_5, s_223081 const *arg_6)
+void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_setup *arg_3,
+	long arg_4, long arg_5, s_render_camera_source const *arg_6)
 {
-	s_223081 local_0;
+	s_render_camera_source local_0;
 	s_grid_pair local_1, local_2, local_3;
 	arg_3->field_0 = arg_0;
 	arg_3->field_4 = arg_1;
 	arg_3->field_8 = arg_2;
 	if (!arg_0)
 	{
-		s_223081 const *local_4 = arg_6;
+		s_render_camera_source const *local_4 = arg_6;
 		if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 3 && (byte)window_manager_away_from_main_menu())
 		{
 			local_0 = *arg_6;
@@ -158,22 +159,22 @@ void function_223080(long arg_0, long arg_1, long arg_2, s_223080 *arg_3,
 			local_0.field_2c = *g_4687a8;
 			local_4 = &local_0;
 		}
-		function_2f600(arg_4, arg_5, &local_1);
-		function_2f640(arg_1, &local_1, &local_2, arg_4, arg_5, &local_3);
-		function_2f6b0((s_2f6b0_point *)&local_3, (s_2f6b0_point *)&local_1,
-			(s_2f6b0_point *)&local_2, &arg_3->field_b0, &arg_3->field_b8);
-		function_2f800((s_2f800_view *)arg_3->field_80, (s_2f800_source *)local_4, (s_2f800_size *)&local_2, (s_2f800_size *)&local_1);
-		function_2c490(arg_4);
+		split_screen_choose_grid(arg_4, arg_5, &local_1);
+		split_screen_place_view(arg_1, &local_1, &local_2, arg_4, arg_5, &local_3);
+		split_screen_get_view_bounds((s_view_grid_point *)&local_3, (s_view_grid_point *)&local_1,
+			(s_view_grid_point *)&local_2, &arg_3->field_b0, &arg_3->field_b8);
+		view_camera_from_placement((s_view_camera_fields *)arg_3->field_80, (s_camera_placement *)local_4, (s_view_grid_size *)&local_2, (s_view_grid_size *)&local_1);
+		render_set_split_screen_detail(arg_4);
 		if (g_4e64a0 <= 0)
 			g_4e6098 = false;
 		else if (g_4e6098)
-			function_3f450(*(short const *)((byte const *)arg_6 + 0x10));
+			cluster_predict_visible_resources(*(short const *)((byte const *)arg_6 + 0x10));
 	}
 	else
 	{
 		arg_3->field_b0 = g_485a8a.a;
 		arg_3->field_b8 = g_485a8a.b;
-		function_2f800((s_2f800_view *)arg_3->field_80, (s_2f800_source *)arg_6, 0, 0);
+		view_camera_from_placement((s_view_camera_fields *)arg_3->field_80, (s_camera_placement *)arg_6, 0, 0);
 	}
 	memcpy(arg_3->field_c, arg_3->field_80, sizeof(arg_3->field_c));
 }

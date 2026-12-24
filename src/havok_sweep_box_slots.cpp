@@ -5,7 +5,7 @@
 
 // a box's corner words: lower x, lower y, upper x, upper y, then lower z,
 // upper z and two unused words, read as two 64-bit halves
-struct __declspec(align(16)) quantized_box_2dfcc0
+struct __declspec(align(16)) s_havok_sweep_box_slots
 {
 	unsigned short words[8];
 
@@ -18,9 +18,9 @@ struct __declspec(align(16)) quantized_box_2dfcc0
 // each corner word gets one added for each limit it passes: the limit less
 // one and the limit less two
 // @retail 0x2dfcc0
-void quantized_boxes_2dfcc0::function_2dfcc0(quantized_box_2dfcc0 *boxes, long count, unsigned short const *limits)
+void c_havok_sweep_index_updater::havok_sweep_shift_slots_up(s_havok_sweep_box_slots *boxes, long count, unsigned short const *limits)
 {
-	quantized_box_2dfcc0 lower, upper;
+	s_havok_sweep_box_slots lower, upper;
 	__declspec(align(16)) __m64 mask;
 	lower.words[5] = lower.words[4] = limits[4] - 1;
 	lower.words[2] = lower.words[0] = limits[0] - 1;
@@ -32,9 +32,9 @@ void quantized_boxes_2dfcc0::function_2dfcc0(quantized_box_2dfcc0 *boxes, long c
 	upper.words[1] = limits[3] - 2;
 	upper.words[3] = limits[3] - 2;
 	upper.words[2] = upper_x;
-	quantized_box_2dfcc0 *end = (quantized_box_2dfcc0 *)boxes + count;
-	quantized_box_2dfcc0 *input = boxes;
-	quantized_box_2dfcc0 *output;
+	s_havok_sweep_box_slots *end = (s_havok_sweep_box_slots *)boxes + count;
+	s_havok_sweep_box_slots *input = boxes;
+	s_havok_sweep_box_slots *output;
 	output = boxes;
 	for (; !(input >= end); ++input, ++output)
 	{
@@ -53,9 +53,9 @@ void quantized_boxes_2dfcc0::function_2dfcc0(quantized_box_2dfcc0 *boxes, long c
 // each corner word gets one taken off for each limit it passes: the limit
 // for the lower corner, and the one for the upper
 // @retail 0x2dfdc0
-void quantized_boxes_2dfcc0::function_2dfdc0(quantized_box_2dfcc0 *boxes, long count, unsigned short const *limits)
+void c_havok_sweep_index_updater::havok_sweep_shift_slots_down(s_havok_sweep_box_slots *boxes, long count, unsigned short const *limits)
 {
-	quantized_box_2dfcc0 lower, upper;
+	s_havok_sweep_box_slots lower, upper;
 	__declspec(align(16)) __m64 mask;
 	lower.words[5] = lower.words[4] = limits[4];
 	lower.words[2] = lower.words[0] = limits[0];
@@ -69,9 +69,9 @@ void quantized_boxes_2dfcc0::function_2dfdc0(quantized_box_2dfcc0 *boxes, long c
 	upper.words[3] = limits[3];
 	upper.words[2] = upper_x;
 	upper.z().m64_i32[1] = -1;
-	quantized_box_2dfcc0 *end = (quantized_box_2dfcc0 *)boxes + count;
-	quantized_box_2dfcc0 *input = boxes;
-	quantized_box_2dfcc0 *output;
+	s_havok_sweep_box_slots *end = (s_havok_sweep_box_slots *)boxes + count;
+	s_havok_sweep_box_slots *input = boxes;
+	s_havok_sweep_box_slots *output;
 	output = boxes;
 	for (; !(input >= end); ++input, ++output)
 	{

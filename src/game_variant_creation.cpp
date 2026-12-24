@@ -1,22 +1,23 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_19d220.h"
+#include "game_variant_validation.h"
 #include <string.h>
 #include <wchar.h>
 
 // @flags /O2 /Ob1 /Gr
 
-long function_215c00(long arg_0, wchar_t const *arg_1);
-void __stdcall function_215e60(long arg_0);
-void function_1a0180(long arg_0, long arg_1, word *arg_2);
-bool function_19d650(s_game_variant *arg_0);
-bool function_212ec0(s_game_variant *arg_0, long arg_1);
+long saved_game_file_allocate_disk_slot(long arg_0, wchar_t const *arg_1);
+void __stdcall saved_game_file_remove_from_storage(long arg_0);
+void localized_text_copy(long arg_0, long arg_1, word *arg_2);
+bool game_variant_validate_or_reset(s_game_variant *arg_0);
+bool game_variant_store(s_game_variant *arg_0, long arg_1);
 
+// Creates and saves a named default variant, removing the new file and returning -1 if saving fails.
 // @retail 0x212380
-long function_212380(long arg_0, long arg_1, byte *arg_2)
+long game_variant_create_saved_file(long arg_0, long arg_1, byte *arg_2)
 {
     long const *local_0 = &arg_1;
-    long local_2 = function_215c00(arg_0, (wchar_t const *)arg_2);
+    long local_2 = saved_game_file_allocate_disk_slot(arg_0, (wchar_t const *)arg_2);
     if (local_2 != NONE)
     {
         s_game_variant local_6;
@@ -47,12 +48,12 @@ long function_212380(long arg_0, long arg_1, byte *arg_2)
             __assume(0);
         }
         local_6.flags &= 0xfffe;
-        function_19d650(&local_6);
+        game_variant_validate_or_reset(&local_6);
         wcsncpy(local_6.name, (wchar_t const *)arg_2, 0x1f);
         local_6.name[0x1f] = 0;
-        if (!function_212ec0(&local_6, local_2))
+        if (!game_variant_store(&local_6, local_2))
         {
-            function_215e60(local_2);
+            saved_game_file_remove_from_storage(local_2);
             local_2 = NONE;
         }
     }

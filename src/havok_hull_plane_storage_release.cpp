@@ -6,8 +6,9 @@
 #include "allocated_hull_shape.h"
 #include "physics_allocator.h"
 
+// Stores the copied hull planes and tracks their count, capacity and ownership.
 // @retail 0x309960
-inline planes_2fdcf0::~planes_2fdcf0()
+inline s_havok_hull_plane_array::~s_havok_hull_plane_array()
 {
 	if ((capacity & 0x80000000) == 0)
 	{

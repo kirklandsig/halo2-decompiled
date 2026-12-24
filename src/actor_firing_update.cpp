@@ -1,20 +1,20 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_1FC7E0.CPP: one tick of an actor's combat: its state (+0x6fe), its
+/* ACTOR_FIRING_UPDATE.CPP: one tick of an actor's combat: its state (+0x6fe), its
    target, its aim and the firing outputs (+0x810, +0x820, +0x824) that
-   function_1e4390 hands to the unit (see docs/unknown_1fc7e0.md) */
+   actor_apply_unit_controls hands to the unit (see docs/actor_firing_update.md) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "hud_messages.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
-#include "unknown_0259a0.h"
+#include "real_math_types.h"
+#include "actor_shared_records.h"
 #include "slot_handler.h"
 #include "props.h"
-#include "unknown_20fe20.h"
-#include "unknown_1fb7e0.h"
-#include "unknown_1e1f20.h"
-#include "unknown_1e3920.h"
+#include "path_point_positions.h"
+#include "ai_dialogue_requests.h"
+#include "unit_weapon_views.h"
+#include "actor_path_movement.h"
 #include <math.h>
 #include "vector_products.h"
 #include "normalize3d.h"
@@ -55,7 +55,7 @@ struct s_actor_combat_view
 	bool unknown48b;
 	bool unknown48c;
 	byte unknown48d[0x490 - 0x48d];
-	s_type_c3b527 unknown490;
+	s_path_node_position unknown490;
 	bool unknown4a0;
 	bool unknown4a1;
 	bool unknown4a2;
@@ -92,7 +92,7 @@ struct s_actor_combat_view
 	union
 	{
 		long prop_reference;
-		s_type_c3b527 point;
+		s_path_node_position point;
 	} target;
 	long target_ticks;
 	bool unknown738;
@@ -104,11 +104,11 @@ struct s_actor_combat_view
 	short visibility;
 	bool unknown740;
 	byte unknown741[3];
-	s_type_c3b527 aim_position;
+	s_path_node_position aim_position;
 	real target_distance;
 	vector3f aim_direction;
 	real aim_distance;
-	s_type_c3b527 aim_base;
+	s_path_node_position aim_base;
 	point3f aim_point_base;
 	vector3f aim_offset;
 	vector3f aim_offset_step;
@@ -169,7 +169,7 @@ struct s_combat_ramp
 	real seconds;
 };
 
-/* the character's entry for the weapon it holds (function_1e5280) */
+/* the character's entry for the weapon it holds (actor_get_character_weapon_settings) */
 struct s_combat_weapon_entry
 {
 	dword flags;
@@ -187,7 +187,7 @@ struct s_combat_weapon_entry
 	s_combat_ramp difficulty[3];
 };
 
-/* the character's entry for the unit's grenade type (function_1e5380) */
+/* the character's entry for the unit's grenade type (actor_get_current_grenade_settings) */
 struct s_combat_grenade_entry
 {
 	byte unknown00[4];
@@ -243,43 +243,43 @@ struct s_type_67e06b;
 struct s_combat_delay;
 struct s_combat_wait_range;
 
-long function_1e1fd0(long actor_index);
-void *function_1e5380(long actor_index);
-s_type_67e06b *function_1fe0e0(long actor_index);
-void function_1e4220(long actor_index, bool enabled);
-bool function_1e2030(long actor_index);
-void function_1fc710(long actor_index, point3f *position);
-bool function_255ce0(long arg_0);
-short function_cdff0(long unit_index, short grenade_type);
-short function_cccd0(long unit_index, short grenade_type, short delta);
-bool function_1e4310(long actor_index);
-void function_26b770(long clump_index);
-long function_113da0(long unit_index);
-bool function_e4020(long arg_159e6d);
-real function_1e9720(short kind, short team);
-bool function_1fdbf0(long actor_index, short type);
-bool function_1fdce0(long arg_0, short arg_1);
-bool function_200110(long arg_0, long arg_1, point3f *arg_2, s_type_c3b527 *arg_3);
-bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *collision);
-bool function_1ffbd0(long actor_index, long weapon_index, short barrel_index,
+long actor_unit_offhand_weapon(long actor_index);
+void *actor_get_current_grenade_settings(long actor_index);
+s_type_67e06b *actor_lookup_equipped_weapon_tag(long actor_index);
+void actor_set_weapon_lowered(long actor_index, bool enabled);
+bool actor_can_fire(long actor_index);
+void actor_get_aim_origin(long actor_index, point3f *position);
+bool actor_refresh_grenade_throw(long arg_0);
+short unit_grenades_left_of_type(long unit_index, short grenade_type);
+short unit_give_grenades(long unit_index, short grenade_type, short delta);
+bool actor_request_grenade_throw(long actor_index);
+void clump_record_grenade_throw(long clump_index);
+long unit_animation_is_weapon_raised(long unit_index);
+bool biped_is_stunned(long arg_159e6d);
+real game_get_allegiance_modifier(short kind, short team);
+bool actor_can_attempt_special_fire(long actor_index, short type);
+bool actor_can_commit_special_fire(long arg_0, short arg_1);
+bool actor_get_prop_aim_point(long arg_0, long arg_1, point3f *arg_2, s_path_node_position *arg_3);
+bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
+	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
+bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
 	point3f const *origin, point3f const *target, bool flag, vector3f *direction,
 	void *unknown0, void *unknown1, void *unknown2, void *unknown3);
-bool function_1f50e0(long actor_index);
-bool function_298b60(long actor_index);
-bool function_298bc0(long actor_index);
-void function_1fe120(long actor_index, vector3f *direction);
-bool function_255d60(long arg_0, point3f const *arg_1, real arg_2, real arg_3, short *arg_4);
-bool function_1fe1e0(long actor_index, real blend, s_combat_blend_values *out);
-void function_1fed70(long actor_index, s_combat_wait_range const *range);
-bool function_1fee20(long actor_index, s_combat_delay const *delay);
-void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2);
-real function_1e9700(short row);
+bool actor_has_uninterruptible_animation(long actor_index);
+bool actor_is_aiming_at_target(long actor_index);
+bool actor_is_looking_at_target(long actor_index);
+void actor_resolve_aim_direction(long actor_index, vector3f *direction);
+bool actor_has_friend_near_point(long arg_0, point3f const *arg_1, real arg_2, real arg_3, short *arg_4);
+bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *out);
+void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range);
+bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay);
+void actor_prepare_burst_aim(long arg_0, byte const *arg_1, byte const *arg_2);
+real game_get_campaign_modifier(short row);
 real weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index, real distance);
-real function_30bf0(vector3f *v);
-bool function_1c8d20(long actor_index, long excluded_object, point3f const *origin,
+real vector3f_normalize_get_length(vector3f *v);
+bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,
 	vector3f const *direction, long *blocking_index);
-short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const *arg_4, short arg_3,
+short __stdcall ai_rate_line_of_sight(short arg_2, point3f const *arg_1, point3f const *arg_4, short arg_3,
 	long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
@@ -290,16 +290,16 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 /* one tick of the actor's combat: counts its timers down, picks and rates its
    target, decides whether it may fire and moves its firing state, blends the
    firing values, aims, and leaves the triggers and their scales for
-   function_1e4390 */
+   actor_apply_unit_controls */
 // @retail 0x1fc7e0
-void __stdcall function_1fc7e0(long actor_index)
+void __stdcall actor_update_weapon_fire(long actor_index)
 {
 	s_actor_combat_view *actor = actor_combat_get(actor_index);
-	long weapon_index = function_1e1f20(actor_index);
-	long secondary_weapon_index = function_1e1fd0(actor_index);
+	long weapon_index = actor_find_active_weapon(actor_index);
+	long secondary_weapon_index = actor_unit_offhand_weapon(actor_index);
 	s_combat_weapon_entry *settings = NULL;
 	s_combat_weapon_data *weapon_values = NULL;
-	s_combat_grenade_entry *grenade_settings = (s_combat_grenade_entry *)function_1e5380(actor_index);
+	s_combat_grenade_entry *grenade_settings = (s_combat_grenade_entry *)actor_get_current_grenade_settings(actor_index);
 	s_combat_unit_view *unit = NULL;
 	short next_state = NONE;
 	bool fire = false;
@@ -322,22 +322,22 @@ void __stdcall function_1fc7e0(long actor_index)
 	{
 		s_combat_weapon_object_view *weapon = (s_combat_weapon_object_view *)combat_unit_get(weapon_index);
 
-		weapon_values = (s_combat_weapon_data *)function_1fe0e0(actor_index);
-		settings = (s_combat_weapon_entry *)function_1e5280(actor_index, weapon->tag_index);
+		weapon_values = (s_combat_weapon_data *)actor_lookup_equipped_weapon_tag(actor_index);
+		settings = (s_combat_weapon_entry *)actor_get_character_weapon_settings(actor_index, weapon->tag_index);
 		if (field_bit_test(weapon->flags, 1))
 			SET_FLAG(actor->unknown6fc, 0, true);
 	}
 
 	if (actor->unknown488)
-		function_1e4220(actor_index, false);
+		actor_set_weapon_lowered(actor_index, false);
 	else if (actor->unknown4a1)
-		function_1e4220(actor_index, true);
+		actor_set_weapon_lowered(actor_index, true);
 	else if (actor->unknown4a2)
-		function_1e4220(actor_index, false);
+		actor_set_weapon_lowered(actor_index, false);
 	else
-		function_1e4220(actor_index, actor->alert_state < 6);
+		actor_set_weapon_lowered(actor_index, actor->alert_state < 6);
 
-	bool can_fire = function_1e2030(actor_index);
+	bool can_fire = actor_can_fire(actor_index);
 
 	if (actor->timer > 0)
 		actor->timer--;
@@ -358,7 +358,7 @@ void __stdcall function_1fc7e0(long actor_index)
 		field_bit_test(combat_unit_get(actor->unit_index)->flags_134, 25))
 	{
 		actor->target_type = 0;
-		function_1fb7e0(0x38, actor_index, NULL, NONE, NONE);
+		ai_dialogue_request_actor_line(0x38, actor_index, NULL, NONE, NONE);
 	}
 	else if (actor->state != 2)
 	{
@@ -376,7 +376,7 @@ void __stdcall function_1fc7e0(long actor_index)
 		else if (target_type == 1)
 			target_changed = actor->prop_index != actor->target.prop_reference;
 		else if (target_type == 2)
-			target_changed = function_210a30(&actor->target.point, &actor->unknown490) > 0.25f;
+			target_changed = path_point_distance_squared(&actor->target.point, &actor->unknown490) > 0.25f;
 		if (target_changed)
 			actor->target_ticks = 0;
 		actor->target_type = target_type;
@@ -387,18 +387,18 @@ void __stdcall function_1fc7e0(long actor_index)
 	}
 
 	actor->unknown740 = false;
-	function_1fc710(actor_index, &origin);
+	actor_get_aim_origin(actor_index, &origin);
 
 	if (actor->unknown7c4 > 0)
 	{
-		if (function_255ce0(actor_index))
+		if (actor_refresh_grenade_throw(actor_index))
 		{
-			if (grenade_settings && function_cdff0(actor->unit_index, grenade_settings->grenade_type) == 0)
-				function_cccd0(actor->unit_index, grenade_settings->grenade_type, 1);
-			if (function_1e4310(actor_index))
+			if (grenade_settings && unit_grenades_left_of_type(actor->unit_index, grenade_settings->grenade_type) == 0)
+				unit_give_grenades(actor->unit_index, grenade_settings->grenade_type, 1);
+			if (actor_request_grenade_throw(actor_index))
 			{
-				function_1fb7e0(0x1c, actor_index, NULL, NONE, NONE);
-				function_26b770(actor->clump_object_index);
+				ai_dialogue_request_actor_line(0x1c, actor_index, NULL, NONE, NONE);
+				clump_record_grenade_throw(actor->clump_object_index);
 				actor->unknown7c4 = 0;
 				fire = false;
 			}
@@ -412,9 +412,9 @@ void __stdcall function_1fc7e0(long actor_index)
 			actor->unknown7c4--;
 		}
 	}
-	else if (actor->value620 <= 0 && function_1e2030(actor_index) && !actor->unknown6d0 &&
-		(byte)function_113da0(actor->unit_index) && (actor->unknown26c == NONE || !actor->unknown5d4) &&
-		(!unit || unit->type != 0 || !function_e4020(actor->unit_index)))
+	else if (actor->value620 <= 0 && actor_can_fire(actor_index) && !actor->unknown6d0 &&
+		(byte)unit_animation_is_weapon_raised(actor->unit_index) && (actor->unknown26c == NONE || !actor->unknown5d4) &&
+		(!unit || unit->type != 0 || !biped_is_stunned(actor->unit_index)))
 	{
 		if (actor->state == 4)
 		{
@@ -427,11 +427,11 @@ void __stdcall function_1fc7e0(long actor_index)
 			{
 				bool allowed = true;
 
-				function_1e9720(0x12, actor->team);
+				game_get_allegiance_modifier(0x12, actor->team);
 				switch (settings->special_mode)
 				{
 				case 1:
-					function_1e9720(0x11, actor->team);
+					game_get_allegiance_modifier(0x11, actor->team);
 					if (weapon_values->barrel_count <= 0)
 						allowed = false;
 					break;
@@ -439,13 +439,13 @@ void __stdcall function_1fc7e0(long actor_index)
 					allowed = weapon_values->barrel_count > 1;
 					break;
 				}
-				if (allowed && function_1fdbf0(actor_index, settings->type))
+				if (allowed && actor_can_attempt_special_fire(actor_index, settings->type))
 				{
-					real delay = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, 0.0f, 1.5f) + settings->special_delay;
-					real roll = function_259a0(&g_4e7408->unknown0);
+					real delay = random_real_between(&g_4e7408->unknown0, __FILE__, __LINE__, 0.0f, 1.5f) + settings->special_delay;
+					real roll = random_draw_fraction(&g_4e7408->unknown0);
 
-					actor->special_cooldown = (short)function_1469f0(delay);
-					if (settings->special_chance > roll && function_1fdce0(actor_index, settings->type))
+					actor->special_cooldown = (short)game_time_seconds_to_ticks(delay);
+					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->type))
 					{
 						if (settings->type == 3)
 							actor->unknown70a = 3;
@@ -470,16 +470,16 @@ void __stdcall function_1fc7e0(long actor_index)
 				{
 					long prop_index = actor->target.prop_reference;
 					s_prop_datum *prop = prop_ref_get(prop_index);
-					s_type_5cfb45 *target_state = function_25d690(prop);
-					s_type_f95cd3 *target_view = function_25d740((s_prop_node *)prop);
+					s_actor_object_observation *target_state = prop_state_get_from_ref(prop);
+					s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_node *)prop);
 
 					actor->target_distance = prop->unknown28;
-					function_200110(actor_index, prop_index, &aim_position, &actor->aim_position);
+					actor_get_prop_aim_point(actor_index, prop_index, &aim_position, &actor->aim_position);
 					tracked = true;
 					if (target_view)
 						actor->visibility = target_view->unknown06;
 					else if (actor->target_ticks % interval == 0)
-						actor->visibility = function_1c8df0(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
+						actor->visibility = ai_rate_line_of_sight(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
 							actor->unknown26c != NONE, true, NULL);
 					actor->unknown739 = target_state->unknown69;
 					actor->unknown73c = true;
@@ -489,27 +489,27 @@ void __stdcall function_1fc7e0(long actor_index)
 				else
 				{
 					actor->aim_position = actor->target.point;
-					actor->target_distance = function_210ac0(&actor->target.point, &actor->look_position);
+					actor->target_distance = path_point_world_distance(&actor->target.point, &actor->look_position);
 					actor->unknown739 = false;
 					actor->unknown73c = false;
-					function_210850(&actor->aim_position, &aim_position);
+					path_point_get_world_position(&actor->aim_position, &aim_position);
 					tracked = true;
 					if (actor->target_ticks % interval == 0)
-						actor->visibility = function_1c8df0(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
+						actor->visibility = ai_rate_line_of_sight(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
 							actor->unknown26c != NONE, true, NULL);
 				}
 				actor->unknown73a = false;
 				actor->unknown73b = actor->unknown489 && settings->unknown1c > 0.0f;
-				if (!function_1ffbd0(actor_index, weapon_index, 0, &origin, &aim_position, false, &actor->aim_direction, NULL,
+				if (!actor_aim_weapon_barrel(actor_index, weapon_index, 0, &origin, &aim_position, false, &actor->aim_direction, NULL,
 					&actor->aim_distance, NULL, NULL))
 				{
 					actor->target_type = 0;
 				}
 			}
 			if (actor->target_type != 0 && !actor->unknown73c && (actor->unknown48b || actor->unknown702 <= 0) &&
-				!function_1f50e0(actor_index) && (actor->unknown48b || !actor->unknown264 || actor->unknown229) &&
+				!actor_has_uninterruptible_animation(actor_index) && (actor->unknown48b || !actor->unknown264 || actor->unknown229) &&
 				!actor->unknown739 && !actor->unknown265 && actor->aiming &&
-				(actor->unknown48c || (function_298b60(actor_index) && function_298bc0(actor_index))))
+				(actor->unknown48c || (actor_is_aiming_at_target(actor_index) && actor_is_looking_at_target(actor_index))))
 			{
 				if (actor->state == 2)
 				{
@@ -533,7 +533,7 @@ void __stdcall function_1fc7e0(long actor_index)
 							tolerance = actor->target_distance * 0.17526217f + 0.70710677f;
 						else
 							tolerance = 0.97f;
-						function_1fe120(actor_index, &forward);
+						actor_resolve_aim_direction(actor_index, &forward);
 						if (tolerance > dot3f(&forward, &actor->aim_direction))
 							aim_blocked = true;
 					}
@@ -560,7 +560,7 @@ void __stdcall function_1fc7e0(long actor_index)
 			{
 				real radius = ((s_combat_projectile_definition *)g_4e3b44[barrel->projectile_definition_index & 0xffff].bytes)->unknownd0;
 
-				if (radius > 0.0f && function_255d60(actor_index, &aim_position, 0.0f, radius + 1.0f, NULL))
+				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position, 0.0f, radius + 1.0f, NULL))
 					fire = false;
 			}
 		}
@@ -615,7 +615,7 @@ void __stdcall function_1fc7e0(long actor_index)
 		else
 			actor->blend = ramp->start;
 		actor->blend = PIN(actor->blend, 0.0f, ramp->end);
-		if (!function_1fe1e0(actor_index, actor->blend, &values))
+		if (!actor_blend_firing_patterns(actor_index, actor->blend, &values))
 		{
 			if (actor->state != 0)
 				next_state = 0;
@@ -629,17 +629,17 @@ void __stdcall function_1fc7e0(long actor_index)
 		switch (next_state)
 		{
 		case 1:
-			if (!function_1fee20(actor_index, (s_combat_delay const *)settings) && !aim_blocked)
+			if (!actor_start_initial_fire_delay(actor_index, (s_combat_delay const *)settings) && !aim_blocked)
 			{
 				next_state = 2;
-				function_1fe620(actor_index, (byte const *)&values, (byte const *)settings);
+				actor_prepare_burst_aim(actor_index, (byte const *)&values, (byte const *)settings);
 			}
 			break;
 		case 2:
-			function_1fe620(actor_index, (byte const *)&values, (byte const *)settings);
+			actor_prepare_burst_aim(actor_index, (byte const *)&values, (byte const *)settings);
 			break;
 		case 3:
-			function_1fed70(actor_index, (s_combat_wait_range const *)&values);
+			actor_set_recovery_time(actor_index, (s_combat_wait_range const *)&values);
 			break;
 		}
 		actor->state = next_state;
@@ -665,13 +665,13 @@ void __stdcall function_1fc7e0(long actor_index)
 			real distance_squared;
 			real distance;
 
-			function_210850(&actor->aim_base, &actor->aim_point_base);
+			path_point_get_world_position(&actor->aim_base, &actor->aim_point_base);
 			if (actor->target_type == 1)
 			{
-				s_type_5cfb45 *target_state = function_25d690(prop_ref_get(actor->target.prop_reference));
+				s_actor_object_observation *target_state = prop_state_get_from_ref(prop_ref_get(actor->target.prop_reference));
 
 				excluded_object = target_state->unknown40;
-				real tracking = function_1e9700(0xf) + values.field_4;
+				real tracking = game_get_campaign_modifier(0xf) + values.field_4;
 
 				if (MIN(1.0f, tracking) > 0.0f && !actor->unknown73b)
 				{
@@ -679,8 +679,8 @@ void __stdcall function_1fc7e0(long actor_index)
 					point3f position;
 					vector3f change;
 
-					function_210850(&actor->aim_base, &base);
-					function_200110(actor_index, actor->target.prop_reference, &position, NULL);
+					path_point_get_world_position(&actor->aim_base, &base);
+					actor_get_prop_aim_point(actor_index, actor->target.prop_reference, &position, NULL);
 					vector3d_from_points3d(&base, &position, &change);
 					point_offset_along_vector(&actor->aim_point_base, &change, values.field_4, &actor->aim_point_base);
 				}
@@ -696,7 +696,7 @@ void __stdcall function_1fc7e0(long actor_index)
 			vector3f_add(&actor->aim_offset_step, &actor->aim_offset, &actor->aim_offset);
 			vector3f_add((vector3f *)&actor->aim_point_base, &actor->aim_offset, (vector3f *)&actor->aim_point);
 			if (actor->second_barrel)
-				function_1fc710(actor_index, &origin);
+				actor_get_aim_origin(actor_index, &origin);
 			vector3d_from_points3d(&origin, &actor->aim_point, &to_aim);
 			distance_squared = to_aim.i * to_aim.i + to_aim.j * to_aim.j + to_aim.k * to_aim.k;
 			if (settings->minimum_range * settings->minimum_range > distance_squared)
@@ -704,7 +704,7 @@ void __stdcall function_1fc7e0(long actor_index)
 				vector3f push;
 
 				vector3d_from_points3d(&origin, &actor->aim_point, &push);
-				if (function_30bf0(&push) > 0.0f)
+				if (vector3f_normalize_get_length(&push) > 0.0f)
 				{
 					point3f *aim_point = &actor->aim_point;
 					real amount = settings->minimum_range - sqrt(distance_squared);
@@ -714,13 +714,13 @@ void __stdcall function_1fc7e0(long actor_index)
 					aim_point->z += push.k * amount;
 				}
 			}
-			function_1ffbd0(actor_index, weapon_index, actor->second_barrel ? 1 : 0, &origin, &actor->aim_point, actor->unknown73a,
+			actor_aim_weapon_barrel(actor_index, weapon_index, actor->second_barrel ? 1 : 0, &origin, &actor->aim_point, actor->unknown73a,
 				&actor->unknown7b0, NULL, NULL, &distance, &aim_blocked);
 			actor->unknown7a8 = !aim_blocked;
 			if (actor->unknown7a8)
 				actor->unknown7ac = distance;
 			vector3d_from_points3d(&origin, &actor->aim_point, &direction);
-			if (function_1c8d20(actor_index, excluded_object, &origin, &direction, &blocking_index))
+			if (ai_firing_line_is_clear(actor_index, excluded_object, &origin, &direction, &blocking_index))
 			{
 				actor->blocked_ticks = 0;
 				if (actor->second_barrel)
@@ -761,7 +761,7 @@ void __stdcall function_1fc7e0(long actor_index)
 
 				triggered = true;
 				primary = 1.0f;
-				ticks = (short)function_1469f0(1.0f / rate);
+				ticks = (short)game_time_seconds_to_ticks(1.0f / rate);
 				actor->shot_delay = MAX(2, ticks);
 			}
 		}

@@ -3,18 +3,18 @@
 /* DEVICES.CPP: devices (object types 7..9: machines, controls and light
    fixtures) and the device groups that drive their position and power.
    device_groups_initialize and device_groups_dispose (0x106460, 0x106490)
-   are in unknown_1061c0.cpp, the script flag setters (0x107590, 0x1075e0)
-   in unknown_107590.cpp. */
+   are in weapon_target_lock.cpp, the script flag setters (0x107590, 0x1075e0)
+   in machine_door_automation.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "effects.h"
 #include "object_markers.h"
 #include "object_iterator.h"
-#include "unknown_1c62f0.h"
-#include "unknown_1dacb0.h"
-#include "unknown_1cafc0.h"
+#include "animation_playback_sampling.h"
+#include "animation_graph_lookups.h"
+#include "animation_state.h"
 #include <math.h>
 
 #define DEVICE_TYPE_MASK 0x380
@@ -132,26 +132,26 @@ struct s_tag_group_view
 struct s_device_iterator
 {
 	s_device *device;
-	s_type_f1af8e iterator;
+	s_object_table_cursor iterator;
 };
 
 static inline void device_iterator_new(s_device_iterator *iterator)
 {
-	function_bae80(&iterator->iterator, DEVICE_TYPE_MASK, 0);
+	object_iterator_new(&iterator->iterator, DEVICE_TYPE_MASK, 0);
 }
 
 static inline bool device_iterator_next(s_device_iterator *iterator)
 {
-	iterator->device = (s_device *)function_baeb0(&iterator->iterator);
+	iterator->device = (s_device *)object_advance_walk(&iterator->iterator);
 	return iterator->device != NULL;
 }
 
 #define DEVICE_GET(index) (((s_device_header *)g_4e0300->data)[(index) & 0xffff].device)
 #define DEVICE_GROUP_GET(index) (&((s_device_group *)g_4e0328.groups->data)[(index) & 0xffff])
 
-void function_b7360(long object_index);
-void function_b58c0(long index, dword mask);
-long function_189060(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
+void object_wake_with_parents(long object_index);
+void simulation_entity_mark_changed(long index, dword mask);
+long sound_play_on_node(long object_index, short value, point3f const *position, vector3f const *direction, real scale, long tag_index);
 void device_groups_initialize();
 void device_groups_dispose();
 
@@ -160,24 +160,27 @@ static inline void data_make_invalid_inlined(s_record_pool *data)
 	data->valid = false;
 }
 
-void __stdcall function_107520(long object_index);
-void function_107a30(void);
+void __stdcall device_mark_moved(long object_index);
+void device_groups_create_from_scenario(void);
 
+// Opens the table of device groups for a new map and fills it from the scenario.
 // @retail 0x1064e0
-void function_1064e0(void)
+void device_groups_open_for_map(void)
 {
 	data_make_valid_inlined(g_4e0328.groups);
-	function_107a30();
+	device_groups_create_from_scenario();
 }
 
+// Marks the table of device groups as unusable when a map ends.
 // @retail 0x106500
-void function_106500(void)
+void device_groups_close_with_map(void)
 {
 	data_make_invalid_inlined(g_4e0328.groups);
 }
 
+// Frees the groups made for this device alone, forgets both groups and stops both motions.
 // @retail 0x106680
-void __stdcall function_106680(long device_index)
+void __stdcall device_release_groups(long device_index)
 {
 	s_device *device = DEVICE_GET(device_index);
 
@@ -203,8 +206,9 @@ void __stdcall function_106680(long device_index)
 	device->motion_16c.deceleration_distance = 0.0f;
 }
 
+// Starts a new device with no groups, no animations and no motion; always true.
 // @retail 0x106510
-bool __stdcall function_106510(long device_index, long a, long b)
+bool __stdcall device_reset_on_creation(long device_index, long a, long b)
 {
 	s_device *device = DEVICE_GET(device_index);
 
@@ -229,14 +233,16 @@ bool __stdcall function_106510(long device_index, long a, long b)
 	return true;
 }
 
+// Releases the groups of a device that is being removed.
 // @retail 0x106780
-void __stdcall function_106780(long device_index)
+void __stdcall device_on_removal(long device_index)
 {
-	function_106680(device_index);
+	device_release_groups(device_index);
 }
 
+// Returns the group for an index in the scenario, or NONE if it is out of range or a private group.
 // @retail 0x1070d0
-long function_1070d0(short group_index)
+long device_group_from_scenario_index(short group_index)
 {
 	long result = NONE;
 	long pinned = group_index < 0 ? 0 : (group_index > ((s_scenario_device_groups_view *)g_4e0350)->device_group_count - 1 ? ((s_scenario_device_groups_view *)g_4e0350)->device_group_count - 1 : group_index);
@@ -250,8 +256,9 @@ long function_1070d0(short group_index)
 	return result;
 }
 
+// Sets the value of a group, within 0 to 1, and puts every device in it there at once.
 // @retail 0x107430
-void function_107430(long group_index, real value)
+void device_group_snap_value(long group_index, real value)
 {
 	if (group_index != NONE)
 	{
@@ -269,24 +276,25 @@ void function_107430(long group_index, real value)
 
 			if (device->position_group_index == group_index)
 			{
-				function_107520(iterator.iterator.object_index);
+				device_mark_moved(iterator.iterator.object_index);
 				device->position = value;
 				device->position_velocity = 0.0f;
-				function_b7360(iterator.iterator.object_index);
+				object_wake_with_parents(iterator.iterator.object_index);
 			}
 			if (device->power_group_index == group_index)
 			{
-				function_107520(iterator.iterator.object_index);
+				device_mark_moved(iterator.iterator.object_index);
 				device->power = value;
 				device->power_velocity = 0.0f;
-				function_b7360(iterator.iterator.object_index);
+				object_wake_with_parents(iterator.iterator.object_index);
 			}
 		}
 	}
 }
 
+// Plays an effect or a sound on a device, whichever kind the given tag is.
 // @retail 0x107980
-void function_107980(long object_index, long tag_index)
+void device_play_effect(long object_index, long tag_index)
 {
 	if (tag_index != NONE)
 	{
@@ -299,17 +307,18 @@ void function_107980(long object_index, long tag_index)
 		switch (((s_tag_group_view *)&g_4e3b44[(short)tag_index])->group_tag)
 		{
 		case 'effe':
-			function_176780(object_index, &owner, device->power, tag_index, device->position, NULL, NULL);
+			effect_start_at_object_position(object_index, &owner, device->power, tag_index, device->position, NULL, NULL);
 			break;
 		case 'snd!':
-			function_189060(object_index, NONE, g_468788, g_4687a8, 1.0f, tag_index);
+			sound_play_on_node(object_index, NONE, g_468788, g_4687a8, 1.0f, tag_index);
 			break;
 		}
 	}
 }
 
+// Sets the value its devices move toward, unless it may change once and has; true if it changed.
 // @retail 0x1071e0
-bool __stdcall function_1071e0(long group_index, real value)
+bool __stdcall device_group_request_value(long group_index, real value)
 {
 	bool result = false;
 
@@ -336,15 +345,15 @@ bool __stdcall function_1071e0(long group_index, real value)
 
 				if (device->position_group_index == group_index)
 				{
-					function_107980(iterator.iterator.object_index, value > 0.0f ? definition->tag_index_108 : definition->tag_index_100);
-					function_b7360(iterator.iterator.object_index);
+					device_play_effect(iterator.iterator.object_index, value > 0.0f ? definition->tag_index_108 : definition->tag_index_100);
+					object_wake_with_parents(iterator.iterator.object_index);
 				}
 				if (device->power_group_index == group_index)
 				{
 					s_device *object = DEVICE_GET(iterator.iterator.object_index);
 					if (object->value_d4 != NONE)
-						function_b58c0(object->value_d4, 0x800);
-					function_b7360(iterator.iterator.object_index);
+						simulation_entity_mark_changed(object->value_d4, 0x800);
+					object_wake_with_parents(iterator.iterator.object_index);
 				}
 			}
 		}
@@ -352,8 +361,9 @@ bool __stdcall function_1071e0(long group_index, real value)
 	return result;
 }
 
+// Asks the group of the device's position (the fields named power) for a value; true if it changed.
 // @retail 0x107140
-bool function_107140(long device_index, real value)
+bool device_request_position(long device_index, real value)
 {
 	bool result = false;
 
@@ -361,30 +371,32 @@ bool function_107140(long device_index, real value)
 	{
 		s_device *device = DEVICE_GET(device_index);
 		if (device->power_group_index != NONE)
-			result = function_1071e0(device->power_group_index, value);
-		function_b7360(device_index);
+			result = device_group_request_value(device->power_group_index, value);
+		object_wake_with_parents(device_index);
 	}
 	return result;
 }
 
+// Sets a device's power (the fields named position) at once and asks its power group for the same.
 // @retail 0x107190
-void function_107190(long device_index, real value)
+void device_switch_power(long device_index, real value)
 {
 	if (device_index != NONE)
 	{
 		s_device *device = DEVICE_GET(device_index);
-		function_107520(device_index);
+		device_mark_moved(device_index);
 		device->position = value;
-		function_b7360(device_index);
-		function_1071e0(device->position_group_index, value);
+		object_wake_with_parents(device_index);
+		device_group_request_value(device->position_group_index, value);
 	}
 }
 
-/* 0x107370 (the power setter) is in unknown_107370.cpp: retail calls it out
+/* 0x107370 (the power setter) is in device_position_snap.cpp: retail calls it out
    of line, which needs an /Ob1 file */
 
+// Puts every group and its devices back to the starting value and lets the group change again.
 // @retail 0x1073c0
-void function_1073c0(void)
+void device_groups_reset(void)
 {
 	s_record_pool_iterator iterator;
 	s_device_group *group;
@@ -393,27 +405,29 @@ void function_1073c0(void)
 	iterator.index = NONE;
 	while ((group = (s_device_group *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		function_107430(iterator.datum_index, group->desired_value);
+		device_group_snap_value(iterator.datum_index, group->desired_value);
 		group->flags &= ~2;
 	}
 }
 
+// Marks a device and the devices attached to it as moved and wakes them.
 // @retail 0x107520
-void __stdcall function_107520(long object_index)
+void __stdcall device_mark_moved(long object_index)
 {
 	s_device *device = DEVICE_GET(object_index);
 
 	if ((1 << device->type) & DEVICE_TYPE_MASK)
 	{
 		device->flags |= 4;
-		function_b7360(object_index);
+		object_wake_with_parents(object_index);
 	}
 	for (long child_index = device->first_child_index; child_index != NONE; child_index = DEVICE_GET(child_index)->next_object_index)
-		function_107520(child_index);
+		device_mark_moved(child_index);
 }
 
+// Sets whether a group may change only once, forgets earlier changes and wakes its devices.
 // @retail 0x107630
-void function_107630(long group_index, bool flag)
+void device_group_set_single_change(long group_index, bool flag)
 {
 	if (group_index != NONE)
 	{
@@ -432,15 +446,16 @@ void function_107630(long group_index, bool flag)
 			s_device *device = iterator.device;
 
 			if (device->position_group_index == group_index)
-				function_b7360(iterator.iterator.object_index);
+				object_wake_with_parents(iterator.iterator.object_index);
 			if (device->power_group_index == group_index)
-				function_b7360(iterator.iterator.object_index);
+				object_wake_with_parents(iterator.iterator.object_index);
 		}
 	}
 }
 
+// Tells whether a device has full power and is not locked by a group that has made its one change.
 // @retail 0x107870
-bool function_107870(long device_index)
+bool device_can_be_operated(long device_index)
 {
 	s_device *device = DEVICE_GET(device_index);
 	bool result = false;
@@ -460,8 +475,9 @@ bool function_107870(long device_index)
 	return result;
 }
 
+// Makes a group for each one of the scenario, with its starting value and its change once flag.
 // @retail 0x107a30
-void function_107a30(void)
+void device_groups_create_from_scenario(void)
 {
 	s_scenario_device_groups_view *scenario = (s_scenario_device_groups_view *)g_4e0350;
 
@@ -494,18 +510,19 @@ struct s_control
 };
 
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
+// Tells whether a control can be used by someone looking that way; some work from one side only.
 // @retail 0x1078f0
-bool function_1078f0(long control_index, vector3f const *direction)
+bool control_is_usable_from_direction(long control_index, vector3f const *direction)
 {
-	s_control *control = (s_control *)function_badc0(control_index, 0x100);
+	s_control *control = (s_control *)object_try_get(control_index, 0x100);
 	s_object_marker marker;
 	bool result = true;
 
 	if (control && !(control->control_flags & 1))
 	{
-		if (function_b8d30(control_index, 0x500008f, &marker, 1, false) == 1 &&
+		if (object_find_markers(control_index, 0x500008f, &marker, 1, false) == 1 &&
 			dot3f(direction, &marker.matrix.forward) > 0.0f)
 		{
 			result = false;
@@ -545,8 +562,9 @@ PRIVATE __forceinline void device_channels_sample(long device_index, s_device *d
 	}
 }
 
+// Samples the device's two animation channels into its node orientations.
 // @retail 0x107000
-void __stdcall function_107000(long device_index, dword const *node_mask, long node_count,
+void __stdcall device_adjust_node_orientations(long device_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
 {
 	s_device *device = DEVICE_GET(device_index);
@@ -573,11 +591,12 @@ struct s_device_placement
 	dword flags;
 };
 
-bool function_1086e0(long name, long device_index);
-bool function_1087c0(long name, long device_index);
+bool device_play_position_animation(long name, long device_index);
+bool device_play_power_animation(long name, long device_index);
 
+// Gives a placed device its groups, shared or its own, and its starting values, flags and animations.
 // @retail 0x1076e0
-void __stdcall function_1076e0(long device_index, s_device_placement const *placement)
+void __stdcall device_apply_scenario_placement(long device_index, s_device_placement const *placement)
 {
 	s_device *device = DEVICE_GET(device_index);
 
@@ -598,7 +617,7 @@ void __stdcall function_1076e0(long device_index, s_device_placement const *plac
 	}
 	else
 	{
-		device->position_group_index = function_1070d0(placement->position_group_index);
+		device->position_group_index = device_group_from_scenario_index(placement->position_group_index);
 	}
 	if (placement->power_group_index == NONE)
 	{
@@ -618,7 +637,7 @@ void __stdcall function_1076e0(long device_index, s_device_placement const *plac
 	}
 	else
 	{
-		device->power_group_index = function_1070d0(placement->power_group_index);
+		device->power_group_index = device_group_from_scenario_index(placement->power_group_index);
 	}
 	device->position = DEVICE_GROUP_GET(device->position_group_index)->value;
 	device->power = DEVICE_GROUP_GET(device->power_group_index)->value;
@@ -626,8 +645,8 @@ void __stdcall function_1076e0(long device_index, s_device_placement const *plac
 		device->flags |= 1;
 	if (placement->flags & 0x10)
 		device->flags |= 2;
-	function_1086e0(0x8000080, device_index);
-	function_1087c0(0x5000081, device_index);
+	device_play_position_animation(0x8000080, device_index);
+	device_play_power_animation(0x5000081, device_index);
 	device->flags |= 0x80;
 }
 
@@ -724,7 +743,7 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 	return result;
 }
 
-bool __stdcall function_106790(long device_index);
+bool __stdcall device_advance_tick(long device_index);
 
 /* the device object type definition: its callbacks, the empty callback at
    +0x80, and its type list (object, then device) */
@@ -756,9 +775,9 @@ struct s_device_type_definition
 	byte unknown8c[0xc8 - 0x8c];
 };
 
-void __stdcall function_72c70(dword value);
-struct s_object_type_definition_0bb760;
-extern s_object_type_definition_0bb760 g_4678e8;
+void __stdcall callback_ignore_argument(dword value);
+struct s_object_base_type_definition;
+extern s_object_base_type_definition g_4678e8;
 extern s_device_type_definition g_468248;
 
 s_device_type_definition g_468248 =
@@ -770,31 +789,32 @@ s_device_type_definition g_468248 =
 	NONE,
 	device_groups_initialize,
 	device_groups_dispose,
-	function_1064e0,
-	function_106500,
+	device_groups_open_for_map,
+	device_groups_close_with_map,
 	{ 0, 0, 0 },
-	function_106510,
-	function_1076e0,
-	function_106680,
+	device_reset_on_creation,
+	device_apply_scenario_placement,
+	device_release_groups,
 	0,
-	function_106780,
-	function_106790,
+	device_on_removal,
+	device_advance_tick,
 	{ 0, 0 },
 	device_export_function,
 	{ 0, 0, 0, 0, 0, 0, 0 },
-	function_107000,
+	device_adjust_node_orientations,
 	{ 0, 0, 0, 0 },
-	function_72c70,
+	callback_ignore_argument,
 	{ &g_4678e8, &g_468248 }
 };
 
-void function_11b9d0(long control_index, long unit_index);
+void control_touched_by_unit(long control_index, long unit_index);
 
+// Passes a unit's touch on to the device when it is a control.
 // @retail 0x107840
-void function_107840(long device_index, long unit_index)
+void device_touched_by_unit(long device_index, long unit_index)
 {
 	if (DEVICE_GET(device_index)->type == 8)
-		function_11b9d0(device_index, unit_index);
+		control_touched_by_unit(device_index, unit_index);
 }
 
 /* whether an object has an animation state (0x1cda50), and the state */
@@ -823,29 +843,32 @@ PRIVATE __forceinline bool device_channel_play(long name, long device_index, sho
 		result = state->channel_play_named(channel, name, 0x40);
 		if (!result)
 			result = state->overlay_play_for_class(channel, 0x40, 0x7000101, 0x7000101, name);
-		function_b7360(device_index);
+		object_wake_with_parents(device_index);
 	}
 	return result;
 }
 
+// Plays the named animation, or the overlay of that name, on the channel that follows the position.
 // @retail 0x1086e0
-bool function_1086e0(long name, long device_index)
+bool device_play_position_animation(long name, long device_index)
 {
 	return device_channel_play(name, device_index, 0);
 }
 
+// Plays the named animation, or the overlay of that name, on the channel that follows the power.
 // @retail 0x1087c0
-bool function_1087c0(long name, long device_index)
+bool device_play_power_animation(long name, long device_index)
 {
 	return device_channel_play(name, device_index, 1);
 }
 
+// Puts a named animation on the power channel for a script to run, or goes back to the default one.
 // @retail 0x108530
-bool function_108530(long device_index, long name)
+bool device_change_power_animation(long device_index, long name)
 {
 	bool result = false;
 
-	if (device_index != NONE && function_badc0(device_index, DEVICE_TYPE_MASK))
+	if (device_index != NONE && object_try_get(device_index, DEVICE_TYPE_MASK))
 	{
 		s_device *device = DEVICE_GET(device_index);
 
@@ -858,10 +881,10 @@ bool function_108530(long device_index, long name)
 			device->motion_16c.cruise_velocity = 0.0f;
 			device->motion_16c.acceleration_distance = 0.0f;
 			device->motion_16c.deceleration_distance = 0.0f;
-			result = function_1087c0(name, device_index);
+			result = device_play_power_animation(name, device_index);
 			if (!result)
-				function_1087c0(0x5000081, device_index);
-			function_b7360(device_index);
+				device_play_power_animation(0x5000081, device_index);
+			object_wake_with_parents(device_index);
 			if (result)
 				device->flags |= 0x10;
 			else
@@ -950,58 +973,58 @@ void device_motion_start(s_device_motion *motion, real target, real duration, re
 
 /* starts a device's power motion (if the device takes power changes) */
 // @retail 0x108600
-void function_108600(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time,
+void device_position_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time,
 	bool keep_velocity)
 {
 	if (device_index != NONE)
 	{
-		s_device *device = (s_device *)function_badc0(device_index, DEVICE_TYPE_MASK);
+		s_device *device = (s_device *)object_try_get(device_index, DEVICE_TYPE_MASK);
 
 		if (device && (device->flags & 8))
 		{
 			device->flags &= ~0x20;
 			device_motion_start(&device->motion_14c, target, duration, ramp_up_time, ramp_down_time, 0.0f,
 				keep_velocity ? device->motion_14c.velocity : 0.0f);
-			function_b7360(device_index);
+			object_wake_with_parents(device_index);
 		}
 	}
 }
 
 /* starts a device's position motion (if the device takes position changes) */
 // @retail 0x108670
-void function_108670(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time)
+void device_power_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time)
 {
 	if (device_index != NONE)
 	{
-		s_device *device = (s_device *)function_badc0(device_index, DEVICE_TYPE_MASK);
+		s_device *device = (s_device *)object_try_get(device_index, DEVICE_TYPE_MASK);
 
 		if (device && (device->flags & 0x10))
 		{
 			device->flags &= ~0x40;
 			device_motion_start(&DEVICE_GET(device_index)->motion_16c, target, duration, ramp_up_time,
 				ramp_down_time, 0.0f, 0.0f);
-			function_b7360(device_index);
+			object_wake_with_parents(device_index);
 		}
 	}
 }
 
-#include "unknown_11cb00.h"
+#include "quaternion_and_segment_math.h"
 
-bool function_bf5a0(long object_index);
-bool function_bf5d0(long object_index);
-void function_ba350(long object_index, real seconds);
-transform4x3f *function_b8bd0(long object_index, short node_index);
-void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-void function_141590(transform4x3f const *in, transform4x3f *out);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+bool object_has_animation_state(long object_index);
+bool object_stores_pose(long object_index);
+void object_blend_node_orientations(long object_index, real seconds);
+transform4x3f *object_node_transform(long object_index, short node_index);
+void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
+void quaternion_transform_multiply(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
-real function_30bf0(vector3f *vector);
+real vector3f_normalize_get_length(vector3f *vector);
 struct s_location;
-void function_b75a0(long object_index, point3f const *point, vector3f const *forward,
+void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool unknown);
-void __stdcall function_bd020(long object_index);
+void __stdcall object_refresh_nodes_and_bounds(long object_index);
 
 struct s_device_model
 {
@@ -1021,12 +1044,12 @@ PRIVATE inline real device_translation_distance_squared(point3f const *a, point3
 // The time is the frame position converted to seconds with an explicit (real) cast, as 0x10fa80 writes its frame
 // conversions; retail stores it after the animation id's push, which the plain product does not give.
 // @retail 0x107ed0
-bool __stdcall function_107ed0(long device_index, long name, real seconds)
+bool __stdcall device_change_position_animation(long device_index, long name, real seconds)
 {
 	bool result = false;
 	if (device_index != NONE)
 	{
-		s_device *device = (s_device *)function_badc0(device_index, DEVICE_TYPE_MASK);
+		s_device *device = (s_device *)object_try_get(device_index, DEVICE_TYPE_MASK);
 		if (device)
 		{
 			s_device_definition *definition = (s_device_definition *)g_4e3b44[device->definition_index & 0xffff].bytes;
@@ -1036,7 +1059,7 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 				if (model->render_model_index != NONE)
 				{
 					long render_model = (long)g_4e3b44[model->render_model_index & 0xffff].bytes;
-					if (function_bf5a0(device_index))
+					if (object_has_animation_state(device_index))
 					{
 						s_animation_state *state = device_get_animation_state(device);
 						bool had_animation = false;
@@ -1044,27 +1067,27 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 						transform4x3f original;
 						transform4x3f adjusted;
 						transform4x3f start;
-						function_1420f0(&original, &device->field_xcc658c, &device->forward, &device->up);
+						matrix4x3_from_position_and_axes(&original, &device->field_xcc658c, &device->forward, &device->up);
 						adjusted = original;
 						if (device->flags & 8)
 						{
 							transform4x3f sampled;
-							c_type_709360 animation = device->channels[0].animation_id;
+							c_animation_in_graph animation = device->channels[0].animation_id;
 							real time = (real)(device->channels[0].frame_position * (1.0f / 30.0f));
 							state->animation_matrix_get(animation, 0.0f, render_model, &start);
 							state->animation_matrix_get(animation, time, render_model, &sampled);
 							long node = state->node_find(0xd000533);
 							if (node != NONE)
 							{
-								adjusted = *function_b8bd0(device_index, (short)node);
+								adjusted = *object_node_transform(device_index, (short)node);
 							}
 							else
 							{
 								transform4x3f inverse;
 								transform4x3f relative;
-								function_141590(&start, &inverse);
-								function_142a60(&sampled, &inverse, &relative);
-								function_142a60(&adjusted, &relative, &adjusted);
+								matrix4x3_invert(&start, &inverse);
+								matrix4x3_concatenate(&sampled, &inverse, &relative);
+								matrix4x3_concatenate(&adjusted, &relative, &adjusted);
 							}
 							had_animation = true;
 							real step = device_tick_length();
@@ -1089,8 +1112,8 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 						{
 							vector3f forward = adjusted.forward;
 							vector3f up = adjusted.up;
-							function_30bf0(&forward);
-							function_30bf0(&up);
+							vector3f_normalize_get_length(&forward);
+							vector3f_normalize_get_length(&up);
 							if (!(fabs(original.position.x - adjusted.position.x) < 0.0001f &&
 								fabs(original.position.y - adjusted.position.y) < 0.0001f &&
 								fabs(original.position.z - adjusted.position.z) < 0.0001f &&
@@ -1101,36 +1124,36 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 								fabs(original.up.j - up.j) < 0.0001f &&
 								fabs(original.up.k - up.k) < 0.0001f))
 							{
-								function_b75a0(device_index, &adjusted.position, &forward, &up, NULL, false);
-								if (function_bf5d0(device_index))
+								object_set_position_and_axes(device_index, &adjusted.position, &forward, &up, NULL, false);
+								if (object_stores_pose(device_index))
 								{
 									s_device *object = DEVICE_GET(device_index);
 									real_quaternion_transform *b = (real_quaternion_transform *)((byte *)object + object->orientation_b_offset);
 									real_quaternion_transform *a = (real_quaternion_transform *)((byte *)object + object->orientation_a_offset);
 									real_quaternion_transform orientation;
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(&orientation, b, b);
-									function_11dbb0(&orientation, a, a);
+									quaternion_transform_multiply(&orientation, b, b);
+									quaternion_transform_multiply(&orientation, a, a);
 									transform4x3f current;
 									transform4x3f current_inverse;
-									function_1420f0(&current, &device->field_xcc658c, &device->forward, &device->up);
-									function_141590(&current, &current_inverse);
+									matrix4x3_from_position_and_axes(&current, &device->field_xcc658c, &device->forward, &device->up);
+									matrix4x3_invert(&current, &current_inverse);
 									orientation_from_matrix4x3(&current_inverse, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(&orientation, b, b);
-									function_11dbb0(&orientation, a, a);
+									quaternion_transform_multiply(&orientation, b, b);
+									quaternion_transform_multiply(&orientation, a, a);
 								}
 							}
 						}
-						if (seconds > 0.0f && function_bf5d0(device_index))
-							function_ba350(device_index, seconds);
-						result = function_1086e0(name, device_index);
+						if (seconds > 0.0f && object_stores_pose(device_index))
+							object_blend_node_orientations(device_index, seconds);
+						result = device_play_position_animation(name, device_index);
 						if (!result)
 						{
-							function_1086e0(0x8000080, device_index);
+							device_play_position_animation(0x8000080, device_index);
 						}
 						else if (speed > 0.0f)
 						{
-							c_type_709360 animation = device->channels[0].animation_id;
+							c_animation_in_graph animation = device->channels[0].animation_id;
 							real duration = device->channels[0].get_duration();
 							if (duration > 0.0f)
 							{
@@ -1141,8 +1164,8 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 									device->motion_14c.velocity = (real)sqrt(distance_squared) * speed;
 							}
 						}
-						function_b7360(device_index);
-						function_bd020(device_index);
+						object_wake_with_parents(device_index);
+						object_refresh_nodes_and_bounds(device_index);
 						device->flags |= 4;
 						if (result)
 							device->flags |= 8;
@@ -1156,15 +1179,16 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 	return result;
 }
 
-void __stdcall function_bf600(long user, real frame, s_animation_frame_event const *event);
+void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
 
 PRIVATE inline long device_motion_sign(real value)
 {
 	return value != 0.0f ? (value < 0.0f ? -1 : 1) : 0;
 }
 
+// Advances a motion by one tick and sets its channel to the new point; true when it has arrived.
 // @retail 0x107cc0
-bool function_107cc0(long device_index, s_device_motion *motion, s_animation_state *state,
+bool device_motion_update(long device_index, s_device_motion *motion, s_animation_state *state,
 	c_animation_channel *channel, real position, real *out_position)
 {
 	s_device *device = DEVICE_GET(device_index);
@@ -1206,7 +1230,7 @@ bool function_107cc0(long device_index, s_device_motion *motion, s_animation_sta
 		}
 		motion->position = DEVICE_PIN(motion->position, 0.0f, 1.0f);
 		current = motion->position;
-		channel->set_frame_ratio_and_advance(current, state, function_bf600, device_index);
+		channel->set_frame_ratio_and_advance(current, state, object_play_animation_event, device_index);
 		device->flags |= 4;
 	}
 	if (out_position)
@@ -1214,11 +1238,11 @@ bool function_107cc0(long device_index, s_device_motion *motion, s_animation_sta
 	return result;
 }
 
-bool function_107cc0(long device_index, s_device_motion *motion, s_animation_state *state,
+bool device_motion_update(long device_index, s_device_motion *motion, s_animation_state *state,
 	c_animation_channel *channel, real position, real *out_position);
-bool function_11eed0(real *position, real *velocity, real target, real time_step, real speed,
+bool real_approach_with_acceleration(real *position, real *velocity, real target, real time_step, real speed,
 	real acceleration, bool wrap, real lower, real upper);
-void __stdcall function_bd020(long object_index);
+void __stdcall object_refresh_nodes_and_bounds(long object_index);
 void machine_keyframe_rigid_bodies(long object_index, bool value);
 struct s_index_pair
 {
@@ -1226,11 +1250,12 @@ struct s_index_pair
 	byte field_4[2];
 	short index2;
 };
-bool function_0b6760(s_index_pair const *pair);
+bool animation_channel_has_animation(s_index_pair const *pair);
 
 
+// Moves a device's position and power toward their groups or along scripted motions; true if active.
 // @retail 0x106790
-bool __stdcall function_106790(long device_index)
+bool __stdcall device_advance_tick(long device_index)
 {
 	s_device *device = DEVICE_GET(device_index);
 	byte const *saved_definition = g_4e3b44[device->definition_index & 0xffff].bytes;
@@ -1245,7 +1270,7 @@ bool __stdcall function_106790(long device_index)
 		{
 			real previous = device->power;
 			real position;
-			bool finished = function_107cc0(device_index, &device->motion_14c,
+			bool finished = device_motion_update(device_index, &device->motion_14c,
 				state, &device->channels[0], previous, &position);
 			device->power = position;
 			device->power_velocity = (position - previous) / device_tick_length();
@@ -1253,7 +1278,7 @@ bool __stdcall function_106790(long device_index)
 				device->flags |= 0x20;
 			else
 				device->flags &= ~0x20;
-			function_107520(device_index);
+			device_mark_moved(device_index);
 			result = true;
 		}
 	}
@@ -1280,7 +1305,7 @@ bool __stdcall function_106790(long device_index)
 			{
 				++device->delay_ticks;
 				if (device->delay_ticks == 1)
-					function_107980(device_index, *(long const *)(saved_definition + 0x114));
+					device_play_effect(device_index, *(long const *)(saved_definition + 0x114));
 			}
 			else
 			{
@@ -1288,20 +1313,20 @@ bool __stdcall function_106790(long device_index)
 				real previous = device->power;
 				if (fabs(local_c01284_2) > speed)
 					device->power_velocity = increasing ? speed : 0.0f - speed;
-				bool reached = function_11eed0(&device->power, &device->power_velocity,
+				bool reached = real_approach_with_acceleration(&device->power, &device->power_velocity,
 					group->value, device_tick_length(), speed, acceleration,
 					(*(byte const *)(saved_definition + 0xbc) & 1) != 0, 0.0f, 1.0f);
 				if (reached)
-					function_107980(device_index, increasing ? *(long const *)(saved_definition + 0xf0) : *(long const *)(saved_definition + 0xf8));
+					device_play_effect(device_index, increasing ? *(long const *)(saved_definition + 0xf0) : *(long const *)(saved_definition + 0xf8));
 				else if (device->power_velocity != 0.0f && device->power_velocity * local_c01284_2 <= 0.0f)
-					function_107980(device_index, device->power_velocity > local_c01284_2 ? *(long const *)(saved_definition + 0xe0) :
+					device_play_effect(device_index, device->power_velocity > local_c01284_2 ? *(long const *)(saved_definition + 0xe0) :
 						*(long const *)(saved_definition + 0xe8));
 				if (previous != device->power || (device->flags & 0x80))
 				{
-					function_107520(device_index);
+					device_mark_moved(device_index);
 					if (state && device_channel_valid(&device->channels[0]))
 						device->channels[0].set_frame_ratio_and_advance(device->power, state,
-							(animation_event_callback)function_bf600, device_index);
+							(animation_event_callback)object_play_animation_event, device_index);
 				}
 			}
 			result = true;
@@ -1311,13 +1336,13 @@ bool __stdcall function_106790(long device_index)
 	{
 		if (!(device->flags & 0x40))
 		{
-			bool finished = function_107cc0(device_index, &device->motion_16c,
+			bool finished = device_motion_update(device_index, &device->motion_16c,
 				state, &device->channels[1], 0.0f, NULL);
 			if (finished)
 				device->flags |= 0x40;
 			else
 				device->flags &= ~0x40;
-			function_107520(device_index);
+			device_mark_moved(device_index);
 			result = true;
 		}
 	}
@@ -1327,17 +1352,17 @@ bool __stdcall function_106790(long device_index)
 		bool moving = group->value != device->position || device->position_velocity != 0.0f;
 		if (moving)
 		{
-			if (state && function_0b6760((s_index_pair const *)&device->channels[1]))
+			if (state && animation_channel_has_animation((s_index_pair const *)&device->channels[1]))
 				device->channels[1].set_frame_ratio(device->position);
 			real previous = device->position;
-			function_11eed0(&device->position, &device->position_velocity, group->value, device_tick_length(),
+			real_approach_with_acceleration(&device->position, &device->position_velocity, group->value, device_tick_length(),
 				*(real const *)(saved_definition + 0xc0), *(real const *)(saved_definition + 0xc4), false, 0.0f, 1.0f);
 			if (previous != device->position)
 			{
-				function_107520(device_index);
-				if (state && function_0b6760((s_index_pair const *)&device->channels[1]))
+				device_mark_moved(device_index);
+				if (state && animation_channel_has_animation((s_index_pair const *)&device->channels[1]))
 					device->channels[1].set_frame_ratio_and_advance(device->position, state,
-						(animation_event_callback)function_bf600, device_index);
+						(animation_event_callback)object_play_animation_event, device_index);
 			}
 			result = true;
 		}
@@ -1346,7 +1371,7 @@ bool __stdcall function_106790(long device_index)
 	{
 		if ((1 << ((byte *)g_4e0300->data)[(device_index & 0xffff) * 12 + 3]) & 0x80)
 		{
-			function_bd020(device_index);
+			object_refresh_nodes_and_bounds(device_index);
 			machine_keyframe_rigid_bodies(device_index, true);
 		}
 		if (device_index == NONE || *((byte *)DEVICE_GET(device_index) + 0xb3) <= 0)

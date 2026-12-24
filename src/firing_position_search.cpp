@@ -1,40 +1,41 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNKNOWN_261280.CPP: choosing a reference for an actor to follow, falling
+/* FIRING_POSITION_SEARCH.CPP: choosing a reference for an actor to follow, falling
    back to the one it already follows */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_0259a0.h"
-#include "unknown_2626b0.h"
+#include "actor_shared_records.h"
+#include "firing_position_ownership.h"
 #include <float.h>
-#include "unknown_25fc30.h"
+#include "firing_position_scoring.h"
 
-bool function_2624d0(s_reference reference, s_261d20_entry *entry);
-__declspec(noinline) bool function_260160(long actor_index, s_prop_search *search, s_261d20_entry *entry);
+bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry);
+__declspec(noinline) bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, s_firing_position_candidate_view *entry);
 struct s_reference_filter_view;
-bool function_2623a0(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference);
-void __stdcall function_261510(long actor_index, s_2605d0_request const *request);
-s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
-	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path);
+bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference);
+void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
+s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request const *request,
+	s_firing_position_candidate_view *entries, short count, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *has_path);
 byte *ai_scratch_buffer_get();
 void ai_scratch_buffer_release(byte *buffer);
 
+// Tests whether a given firing position passes the filters and scoring rules for the actor.
 // @retail 0x2613d0
-bool function_2613d0(long actor_index, s_reference reference, s_prop_search *search)
+bool firing_position_is_suitable(long actor_index, s_reference reference, s_prop_search *search)
 {
-	s_2605d0_request const *request = (s_2605d0_request const *)search;
+	s_firing_position_request const *request = (s_firing_position_request const *)search;
 	s_actor_view *actor = actor_get(actor_index);
-	s_262b40_result *definition = function_262b40(reference);
+	s_firing_position_definition_view *definition = firing_position_resolve_reference(reference);
 	bool result = false;
 	if (definition)
 	{
-		function_261510(actor_index, request);
-		if (function_2623a0((s_reference_filter_view const *)request, actor_index, actor, reference))
+		firing_position_search_prepare(actor_index, request);
+		if (firing_position_is_eligible((s_reference_filter_view const *)request, actor_index, actor, reference))
 		{
-			struct { s_261d20_entry entry; byte output[0x78]; } evaluation;
-			s_261d20_entry &entry = evaluation.entry;
-			if (function_2624d0(reference, &entry))
+			struct { s_firing_position_candidate_view entry; byte output[0x78]; } evaluation;
+			s_firing_position_candidate_view &entry = evaluation.entry;
+			if (firing_position_candidate_initialize(reference, &entry))
 			{
 				byte *candidate = (byte *)&entry;
 				if (reference.unknown2 & 0x8000)
@@ -50,8 +51,8 @@ bool function_2613d0(long actor_index, s_reference reference, s_prop_search *sea
 				byte *scratch = ai_scratch_buffer_get();
 				long reported_entry;
 				bool path_found;
-				s_reference selected = function_260670(actor_index, request, &entry, 1,
-					(s_261d20_entry *)evaluation.output, &reported_entry, scratch, &path_found);
+				s_reference selected = firing_position_select_best_candidate(actor_index, request, &entry, 1,
+					(s_firing_position_candidate_view *)evaluation.output, &reported_entry, scratch, &path_found);
 				if (REFERENCE_EQUAL(selected, reference))
 					result = true;
 				ai_scratch_buffer_release(scratch);
@@ -61,7 +62,7 @@ bool function_2613d0(long actor_index, s_reference reference, s_prop_search *sea
 	return result;
 }
 
-/* the request as function_261280 reads it */
+/* the request as firing_position_search_with_fallback reads it */
 struct s_prop_search_request_view
 {
 	byte unknown000[0x15];
@@ -82,8 +83,9 @@ PRIVATE __forceinline real point_distance_squared_ordered(point3f const *from, p
 	return result;
 }
 
+// Searches for a firing position and falls back to the current one when the actor can keep it.
 // @retail 0x261280
-s_reference function_261280(s_prop_search *search, long actor_index, s_261d20_entry *entry, long *b, byte *buffer, bool *c)
+s_reference firing_position_search_with_fallback(s_prop_search *search, long actor_index, s_firing_position_candidate_view *entry, long *b, byte *buffer, bool *c)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_search_request_view *request = (s_prop_search_request_view *)search;
@@ -97,11 +99,11 @@ s_reference function_261280(s_prop_search *search, long actor_index, s_261d20_en
 	{
 		request->unknown015 = true;
 	}
-	reference = function_2605d0(actor_index, (s_2605d0_request const *)search, entry, b, buffer, c);
+	reference = actor_find_firing_position(actor_index, (s_firing_position_request const *)search, entry, b, buffer, c);
 	if (REFERENCE_EQUAL(reference, g_470fa0) && !REFERENCE_EQUAL(actor->unknown418, g_470fa0) && actor->unknown3f0)
 	{
 		reference = actor->unknown418;
-		if (entry && function_262b40(reference) && function_2624d0(reference, entry))
+		if (entry && firing_position_resolve_reference(reference) && firing_position_candidate_initialize(reference, entry))
 		{
 			if (request->unknown618)
 			{
@@ -111,7 +113,7 @@ s_reference function_261280(s_prop_search *search, long actor_index, s_261d20_en
 			{
 				entry->distance_squared = 0.0f;
 			}
-			if (!function_260160(actor_index, search, entry))
+			if (!firing_position_evaluate_fallback(actor_index, search, entry))
 			{
 				reference = g_470fa0;
 			}
@@ -125,7 +127,7 @@ s_reference function_261280(s_prop_search *search, long actor_index, s_261d20_en
 
 struct s_reference_candidate_view
 {
-	s_type_c3b527 *location;
+	s_path_node_position *location;
 	s_reference reference;
 	short field08;
 	byte unknown0a[2];
@@ -150,11 +152,12 @@ struct s_reference_candidate_view
 	byte unknown5e[0x78 - 0x5e];
 };
 
+// Resolves a firing position, stores its world point and initializes its distances, flags and scores.
 // @retail 0x2624d0
-bool function_2624d0(s_reference reference, s_261d20_entry *entry)
+bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry)
 {
 	bool result = false;
-	s_type_c3b527 *location = (s_type_c3b527 *)function_262b40(reference);
+	s_path_node_position *location = (s_path_node_position *)firing_position_resolve_reference(reference);
 	if (location)
 	{
 		s_reference_candidate_view *candidate = (s_reference_candidate_view *)entry;
@@ -177,7 +180,7 @@ bool function_2624d0(s_reference reference, s_261d20_entry *entry)
 		candidate->flag58 = false;
 		candidate->flag59 = false;
 		candidate->field5c = 0;
-		function_210850(location, &candidate->point);
+		path_point_get_world_position(location, &candidate->point);
 		result = true;
 	}
 	return result;
@@ -192,23 +195,24 @@ struct s_reference_direction_request
 	point3f point;
 };
 
-real function_30bf0(vector3f *vector);
+real vector3f_normalize_get_length(vector3f *vector);
 
+// Stores the distance and optional direction from the target to a candidate less than 20 units away.
 // @retail 0x260530
-void function_260530(s_reference_candidate_view *entry, s_reference_direction_request const *request)
+void firing_position_measure_target_offset(s_reference_candidate_view *entry, s_reference_direction_request const *request)
 {
 	vector3f delta;
 	vector3d_from_points3d(&request->point, &entry->point, &delta);
 	if (length_sq3f(&delta) < 400.0f)
 	{
-		entry->distance28 = function_30bf0(&delta);
+		entry->distance28 = vector3f_normalize_get_length(&delta);
 		if (request->has_direction)
 			entry->vector34 = delta;
 	}
 }
 
 
-long function_262a30(s_reference reference);
+long firing_position_lookup_claimant(s_reference reference);
 
 struct s_reference_filter_view
 {
@@ -219,13 +223,14 @@ struct s_reference_filter_view
 	bool allow_any;
 };
 
+// Checks the requested position flags and whether the actor can take the position from its current owner.
 // @retail 0x2623a0
-bool function_2623a0(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference)
+bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference)
 {
 	bool result = true;
 	if (filter)
 	{
-		s_type_d4fbfa *entry = (s_type_d4fbfa *)function_262b40(reference);
+		s_firing_position_source_record *entry = (s_firing_position_source_record *)firing_position_resolve_reference(reference);
 		if (entry && (filter->allow_a || filter->allow_b ||
 			(entry->unknown14 != NONE && (entry->flags0e & 0x60))))
 		{
@@ -241,14 +246,14 @@ bool function_2623a0(s_reference_filter_view const *filter, long actor_index, s_
 			result = false;
 		if (result)
 		{
-			long other_index = function_262a30(reference);
+			long other_index = firing_position_lookup_claimant(reference);
 			if (other_index != actor_index && other_index != NONE)
 			{
 				s_actor_view *other = actor_get(other_index);
 				if (other->unknown024 == actor->unknown024)
 				{
 					point3f point;
-					function_210850((s_type_c3b527 *)entry, &point);
+					path_point_get_world_position((s_path_node_position *)entry, &point);
 					real distance = distance3d((point3f *)((byte *)other + 0x238), &point);
 					if (distance < 1.0f || distance3d((point3f *)((byte *)actor + 0x238), &point) * 2.0f > distance)
 						result = false;
@@ -279,18 +284,19 @@ struct s_candidate_block
     s_candidate_range *ranges;
 };
 
-struct s_29db90;
-void function_29db90(s_29db90 *list, short block_index, short range_index);
+struct s_flight_point_list;
+void path_collect_area_flight_points(s_flight_point_list *list, short block_index, short range_index);
 
+// Appends eligible firing positions from one area in the active structure and records visits when requested.
 // @retail 0x262180
-short __stdcall function_262180(long actor_index, long block_index, long range_index,
-    s_261d20_entry *entries, short *count, long maximum_count, s_prop_search *search, short type)
+short __stdcall firing_position_add_area_candidates(long actor_index, long block_index, long range_index,
+    s_firing_position_candidate_view *entries, short *count, long maximum_count, s_prop_search *search, short type)
 {
     s_actor_view *actor = actor_get(actor_index);
     bool special = actor->unknown26c != NONE;
     if (block_index != NONE && range_index != NONE)
     {
-        s_type_967e20 *context = (s_type_967e20 *)search;
+        s_firing_position_search_context *context = (s_firing_position_search_context *)search;
         if (!context || !context->unknown68c ||
             (block_index == context->unknown68e && range_index == context->unknown690))
         {
@@ -319,10 +325,10 @@ short __stdcall function_262180(long actor_index, long block_index, long range_i
                             s_reference reference;
                             reference.unknown0 = index;
                             reference.unknown2 = (short)block_index;
-                            if (function_2623a0((s_reference_filter_view const *)context, actor_index, actor, reference))
+                            if (firing_position_is_eligible((s_reference_filter_view const *)context, actor_index, actor, reference))
                             {
                                 s_reference_candidate_view *entry = (s_reference_candidate_view *)&entries[*count];
-                                if (function_2624d0(reference, (s_261d20_entry *)entry))
+                                if (firing_position_candidate_initialize(reference, (s_firing_position_candidate_view *)entry))
                                 {
                                     switch (type)
                                     {
@@ -338,7 +344,7 @@ short __stdcall function_262180(long actor_index, long block_index, long range_i
                             }
                         }
                         if (context && context->unknown56)
-                            function_29db90((s_29db90 *)((byte *)context + 0x6a0), (short)block_index, (short)range_index);
+                            path_collect_area_flight_points((s_flight_point_list *)((byte *)context + 0x6a0), (short)block_index, (short)range_index);
                     }
                 }
             }
@@ -347,15 +353,16 @@ short __stdcall function_262180(long actor_index, long block_index, long range_i
     return *count;
 }
 
-void function_260060(long actor_index, short mode, s_type_967e20 *context, s_type_b36ac5 *position);
-bool function_2600a0(long actor_index, s_type_967e20 *context, s_type_b36ac5 *position);
-void __stdcall function_25f7b0(long actor_index, s_type_967e20 *context, s_type_b36ac5 *position);
+void firing_position_score_candidates(long actor_index, short mode, s_firing_position_search_context *context, s_firing_position_candidate *position);
+bool firing_position_finalize_candidate(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
+void __stdcall firing_position_classify_visibility(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 
+// Checks the sector, scores one fallback position and tests visibility when the search has a target.
 // @retail 0x260160
-bool function_260160(long actor_index, s_prop_search *search, s_261d20_entry *entry)
+bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, s_firing_position_candidate_view *entry)
 {
-    s_type_b36ac5 *position = (s_type_b36ac5 *)entry;
-    s_type_967e20 *context = (s_type_967e20 *)search;
+    s_firing_position_candidate *position = (s_firing_position_candidate *)entry;
+    s_firing_position_search_context *context = (s_firing_position_search_context *)search;
     byte *header = (byte *)g_4e0348;
     long count = *(long *)(header + 0xc4);
     long *data = NULL;
@@ -372,13 +379,13 @@ bool function_260160(long actor_index, s_prop_search *search, s_261d20_entry *en
     }
     if (position->unknown4c)
     {
-        function_260060(actor_index, 1, context, position);
+        firing_position_score_candidates(actor_index, 1, context, position);
         if (position->unknown4c)
         {
             if (context->unknown618)
-                function_25f7b0(actor_index, context, position);
+                firing_position_classify_visibility(actor_index, context, position);
             position->unknown50 = position->score;
-            position->unknown4c = function_2600a0(actor_index, context, position);
+            position->unknown4c = firing_position_finalize_candidate(actor_index, context, position);
         }
     }
     return position->unknown4c;
@@ -386,8 +393,8 @@ bool function_260160(long actor_index, s_prop_search *search, s_261d20_entry *en
 
 byte *ai_scratch_buffer_get(void);
 void ai_scratch_buffer_release(byte *buffer);
-long function_1e4a50(long index);
-bool function_29e050(byte *point, long target_index, s_type_d4fbfa *definition, s_reference reference, long *list);
+long character_movement_settings_get(long index);
+bool firing_position_has_flight_access(byte *point, long target_index, s_firing_position_source_record *definition, s_reference reference, long *list);
 
 struct s_squad_iterator
 {
@@ -403,12 +410,12 @@ struct s_squad_iterator
     void *definition;
 };
 
-void function_204ec0(s_squad_iterator *iterator, short squad_index, short flags, short mode);
-short function_205010(s_squad_iterator *iterator);
+void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode);
+short squad_find_next_area(s_squad_iterator *iterator);
 
 struct s_candidate_position
 {
-    s_type_c3b527 point;
+    s_path_node_position point;
     byte unknown10[4];
     long sector;
     byte unknown18[8];
@@ -423,10 +430,11 @@ struct s_candidate_positions_block
     s_candidate_range *ranges;
 };
 
-void function_270590(s_path_source *source, s_type_c3b527 const *point, long node_index);
+void path_source_assign_origin(s_path_source *source, s_path_node_position const *point, long node_index);
 
+// Checks for a squad firing position within the given radius and any applicable path distance limit.
 // @retail 0x2601f0
-bool function_2601f0(long actor_index, s_type_c3b527 const *point, long sector, real radius, real path_distance)
+bool squad_has_nearby_firing_position(long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance)
 {
     s_actor_view *actor = actor_get(actor_index);
     long *pathfinding = NULL;
@@ -441,22 +449,22 @@ bool function_2601f0(long actor_index, s_type_c3b527 const *point, long sector, 
         {
             s_path_source source;
             memset(&source, 0, sizeof(source));
-            source.radius = *(real *)((byte *)function_1e4a50(actor->unknown054) + 4);
+            source.radius = *(real *)((byte *)character_movement_settings_get(actor->unknown054) + 4);
             source.unknown04 = true;
             source.object_index = NONE;
             source.unknown0c = NONE;
             source.unknown4c = 0.0f;
-            function_270590(&source, point, sector);
+            path_source_assign_origin(&source, point, sector);
             source.unknown45 = true;
             source.unknown48 = path_distance;
             s_path_settings settings;
-            function_1f9240(actor_index, &settings);
-            function_271300((s_type_f17a25 *)buffer, NULL, &settings, &source, 0);
-            function_2715a0(buffer);
+            actor_build_path_settings(actor_index, &settings);
+            path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
+            path_search_run(buffer);
         }
         s_squad_iterator iterator;
-        function_204ec0(&iterator, (short)actor->unknown030, 15, actor->unknown26c != NONE);
-        while (!result && function_205010(&iterator) != NONE)
+        squad_begin_area_search(&iterator, (short)actor->unknown030, 15, actor->unknown26c != NONE);
+        while (!result && squad_find_next_area(&iterator) != NONE)
         {
             s_candidate_positions_block *block = &(*(s_candidate_positions_block **)((byte *)g_4e0350 + 0x16c))[(word)iterator.palette_index];
             s_candidate_range *range = &block->ranges[iterator.current];
@@ -476,8 +484,8 @@ bool function_2601f0(long actor_index, s_type_c3b527 const *point, long sector, 
                     {
                         point3f start, end;
                         vector3f delta;
-                        function_210850(point, &start);
-                        function_210850(&candidate->point, &end);
+                        path_point_get_world_position(point, &start);
+                        path_point_get_world_position(&candidate->point, &end);
                         vector3d_from_points3d(&start, &end, &delta);
                         distance_squared = (delta.j * delta.j + delta.k * delta.k) + delta.i * delta.i;
                     }
@@ -486,9 +494,9 @@ bool function_2601f0(long actor_index, s_type_c3b527 const *point, long sector, 
                         if (*((bool *)actor + 0x229))
                         {
                             point3f raised;
-                            function_210850(point, &raised);
+                            path_point_get_world_position(point, &raised);
                             raised.z += 0.10000000149011612f;
-                            if (function_29e050((byte *)&raised, actor->unknown018, (s_type_d4fbfa *)candidate, g_470fa0, NULL))
+                            if (firing_position_has_flight_access((byte *)&raised, actor->unknown018, (s_firing_position_source_record *)candidate, g_470fa0, NULL))
                             {
                                 result = true;
                                 break;
@@ -497,7 +505,7 @@ bool function_2601f0(long actor_index, s_type_c3b527 const *point, long sector, 
                         else if (path_distance > 0.0f)
                         {
                             real distance;
-                            function_270750(buffer, candidate->sector, (s_actor_point_target *)candidate, &distance, 0, 0);
+                            path_estimate_distance(buffer, candidate->sector, (s_actor_point_target *)candidate, &distance, 0, 0);
                             if (path_distance > distance)
                             {
                                 result = true;
@@ -533,14 +541,15 @@ struct s_candidate_range_list
     s_candidate_range_reference *entries;
 };
 
+// Adds firing positions from assigned areas, squad orders, a linked squad or the default zone.
 // @retail 0x261ec0
-bool __stdcall function_261ec0(long actor_index, long squad_index, s_261d20_entry *entries,
+bool __stdcall firing_position_collect_squad_candidates(long actor_index, long squad_index, s_firing_position_candidate_view *entries,
     short *count, long maximum_count, s_prop_search *search)
 {
     bool result = false;
     long const *actor_reference = &actor_index;
     long const *squad_reference = &squad_index;
-    s_261d20_entry *const *entries_reference = &entries;
+    s_firing_position_candidate_view *const *entries_reference = &entries;
     short *const *count_reference = &count;
     long const *maximum_reference = &maximum_count;
     s_prop_search *const *search_reference = &search;
@@ -551,7 +560,7 @@ bool __stdcall function_261ec0(long actor_index, long squad_index, s_261d20_entr
         {
             result = true;
             for (short index = 0; index < *(char *)(squad + 0x30); ++index)
-                function_262180(*actor_reference, ((short *)(squad + 0x32))[index * 2],
+                firing_position_add_area_candidates(*actor_reference, ((short *)(squad + 0x32))[index * 2],
                     ((short *)(squad + 0x34))[index * 2], *entries_reference, *count_reference,
                     *maximum_reference, *search_reference, 0);
         }
@@ -561,7 +570,7 @@ bool __stdcall function_261ec0(long actor_index, long squad_index, s_261d20_entr
         byte *definition = *(byte **)((byte *)g_4e0350 + 0x244) + *(short *)(squad + 0x2a) * 0x7c;
         if ((*(byte *)(definition + 0x24) & 0x20) && *(short *)(definition + 0x4e) != NONE)
         {
-            result = function_261ec0(*actor_reference, *(short *)(definition + 0x4e),
+            result = firing_position_collect_squad_candidates(*actor_reference, *(short *)(definition + 0x4e),
                 *entries_reference, *count_reference, *maximum_reference, *search_reference);
         }
         else
@@ -597,7 +606,7 @@ bool __stdcall function_261ec0(long actor_index, long squad_index, s_261d20_entr
                     &((s_candidate_range_list *)(definition + 0x5c))->entries[index];
                 word type = reference->type;
                 if (flags & (1 << type))
-                    function_262180(*actor_reference, reference->block_index, reference->range_index,
+                    firing_position_add_area_candidates(*actor_reference, reference->block_index, reference->range_index,
                         *entries_reference, *count_reference, *maximum_reference, *search_reference, (short)type);
             }
         }
@@ -610,23 +619,24 @@ bool __stdcall function_261ec0(long actor_index, long squad_index, s_261d20_entr
         {
             s_candidate_block *block = &(*(s_candidate_block **)((byte *)g_4e0350 + 0x16c))[(word)block_index];
             for (short index = 0; index < *(long *)((byte *)block + 0x30); ++index)
-                function_262180(*actor_reference, block_index, index, *entries_reference,
+                firing_position_add_area_candidates(*actor_reference, block_index, index, *entries_reference,
                     *count_reference, *maximum_reference, *search_reference, 0);
         }
     }
     return result;
 }
 
-#include "unknown_2605d0.h"
+#include "actor_firing_position_request.h"
 
+// Builds a list of eligible firing positions from squad areas and the dynamic points assigned to the actor.
 // @retail 0x261d20
-short __stdcall function_261d20(long actor_index, s_261d20_entry *entries, long maximum_count,
-    s_2605d0_request const *request)
+short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count,
+    s_firing_position_request const *request)
 {
     s_actor_view *actor = actor_get(actor_index);
     long count = 0;
     if (actor->unknown030 != NONE)
-        function_261ec0(actor_index, actor->unknown030, entries, (short *)&count, maximum_count, (s_prop_search *)request);
+        firing_position_collect_squad_candidates(actor_index, actor->unknown030, entries, (short *)&count, maximum_count, (s_prop_search *)request);
     long list_index = *(long *)((byte *)actor + 0x3f4);
     if (list_index != NONE)
     {
@@ -647,8 +657,8 @@ short __stdcall function_261d20(long actor_index, s_261d20_entry *entries, long 
         for (short index = 0; index < *(short *)(list + 8) && (short)count < maximum_count; ++index)
         {
             s_reference reference = { index, (word)(list_index | 0x8000) };
-            if (function_2623a0((s_reference_filter_view const *)request, actor_index, actor, reference) &&
-                function_2624d0(reference, &entries[(short)count]))
+            if (firing_position_is_eligible((s_reference_filter_view const *)request, actor_index, actor, reference) &&
+                firing_position_candidate_initialize(reference, &entries[(short)count]))
             {
                 if (*(short *)(list + 2) == 1)
                     *(short *)((byte *)&entries[(short)count] + 0x5c) = ((short *)(list + 0x444))[index];
@@ -662,37 +672,38 @@ done:
 
 
 #include "props.h"
-void function_1caa40(long object_index, point3f *position);
-void function_1e3b00(long object_index, long mode, point3f const *reference, void const *unknown0, void const *unknown1, point3f *position);
-void __stdcall function_26c2d0(long prop_index);
-long function_baf80(long object_index);
-long function_1e4a10(long index);
-long function_1e4990(long index);
-void *function_1e5280(long actor_index, long key);
-void *function_1e5240(long actor_index);
-#include "unknown_26b230.h"
+void ai_object_get_position(long object_index, point3f *position);
+void actor_predict_aim_origin(long object_index, long mode, point3f const *reference, void const *unknown0, void const *unknown1, point3f *position);
+void __stdcall prop_update_path_location(long prop_index);
+long object_get_root(long object_index);
+long character_vitality_settings_get(long index);
+long character_general_settings_get(long index);
+void *actor_get_character_weapon_settings(long actor_index, long key);
+void *actor_get_current_weapon_settings(long actor_index);
+#include "ai_clumps.h"
 struct s_unit_action_state
 {
 	short value;
 	s_unit_action_state(short state) : value(state) {}
 };
-s_unit_action_state function_e70b0(long unit_index);
+s_unit_action_state unit_action_get_pose_mode(long unit_index);
 struct s_node_view;
-void function_26be00(long actor_index, s_iterator *iterator);
-s_node_view *function_26be30(s_iterator *iterator);
-long function_1e1f20(long actor_index);
-bool function_1e1e50(long actor_index, vector3f *direction);
-bool function_267840(long actor_index, long prop_index, vector3f *direction);
+void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
+s_node_view *actor_advance_contact_walk(s_iterator *iterator);
+long actor_find_active_weapon(long actor_index);
+bool actor_get_firing_direction(long actor_index, vector3f *direction);
+bool prop_get_firing_direction(long actor_index, long prop_index, vector3f *direction);
 struct s_bsp3d;
 extern s_bsp3d *g_4e033c;
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
+// Sets the search range, target, movement limits and nearby lines of fire for the actor.
 // @retail 0x261510
-void __stdcall function_261510(long actor_index, s_2605d0_request const *request)
+void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_2605d0_request *parameters = (s_2605d0_request *)request;
-	s_type_967e20 *context = (s_type_967e20 *)request;
+	s_firing_position_request *parameters = (s_firing_position_request *)request;
+	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 
 	if (actor->unknown270 > 0) context->range18 = 80.0f;
 	else if (actor->unknown229) context->range18 = 30.0f;
@@ -702,7 +713,7 @@ void __stdcall function_261510(long actor_index, s_2605d0_request const *request
 	point3f *origin = (point3f *)context->unknown60c;
 	long unit_index = actor->unknown26c;
 	if (unit_index == NONE) unit_index = actor->unknown018;
-	function_1caa40(unit_index, origin);
+	ai_object_get_position(unit_index, origin);
 	parameters->unknown053 = parameters->type == 5 || parameters->type == 8 || parameters->type == 3;
 	parameters->has_point = false;
 	if (parameters->type == 4) parameters->has_point = false;
@@ -719,7 +730,7 @@ void __stdcall function_261510(long actor_index, s_2605d0_request const *request
 		*(long *)((byte *)parameters + 0x648) = NONE;
 		context->unknown678 = 0.0f;
 		context->unknown61c = magnitude3d(&delta);
-		function_1e3b00(actor->unknown018, 1, &parameters->point, NULL, NULL, (point3f *)parameters->unknown62c);
+		actor_predict_aim_origin(actor->unknown018, 1, &parameters->point, NULL, NULL, (point3f *)parameters->unknown62c);
 		*(point3f *)((byte *)parameters + 0x638) = *(point3f *)parameters->unknown62c;
 	}
 	else
@@ -730,12 +741,12 @@ void __stdcall function_261510(long actor_index, s_2605d0_request const *request
 		if (prop_index != NONE)
 		{
 			s_prop_node *node = (s_prop_node *)prop_node_get(prop_index);
-			s_type_5cfb45 *state = function_25d690(node);
+			s_actor_object_observation *state = prop_state_get_from_ref(node);
 #pragma inline_depth(0)
-			s_type_f95cd3 *tracking = function_25d740(node);
+			s_prop_tracking_view *tracking = prop_view_get_from_node(node);
 #pragma inline_depth()
 			s_slot_object_view *object = object_get(node->object_index);
-			function_26c2d0(prop_index);
+			prop_update_path_location(prop_index);
 			parameters->has_point = true;
 			parameters->point = state->position;
 			memcpy(parameters->location, &state->unknown48, 0x10);
@@ -747,17 +758,17 @@ void __stdcall function_261510(long actor_index, s_2605d0_request const *request
 			*(long *)((byte *)parameters + 0x648) = NONE;
 			long root;
 			if (object->type || (root = object->parent_index) == NONE) root = node->object_index;
-			*(long *)((byte *)parameters + 0x648) = function_baf80(root);
+			*(long *)((byte *)parameters + 0x648) = object_get_root(root);
 			if (parameters->type == 2 && ((1 << object->type) & 3) && node->unknown27 < 1 && tracking && tracking->unknown10 >= 0)
 			{
 				point3f point;
-				function_210850((s_type_c3b527 *)tracking->unknown18, &point);
-				function_1e3b00(node->object_index, 1, &point, NULL, NULL, (point3f *)((byte *)parameters + 0x638));
-				long leaf = function_14a280(g_4e033c, 0, (point3f *)((byte *)parameters + 0x638));
+				path_point_get_world_position((s_path_node_position *)tracking->unknown18, &point);
+				actor_predict_aim_origin(node->object_index, 1, &point, NULL, NULL, (point3f *)((byte *)parameters + 0x638));
+				long leaf = bsp3d_find_leaf(g_4e033c, 0, (point3f *)((byte *)parameters + 0x638));
 				if (leaf != NONE) *(short *)parameters->unknown660 = *(short *)(*(byte **)((byte *)g_4e0348 + 0x30) + leaf * 8);
 			}
 			else *(point3f *)((byte *)parameters + 0x638) = *(point3f *)state->unknown10;
-			byte *definition = (byte *)function_1e4a10(actor->unknown054);
+			byte *definition = (byte *)character_vitality_settings_get(actor->unknown054);
 			context->unknown678 = 0.0f;
 			if (definition) context->unknown678 = *(real *)(definition + 0x64);
 			if (node->state >= 3 && !context->unknown668)
@@ -770,7 +781,7 @@ void __stdcall function_261510(long actor_index, s_2605d0_request const *request
 	}
 	if (parameters->has_point && (parameters->type == 0 || parameters->type == 3 || parameters->type == 2 || parameters->type == 6)) parameters->unknown055 = true;
 
-	byte *weapon = (byte *)function_1e5240(actor_index);
+	byte *weapon = (byte *)actor_get_current_weapon_settings(actor_index);
 	if (weapon)
 	{
 		vector3f *direction = (vector3f *)(weapon + 0x60);
@@ -791,7 +802,7 @@ weapon_done:
 	}
 	if (actor->unknown270 == 4) { parameters->unknown05b = true; context->unknown5c = true; }
 	((byte *)parameters)[0x56] |= actor->unknown229;
-	byte *movement = (byte *)function_1e4a50(actor->unknown054);
+	byte *movement = (byte *)character_movement_settings_get(actor->unknown054);
 	if (movement)
 	{
 		dword flags = *(dword *)movement;
@@ -802,9 +813,9 @@ weapon_done:
 			parameters->unknown058 = true;
 		}
 		else parameters->unknown059 = 0;
-		if (function_e70b0(actor->unknown018).value == 5)
+		if (unit_action_get_pose_mode(actor->unknown018).value == 5)
 		{
-			byte *definition = (byte *)function_1e4990(actor->unknown054);
+			byte *definition = (byte *)character_general_settings_get(actor->unknown054);
 			if (definition && !(definition[0] & 2) && (movement[0] & 0x20)) ((byte *)parameters)[0x56] = 1;
 		}
 	}
@@ -824,13 +835,13 @@ weapon_done:
 		{
 			s_iterator iterator;
 			s_prop_node *node;
-			function_26be00(actor_index, &iterator);
-			while (context->line_count < 32 && (node = (s_prop_node *)function_26be30(&iterator)) != NULL)
+			actor_prop_iterator_begin(actor_index, &iterator);
+			while (context->line_count < 32 && (node = (s_prop_node *)actor_advance_contact_walk(&iterator)) != NULL)
 			{
-				s_type_5cfb45 *state = function_25d690(node);
-				s_type_76cf92 *prop = prop_get(node->prop_index);
+				s_actor_object_observation *state = prop_state_get_from_ref(node);
+				s_ai_prop *prop = prop_get(node->prop_index);
 				vector3f direction;
-				if (node->state >= 1 && !state->unknown5e && !prop->unknown23 && prop->unknown25 && function_267840(actor_index, iterator.index, &direction))
+				if (node->state >= 1 && !state->unknown5e && !prop->unknown23 && prop->unknown25 && prop_get_firing_direction(actor_index, iterator.index, &direction))
 				{
 					context->lines[context->line_count].type = 1;
 					context->lines[context->line_count].point = state->position;
@@ -842,14 +853,14 @@ weapon_done:
 			long group_index = actor->unknown07c;
 			if (group_index != NONE)
 			{
-				s_element_502420_member_iterator members;
+				s_clump_member_iterator members;
 				s_actor_view *member;
 				members.next_index = element_502420_get(group_index)->first_actor_index;
 				members.index = NONE;
 				while (context->line_count < 32 && (member = element_502420_member_next(&members)) != NULL)
 				{
 					vector3f direction;
-					if (member != actor && function_1e1e50(members.index, &direction))
+					if (member != actor && actor_get_firing_direction(members.index, &direction))
 					{
 						context->lines[context->line_count].type = 0;
 						context->lines[context->line_count].point = member->position;

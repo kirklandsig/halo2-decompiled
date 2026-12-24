@@ -1,10 +1,10 @@
 /* port/checks/pools_test.cpp: the cases of port/checks/test.py that are built
    as a game file is, with the port's compiler and the checkers on: they use
-   the game's own pool code (src/unknown_16b570.cpp), a block of the host's
+   the game's own pool code (src/record_pool.cpp), a block of the host's
    allocator and their own variables the way a fault would, and the test
    reads what the checkers say. No game data is needed. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "globals.h"
 #include "loop_allocator.h"
@@ -21,8 +21,8 @@ void game_state_modules_call_after_load(dword flags);
 void *game_state_cache_allocate(long cpu_size, long gpu_size);
 void game_state_cache_write(short slot);
 struct s_saved_game_read;
-void function_1241b0(s_saved_game_read *read);
-bool function_1995a0(const byte *source, dword source_size, byte *destination, long *packed_size, dword capacity,
+void game_state_save_to_profile(s_saved_game_read *read);
+bool zlib_block_compress(const byte *source, dword source_size, byte *destination, long *packed_size, dword capacity,
 	long level);
 
 /* the host's side, pools_test_host.c: the memory that stands for the game
@@ -34,9 +34,9 @@ extern "C" void __cdecl port_checks_test_restore(void);
 extern "C" void *__cdecl port_checks_test_block(long size);
 extern "C" void __cdecl port_checks_test_block_free(void *block);
 extern "C" char *__cdecl port_checks_test_console(long *size);
-/* the game's page manager (src/unknown_13d170.cpp), the global its owner keeps
+/* the game's page manager (src/physical_memory.cpp), the global its owner keeps
    the cache's address in (pools_test_state.cpp), and the game's own way of
-   giving a pool up (src/unknown_16b5d0.cpp) */
+   giving a pool up (src/record_pool_dispose.cpp) */
 extern dword g_animation_cache_memory;
 extern byte *g_54d584;
 /* the game's heap of blocks (src/loop_allocator.cpp), and what the game does
@@ -46,10 +46,10 @@ bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char con
 void loop_free(s_loop_allocator *loop, void **pointer);
 void loop_compact(s_loop_allocator *loop);
 struct s_state_block;
-void function_08fa30(s_state_block *block);
-void __stdcall function_bc300(long object_index);
+void online_message_block_free(s_state_block *block);
+void __stdcall object_free(long object_index);
 extern s_loop_allocator *port_checks_test_heap;
-void *function_439d0(long index);
+void *decal_vertex_cache_get_vertices(long index);
 extern s_physical_object *port_checks_test_decals;
 extern byte *port_checks_test_decal_piece;
 struct s_structure_bsp_reference
@@ -98,7 +98,7 @@ public:
 	virtual void deallocate(void *block) { port_checks_test_block_free(block); }
 };
 
-/* the game's own page allocator for its pools (src/unknown_11c9c0.cpp does
+/* the game's own page allocator for its pools (src/string_format_and_virtual_memory.cpp does
    the same two calls), and the allocator that gives nothing, for a pool
    built in memory that is there */
 class c_pages_allocator : public c_data_allocator
@@ -137,7 +137,7 @@ static long first, second, third;
 static void pool_begin(c_data_allocator *allocator)
 {
 	pool = data_new("test records", RECORDS, RECORD_SIZE, 2, allocator);
-	function_16b790(pool);
+	record_pool_activate(pool);
 	first = record_pool_allocate(pool);
 	second = record_pool_allocate(pool);
 	third = record_pool_allocate(pool);
@@ -241,15 +241,15 @@ static long small_cache_case(const char *name, char *state)
 	g_54d584 = piece;
 	port_checks_test_decals = cache;
 	port_checks_test_decal_piece = piece;
-	handle = function_13d370(cache, ENTRY_BYTES, 1);
+	handle = physical_memory_allocator_reserve(cache, ENTRY_BYTES, 1);
 	if (!font)
 	{
 		/* the game asks where the first entry lies, and from then on every new one is seen as it is made */
-		function_439d0(handle);
-		handle = function_13d370(cache, ENTRY_BYTES, 1);
+		decal_vertex_cache_get_vertices(handle);
+		handle = physical_memory_allocator_reserve(cache, ENTRY_BYTES, 1);
 	}
 	entry = piece + (((s_physical_block *)cache->blocks->data)[handle & 0xffff].offset << shift);
-	if (!font && function_439d0(handle) != entry)
+	if (!font && decal_vertex_cache_get_vertices(handle) != entry)
 		return -4;
 	port_checks_test_fill(entry, ENTRY_BYTES);
 	if (strcmp(name, "font-past") == 0 || strcmp(name, "decal-past") == 0)
@@ -285,7 +285,7 @@ static long heap_case(const char *name, char *state)
 		g_4e0300 = data_new("object", 8, 12, 0, &state_allocator);
 	else
 		XPhysicalProtect(piece, size, PAGE_READWRITE);
-	function_18e250(heap, 0x800, objects ? "objects" : "ui memory pool", NULL);
+	loop_allocator_initialize(heap, 0x800, objects ? "objects" : "ui memory pool", NULL);
 	heap->field3c = !objects;
 	heap->field3d = !objects;
 	port_checks_test_heap = heap;
@@ -297,7 +297,7 @@ static long heap_case(const char *name, char *state)
 	}
 	if (objects)
 	{
-		function_16b790(g_4e0300);
+		record_pool_activate(g_4e0300);
 		object = record_pool_allocate(g_4e0300);
 		((void **)(g_4e0300->data + (object & 0xffff) * 12))[2] = block[1];
 	}
@@ -335,7 +335,7 @@ static long heap_case(const char *name, char *state)
 	if (strcmp(name, "heap-message") == 0 || strcmp(name, "heap-message-freed") == 0)
 	{
 		/* the block of a message, given back by the message's own file: no finding until it is read */
-		function_08fa30((s_state_block *)block[1]);
+		online_message_block_free((s_state_block *)block[1]);
 		return strcmp(name, "heap-message") == 0 ? 0 : port_checks_test_read((byte *)block[1] + 4);
 	}
 	if (strcmp(name, "heap-handed") == 0)
@@ -348,19 +348,19 @@ static long heap_case(const char *name, char *state)
 	if (strcmp(name, "object") == 0)
 	{
 		/* an object given back, the rest moved together, and the state saved: no finding */
-		function_bc300(object);
+		object_free(object);
 		loop_compact(heap);
 		game_state_cache_write(0);
 		return 0;
 	}
 	if (strcmp(name, "object-freed") == 0)
 	{
-		function_bc300(object);
+		object_free(object);
 		return port_checks_test_read((byte *)block[1] + 4);
 	}
 	if (strcmp(name, "object-saved") == 0)
 	{
-		function_bc300(object);
+		object_free(object);
 		game_state_cache_write(0);
 		return port_checks_test_read((byte *)block[1] + 4);
 	}
@@ -443,8 +443,8 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 			&pages_allocator);
 		XPhysicalProtect(piece, size, PAGE_READWRITE);
 		g_animation_cache_memory = (dword)piece;
-		cache->method_13d8b0(size >> CACHE_SHIFT);
-		handle = function_13d370(cache, ENTRY_BYTES, 1);
+		cache->set_page_count(size >> CACHE_SHIFT);
+		handle = physical_memory_allocator_reserve(cache, ENTRY_BYTES, 1);
 		if (handle == NONE)
 			return -4;
 		block = &((s_physical_block *)cache->blocks->data)[handle & 0xffff];
@@ -477,7 +477,7 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 		{
 			/* thrown out and its pages taken by a longer entry, filled whole: no finding */
 			cache->block_delete(handle);
-			handle = function_13d370(cache, 3000, 1);
+			handle = physical_memory_allocator_reserve(cache, 3000, 1);
 			if (handle == NONE)
 				return -4;
 			block = &((s_physical_block *)cache->blocks->data)[handle & 0xffff];
@@ -487,7 +487,7 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 		if (strcmp(name, "cache-given-up") == 0)
 		{
 			/* the cache gives its memory up, and the next owner fills it: no finding */
-			cache->method_13d8b0(0);
+			cache->set_page_count(0);
 			g_animation_cache_memory = 0;
 			port_checks_test_fill(piece, size);
 			return 0;
@@ -540,7 +540,7 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 		   the pool they come from are closed, so they are not copied) */
 		memset(piece, 0, RECORDS * RECORD_SIZE);
 		memcpy(piece, pool->data, 3 * RECORD_SIZE);
-		function_16b6b0(pool, RECORDS, piece);
+		record_pool_adopt_records(pool, RECORDS, piece);
 		if (strcmp(name, "console") == 0)
 			return port_checks_test_read(record_at(third) + RECORD_SIZE + 12);
 		XPhysicalProtect(piece, size, PAGE_READWRITE);
@@ -597,8 +597,8 @@ extern "C" long __cdecl port_checks_test_case(const char *name)
 	{
 		/* the two other writes of the whole state: no finding */
 		record_pool_release(pool, second);
-		function_1241b0(0);
-		function_1995a0((const byte *)state, whole, 0, 0, 0, 9);
+		game_state_save_to_profile(0);
+		zlib_block_compress((const byte *)state, whole, 0, 0, 0, 9);
 		return 0;
 	}
 	if (strcmp(name, "nested") == 0)

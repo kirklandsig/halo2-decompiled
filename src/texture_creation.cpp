@@ -2,10 +2,10 @@
 // @flags /O2 /Gr
 #include "palette_cache_storage.h"
 #include "palette_storage.h"
-/* UNKNOWN_0158F0.CPP: D3D texture and palette creation (the D3D header
+/* TEXTURE_CREATION.CPP: D3D texture and palette creation (the D3D header
    allocation is inlined from the SDK's D3DDevice_CreateTexture2) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
 
@@ -36,8 +36,9 @@ D3DResource *g_485ae4;
 D3DResource *g_485ae8;
 D3DResource *g_485aec;
 
+// Releases the two 64 by 64 render target textures and their surfaces.
 // @retail 0x14a60
-void function_014a60(void)
+void small_render_targets_dispose(void)
 {
 	if (g_509378)
 	{
@@ -61,8 +62,9 @@ void function_014a60(void)
 	}
 }
 
+// Releases the small checkered 2d, volume and cube textures.
 // @retail 0x1d2a0
-void function_01d2a0(void)
+void placeholder_textures_dispose(void)
 {
 	if (g_485ae4)
 	{
@@ -113,8 +115,9 @@ long g_5093ac;
 dword **g_407488;
 
 
+// Creates a 2d texture from a bitmap format, tiled or linear, and tells whether it worked.
 // @retail 0x158f0
-bool function_0158f0(
+bool texture_create_2d(
 	short b,
 	byte a,
 	long width,
@@ -140,8 +143,9 @@ bool function_0158f0(
 	return created;
 }
 
+// Creates a cube texture from a bitmap format and tells whether it worked.
 // @retail 0x159b0
-bool function_0159b0(
+bool texture_build_cubemap(
 	long edge,
 	short b,
 	long levels,
@@ -165,8 +169,9 @@ bool function_0159b0(
 	return created;
 }
 
+// Creates a volume texture from a bitmap format and tells whether it worked.
 // @retail 0x15a60
-bool function_015a60(
+bool texture_build_volume(
 	long usage_index,
 	short a,
 	long width,
@@ -192,10 +197,11 @@ bool function_015a60(
 	return created;
 }
 
-__declspec(noinline) bool function_015b10(long index, D3DPalette **out);
+__declspec(noinline) bool device_palette_new(long index, D3DPalette **out);
 
+// Creates an empty device palette of one of four sizes and tells whether it worked.
 // @retail 0x15b10
-bool function_015b10(
+bool device_palette_new(
 	long index,
 	D3DPalette **out)
 {
@@ -219,8 +225,9 @@ bool function_015b10(
 
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
+// Clears the four palette stages and builds a header for each palette of the current lightmap, 32 at most.
 // @retail 0x15b70
-void function_015b70(void)
+void lightmap_palettes_load(void)
 {
 	long stage;
 	long group_index;
@@ -253,8 +260,9 @@ void function_015b70(void)
 	}
 }
 
+// Sets a texture stage to one of the lightmap palettes unless it has it already.
 // @retail 0x15c90
-void function_015c90(long stage, long index)
+void lightmap_palette_select(long stage, long index)
 {
 	if (index != g_467000 && index >= 0 && index < g_5093ac && index != g_484dc0[stage])
 	{
@@ -264,8 +272,9 @@ void function_015c90(long stage, long index)
 	}
 }
 
+// Returns the color of an entry in a lightmap palette, or a fixed color when there is no such palette.
 // @retail 0x15cd0
-dword function_015cd0(long index, dword entry)
+dword lightmap_palette_get_color(long index, dword entry)
 {
 	dword result = 0xff4060;
 

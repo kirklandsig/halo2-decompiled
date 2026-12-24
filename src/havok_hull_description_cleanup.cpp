@@ -4,13 +4,13 @@
 #include "reference_counted_2d88a0.h"
 #include <xmmintrin.h>
 
-struct vectors_2fd170
+struct s_havok_hull_vector_array
 {
 	__m128 *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	~vectors_2fd170()
+	~s_havok_hull_vector_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
@@ -20,25 +20,26 @@ struct vectors_2fd170
 	}
 };
 
-class two_arrays_2fd170
+class c_havok_hull_description_storage
 {
 public:
 	long field_0;
 	long field_4;
-	vectors_2fd170 first;
-	vectors_2fd170 second;
+	s_havok_hull_vector_array first;
+	s_havok_hull_vector_array second;
 
-	~two_arrays_2fd170();
+	~c_havok_hull_description_storage();
 };
 
+// Holds the user value, radius and two arrays released when the hull description is destroyed.
 // @retail 0x2fd170
-two_arrays_2fd170::~two_arrays_2fd170()
+c_havok_hull_description_storage::~c_havok_hull_description_storage()
 {
 }
 
 // destroys one object in place, as a callback
 // @retail 0x2fd200
-void __cdecl function_2fd200(two_arrays_2fd170 *object)
+void __cdecl havok_hull_type_release_description(c_havok_hull_description_storage *object)
 {
-	object->~two_arrays_2fd170();
+	object->~c_havok_hull_description_storage();
 }

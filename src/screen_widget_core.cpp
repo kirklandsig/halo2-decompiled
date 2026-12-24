@@ -1,27 +1,27 @@
 // @flags /O1 /arch:SSE /Gr
-/* SCREEN_WIDGET_CORE.CPP: the screen widget (c_class_1473c9, vtable
+/* SCREEN_WIDGET_CORE.CPP: the screen widget (c_ui_screen, vtable
    0x458840): its definition tag and panes, its window channel and index,
    the focus it remembers, its fade, and the screen with a list
    (c_screen_with_menu, vtable 0x4588c0). The widget and screen constructors
-   they build on (0x22e27b, 0x22f5ca) are in unknown_22e27b.cpp, building the
-   panes in unknown_22f6ca.cpp. */
+   they build on (0x22e27b, 0x22f5ca) are in ui_widgets.cpp, building the
+   panes in screen_widget_builder.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "screen_widgets.h"
-#include "unknown_19b516.h"
+#include "ui_widget_base.h"
 #include "globals.h"
 
-long function_1480ff(long screen_id);
-void function_1a0180(long tag_index, long string_handle, word *buffer);
-void function_22fba9(c_class_1473c9 *screen);
-void __stdcall function_22fc08(c_class_1473c9 *screen);
+long ui_definition_get_screen_tag(long screen_id);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
+void screen_remove_pane_widgets(c_ui_screen *screen);
+void __stdcall screen_build_pane_widgets(c_ui_screen *screen);
 
 /* the screen's definition tag, or 0 when its screen id names none */
 // @retail 0x22f871
-s_screen_definition *function_22f871(c_class_1473c9 *screen)
+s_screen_definition *screen_get_definition(c_ui_screen *screen)
 {
 	s_screen_definition *definition = 0;
-	long tag_index = function_1480ff(screen->screen_id);
+	long tag_index = ui_definition_get_screen_tag(screen->screen_id);
 
 	if (tag_index != NONE)
 	{
@@ -32,14 +32,14 @@ s_screen_definition *function_22f871(c_class_1473c9 *screen)
 
 /* the pane the screen shows, or 0 when it shows none */
 // @retail 0x22f899
-s_screen_pane *c_class_1473c9::get_current_pane()
+s_screen_pane *c_ui_screen::get_current_pane()
 {
 	short *pane_index = &value5f0;
 	s_screen_pane *active_pane_ptr = 0;
 
 	if (*pane_index != NONE)
 	{
-		s_screen_definition *definition = function_22f871(this);
+		s_screen_definition *definition = screen_get_definition(this);
 		if (definition && *pane_index < definition->pane_count)
 		{
 			active_pane_ptr = &definition->panes[*pane_index];
@@ -50,10 +50,10 @@ s_screen_pane *c_class_1473c9::get_current_pane()
 
 /* the first pane of the screen's definition */
 // @retail 0x22f8c7
-s_screen_pane *c_class_1473c9::get_first_pane()
+s_screen_pane *c_ui_screen::get_first_pane()
 {
 	s_screen_pane *result = 0;
-	s_screen_definition *definition = function_22f871(this);
+	s_screen_definition *definition = screen_get_definition(this);
 
 	if (definition && definition->pane_count > 0)
 	{
@@ -66,15 +66,15 @@ s_screen_pane *c_class_1473c9::get_first_pane()
 struct s_screen_group_view
 {
 	byte unknown00[0x70];
-	c_class_1473c9 *current;
+	c_ui_screen *current;
 };
 
 /* slot 16: whether the screen shows and its animation has ended; in a
    group, only while it is the current one */
 // @retail 0x22f6ab
-bool c_class_1473c9::v16()
+bool c_ui_screen::v16()
 {
-	bool result = c_class_1a2c81::v16();
+	bool result = c_ui_widget::v16();
 
 	if (result && parent && parent->type == 5)
 	{
@@ -83,14 +83,14 @@ bool c_class_1473c9::v16()
 	return result;
 }
 
-void function_23625d(long tag_index);
+void ui_preload_bitmap_group(long tag_index);
 
 /* slot 19: loads the bitmaps of the screen's definition */
 // @retail 0x22f672
-void c_class_1473c9::v19()
+void c_ui_screen::v19()
 {
 	value5f2 = true;
-	s_screen_definition *definition = function_22f871(this);
+	s_screen_definition *definition = screen_get_definition(this);
 	if (definition)
 	{
 		for (long i = 0; i < definition->bitmap_count; i++)
@@ -98,7 +98,7 @@ void c_class_1473c9::v19()
 			s_tag_reference *bitmap = &definition->bitmaps[i];
 			if (bitmap->tag_index != NONE)
 			{
-				function_23625d(bitmap->tag_index);
+				ui_preload_bitmap_group(bitmap->tag_index);
 			}
 		}
 	}
@@ -107,16 +107,16 @@ void c_class_1473c9::v19()
 /* slot 27: whether the screen ignores the windows over it (its
    definition's flag 5, see screen_higher_channel_window_in_use) */
 // @retail 0x1473c9
-bool c_class_1473c9::v27()
+bool c_ui_screen::v27()
 {
 	return value5f4;
 }
 
 /* the value at offset 2 of the definition's first pane */
 // @retail 0x2300cf
-short c_class_1473c9::get_first_pane_value()
+short c_ui_screen::get_first_pane_value()
 {
-	s_screen_definition *definition = function_22f871(this);
+	s_screen_definition *definition = screen_get_definition(this);
 	short result = 0;
 
 	if (definition && definition->pane_count > 0)
@@ -128,20 +128,20 @@ short c_class_1473c9::get_first_pane_value()
 
 /* slot 20: the screen's window channel */
 // @retail 0x23012c
-long c_class_1473c9::v20()
+long c_ui_screen::v20()
 {
 	return a;
 }
 
-bool function_1480ed(long screen_id);
+bool ui_definition_has_screen(long screen_id);
 
 /* switches to another screen definition until the bitmaps are loaded */
 // @retail 0x230154
-bool c_class_1473c9::set_screen_id(long id)
+bool c_ui_screen::set_screen_id(long id)
 {
 	bool result = false;
 
-	if (!value5f2 && function_1480ed(id))
+	if (!value5f2 && ui_definition_has_screen(id))
 	{
 		screen_id = id;
 		result = true;
@@ -152,7 +152,7 @@ bool c_class_1473c9::set_screen_id(long id)
 /* one value of one value block of a screen definition, 0 when either
    index is out of range */
 // @retail 0x230195
-long function_230195(s_screen_definition *definition, long block_index, long index)
+long screen_definition_get_block_value(s_screen_definition *definition, long block_index, long index)
 {
 	long result = 0;
 
@@ -173,33 +173,33 @@ long function_230195(s_screen_definition *definition, long block_index, long ind
 
 /* one value of one value block of the screen's definition */
 // @retail 0x230172
-long c_class_1473c9::get_definition_value(long block_index, long index)
+long c_ui_screen::get_definition_value(long block_index, long index)
 {
 	long result = 0;
-	s_screen_definition *definition = function_22f871(this);
+	s_screen_definition *definition = screen_get_definition(this);
 
 	if (definition)
 	{
-		result = function_230195(definition, block_index, index);
+		result = screen_definition_get_block_value(definition, block_index, index);
 	}
 	return result;
 }
 
 /* slot 24: remembers the focused widget's id and the list's focused datum */
 // @retail 0x2301c3
-void c_class_1473c9::v24(s_screen_focus *focus)
+void c_ui_screen::v24(s_screen_focus *focus)
 {
-	c_class_1473c9 *screen = find_window_screen();
+	c_ui_screen *screen = find_window_screen();
 	long datum = NONE;
-	c_class_1a2c81 *widget = child;
-	c_class_1a2c81 *next = widget ? widget->next : 0;
+	c_ui_widget *widget = child;
+	c_ui_widget *next = widget ? widget->next : 0;
 
 	while (widget && datum == NONE)
 	{
 		switch (widget->type)
 		{
 		case 1:
-			datum = ((c_class_1474e8 *)widget)->get_focused_datum();
+			datum = ((c_ui_item_list *)widget)->get_focused_datum();
 			break;
 		}
 		widget = next;
@@ -213,11 +213,11 @@ void c_class_1473c9::v24(s_screen_focus *focus)
 /* slot 25: focuses the remembered datum of the list, or else the
    remembered widget */
 // @retail 0x23021e
-void c_class_1473c9::v25(s_screen_focus *focus)
+void c_ui_screen::v25(s_screen_focus *focus)
 {
 	if (focus->datum != NONE)
 	{
-		c_class_1a2c81 *widget;
+		c_ui_widget *widget;
 
 		for (widget = child; widget; widget = widget->next)
 		{
@@ -226,7 +226,7 @@ void c_class_1473c9::v25(s_screen_focus *focus)
 				break;
 			}
 		}
-		((c_class_1474e8 *)widget)->select_datum(focus->datum);
+		((c_ui_item_list *)widget)->select_datum(focus->datum);
 	}
 	else if (focus->widget_id != NONE)
 	{
@@ -236,7 +236,7 @@ void c_class_1473c9::v25(s_screen_focus *focus)
 
 /* slot 10: a press of B or back (button 1 or 13) leaves the window's screen */
 // @retail 0x2300ea
-bool c_class_1473c9::v10(s_widget_event *event)
+bool c_ui_screen::v10(s_widget_event *event)
 {
 	if (event->type == 5)
 	{
@@ -244,24 +244,24 @@ bool c_class_1473c9::v10(s_widget_event *event)
 		{
 		case 1:
 		case 13:
-			function_14800c(v20(), v21());
+			window_manager_go_back(v20(), v21());
 			return true;
 		}
 	}
-	return c_class_1a2c81::v10(event);
+	return c_ui_widget::v10(event);
 }
 
 /* the string with this handle from the screen definition's string list
    (an empty string for NONE) */
 // @retail 0x230134
-void c_widget::function_230134(long string_handle, word *buffer)
+void c_widget::screen_get_string(long string_handle, word *buffer)
 {
 	buffer[0] = 0;
 	if (string_handle != NONE)
 	{
-		s_screen_definition *definition = function_22f871((c_class_1473c9 *)this);
+		s_screen_definition *definition = screen_get_definition((c_ui_screen *)this);
 		if (definition)
-			function_1a0180(definition->string_list_index, string_handle, buffer);
+			localized_text_copy(definition->string_list_index, string_handle, buffer);
 	}
 }
 
@@ -272,7 +272,7 @@ bool window_manager_channel_window_in_use(long channel, long index);
 
 /* whether a window of a lower channel with the same index is in use */
 // @retail 0x230265
-bool screen_lower_channel_window_in_use(c_class_1473c9 *screen)
+bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 {
 	long index = screen->v21();
 	long channel = screen->v20();
@@ -292,7 +292,7 @@ bool screen_lower_channel_window_in_use(c_class_1473c9 *screen)
 /* whether a window over the screen's (with the same index) is in use: the
    channels lie in the order 0, 1, 3, 2, 4, 5 */
 // @retail 0x23029a
-bool screen_higher_channel_window_in_use(c_class_1473c9 *screen)
+bool screen_higher_channel_window_in_use(c_ui_screen *screen)
 {
 	long index = screen->v21();
 	long channel = screen->v20();
@@ -332,7 +332,7 @@ bool screen_higher_channel_window_in_use(c_class_1473c9 *screen)
 /* how far the screen has faded in (its animation's flag 0) or not yet faded
    out (flag 1) */
 // @retail 0x230374
-real screen_get_fade(c_class_1473c9 *screen)
+real screen_get_fade(c_ui_screen *screen)
 {
 	real result;
 
@@ -381,18 +381,18 @@ real screen_get_fade(c_class_1473c9 *screen)
 /* the delegate's method: shows the pane at this offset from the screen's
    first pane (value5f3), rebuilding its widgets */
 // @retail 0x230427
-void c_class_1473c9::select_pane(short *pane_offset)
+void c_ui_screen::select_pane(short *pane_offset)
 {
 	short pane_index = value5f3 + *pane_offset;
-	function_22fba9(this);
+	screen_remove_pane_widgets(this);
 	value5f0 = pane_index;
-	function_22fc08(this);
+	screen_build_pane_widgets(this);
 }
 
 /* the screen with a list */
 // @retail 0x230451 abstract
 c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window_slot, word user_flags, void *list) :
-	c_class_1473c9(screen_id, channel, window_slot, user_flags),
+	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	list(list)
 {
 }
@@ -402,16 +402,16 @@ c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window
 // @retail 0x23047e
 void c_screen_with_menu::v18(void *parameters)
 {
-	volatile long definition_index = function_1480ff(screen_id);
+	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
 		0,
 		1,
 		{
-			{ 0, 0, (c_class_1474e8 *)list, 0 }
+			{ 0, 0, (c_ui_item_list *)list, 0 }
 		}
 	};
 
 	build(&layout);
-	c_class_1a2c81::v1();
+	c_ui_widget::v1();
 }

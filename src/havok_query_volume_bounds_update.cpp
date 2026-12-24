@@ -17,37 +17,39 @@ inline bool equal_within_30aff0(__m128 const &a, __m128 const &b, float toleranc
 }
 
 // the object as callers in the game and in Havok see it
-class class_30aff0 : public bounded_30aff0
+class c_havok_box_volume_writer : public c_havok_box_query_volume
 {
 public:
-	void function_30aff0(void const *description);
+	void havok_bounds_volume_apply_description(void const *description);
 };
 
-class c_30b080 : public bounded_30aff0
+class c_havok_query_bounds_volume : public c_havok_box_query_volume
 {
 public:
-	void function_30b080(__m128 const *replacement_bounds);
+	void havok_bounds_volume_set_corners(__m128 const *replacement_bounds);
 };
 
+// Applies the volume properties and refreshes overlaps if either corner moves beyond tolerance.
 // @retail 0x30aff0
-void class_30aff0::function_30aff0(void const *info)
+void c_havok_box_volume_writer::havok_bounds_volume_apply_description(void const *info)
 {
 	c_contact_query_bounds_info const *description = (c_contact_query_bounds_info const *)info;
-	((class_312430 *)this)->function_3124c0(description);
+	((c_havok_object_property_view *)this)->havok_world_object_apply_properties(description);
 	if (!equal_within_30aff0(bounds.minimum, description->bounds.minimum, 1e-4f) ||
 		!equal_within_30aff0(bounds.maximum, description->bounds.maximum, 1e-4f))
 	{
 		bounds.minimum = description->bounds.minimum;
 		bounds.maximum = description->bounds.maximum;
-		function_315a10(&bounds);
+		havok_volume_update_overlaps(&bounds);
 	}
 }
 
+// Replaces both corners of the query volume and updates its overlaps.
 // @retail 0x30b080
-void c_30b080::function_30b080(__m128 const *replacement_bounds)
+void c_havok_query_bounds_volume::havok_bounds_volume_set_corners(__m128 const *replacement_bounds)
 {
-	bounds_312800 *kept = &bounds;
+	s_havok_query_volume_bounds *kept = &bounds;
 	kept->minimum = replacement_bounds[0];
 	kept->maximum = replacement_bounds[1];
-	function_315a10(kept);
+	havok_volume_update_overlaps(kept);
 }

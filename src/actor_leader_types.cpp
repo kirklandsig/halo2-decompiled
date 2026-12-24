@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Checks whether one actor's type can lead another actor's type. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "slot_handler.h"
 
 struct s_actor_type_definition
@@ -13,8 +13,9 @@ struct s_actor_type_definition
 
 extern s_actor_type_definition *g_471088[];
 
+// Checks whether the second actor has the leader type specified for the first actor.
 // @retail 0x277790
-bool function_277790(long actor_index, long other_actor_index)
+bool actor_can_follow_type(long actor_index, long other_actor_index)
 {
 	short leader_type = g_471088[actor_get(actor_index)->unknown004]->leader_type;
 	bool result = false;

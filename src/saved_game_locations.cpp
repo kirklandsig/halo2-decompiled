@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "loop_allocator.h"
 #include "saved_game_storage.h"
 #include <xtl.h>
@@ -22,11 +22,11 @@ void *g_51ea14;
 #define g_55c278 g_saved_game_file_lock.file_index
 #define g_55c27c g_saved_game_file_lock.thread
 
-void function_215880(void *ref);
-bool function_216800(long b, void *a);
+void saved_game_cache_allocate(void *ref);
+bool saved_game_file_get_location(long b, void *a);
 
-bool function_1249f0(long memory_unit, char *drive_letter);
-void function_2172a0(long handle);
+bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
+void saved_game_forget_profile_index(long handle);
 
 /* a file handle: generation (9 bits), a flag (bit 13 of the 22), the
    index (13 bits), then the type in the low byte's low nibble */
@@ -39,14 +39,15 @@ static inline long file_handle_build_2170e0(long generation, short index, bool f
 	return (handle << 8) | (type & 15);
 }
 
+// Resolves a signed-in profile in the current cache by slot or saved directory and returns its index or -1.
 // @retail 0x2170e0
-long function_2170e0(long file_index)
+long saved_game_refresh_profile_index(long file_index)
 {
 	(void)&file_index;
 	long result = NONE;
 	if (g_55c14f)
 	{
-		s_55c164 *cached = NULL;
+		s_saved_game_cached_profile *cached = NULL;
 		for (long i = 0; i < g_55c160_table.count; i++)
 		{
 			long index = (long)g_55c160_table.entries[i].file_index;
@@ -64,7 +65,7 @@ long function_2170e0(long file_index)
 		else
 		{
 			char drive;
-			if (g_51ea14 && function_1249f0(0, &drive))
+			if (g_51ea14 && memory_unit_get_drive_letter(0, &drive))
 			{
 				s_saved_game_location_iterator iterator;
 				iterator.table = &saved_game_storage_get_cache()->locations;
@@ -85,7 +86,7 @@ long function_2170e0(long file_index)
 				}
 			}
 		}
-		function_2172a0(file_index);
+		saved_game_forget_profile_index(file_index);
 		if (result != NONE)
 		{
 			g_55c160_table.count++;
@@ -106,8 +107,9 @@ long function_2170e0(long file_index)
 	return result;
 }
 
+// Marks saved game memory active and allocates the file cache for the first memory stage.
 // @retail 0x2157e0
-void __stdcall function_2157e0(long stage)
+void __stdcall saved_game_memory_initialize(long stage)
 {
 	switch (stage)
 	{
@@ -115,15 +117,16 @@ void __stdcall function_2157e0(long stage)
 		{
 			c_physical_memory_source ref;
 			ref.unknown04 = 2;
-			function_215880(&ref);
+			saved_game_cache_allocate(&ref);
 		}
 		break;
 	}
 	g_55c14e = 1;
 }
 
+// Preserves the locations of signed-in profiles before releasing the file cache and marking memory inactive.
 // @retail 0x215810
-void function_215810(void)
+void saved_game_memory_dispose(void)
 {
 	void *table = g_51ea14;
 
@@ -133,9 +136,9 @@ void function_215810(void)
 		long count = g_55c160_table.count;
 		for (i = 0; i < count; i++)
 		{
-			s_55c164 *entry = &g_55c160_table.entries[i];
+			s_saved_game_cached_profile *entry = &g_55c160_table.entries[i];
 			long file_index = (long)entry->file_index;
-			function_216800(file_index, entry->unknown04);
+			saved_game_file_get_location(file_index, entry->unknown04);
 		}
 		g_55c14f = 1;
 	}
@@ -151,8 +154,9 @@ void function_215810(void)
 	g_55c14e = 0;
 }
 
+// Copies a file location from the storage cache or the retained profile list when the cache is absent.
 // @retail 0x216800
-bool function_216800(long file_index, void *location)
+bool saved_game_file_get_location(long file_index, void *location)
 {
 	bool result = false;
 	void *files = g_51ea14;
@@ -192,8 +196,9 @@ bool function_216800(long file_index, void *location)
 
 struct s_saved_game_file_location;
 
+// Updates a file location in the cache or retained profile list when the file lock permits it.
 // @retail 0x2168b0
-bool function_2168b0(long file_index, s_saved_game_file_location *location)
+bool saved_game_file_set_location(long file_index, s_saved_game_file_location *location)
 {
 	long const *index_reference = &file_index;
 	bool result = false;

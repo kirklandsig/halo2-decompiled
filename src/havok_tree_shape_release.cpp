@@ -1,9 +1,9 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): the destructor of a shape reference
 // that also holds a counted object, dropping one reference to it.
-#include "unknown_1eb350.h"
+#include "havok_tree_shape.h"
 
-class class_3009c0
+class c_havok_counted_tree
 {
 public:
 	void drop_one_reference();

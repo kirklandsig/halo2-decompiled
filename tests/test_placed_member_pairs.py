@@ -212,17 +212,17 @@ class Run:
 @pytest.mark.parametrize('overflow,mutate', [(False, False), (True, False), (False, True), (True, True)])
 def test_placed_member_pairs(solver_images, precision, overflow, mutate):
     retail, compiled, mapping = solver_images
-    entries = [0x30df80, symbol(mapping, 'owner_30c8e0::function_30df80')]
+    entries = [0x30df80, symbol(mapping, 'c_havok_entity_inserter::havok_broadphase_insert_entity')]
     allocators = [0x480118, symbol(mapping, 'g_480118')]
-    dispatches = [0x3728c0, symbol(mapping, 'dispatcher_3728c0::function_3728c0')]
-    collectors = [0x3173f0, symbol(mapping, 'collector_3173f0::function_3173f0')]
+    dispatches = [0x3728c0, symbol(mapping, 'c_havok_overlap_dispatcher::havok_broadphase_dispatch_pair_changes')]
+    collectors = [0x3173f0, symbol(mapping, 'c_havok_island_pair_collector::havok_island_update_pairs')]
     names = {0x30d870: 'construct', 0x30d900: 'destroy', 0x30dad0: 'record_add', 0x30dba0: 'record_remove',
              0x30dc30: 'removed_pair', 0x2d91d0: 'grow', 0x2d8db0: 'copy', 0x30dc80: 'recorder_destroy'}
     compiled_helpers = {symbol(mapping, name): label for name, label in [
-        ('pairs_30d870::pairs_30d870', 'construct'), ('pairs_30d870::~pairs_30d870', 'destroy'),
-        ('holder_30dc80::slot_1', 'record_add'), ('holder_30dc80::slot_2', 'record_remove'),
-        ('class_30dc30::function_30dc30', 'removed_pair'), ('function_2d91d0', 'grow'), ('function_2d8db0', 'copy'),
-        ('holder_storage_30dc80::~holder_storage_30dc80', 'recorder_destroy')]}
+        ('s_havok_stack_pair_array::s_havok_stack_pair_array', 'construct'), ('s_havok_stack_pair_array::~s_havok_stack_pair_array', 'destroy'),
+        ('c_havok_pair_island_recorder::slot_1', 'record_add'), ('c_havok_pair_island_recorder::slot_2', 'record_remove'),
+        ('c_havok_island_pair_removals::havok_island_queue_pair_removal', 'removed_pair'), ('havok_array_double_capacity', 'grow'), ('havok_memory_copy_bytes', 'copy'),
+        ('c_havok_island_recorder_storage::~c_havok_island_recorder_storage', 'recorder_destroy')]}
     for seed in range(128):
         results = [Run(machine, entry, allocator, dispatch, collect, helper, seed, overflow, mutate, precision).run()
                    for machine, entry, allocator, dispatch, collect, helper in zip((retail, compiled), entries, allocators,

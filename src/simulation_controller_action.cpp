@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_08b110.h"
-#include "unknown_096ed0.h"
-#include "unknown_067e10.h"
+#include "base_definitions.h"
+#include "simulation_event_dispatch_and_controls.h"
+#include "replication_entity_channel.h"
+#include "simulation_view_records.h"
 #include "network_message_types.h"
 #include <string.h>
 
@@ -14,7 +14,7 @@ struct s_simulation_controller
 	t_player_key key;
 	s_machine_address machine;
 	byte field_1e[2];
-	c_class_6a600 *world;
+	c_simulation_world_state *world;
 	bool field_24;
 	bool field_25;
 	byte field_26[2];
@@ -40,31 +40,32 @@ struct s_weapon_activity_result
  bool consumed[2];
 };
 
-static inline bool controller_world_is_authority(c_class_6a600 *world)
+static inline bool controller_world_is_authority(c_simulation_world_state *world)
 {
 	return world->state != 3 && world->state != 5;
 }
 
-c_simulation_view *function_6acb0(c_class_6a600 *world);
-c_simulation_view *function_6ad40(c_class_6a600 *world, const s_machine_address *address);
-void function_825e0(const s_weapon_activity_result *input, s_player_action *action);
-bool function_14d0a0(const s_player_action *action);
+c_simulation_view *simulation_world_get_authority_view(c_simulation_world_state *world);
+c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
+void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action);
+bool player_action_input_has_valid_values(const s_player_action *action);
 
+// Gets the action of a player, newly received or stored, unless it is too old or not valid.
 // @retail 0x84990
-bool __stdcall function_84990(s_simulation_controller *controller, s_player_action *output)
+bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output)
 {
  bool result = false;
  if (controller->field_08 >= 4 && controller->field_08 <= 5)
  {
-  c_class_6a600 *world = controller->world;
+  c_simulation_world_state *world = controller->world;
   c_simulation_view *view;
   if (controller_world_is_authority(world))
-   view = function_6ad40(world, &controller->machine);
+   view = simulation_world_find_view_by_address(world, &controller->machine);
   else
-   view = function_6acb0(world);
+   view = simulation_world_get_authority_view(world);
   if (view)
   {
-   c_vtable_450c94 *source = (c_vtable_450c94 *)((byte *)view->data + 0x5098);
+   c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
    if (source)
    {
     long local_0 = controller->field_00;
@@ -72,7 +73,7 @@ bool __stdcall function_84990(s_simulation_controller *controller, s_player_acti
     if (source->take_data18(local_0, (s_dword34 *)&activity))
     {
      s_player_action action;
-     function_825e0(&activity, &action);
+     simulation_control_to_player_action(&activity, &action);
      controller->action = action;
      controller->field_28 = g_510c54->game_time;
     }
@@ -81,7 +82,7 @@ bool __stdcall function_84990(s_simulation_controller *controller, s_player_acti
  }
  if (controller->field_08 != 2 && controller->field_28 != NONE &&
   (g_510c54->game_time - controller->field_28) * g_510c54->rate < g_4ced44 &&
-  function_14d0a0(&controller->action))
+  player_action_input_has_valid_values(&controller->action))
  {
   *output = controller->action;
   result = true;

@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-struct s_18f0a0
+struct s_campaign_start_options_view
 {
 	long field_0;
 	byte field_4[0x18 - 4];
@@ -11,7 +11,7 @@ struct s_18f0a0
 	bool field_12c;
 };
 
-struct s_18f0a1
+struct s_campaign_player_slot_view
 {
 	dword field_0;
 	byte field_4[0x1f8 - 4];
@@ -22,27 +22,28 @@ struct s_18f0a1
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern bool g_54e7cc;
 #endif
-void function_19040d(long arg_0);
+void player_slots_set_campaign_level(long arg_0);
 long player_slot_get_single_profile(void);
-void function_1240b0(long arg_0);
+void game_state_load_from_profile(long arg_0);
 
+// Records the campaign level in player profiles and attempts a requested solo save restore.
 // @retail 0x18f0a0
-void __stdcall function_18f0a0(s_18f0a0 const *arg_0)
+void __stdcall campaign_on_map_started(s_campaign_start_options_view const *arg_0)
 {
-	s_18f0a0 const *const *local_3 = &arg_0;
+	s_campaign_start_options_view const *const *local_3 = &arg_0;
 	arg_0 = *local_3;
 	if (arg_0->field_0 == 1 && arg_0->field_18 != NONE)
-		function_19040d(arg_0->field_18);
+		player_slots_set_campaign_level(arg_0->field_18);
 	if (!arg_0->field_12c && g_54e7cc)
 	{
 		long local_0 = NONE;
 		long local_1 = player_slot_get_single_profile();
 		if (local_1 != NONE)
 		{
-			s_18f0a1 *local_2 = (s_18f0a1 *)g_54e8e0 + local_1;
+			s_campaign_player_slot_view *local_2 = (s_campaign_player_slot_view *)g_54e8e0 + local_1;
 			if (local_2->field_0 & 0x10)
 				local_0 = local_2->field_1f8;
 		}
-		function_1240b0(local_0);
+		game_state_load_from_profile(local_0);
 	}
 }

@@ -4,28 +4,28 @@
 // and dropping every reference an object's list holds to one object.
 #include "reference_counted_2d88a0.h"
 
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
-class listener_30c420
+class c_havok_world_contact_listener
 {
 public:
 	virtual void slot_0() {}
 };
 
-class class_30c420
+class c_havok_world_contact_unsubscription
 {
 public:
-	void function_30c420(listener_30c420 *listener);
+	void havok_world_remove_contact_listener(c_havok_world_contact_listener *listener);
 };
 
-class owned_30c500 : public referenced_2d88a0, public listener_30c420
+class c_havok_owned_contact_listener : public c_havok_referenced_object, public c_havok_world_contact_listener
 {
 };
 
-class s_3111d0;
-class s_30cb70;
+class s_havok_world_settings;
+class s_havok_world_option;
 
-class c_3101c0
+class c_havok_world
 {
 public:
 	char unknown0[0x23e];
@@ -33,20 +33,21 @@ public:
 	char unknown23f;
 	bool field_240;
 	char unknown241[0x13];
-	owned_30c500 *field_254;
+	c_havok_owned_contact_listener *field_254;
 
-	void function_30c500();
+	void havok_world_disable_contact_threshold();
 };
 
+// Detaches the contact threshold listener if needed, deletes it and clears the enabled flag.
 // @retail 0x30c500
-void c_3101c0::function_30c500()
+void c_havok_world::havok_world_disable_contact_threshold()
 {
 	if (field_23e == 1)
 	{
 		field_23e = 0;
 		if (field_240)
 		{
-			((class_30c420 *)this)->function_30c420(field_254);
+			((c_havok_world_contact_unsubscription *)this)->havok_world_remove_contact_listener(field_254);
 			field_240 = false;
 		}
 		delete field_254;
@@ -54,18 +55,18 @@ void c_3101c0::function_30c500()
 	}
 }
 
-class deletable_30c560
+class c_havok_pending_body_reference
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-struct array_30c560
+struct s_havok_pending_deactivation_list
 {
-	referenced_2d88a0 **data;
+	c_havok_referenced_object **data;
 	int size;
 
-	int index_of(referenced_2d88a0 *entry) const
+	int index_of(c_havok_referenced_object *entry) const
 	{
 		for (int i = 0; i < size; i++)
 		{
@@ -84,17 +85,18 @@ struct array_30c560
 	}
 };
 
-class class_30c560
+class c_havok_island_deactivation_queue
 {
 public:
 	char unknown0[0x108];
-	array_30c560 entries;
+	s_havok_pending_deactivation_list entries;
 
-	void function_30c560(referenced_2d88a0 *entry);
+	void havok_world_cancel_body_deactivation(c_havok_referenced_object *entry);
 };
 
+// Removes pending deactivation requests for a waking body and releases the references they held.
 // @retail 0x30c560
-void class_30c560::function_30c560(referenced_2d88a0 *entry)
+void c_havok_island_deactivation_queue::havok_world_cancel_body_deactivation(c_havok_referenced_object *entry)
 {
 	for (int i = 0; i < entries.size; i++)
 	{
@@ -104,13 +106,13 @@ void class_30c560::function_30c560(referenced_2d88a0 *entry)
 			entry->reference_count--;
 			if (entry->reference_count == 0)
 			{
-				if (function_279740((long)entry))
+				if (havok_object_is_cache_resident((long)entry))
 				{
 					entry->reference_count = 1;
 				}
 				else
 				{
-					((deletable_30c560 *)entry)->destroy(1);
+					((c_havok_pending_body_reference *)entry)->destroy(1);
 				}
 			}
 		}

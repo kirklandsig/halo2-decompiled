@@ -1,16 +1,17 @@
 // @flags /O1 /Gr
-/* UNKNOWN_24C819.CPP: a caller optimized for size (/O1), which calls
-function_123d40 rather than inlining it. */
+/* HUD_STATE_ALLOCATION.CPP: a caller optimized for size (/O1), which calls
+game_state_reserve_block rather than inlining it. */
 
-#include "unknown_11c920.h"
-#include "unknown_123b30.h"
+#include "base_definitions.h"
+#include "game_state_memory.h"
 
-/* the hud state pointer at 0x5023f4 (src/unknown_24c7c1.cpp) is where retail keeps this allocation */
+/* the hud state pointer at 0x5023f4 (src/hud_message_display.cpp) is where retail keeps this allocation */
 struct s_hud_state;
 extern s_hud_state *g_5023f4;
 
+// Allocates the shared HUD state for all local players from game state memory.
 // @retail 0x24c819
-void game_state_initialize_24c819(void)
+void hud_state_allocate(void)
 {
-	g_5023f4 = static_cast<s_hud_state *>(function_123d40("unknown", "unknown", 0x13a8));
+	g_5023f4 = static_cast<s_hud_state *>(game_state_reserve_block("unknown", "unknown", 0x13a8));
 }

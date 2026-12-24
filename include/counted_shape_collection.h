@@ -26,7 +26,7 @@ struct s_shape_four_values
 };
 
 // Both collections store two four-component bounds vectors at +0x10.
-struct bounded_shape_collection : container_2fbcc0
+struct bounded_shape_collection : c_havok_shape_collection
 {
 	long field_8;
 	union { long field_c; s_count_owner *owner; };
@@ -38,7 +38,7 @@ struct bounded_shape_collection : container_2fbcc0
 
 	bounded_shape_collection() {}
 	bounded_shape_collection(s_count_owner *block) : field_8(0), owner(block) {}
-	virtual void get_bounds(__m128 const *matrix, real expansion, bounds_2fbcc0 *output) const;
+	virtual void get_bounds(__m128 const *matrix, real expansion, s_havok_shape_collection_bounds *output) const;
 	virtual long first_key() const = 0;
 };
 

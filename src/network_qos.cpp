@@ -3,7 +3,7 @@
    the service, and their results. Each probe is a handle into the
    "transport qos attempts" data array. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "network_qos.h"

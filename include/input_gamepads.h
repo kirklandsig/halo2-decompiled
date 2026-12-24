@@ -1,9 +1,9 @@
-/* UNKNOWN_1248B0.H: the gamepad state unknown_1248b0.cpp keeps for each gamepad */
+/* INPUT_GAMEPADS.H: the gamepad state input_gamepads.cpp keeps for each gamepad */
 
-#ifndef UNKNOWN_1248B0_H
-#define UNKNOWN_1248B0_H
+#ifndef INPUT_GAMEPADS_H
+#define INPUT_GAMEPADS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 enum
@@ -14,7 +14,7 @@ enum
 	k_gamepad_thumbstick_axis_count = 4
 };
 
-struct s_type_ff3a2a
+struct s_input_controller_sample
 {
 	byte analog_buttons[k_gamepad_analog_button_count];
 	byte analog_button_thresholds[k_gamepad_analog_button_count];
@@ -32,7 +32,7 @@ struct s_type_ff3a2a
 	};
 };
 
-typedef s_type_ff3a2a s_input_state;
+typedef s_input_controller_sample s_input_state;
 
 struct s_gamepad_rumble
 {
@@ -63,9 +63,9 @@ struct s_input_globals
 	char memory_unit_drive_letters[8];
 	byte unknown12[2];
 	void *gamepads[k_maximum_gamepads];
-	s_type_ff3a2a gamepad_states[k_maximum_gamepads];
+	s_input_controller_sample gamepad_states[k_maximum_gamepads];
 	long gamepad_types[k_maximum_gamepads];
-	s_type_ff3a2a suppressed_gamepad_state;
+	s_input_controller_sample suppressed_gamepad_state;
 	s_gamepad_rumble rumble[k_maximum_gamepads];
 	dword memory_unit_change_time;
 };
@@ -88,6 +88,6 @@ extern s_input_globals g_4e61b8;
 #define g_4e630c (g_4e61b8.suppressed_gamepad_state)
 #define g_4e6364 (g_4e61b8.memory_unit_change_time)
 
-s_type_ff3a2a const *function_1249a0(short gamepad_index);
+s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index);
 
 #endif

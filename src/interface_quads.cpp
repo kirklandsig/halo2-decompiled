@@ -1,12 +1,12 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <string.h>
 // @flags /O1 /Oi /arch:SSE /Gr
 
 long g_4ba048;
 extern long g_4ba04c;
 
-struct s_13c051
+struct s_short_rectangle_edges
 {
 	short field_0;
 	short field_2;
@@ -16,12 +16,13 @@ struct s_13c051
 
 void interface_rectangle_fill(struct short_rectangle2d const *arg_2, dword arg_1);
 
+// Draws the black lines between the views of two to four players on one screen.
 // @retail 0x13e635
-void function_13e635(void)
+void split_screen_draw_dividers(void)
 {
 	if (g_4ba04c > 1)
 	{
-		s_13c051 local_1;
+		s_short_rectangle_edges local_1;
 		if (g_4ba048 == 1)
 		{
 			local_1.field_0 = 239;
@@ -79,20 +80,20 @@ void function_13e635(void)
 	}
 }
 
-struct s_13e703
+struct s_bitmap_screen_position
 {
 	short field_0;
 	short field_2;
 };
 
-struct s_13c052
+struct s_bitmap_quad_vertex
 {
 	point2f field_0;
 	point2f field_8;
 	dword field_10;
 };
 
-struct s_13c050
+struct s_bitmap_quad_request
 {
 	dword field_0;
 	byte field_4[8];
@@ -107,10 +108,11 @@ struct s_13c050
 	__int64 field_90;
 };
 
-void __stdcall function_52040(void const *arg_1, void const *arg_2);
+void __stdcall interface_quad_draw(void const *arg_1, void const *arg_2);
 
+// Draws a bitmap about its own origin point, with a scale, a turn and an opacity.
 // @retail 0x13e703
-void function_13e703(byte const *arg_1, s_13e703 const *arg_2, box2f const *arg_3, real arg_4, real arg_5, real arg_6)
+void bitmap_draw_about_origin(byte const *arg_1, s_bitmap_screen_position const *arg_2, box2f const *arg_3, real arg_4, real arg_5, real arg_6)
 {
 	box2f local_1 = { 0.0f, 1.0f, 0.0f, 1.0f };
 	real local_2 = (real)sin(arg_5);
@@ -118,7 +120,7 @@ void function_13e703(byte const *arg_1, s_13e703 const *arg_2, box2f const *arg_
 	if (!arg_3)
 		arg_3 = &local_1;
 	dword local_3 = ((dword)(arg_6 * 255.0f) << 24) | 0xffffff;
-	s_13c052 local_10[4];
+	s_bitmap_quad_vertex local_10[4];
 	for (short local_11 = 0; local_11 < 4; local_11++)
 	{
 		real local_12 = ((local_11 + 1) & 2) ? arg_3->x1 : arg_3->x0;
@@ -138,7 +140,7 @@ void function_13e703(byte const *arg_1, s_13e703 const *arg_2, box2f const *arg_
 		local_10[local_11].field_8.y = local_13;
 		local_10[local_11].field_10 = local_3;
 	}
-	s_13c050 local_16;
+	s_bitmap_quad_request local_16;
 	memset(&local_16, 0, sizeof(local_16));
 	local_16.field_0 = 0;
 	*((byte *)&local_16 + 0x96) = false;
@@ -148,5 +150,5 @@ void function_13e703(byte const *arg_1, s_13e703 const *arg_2, box2f const *arg_
 	local_16.field_28 = 1.0f;
 	*(word *)((byte *)&local_16 + 0x94) = 7;
 	local_16.field_c = (byte *)arg_1;
-	function_52040(&local_16, local_10);
+	interface_quad_draw(&local_16, local_10);
 }

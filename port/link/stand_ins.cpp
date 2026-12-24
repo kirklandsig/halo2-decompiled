@@ -23,5 +23,5 @@
    No stand-in is offered: the game source fills every global a run needs.
    A script that still names one it once needed (g_484b38, the physics
    solver's scratch block, which the registration record in
-   src/unknown_2d7540.cpp's GAME_BUILD block fills) links on, and link.py
+   src/havok_service_registration.cpp's GAME_BUILD block fills) links on, and link.py
    says that the stand-in is left out. */

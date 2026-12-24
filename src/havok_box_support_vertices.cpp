@@ -18,7 +18,7 @@ static __declspec(align(16)) const float g_4134e0[8][4] = {
 	{1.0f, 1.0f, -1.0f, 1.0f}, {-1.0f, 1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, -1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f, 1.0f},
 };
 
-void __cdecl function_2fe350(void const *query, const __m128 *half_extents, float tolerance, void *out);
+void __cdecl havok_box_compute_transformed_bounds(void const *query, const __m128 *half_extents, float tolerance, void *out);
 
 // @retail 0x2fe410
 void c_shape_first_vector::get_first_vertex(__m128 *out) const
@@ -28,9 +28,9 @@ void c_shape_first_vector::get_first_vertex(__m128 *out) const
 
 // the query against the box, its tolerance grown by the box's radius
 // @retail 0x2fe420
-void c_box_shape::get_bounds(void const *query, float tolerance, box_2fcba0 *out) const
+void c_box_shape::get_bounds(void const *query, float tolerance, s_havok_convex_shape_bounds *out) const
 {
-	function_2fe350(query, &half_extents, tolerance + *(const float *)&field_c, out);
+	havok_box_compute_transformed_bounds(query, &half_extents, tolerance + *(const float *)&field_c, out);
 }
 
 // @retail 0x2fe450

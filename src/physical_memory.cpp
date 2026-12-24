@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include <xmmintrin.h>
 #include "globals.h"
@@ -10,12 +10,13 @@
 /* the physical memory allocator (physical_memory.h): a named, doubly linked
    list of blocks kept in a data array that follows the object */
 
+// Sets up an allocator of pages: its name, size, callbacks, lifted limits and an empty list of blocks.
 // @retail 0x13d170
-void function_13d170(s_physical_object *manager, const char *name, long page_count, long page_shift, long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc, physical_block_state_proc state_proc, c_data_allocator *allocator)
+void physical_memory_allocator_setup(s_physical_object *manager, const char *name, long page_count, long page_shift, long maximum_count, physical_block_delete_proc delete_proc, physical_block_busy_proc busy_proc, physical_block_state_proc state_proc, c_data_allocator *allocator)
 {
 	s_record_pool *data = (s_record_pool *)(manager + 1);
 
-	function_16b5f0(data, name, maximum_count, sizeof(s_physical_block), 0, g_46875c);
+	record_pool_initialize_in_place(data, name, maximum_count, sizeof(s_physical_block), 0, g_46875c);
 	data->valid = 1;
 	record_pool_release_all(data);
 
@@ -99,7 +100,7 @@ void s_physical_object::block_delete(long handle)
 	record_pool_release(blocks, handle);
 }
 
-PRIVATE __forceinline byte *function_13d8b1(s_record_pool_iterator *arg_1)
+PRIVATE __forceinline byte *physical_memory_next_block(s_record_pool_iterator *arg_1)
 {
 	s_record_pool *local_1 = arg_1->data;
 	long local_2 = data_find_index(local_1, arg_1->index + 1);
@@ -121,7 +122,7 @@ PRIVATE __forceinline byte *function_13d8b1(s_record_pool_iterator *arg_1)
 
 /* resizes the allocator to a number of pages, freeing the blocks past its end */
 // @retail 0x13d8b0
-void s_physical_object::method_13d8b0(long pages)
+void s_physical_object::set_page_count(long pages)
 {
 	s_record_pool_iterator iterator;
 	s_physical_block *block;
@@ -129,7 +130,7 @@ void s_physical_object::method_13d8b0(long pages)
 	iterator.data = blocks;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	while ((block = (s_physical_block *)function_13d8b1(&iterator)) != NULL)
+	while ((block = (s_physical_block *)physical_memory_next_block(&iterator)) != NULL)
 	{
 		if (block->offset + block->pages > pages)
 		{
@@ -219,8 +220,9 @@ static __forceinline bool check_occupied_block(s_physical_object const *physical
 	return physical->busy_proc && physical->busy_proc(current);
 }
 
+// Reserves pages for a size, freeing the oldest idle blocks in the way, and returns the block or -1.
 // @retail 0x13d370
-long __stdcall function_13d370(s_physical_object *physical, long size, long type)
+long __stdcall physical_memory_allocator_reserve(s_physical_object *physical, long size, long type)
 {
 	long pages = pages_for_size(physical, size);
 	long result = NONE;

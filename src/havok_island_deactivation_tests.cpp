@@ -4,17 +4,17 @@
 // answer says whether all of them did (the first timer also waits for five
 // successful rounds in a row).
 
-struct answer_316b30
+struct s_havok_deactivation_vote
 {
 	char value;
 
-	answer_316b30() {}
-	answer_316b30(bool value_) : value((char)value_) {}
+	s_havok_deactivation_vote() {}
+	s_havok_deactivation_vote(bool value_) : value((char)value_) {}
 };
 
-struct entry_316b30;
+struct s_havok_deactivation_entity;
 
-class listener_316b30
+class c_havok_entity_deactivation_tests
 {
 public:
 	virtual void slot_0() {}
@@ -22,46 +22,47 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual answer_316b30 slot_5(entry_316b30 *entry) { return answer_316b30(); }
-	virtual answer_316b30 slot_6(entry_316b30 *entry) { return answer_316b30(); }
+	virtual s_havok_deactivation_vote slot_5(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
+	virtual s_havok_deactivation_vote slot_6(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
 };
 
-struct entry_316b30
+struct s_havok_deactivation_entity
 {
 	char unknown0[0x54];
-	listener_316b30 *listener;
+	c_havok_entity_deactivation_tests *listener;
 };
 
-struct settings_316b30
+struct s_havok_deactivation_periods
 {
 	char unknown0[0x30];
 	float period_a;
 	float period_b;
 };
 
-class timers_316b30
+class c_havok_island_deactivation_timers
 {
 public:
 	char unknown0[0x20];
-	settings_316b30 const *settings;
+	s_havok_deactivation_periods const *settings;
 	char unknown24[8];
 	char rounds;
 	char unknown2d[7];
 	float timer_a;
 	float timer_b;
-	entry_316b30 **entries;
+	s_havok_deactivation_entity **entries;
 	long count;
 
-	answer_316b30 function_316b30(float const *step);
+	s_havok_deactivation_vote havok_island_can_deactivate(float const *step);
 };
 
+// Asks every entity at set intervals whether it is at rest and tells whether the island may sleep.
 // @retail 0x316b30
-answer_316b30 timers_316b30::function_316b30(float const *step)
+s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step)
 {
 	timer_a += *step;
 	float const b = timer_b + *step;
 	timer_b = b;
-	settings_316b30 const *s = settings;
+	s_havok_deactivation_periods const *s = settings;
 	bool const a_due = timer_a > s->period_a;
 	bool const b_due = b > s->period_b;
 	if (a_due)

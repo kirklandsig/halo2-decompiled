@@ -1,4 +1,4 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "effects.h"
 
 // @flags /O2 /arch:SSE /Gr /GL-
@@ -6,7 +6,7 @@
 /* Retail stores this callback in the records at 0x55edd8 and 0x55ed60.
    Its arguments and floating result use the standard callback convention. */
 // @retail 0x173c30
-real __stdcall function_173c30(s_particle_system_datum const *particle_system, long key)
+real __stdcall particle_system_get_shader_input(s_particle_system_datum const *particle_system, long key)
 {
 	real result = 0.0f;
 

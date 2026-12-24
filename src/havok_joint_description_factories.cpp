@@ -51,38 +51,44 @@ c_component_joint_snapshot_0::c_component_joint_snapshot_0()
 	perpendicular_a = _mm_setzero_ps();
 }
 
+// Initializes a ragdoll description with zero pivots and axes, default limits and no friction.
 // @retail 0x3129e0
-void __cdecl construct_description_3129e0(void *storage)
+void __cdecl havok_ragdoll_description_initialize(void *storage)
 {
 	new (storage) c_component_joint_snapshot_2;
 }
 
+// Constructs a hinge description with limits from negative pi to pi and zero friction.
 // @retail 0x3133d0
-void __cdecl construct_description_3133d0(void *storage)
+void __cdecl havok_limited_hinge_description_initialize(void *storage)
 {
 	new (storage) c_component_joint_snapshot_1;
 }
 
+// Initializes a hinge description in place with both pivots and all directions set to zero.
 // @retail 0x313bc0
-void __cdecl construct_description_313bc0(void *storage)
+void __cdecl havok_hinge_description_initialize(void *storage)
 {
 	new (storage) c_component_joint_snapshot_0;
 }
 
+// Creates a ragdoll constraint from the supplied joint description.
 // @retail 0x312980
-lane_a_ragdoll *__cdecl construct_ragdoll_312980(lane_a_ragdoll_description const *description)
+lane_a_ragdoll *__cdecl havok_ragdoll_create(lane_a_ragdoll_description const *description)
 {
 	return new lane_a_ragdoll(description);
 }
 
+// Constructs a hinge with angular limits and friction from its description.
 // @retail 0x313370
-lane_a_limited_hinge *__cdecl construct_limited_hinge_313370(lane_a_limited_hinge_description const *description)
+lane_a_limited_hinge *__cdecl havok_limited_hinge_create(lane_a_limited_hinge_description const *description)
 {
 	return new lane_a_limited_hinge(description);
 }
 
+// Creates a hinge constraint from the supplied pivots and axes.
 // @retail 0x313b60
-lane_a_hinge *__cdecl construct_hinge_313b60(lane_a_hinge_description const *description)
+lane_a_hinge *__cdecl havok_hinge_create(lane_a_hinge_description const *description)
 {
 	return new lane_a_hinge(description);
 }

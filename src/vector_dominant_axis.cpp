@@ -1,14 +1,15 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_120850.CPP */
+/* VECTOR_DOMINANT_AXIS.CPP */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <math.h>
 
-__declspec(noinline) short function_120850(vector3f const *v);
+__declspec(noinline) short vector3f_get_dominant_axis(vector3f const *v);
 
+// Returns the index of the vector's component with the largest absolute value.
 // @retail 0x120850
-inline short function_120850(vector3f const *v)
+inline short vector3f_get_dominant_axis(vector3f const *v)
 {
 	real x = (real)fabs(v->i);
 	real y = (real)fabs(v->j);

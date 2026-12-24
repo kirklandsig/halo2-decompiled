@@ -1,11 +1,11 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "floor_to_long.h"
 #include "effects.h"
 #include "sound_sources.h"
 #include "normalize3d.h"
 #include "vector_products.h"
-#include "unknown_11cb00.h"
+#include "quaternion_and_segment_math.h"
 #include "camera_storage.h"
 #include "matrix_transform.h"
 #include "projection_axis.h"
@@ -123,7 +123,7 @@ struct s_damage_effect_view
 	s_damage_breaking_effect breaking_effect;
 };
 
-struct s_18444a
+struct s_surface_shatter_event
 {
 	long definition_index;
 	byte unknown04[0x1c - 4];
@@ -133,13 +133,13 @@ struct s_18444a
 	vector3f direction;
 };
 
-long function_48e70(real value);
-void __stdcall function_175430(s_particle_system_datum *system, point3f const *position, vector3f const *velocity);
+long real_ceiled_to_long(real value);
+void __stdcall particle_system_emit_particle(s_particle_system_datum *system, point3f const *position, vector3f const *velocity);
 dword vector3d_compress(vector3f const *vector);
-long function_1895f0(s_sound_position const *position, real scale, long tag_index);
-bool function_23a220(point2f const *points, short count, point2f const *point, real epsilon);
+long sound_play_at_position(s_sound_position const *position, real scale, long tag_index);
+bool polygon2d_is_point_inside(point2f const *points, short count, point2f const *point, real epsilon);
 plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
-inline void decal_project_point_17d9a0(real const *point, short axis, bool side, point2f *out);
+inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
 extern real const g_45dbc0;
 
@@ -148,7 +148,7 @@ extern real const g_45dbc0;
    and material is taken; each one is covered with a grid of particles that fly away from the damage, and the tag's
    sound is played in the middle of all of them. */
 // @retail 0x184440
-void __stdcall function_184440(long index, long breakable_index, s_18444a const *input, long surface_index)
+void __stdcall breakable_surface_play_effects(long index, long breakable_index, s_surface_shatter_event const *input, long surface_index)
 {
 	long surfaces[1024];
 	point3f points[8];
@@ -216,7 +216,7 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 			points[point_count] = bsp->vertices[edge->end_vertices[side]].point;
 			if (matrix)
 				matrix_transform_point(matrix, &points[point_count], &points[point_count]);
-			decal_project_point_17d9a0(points[point_count].n, axis, positive, &projected_points[point_count]);
+			decal_flatten_point(points[point_count].n, axis, positive, &projected_points[point_count]);
 			++point_count;
 			for (long k = 0; k < surface_count; ++k)
 			{
@@ -265,7 +265,7 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 
 			if (effect->tag_index == NONE || !particle_object_for_tag(effect->tag_index) || effect->unknown30 <= 0)
 				continue;
-			long system_index = function_173fd0(effect, NONE, material->breakable_surface_tag_index, (short)j, NONE);
+			long system_index = particle_system_create(effect, NONE, material->breakable_surface_tag_index, (short)j, NONE);
 
 			if (system_index == NONE)
 				continue;
@@ -283,8 +283,8 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 				real scale = 1.0f / spacing;
 
 				/* the parentheses round the scaled bounds have no meaning of their own, but the match needs them */
-				cells.left = (short)function_48e70(PIN((scale * extents.x0), -1000.0f, 1000.0f));
-				cells.top = (short)function_48e70(PIN((scale * extents.y0), -1000.0f, 1000.0f));
+				cells.left = (short)real_ceiled_to_long(PIN((scale * extents.x0), -1000.0f, 1000.0f));
+				cells.top = (short)real_ceiled_to_long(PIN((scale * extents.y0), -1000.0f, 1000.0f));
 				cells.right = (short)floor_to_long_inline(PIN((scale * extents.x1), -1000.0f, 1000.0f));
 				cells.bottom = (short)floor_to_long_inline(PIN((scale * extents.y1), -1000.0f, 1000.0f));
 			}
@@ -305,14 +305,14 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 					point3f point = origin;
 					point2f jitter;
 
-					jitter.x = function_259d0(&g_4e7408->seed, __FILE__, __LINE__, -0.75f, 0.75f);
-					jitter.y = function_259d0(&g_4e7408->seed, __FILE__, __LINE__, -0.75f, 0.75f);
+					jitter.x = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, -0.75f, 0.75f);
+					jitter.y = random_real_between(&g_4e7408->seed, __FILE__, __LINE__, -0.75f, 0.75f);
 					point_offset_along_vector(&point, &u_plane.n, ((real)x + jitter.x) * spacing, &point);
 					point_offset_along_vector(&point, &v_plane.n, ((real)y + jitter.y) * spacing, &point);
 					point2f projected;
-					decal_project_point_17d9a0(point.n, axis, positive, &projected);
+					decal_flatten_point(point.n, axis, positive, &projected);
 
-					if (!function_23a220(projected_points, (short)point_count, &projected, 0.0f))
+					if (!polygon2d_is_point_inside(projected_points, (short)point_count, &projected, 0.0f))
 						continue;
 
 					vector3f velocity = *g_4687a4;
@@ -339,7 +339,7 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 						vector3f_add_scaled(&velocity, &input->direction, forward * breaking->forward_velocity, &velocity);
 					}
 
-					function_175430(system, &point, &velocity);
+					particle_system_emit_particle(system, &point, &velocity);
 				}
 			}
 		}
@@ -353,6 +353,6 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 		sound.compressed_forward = vector3d_compress(g_4687a8);
 		sound.velocity = *g_4687a4;
 		sound.location = input->location;
-		function_1895f0(&sound, g_45dbc0, definition->sound_tag_index);
+		sound_play_at_position(&sound, g_45dbc0, definition->sound_tag_index);
 	}
 }

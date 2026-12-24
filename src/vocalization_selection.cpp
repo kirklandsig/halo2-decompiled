@@ -1,17 +1,17 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* UNKNOWN_20FE20.CPP: object tables of game speed (a16 pad) */
+/* VOCALIZATION_SELECTION.CPP: object tables of game speed (a16 pad) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "data_array.h"
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 #include "object_iterator.h"
-#include "unknown_1428b0.h"
-#include "unknown_20fe20.h"
+#include "matrix_products.h"
+#include "path_point_positions.h"
 #include "particle_direction_cells.h"
-#include "unknown_20f1a3.h"
-#include "unknown_11cc90.h"
+#include "game_time_delay.h"
+#include "vector_magnitudes.h"
 #include "vector_angles.h"
 #include "slot_handler.h"
 #include <math.h>
@@ -19,15 +19,16 @@
 #include <stdlib.h>
 static __forceinline long real_to_long(real value);
 
-void function_210e20(void);
-void function_210f00(void);
+void machine_portals_apply_initial_flags(void);
+void machine_portals_assign_references(void);
 
+// Opens all portals, assigns portal references to machines and applies the initial closed flags.
 // @retail 0x210df0
-void function_210df0(void)
+void machine_portals_initialize_for_bsp(void)
 {
 	memset(g_4f93a4, 0xff, 0x40);
-	function_210f00();
-	function_210e20();
+	machine_portals_assign_references();
+	machine_portals_apply_initial_flags();
 }
 
 struct s_audio_priority_record
@@ -73,8 +74,9 @@ PRIVATE inline s_audio_priority_table *audio_priority_table(void)
 	return result;
 }
 
+// Moves an overlapping line past an earlier one when their priorities and reply order require it.
 // @retail 0x20f5a0
-void function_20f5a0(s_audio_priority_record *current, s_audio_priority_record const *previous)
+void vocalization_resolve_overlap(s_audio_priority_record *current, s_audio_priority_record const *previous)
 {
 	s_audio_priority_table *table = audio_priority_table();
 	if (current->time >= previous->time && current->time < previous->time + previous->duration)
@@ -94,9 +96,9 @@ void function_20f5a0(s_audio_priority_record *current, s_audio_priority_record c
 struct s_audio_queue;
 extern s_audio_queue *g_4f939c;
 extern s_record_pool *g_4f9398;
-long __declspec(noinline) function_20f040(short team);
+long __declspec(noinline) ai_team_get_side(short team);
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
 
 struct s_audio_object_state
 {
@@ -107,7 +109,7 @@ struct s_audio_object_state
 };
 
 /* the object flag word at +0x10a as 0x20f960 reads it */
-struct s_audio_object_state_20f960
+struct s_vocalization_unit_flags
 {
 	byte unknown000[0x10a];
 	word unused0 : 2;
@@ -115,8 +117,9 @@ struct s_audio_object_state_20f960
 	word unused1 : 13;
 };
 
+// Checks the time limit, speaker and target for a queued line and flags pending events on rejection.
 // @retail 0x20f960
-long function_20f960(long index, s_audio_priority_table *table, bool *expired)
+long vocalization_can_play_queued_line(long index, s_audio_priority_table *table, bool *expired)
 {
 	bool result = false;
 	s_record_pool *records = g_4f9398;
@@ -134,7 +137,7 @@ long function_20f960(long index, s_audio_priority_table *table, bool *expired)
 		{
 			byte *object = *(byte **)(g_4e0300->data + (*(long *)(record + 4) & 0xffff) * 12 + 8);
 			result = true;
-			if (TEST_FIELD_BIT(((s_audio_object_state_20f960 *)object)->blocked))
+			if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)object)->blocked))
 			{
 				result = false;
 			}
@@ -164,7 +167,7 @@ long function_20f960(long index, s_audio_priority_table *table, bool *expired)
 							case 196:
 							case 198:
 								{
-									s_audio_object_state_20f960 *target = (s_audio_object_state_20f960 *)function_badc0(*(long *)(record + 0x28), NONE);
+									s_vocalization_unit_flags *target = (s_vocalization_unit_flags *)object_try_get(*(long *)(record + 0x28), NONE);
 									if (!target || TEST_FIELD_BIT(target->blocked))
 										result = false;
 								}
@@ -190,8 +193,9 @@ long function_20f960(long index, s_audio_priority_table *table, bool *expired)
 	return result;
 }
 
+// Halves the weight if this unit is the last speaker scheduled by the proposed start time.
 // @retail 0x20f1a0
-real function_20f1a0(long object_index, short type)
+real vocalization_get_repeat_weight(long object_index, short type)
 {
 	real result = 1.0f;
 	s_audio_priority_table *table = audio_priority_table();
@@ -199,10 +203,10 @@ real function_20f1a0(long object_index, short type)
 	{
 		byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
 		short team = *(short *)(object + 0x138);
-		short side = (short)function_20f040(team);
+		short side = (short)ai_team_get_side(team);
 		byte *queue = (byte *)g_4f939c + side * 0x7dc;
 		long index = *(volatile long *)(queue + 0x7d0);
-		long time = function_20f1a3((byte const *)g_510c54, *(real *)((byte *)&table->entries[type] + 0x24));
+		long time = game_time_get_delayed_tick((byte const *)g_510c54, *(real *)((byte *)&table->entries[type] + 0x24));
 		long found = NONE;
 		for (; index != NONE; )
 		{
@@ -218,8 +222,8 @@ real function_20f1a0(long object_index, short type)
 	return result;
 }
 
-long function_1caa10(long object_index);
-long function_cbd50(long unit_index, short weapon_index);
+long ai_resolve_vehicle_parent(long object_index);
+long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
 PRIVATE __forceinline bool audio_object_type_matches(byte *object, long type)
 {
@@ -227,8 +231,9 @@ PRIVATE __forceinline bool audio_object_type_matches(byte *object, long type)
 	return *(long *)(definition + 0x5c) > 0 && *(long *)(*(byte **)(definition + 0x60) + 4) == type;
 }
 
+// Checks the object, controlling vehicle and held weapon for a required type and doubles the weight on success.
 // @retail 0x20c2f0
-bool __stdcall function_20c2f0(long object_index, long type, real *scale)
+bool __stdcall vocalization_has_object_type(long object_index, long type, real *scale)
 {
 	bool result = false;
 	if (object_index != NONE)
@@ -243,7 +248,7 @@ bool __stdcall function_20c2f0(long object_index, long type, real *scale)
 				long parent = *(long *)(object + 0x14);
 				if (*(byte *)(g_4e0300->data + (parent & 0xffff) * 12 + 3) == 1)
 				{
-					long related = function_1caa10(parent);
+					long related = ai_resolve_vehicle_parent(parent);
 					if (related != NONE)
 					{
 						byte *other = *(byte **)(g_4e0300->data + (related & 0xffff) * 12 + 8);
@@ -255,7 +260,7 @@ bool __stdcall function_20c2f0(long object_index, long type, real *scale)
 			if (!result)
 			{
 				object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
-				long weapon = function_cbd50(object_index, *(char *)(object + 0x212));
+				long weapon = unit_inventory_weapon_index(object_index, *(char *)(object + 0x212));
 				if (weapon != NONE)
 				{
 					byte *other = *(byte **)(g_4e0300->data + (weapon & 0xffff) * 12 + 8);
@@ -276,13 +281,14 @@ struct s_audio_weighted_entry
 	real weight;
 };
 
-static inline void accumulate_20f0a0(real *sum, real value)
+static inline void vocalization_add_weight(real *sum, real value)
 {
 	*sum += value;
 }
 
+// Picks a candidate at random by weight after excluding those below 80 percent of the maximum.
 // @retail 0x20f0a0
-short function_20f0a0(s_audio_weighted_entry *entries, short count)
+short vocalization_choose_weighted_candidate(s_audio_weighted_entry *entries, short count)
 {
 	short result = NONE;
 	if (count == 1)
@@ -301,11 +307,11 @@ short function_20f0a0(s_audio_weighted_entry *entries, short count)
 		for (short j = 0; j < count; j++)
 		{
 			if (entries[j].weight >= maximum * 0.8f)
-				accumulate_20f0a0(&total, entries[j].weight);
+				vocalization_add_weight(&total, entries[j].weight);
 			else
 				entries[j].weight = 0.0f;
 		}
-		real random = function_x82e52f(&g_4e7408->unknown0, NULL, 0);
+		real random = random_next_real(&g_4e7408->unknown0, NULL, 0);
 		real choice = total * random;
 		real cumulative = 0.0f;
 		for (short k = 0; k < count; k++)
@@ -333,7 +339,7 @@ struct s_header_view
 
 #define OBJECT_FROM_INDEX(index) (((s_header_view *)g_4e0300->data)[(index) & 0xffff].object)
 
-/* the object iterator of src/unknown_0bad50.cpp */
+/* the object iterator of src/object_regions.cpp */
 struct s_object;
 
 /* ---- 0x4f9398: a pool of 0x54 byte nodes linked from an object ---- */
@@ -370,8 +376,9 @@ s_record_pool *g_4f9398;
 
 #define NODE(index) ((s_node *)(g_4f9398->data + ((index) & 0xffff) * sizeof(s_node)))
 
+// Unlinks marked records, clears their speaker links and frees them from the shared pool.
 // @retail 0x20fe20
-void function_20fe20(s_node_owner *owner)
+void vocalization_queue_release_marked(s_node_owner *owner)
 {
 	long *link = &owner->first;
 
@@ -407,15 +414,16 @@ void function_20fe20(s_node_owner *owner)
 	}
 }
 
-void function_20fda0(long node_index);
+void vocalization_mark_chain_for_release(long node_index);
 
 PRIVATE inline long audio_queue_delay(void)
 {
 	return real_to_long((real)g_510c54->field_2_3 * 0.2f);
 }
 
+// Inserts a line by start time, delays later lines and removes those that miss timing or reply constraints.
 // @retail 0x20f6a0
-bool function_20f6a0(s_node_owner *owner, long node_index)
+bool vocalization_queue_insert(s_node_owner *owner, long node_index)
 {
 	bool result = false;
 	byte *record = (byte *)NODE(node_index);
@@ -427,7 +435,7 @@ bool function_20f6a0(s_node_owner *owner, long node_index)
 		for (long index = owner->first; index != NONE; )
 		{
 			byte *other = (byte *)NODE(index);
-			function_20f5a0((s_audio_priority_record *)record, (s_audio_priority_record *)other);
+			vocalization_resolve_overlap((s_audio_priority_record *)record, (s_audio_priority_record *)other);
 			if (*(long *)(record + 0x14) <= *(long *)(other + 0x14))
 			{
 				next = index;
@@ -457,12 +465,12 @@ bool function_20f6a0(s_node_owner *owner, long node_index)
 					if (time < *(long *)(last + 0x14) + delay)
 						time = *(long *)(last + 0x14) + audio_queue_delay();
 					*(long *)(other + 0x14) = time;
-					function_20f5a0((s_audio_priority_record *)other, (s_audio_priority_record *)last);
+					vocalization_resolve_overlap((s_audio_priority_record *)other, (s_audio_priority_record *)last);
 					if (!other[0x48])
 					{
 						if (*(long *)(other + 0x14) - *(long *)(other + 0x10) > *(short *)(other + 0x1e) ||
 							(other[0xe] && *(long *)(other + 0x44) != NONE && *(long *)(other + 0x44) != previous))
-							function_20fda0(next);
+							vocalization_mark_chain_for_release(next);
 						else
 						{
 							last = other;
@@ -475,7 +483,7 @@ bool function_20f6a0(s_node_owner *owner, long node_index)
 			result = true;
 		}
 	}
-	function_20fe20(owner);
+	vocalization_queue_release_marked(owner);
 	return result;
 }
 
@@ -523,7 +531,7 @@ struct s_pair_table
 	s_pair_entry *entries;
 };
 
-struct s_unknown_4e0348
+struct s_path_sector_tables_view
 {
 	byte unknown00[0xc4];
 	long count;
@@ -553,8 +561,9 @@ struct s_output_entry
 
 s_output_entry *g_4f93a0;
 
+// Links pathfinding entries to the nodes and coordinate axes of a placed machine or scenery object.
 // @retail 0x2101d0
-bool function_2101d0(s_pair_table *table, long object_index)
+bool path_bind_object_nodes(s_pair_table *table, long object_index)
 {
 	s_object_with_pair *object = (s_object_with_pair *)OBJECT_FROM_INDEX(object_index);
 	short value = NONE;
@@ -604,11 +613,12 @@ bool function_2101d0(s_pair_table *table, long object_index)
 	return false;
 }
 
+// Returns the pathfinding index assigned to an object node, or -1 if the node has no entry.
 // @retail 0x210310
-short function_210310(long object_index, long a)
+short path_get_object_node_index(long object_index, long a)
 {
 	short result = NONE;
-	s_unknown_4e0348 *globals = (s_unknown_4e0348 *)g_4e0348;
+	s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_4e0348;
 
 	if (globals->count > 0 && globals->table)
 	{
@@ -648,11 +658,12 @@ short function_210310(long object_index, long a)
 
 	return result;
 }
+// Finds the object node binding whose pathfinding range contains the sector, or returns -1.
 // @retail 0x2108a0
-inline short function_2108a0(long index)
+inline short path_get_sector_node_index(long index)
 {
 	short result = NONE;
-	s_unknown_4e0348 *globals = (s_unknown_4e0348 *)g_4e0348;
+	s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_4e0348;
 
 	if (globals->count > 0 && globals->table)
 	{
@@ -703,8 +714,9 @@ extern short const g_440bb8[6][3] =
 	{ 1, 2, 0 }, { 1, 0, 2 }, { 0, 1, 2 }
 };
 
+// Reorders node coordinates into pathfinding axes using the selected axis and side.
 // @retail 0x210d10
-inline point3f *function_210d10(short a, byte b, real *in, point3f *out)
+inline point3f *path_permute_node_axes(short a, byte b, real *in, point3f *out)
 {
 	long index = a * 2 + b;
 	real z = in[g_440b94[index][2]];
@@ -716,8 +728,9 @@ inline point3f *function_210d10(short a, byte b, real *in, point3f *out)
 	return out;
 }
 
+// Reverses the pathfinding axis permutation to recover object node coordinates.
 // @retail 0x210d60
-inline point3f *function_210d60(short a, byte b, real *in, point3f *out)
+inline point3f *path_restore_node_axes(short a, byte b, real *in, point3f *out)
 {
 	long index = a * 2 + b;
 	real z = in[g_440bb8[index][2]];
@@ -737,8 +750,9 @@ struct s_node_matrix_object
 	short nodes_offset;
 };
 
+// Converts a path point through its object node to world space, copying the input if no transform is available.
 // @retail 0x2104b0
-bool function_2104b0(short output_index, point3f const *point, point3f *out)
+bool path_node_point_to_world(short output_index, point3f const *point, point3f *out)
 {
 	bool success = false;
 
@@ -755,7 +769,7 @@ bool function_2104b0(short output_index, point3f const *point, point3f *out)
 			{
 				point3f local;
 
-				function_210d60((char)output->byte0a, output->byte0b, (real *)point, &local);
+				path_restore_node_axes((char)output->byte0a, output->byte0b, (real *)point, &local);
 				transform4x3f_apply_point((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, &local, out);
 				success = true;
 			}
@@ -778,12 +792,13 @@ bool function_2104b0(short output_index, point3f const *point, point3f *out)
 	return success;
 }
 
+// Returns the world position of a path point, falling back to its stored coordinates.
 // @retail 0x210850
-point3f *function_210850(s_type_c3b527 const *point, point3f *out)
+point3f *path_point_get_world_position(s_path_node_position const *point, point3f *out)
 {
 	if (point->output_index != NONE)
 	{
-		if (!function_2104b0(point->output_index, &point->point, out))
+		if (!path_node_point_to_world(point->output_index, &point->point, out))
 			*out = point->point;
 	}
 	else
@@ -809,8 +824,9 @@ struct s_match_nodes
 	s_match_node *nodes;
 };
 
+// Clears the open bits for BSP portals flagged to start closed.
 // @retail 0x210e20
-void function_210e20(void)
+void machine_portals_apply_initial_flags(void)
 {
 	s_match_nodes *globals = (s_match_nodes *)g_4e0348;
 	long i;
@@ -831,18 +847,19 @@ struct s_object_with_values
 	short value1dc;
 };
 
+// Resets the first portal reference and reference count on every machine.
 // @retail 0x210e80
-void function_210e80(void)
+void machine_portals_clear_references(void)
 {
 	struct
 	{
 		s_object *object;
-		s_type_f1af8e iterator;
+		s_object_table_cursor iterator;
 	} state;
 
-	function_bae80(&state.iterator, 0x80, 0);
+	object_iterator_new(&state.iterator, 0x80, 0);
 
-	while ((state.object = function_baeb0(&state.iterator)) != 0)
+	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
 		s_object_with_values *object = (s_object_with_values *)OBJECT_FROM_INDEX(state.iterator.object_index);
 
@@ -886,10 +903,11 @@ struct s_mapped_object_view
 	short value1dc;
 };
 
+// Assigns BSP portal ranges to machines by object identifier, type, source and placement index.
 // @retail 0x210f00
-void function_210f00(void)
+void machine_portals_assign_references(void)
 {
-	function_210e80();
+	machine_portals_clear_references();
 	s_object_mapping_block *mappings = ((s_object_mapping_root *)g_4e0348)->mappings;
 	for (long i = 0; i < mappings->count; i++)
 	{
@@ -897,10 +915,10 @@ void function_210f00(void)
 		struct
 		{
 			s_object *object;
-			s_type_f1af8e iterator;
+			s_object_table_cursor iterator;
 		} state;
-		function_bae80(&state.iterator, 0x80, 0);
-		while ((state.object = function_baeb0(&state.iterator)) != NULL)
+		object_iterator_new(&state.iterator, 0x80, 0);
+		while ((state.object = object_advance_walk(&state.iterator)) != NULL)
 		{
 			s_mapped_object_view *object = (s_mapped_object_view *)OBJECT_FROM_INDEX(state.iterator.object_index);
 			s_object_mapping_key const *key = &object->key;
@@ -951,7 +969,7 @@ struct s_cell_globals
 
 #define g_4f93bc (g_4f93b8.cell_field)
 
-void function_211fd0(vector3f *out, real const *position, real scale, real time);
+void particle_direction_sample_noise(vector3f *out, real const *position, real scale, real time);
 
 struct s_cell_effect_tag
 {
@@ -961,8 +979,9 @@ struct s_cell_effect_tag
 	real damping;
 };
 
+// Combines cell direction with position-dependent noise and optional damping, returning zero for inactive cells.
 // @retail 0x211b70
-void function_211b70(short index, real const *position, byte flags, vector3f *out)
+void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out)
 {
 	byte const *flags_reference = &flags;
 	byte mode = *flags_reference;
@@ -977,7 +996,7 @@ void function_211b70(short index, real const *position, byte flags, vector3f *ou
 			if (!(mode & 1))
 				noise_scale = tag->noise_scale;
 			vector3f noise;
-			function_211fd0(&noise, position, tag->noise_scale * cell->interpolation, tag->noise_period);
+			particle_direction_sample_noise(&noise, position, tag->noise_scale * cell->interpolation, tag->noise_period);
 			out->i = cell->direction.i * (1.0f - noise_scale) + noise.i;
 			out->j = cell->direction.j * (1.0f - noise_scale) + noise.j;
 			out->k = cell->direction.k * (1.0f - noise_scale) + noise.k;
@@ -995,8 +1014,9 @@ void function_211b70(short index, real const *position, byte flags, vector3f *ou
 		*out = *g_4687a4;
 }
 
+// Looks up the direction cell of a location cluster and samples it at the supplied position.
 // @retail 0x211b30
-bool function_211b30(byte const *location, real const *position, byte flags, vector3f *out)
+bool particle_direction_sample_location(byte const *location, real const *position, byte flags, vector3f *out)
 {
 	short index = NONE;
 	short cluster = *(short const *)(location + 4);
@@ -1005,7 +1025,7 @@ bool function_211b30(byte const *location, real const *position, byte flags, vec
 		byte *clusters = *(byte **)((byte *)g_4e0348 + 0xa0);
 		index = (word)*(short *)(clusters + cluster * 0xb0 + 0x76);
 	}
-	function_211b70((short)index, position, flags, out);
+	particle_direction_sample_cell((short)index, position, flags, out);
 	return false;
 }
 
@@ -1020,10 +1040,11 @@ static inline real pin_real(real x, real lower, real upper)
 	return x < lower ? lower : (x > upper ? upper : x);
 }
 
-vector2f *function_11df30(vector2f *angles, vector3f const *v);
+vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v);
 
+// Advances the noise clock and varies the strength and angles of each active wind source.
 // @retail 0x2118c0
-void function_2118c0(void)
+void particle_direction_cells_update(void)
 {
 	s_cell_globals *globals = (s_cell_globals *)g_4e0348;
 	short i;
@@ -1053,7 +1074,7 @@ void function_2118c0(void)
 
 			cell->interpolation = (tag->value4 - tag->value0) * cell->value4 + tag->value0;
 
-			function_11df30(&angles, &direction);
+			vector3f_get_yaw_and_pitch(&angles, &direction);
 			angles.j += tag->valuec * cell->valuec * 0.5f;
 
 			direction_from_angles(&cell->direction, angles.i + cell->value8 * tag->value8 * 0.5f, angles.j);
@@ -1083,7 +1104,7 @@ void function_2118c0(void)
    `row + index` turns every row into a stepped pointer, a shifted row is
    never stepped). */
 // @retail 0x211cc0
-void function_211cc0(void)
+void particle_direction_initialize_noise(void)
 {
 	dword *seed = &g_4e7408->unknown0;
 	short k = 0;
@@ -1182,7 +1203,7 @@ void function_211cc0(void)
    band's frequency, time and the position, and scales the sum by a third of
    scale */
 // @retail 0x211fd0
-void function_211fd0(vector3f *out, real const *position, real scale, real time)
+void particle_direction_sample_noise(vector3f *out, real const *position, real scale, real time)
 {
 	real frequencies[3] = { 0.1f, 0.2f, 0.07f };
 	short i;
@@ -1208,8 +1229,9 @@ void function_211fd0(vector3f *out, real const *position, real scale, real time)
 	out->j *= scale;
 	out->k *= scale;
 }
+// Evaluates the cubic through four 3D points sampled at equally spaced parameter values.
 // @retail 0x212100
-void function_212100(point3f *out, point3f const *p0, point3f const *p1, point3f const *p2, point3f const *p3, real a, real b, real c)
+void point3d_interpolate_cubic(point3f *out, point3f const *p0, point3f const *p1, point3f const *p2, point3f const *p3, real a, real b, real c)
 {
 	long i;
 
@@ -1229,8 +1251,9 @@ void function_212100(point3f *out, point3f const *p0, point3f const *p1, point3f
 	}
 }
 
+// Returns the squared distance between path points, transforming them if their nodes differ.
 // @retail 0x210a30
-real function_210a30(s_type_c3b527 const *a, s_type_c3b527 const *b)
+real path_point_distance_squared(s_path_node_position const *a, s_path_node_position const *b)
 {
 	real distance_squared;
 
@@ -1246,8 +1269,8 @@ real function_210a30(s_type_c3b527 const *a, s_type_c3b527 const *b)
 		point3f pa;
 		point3f pb;
 
-		function_210850(a, &pa);
-		function_210850(b, &pb);
+		path_point_get_world_position(a, &pa);
+		path_point_get_world_position(b, &pb);
 		vector3d_from_points3d(&pa, &pb, &v);
 		distance_squared = (v.j * v.j + v.k * v.k) + v.i * v.i;
 	}
@@ -1255,8 +1278,9 @@ real function_210a30(s_type_c3b527 const *a, s_type_c3b527 const *b)
 	return distance_squared;
 }
 
+// Returns the squared distance from a path point to a world position.
 // @retail 0x210b60
-inline real function_210b60(s_type_c3b527 const *a, point3f const *b)
+inline real path_point_world_distance_squared(s_path_node_position const *a, point3f const *b)
 {
 	real distance_squared;
 
@@ -1271,7 +1295,7 @@ inline real function_210b60(s_type_c3b527 const *a, point3f const *b)
 		point3f point;
 		vector3f v;
 
-		function_210850(a, &point);
+		path_point_get_world_position(a, &point);
 		vector3d_from_points3d(&point, b, &v);
 		distance_squared = (v.j * v.j + v.k * v.k) + v.i * v.i;
 	}
@@ -1285,8 +1309,9 @@ static inline real node_point_magnitude3d(vector3f const *v)
 	return (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
 }
 
+// Transforms a path vector into world space using the node axes and matrix without translation.
 // @retail 0x2105b0
-bool function_2105b0(short output_index, vector3f const *vector, vector3f *out)
+bool path_node_vector_to_world(short output_index, vector3f const *vector, vector3f *out)
 {
 	bool success = false;
 
@@ -1303,8 +1328,8 @@ bool function_2105b0(short output_index, vector3f const *vector, vector3f *out)
 			{
 				vector3f local;
 
-				function_210d60((char)output->byte0a, output->byte0b, (real *)vector, (point3f *)&local);
-				function_142640((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, &local, out);
+				path_restore_node_axes((char)output->byte0a, output->byte0b, (real *)vector, (point3f *)&local);
+				matrix4x3_turn_and_scale_vector((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, &local, out);
 				success = true;
 			}
 			else
@@ -1326,8 +1351,9 @@ bool function_2105b0(short output_index, vector3f const *vector, vector3f *out)
 	return success;
 }
 
+// Converts a world point into path coordinates using the inverse node transform and axis order.
 // @retail 0x210690
-bool function_210690(short output_index, point3f const *point, point3f *out)
+bool path_node_point_from_world(short output_index, point3f const *point, point3f *out)
 {
 	bool success = false;
 
@@ -1344,8 +1370,8 @@ bool function_210690(short output_index, point3f const *point, point3f *out)
 			{
 				point3f local;
 
-				function_142700((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, point, &local);
-				function_210d10((char)output->byte0a, output->byte0b, (real *)&local, out);
+				matrix4x3_unapply_point((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, point, &local);
+				path_permute_node_axes((char)output->byte0a, output->byte0b, (real *)&local, out);
 				success = true;
 			}
 			else
@@ -1367,8 +1393,9 @@ bool function_210690(short output_index, point3f const *point, point3f *out)
 	return success;
 }
 
+// Converts a world vector into path coordinates with the inverse node transform and no translation.
 // @retail 0x210770
-bool function_210770(short output_index, vector3f const *vector, vector3f *out)
+bool path_node_vector_from_world(short output_index, vector3f const *vector, vector3f *out)
 {
 	bool success = false;
 
@@ -1385,8 +1412,8 @@ bool function_210770(short output_index, vector3f const *vector, vector3f *out)
 			{
 				vector3f local;
 
-				function_1427f0((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, vector, &local);
-				function_210d10((char)output->byte0a, output->byte0b, (real *)&local, (point3f *)out);
+				matrix4x3_unapply_vector((transform4x3f *)((byte *)object + object->nodes_offset) + node_index, vector, &local);
+				path_permute_node_axes((char)output->byte0a, output->byte0b, (real *)&local, (point3f *)out);
 				success = true;
 			}
 			else
@@ -1408,8 +1435,9 @@ bool function_210770(short output_index, vector3f const *vector, vector3f *out)
 	return success;
 }
 
+// Measures the distance between two path points, using world coordinates if their nodes differ.
 // @retail 0x210970
-real function_210970(s_type_c3b527 const *a, s_type_c3b527 const *b)
+real path_point_distance(s_path_node_position const *a, s_path_node_position const *b)
 {
 	real distance_squared;
 
@@ -1425,8 +1453,8 @@ real function_210970(s_type_c3b527 const *a, s_type_c3b527 const *b)
 		point3f pa;
 		point3f pb;
 
-		function_210850(a, &pa);
-		function_210850(b, &pb);
+		path_point_get_world_position(a, &pa);
+		path_point_get_world_position(b, &pb);
 		vector3d_from_points3d(&pa, &pb, &v);
 		distance_squared = (v.j * v.j + v.k * v.k) + v.i * v.i;
 	}
@@ -1435,8 +1463,9 @@ real function_210970(s_type_c3b527 const *a, s_type_c3b527 const *b)
 }
 
 
+// Measures the distance from a path point to an ordinary world position.
 // @retail 0x210ac0
-real function_210ac0(s_type_c3b527 const *a, point3f const *b)
+real path_point_world_distance(s_path_node_position const *a, point3f const *b)
 {
 	real distance_squared;
 
@@ -1450,7 +1479,7 @@ real function_210ac0(s_type_c3b527 const *a, point3f const *b)
 	{
 		point3f point;
 		vector3f v;
-		function_210850(a, &point);
+		path_point_get_world_position(a, &point);
 		vector3d_from_points3d(&point, b, &v);
 		distance_squared = (v.i * v.i + v.k * v.k) + v.j * v.j;
 	}
@@ -1459,28 +1488,30 @@ real function_210ac0(s_type_c3b527 const *a, point3f const *b)
 }
 
 
+// Computes the world vector from the first path point to the second, accounting for their nodes.
 // @retail 0x210be0
-void function_210be0(s_type_c3b527 const *a, s_type_c3b527 const *b, vector3f *out)
+void path_point_vector_between(s_path_node_position const *a, s_path_node_position const *b, vector3f *out)
 {
 	if (a->output_index == b->output_index)
 	{
 		vector3d_from_points3d(&a->point, &b->point, out);
 		if (a->output_index != NONE)
-			function_2105b0(a->output_index, out, out);
+			path_node_vector_to_world(a->output_index, out, out);
 	}
 	else
 	{
 		point3f pa;
 		point3f pb;
 
-		function_210850(a, &pa);
-		function_210850(b, &pb);
+		path_point_get_world_position(a, &pa);
+		path_point_get_world_position(b, &pb);
 		vector3d_from_points3d(&pa, &pb, out);
 	}
 }
 
+// Computes the world vector from an ordinary world position to a path point.
 // @retail 0x210c90
-void function_210c90(point3f const *b, s_type_c3b527 const *a, vector3f *out)
+void path_point_vector_from_world(point3f const *b, s_path_node_position const *a, vector3f *out)
 {
 	if (a->output_index == NONE)
 	{
@@ -1490,22 +1521,23 @@ void function_210c90(point3f const *b, s_type_c3b527 const *a, vector3f *out)
 	{
 		point3f point;
 
-		function_210850(a, &point);
+		path_point_get_world_position(a, &point);
 		vector3d_from_points3d(b, &point, out);
 	}
 }
 
 
-struct s_2960e0_counts;
-long function_2960e0(s_2960e0_counts *counts, long *objects, long maximum_count);
+struct s_path_object_counts;
+long path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count);
 
+// Clears the node bindings and rebuilds them from the placed objects in the new BSP.
 // @retail 0x210280
-void function_210280(void)
+void path_rebuild_node_bindings(void)
 {
     long objects[2000];
-    long count = function_2960e0((s_2960e0_counts *)g_4e0350, objects, 2000);
+    long count = path_collect_placed_objects((s_path_object_counts *)g_4e0350, objects, 2000);
     s_pair_table *table = NULL;
-    s_unknown_4e0348 *globals = (s_unknown_4e0348 *)g_4e0348;
+    s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_4e0348;
     if (globals->count > 0)
         table = globals->table;
     for (long i = 0; i < 100; i++)
@@ -1516,21 +1548,21 @@ void function_210280(void)
         {
             long object_index = objects[i];
             if (object_index != NONE)
-                function_2101d0(table, object_index);
+                path_bind_object_nodes(table, object_index);
         }
     }
 }
 
 
-point3f *function_b9dd0(long object_index, point3f *result);
-real function_30bf0(vector3f *vector);
-long function_25d810(long object_index, long actor_index, bool create);
+point3f *object_get_world_position(long object_index, point3f *result);
+real vector3f_normalize_get_length(vector3f *vector);
+long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
-/* the datum iterator's step, which retail inlines here around a call to function_16bc00 */
-static __forceinline byte *datum_iterator_next_20e190(s_data_datum_iterator *iterator)
+/* the datum iterator's step, which retail inlines here around a call to record_pool_get_next_used_index */
+static __forceinline byte *vocalization_next_player(s_data_datum_iterator *iterator)
 {
     s_record_pool *data = iterator->data;
-    long index = function_16bc00(data, iterator->index + 1);
+    long index = record_pool_get_next_used_index(data, iterator->index + 1);
     byte *result;
 
     if (index != NONE)
@@ -1549,13 +1581,14 @@ static __forceinline byte *datum_iterator_next_20e190(s_data_datum_iterator *ite
     return result;
 }
 
-static inline real clamp_20e190(real value, real lower, real upper)
+static inline real vocalization_clamp_weight_factor(real value, real lower, real upper)
 {
     return value < lower ? lower : value > upper ? upper : value;
 }
 
+// Caches the best speaker weight across players based on distance, facing and perception.
 // @retail 0x20e190
-real function_20e190(long object_index)
+real vocalization_get_player_weight(long object_index)
 {
     real result = 0.0f;
     byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
@@ -1573,7 +1606,7 @@ real function_20e190(long object_index)
         iterator.index = NONE;
         for (;;)
         {
-            byte *player = datum_iterator_next_20e190(&iterator);
+            byte *player = vocalization_next_player(&iterator);
             if (!player)
                 break;
             long unit_index = *(long *)(player + 0x2c);
@@ -1582,7 +1615,7 @@ real function_20e190(long object_index)
                 real weight = 0.0f;
                 found = true;
                 point3f position;
-                function_b9dd0(unit_index, &position);
+                object_get_world_position(unit_index, &position);
                 point3f *actor_position = (point3f *)(actor + 0x238);
                 real x = position.x - actor_position->x;
                 real y = position.y - actor_position->y;
@@ -1597,15 +1630,15 @@ real function_20e190(long object_index)
                     direction.i = actor_position->x - position.x;
                     direction.j = actor_position->y - position.y;
                     direction.k = actor_position->z - position.z;
-                    if (function_30bf0(&direction) > 0.0f)
+                    if (vector3f_normalize_get_length(&direction) > 0.0f)
                     {
                         weight = 1.0f - squared * 0.015625f;
                         real dot = forward.k * direction.k + forward.j * direction.j + forward.i * direction.i;
                         if (dot < 0.0f)
                         {
-                            weight = (clamp_20e190(dot + 1.0f, 0.0f, 1.0f) + 1.0f) * weight * 0.5f;
+                            weight = (vocalization_clamp_weight_factor(dot + 1.0f, 0.0f, 1.0f) + 1.0f) * weight * 0.5f;
                         }
-                        long reference_index = function_25d810(unit_index, *(long *)(object + 0x12c), false);
+                        long reference_index = actor_resolve_object_prop(unit_index, *(long *)(object + 0x12c), false);
                         if (reference_index != NONE && (signed char)g_502418->data[(reference_index & 0xffff) * 0x3c + 0x27] < 1)
                             weight *= 0.5f;
                     }
@@ -1631,19 +1664,20 @@ extern long const g_4458f0[12] =
     0x0500076a, 0x0500076b, 0x0400076c, 0x0400076d, 0x0700076e, 0x0800076f
 };
 
-bool function_1f3610(long actor_index, short value);
-bool function_1f57f0(long actor_index, long animation, long const *target);
-bool __stdcall function_110ab0(long unit_index);
-long function_1469f0(real seconds);
-void function_20d870(long actor_index, short channel, short value);
+bool actor_extend_movement_pause(long actor_index, short value);
+bool actor_request_animation(long actor_index, long animation, long const *target);
+bool __stdcall unit_animation_blocks_new_action(long unit_index);
+long game_time_seconds_to_ticks(real seconds);
+void actor_blend_dialogue_animation(long actor_index, short channel, short value);
 
 PRIVATE inline long audio_response_ticks(real seconds)
 {
     return real_to_long(g_510c54->field_2_3 * seconds);
 }
 
+// Sets actor timers and requests the look target, gesture and animation channel for a spoken line.
 // @retail 0x20d220
-void function_20d220(long record_index, long object_index, short type, long const *target)
+void vocalization_on_playback_start(long record_index, long object_index, short type, long const *target)
 {
     byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
     byte *other = NULL;
@@ -1651,7 +1685,7 @@ void function_20d220(long record_index, long object_index, short type, long cons
     byte *record = NULL;
     long target_index = target[1];
     if (target_index != NONE)
-        other = (byte *)function_badc0(target_index, NONE);
+        other = (byte *)object_try_get(target_index, NONE);
     if (record_index != NONE)
         record = g_4f9398->data + (record_index & 0xffff) * 0x54;
     long actor_index = *(long *)(object + 0x12c);
@@ -1677,14 +1711,14 @@ void function_20d220(long record_index, long object_index, short type, long cons
         {
             byte *definition = (byte *)&table->entries[type];
             if (actor && *(real *)(definition + 0x38) > 0.0f)
-                function_1f3610(*(long *)(object + 0x12c), (short)audio_response_ticks(*(real *)(definition + 0x38)));
+                actor_extend_movement_pause(*(long *)(object + 0x12c), (short)audio_response_ticks(*(real *)(definition + 0x38)));
             if (*(real *)(definition + 0x3c) > 0.0f && other &&
                 ((1 << other[0xaa]) & 3) && *(long *)(other + 0x12c) != NONE)
             {
-                long delay = function_1469f0(*(real *)(definition + 0x3c));
-                function_1f3610(*(long *)(other + 0x12c), (short)delay);
+                long delay = game_time_seconds_to_ticks(*(real *)(definition + 0x3c));
+                actor_extend_movement_pause(*(long *)(other + 0x12c), (short)delay);
             }
-            if (actor && !function_110ab0(object_index))
+            if (actor && !unit_animation_blocks_new_action(object_index))
             {
                 short animation = *(short *)(definition + 0x18);
                 if (animation >= 0 && animation < 12)
@@ -1706,7 +1740,7 @@ void function_20d220(long record_index, long object_index, short type, long cons
                             break;
                         }
                     case 2: case 8: case 11:
-                        function_1f57f0(*(long *)(object + 0x12c), g_4458f0[animation], NULL);
+                        actor_request_animation(*(long *)(object + 0x12c), g_4458f0[animation], NULL);
                         break;
                     }
                 }
@@ -1716,7 +1750,7 @@ void function_20d220(long record_index, long object_index, short type, long cons
                 *(short *)(actor + 0x620) = *(short *)(record + 0x1c) / 2;
                 short channel = *(short *)(definition + 0x40);
                 if (channel > 0)
-                    function_20d870(*(long *)(object + 0x12c), channel - 1,
+                    actor_blend_dialogue_animation(*(long *)(object + 0x12c), channel - 1,
                         g_510c54->field_2_3 + *(short *)(record + 0x1c));
             }
         }
@@ -1725,24 +1759,24 @@ void function_20d220(long record_index, long object_index, short type, long cons
 
 struct s_game_allegiance_globals;
 extern s_game_allegiance_globals *g_4f55ec;
-bool function_0bfe60(dword const *flags, long bit);
-bool function_15e020(short a, short b);
+bool bit_vector_has_bit(dword const *flags, long bit);
+bool game_engine_is_opposing_team(short a, short b);
 short actor_behavior_find_level(long owner_index, short type);
-dword function_1a7ad0(long owner_index);
-long function_114440(long unit_index);
-bool function_1144a0(long unit_index, short entry_index, long *tag_index);
-long function_25d770(long actor_index, long object_index);
-real function_1c9e50(short index);
-short function_272ab0(long actor_index);
+dword actor_behavior_get_state_mask(long owner_index);
+long unit_dialogue_get_name(long unit_index);
+bool unit_dialogue_find_sound(long unit_index, short entry_index, long *tag_index);
+long actor_find_known_prop(long actor_index, long object_index);
+real ai_get_threat_threshold(short index);
+short actor_get_default_variant_index(long actor_index);
 struct s_squad_definition_entry;
 struct s_squad_definition_view;
-s_squad_definition_entry *function_203330(s_squad_definition_view const *squad);
+s_squad_definition_entry *squad_get_order_definition(s_squad_definition_view const *squad);
 
 PRIVATE __forceinline bool audio_target_is_known(byte *unit, long object_index)
 {
     if (object_index != NONE)
     {
-        long index = function_25d770(*(long *)(unit + 0x12c), object_index);
+        long index = actor_find_known_prop(*(long *)(unit + 0x12c), object_index);
         if (index != NONE)
         {
             s_prop_node_view *node = prop_node_get(index);
@@ -1764,8 +1798,9 @@ PRIVATE __forceinline bool audio_target_is_current(byte *actor, long object_inde
     return false;
 }
 
+// Checks speaker eligibility and cooldowns, trying fallback lines to find an available sound and weight.
 // @retail 0x20d8c0
-short function_20d8c0(long source_index, s_audio_priority_table *table, byte const *request,
+short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *table, byte const *request,
     long object_index, long target_index, long previous_index, long *tag_index, real *weight)
 {
     byte *object = *(byte **)(g_4e0300->data + (object_index & 0xffff) * 12 + 8);
@@ -1796,7 +1831,7 @@ short function_20d8c0(long source_index, s_audio_priority_table *table, byte con
         short priority = *(short *)(definition + 0xa);
         long time = g_510c54->game_time;
         short team = *(short *)(object + 0x138);
-        byte *queue = (byte *)g_4f939c + (short)function_20f040(team) * 0x7dc;
+        byte *queue = (byte *)g_4f939c + (short)ai_team_get_side(team) * 0x7dc;
         long actor_index = *(long *)(object + 0x12c);
         if (actor_index != NONE)
         {
@@ -1808,12 +1843,12 @@ short function_20d8c0(long source_index, s_audio_priority_table *table, byte con
         if ((bool)((*(dword *)(object + 0x134) >> 3) & 1))
             eligible = false;
         if ((object[0xaa] || object[0x39d] <= 0) && eligible &&
-            (previous_index == NONE || function_114440(object_index) !=
+            (previous_index == NONE || unit_dialogue_get_name(object_index) !=
              *(long *)(g_4f9398->data + (previous_index & 0xffff) * 0x54 + 0x4c)))
         {
             if (actor)
             {
-                dword mask = function_1a7ad0(actor_index);
+                dword mask = actor_behavior_get_state_mask(actor_index);
                 if ((*(dword const *)(request + 0x3c) & mask) != mask)
                 {
                     type = NONE;
@@ -1908,7 +1943,7 @@ short function_20d8c0(long source_index, s_audio_priority_table *table, byte con
                     if (actor && *(long *)(actor + 0x30) != NONE)
                     {
                         byte *squad = g_51e9d8->data + (*(long *)(actor + 0x30) & 0xffff) * 0x98;
-                        byte *squad_entry = (byte *)function_203330((s_squad_definition_view const *)squad);
+                        byte *squad_entry = (byte *)squad_get_order_definition((s_squad_definition_view const *)squad);
                         if (squad_entry)
                             eligible = (bool)((*(dword *)(squad_entry + 0x24) >> 4) & 1);
                     }
@@ -1938,14 +1973,14 @@ short function_20d8c0(long source_index, s_audio_priority_table *table, byte con
             if (eligible)
             {
                 if (*(short const *)(request + 0x18) > 0 &&
-                    function_1c9e50(*(short const *)(request + 0x18)) > *(real *)(actor + 0x3d8))
+                    ai_get_threat_threshold(*(short const *)(request + 0x18)) > *(real *)(actor + 0x3d8))
                 {
                     type = NONE;
                     eligible = false;
                 }
                 else if (actor)
                 {
-                    short current = function_272ab0(*(long *)(object + 0x12c));
+                    short current = actor_get_default_variant_index(*(long *)(object + 0x12c));
                     short required = *(short const *)(request + 0x1a);
                     if (required != current)
                     {
@@ -1970,7 +2005,7 @@ short function_20d8c0(long source_index, s_audio_priority_table *table, byte con
                 type = NONE;
             else if (eligible)
             {
-                result_weight = function_20f1a0(object_index, type) * scale;
+                result_weight = vocalization_get_repeat_weight(object_index, type) * scale;
                 if (*(long *)(object + 0x13c) != NONE)
                     type = NONE;
                 else
@@ -1985,7 +2020,7 @@ short function_20d8c0(long source_index, s_audio_priority_table *table, byte con
                         while (type != NONE && definition)
                         {
                             tag = NONE;
-                            if (((long *)queue)[type] <= time && function_1144a0(object_index, type, &tag))
+                            if (((long *)queue)[type] <= time && unit_dialogue_find_sound(object_index, type, &tag))
                             {
                                 found = true;
                                 break;
@@ -2013,10 +2048,11 @@ short function_20d8c0(long source_index, s_audio_priority_table *table, byte con
     return type;
 }
 
-#include "unknown_272b70.h"
+#include "ai_script_commands.h"
 
+// Selects the highest scoring speaker and line among actors in the specified AI group.
 // @retail 0x20e460
-long function_20e460(long ai_index, s_audio_priority_table *table, byte const *request,
+long vocalization_choose_group_speaker(long ai_index, s_audio_priority_table *table, byte const *request,
     long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
 {
     real best = 0.0f;
@@ -2034,11 +2070,11 @@ long function_20e460(long ai_index, s_audio_priority_table *table, byte const *r
         real candidate_weight = 0.0f;
         if (actor->unit_index != NONE)
         {
-            short candidate = function_20d8c0(NONE, table, request, actor->unit_index,
+            short candidate = vocalization_evaluate_speaker(NONE, table, request, actor->unit_index,
                 NONE, previous_index, &tag, &candidate_weight);
             if (candidate != NONE && candidate_weight > 0.0f)
             {
-                real distance = function_20e190(actor->unit_index);
+                real distance = vocalization_get_player_weight(actor->unit_index);
                 real score = distance * candidate_weight;
                 if (score > best)
                 {
@@ -2059,7 +2095,7 @@ long function_20e460(long ai_index, s_audio_priority_table *table, byte const *r
     return chosen;
 }
 
-static inline bool clump_actor_step_20eeb0(long *index, byte **actor)
+static inline bool vocalization_next_clump_actor(long *index, byte **actor)
 {
     if (*index == NONE)
         return false;
@@ -2068,8 +2104,9 @@ static inline bool clump_actor_step_20eeb0(long *index, byte **actor)
     return true;
 }
 
+// Chooses the best eligible speaker from the clump of the target actor.
 // @retail 0x20eeb0
-long function_20eeb0(s_audio_priority_table *table, byte const *request, long target_index,
+long vocalization_choose_clump_speaker(s_audio_priority_table *table, byte const *request, long target_index,
     long source_index, long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
 {
     long chosen = NONE;
@@ -2089,18 +2126,18 @@ long function_20eeb0(s_audio_priority_table *table, byte const *request, long ta
             if (clump_index != NONE)
             {
                 long index = *(long *)(g_502420->data + (clump_index & 0xffff) * 0x50 + 0x18);
-                while (clump_actor_step_20eeb0(&index, &actor))
+                while (vocalization_next_clump_actor(&index, &actor))
                 {
                     long unit_index = *(long *)(actor + 0x18);
                     if (unit_index != NONE)
                     {
                         real candidate_weight;
                         long tag;
-                        short candidate = function_20d8c0(source_index, table, request, unit_index,
+                        short candidate = vocalization_evaluate_speaker(source_index, table, request, unit_index,
                             target_index, previous_index, &tag, &candidate_weight);
                         if (candidate != NONE && candidate_weight > 0.0f)
                         {
-                            real distance = function_20e190(*(long *)(actor + 0x18));
+                            real distance = vocalization_get_player_weight(*(long *)(actor + 0x18));
                             real score = distance * candidate_weight;
                             if (score > best)
                             {
@@ -2123,11 +2160,12 @@ long function_20eeb0(s_audio_priority_table *table, byte const *request, long ta
     *distance_weight = chosen_distance;
     return chosen;
 }
-#include "unknown_1e46c0.h"
-bool function_1df560(short team_a, short team_b);
+#include "ai_actor_traversal.h"
+bool game_is_team_hostile(short team_a, short team_b);
 
+// Chooses the best eligible speaker on a team hostile to the first actor in the given group.
 // @retail 0x20e580
-long function_20e580(long ai_index, s_audio_priority_table *table, byte const *request,
+long vocalization_choose_enemy_speaker(long ai_index, s_audio_priority_table *table, byte const *request,
     long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
 {
     real best = 0.0f;
@@ -2146,23 +2184,23 @@ long function_20e580(long ai_index, s_audio_priority_table *table, byte const *r
     if (first)
     {
         
-        function_x66da2b(&local_0.field_0, true);
+        actor_iterator_initialize(&local_0.field_0, true);
         short team = *(short *)((byte *)first + 0x24);
         s_actor_datum *actor;
-        while ((actor = (s_actor_datum *)function_1e46c0(&local_0.field_0)) != NULL)
+        while ((actor = (s_actor_datum *)actor_iterator_advance(&local_0.field_0)) != NULL)
         {
             short candidate_team = *(short *)((byte *)actor + 0x24);
-            if (team == candidate_team || !function_1df560(team, candidate_team))
+            if (team == candidate_team || !game_is_team_hostile(team, candidate_team))
                 continue;
         long tag = NONE;
         real candidate_weight = 0.0f;
         if (actor->unit_index != NONE)
         {
-            short candidate = function_20d8c0(NONE, table, request, actor->unit_index,
+            short candidate = vocalization_evaluate_speaker(NONE, table, request, actor->unit_index,
                 NONE, previous_index, &tag, &candidate_weight);
             if (candidate != NONE && candidate_weight > 0.0f)
             {
-                real distance = function_20e190(actor->unit_index);
+                real distance = vocalization_get_player_weight(actor->unit_index);
                 real score = distance * candidate_weight;
                 if (score > best)
                 {
@@ -2187,11 +2225,12 @@ long function_20e580(long ai_index, s_audio_priority_table *table, byte const *r
 
 #include "units.h"
 #include "slot_owner.h"
-long function_1b8c80(long object_index);
-bool function_277790(long actor_index, long other_actor_index);
+long vehicle_get_outermost(long object_index);
+bool actor_can_follow_type(long actor_index, long other_actor_index);
 
+// Chooses a nonhostile AI occupant of the same vehicle, excluding the source and target.
 // @retail 0x20ea60
-long function_20ea60(s_audio_priority_table *table, byte const *request, long target_index,
+long vocalization_choose_vehicle_speaker(s_audio_priority_table *table, byte const *request, long target_index,
     long source_index, long previous_index, long *tag_index, short *type, real *weight, real *distance_weight)
 {
     byte *object = *(byte **)(g_4e0300->data + (target_index & 0xffff) * 12 + 8);
@@ -2208,27 +2247,27 @@ long function_20ea60(s_audio_priority_table *table, byte const *request, long ta
         s_object_seat seats[64];
         union { long field_0; real field_00; } local_0;
         local_0.field_0 = 0;
-        function_c8a40(function_1b8c80(parent), seats, (short *)&local_0.field_0, 64);
+        unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&local_0.field_0, 64);
         if ((short)local_0.field_0 > 0)
         {
             s_object_seat *seat = seats;
             long remaining = (word)local_0.field_0;
             do
             {
-                long candidate_index = function_c8f60(seat->object_index, seat->seat_index);
+                long candidate_index = unit_seat_find_seated_child(seat->object_index, seat->seat_index);
                 if (candidate_index != target_index && candidate_index != source_index && candidate_index != NONE)
                 {
                     byte *candidate_object = *(byte **)(g_4e0300->data + (candidate_index & 0xffff) * 12 + 8);
-                    if (!function_1df560(*(short *)(candidate_object + 0x138), *(short *)(object + 0x138)) &&
+                    if (!game_is_team_hostile(*(short *)(candidate_object + 0x138), *(short *)(object + 0x138)) &&
                         *(long *)(candidate_object + 0x12c) != NONE)
                     {
                         long tag;
                         
-                        short candidate = function_20d8c0(source_index, table, request, candidate_index,
+                        short candidate = vocalization_evaluate_speaker(source_index, table, request, candidate_index,
                             target_index, previous_index, &tag, &local_0.field_00);
                         if ((short)candidate != NONE && local_0.field_00 > 0.0f)
                         {
-                            real distance = function_20e190(candidate_index);
+                            real distance = vocalization_get_player_weight(candidate_index);
                             real score = distance * local_0.field_00;
                             if (score > best)
                             {
@@ -2253,8 +2292,9 @@ long function_20ea60(s_audio_priority_table *table, byte const *request, long ta
     return chosen;
 }
 
+// Chooses another actor in the active joint behavior, optionally requiring a relationship to the target.
 // @retail 0x20ec80
-long function_20ec80(long target_index, s_audio_priority_table *table, byte const *request,
+long vocalization_choose_joint_speaker(long target_index, s_audio_priority_table *table, byte const *request,
     long source_index, long previous_index, bool require_related, long *tag_index,
     short *type, real *weight, real *distance_weight)
 {
@@ -2295,7 +2335,7 @@ long function_20ec80(long target_index, s_audio_priority_table *table, byte cons
                     byte *entry = element + 4 + i * 0xc;
                     long index = *(long *)entry;
                     if (index != NONE && *(short *)(entry + 4) == 3 && index != *(long *)(object + 0x12c) &&
-                        (!require_related || function_277790(*(long *)(object + 0x12c), index)))
+                        (!require_related || actor_can_follow_type(*(long *)(object + 0x12c), index)))
                     {
                         byte *candidate_actor = g_4f55f0->data + (index & 0xffff) * 0x888;
                         long candidate_index = *(long *)(candidate_actor + 0x18);
@@ -2303,11 +2343,11 @@ long function_20ec80(long target_index, s_audio_priority_table *table, byte cons
                         {
                             long tag;
                             real candidate_weight;
-                            short candidate = function_20d8c0(source_index, table, request, candidate_index,
+                            short candidate = vocalization_evaluate_speaker(source_index, table, request, candidate_index,
                                 target_index, previous_index, &tag, &candidate_weight);
                             if (candidate != NONE && candidate_weight > 0.0f)
                             {
-                                real distance = function_20e190(*(long *)(candidate_actor + 0x18));
+                                real distance = vocalization_get_player_weight(*(long *)(candidate_actor + 0x18));
                                 real score = distance * candidate_weight;
                                 if (score > best)
                                 {
@@ -2352,12 +2392,13 @@ struct s_actor_point_request
 };
 
 struct s_actor_moving;
-void function_1e4770(s_actor_point_request *request, short mode, point3f const *point, short type, real radius);
-s_actor_moving *function_1e47d0(s_actor_point_request *request);
-point3f *function_b9dd0(long object_index, point3f *result);
+void actor_radius_iterator_initialize(s_actor_point_request *request, short mode, point3f const *point, short type, real radius);
+s_actor_moving *actor_find_next_nearby(s_actor_point_request *request);
+point3f *object_get_world_position(long object_index, point3f *result);
 
+// Scores nearby actors by team and proximity or searches the supplied group when there is no target.
 // @retail 0x20e720
-long function_20e720(bool same_team, long ai_index, s_audio_priority_table *table, byte const *request,
+long vocalization_choose_nearby_speaker(bool same_team, long ai_index, s_audio_priority_table *table, byte const *request,
     long target_index, long source_index, long previous_index, bool require_related, bool same_type,
     long *tag_index, short *type, real *weight, real *distance_weight)
 {
@@ -2367,9 +2408,9 @@ long function_20e720(bool same_team, long ai_index, s_audio_priority_table *tabl
         if (ai_index != NONE)
         {
             if (same_team)
-                return function_20e460(ai_index, table, request, previous_index, tag_index, type, weight, distance_weight);
+                return vocalization_choose_group_speaker(ai_index, table, request, previous_index, tag_index, type, weight, distance_weight);
             else
-                return function_20e580(ai_index, table, request, previous_index, tag_index, type, weight, distance_weight);
+                return vocalization_choose_enemy_speaker(ai_index, table, request, previous_index, tag_index, type, weight, distance_weight);
         }
     }
     else
@@ -2386,11 +2427,11 @@ long function_20e720(bool same_team, long ai_index, s_audio_priority_table *tabl
         if (actor_index != NONE)
             actor = g_4f55f0->data + (actor_index & 0xffff) * 0x888;
         point3f position;
-        function_b9dd0(target_index, &position);
+        object_get_world_position(target_index, &position);
         s_actor_point_request iterator;
-        function_1e4770(&iterator, *(short *)(object + 0x138), &position, !same_team, 8.0f);
+        actor_radius_iterator_initialize(&iterator, *(short *)(object + 0x138), &position, !same_team, 8.0f);
         byte *candidate_actor;
-        while ((candidate_actor = (byte *)function_1e47d0(&iterator)) != NULL)
+        while ((candidate_actor = (byte *)actor_find_next_nearby(&iterator)) != NULL)
         {
             long candidate_index = *(long *)(candidate_actor + 0x18);
             if (candidate_index == target_index || candidate_index == source_index || candidate_index == NONE)
@@ -2399,7 +2440,7 @@ long function_20e720(bool same_team, long ai_index, s_audio_priority_table *tabl
             {
                 bool related = true;
                 if (require_related)
-                    related = function_277790(*(long *)(object + 0x12c), iterator.result_index);
+                    related = actor_can_follow_type(*(long *)(object + 0x12c), iterator.result_index);
                 else if (same_type)
                     related = *(short *)(actor + 4) == *(short *)(candidate_actor + 4);
                 if (!related)
@@ -2407,11 +2448,11 @@ long function_20e720(bool same_team, long ai_index, s_audio_priority_table *tabl
             }
             long tag;
             real candidate_weight;
-            short candidate = function_20d8c0(source_index, table, request, candidate_index,
+            short candidate = vocalization_evaluate_speaker(source_index, table, request, candidate_index,
                 target_index, previous_index, &tag, &candidate_weight);
             if (candidate != NONE && candidate_weight > 0.0f)
             {
-                real distance = function_20e190(*(long *)(candidate_actor + 0x18));
+                real distance = vocalization_get_player_weight(*(long *)(candidate_actor + 0x18));
                 real x = position.x - *(real *)(candidate_actor + 0x238);
                 real y = position.y - *(real *)(candidate_actor + 0x23c);
                 real z = position.z - *(real *)(candidate_actor + 0x240);
@@ -2442,7 +2483,7 @@ long function_20e720(bool same_team, long ai_index, s_audio_priority_table *tabl
     return result;
 }
 
-bool __stdcall function_20bbb0(short condition, long object_index, real *weight);
+bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight);
 
 struct s_audio_selection
 {
@@ -2454,15 +2495,16 @@ struct s_audio_selection
     real weight;
 };
 
-static inline real distance_squared3d_20c440(point3f const *a, point3f const *b)
+static inline real vocalization_distance_squared(point3f const *a, point3f const *b)
 {
 	vector3f v;
 	vector3d_from_points3d(a, b, &v);
 	return length_sq3f(&v);
 }
 
+// Tests one event rule, chooses a speaker and appends the weighted line if eligible.
 // @retail 0x20c440
-void function_20c440(s_audio_priority_table *table, byte const *request, long target_index,
+void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *request, long target_index,
     long source, long previous_index, long ai_index, short category, short first_state,
     short second_state, short other_category, s_audio_selection *results, short *count)
 {
@@ -2522,14 +2564,14 @@ void function_20c440(s_audio_priority_table *table, byte const *request, long ta
             }
         }
         if (eligible)
-            eligible = function_20bbb0(*(short const *)(request + 0x24), source, &scale);
+            eligible = vocalization_is_object_match(*(short const *)(request + 0x24), source, &scale);
     }
     if (eligible)
-        eligible = function_20bbb0(*(short const *)(request + 0x26), target_index, &scale);
+        eligible = vocalization_is_object_match(*(short const *)(request + 0x26), target_index, &scale);
     if (eligible && *(long const *)(request + 0x28))
-        eligible = function_20c2f0(source, *(long const *)(request + 0x28), &scale);
+        eligible = vocalization_has_object_type(source, *(long const *)(request + 0x28), &scale);
     if (eligible && *(long const *)(request + 0x30))
-        eligible = function_20c2f0(target_index, *(long const *)(request + 0x30), &scale);
+        eligible = vocalization_has_object_type(target_index, *(long const *)(request + 0x30), &scale);
     if (eligible && *(short const *)(request + 0x2c))
     {
         eligible = false;
@@ -2537,9 +2579,9 @@ void function_20c440(s_audio_priority_table *table, byte const *request, long ta
         {
             point3f target_position;
             point3f source_position;
-            function_b9dd0(target_index, &target_position);
-            function_b9dd0(source, &source_position);
-            real squared = distance_squared3d_20c440(&target_position, &source_position);
+            object_get_world_position(target_index, &target_position);
+            object_get_world_position(source, &source_position);
+            real squared = vocalization_distance_squared(&target_position, &source_position);
             switch (*(short const *)(request + 0x2c))
             {
             case 1: eligible = squared <= 1.0f; break;
@@ -2588,55 +2630,55 @@ void function_20c440(s_audio_priority_table *table, byte const *request, long ta
             if (target_index != NONE)
             {
                 chosen = target_index;
-                chosen_type = function_20d8c0(source, table, request, target_index, target_index, previous_index, &tag, &weight);
+                chosen_type = vocalization_evaluate_speaker(source, table, request, target_index, target_index, previous_index, &tag, &weight);
                 if (weight > 0.0f)
-                    distance = function_20e190(target_index);
+                    distance = vocalization_get_player_weight(target_index);
             }
             break;
         case 1:
             if (source_unit != NONE)
             {
                 chosen = source_unit;
-                chosen_type = function_20d8c0(source, table, request, source_unit, target_index, previous_index, &tag, &weight);
+                chosen_type = vocalization_evaluate_speaker(source, table, request, source_unit, target_index, previous_index, &tag, &weight);
                 if (weight > 0.0f)
-                    distance = function_20e190(source_unit);
+                    distance = vocalization_get_player_weight(source_unit);
             }
             break;
         case 2:
-            chosen = function_20e720(true, ai_index, table, request, target_index, source, previous_index,
+            chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index, source, previous_index,
                 false, false, &tag, &chosen_type, &weight, &distance);
             break;
         case 11:
-            chosen = function_20e720(true, ai_index, table, request, target_index, source, previous_index,
+            chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index, source, previous_index,
                 false, true, &tag, &chosen_type, &weight, &distance);
             break;
         case 3:
             break;
         case 4:
-            chosen = function_20e720(false, ai_index, table, request, target_index, source, previous_index,
+            chosen = vocalization_choose_nearby_speaker(false, ai_index, table, request, target_index, source, previous_index,
                 false, false, &tag, &chosen_type, &weight, &distance);
             break;
         case 5:
             if (target_index != NONE)
-                chosen = function_20ea60(table, request, target_index, source, previous_index, &tag, &chosen_type, &weight, &distance);
+                chosen = vocalization_choose_vehicle_speaker(table, request, target_index, source, previous_index, &tag, &chosen_type, &weight, &distance);
             break;
         case 6:
             if (target_index != NONE)
-                chosen = function_20ec80(target_index, table, request, source, previous_index, false, &tag, &chosen_type, &weight, &distance);
+                chosen = vocalization_choose_joint_speaker(target_index, table, request, source, previous_index, false, &tag, &chosen_type, &weight, &distance);
             break;
         case 7:
             if (ai_index != NONE)
-                chosen = function_20e460(ai_index, table, request, previous_index, &tag, &chosen_type, &weight, &distance);
+                chosen = vocalization_choose_group_speaker(ai_index, table, request, previous_index, &tag, &chosen_type, &weight, &distance);
             break;
         case 8:
-            chosen = function_20e720(true, ai_index, table, request, target_index, source, previous_index,
+            chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index, source, previous_index,
                 true, false, &tag, &chosen_type, &weight, &distance);
             break;
         case 9:
-            chosen = function_20ec80(target_index, table, request, source, previous_index, true, &tag, &chosen_type, &weight, &distance);
+            chosen = vocalization_choose_joint_speaker(target_index, table, request, source, previous_index, true, &tag, &chosen_type, &weight, &distance);
             break;
         case 10:
-            chosen = function_20eeb0(table, request, target_index, source, previous_index, &tag, &chosen_type, &weight, &distance);
+            chosen = vocalization_choose_clump_speaker(table, request, target_index, source, previous_index, &tag, &chosen_type, &weight, &distance);
             break;
         }
         real final_weight = distance * weight * base_weight;
@@ -2652,10 +2694,11 @@ void function_20c440(s_audio_priority_table *table, byte const *request, long ta
     }
 }
 
-bool function_1df640(short team_a, short team_b);
+bool game_allegiance_has_hostile_allies(short team_a, short team_b);
 
+// Uses team relations and actor types to collect weighted lines from the rules for an event.
 // @retail 0x20cbd0
-void function_20cbd0(short group_index, s_audio_priority_table *table, long target_index,
+void vocalization_collect_event_candidates(short group_index, s_audio_priority_table *table, long target_index,
     long source_index, long previous_index, long ai_index, short category,
     s_audio_selection *results, short maximum_count, short *count)
 {
@@ -2691,11 +2734,11 @@ void function_20cbd0(short group_index, s_audio_priority_table *table, long targ
             relation = 0;
         else if (source_team != NONE && source_team == target_team)
             relation = 3;
-        else if (function_1df640((short)target_team, (short)source_team))
+        else if (game_allegiance_has_hostile_allies((short)target_team, (short)source_team))
             relation = 5;
-        else if (!function_1df560((short)target_team, (short)source_team))
+        else if (!game_is_team_hostile((short)target_team, (short)source_team))
             relation = 3;
-        else if (function_1df560((short)target_team, (short)source_team))
+        else if (game_is_team_hostile((short)target_team, (short)source_team))
             relation = 4;
         short *count_ptr = &group[1];
         if (*count_ptr > 0)
@@ -2704,7 +2747,7 @@ void function_20cbd0(short group_index, s_audio_priority_table *table, long targ
             {
                 if (*count >= maximum_count)
                     break;
-                function_20c440(table, *(byte **)(data + 0xc) + index * 0x40, target_index, source_index, previous_index,
+                vocalization_evaluate_rule(table, *(byte **)(data + 0xc) + index * 0x40, target_index, source_index, previous_index,
                     ai_index, (short)relation, target_type, source_type, category, results, count);
             }
         }
@@ -2713,17 +2756,18 @@ void function_20cbd0(short group_index, s_audio_priority_table *table, long targ
         *count = 0;
 }
 
-void __stdcall function_20d570(short arg_1, long arg_0, long arg_2, void *arg_3);
-void function_20fda0(long arg_0);
+void __stdcall vocalization_notify_listeners(short arg_1, long arg_0, long arg_2, void *arg_3);
+void vocalization_mark_chain_for_release(long arg_0);
 
+// Releases the stopped line and cancels dependent replies if the line has yet to notify listeners.
 // @retail 0x20fec0
-void function_20fec0(long arg_0, long arg_1)
+void vocalization_on_dialogue_stop(long arg_0, long arg_1)
 {
     if (arg_1 != NONE)
     {
         byte *local_0 = *(byte **)(g_4e0300->data + (arg_0 & 0xffff) * 12 + 8);
         long local_9 = *(short *)(local_0 + 0x138);
-        short local_1 = (short)function_20f040((short)local_9);
+        short local_1 = (short)ai_team_get_side((short)local_9);
         long absolute_index = arg_1 & 0xffff;
         s_record_pool *pool = g_4f9398;
         __assume(pool != NULL);
@@ -2734,21 +2778,21 @@ void function_20fec0(long arg_0, long arg_1)
         if (!local_3[0x41])
         {
             if (*(long *)(local_3 + 0x2c))
-                function_20d570(NONE, NONE, *(long *)(local_3 + 4), local_3 + 0x24);
-            function_20fda0(arg_1);
-            function_20fe20(local_2);
+                vocalization_notify_listeners(NONE, NONE, *(long *)(local_3 + 4), local_3 + 0x24);
+            vocalization_mark_chain_for_release(arg_1);
+            vocalization_queue_release_marked(local_2);
         }
         else
         {
             local_3[0x48] = true;
-            function_20fe20(local_2);
+            vocalization_queue_release_marked(local_2);
         }
     }
 }
 
-void function_114680(long arg_0, void const *arg_1);
+void unit_dialogue_start(long arg_0, void const *arg_1);
 
-struct s_20fb30
+struct s_unit_dialogue_queued_request
 {
     short field_0;
     short field_2;
@@ -2761,8 +2805,9 @@ struct s_20fb30
     byte field_14[0x1c];
 };
 
+// Starts eligible lines due in both queues and discards invalid entries and their dependent replies.
 // @retail 0x20fb30
-void function_20fb30(void)
+void vocalization_queues_update(void)
 {
     s_audio_priority_table *local_0 = audio_priority_table();
     long local_1 = g_510c54->game_time;
@@ -2780,12 +2825,12 @@ void function_20fb30(void)
                 {
                     s_audio_priority_definition *local_7 = &local_0->entries[*(short *)(local_6 + 2)];
                     bool local_8 = false;
-                    if (function_20f960(local_5, local_0, &local_8))
+                    if (vocalization_can_play_queued_line(local_5, local_0, &local_8))
                     {
                         byte *local_9 = *(byte **)(g_4e0300->data + (*(long *)(local_6 + 4) & 0xffff) * 12 + 8);
                         byte *local_10 = local_9 + *(short *)(local_9 + 0x342);
                         short local_11 = *(short *)(local_6 + 0x22);
-                        if (TEST_FIELD_BIT(((s_audio_object_state_20f960 *)local_9)->blocked) && local_11 != 15)
+                        if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)local_9)->blocked) && local_11 != 15)
                             goto local_18;
                         short local_12 = *(short *)(local_10 + 0xc);
                         if (local_12)
@@ -2809,7 +2854,7 @@ void function_20fb30(void)
                             if (!local_13)
                                 goto local_18;
                         }
-                        s_20fb30 local_14;
+                        s_unit_dialogue_queued_request local_14;
                         local_14.field_0 = *(short *)((byte *)local_7 + 0xa);
                         local_14.field_2 = *(short *)(local_6 + 2);
                         local_14.field_4 = *(long *)(local_6 + 8);
@@ -2818,20 +2863,20 @@ void function_20fb30(void)
                         local_14.field_10 = local_5;
                         memcpy(local_14.field_14, local_6 + 0x24, sizeof(local_14.field_14));
                         local_14.field_c = *(short *)(local_6 + 0x20);
-                        function_114680(*(long *)(local_6 + 4), &local_14);
+                        unit_dialogue_start(*(long *)(local_6 + 4), &local_14);
                         local_6[0x40] = true;
                     }
                     else
                     {
                         if (local_8)
-                            function_20d570(NONE, NONE, *(long *)(local_6 + 4), local_6 + 0x24);
-                        function_20fda0(local_5);
+                            vocalization_notify_listeners(NONE, NONE, *(long *)(local_6 + 4), local_6 + 0x24);
+                        vocalization_mark_chain_for_release(local_5);
                     }
                 }
             }
 local_18:
             local_5 = *(long *)(local_6 + 0x50);
         }
-        function_20fe20(local_4);
+        vocalization_queue_release_marked(local_4);
     }
 }
