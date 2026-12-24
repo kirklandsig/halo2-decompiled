@@ -922,6 +922,11 @@ void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD 
    value; 0: this kind has none. And the kind a format is read as */
 int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, uint32_t *out);
 int port_sampler_kind_of(DWORD format);
+/* The same steps for the image's divisors. On refusal nothing is written.
+   Fours puts each texel with its right, lower and lower right neighbours,
+   wrapping at the last column and row. */
+int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, float const divisors[4], BYTE *out);
+void port_texels_fours(uint32_t const *texels, DWORD width, DWORD height, BYTE *out);
 /* a triangle's texture coordinate planes on the screen: each stage's four
    coordinates' change across one pixel (x, then y), taken through the
    three corners as the rasteriser takes its planes (graphics_raster.c) */
@@ -1648,6 +1653,10 @@ void port_vulkan_texture_byte_counts(unsigned long long counts[4]);
 /* round 372: the textures' images of fours (HALO2_PORT_VULKAN_TEXTURE_FOURS):
    the images made, their fillings */
 void port_vulkan_texture_four_counts(unsigned long long counts[2]);
+/* One face of a byte image or an image of fours, also for host/decode_test.c.
+   Pack selects the pixel stage's readers. On failure the image needs floats. */
+int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4],
+	int fours, int pack, BYTE *out);
 /* round 374: the textures kept (HALO2_PORT_VULKAN_TEXTURE_ROOM): how many
    the backend has room for, the most kept at one time, the most bytes of
    their images, those let go to make room for another */

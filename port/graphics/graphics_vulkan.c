@@ -6150,10 +6150,10 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
    time with plain loads; on the host measured the
    gather is the slower, and with the division the byte images cost 2 to
    7% more of the host device's time on map C, so they are off by default.
-   Every channel of every texel is checked as it is written (k over
-   d must be the decoded value, bit for bit); a texture with one that is
-   not is made again of four floats, and its format is not made of bytes
-   again. Four floats stay for a volume (port_level3_ids reads its own
+   The byte readers give k directly. Where both decline, every channel is
+   checked (k over d must be the decoded value, bit for bit). If one fails,
+   the texture is made again of four floats, and its format is not made of
+   bytes again. Four floats stay for a volume (port_level3_ids reads its own
    texels), a depth texture's raw depths and any other format.
    HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; unset or 0, four
    floats for every texture, as before (port_vk_texture_bytes_mode,
@@ -6187,7 +6187,7 @@ static int port_vk_texture_bytes_on(void)
    the one below and after, the texture taken to repeat (graphics_shader.c's
    port_four_fetch_ids says how a read that does not repeat uses it): one
    fetch where there were four, in the memory of the four floats. The bytes
-   are the images of bytes' (port_vk_texels_to_bytes, each channel checked),
+   are the images of bytes' (port_vulkan_texture_level),
    and the same formats have them. The shaders must know of it, so it goes
    with the constants in the shader's key (HALO2_PORT_VULKAN_FIXED_STATE);
    HALO2_PORT_VULKAN_TEXTURE_BYTES=1 comes before it */
@@ -6238,10 +6238,24 @@ static DWORD port_vk_texture_divisors(struct port_sampler const *s, float diviso
 	return port_vk_texture_bytes_on() ? 4 : PORT_VK_FOURS;
 }
 
+/* Keep the previous byte reader and packing loop together for comparison.
+   HALO2_PORT_PIXEL_DECODE=0 goes further, through the float values. */
+static int port_vk_texture_pack_on(void)
+{
+	static int on = -1;
+	if (on < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_PACK");
+		on = !(v && !strcmp(v, "0"));
+	}
+	return on;
+}
+
 /* one level's face (a volume's slice) of a texture, as the software path
    reads it, written as bytes at out: each channel's k with its value k over
-   the channel's divisor. port_sampler_decode_bytes gives them at once; what
-   it does not take is decoded to values (port_sampler_decode), and 0 is the
+   the channel's divisor. The column table in port_sampler_decode_bytes
+   also takes a swizzled volume read as flat. What neither reader takes
+   is decoded to values (port_sampler_decode), and 0 is the
    answer where one is not such a k over its divisor, bit for bit (nothing
    else to be trusted then) */
 static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DWORD face, size_t texels,
@@ -6295,26 +6309,10 @@ static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DW
 	return 1;
 }
 
-/* round 372: the same as an image of fours: each texel's bytes and its three
-   neighbours' (the last column's after it the first's, the last row's below
-   it the first's); 0 where port_vk_texels_to_bytes gives 0, or no room */
-static int port_vk_texels_to_fours(struct port_sampler const *s, DWORD level, DWORD face, DWORD width, DWORD height,
-	float const divisors[4], unsigned char *out)
+/* The earlier packing loop, one pair from each row at a time. */
+static void port_vk_texels_to_fours(uint32_t const *bytes, DWORD width, DWORD height, BYTE *out)
 {
-	static uint32_t *bytes;
-	static size_t room;
-	size_t texels = (size_t)width * height;
 	DWORD x, y;
-	if (texels > room)
-	{
-		uint32_t *more = realloc(bytes, texels * sizeof(*bytes));
-		if (!more)
-			return 0;
-		bytes = more;
-		room = texels;
-	}
-	if (!port_vk_texels_to_bytes(s, level, face, texels, divisors, (unsigned char *)bytes))
-		return 0;
 	for (y = 0; y < height; y++)
 	{
 		uint32_t const *row = bytes + (size_t)y * width, *below = y + 1 < height ? row + width : bytes;
@@ -6330,6 +6328,41 @@ static int port_vk_texels_to_fours(struct port_sampler const *s, DWORD level, DW
 		memcpy(out, four, sizeof(four));
 		out += 16;
 	}
+}
+
+/* One face in the staging buffer. Only fours need an intermediate row
+   of texels for each row of the image. Refill it even for a texture at
+   the same address, since the game can rewrite it or its palette. */
+int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4],
+	int fours, int pack, BYTE *out)
+{
+	static uint32_t *bytes;
+	static size_t room;
+	DWORD width = level ? s->mips[level].width : s->width, height = level ? s->mips[level].height : s->height;
+	size_t texels = (size_t)width * height;
+	BYTE *to = out;
+	if (fours)
+	{
+		if (texels > room)
+		{
+			uint32_t *more = realloc(bytes, texels * sizeof(*bytes));
+			if (!more)
+				return 0;
+			bytes = more;
+			room = texels;
+		}
+		to = (BYTE *)bytes;
+	}
+	if (pack && port_sampler_bytes(s, level, face, divisors, to))
+	{
+		if (fours)
+			port_texels_fours(bytes, width, height, out);
+		return 1;
+	}
+	if (!port_vk_texels_to_bytes(s, level, face, texels, divisors, to))
+		return 0;
+	if (fours)
+		port_vk_texels_to_fours(bytes, width, height, out);
 	return 1;
 }
 
@@ -6938,8 +6971,7 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		memset(regions, 0, sizeof(regions));
 		/* each level after the one before, in the ring and in the image,
 		   its faces one after the other (level 0's: a volume's slices);
-		   round 360: as bytes for an image of bytes, each channel checked
-		   (port_vk_texels_to_bytes), else as four floats */
+		   as bytes, as fours of those same bytes, or as four floats */
 		at = offset;
 		for (level = 0; level < levels && level < PORT_SAMPLER_LEVELS && whole; level++)
 		{
@@ -6950,10 +6982,9 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 			{
 				unsigned char *out = port_vk_texture_staging_bytes + at + face * level_texels *
 					port_vk_texel_size(texture->texel_bytes);
-				if (texture->texel_bytes == PORT_VK_FOURS)
-					whole = port_vk_texels_to_fours(s, level, face, width, height, texture->divisors, out);
-				else if (texture->texel_bytes == 4)
-					whole = port_vk_texels_to_bytes(s, level, face, level_texels, texture->divisors, out);
+				if (texture->texel_bytes == PORT_VK_FOURS || texture->texel_bytes == 4)
+					whole = port_vulkan_texture_level(s, level, face, texture->divisors,
+						texture->texel_bytes == PORT_VK_FOURS, port_vk_texture_pack_on(), out);
 				else
 					port_sampler_decode(s, level, face, (float *)out);
 			}
