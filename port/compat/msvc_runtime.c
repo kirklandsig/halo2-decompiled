@@ -60,6 +60,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../runtime/host_settings.h"
+
 /* a character of the game's wide text */
 typedef unsigned short port_wchar;
 
@@ -1441,7 +1443,7 @@ static volatile int port_assume_lock;
 
 void port_assume_reached(const char *file, int line, const char *function)
 {
-	const char *wanted = getenv("HALO2_PORT_ASSUME_STOP");
+	const char *wanted = port_setting("HALO2_PORT_ASSUME_STOP");
 	int stop = wanted && wanted[0] && strcmp(wanted, "0") != 0;
 	int i, known = 0;
 	char message[700], digits[12], *p;

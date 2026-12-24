@@ -219,6 +219,13 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     *(long *)(frame.view_effects + 4) = 0;
     *(long *)(frame.view_effects + 0x1c) = 0;
     frame.view_effects[0x28] = false;
+#if GAME_BUILD
+    /* nobody sets these two. The first says that the view has fog of its own, which is the empty record above: none. The
+       console's stack was not 0 there at any look, so a model of the menus is drawn clear; with 0 it keeps the fog of the
+       view drawn before it. The second only adds a clear of a helper picture: there it was on for a page's first model */
+    frame.view_effects[0] = true;
+    frame.scaled = false;
+#endif
     real clip[4];
     render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip, frame.projection);
