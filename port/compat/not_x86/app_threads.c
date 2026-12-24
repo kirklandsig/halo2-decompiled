@@ -12,7 +12,8 @@
 
 static size_t stack_bytes;
 size_t port_stack_peak;
-#define STEP PORT_STACK_STEP
+
+enum { shutdown_poll_ns = 100000000 }; /* 100 ms */
 
 struct worker
 {
@@ -26,8 +27,8 @@ struct worker
 };
 
 static struct worker *workers;
-static unsigned borrowed;
-static __thread jmp_buf *back;
+static unsigned callback_stacks;
+static __thread jmp_buf *exit_point;
 int finishing;
 
 /* A stack belongs to its worker until the join. Keeping these out of
@@ -35,7 +36,7 @@ int finishing;
 static int reserve_stack(uintptr_t at, size_t size)
 {
 	void *block = mmap((void *)at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	if (block == (void *)at && !mprotect((void *)(at + STEP), size - STEP, PROT_READ | PROT_WRITE))
+	if (block == (void *)at && !mprotect((void *)(at + PORT_STACK_STEP), size - PORT_STACK_STEP, PROT_READ | PROT_WRITE))
 		return 1;
 	if (block != MAP_FAILED)
 		munmap(block, size);
@@ -44,38 +45,38 @@ static int reserve_stack(uintptr_t at, size_t size)
 
 static void *stack_take(size_t size)
 {
-	uintptr_t base = port_find_space(size + STEP, reserve_stack);
+	uintptr_t base = port_find_space(size + PORT_STACK_STEP, reserve_stack);
 	if (!base)
 		return NULL;
 	session->progress.stacks++;
-	stack_bytes += size + STEP;
+	stack_bytes += size + PORT_STACK_STEP;
 	if (stack_bytes > port_stack_peak)
 		port_stack_peak = stack_bytes;
-	return (void *)(base + STEP);
+	return (void *)(base + PORT_STACK_STEP);
 }
 
 static void stack_return(void *stack, size_t size)
 {
-	munmap((char *)stack - STEP, size + STEP);
+	munmap((char *)stack - PORT_STACK_STEP, size + PORT_STACK_STEP);
 	session->progress.stacks--;
-	stack_bytes -= size + STEP;
+	stack_bytes -= size + PORT_STACK_STEP;
 }
 
 _Noreturn void port_leave(void)
 {
-	longjmp(*back, 1);
+	longjmp(*exit_point, 1);
 }
 
-static void *begin(void *data)
+static void *run_worker(void *data)
 {
-	struct worker *w = data;
+	struct worker *worker = data;
 	jmp_buf here;
 	void *answer = NULL;
-	back = &here;
+	exit_point = &here;
 	if (!setjmp(here))
-		answer = w->start(w->data);
+		answer = worker->start(worker->data);
 	pthread_mutex_lock(&session->lock);
-	w->done = 1;
+	worker->done = 1;
 	pthread_cond_broadcast(&session->changed);
 	pthread_mutex_unlock(&session->lock);
 	return answer;
@@ -86,83 +87,83 @@ int port_app_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void 
 	pthread_attr_t own;
 	size_t size = 0;
 	int state = PTHREAD_CREATE_JOINABLE, error = EAGAIN;
-	struct worker *w = calloc(1, sizeof(*w));
-	if (!w)
+	struct worker *worker = calloc(1, sizeof(*worker));
+	if (!worker)
 		return EAGAIN;
 	if (attr)
 	{
 		pthread_attr_getstacksize(attr, &size);
 		pthread_attr_getdetachstate(attr, &state);
 	}
-	w->size = size < PORT_STACK_MIN || size > PORT_STACK_MAX ? PORT_STACK_DEFAULT : (size + STEP - 1) & -STEP;
-	w->start = start;
-	w->data = data;
-	w->detached = state == PTHREAD_CREATE_DETACHED;
+	worker->size = port_stack_size(size);
+	worker->start = start;
+	worker->data = data;
+	worker->detached = state == PTHREAD_CREATE_DETACHED;
 	pthread_mutex_lock(&session->lock);
-	if (!finishing && (w->stack = stack_take(w->size)) != NULL)
+	if (!finishing && (worker->stack = stack_take(worker->size)) != NULL)
 	{
 		if (!pthread_attr_init(&own))
 		{
-			if (!pthread_attr_setstack(&own, w->stack, w->size))
-				error = pthread_create(thread, &own, begin, w);
+			if (!pthread_attr_setstack(&own, worker->stack, worker->size))
+				error = pthread_create(thread, &own, run_worker, worker);
 			pthread_attr_destroy(&own);
 		}
 		if (error)
-			stack_return(w->stack, w->size);
+			stack_return(worker->stack, worker->size);
 		else
 		{
-			w->thread = *thread;
-			w->next = workers;
-			workers = w;
+			worker->thread = *thread;
+			worker->next = workers;
+			workers = worker;
 		}
 	}
 	pthread_mutex_unlock(&session->lock);
 	if (error)
 	{
-		if (!w->stack && !port_app_finishing())
+		if (!worker->stack && !port_app_finishing())
 			port_app_no_room("a low thread stack");
-		free(w);
+		free(worker);
 	}
 	return error;
 }
 
-static struct worker *find(pthread_t thread)
+static struct worker *find_worker(pthread_t thread)
 {
-	for (struct worker *w = workers; w; w = w->next)
-		if (pthread_equal(w->thread, thread))
-			return w;
+	for (struct worker *worker = workers; worker; worker = worker->next)
+		if (pthread_equal(worker->thread, thread))
+			return worker;
 	return NULL;
 }
 
 int port_app_pthread_detach(pthread_t thread)
 {
 	pthread_mutex_lock(&session->lock);
-	struct worker *w = find(thread);
-	if (w)
-		w->detached = 1;
+	struct worker *worker = find_worker(thread);
+	if (worker)
+		worker->detached = 1;
 	pthread_cond_broadcast(&session->changed);
 	pthread_mutex_unlock(&session->lock);
-	return w ? 0 : ESRCH;
+	return worker ? 0 : ESRCH;
 }
 
-/* Drop the lock over the join: the thread may still be in begin. */
-static int collect(struct worker *w, void **result)
+/* Drop the lock over the join: the thread may still be in run_worker. */
+static int join_worker(struct worker *worker, void **result)
 {
-	w->joining = 1;
+	worker->joining = 1;
 	pthread_mutex_unlock(&session->lock);
-	int error = pthread_join(w->thread, result);
+	int error = pthread_join(worker->thread, result);
 	pthread_mutex_lock(&session->lock);
 	if (error)
 	{
-		w->joining = 0;
+		worker->joining = 0;
 		return error;
 	}
 	struct worker **at = &workers;
-	while (*at != w)
+	while (*at != worker)
 		at = &(*at)->next;
-	*at = w->next;
-	stack_return(w->stack, w->size);
-	free(w);
+	*at = worker->next;
+	stack_return(worker->stack, worker->size);
+	free(worker);
 	pthread_cond_broadcast(&session->changed);
 	return 0;
 }
@@ -170,8 +171,8 @@ static int collect(struct worker *w, void **result)
 int port_app_pthread_join(pthread_t thread, void **answer)
 {
 	pthread_mutex_lock(&session->lock);
-	struct worker *w = find(thread);
-	int error = !w || w->joining || w->detached ? EINVAL : collect(w, answer);
+	struct worker *worker = find_worker(thread);
+	int error = !worker || worker->joining || worker->detached ? EINVAL : join_worker(worker, answer);
 	pthread_mutex_unlock(&session->lock);
 	return error;
 }
@@ -183,13 +184,13 @@ int port_run(void *(*start)(void *))
 		return 125;
 	port_app_pthread_detach(root);
 	pthread_mutex_lock(&session->lock);
-	while (workers || borrowed)
+	while (workers || callback_stacks)
 	{
-		struct worker *w = workers;
-		while (w && (w->joining || !w->done || !(w->detached || finishing)))
-			w = w->next;
-		if (w)
-			collect(w, NULL);
+		struct worker *worker = workers;
+		while (worker && (worker->joining || !worker->done || !(worker->detached || finishing)))
+			worker = worker->next;
+		if (worker)
+			join_worker(worker, NULL);
 		else
 			pthread_cond_wait(&session->changed, &session->lock);
 	}
@@ -216,7 +217,7 @@ __asm__(
 void port_app_callback(void (*call)(void *), void *argument)
 {
 	const size_t size = PORT_STACK_DEFAULT;
-	if (back && (uintptr_t)&call <= UINT32_MAX)
+	if (exit_point && (uintptr_t)&call <= UINT32_MAX)
 	{
 		call(argument);
 		return;
@@ -229,7 +230,7 @@ void port_app_callback(void (*call)(void *), void *argument)
 	}
 	char *stack = stack_take(size);
 	if (stack)
-		borrowed++;
+		callback_stacks++;
 	pthread_mutex_unlock(&session->lock);
 	if (!stack)
 	{
@@ -237,14 +238,14 @@ void port_app_callback(void (*call)(void *), void *argument)
 		port_request_end(125);
 		return;
 	}
-	jmp_buf here, *saved = back;
-	back = &here;
+	jmp_buf here, *saved = exit_point;
+	exit_point = &here;
 	if (!setjmp(here))
 		port_on_stack(stack + size, call, argument);
-	back = saved;
+	exit_point = saved;
 	pthread_mutex_lock(&session->lock);
 	stack_return(stack, size);
-	borrowed--;
+	callback_stacks--;
 	pthread_cond_broadcast(&session->changed);
 	pthread_mutex_unlock(&session->lock);
 }
@@ -252,20 +253,20 @@ void port_app_callback(void (*call)(void *), void *argument)
 /* Long-lived workers normally sleep until the process disappears.
    Give them bounded waits instead. Stop only after the low main has
    finished the file, frame and sound drains. */
-static void rest(void)
+static void leave_if_finishing(void)
 {
-	if (__atomic_load_n(&finishing, __ATOMIC_ACQUIRE))
+	if (port_app_finishing())
 		port_leave();
 }
 
 int port_app_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *lock)
 {
-	if (__atomic_load_n(&finishing, __ATOMIC_ACQUIRE))
+	if (port_app_finishing())
 	{
 		pthread_mutex_unlock(lock);
 		port_leave();
 	}
-	uint64_t end = port_now() + 100000000;
+	uint64_t end = port_monotonic_ns() + shutdown_poll_ns;
 	struct timespec until = {end / 1000000000, end % 1000000000};
 	int error = pthread_cond_clockwait(condition, lock, CLOCK_MONOTONIC, &until);
 	/* The producer may signal after the timeout but before we get
@@ -275,15 +276,15 @@ int port_app_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *lock)
 
 int port_app_nanosleep(const struct timespec *t, struct timespec *left)
 {
-	struct timespec part = {0, 100000000};
+	struct timespec part = {0, shutdown_poll_ns};
 	uint64_t ns = (uint64_t)t->tv_sec * 1000000000 + t->tv_nsec;
-	while (ns > 100000000)
+	while (ns > shutdown_poll_ns)
 	{
-		rest();
+		leave_if_finishing();
 		nanosleep(&part, NULL);
-		ns -= 100000000;
+		ns -= shutdown_poll_ns;
 	}
-	rest();
+	leave_if_finishing();
 	part.tv_nsec = ns;
 	return nanosleep(&part, left);
 }

@@ -86,12 +86,8 @@ tar -xJf "$archive" -C "$work/source" --strip-components=1
 [ -x "$work/source/configure" ] || stop "the archive holds no configure script"
 [ -f "$work/source/COPYING.LGPLv2.1" ] || stop "the archive holds no LGPL text"
 
-# Everything is switched off, then only the decoders the game needs are switched on.
-# No program, no document, no network, no reader or writer of files, no
-# other library of FFmpeg's than its codecs and its utilities, nothing
-# found on the build machine by itself, and no GPL or nonfree switch. The
-# libraries keep the words they were configured with, so the folder named
-# here is a made-up one and not the builder's own.
+# Enable only the decoders and their two shared libraries. FFmpeg records
+# the configure arguments, so use a fixed prefix and stage with DESTDIR.
 set -- \
     --prefix="$prefix_folder" \
     --disable-everything \
@@ -177,17 +173,17 @@ util=$(number libavutil/version.h LIBAVUTIL_VERSION_MAJOR)
 
 case $target in
     windows)
-        first=avcodec-$codec.dll
-        second=avutil-$util.dll
-        cp "$installed/bin/$first" "$installed/bin/$second" "$out/"
+        codec_file=avcodec-$codec.dll
+        util_file=avutil-$util.dll
+        cp "$installed/bin/$codec_file" "$installed/bin/$util_file" "$out/"
         # Each of the two may ask only for the other and for Windows' own
         # files; a file of the compiler's would be missing on the player's
         # machine.
-        for file in "$first" "$second"; do
+        for file in "$codec_file" "$util_file"; do
             needs=$("${prefix}objdump" -p "$out/$file" | sed -n 's/^[[:space:]]*DLL Name: //p' | tr 'A-Z' 'a-z')
             for need in $needs; do
                 case $need in
-                    kernel32.dll|msvcrt.dll|bcrypt.dll|user32.dll|advapi32.dll|ole32.dll|"$second") ;;
+                    kernel32.dll|msvcrt.dll|bcrypt.dll|user32.dll|advapi32.dll|ole32.dll|"$util_file") ;;
                     api-ms-win-crt-*.dll|ucrtbase.dll) ;;
                     *) stop "$file asks for $need, which is not part of Windows" ;;
                 esac
@@ -195,30 +191,30 @@ case $target in
         done
         ;;
     android)
-        first=libavcodec.so
-        second=libavutil.so
-        for file in "$first" "$second"; do
+        codec_file=libavcodec.so
+        util_file=libavutil.so
+        for file in "$codec_file" "$util_file"; do
             dynamic=$(llvm-readelf -d "$installed/lib/$file")
             soname=$(echo "$dynamic" | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p')
             [ "$soname" = "$file" ] || stop "$file has SONAME $soname"
             needs=$(echo "$dynamic" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
             for need in $needs; do
                 case $need in
-                    libc.so|libm.so|libdl.so|"$second") ;;
+                    libc.so|libm.so|libdl.so|"$util_file") ;;
                     *) stop "$file asks for $need, which is not part of the app" ;;
                 esac
             done
         done
-        cp "$installed/lib/$first" "$installed/lib/$second" "$out/"
+        cp "$installed/lib/$codec_file" "$installed/lib/$util_file" "$out/"
         ;;
     linux)
-        first=libavcodec.so.$codec
-        second=libavutil.so.$util
-        cp -L "$installed/lib/$first" "$installed/lib/$second" "$out/"
+        codec_file=libavcodec.so.$codec
+        util_file=libavutil.so.$util
+        cp -L "$installed/lib/$codec_file" "$installed/lib/$util_file" "$out/"
         ;;
 esac
 
-for file in "$first" "$second"; do
+for file in "$codec_file" "$util_file"; do
     if grep -aqF "$work" "$out/$file"; then
         stop "$file holds the name of the work folder"
     fi
@@ -226,9 +222,9 @@ done
 cp "$work/source/COPYING.LGPLv2.1" "$out/film-decoder-licence.txt"
 {
     if [ "$target" = android ]; then
-        echo "$first and $second decode the game's films and music."
+        echo "$codec_file and $util_file decode the game's films and music."
     else
-        echo "$first and $second decode the game's films."
+        echo "$codec_file and $util_file decode the game's films."
     fi
     echo "They are part of FFmpeg, built unchanged from its release archive"
     echo "$(basename "$archive") (SHA-256 $(sha256sum "$archive" | sed 's/ .*//')),"
@@ -246,4 +242,4 @@ cp "$work/source/COPYING.LGPLv2.1" "$out/film-decoder-licence.txt"
     done
 } > "$out/film-decoder.txt"
 
-say "film_decoder_build: $first and $second are in $out ($assembly_note; licence: $licence)"
+say "film_decoder_build: $codec_file and $util_file are in $out ($assembly_note; licence: $licence)"

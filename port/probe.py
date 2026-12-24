@@ -940,6 +940,9 @@ def symbol_survey(args, out_dir):
     rt = ROOT / args.compat / "msvc_runtime.c"
     if rt.exists():
         text = rt.read_text()
+        # msvc_runtime.c includes these private definitions in the same object.
+        for header in (rt.parent / "runtime").glob("*.h"):
+            text += "\n" + header.read_text()
         runtime = set(re.findall(r"^\w[\w\s\*]*?\b(\w+)\(", text, re.M)) | \
             set(re.findall(r"\.globl (\w+)", text)) | \
             set(re.findall(r'__asm__\("([^"]+)"\)', text))

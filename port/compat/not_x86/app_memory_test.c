@@ -111,12 +111,12 @@ int port_low_main(int argc, uint32_t *argv)
 	CHECK(!port_app_pthread_join(thread, NULL));
 	puts("PASS signal during timeout and mutex reacquisition");
 	struct timespec first, second;
-	session->paused = port_now();
+	session->pause_start = port_monotonic_ns();
 	port_app_clock_gettime(CLOCK_MONOTONIC, &first);
 	usleep(10000);
 	port_app_clock_gettime(CLOCK_MONOTONIC, &second);
 	CHECK(first.tv_sec == second.tv_sec && first.tv_nsec == second.tv_nsec);
-	session->paused = 0;
+	session->pause_start = 0;
 	puts("PASS frozen game clock");
 	port_app_word((uintptr_t)session, "test high return");
 	return 1;
@@ -126,7 +126,7 @@ int main(void)
 {
 	char *pairs[] = {"TEST=copy", NULL};
 	struct port_session app = {.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER,
-		.began = port_now(), .settings = pairs};
+		.began = port_monotonic_ns(), .settings = pairs};
 	port_app_text = sample;
 	CHECK(port_image_start(&app, NULL, 0) == 125);
 	CHECK(strstr(app.last, "test high return: address") && !app.progress.stacks && !app.progress.mappings);

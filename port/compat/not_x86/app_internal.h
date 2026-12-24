@@ -3,6 +3,8 @@
 #ifndef PORT_APP_INTERNAL_H
 #define PORT_APP_INTERNAL_H
 #include "app.h"
+#include "app_space.h"
+#include "../../runtime/monotonic.h"
 #include <pthread.h>
 #include <sys/types.h>
 #include <time.h>
@@ -23,7 +25,8 @@ struct port_session
 	pthread_cond_t changed;
 	struct port_progress progress;
 	int pause, stop;
-	uint64_t began, paused, wall, lost;
+	/* All times are in nanoseconds. A zero pause_start means running. */
+	uint64_t began, pause_start, paused_wall_time, paused_duration;
 	char last[4096];
 	char **settings;
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
@@ -34,13 +37,6 @@ struct port_session
 #endif
 };
 
-static inline uint64_t port_now(void)
-{
-	struct timespec t;
-	clock_gettime(CLOCK_MONOTONIC, &t);
-	return (uint64_t)t.tv_sec * 1000000000 + t.tv_nsec;
-}
-
 typedef void (*port_init)(int, char **, char **);
 typedef int (*port_entry)(struct port_session *, port_init *, size_t);
 port_entry port_load(port_init **starts, size_t *count);
@@ -49,7 +45,6 @@ _Noreturn void port_load_failed(const char *why);
 
 extern struct port_session *session;
 extern int finishing;
-#include "app_space.h"
 extern uintptr_t port_app_heap;
 extern size_t port_stack_peak;
 extern size_t port_heap_bytes;

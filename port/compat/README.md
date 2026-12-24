@@ -12,7 +12,11 @@ and its pace ([below](#the-consoles-picture-and-its-clock-in-the-games-source)).
 | File | What it gives |
 | --- | --- |
 | `msvc.h` | Microsoft's keywords for GCC, the meaning of `__assume(0)`, the time stamp counter's rate, the memory barrier for ARM, `PORT_ROUNDED` |
-| `msvc_runtime.c` | the functions the compiled code calls by itself, printing by Microsoft's rules, sorting, the float unit's control word |
+| `msvc_runtime.c` | host C calls, compiler helpers and the private headers in `runtime/`, built as one object |
+| `runtime/text.h`, `runtime/sort.h` | 16-bit strings, case comparisons and the game's sorting order |
+| `runtime/print.h`, `runtime/print_float.h` | narrow and wide printing, including Microsoft's two rounding steps for floats |
+| `runtime/control_word.h`, `runtime/reciprocal_blocks.h` | the float unit's control word and the reciprocal instructions in assembly blocks |
+| `runtime/checks.h`, `runtime/operators.h` | reports from compiler checks and ownership of C++ allocations |
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
 | `float_unit.py` | the step between clang's optimiser and its code writer that rounds a float where the console does ([below](#where-a-float-is-rounded)) |
 | `reciprocal.h` | the console's approximate reciprocals from a table |
