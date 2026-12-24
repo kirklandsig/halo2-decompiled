@@ -188,7 +188,7 @@ void port_vblank_start(void)
 		/* (lane 7's round 348: main_time_wait_for_vblank then waits for
 		   a count that never moves, with nothing else to tell why) */
 		port_graphics_note("graphics: the host gave no thread for the vertical blank: the game's frames wait for it "
-			"and will not come");
+			"and will not come. End other programs and start the game again");
 }
 
 void port_vblank_stop(void)

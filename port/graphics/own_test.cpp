@@ -439,7 +439,7 @@ int main(int count, char **words)
 		port_vulkan_shapes_counts(list);
 		printf("turn %d %lu %lu %lu\n", pass_count, own[1], list[0], list[1]);
 		printf("done %d\n", test_failures);
-		return test_failures != 0;
+		return test_end();
 	}
 
 	quiet(64);
@@ -478,5 +478,5 @@ int main(int count, char **words)
 	printf("still %lu\n", draw_all(sums_again, made));
 	TEST_CHECK("own", "every pass drawn again has the picture it had", !unlike && !memcmp(sums, sums_again, sizeof(sums)));
 	printf("done %d\n", test_failures);
-	return test_failures != 0;
+	return test_end();
 }

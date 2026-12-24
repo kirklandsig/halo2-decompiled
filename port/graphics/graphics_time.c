@@ -217,7 +217,7 @@ void port_time_frame(void)
 				fprintf(port_time_file, "frame\tus");
 				for (i = 0; i < PORT_TIME_PARTS; i++)
 					fprintf(port_time_file, "\t%s", port_time_names[i]);
-				fprintf(port_time_file, "\twaits\tdraws\ttriangles\tpasses\tswitches\tbarriers\tcopies\n");
+				fprintf(port_time_file, "\twaits\tdraws\ttriangles\tpasses\tswitches\tbarriers\tcopies\tcpu\n");
 			}
 		}
 	}
@@ -230,6 +230,21 @@ void port_time_frame(void)
 			triangles - port_time_at_frame.triangles);
 		for (i = 0; i < 4; i++)
 			fprintf(port_time_file, "\t%lu", port_time_all.counts[i] - port_time_all.counts_at_frame[i]);
+		{
+			/* the frame's processor time of the thread that presents it,
+			   in microseconds: what of the frame was its own work and not
+			   a wait for a processor other programs had (0 where the host
+			   has no such clock) */
+			static unsigned long long last;
+			unsigned long long now = 0;
+#ifdef CLOCK_THREAD_CPUTIME_ID
+			struct timespec own;
+			if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &own) == 0)
+				now = own.tv_sec * 1000000ull + own.tv_nsec / 1000;
+#endif
+			fprintf(port_time_file, "\t%llu", now - last);
+			last = now;
+		}
 		fprintf(port_time_file, "\n");
 		/* each row whole on the disk: a run is often ended by its time
 		   limit */

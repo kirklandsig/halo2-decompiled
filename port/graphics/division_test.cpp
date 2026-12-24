@@ -642,5 +642,5 @@ int main()
 	}
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);
-	return test_failures != 0;
+	return test_end();
 }

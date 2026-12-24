@@ -102,7 +102,6 @@ extern "C" int __cdecl port_level_passes(int (__cdecl *pass)(level_pass const *,
 /* the backend's end, which the game's own exit calls first: a driver may
    still be compiling what was drawn last, and its parts go before the
    backend's exit-time call comes (graphics_vulkan.c) */
-extern "C" void __cdecl port_vulkan_end(void);
 
 static void *g_device;
 static D3DSurface *back, *depth;
@@ -928,6 +927,34 @@ static void back_part(int kind, int many)
 	printf("back %lu %lu %lu %lu %lu\n", told, counts.told, same, elsewhere, counts.own - same - elsewhere);
 }
 
+/* The menus, so many levels one after another, and then the menus and one new
+   level by turns: how many shapes the menus' list has each time they come. */
+static void menus_part(int levels, int many)
+{
+	level_counts counts;
+	int next = 1;
+	printf("menus");
+	for (int turn = 0; turn < 5; turn++)
+	{
+		level_kind = 2;
+		arrive(0);
+		port_vulkan_level_counts(&counts);
+		printf(" %lu", counts.told);
+		for (int i = 0; i < (turn ? 1 : 60); i++)
+		{
+			some_draw(0, many);
+			usleep(40000);
+		}
+		level_kind = 0;
+		for (int i = 0; i < (turn ? 1 : levels); i++)
+		{
+			arrive(next++);
+			some_draw(MATERIALS - 1, MATERIALS);
+		}
+	}
+	printf("\n");
+}
+
 static void kept_part(int many, int room, int stay)
 {
 	level_counts counts;
@@ -965,7 +992,7 @@ static void *__cdecl away_main(void *)
 {
 	usleep(away_after * 1000);
 	printf("done %d\n", test_failures);
-	exit(test_failures != 0);
+	exit(test_end());
 	return 0;
 }
 
@@ -1099,6 +1126,8 @@ int main(int count, char **words)
 		part_part(count > 2 && atoi(words[2]) < MATERIALS ? atoi(words[2]) : MATERIALS);
 	else if (!strcmp(part, "back"))
 		back_part(count > 2 ? atoi(words[2]) : 0, count > 3 && atoi(words[3]) < MATERIALS ? atoi(words[3]) : MATERIALS);
+	else if (!strcmp(part, "menus"))
+		menus_part(count > 2 ? atoi(words[2]) : 2, count > 3 && atoi(words[3]) < MATERIALS ? atoi(words[3]) : MATERIALS);
 	else if (!strcmp(part, "kept"))
 		kept_part(count > 2 ? atoi(words[2]) : 10, count > 3 ? atoi(words[3]) : 20, count > 4 ? atoi(words[4]) : 1);
 	else if (!strcmp(part, "away"))
@@ -1109,6 +1138,5 @@ int main(int count, char **words)
 		TEST_CHECK("levels", "the program's word names a part", 0);
 	level_there(0);
 	printf("done %d\n", test_failures);
-	port_vulkan_end();
-	return test_failures != 0;
+	return test_end();
 }

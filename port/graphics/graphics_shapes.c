@@ -142,6 +142,26 @@ static int port_shapes_put_head(FILE *file)
 	return fwrite(&head, 1, sizeof(head), file) == sizeof(head) && fflush(file) == 0;
 }
 
+/* whether a file that is not a whole list is one that was begun and never
+   got its first line whole: cut off in it, or nothing but zeros (what some
+   file systems leave of a file when the power goes). It holds nothing, and
+   taken for somebody else's it would keep the list from ever being kept */
+static int port_shapes_begun(FILE *file)
+{
+	static char const name[] = PORT_SHAPES_NAME;
+	int c, named = 1, zero = 1;
+	long at, size;
+	if (fseek(file, 0, SEEK_END) != 0 || (size = ftell(file)) < 0 || fseek(file, 0, SEEK_SET) != 0)
+		return 0;
+	for (at = 0; (c = fgetc(file)) != EOF && (named || zero); at++)
+	{
+		zero = zero && c == 0;
+		named = named && at < (long)sizeof(struct port_shapes_head) && (at >= (long)sizeof(name) || c == (unsigned char)name[at]);
+	}
+	/* (a read that failed ended before the file does) */
+	return at == size && (zero || named);
+}
+
 /* the list read and opened to add to: the number of its records, size
    bytes each (port_shapes_at gives them), 0 with no list or an empty one.
    At most room of them, those used last */
@@ -166,8 +186,9 @@ int port_shapes_open(size_t size, int room)
 		whole = 0;
 		if (fread(&head, 1, sizeof(head), file) != sizeof(head) || memcmp(head.name, PORT_SHAPES_NAME, sizeof(PORT_SHAPES_NAME)))
 		{
-			/* an empty file is taken; any other is not the list's */
-			foreign = fseek(file, 0, SEEK_END) != 0 || ftell(file) != 0;
+			/* an empty file is taken, and one that was begun; any other
+			   is not the list's */
+			foreign = !port_shapes_begun(file);
 		}
 		else if (head.version == PORT_SHAPES_VERSION && head.bytes == (uint32_t)size &&
 			fseek(file, 0, SEEK_END) == 0 && (end = ftell(file)) > (long)sizeof(head) &&
@@ -189,7 +210,8 @@ int port_shapes_open(size_t size, int room)
 	}
 	if (foreign)
 	{
-		port_graphics_note("graphics: the file named for the shapes holds something else: no shapes kept");
+		port_graphics_note("graphics: the file named for the shapes holds something else: no shapes kept. Delete shapes.bin in "
+			"the folder of the saves, or give HALO2_PORT_SHAPES another name");
 		free(bytes);
 		free(places);
 		return 0;

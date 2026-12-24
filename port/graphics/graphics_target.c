@@ -794,6 +794,49 @@ static unsigned long port_target_raster(struct port_target const *target, struct
 
 static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count);
 
+/* the draw's different vertices and the order it names them in, while
+   port_target_draw_named has one: the backend's draw is made from them
+   (port_target_draw_corners); any other way of drawing takes the list with
+   every vertex written out where the draw names it */
+static struct
+{
+	struct port_vertex_out *vertices;
+	unsigned const *order;
+	unsigned used, room;
+} port_named;
+
+void port_target_draw_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
+	unsigned const *order, unsigned count)
+{
+	port_named.vertices = vertices;
+	port_named.order = order;
+	port_named.used = used;
+	port_named.room = room;
+	port_target_draw(primitive, vertices, count);
+	port_named.vertices = NULL;
+}
+
+/* the named draw's list written out, NULL with no memory */
+static struct port_vertex_out const *port_named_list(struct port_vertex_out const *vertices, unsigned count)
+{
+	static struct port_vertex_out *list;
+	static unsigned room;
+	unsigned i;
+	if (!port_named.vertices || !port_named.order)
+		return vertices;
+	if (room < count)
+	{
+		struct port_vertex_out *more = realloc(list, (size_t)count * sizeof(*more));
+		if (!more)
+			return NULL;
+		list = more;
+		room = count;
+	}
+	for (i = 0; i < count; i++)
+		list[i] = vertices[port_named.order[i]];
+	return list;
+}
+
 /* round 349: a draw's time (its parts take theirs out: graphics_time.c) */
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count)
 {
@@ -1044,8 +1087,7 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
    path's arithmetic: a colour of no number, drawn as 0 by the one and at
    times as 1 by the other. The campaign's fourth level began with such
    draws while the starting values of the game's light frame were not in the
-   source (they are now; README.md, "The object shadow pass and its corners
-   of no number"): the light of its objects' shadows had no distance, and the
+   source (they are now): the light of its objects' shadows had no distance, and the
    draw that darkens the floor under an object by the shadow texture made all
    of the floor black in the software path and left it as it was in the
    backend.
@@ -1088,6 +1130,8 @@ static void port_target_places(struct port_triangle *triangles, unsigned count, 
 	}
 }
 
+static int port_target_draw_corners(D3DPRIMITIVETYPE primitive, unsigned count, struct port_target const *target, DWORD mask,
+	struct port_pixel_state *pixel, int *pixel_on);
 static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_target target)
 {
@@ -1096,7 +1140,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	struct port_pixel_state pixel;
 	DWORD x0, y0, x1, y1, mask = port_write_mask();
 	unsigned made;
-	int pixel_on;
+	int pixel_on = -1;
 	/* round 363 (lane 8's request of its round 340): the window takes its
 	   waiting events within a long frame (port/window/window.h; at once
 	   and nothing done off the presenting thread, with no window, or
@@ -1106,7 +1150,15 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	/* round 373: by its triangles' places, where no cut touches it */
 	/* (its triangles are the vertices' own numbers, with one colour a
 	   vertex: not with the back's colours on) */
-	if (!port_two_sided() && port_target_draw_places(primitive, vertices, count, &target, mask))
+	if (!port_two_sided() && port_named.vertices &&
+		port_target_draw_corners(primitive, count, &target, mask, &pixel, &pixel_on))
+		return;
+	if (!(vertices = port_named_list(vertices, count)))
+	{
+		port_target_counts.undrawn++;
+		return;
+	}
+	if (pixel_on < 0 && !port_two_sided() && port_target_draw_places(primitive, vertices, count, &target, mask))
 		return;
 	/* a list of n vertices makes at most 2n triangles, whatever its kind
 	   (a strip of lines two for each line) */
@@ -1141,7 +1193,8 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 		port_target_counts.line_draws++;
 	/* the pixel stage's state; with the depth test on w the triangles are
 	   cut at the near plane first (graphics_raster.c), then culled */
-	pixel_on = port_pixel_begin(&pixel);
+	if (pixel_on < 0)
+		pixel_on = port_pixel_begin(&pixel);
 	/* round 361: the cut only where a triangle has a corner short of the
 	   near plane (port_near_cut_needed) */
 	if (pixel.depth == 2 &&
@@ -1563,6 +1616,9 @@ static int port_places_nowhere(struct port_vertex_out const *vertices, unsigned 
 	return 0;
 }
 
+static void port_target_give_places(struct port_vertex_out const *vertices, unsigned (*places)[3], unsigned made, int nowhere,
+	struct port_target const *target, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel,
+	int pixel_on);
 /* 1 when the draw was made from its places (or none of its triangles was
    left to make) */
 static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
@@ -1570,8 +1626,8 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_verte
 {
 	struct port_pixel_state pixel;
 	DWORD x0, y0, x1, y1;
-	unsigned made, i;
-	int pixel_on, done = 0, nowhere = 0;
+	unsigned made;
+	int pixel_on, nowhere = 0;
 	port_places_vertices = NULL;
 	if (!port_places_on() || !port_vulkan_weighs() || port_vulkan_checking() || D3D__RenderState[D3DRS_ZBIAS])
 		return 0;
@@ -1606,11 +1662,23 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_verte
 	made = port_places_inside(vertices, count, port_places, made, x0, y0, x1, y1);
 	if (!made)
 		return 1;
+	port_target_give_places(vertices, port_places, made, nowhere, target, x0, y0, x1, y1, mask, &pixel, pixel_on);
+	return 1;
+}
+
+/* a draw's places to the backend, or its triangles written out to the
+   software path */
+static void port_target_give_places(struct port_vertex_out const *vertices, unsigned (*places)[3], unsigned made, int nowhere,
+	struct port_target const *target, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel,
+	int pixel_on)
+{
+	int done = 0;
+	unsigned i;
 	port_places_counts[0]++;
 	port_places_counts[1] += made;
 	if (!nowhere)
-		done = port_vulkan_pixel_draw_places(target, vertices, (unsigned const (*)[3])port_places, made, x0, y0, x1, y1,
-			mask, &pixel);
+		done = port_vulkan_pixel_draw_places(target, vertices, (unsigned const (*)[3])places, made, x0, y0, x1, y1,
+			mask, pixel);
 	if (!done)
 	{
 		/* its triangles written out: for the software path, and first for
@@ -1623,27 +1691,64 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_verte
 			if (!more)
 			{
 				port_target_counts.undrawn++;
-				return 1;
+				return;
 			}
 			triangles = more;
 			room = made;
 		}
 		for (i = 0; i < made; i++)
-			port_place_triangle(vertices, (unsigned const *)port_places[i], &triangles[i]);
+			port_place_triangle(vertices, (unsigned const *)places[i], &triangles[i]);
 		if (nowhere)
 		{
-			port_target_places(triangles, made, &pixel);
-			done = port_vulkan_pixel_draw(target, triangles, made, x0, y0, x1, y1, mask, &pixel);
+			port_target_places(triangles, made, pixel);
+			done = port_vulkan_pixel_draw(target, triangles, made, x0, y0, x1, y1, mask, pixel);
 		}
 		if (!done)
 		{
 			port_places_counts[2]++;
-			port_target_software(target, triangles, made, x0, y0, x1, y1, mask, pixel_on ? &pixel : NULL);
-			return 1;
+			port_target_software(target, triangles, made, x0, y0, x1, y1, mask, pixel_on ? pixel : NULL);
+			return;
 		}
 	}
 	port_target_counts.backend_draws++;
 	port_visibility_draw(2, 0);
+}
+
+/* a named draw (port_target_draw_named) by graphics_raster.c's
+   port_assemble_named: the cut triangles too, and every step of the list
+   above in one look at each different vertex. 1 when the draw is done
+   with; pixel and pixel_on: the draw's pixel state, begun here (-1 left
+   where it was not) */
+static int port_target_draw_corners(D3DPRIMITIVETYPE primitive, unsigned count, struct port_target const *target, DWORD mask,
+	struct port_pixel_state *pixel, int *pixel_on)
+{
+	DWORD at[4];
+	unsigned (*places)[3], made[5], left;
+	if (port_places_on() != 1 || !port_named_on() || !port_vulkan_weighs() || port_vulkan_checking() ||
+		D3D__RenderState[D3DRS_ZBIAS] || !port_primitive_culled(primitive) || count < 3)
+		return 0;
+	*pixel_on = port_pixel_begin(pixel);
+	port_viewport_rectangle(target, &at[0], &at[1], &at[2], &at[3]);
+	if (!port_assemble_named(primitive, port_named.vertices, port_named.used, port_named.room, port_named.order, count,
+		pixel, *pixel_on, at, &places, made))
+		return 0;
+	port_visibility_draw(1, made[1]);
+	port_target_counts.triangles += made[1];
+	left = made[0];
+	/* (port_places_inside's rule) */
+	if (port_outside_on() && made[2] && made[2] >= left / 8 && !(made[2] == left && port_visibility_serial()))
+	{
+		port_outside_counts[0] += made[2];
+		if (made[2] == left)
+		{
+			port_outside_counts[1]++;
+			return 1;
+		}
+		left = port_named_inside(left);
+	}
+	if (left)
+		port_target_give_places(port_named.vertices, places, left, made[4], target, at[0], at[1], at[2], at[3], mask, pixel,
+			*pixel_on);
 	return 1;
 }
 

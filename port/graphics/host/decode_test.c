@@ -1,0 +1,215 @@
+/* port/graphics/host/decode_test.c: a texture's texels as bytes
+   (graphics_pixel.c's port_sampler_decode_bytes, which the Vulkan backend
+   fills its images with) against the same texels as values
+   (port_sampler_decode, the software path's reads), a host C test of
+   test.py's (one folder down, so port/link.py, which links every C file one
+   level under port/, never takes it into the game). Random bytes read as
+   every format, swizzled and in rows, as flat textures, cube maps and a
+   volume's first slice, at every level and size, odd ones too: each byte
+   over its format's steps has to be the value, bit for bit. What has no such
+   bytes must say so and write nothing. Each check prints "PASS decode
+   <what>" or "FAIL decode <what>"; the counts follow on a line of their
+   own, with the time a texel took each way. */
+
+#define _GNU_SOURCE
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "../graphics.h"
+
+#define TEST_TEXTURES 1800        /* (a fixed seed: every run the same) */
+#define TEST_BYTES (4u << 20)     /* room for six faces of the largest side, with their levels */
+#define TEST_SIDE 256
+
+static unsigned long long test_state = 0x9e3779b97f4a7c15ull;
+
+static DWORD test_next(void)
+{
+	test_state ^= test_state << 13;
+	test_state ^= test_state >> 7;
+	test_state ^= test_state << 17;
+	return (DWORD)(test_state >> 11);
+}
+
+static int test_failures;
+
+static void test_check(char const *what, int good)
+{
+	printf("%s decode %s\n", good ? "PASS" : "FAIL", what);
+	if (!good)
+		test_failures++;
+}
+
+/* the formats, each with a channel's steps (red, green, blue, alpha; 0: no bytes) and a texel's or a block's bytes */
+static struct test_format
+{
+	DWORD format;
+	int red, green, blue, alpha;
+	DWORD bytes;
+	int linear;
+} const test_formats[] = {
+	{ 0x06, 255, 255, 255, 255, 4, 0 }, { 0x12, 255, 255, 255, 255, 4, 1 }, { 0x07, 255, 255, 255, 255, 4, 0 },
+	{ 0x1e, 255, 255, 255, 255, 4, 1 }, { 0x04, 15, 15, 15, 15, 2, 0 }, { 0x1d, 15, 15, 15, 15, 2, 1 },
+	{ 0x02, 31, 31, 31, 255, 2, 0 }, { 0x10, 31, 31, 31, 255, 2, 1 }, { 0x03, 31, 31, 31, 255, 2, 0 },
+	{ 0x1c, 31, 31, 31, 255, 2, 1 }, { 0x05, 31, 63, 31, 255, 2, 0 }, { 0x11, 31, 63, 31, 255, 2, 1 },
+	{ 0x00, 255, 255, 255, 255, 1, 0 }, { 0x13, 255, 255, 255, 255, 1, 1 }, { 0x01, 255, 255, 255, 255, 1, 0 },
+	{ 0x1b, 255, 255, 255, 255, 1, 1 }, { 0x19, 255, 255, 255, 255, 1, 0 }, { 0x1f, 255, 255, 255, 255, 1, 1 },
+	{ 0x1a, 255, 255, 255, 255, 2, 0 }, { 0x20, 255, 255, 255, 255, 2, 1 }, { 0x0b, 255, 255, 255, 255, 1, 0 },
+	{ 0x0c, 255, 255, 255, 255, 8, 0 }, { 0x0e, 255, 255, 255, 255, 16, 0 }, { 0x0f, 255, 255, 255, 255, 16, 0 },
+	{ 0x28, 0, 0, 0, 0, 2, 0 }, { 0x17, 0, 0, 0, 0, 2, 1 }, { 0x2e, 0, 0, 0, 0, 4, 0 },
+};
+#define TEST_FORMATS ((int)(sizeof(test_formats) / sizeof(test_formats[0])))
+
+static double test_seconds(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+}
+
+/* a level's bytes, and its pitch */
+static DWORD test_level(struct test_format const *f, struct port_sampler_level *level)
+{
+	int const blocks = f->format >= 0x0c && f->format <= 0x0f;
+	level->pitch = (blocks ? (level->width + 3) / 4 : level->width) * f->bytes;
+	level->size = level->slice = level->pitch * (blocks ? (level->height + 3) / 4 : level->height);
+	level->depth = 1;
+	return level->size;
+}
+
+int main(void)
+{
+	BYTE *memory = malloc(TEST_BYTES);
+	DWORD palette[256];
+	float *values = malloc(TEST_SIDE * TEST_SIDE * 4 * sizeof(float));
+	uint32_t *bytes = malloc((TEST_SIDE * TEST_SIDE + 1) * sizeof(*bytes));
+	unsigned long long texels = 0, wrong[TEST_FORMATS], levels = 0, refused = 0, untouched = 0, past = 0;
+	unsigned long seen[TEST_FORMATS];
+	double slow = 0.0, quick = 0.0;
+	int n, i;
+	if (!memory || !values || !bytes)
+		return 2;
+	for (n = 0; n < (int)(TEST_BYTES / 4); n++)
+		((DWORD *)(void *)memory)[n] = test_next();
+	memset(wrong, 0, sizeof(wrong));
+	memset(seen, 0, sizeof(seen));
+	for (n = 0; n < TEST_TEXTURES; n++)
+	{
+		int const which = n % TEST_FORMATS;
+		struct test_format const *f = &test_formats[which];
+		int const steps[4] = { f->red, f->green, f->blue, f->alpha }, blocks = f->format >= 0x0c && f->format <= 0x0f;
+		struct port_sampler s;
+		DWORD at = 0, level, face, faces, k;
+		memset(&s, 0, sizeof(s));
+		for (k = 0; k < TEST_BYTES / 256; k++)         /* some of it anew, blocks of two like colours among it */
+			((DWORD *)(void *)memory)[test_next() % (TEST_BYTES / 4)] = test_next() % 8 ? test_next() : 0x84108410u;
+		for (k = 0; k < 256; k++)
+			palette[k] = test_next();
+		s.on = 1;
+		s.kind = port_sampler_kind_of(f->format);
+		s.format = f->format;
+		s.bytes = blocks ? 0 : f->bytes;
+		s.linear = f->linear;
+		s.swizzled = !f->linear && !blocks;
+		s.palette = test_next() % 16 ? palette : NULL;
+		s.shadow_function = PORT_SHADOW_RAW;
+		s.cube = test_next() % 4 == 0;
+		faces = s.cube ? 6 : 1;
+		s.width = 1u << (test_next() % 9);
+		s.height = s.cube ? s.width : 1u << (test_next() % 9);
+		if (!s.swizzled && test_next() % 2)              /* only in rows or blocks: no power of two */
+			s.width = 1 + test_next() % TEST_SIDE;
+		s.depth = s.swizzled && !s.cube && s.width * s.height <= 4096 && test_next() % 4 == 0 ? 4 : 1;
+		s.mip_levels = s.linear || s.depth > 1 ? 1 : 1 + test_next() % 6;
+		for (level = 0; level < s.mip_levels; level++)
+		{
+			struct port_sampler_level *l = &s.mips[level];
+			l->width = s.width >> level ? s.width >> level : 1;
+			l->height = s.height >> level ? s.height >> level : 1;
+			l->offset = at;
+			at += test_level(f, l) * s.depth;
+			l->depth = s.depth;
+		}
+		s.pitch = s.mips[0].pitch;
+		s.size = s.mips[0].size;
+		s.slice = s.mips[0].slice;
+		s.face_bytes = at;
+		s.bits = memory + (test_next() % (TEST_BYTES - at * faces - 4) & ~3u);
+		seen[which]++;
+		for (level = 0; level < s.mip_levels; level++)
+			for (face = 0; face < faces; face++)
+			{
+				DWORD const count = s.mips[level].width * s.mips[level].height;
+				double a = test_seconds(), b, c;
+				int got;
+				port_sampler_decode(&s, level, face, values);
+				b = test_seconds();
+				memset(bytes, 0xa5, (count + 1) * sizeof(*bytes));
+				c = test_seconds();
+				got = port_sampler_decode_bytes(&s, level, face, bytes);
+				quick += test_seconds() - c;
+				slow += b - a;
+				levels++;
+				past += bytes[count] != 0xa5a5a5a5u;
+				if (!f->red)
+				{
+					refused += !got;
+					untouched += !got && bytes[0] == 0xa5a5a5a5u;
+					continue;
+				}
+				texels += count;
+				if (!got)
+				{
+					wrong[which] += count;
+					continue;
+				}
+				for (k = 0; k < count; k++)
+					for (i = 0; i < 4; i++)
+					{
+						float const value = (float)((bytes[k] >> (8 * i)) & 0xff) / (float)steps[i];
+						if (memcmp(&value, &values[4 * k + (DWORD)i], sizeof(value)) != 0)
+						{
+							wrong[which]++;
+							break;
+						}
+					}
+			}
+	}
+	for (i = 0, n = 0; i < TEST_FORMATS; i++)
+		if (wrong[i] || !seen[i])
+		{
+			printf("format 0x%lx: %llu texels differ in %lu textures\n", (unsigned long)test_formats[i].format, wrong[i], seen[i]);
+			n++;
+		}
+	test_check("every format's texels, at every level, face and first slice, are the values' own steps", n == 0 && texels > 1000000);
+	test_check("depths and signed pairs have none, and say so with nothing written", refused > 0 && refused == untouched);
+	test_check("nothing is written past a level's last texel", past == 0);
+	{
+		struct port_sampler s;
+		uint32_t mark = 0x5a5a5a5au;
+		memset(&s, 0, sizeof(s));
+		s.kind = port_sampler_kind_of(0x12);
+		s.bytes = 4;
+		s.bits = memory;
+		s.width = 4097;
+		s.height = 1;
+		s.pitch = 4097 * 4;
+		s.mip_levels = 1;
+		test_check("a level wider than the table of its columns is left to the other way",
+			!port_sampler_decode_bytes(&s, 0, 0, &mark) && mark == 0x5a5a5a5au);
+		s.width = 4;
+		s.volume = 1;
+		test_check("so is a volume", !port_sampler_decode_bytes(&s, 0, 0, &mark) && mark == 0x5a5a5a5au);
+		s.volume = 0;
+		s.signs = 1;
+		test_check("and a texture with a part under the colour sign", !port_sampler_decode_bytes(&s, 0, 0, &mark) &&
+			mark == 0x5a5a5a5au);
+	}
+	printf("random textures %d, %llu levels and faces, %llu texels: %.1f ns a texel as values, %.1f as bytes\n", TEST_TEXTURES,
+		levels, texels, 1e9 * slow / (double)texels, 1e9 * quick / (double)texels);
+	printf("done %d\n", test_failures);
+	return test_failures != 0;
+}

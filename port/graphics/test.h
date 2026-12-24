@@ -14,6 +14,15 @@ extern "C" int __cdecl usleep(unsigned int microseconds);
 
 static int test_failures;
 
+/* the end of a test's main: the backend gives its device back here, as the
+   game's exit has it do, before any exit-time function runs (graphics.h) */
+extern "C" void __cdecl port_vulkan_end(void);
+static inline int test_end(void)
+{
+	port_vulkan_end();
+	return test_failures != 0;
+}
+
 #define TEST_CHECK(call, what, condition) \
 	do { \
 		if (condition) \
@@ -194,6 +203,9 @@ extern "C" void __cdecl port_vulkan_depth_colour_counts(unsigned long counts[2])
    left to the memory, raw depths and depth words read again unchanged */
 extern "C" void __cdecl port_vulkan_shadow_raw_counts(unsigned long counts[4]);
 extern "C" unsigned long __cdecl port_vulkan_depth_carried(void);
+/* what a card may lack: compute shaders on its drawing queue, and the exact count of a visibility test's pixels */
+extern "C" int __cdecl port_vulkan_computes(void);
+extern "C" int __cdecl port_vulkan_queries_precise(void);
 /* round 352: textures compared with their kept copy at a draw, of them
    found changed, textures with no copy (hashed), bytes kept */
 extern "C" void __cdecl port_vulkan_texture_compare_counts(unsigned long counts[4]);
