@@ -2290,8 +2290,8 @@ long __stdcall sound_source_find_listener(s_sound_source_location const *source,
 }
 
 /* the milliseconds that sound takes for one world unit */
-extern real const g_45e634;
-real g_sound_delay_per_unit = g_45e634;
+extern real const g_sound_milliseconds_per_unit;
+real g_sound_delay_per_unit = g_sound_milliseconds_per_unit;
 
 /* Whether a sound would be heard: its definition can play, the random skip lets it through, a listener is in
    range and it is louder than -64 dB, which location flags 8 and 11 make unnecessary. The nearest listener

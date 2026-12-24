@@ -105,7 +105,7 @@ public:
 	virtual void process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *out);
 	virtual void release_contacts();
 	virtual void query(bool *result) { *result = false; }
-	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }
+	virtual void update_filter(void const *a, void const *b, void const *input) { callback_ignore_three_arguments(a, b, input); }
 	virtual s_havok_convex_contact_result find_contact(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, s_havok_convex_contact_candidate *out);
 
 	void havok_convex_update_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *out)

@@ -8,4 +8,4 @@ s_decibel_constant const g_sound_silence_db = { -64.0f };
 extern real const g_math_real_one = 1.0f;
 
 /* new_hud_warning_icons_draw multiplies the delay of a pulse by it. */
-extern real const g_45dc0c = 2.0f;
+extern real const g_hud_warning_flash_timer_scale = 2.0f;

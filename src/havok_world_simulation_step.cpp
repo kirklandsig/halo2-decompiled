@@ -269,7 +269,7 @@ public:
 	bool uses_separate_islands;
 	bool can_deactivate_islands;
 
-	void function_30fcb0(s_havok_step_timing const *description);
+	void havok_world_detect_collisions(s_havok_step_timing const *description);
 	void havok_world_integrate_islands(s_havok_step_timing const *description);
 	void havok_world_split_disconnected_islands();
 };
@@ -277,7 +277,7 @@ public:
 // As each active island finishes collision detection, its listeners receive the island and step
 // timing. The world processes pending merges and removals before it notifies the world listeners.
 // @retail 0x30fcb0
-void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *description_)
+void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing const *description_)
 {
 	havok_timer_try_append("LtSimulate");
 	{

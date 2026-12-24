@@ -14,25 +14,25 @@ extern char const g_map_shared_path_literal[] = "scenarios\\shared\\shared\\shar
 
 /* Constants that other files copy into globals of their own when the game starts. */
 extern real const g_real_math_two_pi = 6.28318548f;
-extern real const g_4408a4 = 0.075f;
+extern real const g_camera_secondary_axis_scale = 0.075f;
 extern real const g_real_math_lowest_float = -3.402823466e+38f;
-extern real const g_44aed4 = 3.402823466e+38f;
-extern real const g_45dbb4 = 0.00392156886f;
-extern real const g_45dc10 = 4.0f;
+extern real const g_real_math_highest_float = 3.402823466e+38f;
+extern real const g_visibility_byte_fraction_scale = 0.00392156886f;
+extern real const g_placement_default_leaf_radius = 4.0f;
 extern real const g_math_degrees_to_radians = 0.0174532924f;
-extern real const g_45dc98 = 40.0f;
-extern real const g_45dca8 = 0.166666672f;
-extern real const g_45dcd4 = 0.52359879f;
-extern real const g_45dcdc = 0.261799395f;
+extern real const g_placement_default_search_radius = 40.0f;
+extern real const g_particle_immediate_impact_fraction = 0.166666672f;
+extern real const g_ai_inner_radial_angle = 0.52359879f;
+extern real const g_player_look_pitch_threshold = 0.261799395f;
 extern real const g_math_real_pi = 3.14159274f;
-extern real const g_45df64 = 0.0078125f;
-extern real const g_45df78 = 0.0625f;
-extern real const g_45e098 = 1.91986215f;
-extern real const g_45e628 = 1.22173047f;
-extern real const g_45e634 = 8.96470642f;
-extern real const g_45e638 = 0.0349065848f;
-extern real const g_45e64c = 0.052359879f;
-extern real const g_45e650 = 0.959931076f;
+extern real const g_unit_animation_weight_scale = 0.0078125f;
+extern real const g_havok_mass_ratio_floor = 0.0625f;
+extern real const g_camera_first_person_fov_limit = 1.91986215f;
+extern real const g_view_fallback_horizontal_fov = 1.22173047f;
+extern real const g_sound_milliseconds_per_unit = 8.96470642f;
+extern real const g_character_flight_rest_threshold = 0.0349065848f;
+extern real const g_ai_forward_cone_half_angle = 0.052359879f;
+extern real const g_ai_outer_radial_angle = 0.959931076f;
 
 s_game_time_globals *g_game_time_globals;
 s_record_pool *g_object_headers;

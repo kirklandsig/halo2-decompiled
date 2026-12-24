@@ -363,9 +363,9 @@ static int read_blocks(struct reader *r, struct s_block_state *b, struct s_infla
     }
 }
 
-long __stdcall function_2ce9e0(struct s_block_state *, struct s_inflate_stream *, long)
-    __asm__("?function_2ce9e0@@YGJPAUs_block_state@@PAUs_inflate_stream@@J@Z");
-long __stdcall function_2ce9e0(struct s_block_state *b, struct s_inflate_stream *s, long result)
+long __stdcall zlib_block_decoder_run(struct s_block_state *, struct s_inflate_stream *, long)
+    __asm__("?zlib_block_decoder_run@@YGJPAUs_block_state@@PAUs_inflate_stream@@J@Z");
+long __stdcall zlib_block_decoder_run(struct s_block_state *b, struct s_inflate_stream *s, long result)
 {
     if (!b || !s || !b->tables || !b->window || b->window_end <= b->window ||
         (!s->output && s->output_size) || (!s->input && s->input_left))

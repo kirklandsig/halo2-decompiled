@@ -81,7 +81,7 @@ public:
 	virtual void is_symmetric(bool *result) { *result = false; }
 	virtual void update_filter(void const *a, void const *b, void const *input)
 	{
-		((c_havok_pair_cast_agent *)this)->function_2dae30(a, b, input);
+		((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(a, b, input);
 	}
 
 protected:

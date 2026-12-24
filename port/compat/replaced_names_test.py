@@ -30,9 +30,9 @@ long __attribute__((stdcall)) writer(unsigned char *, long *, unsigned char cons
 long __attribute__((stdcall)) writer(unsigned char *d, long *n, unsigned char const *s, long z, long l, void *a, void *r,
 	void *o) { return 42; }
 long __attribute__((stdcall)) first(void *s, long a, long b, long c, long d, long e, char const *v, long z)
-	__asm__("?function_2cb640@@YGJPAUs_deflate_stream@@JJJJJPBDJ@Z");
+	__asm__("?zlib_deflate_stream_initialize@@YGJPAUs_deflate_stream@@JJJJJPBDJ@Z");
 long __attribute__((stdcall)) first(void *s, long a, long b, long c, long d, long e, char const *v, long z) { return -77; }
-long __attribute__((stdcall)) second(void *s, long f) __asm__("?function_2cb960@@YGJPAUs_deflate_stream@@J@Z");
+long __attribute__((stdcall)) second(void *s, long f) __asm__("?zlib_deflate_stream_compress@@YGJPAUs_deflate_stream@@J@Z");
 long __attribute__((stdcall)) second(void *s, long f) { return -77; }
 int main(void)
 {

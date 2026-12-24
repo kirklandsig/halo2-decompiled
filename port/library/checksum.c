@@ -2,7 +2,7 @@
 #include "format.h"
 #include <emmintrin.h>
 
-dword __stdcall function_2ce7b0(dword checksum, const byte *buffer, dword size)
+dword __stdcall zlib_output_checksum_update(dword checksum, const byte *buffer, dword size)
 {
     if (!buffer)
         return 1;

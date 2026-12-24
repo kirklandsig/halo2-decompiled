@@ -25,19 +25,19 @@ typedef void *(__stdcall *film_allocate)(unsigned long);
 typedef void (__stdcall *film_release)(void *);
 int __stdcall BinkSetMemory(film_allocate allocate, film_release release)
     __asm__("?BinkSetMemory@@YGHP6GPAXK@ZP6GXPAX@Z@Z");
-void __stdcall select_sound(void *open, void *device) __asm__("?function_3e0450@@YGXPAX0@Z");
-void *__stdcall sound_opener(void *device) __asm__("?function_3e3c90@@YGPAXPAX@Z");
-void *__stdcall film_open(const char *name, unsigned long flags) __asm__("?function_3e0af0@@YGPAXPBDK@Z");
+void __stdcall select_sound(void *open, void *device) __asm__("?bink_register_sound_opener@@YGXPAX0@Z");
+void *__stdcall sound_opener(void *device) __asm__("?bink_on_direct_sound_open@@YGPAXPAX@Z");
+void *__stdcall film_open(const char *name, unsigned long flags) __asm__("?bink_open_movie@@YGPAXPBDK@Z");
 int __stdcall film_outputs(void *movie, unsigned long track, unsigned long *bins, unsigned long count)
-    __asm__("?function_3e2630@@YGHPAXKPAKK@Z");
+    __asm__("?bink_track_set_mix_bins@@YGHPAXKPAKK@Z");
 int __stdcall film_levels(void *movie, unsigned long track, unsigned long *bins, long *volumes, unsigned long count)
-    __asm__("?function_3e2680@@YGHPAXKPAKPAJK@Z");
-int __stdcall film_wait(void *movie) __asm__("?function_3e2330@@YGHPAX@Z");
-int __stdcall film_decode(void *movie) __asm__("?function_3e2870@@YGHPAX@Z");
-void __stdcall film_next(void *movie) __asm__("?function_3e2e50@@YGXPAX@Z");
+    __asm__("?bink_track_set_bin_volumes@@YGHPAXKPAKPAJK@Z");
+int __stdcall film_wait(void *movie) __asm__("?bink_is_frame_pending@@YGHPAX@Z");
+int __stdcall film_decode(void *movie) __asm__("?bink_decode_current_frame@@YGHPAX@Z");
+void __stdcall film_next(void *movie) __asm__("?bink_advance_movie_frame@@YGXPAX@Z");
 int __stdcall film_copy(void *movie, void *destination, long pitch, long height, long x, long y, unsigned long flags)
-    __asm__("?function_3e2830@@YGHPAX0JJJJK@Z");
-void __stdcall film_close(void *movie) __asm__("?function_3e2ff0@@YGXPAX@Z");
+    __asm__("?bink_copy_decoded_frame@@YGHPAX0JJJJK@Z");
+void __stdcall film_close(void *movie) __asm__("?bink_close_decoder@@YGXPAX@Z");
 
 /* what the game reads at the handle */
 struct record { uint32_t width, height, frames, number, last_number, rate, rate_divisor; };

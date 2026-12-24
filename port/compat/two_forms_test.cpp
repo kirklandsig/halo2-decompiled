@@ -168,7 +168,7 @@ s_tag_instance *g_tag_instances = port_tags;
 transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
 
 /* what the file's start-up line reads and the function below calls */
-extern real const g_45e628 = 1.0f;
+extern real const g_view_fallback_horizontal_fov = 1.0f;
 s_frame_storage g_frame_storage;
 s_render_frame_parameters g_frame_parameters;
 

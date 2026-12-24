@@ -45,11 +45,11 @@ struct s_deflate_stream
 };
 typedef char assert_deflate_stream_size[(sizeof(s_deflate_stream) == 0x38) ? 1 : -1];
 
-/* function_2cb640 sets a stream up, and function_2cb960 packs its input; flush 4 finishes the stream, and the
+/* zlib_deflate_stream_initialize sets a stream up, and zlib_deflate_stream_compress packs its input; flush 4 finishes the stream, and the
    result is 1 when all of it is written. */
-long __stdcall function_2cb640(s_deflate_stream *stream, long level, long method, long window_bits, long memory_level,
+long __stdcall zlib_deflate_stream_initialize(s_deflate_stream *stream, long level, long method, long window_bits, long memory_level,
 	long strategy, char const *version, long stream_size);
-long __stdcall function_2cb960(s_deflate_stream *stream, long flush);
+long __stdcall zlib_deflate_stream_compress(s_deflate_stream *stream, long flush);
 long zlib_deflate_stream_free(s_deflate_stream *stream);
 
 /* Packs source_size bytes of source into destination at the given level. destination_size holds the room on
@@ -68,10 +68,10 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	stream.allocate = allocate;
 	stream.release = release;
 	stream.opaque = opaque;
-	error = function_2cb640(&stream, level, 8, 15, 8, 0, "1.1.4", sizeof(stream));
+	error = zlib_deflate_stream_initialize(&stream, level, 8, 15, 8, 0, "1.1.4", sizeof(stream));
 	if (error != 0)
 		return error;
-	error = function_2cb960(&stream, 4);
+	error = zlib_deflate_stream_compress(&stream, 4);
 	if (error != 1)
 	{
 		zlib_deflate_stream_free(&stream);

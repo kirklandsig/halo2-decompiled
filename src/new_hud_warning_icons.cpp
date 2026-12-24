@@ -11,7 +11,7 @@
 struct s_new_hud_visibility_view;
 extern s_new_hud_visibility_view *g_new_hud_state;
 extern point3f *g_color_rgb_green;
-extern real const g_45dc0c;
+extern real const g_hud_warning_flash_timer_scale;
 
 struct s_shader_player_values
 {
@@ -51,7 +51,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
     long bitmap_tag, long bitmap_index, long shader_tag);
 
 // Draws the warning icons of a local player that flash or fade out, in a centered row 50 pixels below the
-// center anchor. An icon keeps its size while it fades, but the room it takes in the row closes. g_45dc0c is
+// center anchor. An icon keeps its size while it fades, but the room it takes in the row closes. g_hud_warning_flash_timer_scale is
 // 2.0, so the timer value is the part left of a half-second flash.
 // @retail 0x200462
 void new_hud_warning_icons_draw(long user_index)
@@ -135,7 +135,7 @@ void new_hud_warning_icons_draw(long user_index)
         g_interface_draw_inputs.marker_color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
         g_interface_draw_inputs.secondary_marker_color = *g_color_rgb_green;
         g_interface_draw_inputs.value18 = 0.0f;
-        g_interface_draw_inputs.icon_timer_fraction = (real)shown_pulse->delay * g_game_time_globals->rate * g_45dc0c;
+        g_interface_draw_inputs.icon_timer_fraction = (real)shown_pulse->delay * g_game_time_globals->rate * g_hud_warning_flash_timer_scale;
         g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(shown_pulse, false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
         interface_render_textured_widget((s_widget_quad const *)corners, &texture_bounds,
             *(long *)(shown_icon + 4), bitmap_index, *(long *)(shown_icon + 0xc));

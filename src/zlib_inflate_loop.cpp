@@ -10,7 +10,7 @@
 #define INFLATE_NEXT_BYTE(stream) ((stream)->input_left--, (stream)->total_input++, *(stream)->input++)
 
 /* Decodes the stream's blocks into its output. Returns 1 after the last block, -3 if the data is damaged. */
-long __stdcall function_2ce9e0(s_block_state *blocks, s_inflate_stream *stream, long result);
+long __stdcall zlib_block_decoder_run(s_block_state *blocks, s_inflate_stream *stream, long result);
 
 /* Inflates as much of the stream's input as it can. The state keeps the place, so a later call goes on where
    the input ran out. Returns 0 after some progress, 1 at the end of the stream, 2 if the data needs a preset
@@ -104,7 +104,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			stream->state->sub.marker = 0;
 			return -2;
 		case _inflate_block_data:
-			result = function_2ce9e0(stream->state->blocks, stream, result);
+			result = zlib_block_decoder_run(stream->state->blocks, stream, result);
 			if (result == -3)
 			{
 				stream->state->mode = _inflate_bad;

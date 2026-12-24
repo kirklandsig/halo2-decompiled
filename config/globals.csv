@@ -73,6 +73,7 @@ address,name,description
 004406f0,g_surface_lighting_ray_table,Gives four horizontal rays and a longer downward ray for sampling nearby surface lighting.
 0044074c,g_object_placement_limit_table,Reserves enough bits for the maximum number of scenario placements of each object type.
 004407f4,g_unit_action_melee_animation_table,Pairs each melee action with the first-person animation checked before a random strike is chosen.
+004408a4,g_camera_secondary_axis_scale,Holds the default scale of 0.075 for the last three camera axes.
 004408f8,g_unit_hit_animation_index_table,Maps each hit reaction to an index in the animation name list or NONE to skip the lookup.
 00440918,g_unit_hit_animation_set_table,Selects the base action for each hit reaction or leaves it unset for an overlay.
 00440938,g_unit_hit_animation_mode_table,Gives the optional mode override for a hit reaction when the unit is outside a seat.
@@ -177,10 +178,12 @@ address,name,description
 0044a9f8,g_virtual_keyboard_type_rules_table,Pairs each text entry type with its character restrictions and optional validation callback.
 0044ab7c,g_camera_director_update_table,Selects the free or orbit camera update callback for the current director mode.
 0044ab84,g_camera_director_state_table,Pairs the callbacks for setting and reporting view state for each director camera mode.
+0044ac18,g_particle_emitter_angle_epsilon,Holds the tolerance below which emitter yaw and pitch offsets count as zero.
 0044ad90,g_firing_position_pre_evaluator_table,Lists scoring callbacks and search type masks applied to all candidates before sorting.
 0044adf0,g_firing_position_post_evaluator_table,Lists visibility and access checks applied to ranked candidates for each search type.
 0044ae3c,g_actor_threat_alert_table,Maps the highest perceived threat level to the desired alert state before group and timing adjustments.
 0044ae58,g_actor_prop_notice_rate_table,"Selects no progress, a timed rate or instant detection by actor detection tier and prop priority."
+0044aed4,g_real_math_highest_float,"Holds the largest finite float used for camera limits, empty bounds and the initial obstacle distance."
 0044aee8,g_actor_default_team_table,Gives the fallback team for each actor type when the squad and unit supply no team.
 0044af3c,g_ai_direction_offset_scale_table,Scales the lateral offset for the center and two four-point rings of direction samples.
 0044af60,g_ai_direction_spread_scale_table,Scales the angle away from forward for the center and two four-point rings of samples.
@@ -255,6 +258,7 @@ address,name,description
 0044b54c,g_hs_object_wake_signature,Defines the command that takes an object out of its resting physics state.
 0044b560,g_hs_actor_firing_block_signature,Defines the command that sets the object flag preventing an actor from firing.
 0044b574,g_hs_actor_melee_restriction_signature,Defines the command that sets the object flag restricting melee attacks and blocking leaps.
+0044b588,g_hs_no_operation_68_signature,"Holds the types of script command 68, which does nothing in this version of the game."
 0044b598,g_hs_object_body_vitality_signature,Defines the query that returns body vitality as a real number for an object.
 0044b5ac,g_hs_object_shield_vitality_signature,Defines the query that returns shield vitality as a real number for an object.
 0044b5c0,g_hs_object_fade_signature,Defines the command that fades an object to a target value over a duration in seconds.
@@ -302,9 +306,13 @@ address,name,description
 0044b930,g_hs_can_see_flag_signature,Defines the query that tests whether any listed unit faces a cutscene flag within a given angle.
 0044b948,g_hs_object_distance_signature,"Defines the query that returns the shortest distance from an object to a list member, or -1."
 0044b95c,g_hs_flag_distance_signature,"Defines the query that returns the shortest distance from a cutscene flag to a list member, or -1."
+0044b970,g_hs_no_operation_116_signature,"Holds the types of script command 116, which does nothing in this version of the game."
 0044b980,g_hs_cluster_resources_signature,Binds three world coordinates to the command that requests resources for the cluster at that point.
 0044b998,g_hs_shader_resources_signature,Defines the command that requests the predicted resources listed in a shader.
 0044b9ac,g_hs_bitmap_resources_signature,Defines the command that requests textures for the bitmaps in a bitmap tag.
+0044b9c0,g_hs_no_operation_120_signature,"Holds the types of script command 120, which does nothing in this version of the game."
+0044b9d0,g_hs_no_operation_121_signature,"Holds the types of script command 121, which does nothing in this version of the game."
+0044b9e0,g_hs_no_operation_122_signature,"Holds the types of script command 122, which does nothing in this version of the game."
 0044b9f4,g_hs_objective_list_signature,Defines the query that returns a list of all objective items in the current game.
 0044ba04,g_hs_random_short_signature,Defines the function that draws a random short integer using two short integer bounds.
 0044ba18,g_hs_random_real_signature,Defines the function that draws a random real number between two supplied bounds.
@@ -312,6 +320,12 @@ address,name,description
 0044ba3c,g_hs_gravity_scale_signature,Defines the command that sets world gravity to a multiple of its default value.
 0044ba50,g_hs_medium_velocity_signature,Defines the command that sets the velocity of the surrounding medium from three real numbers.
 0044ba68,g_hs_physics_timeout_signature,Defines the command that sets the physics timer to a delay of zero to five seconds.
+0044ba7c,g_hs_no_operation_130_signature,"Holds the types of script command 130, which does nothing in this version of the game."
+0044ba8c,g_hs_no_operation_131_signature,"Holds the types of script command 131, which does nothing in this version of the game."
+0044baa0,g_hs_no_operation_132_signature,"Holds the types of script command 132, which does nothing in this version of the game."
+0044bab0,g_hs_no_operation_133_signature,"Holds the types of script command 133, which does nothing in this version of the game."
+0044bac0,g_hs_no_operation_134_signature,"Holds the types of script command 134, which does nothing in this version of the game."
+0044bad0,g_hs_no_operation_135_signature,"Holds the types of script command 135, which does nothing in this version of the game."
 0044bae0,g_hs_surface_breaking_signature,Defines the command that enables or disables damage to breakable surfaces.
 0044baf4,g_hs_restore_surfaces_signature,Defines the command that enables surface breaking and marks every breakable surface intact.
 0044bb04,g_hs_unit_play_recording_signature,Defines the command that starts a cutscene recording on a unit and returns whether playback began.
@@ -323,6 +337,43 @@ address,name,description
 0044bb7c,g_hs_set_object_camera_signature,"Binds an object, a marker name and a field of view to the object camera command."
 0044bb94,g_hs_clear_object_camera_signature,Defines the command that turns off the object camera and clears its target.
 0044bba4,g_hs_shadow_marker_signature,"Defines the command that adds, changes or removes a marker and radius for detailed object shadows."
+0044bbbc,g_hs_no_operation_147_signature,"Holds the types of script command 147, which does nothing in this version of the game."
+0044bbcc,g_hs_no_operation_148_signature,"Holds the types of script command 148, which does nothing in this version of the game."
+0044bbdc,g_hs_no_operation_149_signature,"Holds the types of script command 149, which does nothing in this version of the game."
+0044bbec,g_hs_no_operation_150_signature,"Holds the types of script command 150, which does nothing in this version of the game."
+0044bc04,g_hs_no_operation_151_signature,"Holds the types of script command 151, which does nothing in this version of the game."
+0044bc14,g_hs_no_operation_152_signature,"Holds the types of script command 152, which does nothing in this version of the game."
+0044bc28,g_hs_no_operation_153_signature,"Holds the types of script command 153, which does nothing in this version of the game."
+0044bc38,g_hs_no_operation_154_signature,"Holds the types of script command 154, which does nothing in this version of the game."
+0044bc50,g_hs_no_operation_155_signature,"Holds the types of script command 155, which does nothing in this version of the game."
+0044bc60,g_hs_no_operation_156_signature,"Holds the types of script command 156, which does nothing in this version of the game."
+0044bc78,g_hs_no_operation_157_signature,"Holds the types of script command 157, which does nothing in this version of the game."
+0044bc88,g_hs_no_operation_158_signature,"Holds the types of script command 158, which does nothing in this version of the game."
+0044bc9c,g_hs_no_operation_159_signature,"Holds the types of script command 159, which does nothing in this version of the game."
+0044bcac,g_hs_no_operation_160_signature,"Holds the types of script command 160, which does nothing in this version of the game."
+0044bcc8,g_hs_no_operation_161_signature,"Holds the types of script command 161, which does nothing in this version of the game."
+0044bcd8,g_hs_no_operation_162_signature,"Holds the types of script command 162, which does nothing in this version of the game."
+0044bcf0,g_hs_no_operation_163_signature,"Holds the types of script command 163, which does nothing in this version of the game."
+0044bd00,g_hs_no_operation_164_signature,"Holds the types of script command 164, which does nothing in this version of the game."
+0044bd14,g_hs_no_operation_165_signature,"Holds the types of script command 165, which does nothing in this version of the game."
+0044bd24,g_hs_no_operation_166_signature,"Holds the types of script command 166, which does nothing in this version of the game."
+0044bd38,g_hs_no_operation_167_signature,"Holds the types of script command 167, which does nothing in this version of the game."
+0044bd48,g_hs_no_operation_168_signature,"Holds the types of script command 168, which does nothing in this version of the game."
+0044bd5c,g_hs_no_operation_169_signature,"Holds the types of script command 169, which does nothing in this version of the game."
+0044bd6c,g_hs_no_operation_170_signature,"Holds the types of script command 170, which does nothing in this version of the game."
+0044bd80,g_hs_no_operation_171_signature,"Holds the types of script command 171, which does nothing in this version of the game."
+0044bd90,g_hs_no_operation_172_signature,"Holds the types of script command 172, which does nothing in this version of the game."
+0044bda4,g_hs_no_operation_173_signature,"Holds the types of script command 173, which does nothing in this version of the game."
+0044bdb8,g_hs_no_operation_174_signature,"Holds the types of script command 174, which does nothing in this version of the game."
+0044bdcc,g_hs_no_operation_175_signature,"Holds the types of script command 175, which does nothing in this version of the game."
+0044bde0,g_hs_no_operation_176_signature,"Holds the types of script command 176, which does nothing in this version of the game."
+0044bdf4,g_hs_no_operation_177_signature,"Holds the types of script command 177, which does nothing in this version of the game."
+0044be08,g_hs_no_operation_178_signature,"Holds the types of script command 178, which does nothing in this version of the game."
+0044be1c,g_hs_no_operation_179_signature,"Holds the types of script command 179, which does nothing in this version of the game."
+0044be30,g_hs_no_operation_180_signature,"Holds the types of script command 180, which does nothing in this version of the game."
+0044be48,g_hs_no_operation_181_signature,"Holds the types of script command 181, which does nothing in this version of the game."
+0044be60,g_hs_no_operation_182_signature,"Holds the types of script command 182, which does nothing in this version of the game."
+0044be78,g_hs_no_operation_183_signature,"Holds the types of script command 183, which does nothing in this version of the game."
 0044be8c,g_hs_scenery_play_animation_signature,"Binds scenery, an animation graph and a name to the command that plays the animation once."
 0044bea4,g_hs_scenery_loop_animation_signature,Defines the command that loops a named scenery animation from its first frame.
 0044bebc,g_hs_scenery_play_relative_signature,Defines the command that plays a scenery animation once relative to another object.
@@ -330,6 +381,7 @@ address,name,description
 0044beec,g_hs_scenery_start_frame_signature,Defines the command that plays a scenery animation once starting at a specified frame.
 0044bf04,g_hs_scenery_default_animation_signature,Defines the command that starts the default looping animation of a scenery object.
 0044bf18,g_hs_scenery_frames_left_signature,"Defines the query that returns the remaining scenery animation frames minus two, with a minimum of zero."
+0044bf2c,g_hs_no_operation_191_signature,"Holds the types of script command 191, which does nothing in this version of the game."
 0044bf40,g_hs_unit_export_alive_signature,Defines the script call that toggles the value a unit exports while alive.
 0044bf54,g_hs_unit_fade_camouflage_signature,"Specifies the unit, switch and duration for fading camouflage in or out."
 0044bf6c,g_hs_unit_unpark_signature,Defines the script call that plays the animation for leaving a parked pose.
@@ -384,6 +436,7 @@ address,name,description
 0044c384,g_hs_unit_weapon_equipped_signature,Defines the query that checks both hands of a unit for a given weapon definition.
 0044c398,g_hs_unit_second_aim_signature,Specifies a unit and the number of ticks to blend to its second aiming animation.
 0044c3ac,g_hs_unit_first_aim_signature,Specifies a unit and the number of ticks to blend to its first aiming animation.
+0044c3c0,g_hs_no_operation_246_signature,"Holds the types of script command 246, which does nothing in this version of the game."
 0044c3d4,g_hs_units_delete_drops_signature,Defines the call that marks listed units to delete items they would otherwise drop.
 0044c3e8,g_hs_units_hit_reactions_signature,Defines the switch that suppresses hit reactions for the units in an object list.
 0044c3fc,g_hs_unit_stop_motion_signature,Defines the call that clears unit velocity and sets or clears a motion flag.
@@ -407,10 +460,20 @@ address,name,description
 0044c574,g_hs_device_power_animation_signature,Defines the call that selects a named power animation for a device and reports success.
 0044c588,g_hs_device_animate_position_signature,"Specifies a target, timing and an option to keep velocity when animating device position."
 0044c5a4,g_hs_device_animate_power_signature,Specifies the target and timing for a device power change with acceleration and deceleration.
+0044c5c0,g_hs_no_operation_270_signature,"Holds the types of script command 270, which does nothing in this version of the game."
+0044c5d0,g_hs_no_operation_271_signature,"Holds the types of script command 271, which does nothing in this version of the game."
+0044c5e0,g_hs_no_operation_272_signature,"Holds the types of script command 272, which does nothing in this version of the game."
+0044c5f0,g_hs_no_operation_273_signature,"Holds the types of script command 273, which does nothing in this version of the game."
+0044c600,g_hs_no_operation_274_signature,"Holds the types of script command 274, which does nothing in this version of the game."
+0044c614,g_hs_no_operation_275_signature,"Holds the types of script command 275, which does nothing in this version of the game."
+0044c628,g_hs_no_operation_276_signature,"Holds the types of script command 276, which does nothing in this version of the game."
+0044c638,g_hs_no_operation_277_signature,"Holds the types of script command 277, which does nothing in this version of the game."
 0044c64c,g_hs_ai_set_enabled_signature,Defines the script call that turns AI on or off globally.
 0044c660,g_hs_ai_is_enabled_signature,Defines the query with no arguments that returns whether AI is enabled.
 0044c670,g_hs_ai_allow_grenades_signature,Defines the global switch that allows AI actors to throw grenades.
 0044c684,g_hs_ai_allow_vocalizations_signature,Defines the switch that allows AI speech requests and playback of queued lines.
+0044c698,g_hs_no_operation_282_signature,"Holds the types of script command 282, which does nothing in this version of the game."
+0044c6a8,g_hs_no_operation_283_signature,"Holds the types of script command 283, which does nothing in this version of the game."
 0044c6bc,g_hs_ai_get_object_signature,Declares an object result for the query that finds the unit of the first selected AI actor.
 0044c6d0,g_hs_ai_get_unit_signature,Declares a unit result for the query that finds the unit of the first selected AI actor.
 0044c6e4,g_hs_ai_attach_unit_signature,Defines the call that creates an actor for one unit and assigns it to a squad.
@@ -427,6 +490,8 @@ address,name,description
 0044c7c0,g_hs_ai_erase_signature,"Defines the call that removes selected actors, their units or swarms and unprotected squad vehicles."
 0044c7d4,g_hs_ai_erase_all_signature,Defines the call with no arguments that removes all AI actors and marks their units for deletion.
 0044c7e4,g_hs_ai_allow_cleanup_signature,Defines the switch that lets selected actors be removed when out of view.
+0044c7f8,g_hs_discard_inputs_300_signature,"Holds the types of script command 300, which only evaluates its inputs."
+0044c80c,g_hs_no_operation_301_signature,"Holds the types of script command 301, which does nothing in this version of the game."
 0044c81c,g_hs_ai_set_deaf_signature,Defines the switch that suppresses sound detection for the selected squads.
 0044c830,g_hs_ai_suppress_perception_signature,Defines the switch that disables object detection for selected squads or a single actor.
 0044c844,g_hs_ai_reveal_actors_signature,Defines the call that gives selected observers five seconds of higher detection priority for target actors.
@@ -443,8 +508,13 @@ address,name,description
 0044c920,g_hs_ai_relocate_disabled_signature,Defines the call that moves units that cannot activate to the nearest unused squad starting points.
 0044c934,g_hs_ai_replenish_signature,Defines the call that restores health and shields and replenishes grenades for selected actors.
 0044c948,g_hs_ai_keep_active_signature,Defines the switch that keeps selected squads awake outside active clusters.
+0044c95c,g_hs_command_318_signature,Holds the function and the types of script command 318.
+0044c970,g_hs_discard_inputs_319_signature,"Holds the types of script command 319, which only evaluates its inputs."
+0044c984,g_hs_no_operation_320_signature,"Holds the types of script command 320, which does nothing in this version of the game."
 0044c994,g_hs_ai_enable_pursuit_signature,Defines the switch that enables aggressive pursuit for selected actors and their units.
 0044c9a8,g_hs_ai_set_team_signature,Defines the script call that assigns a team to the selected squads.
+0044c9bc,g_hs_discard_inputs_323_signature,"Holds the types of script command 323, which only evaluates its inputs."
+0044c9d0,g_hs_command_324_signature,Holds the function and the types of script command 324.
 0044c9e4,g_hs_ai_combatants_signature,Defines the query that counts selected units engaged in combat.
 0044c9f8,g_hs_ai_population_signature,Defines the query that counts selected units including individual swarm creatures.
 0044ca0c,g_hs_ai_population_ratio_signature,Defines the query that divides the unit count by the number of selected actors.
@@ -457,6 +527,8 @@ address,name,description
 0044ca98,g_hs_ai_spawn_count_signature,Defines the query that sums actor spawns across the selected squads.
 0044caac,g_hs_ai_from_object_signature,Defines the query that returns the AI reference of the actor controlling an object.
 0044cac0,g_hs_ai_trigger_test_signature,Defines the boolean query that evaluates a named trigger for an AI selection.
+0044cad4,g_hs_command_337_signature,Holds the function and the types of script command 337.
+0044cae4,g_hs_no_operation_338_signature,"Holds the types of script command 338, which does nothing in this version of the game."
 0044caf4,g_hs_ai_actor_transport_signature,Defines the query that returns the vehicle carrying the selected actor.
 0044cb08,g_hs_ai_starting_vehicle_signature,Defines the query that returns the vehicle assigned to an AI starting location.
 0044cb1c,g_hs_ai_reserve_seat_signature,Defines the call that reserves or releases a vehicle seat by label and reports success.
@@ -475,6 +547,7 @@ address,name,description
 0044cc2c,g_hs_flock_deactivate_signature,Defines the call that marks a named flock inactive and reports whether it was found.
 0044cc40,g_hs_flock_create_signature,Defines the call that tries to create a flock by name and reports success.
 0044cc54,g_hs_flock_delete_signature,Defines the call that destroys a named flock and its members and reports success.
+0044cc68,g_hs_no_operation_357_signature,"Holds the types of script command 357, which does nothing in this version of the game."
 0044cc78,g_hs_ai_request_cover_signature,Defines the call that requests a cover pose from an actor and reports success.
 0044cc8c,g_hs_ai_speak_signature,Defines the call that plays a named line on the first selected actor and returns its length in ticks.
 0044cca0,g_hs_ai_address_player_signature,Defines the call that has an actor speak toward a player and returns the duration in ticks.
@@ -574,10 +647,17 @@ address,name,description
 0044d434,g_hs_camera_predict_frame_signature,Defines the script call that requests resources visible at a camera animation frame.
 0044d450,g_hs_camera_predict_point_signature,Defines the script call that requests resources visible from a cutscene camera point.
 0044d464,g_hs_camera_first_person_signature,Defines the script call that uses the first-person view of a specified unit.
+0044d478,g_hs_no_operation_457_signature,"Holds the types of script command 457, which does nothing in this version of the game."
+0044d48c,g_hs_no_operation_458_signature,"Holds the types of script command 458, which does nothing in this version of the game."
 0044d49c,g_hs_camera_duration_signature,Defines the query that returns the camera duration as a short count of script ticks.
 0044d4ac,g_hs_camera_view_angle_signature,Defines the script call that changes the field of view given an angle in degrees and a tick count.
 0044d4c0,g_hs_camera_constant_pan_signature,Defines the timed command that pans at constant speed to a single camera point.
 0044d4d4,g_hs_camera_profiled_pan_signature,"Defines a pan between two camera points with acceleration, deceleration and endpoint speeds."
+0044d4f4,g_hs_no_operation_463_signature,"Holds the types of script command 463, which does nothing in this version of the game."
+0044d504,g_hs_no_operation_464_signature,"Holds the types of script command 464, which does nothing in this version of the game."
+0044d514,g_hs_no_operation_465_signature,"Holds the types of script command 465, which does nothing in this version of the game."
+0044d528,g_hs_no_operation_466_signature,"Holds the types of script command 466, which does nothing in this version of the game."
+0044d53c,g_hs_no_operation_467_signature,"Holds the types of script command 467, which does nothing in this version of the game."
 0044d550,g_hs_game_clamped_difficulty_signature,Defines the query that reports campaign difficulty with a minimum of normal.
 0044d560,g_hs_game_difficulty_signature,Defines the query that returns the selected campaign difficulty or normal outside the campaign.
 0044d570,g_hs_game_focus_object_signature,Defines the script call that focuses the game on an object or clears focus if the object is absent.
@@ -616,10 +696,52 @@ address,name,description
 0044d794,g_hs_player_unlock_pitch_signature,Defines the command that removes both restrictions on pitch input.
 0044d7a4,g_hs_player_positive_zoom_signature,Defines the boolean query for positive zoom input since the last action reset.
 0044d7b4,g_hs_player_negative_zoom_signature,Defines the boolean query for negative zoom input since the last action reset.
+0044d7c4,g_hs_no_operation_506_signature,"Holds the types of script command 506, which does nothing in this version of the game."
+0044d7d8,g_hs_no_operation_507_signature,"Holds the types of script command 507, which does nothing in this version of the game."
 0044d7e8,g_hs_bsp_switch_index_signature,Defines the script command that requests a structure BSP switch by short integer index.
 0044d7fc,g_hs_bsp_switch_reference_signature,Defines the script command that requests a switch using a structure BSP argument.
 0044d810,g_hs_current_bsp_signature,Defines the query that returns the active structure BSP index as a short integer.
+0044d820,g_hs_no_operation_511_signature,"Holds the types of script command 511, which does nothing in this version of the game."
+0044d834,g_hs_no_operation_512_signature,"Holds the types of script command 512, which does nothing in this version of the game."
+0044d844,g_hs_no_operation_513_signature,"Holds the types of script command 513, which does nothing in this version of the game."
+0044d854,g_hs_no_operation_514_signature,"Holds the types of script command 514, which does nothing in this version of the game."
+0044d86c,g_hs_no_operation_515_signature,"Holds the types of script command 515, which does nothing in this version of the game."
+0044d888,g_hs_no_operation_516_signature,"Holds the types of script command 516, which does nothing in this version of the game."
+0044d89c,g_hs_no_operation_517_signature,"Holds the types of script command 517, which does nothing in this version of the game."
+0044d8b0,g_hs_no_operation_518_signature,"Holds the types of script command 518, which does nothing in this version of the game."
+0044d8c4,g_hs_no_operation_519_signature,"Holds the types of script command 519, which does nothing in this version of the game."
+0044d8d8,g_hs_no_operation_520_signature,"Holds the types of script command 520, which does nothing in this version of the game."
+0044d8e8,g_hs_no_operation_521_signature,"Holds the types of script command 521, which does nothing in this version of the game."
+0044d8f8,g_hs_no_operation_522_signature,"Holds the types of script command 522, which does nothing in this version of the game."
+0044d90c,g_hs_no_operation_523_signature,"Holds the types of script command 523, which does nothing in this version of the game."
+0044d920,g_hs_no_operation_524_signature,"Holds the types of script command 524, which does nothing in this version of the game."
+0044d934,g_hs_no_operation_525_signature,"Holds the types of script command 525, which does nothing in this version of the game."
+0044d948,g_hs_no_operation_526_signature,"Holds the types of script command 526, which does nothing in this version of the game."
+0044d95c,g_hs_no_operation_527_signature,"Holds the types of script command 527, which does nothing in this version of the game."
+0044d970,g_hs_no_operation_528_signature,"Holds the types of script command 528, which does nothing in this version of the game."
+0044d984,g_hs_no_operation_529_signature,"Holds the types of script command 529, which does nothing in this version of the game."
 0044d998,g_hs_game_speed_ramp_signature,"Defines the script call that takes an initial game speed, a target speed and a transition time."
+0044d9b0,g_hs_no_operation_531_signature,"Holds the types of script command 531, which does nothing in this version of the game."
+0044d9c0,g_hs_no_operation_532_signature,"Holds the types of script command 532, which does nothing in this version of the game."
+0044d9d0,g_hs_no_operation_533_signature,"Holds the types of script command 533, which does nothing in this version of the game."
+0044d9e0,g_hs_no_operation_534_signature,"Holds the types of script command 534, which does nothing in this version of the game."
+0044d9f0,g_hs_no_operation_535_signature,"Holds the types of script command 535, which does nothing in this version of the game."
+0044da00,g_hs_no_operation_536_signature,"Holds the types of script command 536, which does nothing in this version of the game."
+0044da10,g_hs_no_operation_537_signature,"Holds the types of script command 537, which does nothing in this version of the game."
+0044da20,g_hs_no_operation_538_signature,"Holds the types of script command 538, which does nothing in this version of the game."
+0044da30,g_hs_no_operation_539_signature,"Holds the types of script command 539, which does nothing in this version of the game."
+0044da44,g_hs_no_operation_540_signature,"Holds the types of script command 540, which does nothing in this version of the game."
+0044da54,g_hs_no_operation_541_signature,"Holds the types of script command 541, which does nothing in this version of the game."
+0044da64,g_hs_no_operation_542_signature,"Holds the types of script command 542, which does nothing in this version of the game."
+0044da74,g_hs_no_operation_543_signature,"Holds the types of script command 543, which does nothing in this version of the game."
+0044da88,g_hs_no_operation_544_signature,"Holds the types of script command 544, which does nothing in this version of the game."
+0044da9c,g_hs_no_operation_545_signature,"Holds the types of script command 545, which does nothing in this version of the game."
+0044dab0,g_hs_no_operation_546_signature,"Holds the types of script command 546, which does nothing in this version of the game."
+0044dac4,g_hs_no_operation_547_signature,"Holds the types of script command 547, which does nothing in this version of the game."
+0044dad8,g_hs_no_operation_548_signature,"Holds the types of script command 548, which does nothing in this version of the game."
+0044daec,g_hs_no_operation_549_signature,"Holds the types of script command 549, which does nothing in this version of the game."
+0044dafc,g_hs_no_operation_550_signature,"Holds the types of script command 550, which does nothing in this version of the game."
+0044db0c,g_hs_no_operation_551_signature,"Holds the types of script command 551, which does nothing in this version of the game."
 0044db20,g_hs_fade_from_color_signature,Defines the script call that fades from an RGB color to the game view over a given number of ticks.
 0044db38,g_hs_fade_to_color_signature,Defines the script call that fades the game view to an RGB color over a given number of ticks.
 0044db50,g_hs_cutscene_begin_signature,"Defines the command that starts a cutscene, suspends player control and shows the letterbox."
@@ -632,13 +754,27 @@ address,name,description
 0044dbcc,g_hs_cutscene_schedule_title_signature,Defines the script call that takes a cutscene title and a delay in seconds.
 0044dbe0,g_hs_cutscene_skip_placement_signature,Defines the command that controls whether a BSP load skips object placement during a cutscene.
 0044dbf4,g_hs_cutscene_show_subtitle_signature,Defines the script call that takes a subtitle string ID and a duration in seconds.
+0044dc08,g_hs_no_operation_564_signature,"Holds the types of script command 564, which does nothing in this version of the game."
+0044dc18,g_hs_no_operation_565_signature,"Holds the types of script command 565, which does nothing in this version of the game."
 0044dc2c,g_hs_game_finish_signature,Defines the command that advances the campaign or starts the multiplayer finish countdown.
 0044dc3c,g_hs_game_revert_countdown_signature,Defines the boolean command that starts or stops the countdown to a checkpoint revert.
 0044dc50,g_hs_game_request_revert_signature,Defines the command that asks the main loop to restore the last checkpoint.
 0044dc60,g_hs_game_shared_campaign_signature,Defines the boolean query that checks whether the current campaign has two players.
+0044dc70,g_hs_command_570_signature,Holds the function and the types of script command 570.
 0044dc80,g_hs_lights_set_switch_signature,Defines the call that sets the global light switch and records when it changes.
+0044dc94,g_hs_no_operation_572_signature,"Holds the types of script command 572, which does nothing in this version of the game."
+0044dca4,g_hs_no_operation_573_signature,"Holds the types of script command 573, which does nothing in this version of the game."
+0044dcb4,g_hs_no_operation_574_signature,"Holds the types of script command 574, which does nothing in this version of the game."
+0044dcc8,g_hs_no_operation_575_signature,"Holds the types of script command 575, which does nothing in this version of the game."
 0044dcdc,g_hs_load_default_core_signature,Defines the command that loads the default core save without a filename argument.
 0044dcec,g_hs_load_named_core_signature,Defines the command that requests loading a core save by filename.
+0044dd00,g_hs_no_operation_578_signature,"Holds the types of script command 578, which does nothing in this version of the game."
+0044dd10,g_hs_discard_inputs_579_signature,"Holds the types of script command 579, which only evaluates its inputs."
+0044dd24,g_hs_no_operation_580_signature,"Holds the types of script command 580, which does nothing in this version of the game."
+0044dd34,g_hs_no_operation_581_signature,"Holds the types of script command 581, which does nothing in this version of the game."
+0044dd48,g_hs_no_operation_582_signature,"Holds the types of script command 582, which does nothing in this version of the game."
+0044dd5c,g_hs_no_operation_583_signature,"Holds the types of script command 583, which does nothing in this version of the game."
+0044dd70,g_hs_no_operation_584_signature,"Holds the types of script command 584, which does nothing in this version of the game."
 0044dd80,g_hs_checkpoint_can_save_signature,Defines the boolean script query that checks whether the game can save a checkpoint.
 0044dd90,g_hs_checkpoint_projectile_check_signature,Defines the checkpoint query that requires no active projectiles and a clear player flag.
 0044dda0,g_hs_checkpoint_combat_check_signature,Defines the boolean query that checks whether combat threats are absent before a save.
@@ -648,6 +784,7 @@ address,name,description
 0044dde0,g_hs_checkpoint_force_signature,Defines the command that requests a checkpoint without waiting for the usual safety checks.
 0044ddf0,g_hs_checkpoint_is_pending_signature,Defines the query that tests whether a map save or checkpoint request is pending.
 0044de00,g_hs_checkpoint_is_current_signature,Defines the query that compares the saved game time with the current tick.
+0044de10,g_hs_no_operation_594_signature,"Holds the types of script command 594, which does nothing in this version of the game."
 0044de30,g_hs_sound_preload_signature,Defines the command that requests the first chunk of a sound.
 0044de44,g_hs_sound_play_multiple_signature,Defines the command that starts a given number of sound instances at the requested scale.
 0044de5c,g_hs_sound_play_impulse_signature,"Defines the impulse playback command that takes a sound, an object and a scale."
@@ -664,12 +801,18 @@ address,name,description
 0044df50,g_hs_looping_sound_fadeout_signature,Defines the command that requests a ten-millisecond fade to stop a looping sound.
 0044df64,g_hs_looping_sound_scale_signature,Defines the command that sets the scale of an active looping sound between zero and one.
 0044df78,g_hs_looping_sound_alternate_signature,Defines the command that switches a looping sound between normal and alternate playback.
+0044df8c,g_hs_no_operation_611_signature,"Holds the types of script command 611, which does nothing in this version of the game."
+0044df9c,g_hs_no_operation_612_signature,"Holds the types of script command 612, which does nothing in this version of the game."
+0044dfb0,g_hs_no_operation_613_signature,"Holds the types of script command 613, which does nothing in this version of the game."
+0044dfc4,g_hs_no_operation_614_signature,"Holds the types of script command 614, which does nothing in this version of the game."
 0044dfd8,g_hs_sound_class_gain_signature,Defines the command that fades sound classes selected by name to a specified linear gain.
 0044dff0,g_hs_sound_class_decibels_signature,Defines the command that fades sound classes selected by name to a level given in decibels.
 0044e008,g_hs_sound_class_ducking_signature,Defines the command that switches ambience ducking on or off for sound classes selected by name.
+0044e01c,g_hs_no_operation_618_signature,"Holds the types of script command 618, which does nothing in this version of the game."
 0044e030,g_hs_sound_effect_start_signature,Defines the command that starts a named sound effect at full scale and ignores its real argument.
 0044e044,g_hs_sound_effect_scale_signature,Defines the command that changes the active sound effect scale when its label matches the supplied ID.
 0044e058,g_hs_vehicle_fixed_motion_signature,Defines the command that takes a vehicle and a boolean to switch fixed motion on or off.
+0044e06c,g_hs_command_622_signature,Holds the function and the types of script command 622.
 0044e080,g_hs_biped_ragdoll_death_signature,Defines the command that wakes a biped and requests death with the ragdoll override set.
 0044e094,g_hs_hud_fade_signature,Defines the command that fades the HUD to a target level over a duration in seconds.
 0044e0a8,g_hs_hud_visibility_signature,Defines the command that sets the new HUD visibility flag and returns its new value.
@@ -691,11 +834,26 @@ address,name,description
 0044e1e8,g_hs_player_unmark_object_signature,Defines the command that removes an object waypoint for the player controlling a unit.
 0044e1fc,g_hs_team_unmark_flag_signature,Defines the command that removes a cutscene flag waypoint for local players on a team.
 0044e210,g_hs_team_unmark_object_signature,Defines the command that removes an object waypoint for local players on a team.
+0044e224,g_hs_no_operation_644_signature,"Holds the types of script command 644, which does nothing in this version of the game."
+0044e234,g_hs_no_operation_645_signature,"Holds the types of script command 645, which does nothing in this version of the game."
+0044e248,g_hs_no_operation_646_signature,"Holds the types of script command 646, which does nothing in this version of the game."
+0044e25c,g_hs_no_operation_647_signature,"Holds the types of script command 647, which does nothing in this version of the game."
+0044e270,g_hs_no_operation_648_signature,"Holds the types of script command 648, which does nothing in this version of the game."
+0044e280,g_hs_no_operation_649_signature,"Holds the types of script command 649, which does nothing in this version of the game."
+0044e290,g_hs_no_operation_650_signature,"Holds the types of script command 650, which does nothing in this version of the game."
 0044e2a0,g_hs_camera_shake_translation_signature,Defines the command that sets the three translation amplitudes for camera shake.
 0044e2b8,g_hs_camera_shake_rotation_signature,"Defines the command that sets camera shake amplitudes for yaw, pitch and roll in degrees."
 0044e2d0,g_hs_camera_shake_rumble_signature,Defines the command that sets both controller motor strengths for camera shake.
 0044e2e4,g_hs_camera_shake_start_signature,Defines the command that builds camera shake to a target strength over a given number of seconds.
 0044e2f8,g_hs_camera_shake_stop_signature,Defines the command that fades camera shake to zero over a given number of seconds.
+0044e30c,g_hs_no_operation_656_signature,"Holds the types of script command 656, which does nothing in this version of the game."
+0044e320,g_hs_no_operation_657_signature,"Holds the types of script command 657, which does nothing in this version of the game."
+0044e334,g_hs_no_operation_658_signature,"Holds the types of script command 658, which does nothing in this version of the game."
+0044e348,g_hs_no_operation_659_signature,"Holds the types of script command 659, which does nothing in this version of the game."
+0044e35c,g_hs_no_operation_660_signature,"Holds the types of script command 660, which does nothing in this version of the game."
+0044e370,g_hs_no_operation_661_signature,"Holds the types of script command 661, which does nothing in this version of the game."
+0044e384,g_hs_no_operation_662_signature,"Holds the types of script command 662, which does nothing in this version of the game."
+0044e398,g_hs_no_operation_663_signature,"Holds the types of script command 663, which does nothing in this version of the game."
 0044e3ac,g_hs_hud_clear_messages_signature,Defines the command that clears queued HUD messages for all local players.
 0044e3bc,g_hs_hud_set_tutorial_signature,Defines the command that selects a HUD message by index when tutorials are enabled.
 0044e3d0,g_hs_hud_start_message_signature,Defines the command that starts the display and fade timer for a HUD message.
@@ -705,6 +863,37 @@ address,name,description
 0044e424,g_hs_hud_timer_enable_signature,Defines the command that enables or disables the HUD timer with a boolean argument.
 0044e438,g_hs_hud_timer_pause_signature,Defines the command that pauses or resumes the HUD countdown.
 0044e44c,g_hs_hud_timer_remaining_signature,Defines the query that returns the remaining HUD time in thirtieths of a second as a short integer.
+0044e45c,g_hs_no_operation_673_signature,"Holds the types of script command 673, which does nothing in this version of the game."
+0044e470,g_hs_no_operation_674_signature,"Holds the types of script command 674, which does nothing in this version of the game."
+0044e484,g_hs_no_operation_675_signature,"Holds the types of script command 675, which does nothing in this version of the game."
+0044e494,g_hs_no_operation_676_signature,"Holds the types of script command 676, which does nothing in this version of the game."
+0044e4a8,g_hs_no_operation_677_signature,"Holds the types of script command 677, which does nothing in this version of the game."
+0044e4b8,g_hs_no_operation_678_signature,"Holds the types of script command 678, which does nothing in this version of the game."
+0044e4cc,g_hs_no_operation_679_signature,"Holds the types of script command 679, which does nothing in this version of the game."
+0044e4e0,g_hs_no_operation_680_signature,"Holds the types of script command 680, which does nothing in this version of the game."
+0044e4f0,g_hs_no_operation_681_signature,"Holds the types of script command 681, which does nothing in this version of the game."
+0044e504,g_hs_no_operation_682_signature,"Holds the types of script command 682, which does nothing in this version of the game."
+0044e518,g_hs_no_operation_683_signature,"Holds the types of script command 683, which does nothing in this version of the game."
+0044e528,g_hs_no_operation_684_signature,"Holds the types of script command 684, which does nothing in this version of the game."
+0044e538,g_hs_no_operation_685_signature,"Holds the types of script command 685, which does nothing in this version of the game."
+0044e550,g_hs_no_operation_686_signature,"Holds the types of script command 686, which does nothing in this version of the game."
+0044e56c,g_hs_no_operation_687_signature,"Holds the types of script command 687, which does nothing in this version of the game."
+0044e57c,g_hs_no_operation_688_signature,"Holds the types of script command 688, which does nothing in this version of the game."
+0044e590,g_hs_no_operation_689_signature,"Holds the types of script command 689, which does nothing in this version of the game."
+0044e5a8,g_hs_no_operation_690_signature,"Holds the types of script command 690, which does nothing in this version of the game."
+0044e5c0,g_hs_no_operation_691_signature,"Holds the types of script command 691, which does nothing in this version of the game."
+0044e5dc,g_hs_no_operation_692_signature,"Holds the types of script command 692, which does nothing in this version of the game."
+0044e5f8,g_hs_no_operation_693_signature,"Holds the types of script command 693, which does nothing in this version of the game."
+0044e610,g_hs_no_operation_694_signature,"Holds the types of script command 694, which does nothing in this version of the game."
+0044e628,g_hs_no_operation_695_signature,"Holds the types of script command 695, which does nothing in this version of the game."
+0044e640,g_hs_no_operation_696_signature,"Holds the types of script command 696, which does nothing in this version of the game."
+0044e658,g_hs_no_operation_697_signature,"Holds the types of script command 697, which does nothing in this version of the game."
+0044e670,g_hs_no_operation_698_signature,"Holds the types of script command 698, which does nothing in this version of the game."
+0044e688,g_hs_no_operation_699_signature,"Holds the types of script command 699, which does nothing in this version of the game."
+0044e6a0,g_hs_no_operation_700_signature,"Holds the types of script command 700, which does nothing in this version of the game."
+0044e6b8,g_hs_no_operation_701_signature,"Holds the types of script command 701, which does nothing in this version of the game."
+0044e6cc,g_hs_no_operation_702_signature,"Holds the types of script command 702, which does nothing in this version of the game."
+0044e6dc,g_hs_no_operation_703_signature,"Holds the types of script command 703, which does nothing in this version of the game."
 0044e6ec,g_hs_effect_channel_scale_signature,Defines the command that sets one of four screen effect scales by index.
 0044e700,g_hs_effect_begin_signature,Defines the command that enables timed screen effects and clears their output on first use or by request.
 0044e714,g_hs_effect_depth_blur_signature,Defines the command that sets a focus distance and two independently timed blur transitions.
@@ -721,19 +910,133 @@ address,name,description
 0044e800,g_hs_effect_animate_value_signature,"Defines script function 717, which moves an indexed effect value to a target over a specified duration."
 0044e818,g_hs_set_paired_flags_signature,"Defines script function 718, which stores its two boolean arguments in separate global flags."
 0044e82c,g_hs_discard_three_reals_signature,"Defines script function 719, which evaluates three real arguments and discards their values."
+0044e844,g_hs_no_operation_720_signature,"Holds the types of script command 720, which does nothing in this version of the game."
+0044e860,g_hs_no_operation_721_signature,"Holds the types of script command 721, which does nothing in this version of the game."
+0044e874,g_hs_command_722_signature,Holds the function and the types of script command 722.
 0044e884,g_hs_discard_long_signature,"Defines script function 723, which evaluates one long integer argument and discards its value."
+0044e898,g_hs_no_operation_724_signature,"Holds the types of script command 724, which does nothing in this version of the game."
+0044e8a8,g_hs_no_operation_725_signature,"Holds the types of script command 725, which does nothing in this version of the game."
 0044e8bc,g_hs_player_invert_look_signature,"Defines script function 726, which sets look inversion for the first local player and requests a profile save."
 0044e8d0,g_hs_is_look_inverted_signature,"Defines script function 727, which reports whether the first local player uses inverted look."
+0044e8e0,g_hs_no_operation_728_signature,"Holds the types of script command 728, which does nothing in this version of the game."
 0044e8f4,g_hs_player_selected_level_signature,"Defines script function 729, which returns the campaign level selected in the specified profile slot."
+0044e908,g_hs_no_operation_730_signature,"Holds the types of script command 730, which does nothing in this version of the game."
+0044e918,g_hs_no_operation_731_signature,"Holds the types of script command 731, which does nothing in this version of the game."
+0044e92c,g_hs_no_operation_732_signature,"Holds the types of script command 732, which does nothing in this version of the game."
+0044e940,g_hs_no_operation_733_signature,"Holds the types of script command 733, which does nothing in this version of the game."
+0044e954,g_hs_no_operation_734_signature,"Holds the types of script command 734, which does nothing in this version of the game."
+0044e968,g_hs_no_operation_735_signature,"Holds the types of script command 735, which does nothing in this version of the game."
+0044e978,g_hs_no_operation_736_signature,"Holds the types of script command 736, which does nothing in this version of the game."
+0044e98c,g_hs_no_operation_737_signature,"Holds the types of script command 737, which does nothing in this version of the game."
+0044e9a0,g_hs_no_operation_738_signature,"Holds the types of script command 738, which does nothing in this version of the game."
+0044e9b4,g_hs_no_operation_739_signature,"Holds the types of script command 739, which does nothing in this version of the game."
+0044e9c8,g_hs_no_operation_740_signature,"Holds the types of script command 740, which does nothing in this version of the game."
+0044e9dc,g_hs_no_operation_741_signature,"Holds the types of script command 741, which does nothing in this version of the game."
+0044e9f0,g_hs_no_operation_742_signature,"Holds the types of script command 742, which does nothing in this version of the game."
+0044ea04,g_hs_no_operation_743_signature,"Holds the types of script command 743, which does nothing in this version of the game."
+0044ea18,g_hs_no_operation_744_signature,"Holds the types of script command 744, which does nothing in this version of the game."
+0044ea2c,g_hs_no_operation_745_signature,"Holds the types of script command 745, which does nothing in this version of the game."
+0044ea40,g_hs_no_operation_746_signature,"Holds the types of script command 746, which does nothing in this version of the game."
+0044ea54,g_hs_no_operation_747_signature,"Holds the types of script command 747, which does nothing in this version of the game."
+0044ea68,g_hs_no_operation_748_signature,"Holds the types of script command 748, which does nothing in this version of the game."
+0044ea80,g_hs_no_operation_749_signature,"Holds the types of script command 749, which does nothing in this version of the game."
 0044ea94,g_hs_objectives_reset_signature,"Defines script function 750, which resets all five mission objectives to hidden."
 0044eaa4,g_hs_objectives_reveal_through_signature,"Defines script function 751, which reveals hidden mission objectives through the supplied index."
 0044eab8,g_hs_objectives_complete_through_signature,"Defines script function 752, which marks all objectives through the supplied index as complete."
 0044eacc,g_hs_disable_controller_rumble_signature,"Defines script function 753, which sets whether to suppress controller vibration."
+0044eae0,g_hs_no_operation_754_signature,"Holds the types of script command 754, which does nothing in this version of the game."
+0044eaf0,g_hs_no_operation_755_signature,"Holds the types of script command 755, which does nothing in this version of the game."
+0044eb04,g_hs_no_operation_756_signature,"Holds the types of script command 756, which does nothing in this version of the game."
+0044eb14,g_hs_no_operation_757_signature,"Holds the types of script command 757, which does nothing in this version of the game."
+0044eb24,g_hs_no_operation_758_signature,"Holds the types of script command 758, which does nothing in this version of the game."
+0044eb34,g_hs_no_operation_759_signature,"Holds the types of script command 759, which does nothing in this version of the game."
+0044eb44,g_hs_no_operation_760_signature,"Holds the types of script command 760, which does nothing in this version of the game."
+0044eb54,g_hs_no_operation_761_signature,"Holds the types of script command 761, which does nothing in this version of the game."
+0044eb64,g_hs_no_operation_762_signature,"Holds the types of script command 762, which does nothing in this version of the game."
+0044eb74,g_hs_no_operation_763_signature,"Holds the types of script command 763, which does nothing in this version of the game."
+0044eb88,g_hs_no_operation_764_signature,"Holds the types of script command 764, which does nothing in this version of the game."
+0044eb9c,g_hs_no_operation_765_signature,"Holds the types of script command 765, which does nothing in this version of the game."
+0044ebb0,g_hs_no_operation_766_signature,"Holds the types of script command 766, which does nothing in this version of the game."
+0044ebc4,g_hs_no_operation_767_signature,"Holds the types of script command 767, which does nothing in this version of the game."
+0044ebd8,g_hs_no_operation_768_signature,"Holds the types of script command 768, which does nothing in this version of the game."
+0044ebe8,g_hs_no_operation_769_signature,"Holds the types of script command 769, which does nothing in this version of the game."
+0044ebf8,g_hs_no_operation_770_signature,"Holds the types of script command 770, which does nothing in this version of the game."
+0044ec08,g_hs_no_operation_771_signature,"Holds the types of script command 771, which does nothing in this version of the game."
+0044ec1c,g_hs_no_operation_772_signature,"Holds the types of script command 772, which does nothing in this version of the game."
+0044ec30,g_hs_no_operation_773_signature,"Holds the types of script command 773, which does nothing in this version of the game."
+0044ec44,g_hs_no_operation_774_signature,"Holds the types of script command 774, which does nothing in this version of the game."
+0044ec58,g_hs_no_operation_775_signature,"Holds the types of script command 775, which does nothing in this version of the game."
+0044ec6c,g_hs_no_operation_776_signature,"Holds the types of script command 776, which does nothing in this version of the game."
+0044ec80,g_hs_no_operation_777_signature,"Holds the types of script command 777, which does nothing in this version of the game."
+0044ec90,g_hs_no_operation_778_signature,"Holds the types of script command 778, which does nothing in this version of the game."
 0044eca4,g_hs_movie_play_credits_signature,"Defines script function 779, which takes no arguments and requests playback of the credits movie."
 0044ecb4,g_hs_movie_ticks_remaining_signature,"Defines script function 780, which returns the movie time left in thirtieths of a second."
 0044ecc4,g_hs_discard_real_signature,"Defines script function 781, which evaluates one real argument and discards its value."
 0044ecd8,g_hs_sound_mixbin_headroom_signature,"Defines script function 782, which takes a mix bin index and a headroom setting clamped to 0 through 7."
+0044ecec,g_hs_no_operation_783_signature,"Holds the types of script command 783, which does nothing in this version of the game."
+0044ed00,g_hs_no_operation_784_signature,"Holds the types of script command 784, which does nothing in this version of the game."
+0044ed14,g_hs_no_operation_785_signature,"Holds the types of script command 785, which does nothing in this version of the game."
+0044ed28,g_hs_no_operation_786_signature,"Holds the types of script command 786, which does nothing in this version of the game."
+0044ed3c,g_hs_no_operation_787_signature,"Holds the types of script command 787, which does nothing in this version of the game."
+0044ed4c,g_hs_no_operation_788_signature,"Holds the types of script command 788, which does nothing in this version of the game."
+0044ed60,g_hs_no_operation_789_signature,"Holds the types of script command 789, which does nothing in this version of the game."
+0044ed70,g_hs_no_operation_790_signature,"Holds the types of script command 790, which does nothing in this version of the game."
+0044ed80,g_hs_no_operation_791_signature,"Holds the types of script command 791, which does nothing in this version of the game."
+0044ed94,g_hs_no_operation_792_signature,"Holds the types of script command 792, which does nothing in this version of the game."
+0044eda8,g_hs_no_operation_793_signature,"Holds the types of script command 793, which does nothing in this version of the game."
+0044edbc,g_hs_no_operation_794_signature,"Holds the types of script command 794, which does nothing in this version of the game."
+0044edcc,g_hs_no_operation_795_signature,"Holds the types of script command 795, which does nothing in this version of the game."
+0044eddc,g_hs_no_operation_796_signature,"Holds the types of script command 796, which does nothing in this version of the game."
+0044edec,g_hs_no_operation_797_signature,"Holds the types of script command 797, which does nothing in this version of the game."
+0044edfc,g_hs_no_operation_798_signature,"Holds the types of script command 798, which does nothing in this version of the game."
+0044ee10,g_hs_no_operation_799_signature,"Holds the types of script command 799, which does nothing in this version of the game."
+0044ee24,g_hs_no_operation_800_signature,"Holds the types of script command 800, which does nothing in this version of the game."
+0044ee34,g_hs_no_operation_801_signature,"Holds the types of script command 801, which does nothing in this version of the game."
+0044ee48,g_hs_no_operation_802_signature,"Holds the types of script command 802, which does nothing in this version of the game."
+0044ee5c,g_hs_no_operation_803_signature,"Holds the types of script command 803, which does nothing in this version of the game."
+0044ee70,g_hs_no_operation_804_signature,"Holds the types of script command 804, which does nothing in this version of the game."
+0044ee80,g_hs_no_operation_805_signature,"Holds the types of script command 805, which does nothing in this version of the game."
+0044ee90,g_hs_no_operation_806_signature,"Holds the types of script command 806, which does nothing in this version of the game."
+0044eea0,g_hs_no_operation_807_signature,"Holds the types of script command 807, which does nothing in this version of the game."
+0044eeb0,g_hs_no_operation_808_signature,"Holds the types of script command 808, which does nothing in this version of the game."
+0044eecc,g_hs_no_operation_809_signature,"Holds the types of script command 809, which does nothing in this version of the game."
+0044eee8,g_hs_no_operation_810_signature,"Holds the types of script command 810, which does nothing in this version of the game."
+0044eef8,g_hs_no_operation_811_signature,"Holds the types of script command 811, which does nothing in this version of the game."
+0044ef0c,g_hs_no_operation_812_signature,"Holds the types of script command 812, which does nothing in this version of the game."
+0044ef20,g_hs_no_operation_813_signature,"Holds the types of script command 813, which does nothing in this version of the game."
+0044ef34,g_hs_no_operation_814_signature,"Holds the types of script command 814, which does nothing in this version of the game."
+0044ef48,g_hs_no_operation_815_signature,"Holds the types of script command 815, which does nothing in this version of the game."
+0044ef5c,g_hs_no_operation_816_signature,"Holds the types of script command 816, which does nothing in this version of the game."
+0044ef70,g_hs_no_operation_817_signature,"Holds the types of script command 817, which does nothing in this version of the game."
+0044ef84,g_hs_no_operation_818_signature,"Holds the types of script command 818, which does nothing in this version of the game."
+0044ef98,g_hs_no_operation_819_signature,"Holds the types of script command 819, which does nothing in this version of the game."
+0044efac,g_hs_no_operation_820_signature,"Holds the types of script command 820, which does nothing in this version of the game."
+0044efc0,g_hs_no_operation_821_signature,"Holds the types of script command 821, which does nothing in this version of the game."
+0044efd0,g_hs_no_operation_822_signature,"Holds the types of script command 822, which does nothing in this version of the game."
+0044efe0,g_hs_no_operation_823_signature,"Holds the types of script command 823, which does nothing in this version of the game."
+0044eff4,g_hs_no_operation_824_signature,"Holds the types of script command 824, which does nothing in this version of the game."
+0044f008,g_hs_no_operation_825_signature,"Holds the types of script command 825, which does nothing in this version of the game."
+0044f01c,g_hs_no_operation_826_signature,"Holds the types of script command 826, which does nothing in this version of the game."
+0044f030,g_hs_no_operation_827_signature,"Holds the types of script command 827, which does nothing in this version of the game."
+0044f044,g_hs_no_operation_828_signature,"Holds the types of script command 828, which does nothing in this version of the game."
+0044f058,g_hs_no_operation_829_signature,"Holds the types of script command 829, which does nothing in this version of the game."
+0044f068,g_hs_no_operation_830_signature,"Holds the types of script command 830, which does nothing in this version of the game."
+0044f07c,g_hs_no_operation_831_signature,"Holds the types of script command 831, which does nothing in this version of the game."
+0044f090,g_hs_no_operation_832_signature,"Holds the types of script command 832, which does nothing in this version of the game."
+0044f0a4,g_hs_no_operation_833_signature,"Holds the types of script command 833, which does nothing in this version of the game."
+0044f0b8,g_hs_no_operation_834_signature,"Holds the types of script command 834, which does nothing in this version of the game."
+0044f0cc,g_hs_no_operation_835_signature,"Holds the types of script command 835, which does nothing in this version of the game."
 0044f0e0,g_hs_object_list_children_signature,"Defines script function 836, which lists descendants of an object with an optional definition filter."
+0044f0f4,g_hs_no_operation_837_signature,"Holds the types of script command 837, which does nothing in this version of the game."
+0044f108,g_hs_no_operation_838_signature,"Holds the types of script command 838, which does nothing in this version of the game."
+0044f11c,g_hs_no_operation_839_signature,"Holds the types of script command 839, which does nothing in this version of the game."
+0044f130,g_hs_no_operation_840_signature,"Holds the types of script command 840, which does nothing in this version of the game."
+0044f144,g_hs_no_operation_841_signature,"Holds the types of script command 841, which does nothing in this version of the game."
+0044f158,g_hs_no_operation_842_signature,"Holds the types of script command 842, which does nothing in this version of the game."
+0044f16c,g_hs_no_operation_843_signature,"Holds the types of script command 843, which does nothing in this version of the game."
+0044f184,g_hs_no_operation_844_signature,"Holds the types of script command 844, which does nothing in this version of the game."
+0044f198,g_hs_no_operation_845_signature,"Holds the types of script command 845, which does nothing in this version of the game."
+0044f1b0,g_hs_no_operation_846_signature,"Holds the types of script command 846, which does nothing in this version of the game."
 0044f1c0,g_hs_interpolator_start_signature,Defines the script call that starts a named interpolator with a target value and duration.
 0044f1d8,g_hs_interpolator_start_eased_signature,Defines the script call that starts a named interpolator with cosine easing.
 0044f1f0,g_hs_interpolator_stop_signature,Defines the script call that stops a named interpolator and returns its index.
@@ -755,9 +1058,11 @@ address,name,description
 0044f340,g_hs_interpolators_stop_all_signature,Defines the script command that stops all scenario interpolators.
 0044f350,g_hs_interpolators_resume_all_signature,Defines the script command that resumes all stopped scenario interpolators.
 0044f360,g_hs_interpolator_toggle_last_signature,Defines the script command that moves the last referenced interpolator toward zero or one.
+0044f370,g_hs_no_operation_868_signature,"Holds the types of script command 868, which does nothing in this version of the game."
 0044f384,g_hs_weather_fade_in_signature,Defines the script command that fades weather in over a given number of seconds.
 0044f398,g_hs_weather_fade_out_signature,Defines the script command that fades weather strength to zero over a given number of seconds.
 0044f3ac,g_hs_weather_set_strength_signature,Defines the script command that sets the weather fade duration and target strength.
+0044f3c0,g_hs_no_operation_872_signature,"Holds the types of script command 872, which does nothing in this version of the game."
 0044f3d0,g_hs_attach_player_weapon_signature,Defines the script command that attaches a copy of a player weapon to an object using two markers.
 0044f3e8,g_hs_object_reattach_children_signature,Defines the script command that moves child objects between attachment markers.
 0044f400,g_hs_vehicle_enable_spray_signature,Defines the script command that enables or disables vehicle ground spray.
@@ -773,6 +1078,7 @@ address,name,description
 0044f4c4,g_hs_structure_request_resources_signature,Defines the script command that requests resources for a structure cluster or instance.
 0044f4dc,g_hs_lightmap_vertex_colors_signature,Defines the script command that requests lightmap vertex colors by structure and cluster index.
 0044f4f0,g_hs_bitmap_request_image_signature,Defines the script command that requests one indexed image from a bitmap tag.
+0044f504,g_hs_command_888_signature,Holds the function and the types of script command 888.
 0044f514,g_hs_bloom_enable_overrides_signature,Defines the script command that enables or disables custom bloom settings during cutscenes.
 0044f528,g_hs_bloom_request_reset_signature,Defines the script command that controls whether the next cutscene bloom pass clears the overrides.
 0044f53c,g_hs_bloom_set_passes_signature,Defines the script command that sets the number of blur passes for bloom.
@@ -787,9 +1093,14 @@ address,name,description
 0044f5f0,g_hs_bloom_set_offset_signature,Defines the script command that sets the offset for the bloom blur.
 0044f604,g_hs_resources_request_wait_signature,Defines the script command that requests a short wait for geometry and textures to load.
 0044f614,g_hs_sound_skip_refresh_signature,Defines the script command that suppresses the next sound environment refresh.
+0044f624,g_hs_no_operation_903_signature,"Holds the types of script command 903, which does nothing in this version of the game."
+0044f638,g_hs_no_operation_904_signature,"Holds the types of script command 904, which does nothing in this version of the game."
+0044f64c,g_hs_no_operation_905_signature,"Holds the types of script command 905, which does nothing in this version of the game."
 0044f660,g_hs_cutscene_disable_shadows_signature,Defines the script command that disables object shadows during cutscenes.
 0044f670,g_hs_cutscene_enable_shadows_signature,Defines the script command that enables object shadows during cutscenes.
 0044f680,g_hs_animation_lookup_signature,Defines the script command that looks up an animation by name in a supplied graph.
+0044f694,g_hs_no_operation_909_signature,"Holds the types of script command 909, which does nothing in this version of the game."
+0044f6a4,g_hs_no_operation_910_signature,"Holds the types of script command 910, which does nothing in this version of the game."
 0044f70c,g_sound_effect_send_unity_gain,Supplies a gain of 0 dB when an effect send bypasses its configured level.
 0044f710,g_sound_mixbin_muted_level,Supplies the muted level of -64 dB for the extra left and right mix bin entries.
 00450698,g_game_state_build_version,Holds the build version written to game state headers and checked when loading saves.
@@ -1012,14 +1323,35 @@ address,name,description
 0045ca44,g_byte_swap_real_vector2d_name,Type name string for the 2D real vector byte-swap definition.
 0045ca54,g_byte_swap_word_name,Type name string for the 16-bit word byte-swap definition.
 0045ca5c,g_byte_swap_byte_name,Type name string for the 8-bit byte byte-swap definition.
+0045dbb4,g_visibility_byte_fraction_scale,Holds the factor of 1/255 that converts a visibility byte to a fraction.
 0045dbc0,g_math_real_one,"Shared read-only floating-point constant equal to 1.0 used across math, audio, and path routines."
 0045dbd8,g_math_real_zero,Shared floating-point constant equal to 0.0 used for numeric comparisons across subsystems.
+0045dbdc,g_matrix4x3_quaternion_norm_squared_epsilon,Holds the squared quaternion length at or below which matrix conversion uses the identity rotation.
+0045dc0c,g_hud_warning_flash_timer_scale,Holds the factor that converts remaining seconds into the fraction left of a half-second warning flash.
+0045dc10,g_placement_default_leaf_radius,Holds the radius of four units that identifies a leaf in the placement octree.
 0045dc3c,g_sound_dsp_fixed24_positive_scale,Positive 24-bit signed fixed-point scale factor (8388607) for DSP sample encoding.
 0045dc40,g_sound_dsp_fixed24_negative_scale,Negative 24-bit signed fixed-point scale factor (-8388608) for DSP sample encoding.
 0045dc54,g_math_degrees_to_radians,Read-only floating-point constant converting degrees to radians (pi divided by 180).
+0045dc5c,g_sound_match_end_ambient_gain,Holds the 0.2 gain that three ambient sound classes fade to when a multiplayer match ends.
+0045dc68,g_simulation_connection_rate_scale,Holds the factor of 0.1 used to convert packet and receive rates from tenths for connection scoring.
+0045dc98,g_placement_default_search_radius,Holds the 40-unit radius that bounds the search for visible placement cells around the camera.
+0045dca8,g_particle_immediate_impact_fraction,Holds the one-sixth cutoff for resolving a particle sweep hit on the current update.
+0045dcd4,g_ai_inner_radial_angle,Holds the angle in radians for the ring of eight directions 30 degrees from forward.
+0045dcdc,g_player_look_pitch_threshold,Holds the 15-degree pitch threshold in radians for testing whether the player looks up or down.
 0045dd38,g_placement_unpack_xy_scale,Reciprocal scale equal to 1/1023 used to unpack 10-bit placement X and Y coordinates.
 0045dd44,g_placement_unpack_z_scale,Reciprocal scale equal to 1/4095 used to unpack 12-bit placement Z coordinates.
+0045dd7c,g_render_screen_base_height,Holds the 480-pixel height used to calculate the scaled screen bounds.
+0045dd80,g_render_screen_base_width,Holds the 640-pixel width used to calculate the scaled screen bounds.
 0045dddc,g_math_real_pi,Read-only floating-point constant equal to pi used to initialize lighting and vector angle globals.
+0045df64,g_unit_animation_weight_scale,Holds the factor of 1/128 that converts periodic and channel weight bytes to animation weights.
+0045df78,g_havok_mass_ratio_floor,Holds the lower mass ratio limit of 1/16 for contact scaling.
+0045e098,g_camera_first_person_fov_limit,Holds the upper limit of 110 degrees in radians for the first-person field of view.
+0045e4c8,g_camera_height_adjustment_guard,"Holds the lowest float as a double, keeping the camera height adjustment disabled."
+0045e628,g_view_fallback_horizontal_fov,Holds the 70-degree horizontal field of view in radians used when no camera placement is supplied.
+0045e634,g_sound_milliseconds_per_unit,Holds the travel time in milliseconds for sound to cross one world unit.
+0045e638,g_character_flight_rest_threshold,Holds the angular speed threshold of two degrees per second in radians for the flight rest test.
+0045e64c,g_ai_forward_cone_half_angle,Holds the three-degree half angle in radians for the nine forward samples.
+0045e650,g_ai_outer_radial_angle,Holds the angle in radians for the ring of eight directions 55 degrees from forward.
 00461ddc,g_havok_pool_oversized_free_handler,Callback invoked when freeing a block larger than the Havok page pool limit.
 00461de0,g_havok_base_type_descriptor_name,Type name string passed to the root Havok type descriptor.
 00461de4,g_havok_object_name_registry_registration,Startup registration record for the Havok object name registry service.
@@ -1329,6 +1661,7 @@ address,name,description
 0046fc18,g_animation_index_fallback_table,Maps each of 11 indexed animation slots to the next fallback animation index when one is missing.
 0046fc30,g_unit_animation_hit_reaction_table,Lists the four animation set string IDs used for unit flinch and death hit reactions.
 0046fc80,g_ai_current_actor_index,Tracks the actor datum index currently being updated so kill and erase commands defer its deletion.
+0046fc84,g_hs_integer_sequence_storage,Holds 17 individually writable script shorts initialized to 0 through 9 and then 0 through 6.
 0046fca8,g_command_script_animation_mode_table,Maps command script indices 0..6 to the seven selectable animation mode string IDs.
 0046fcc4,g_character_physics_flight_animation_enabled,Enables applying animation root movement velocity onto flying character physics velocity.
 0046fd4c,g_recorded_animation_current_version,Holds the initializer and event decoder callbacks for current-format recorded unit animations.
@@ -1835,6 +2168,8 @@ address,name,description
 004b6294,g_immediate_draw_active,"Is true while the states for drawing single primitives are set, until another drawer ends them."
 004b6298,g_immediate_primitive_type,"Holds the kind of primitive that is open: 0 none, 1 lines, 2 line strip, 3 triangles, 4 quads."
 004b62a0,g_glyphs_storage,
+004b72b0,g_hs_paired_flags_first,Holds the first boolean argument passed to the script command that sets a pair of flags.
+004b72b1,g_hs_paired_flags_second,Holds the second boolean argument passed to the script command that sets a pair of flags.
 004b72c0,g_first_person_fallback_unit_index,"Holds the unit whose first person models are drawn when the camera script names none, or -1."
 004b81fc,g_render_state_cache,"Holds the value last set for each of the device's render states, by the state's number."
 004b82e0,g_render_state_depth_function,Holds the last set comparison of the depth test.
@@ -2191,6 +2526,14 @@ address,name,description
 00509370,g_frame_buffer_depth_color_surface,"Holds a color surface on the memory of the depth buffer, so that passes can draw into it."
 00509374,g_surface_resource_pairs,
 00509384,g_shadow_map_color_surface,Points to a color surface laid over the shadow map memory while the shadow map is the target.
+0050938c,g_render_shared_target_texture,Holds the texture bound for any of render targets 33 through 38.
+00509390,g_render_target_33_surface,"Holds the color surface for render target 33, the first of six targets sharing one texture."
+00509394,g_render_target_34_surface,"Holds the color surface for render target 34, the second of six targets sharing one texture."
+00509398,g_render_target_35_surface,"Holds the color surface for render target 35, the third of six targets sharing one texture."
+0050939c,g_render_target_36_surface,"Holds the color surface for render target 36, the fourth of six targets sharing one texture."
+005093a0,g_render_target_37_surface,"Holds the color surface for render target 37, the fifth of six targets sharing one texture."
+005093a4,g_render_target_38_surface,"Holds the color surface for render target 38, the sixth of six targets sharing one texture."
+005093a8,g_render_shared_depth_surface,Holds the depth surface shared by render targets 33 through 38 when depth is requested.
 005093ac,g_lightmap_palette_count,Holds the number of lightmap palettes loaded for the current structure.
 005093b0,g_render_device,"Points to the graphics device, or null while there is none."
 005093b4,g_render_cull_mode,Holds the cull mode for ordinary geometry in the current view.
@@ -2442,6 +2785,7 @@ address,name,description
 0055cae8,g_parse_last_protocol_name_id,"Keeps the string of the last lobby mode, shown again when the mode is unknown."
 0055caf0,g_postgame_players,"Holds a row for each of 16 players of the postgame screen: name, place, score, kills and medals."
 0055dc30,g_postgame_teams,"Holds a row for each team of the postgame screen: name, score, place and color."
+0055e470,g_polygon2d_full_turn_radians,Holds two pi radians for wrapping negative turn angles when selecting the next convex hull vertex.
 0055e484,g_camera_minimum_field_of_view,"Holds the narrowest first person field of view, 1 degree."
 0055e488,g_camera_maximum_field_of_view,"Holds the widest first person field of view, 110 degrees."
 0055e4d0,g_game_engine_table,"Lists the game engine object of each multiplayer game type, by engine index."
@@ -2469,6 +2813,18 @@ address,name,description
 0055e6c6,g_lens_flare_glow_list_overflowed,Is set once a fifth lens flare asked for a glow in the list of four; nothing reads it.
 0055e6c7,g_attached_flares_over_maximum,Is set once an object had more than 64 attached lens flares to draw; nothing reads it.
 0055e6c8,g_transparent_queue_overflowed,Is set once the transparent queue had no room for an object callback; nothing reads it.
+0055e6cc,g_placement_quad_small_minimum_size,Holds the minimum size (16) in the small set initialized when drawing placed quads.
+0055e6d0,g_placement_quad_small_middle_size,Holds the middle size (32) in the small set initialized when drawing placed quads.
+0055e6d4,g_placement_quad_small_maximum_size,Holds the maximum size (64) in the small set initialized when drawing placed quads.
+0055e6d8,g_placement_quad_large_minimum_size,Holds the minimum size (64) in the large set initialized when drawing placed quads.
+0055e6dc,g_placement_quad_large_middle_size,Holds the middle size (128) in the large set initialized when drawing placed quads.
+0055e6e0,g_placement_quad_large_maximum_size,Holds the maximum size (512) in the large set initialized when drawing placed quads.
+0055e6e4,g_placement_flat_small_minimum_size,Holds the minimum size (16) in the small set initialized when drawing flat shapes.
+0055e6e8,g_placement_flat_small_middle_size,Holds the middle size (32) in the small set initialized when drawing flat shapes.
+0055e6ec,g_placement_flat_small_maximum_size,Holds the maximum size (64) in the small set initialized when drawing flat shapes.
+0055e6f0,g_placement_flat_large_minimum_size,Holds the minimum size (64) in the large set initialized when drawing flat shapes.
+0055e6f4,g_placement_flat_shape_middle_size,"Holds 128, the middle value in the larger set of sizes initialized for flat quads and triangles."
+0055e6f8,g_placement_flat_shape_largest_size,"Holds 512, the largest size initialized for flat quads and triangles."
 0055e6fc,g_matchmaking_strict_nat_search_count,Counts how often a machine behind a strict NAT searched again instead of hosting a match.
 0055e700,g_pending_message_retry_count,Counts the requests that ended without success and were queued again; nothing reads it.
 0055e704,g_transport_ethernet_link_status,Holds the status of the Ethernet link as it was last seen.

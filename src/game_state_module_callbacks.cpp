@@ -446,7 +446,7 @@ void __stdcall movie_stop_before_load(dword flags)
 	{
 		if (g_movie_player_state.movie)
 		{
-			function_3e2ff0(g_movie_player_state.movie);
+			bink_close_decoder(g_movie_player_state.movie);
 			g_movie_player_state.movie = 0;
 		}
 		bink_release_memory();

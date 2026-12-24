@@ -2761,18 +2761,18 @@ struct s_havok_contact_geometry
  hkVector4 normal;
 };
 
-/* The library's manager of the contact points between two bodies. function_1cf525 gives the properties of a
-   point by its id, which start with its impulse, and function_1cf526 its place and normal. */
+/* The library's manager of the contact points between two bodies. havok_contact_get_properties gives the properties of a
+   point by its id, which start with its impulse, and havok_contact_get_geometry its place and normal. */
 class c_havok_contact_manager_view
 {
 public:
  virtual void havok_component_update_contact() = 0;
- virtual void function_1cf521() = 0;
- virtual void function_1cf522() = 0;
- virtual void function_1cf523() = 0;
- virtual void function_1cf524() = 0;
- virtual s_havok_friction *function_1cf525(word contact_id) = 0;
- virtual s_havok_contact_geometry *function_1cf526(word contact_id) = 0;
+ virtual void havok_contact_manager_add_point() = 0;
+ virtual void havok_contact_manager_remove_point() = 0;
+ virtual void havok_contact_manager_refresh_points() = 0;
+ virtual void havok_contact_manager_cleanup() = 0;
+ virtual s_havok_friction *havok_contact_get_properties(word contact_id) = 0;
+ virtual s_havok_contact_geometry *havok_contact_get_geometry(word contact_id) = 0;
 };
 struct s_scale_definition
 {
@@ -2826,8 +2826,8 @@ struct s_havok_collision_damage_flags
 // @retail 0x1cf520
 void havok_component_update_contact(s_havok_component_contact_view *contact, c_havok_contact_manager_view *contact_manager, bool is_new_contact, bool is_second_body, long component_index, long rigid_body_index)
 {
- s_havok_contact_geometry *geometry = contact_manager->function_1cf526(contact->contact_id);
- s_havok_friction *contact_properties = contact_manager->function_1cf525(contact->contact_id);
+ s_havok_contact_geometry *geometry = contact_manager->havok_contact_get_geometry(contact->contact_id);
+ s_havok_friction *contact_properties = contact_manager->havok_contact_get_properties(contact->contact_id);
  s_havok_component *component = havok_component_get(component_index);
  contact->separation = geometry->position(3);
  havok_vector_copy_xyz(&geometry->position, (real *)&contact->position);

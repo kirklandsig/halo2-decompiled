@@ -31,10 +31,10 @@ void havok_component_impact_add(s_havok_component *, long);
 class c_havok_impact_shape_view
 {
 public:
-    virtual void function_277b81() = 0;
-    virtual void function_277b82() = 0;
-    virtual void function_277b83() = 0;
-    virtual void function_277b84() = 0;
+    virtual void havok_impact_shape_destroy() = 0;
+    virtual void havok_impact_shape_get_name() = 0;
+    virtual void havok_impact_shape_set_name() = 0;
+    virtual void havok_impact_shape_get_descriptor() = 0;
     virtual void function_277b85() = 0;
     virtual long havok_impact_get_shape_type() = 0;
     byte field_4[0xc];

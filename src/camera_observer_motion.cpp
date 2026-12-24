@@ -1175,16 +1175,16 @@ box2f *g_real_math_empty_bounds2d = (box2f *)&g_math_empty_bounds;
 #if GAME_BUILD
 /* The bounds are zero until the program starts, which sets every minimum to the largest number and every
    maximum to the lowest, so that the first point added sets both. */
-extern real const g_real_math_lowest_float, g_44aed4;
+extern real const g_real_math_lowest_float, g_real_math_highest_float;
 struct c_empty_bounds_initializer
 {
 	c_empty_bounds_initializer()
 	{
-		g_math_empty_bounds.x0 = g_44aed4;
+		g_math_empty_bounds.x0 = g_real_math_highest_float;
 		g_math_empty_bounds.x1 = g_real_math_lowest_float;
-		g_math_empty_bounds.y0 = g_44aed4;
+		g_math_empty_bounds.y0 = g_real_math_highest_float;
 		g_math_empty_bounds.y1 = g_real_math_lowest_float;
-		g_math_empty_bounds.z0 = g_44aed4;
+		g_math_empty_bounds.z0 = g_real_math_highest_float;
 		g_math_empty_bounds.z1 = g_real_math_lowest_float;
 	}
 };
@@ -1658,7 +1658,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 }
 
 void cluster_predict_adjacent_resources(long cluster_index);
-double g_45e4c8 = -3.4028234663852886e+38;
+double g_camera_height_adjustment_guard = -3.4028234663852886e+38;
 
 /* The point or vector is scaled by the matrix's scale, when that is not 1, and turned by its axes; the point
    is moved by its position as well. */
@@ -1787,7 +1787,7 @@ void __stdcall camera_observer_build_view(long user_index)
 		if (cluster_index >= 0 && cluster_index < *(long *)((byte *)g_loaded_level_section + 0x9c))
 			cluster_predict_adjacent_resources(cluster_index);
 	}
-	/* Never true, as g_45e4c8 holds the lowest float; the original has the test too. */
-	if ((real)fabs(g_45e4c8) < 0.05f)
+	/* Never true, as g_camera_height_adjustment_guard holds the lowest float; the original has the test too. */
+	if ((real)fabs(g_camera_height_adjustment_guard) < 0.05f)
 		state->view.position.z -= 3.4028235e38f;
 }

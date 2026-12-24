@@ -225,8 +225,8 @@ struct s_timed_effect_view
 void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real f, real g);
 void timed_effect_set_bitmap(long tag_index);
 
-byte g_4b72b0;
-byte g_4b72b1;
+byte g_hs_paired_flags_first;
+byte g_hs_paired_flags_second;
 
 /* The first three bytes of g_input_globals include separate switches for input and controller feedback. */
 struct s_input_globals;
@@ -1887,7 +1887,7 @@ extern s_hs_builtin_signature const g_hs_object_wake_signature = { _hs_type_void
 
 /* [66] Bit 1 of the object's AI combat flags blocks firing. */
 // @retail 0x2a1920
-void __stdcall function_2a1920(short function_index, long thread_index, bool initialize)
+void __stdcall hs_actor_set_firing_block(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -1904,11 +1904,11 @@ void __stdcall function_2a1920(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_actor_firing_block_signature = { _hs_type_void, 0, function_2a1920, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_actor_firing_block_signature = { _hs_type_void, 0, hs_actor_set_firing_block, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* [67] Bit 0 restricts melee attacks independently of firing. */
 // @retail 0x2a19a0
-void __stdcall function_2a19a0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_actor_restrict_melee(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -1925,7 +1925,7 @@ void __stdcall function_2a19a0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_actor_melee_restriction_signature = { _hs_type_void, 0, function_2a19a0, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_actor_melee_restriction_signature = { _hs_type_void, 0, hs_actor_restrict_melee, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 inline real object_get_body_vitality(long object_index)
 {
@@ -2005,7 +2005,7 @@ extern s_hs_builtin_signature const g_hs_object_fade_signature = { _hs_type_void
 
 /* [72] The stored flag has the opposite sense. Bit 7 skips physics when the object detaches. */
 // @retail 0x2a1b50
-void __stdcall function_2a1b50(short function_index, long thread_index, bool initialize)
+void __stdcall hs_enable_physics_on_detach(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -2022,7 +2022,7 @@ void __stdcall function_2a1b50(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_physics_on_detach_signature = { _hs_type_void, 0, function_2a1b50, NULL, 2, { _hs_type_object, _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_physics_on_detach_signature = { _hs_type_void, 0, hs_enable_physics_on_detach, NULL, 2, { _hs_type_object, _hs_type_boolean } };
 
 /* [73, 74] The parent query gives NONE for a root object.
    Attachment joins the second object to the first at the two named markers. */
@@ -2145,7 +2145,7 @@ extern s_hs_builtin_signature const g_hs_object_local_velocity_signature = { _hs
 
 /* [80] Bit 17 marks the object for deletion when it becomes inactive. */
 // @retail 0x2a1e20
-void __stdcall function_2a1e20(short function_index, long thread_index, bool initialize)
+void __stdcall hs_object_delete_on_deactivation(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -2162,7 +2162,7 @@ void __stdcall function_2a1e20(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_delete_on_deactivation_signature = { _hs_type_void, 0, function_2a1e20, NULL, 1, { _hs_type_object } };
+extern s_hs_builtin_signature const g_hs_delete_on_deactivation_signature = { _hs_type_void, 0, hs_object_delete_on_deactivation, NULL, 1, { _hs_type_object } };
 
 /* [82, 83] Both check for missing markers of the given name.
    The first reports whether any are missing and the second returns the count. */
@@ -3482,7 +3482,7 @@ extern s_hs_builtin_signature const g_hs_unit_animation_playing_signature = { _h
 /* [208, 209] These switches hold the final animation pose and filter sound curves.
    A cutscene turns both on at the start and off at the end. */
 // @retail 0x2a37f0
-void __stdcall function_2a37f0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_animation_hold_final_pose(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -3493,10 +3493,11 @@ void __stdcall function_2a37f0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_animation_hold_end_signature = { _hs_type_void, 0, function_2a37f0, NULL, 1, { _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_animation_hold_end_signature = { _hs_type_void, 0, hs_animation_hold_final_pose, NULL, 1, { _hs_type_boolean } };
 
+// Changes a global object setting enabled when a cutscene begins and cleared when it ends.
 // @retail 0x2a3840
-void __stdcall function_2a3840(short function_index, long thread_index, bool initialize)
+void __stdcall hs_filter_sound_curves(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -3507,7 +3508,7 @@ void __stdcall function_2a3840(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_sound_curve_filter_signature = { _hs_type_void, 0, function_2a3840, NULL, 1, { _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_sound_curve_filter_signature = { _hs_type_void, 0, hs_filter_sound_curves, NULL, 1, { _hs_type_boolean } };
 
 /* [210] Setting bit 1 keeps the unit's controls from being reset each tick. */
 // @retail 0x2a3890
@@ -3774,7 +3775,7 @@ extern s_hs_builtin_signature const g_hs_seat_has_unit_signature = { _hs_type_bo
 
 /* [225] Bit 17 selects the unit's alternate camera. */
 // @retail 0x2a3e10
-void __stdcall function_2a3e10(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_set_alternate_camera(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -3787,7 +3788,7 @@ void __stdcall function_2a3e10(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_alternate_camera_signature = { _hs_type_void, 0, function_2a3e10, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_unit_alternate_camera_signature = { _hs_type_void, 0, hs_unit_set_alternate_camera, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* [226, 227] The usual exit is mode 0. Mode 1 ejects the unit,
    mode 2 ejects and kills it and mode 3 requests a quick dismount. */
@@ -3929,7 +3930,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_unload_units_signature = { _hs_
 
 /* [234] Stores the requested animation mode by name in the unit's animation control block. */
 // @retail 0x2a41a0
-void __stdcall function_2a41a0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_set_animation_mode(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -3945,7 +3946,7 @@ void __stdcall function_2a41a0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_animation_mode_signature = { _hs_type_void, 0, function_2a41a0, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
+extern s_hs_builtin_signature const g_hs_unit_animation_mode_signature = { _hs_type_void, 0, hs_unit_set_animation_mode, NULL, 2, { _hs_type_unit, _hs_type_string_id } };
 
 inline long unit_get_index_248(long unit_index)
 {
@@ -4115,7 +4116,7 @@ extern s_hs_builtin_signature const g_hs_units_hit_reactions_signature = { _hs_t
 
 /* [249] Setting or clearing bit 20 zeroes the unit's velocity. A biped also stops counting as airborne. */
 // @retail 0x2a4570
-void __stdcall function_2a4570(short function_index, long thread_index, bool initialize)
+void __stdcall hs_unit_set_motion_stopped(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -4126,7 +4127,7 @@ void __stdcall function_2a4570(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_unit_stop_motion_signature = { _hs_type_void, 0, function_2a4570, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_unit_stop_motion_signature = { _hs_type_void, 0, hs_unit_set_motion_stopped, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 void weapon_trigger_set_forced_down(long weapon_index, long trigger_index, bool flag);
 void unit_apply_starting_profile(long unit_index, short starting_profile_index, bool a, bool b);
@@ -4520,7 +4521,7 @@ extern s_hs_builtin_signature const g_hs_ai_allow_grenades_signature = { _hs_typ
 /* [281] The global AI permission for vocalizations is
    cleared at the start of a cutscene and restored at the end. */
 // @retail 0x2a4dc0
-void __stdcall function_2a4dc0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_ai_allow_vocalizations(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -4531,7 +4532,7 @@ void __stdcall function_2a4dc0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_ai_allow_vocalizations_signature = { _hs_type_void, 0, function_2a4dc0, NULL, 1, { _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_ai_allow_vocalizations_signature = { _hs_type_void, 0, hs_ai_allow_vocalizations, NULL, 1, { _hs_type_boolean } };
 
 bool game_allegiance_disband_team_alliance(short team_a, short team_b);
 
@@ -5059,12 +5060,12 @@ void __stdcall function_2a57b0(short function_index, long thread_index, bool ini
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		function_275ad0(arguments[0], *(bool *)&arguments[1]);
+		ai_set_unassigned_actor_flag(arguments[0], *(bool *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_44c95c = { _hs_type_void, 0, function_2a57b0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_command_318_signature = { _hs_type_void, 0, function_2a57b0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* [321] Toggles aggressive pursuit for the selected actors. */
 // @retail 0x2a5800
@@ -5101,7 +5102,7 @@ extern s_hs_builtin_signature const g_hs_ai_set_team_signature = { _hs_type_void
 
 /* [324] Evaluates the AI argument and always returns false. */
 // @retail 0x2a58a0
-void __stdcall function_2a58a0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_ai_query_return_false(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
@@ -5113,7 +5114,7 @@ void __stdcall function_2a58a0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_44c9d0 = { _hs_type_boolean, 0, function_2a58a0, NULL, 1, { _hs_type_ai } };
+extern s_hs_builtin_signature const g_hs_command_324_signature = { _hs_type_boolean, 0, hs_ai_query_return_false, NULL, 1, { _hs_type_ai } };
 
 short ai_get_combatant_count(long ai_index);
 
@@ -5325,15 +5326,15 @@ extern s_hs_builtin_signature const g_hs_ai_trigger_test_signature = { _hs_type_
 
 /* [337, 722] Both queries always return false. */
 // @retail 0x2a5d50
-void __stdcall function_2a5d50(short function_index, long thread_index, bool initialize)
+void __stdcall hs_return_constant_false(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
 	*(bool *)&result = false;
 	hs_thread_return_value(thread_index, result);
 }
 
-extern s_hs_builtin_signature const g_44cad4 = { _hs_type_boolean, 0, function_2a5d50, NULL, 0 };
-extern s_hs_builtin_signature const g_44e874 = { _hs_type_boolean, 0, function_2a5d50, NULL, 0 };
+extern s_hs_builtin_signature const g_hs_command_337_signature = { _hs_type_boolean, 0, hs_return_constant_false, NULL, 0 };
+extern s_hs_builtin_signature const g_hs_command_722_signature = { _hs_type_boolean, 0, hs_return_constant_false, NULL, 0 };
 
 long g_command_script_current_index;
 
@@ -6705,7 +6706,7 @@ extern s_hs_builtin_signature const g_hs_command_jump_velocity_signature = { _hs
 
 /* [410] Order 11 waits for the unit to leave animation state 14. */
 // @retail 0x2a7a00
-void __stdcall function_2a7a00(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_wait_for_dialogue(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -6717,7 +6718,7 @@ void __stdcall function_2a7a00(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_dialogue_wait_signature = { _hs_type_void, 1, function_2a7a00, NULL, 1, { _hs_type_short_integer } };
+extern s_hs_builtin_signature const g_hs_command_dialogue_wait_signature = { _hs_type_void, 1, hs_command_wait_for_dialogue, NULL, 1, { _hs_type_short_integer } };
 
 /* [411-413] The first optional factor multiplies the wait time for the sound.
    The second scales playback. Both default to 1. */
@@ -7245,7 +7246,7 @@ extern s_hs_builtin_signature const g_hs_command_allow_movement_signature = { _h
 /* [444, 445] Permission to speak and suppression of
    vocalizations are separate flags on the current script. */
 // @retail 0x2a8770
-void __stdcall function_2a8770(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_allow_vocalizations(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -7258,10 +7259,11 @@ void __stdcall function_2a8770(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_allow_vocalizations_signature = { _hs_type_void, 0, function_2a8770, NULL, 1, { _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_command_allow_vocalizations_signature = { _hs_type_void, 0, hs_command_allow_vocalizations, NULL, 1, { _hs_type_boolean } };
 
+// Sets whether the running command script keeps a global AI timer at two seconds or more.
 // @retail 0x2a87d0
-void __stdcall function_2a87d0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_suppress_vocalizations(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -7274,7 +7276,7 @@ void __stdcall function_2a87d0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_suppress_vocalizations_signature = { _hs_type_void, 0, function_2a87d0, NULL, 1, { _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_command_suppress_vocalizations_signature = { _hs_type_void, 0, hs_command_suppress_vocalizations, NULL, 1, { _hs_type_boolean } };
 
 /* [446, 447] The script can override the actor's style and alertness.
    Only alertness values 0 through 4 change the override. */
@@ -7292,8 +7294,9 @@ void __stdcall hs_command_set_style(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_command_set_style_signature = { _hs_type_void, 0, hs_command_set_style, NULL, 1, { _hs_type_style } };
 
+// Stores a command script option only when its value is between zero and four.
 // @retail 0x2a88a0
-void __stdcall function_2a88a0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_override_alertness(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -7304,7 +7307,7 @@ void __stdcall function_2a88a0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_override_alertness_signature = { _hs_type_void, 0, function_2a88a0, NULL, 1, { _hs_type_short_integer } };
+extern s_hs_builtin_signature const g_hs_command_override_alertness_signature = { _hs_type_void, 0, hs_command_override_alertness, NULL, 1, { _hs_type_short_integer } };
 
 /* [448] Controls whether the actor retries its path during the current command script. */
 // @retail 0x2a8910
@@ -7640,8 +7643,9 @@ void __stdcall hs_players_enable_control(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_players_enable_control_signature = { _hs_type_void, 0, hs_players_enable_control, NULL, 1, { _hs_type_boolean } };
 
+// Stores the requested switch beside the local player control settings.
 // @retail 0x2a8f30
-void __stdcall function_2a8f30(short function_index, long thread_index, bool initialize)
+void __stdcall hs_players_allow_look_only(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -7652,7 +7656,7 @@ void __stdcall function_2a8f30(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_player_look_only_signature = { _hs_type_void, 0, function_2a8f30, NULL, 1, { _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_player_look_only_signature = { _hs_type_void, 0, hs_players_allow_look_only, NULL, 1, { _hs_type_boolean } };
 
 /* [476, 477] Any player can satisfy either test, but the
    flashlight or camouflage must have reached full strength. */
@@ -7915,8 +7919,8 @@ extern s_hs_builtin_signature const g_hs_player_right_trigger_signature = { _hs_
 
 real player_control_get_look_pitch(void);
 
-extern real const g_45dcdc;
-real g_player_look_test_pitch = g_45dcdc;
+extern real const g_player_look_pitch_threshold;
+real g_player_look_test_pitch = g_player_look_pitch_threshold;
 
 /* [499, 500] These test the first local player's actual view angle above or below the horizon.
    The default threshold is 15 degrees in either direction. */
@@ -8271,7 +8275,7 @@ void __stdcall function_2a9a70(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, result);
 }
 
-extern s_hs_builtin_signature const g_44dc70 = { _hs_type_boolean, 0, function_2a9a70, NULL, 0 };
+extern s_hs_builtin_signature const g_hs_command_570_signature = { _hs_type_boolean, 0, function_2a9a70, NULL, 0 };
 
 /* A request only advances the checkpoint sequence.
    Repeating the same stage leaves its timer and safety checks intact. */
@@ -8809,7 +8813,7 @@ void __stdcall function_2aa4c0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_44e06c = { _hs_type_long_integer, 0, function_2aa4c0, NULL, 1, { _hs_type_vehicle } };
+extern s_hs_builtin_signature const g_hs_command_622_signature = { _hs_type_long_integer, 0, function_2aa4c0, NULL, 1, { _hs_type_vehicle } };
 
 /* [623] Only bipeds accept this request. Bit 6 requests death without a reaction.
    Unit flag 27 also marks a hit on a lethal region. */
@@ -8872,8 +8876,9 @@ void __stdcall hs_hud_set_visible(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_hud_visibility_signature = { _hs_type_boolean, 0, hs_hud_set_visible, NULL, 1, { _hs_type_boolean } };
 
+// Stores a HUD option and returns the requested setting.
 // @retail 0x2aa640
-void __stdcall function_2aa640(short function_index, long thread_index, bool initialize)
+void __stdcall hs_hud_enable_tutorials(short function_index, long thread_index, bool initialize)
 {
 	long result = 0;
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
@@ -8887,7 +8892,7 @@ void __stdcall function_2aa640(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_hud_enable_tutorials_signature = { _hs_type_boolean, 0, function_2aa640, NULL, 1, { _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_hud_enable_tutorials_signature = { _hs_type_boolean, 0, hs_hud_enable_tutorials, NULL, 1, { _hs_type_boolean } };
 
 // @retail 0x2aa6a0
 void __stdcall hs_hud_enable_messages(short function_index, long thread_index, bool initialize)
@@ -9432,7 +9437,7 @@ void __stdcall hs_evaluate_no_operation(short function_index, long thread_index,
 	hs_thread_return_value(thread_index, 0);
 }
 
-extern s_hs_builtin_signature const g_44b588 = { _hs_type_void, 0, hs_evaluate_no_operation, NULL, 0 };
+extern s_hs_builtin_signature const g_hs_no_operation_68_signature = { _hs_type_void, 0, hs_evaluate_no_operation, NULL, 0 };
 
 /* [704] The effect has four color channels numbered 0 through 3. Other indices have no effect. */
 // @retail 0x2ab140
@@ -9685,21 +9690,21 @@ void __stdcall hs_effect_disable_colors(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_effect_disable_colors_signature = { _hs_type_void, 0, hs_effect_disable_colors, NULL, 0 };
 
-/* [718] The first argument sets g_4b72b0 and the second sets g_4b72b1. */
+/* [718] The first argument sets g_hs_paired_flags_first and the second sets g_hs_paired_flags_second. */
 // @retail 0x2ab670
-void __stdcall function_2ab670(short function_index, long thread_index, bool initialize)
+void __stdcall hs_set_paired_flags(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_4b72b1 = *(bool *)&arguments[1];
-		g_4b72b0 = *(bool *)&arguments[0];
+		g_hs_paired_flags_second = *(bool *)&arguments[1];
+		g_hs_paired_flags_first = *(bool *)&arguments[0];
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_set_paired_flags_signature = { _hs_type_void, 0, function_2ab670, NULL, 2, { _hs_type_boolean, _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_set_paired_flags_signature = { _hs_type_void, 0, hs_set_paired_flags, NULL, 2, { _hs_type_boolean, _hs_type_boolean } };
 
 /* [27, 81, 300, 319, 323, 579, 719, 723, 781] These calls discard their
    inputs after evaluation, so argument expressions still take effect. */
@@ -10527,7 +10532,7 @@ void __stdcall function_2ac600(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0x37);
 }
 
-extern s_hs_builtin_signature const g_44f504 = { _hs_type_long_integer, 0, function_2ac600, NULL, 0 };
+extern s_hs_builtin_signature const g_hs_command_888_signature = { _hs_type_long_integer, 0, function_2ac600, NULL, 0 };
 
 /* [889, 890] Bloom overrides apply during cutscenes. The next bloom pass in
    a cutscene handles a reset request by clearing and disabling the overrides. */
@@ -10663,7 +10668,7 @@ extern s_hs_builtin_signature const g_hs_bloom_set_preserve_signature = { _hs_ty
 
 /* [898] The bloom reset clears flag1a. The bloom pass does not read it. */
 // @retail 0x2ac8e0
-void __stdcall function_2ac8e0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_bloom_set_unused_flag(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -10674,7 +10679,7 @@ void __stdcall function_2ac8e0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_bloom_unused_flag_signature = { _hs_type_void, 0, function_2ac8e0, NULL, 1, { _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_bloom_unused_flag_signature = { _hs_type_void, 0, hs_bloom_set_unused_flag, NULL, 1, { _hs_type_boolean } };
 
 /* [899, 900] The glow mask scale and blur offset default to 1 and 0.4. A value of -1 keeps the default. */
 // @retail 0x2ac930

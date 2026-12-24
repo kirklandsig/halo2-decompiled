@@ -184,7 +184,7 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, const
     header += (31 - header % 31) % 31;
     destination[0] = (byte)(header >> 8);
     destination[1] = (byte)header;
-    dword sum = function_2ce7b0(1, source, source_size);
+    dword sum = zlib_output_checksum_update(1, source, source_size);
     for (unsigned i = 0; i < 4; ++i)
         destination[2 + used + i] = (byte)(sum >> (24 - 8 * i));
     *destination_size = (long)(used + 6);

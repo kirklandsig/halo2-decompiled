@@ -91,8 +91,8 @@ public:
 		return static_cast<s_havok_pair_collidable *>(link);
 	}
 
-	void function_30dad0(s_havok_removed_collision_pair const *pair);
-	void function_30dba0(s_havok_removed_collision_pair const *pair);
+	void havok_recorder_queue_new_overlap(s_havok_removed_collision_pair const *pair);
+	void havok_island_on_pair_removed(s_havok_removed_collision_pair const *pair);
 };
 
 #endif

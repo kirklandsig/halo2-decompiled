@@ -1689,7 +1689,7 @@ void ai_squads_set_always_active(long ai_index, bool flag)
 // Sets flag00b of the unit's actor, but only while the actor is on the unassigned list. The flag is cleared
 // when the actor leaves the list.
 // @retail 0x275ad0
-void function_275ad0(long unit_index, bool flag)
+void ai_set_unassigned_actor_flag(long unit_index, bool flag)
 {
 	if (unit_index != NONE)
 	{

@@ -7,10 +7,10 @@
 #include "globals.h"
 #include <xmmintrin.h>
 
-extern real const g_45df78;
+extern real const g_havok_mass_ratio_floor;
 
 // The minimum ratio takes its value at startup.
-real g_havok_minimum_mass_ratio = g_45df78;
+real g_havok_minimum_mass_ratio = g_havok_mass_ratio_floor;
 
 // Ignores masses below 0.001 and tests the ratio against the configured minimum and a maximum of 16.
 // @retail 0x181e90

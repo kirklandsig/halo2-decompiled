@@ -139,7 +139,7 @@ PRIVATE __forceinline bool polygon2d_is_same_point(point2f const *from, point2f 
 
 /* Two pi, copied from the constant when the program starts. */
 extern real const g_real_math_two_pi;
-real g_55e470 = g_real_math_two_pi;
+real g_polygon2d_full_turn_radians = g_real_math_two_pi;
 
 long polygon2d_build_convex_hull(long count, point2f const *points, point2f *hull);
 short polygon2d_get_convex_hull_indices(short count, point2f const *points, short *indices);
@@ -293,7 +293,7 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 						real angle = (real)atan2(points[j].y - points[current].y, points[j].x - points[current].x);
 						real delta = angle - previous_angle;
 						while (delta < -k_real_epsilon)
-							delta += g_55e470;
+							delta += g_polygon2d_full_turn_radians;
 						if (delta < best_delta - k_real_epsilon ||
 							!(delta > best_delta + k_real_epsilon) &&
 							(j == indices[0] || next != indices[0] && distance > best_distance))

@@ -21,5 +21,5 @@ float c_shape_contact_listener::reach(__m128 const &direction) const
 // Collects nothing: the function that it shares with the pair agents is empty.
 void c_shape_contact_listener::collect_hits(void const *ray, void const *body, void const *collector)
 {
-	((c_havok_pair_cast_agent *)this)->function_2dae30(ray, body, collector);
+	((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(ray, body, collector);
 }

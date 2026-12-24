@@ -112,7 +112,7 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 void ai_exit_vehicles(long ai_index, long filter_range);
 void ai_squads_set_always_active(long ai_index, bool flag);
 void ai_set_aggressive_pursuit(long ai_index, bool value);
-void function_275ad0(long unit_index, bool flag);
+void ai_set_unassigned_actor_flag(long unit_index, bool flag);
 short ai_get_spawn_count(long ai_index);
 long ai_find_current_transport(long ai_index);
 bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool flag);

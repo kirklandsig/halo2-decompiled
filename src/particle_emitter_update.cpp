@@ -27,7 +27,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *particle_system,
 	dword color, real step_fraction, real time_step, real position_scale, s_particle_spawn_frame *emitter, s_particle_spawn_inputs *spawn_inputs);
 
 // Angles below this magnitude count as zero.
-extern real const g_44ac18 = 0.0001f;
+extern real const g_particle_emitter_angle_epsilon = 0.0001f;
 
 // A particle emitter of g_particle_emitter_pool. emission_accumulator holds the part of a particle that is
 // due but not spawned yet, and previous_position is where the emitter was at the update before.
@@ -74,7 +74,7 @@ void c_particle_spawn_controller::particle_emitter_update_emission(real time_ste
 		position.z *= position_scale;
 		vector3f offset;
 		matrix3x3_apply_to_vector(&rotation, particle_emitter_local_translation(emitter_definition), &offset);
-		if (!(real_absolute_value(turn[1] - 0.f) < g_44ac18) || !(real_absolute_value(turn[0] - 0.f) < g_44ac18))
+		if (!(real_absolute_value(turn[1] - 0.f) < g_particle_emitter_angle_epsilon) || !(real_absolute_value(turn[0] - 0.f) < g_particle_emitter_angle_epsilon))
 		{
 			matrix3x3 offset_rotation;
 			matrix3x3_from_euler_angles(turn[0], turn[1], 0.f, &offset_rotation);

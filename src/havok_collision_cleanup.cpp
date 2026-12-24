@@ -39,14 +39,14 @@ void __cdecl havok_shape_block_free(void *block)
 class c_havok_collection_filter
 {
 public:
-	virtual void function_1c2520() = 0;
+	virtual void havok_child_can_collide() = 0;
 	virtual ~c_havok_collection_filter() {}
 };
 
 class c_havok_ray_collection_filter
 {
 public:
-	virtual void function_1c2540() = 0;
+	virtual void havok_ray_can_hit_child() = 0;
 	virtual ~c_havok_ray_collection_filter() {}
 };
 
@@ -58,8 +58,8 @@ struct s_havok_filter_base : c_a
 class c_havok_collision_filter_base : public s_havok_filter_base, public c_havok_collection_filter, public c_havok_ray_collection_filter
 {
 public:
-	virtual void function_1c2520() = 0;
-	virtual void function_1c2540() = 0;
+	virtual void havok_child_can_collide() = 0;
+	virtual void havok_ray_can_hit_child() = 0;
 };
 
 // Destroys the bases of a filter, the last one first. The original's destructors that do this are the ones

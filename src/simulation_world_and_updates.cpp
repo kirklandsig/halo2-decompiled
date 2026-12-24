@@ -30,7 +30,7 @@ struct s_connection_quality_members
 	long count;
 };
 
-real g_45dc68 = 0.1f;
+real g_simulation_connection_rate_scale = 0.1f;
 
 // The barriers in this file keep the order of the original's code.
 extern "C" void _ReadWriteBarrier(void);
@@ -54,7 +54,7 @@ bool simulation_connection_get_quality(s_player_connection_statistics *entry, lo
 				result = true;
 		}
 	}
-	real rate_scale = g_45dc68;
+	real rate_scale = g_simulation_connection_rate_scale;
 	for (dword i = 0; i < 4; i++)
 	{
 		real value;

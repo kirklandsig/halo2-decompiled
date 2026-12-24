@@ -5,7 +5,7 @@
 #include <string.h>
 #include "checks.h"
 
-dword __stdcall function_2ce7b0(dword, const byte *, dword);
+dword __stdcall zlib_output_checksum_update(dword, const byte *, dword);
 long __stdcall zlib_pack_buffer(byte *, long *, const byte *, long, long, block_allocate, block_free, void *);
 long __stdcall zlib_unpack_buffer(byte *, long *, const byte *, long, block_allocate, block_free, void *);
 long zlib_inflate_stream_initialize(s_inflate_stream *, long, const char *, long);
@@ -22,16 +22,16 @@ static byte read_pool[0x10000] __attribute__((aligned(16)));
 static void sums()
 {
     byte abc[] = {65, 66, 67};
-    CHECK("initial sum", function_2ce7b0(0, 0, 0) == 1);
-    CHECK("empty span keeps seed", function_2ce7b0(0x00080004, abc, 0) == 0x00080004);
+    CHECK("initial sum", zlib_output_checksum_update(0, 0, 0) == 1);
+    CHECK("empty span keeps seed", zlib_output_checksum_update(0x00080004, abc, 0) == 0x00080004);
     // The first sums are 66, 132, 199. Their running totals are 66, 198, 397.
-    CHECK("first byte sum", function_2ce7b0(1, abc, 1) == (66ul << 16 | 66));
-    CHECK("three byte sum", function_2ce7b0(1, abc, 3) == (397ul << 16 | 199));
-    CHECK("resume a sum", function_2ce7b0(198ul << 16 | 132, abc + 2, 1) == (397ul << 16 | 199));
+    CHECK("first byte sum", zlib_output_checksum_update(1, abc, 1) == (66ul << 16 | 66));
+    CHECK("three byte sum", zlib_output_checksum_update(1, abc, 3) == (397ul << 16 | 199));
+    CHECK("resume a sum", zlib_output_checksum_update(198ul << 16 | 132, abc + 2, 1) == (397ul << 16 | 199));
     // For p = 65521 bytes of 255 the terms p and 255*p*(p+1)/2 both vanish
     // modulo p. One further byte then makes both sums 256.
     memset(source, 255, 65522);
-    CHECK("both sums wrap", function_2ce7b0(1, source, 65522) == (256ul << 16 | 256));
+    CHECK("both sums wrap", zlib_output_checksum_update(1, source, 65522) == (256ul << 16 | 256));
 }
 
 static void round_trip(int level)

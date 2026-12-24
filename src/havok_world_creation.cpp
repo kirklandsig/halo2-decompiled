@@ -14,14 +14,14 @@ public:
  virtual void havok_allocate_sized_block() = 0;
  virtual void havok_array_reserve() = 0;
  virtual void havok_entity_has_property() = 0;
- virtual void function_1c2d44() = 0;
- virtual void *function_1c2d45(long size, long tag) = 0;
+ virtual void havok_allocator_release_aligned_block() = 0;
+ virtual void *havok_allocator_allocate_tagged_block(long size, long tag) = 0;
 };
 
 // Reference-counted objects keep the block size in their header for the final release.
 PRIVATE __forceinline void *havok_allocate_sized_block(long size, long tag)
 {
- void *block = ((c_havok_world_allocator *)g_havok_memory_allocator)->function_1c2d45(size, tag);
+ void *block = ((c_havok_world_allocator *)g_havok_memory_allocator)->havok_allocator_allocate_tagged_block(size, tag);
  ((c_havok_reference_counted *)block)->allocation_size = (word)size;
  return block;
 }

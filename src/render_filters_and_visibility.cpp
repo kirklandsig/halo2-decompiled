@@ -139,10 +139,10 @@ void visibility_slot_release(long index);
 hash_table *g_transparent_plane_table;
 extern __int64 g_render_frame_count;
 s_render_depth_layer g_render_current_depth_layer;
-extern real const g_45dbb4;
+extern real const g_visibility_byte_fraction_scale;
 real g_visibility_byte_scale;
 // 1 / 255, copied when the program starts. Written this way to match the original's code.
-static bool const initialize_byte_fraction_scale = (g_visibility_byte_scale = g_45dbb4, true);
+static bool const initialize_byte_fraction_scale = (g_visibility_byte_scale = g_visibility_byte_fraction_scale, true);
 dword g_render_state_cache[0xa6];
 D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 short g_render_stencil_mode = NONE;

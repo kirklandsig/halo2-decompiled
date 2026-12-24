@@ -69,10 +69,10 @@ struct s_view_grid_size
 	short width, height;
 };
 
-extern real const g_45e628;
+extern real const g_view_fallback_horizontal_fov;
 real g_view_default_horizontal_fov;
 // Copied when the program starts. Written this way to match the original's code.
-static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_45e628, true);
+static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_view_fallback_horizontal_fov, true);
 
 /* The same camera with its two rectangles in pixels: top to right is drawn into, and the field of view spans
    the one from outer_top to outer_right. crop zooms in on a part of the view: crop_scale is the size of the

@@ -23,6 +23,6 @@ public:
 	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector) = 0;
 	virtual void cleanup() = 0;
 	virtual void is_symmetric(bool *result) { *result = false; }
-	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }
+	virtual void update_filter(void const *a, void const *b, void const *input) { callback_ignore_three_arguments(a, b, input); }
 };
 #endif

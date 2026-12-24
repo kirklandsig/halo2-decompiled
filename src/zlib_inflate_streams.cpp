@@ -7,7 +7,7 @@
 #include <stdlib.h>
 
 /* The checksum of the unpacked data, as a block_checksum callback. */
-dword __stdcall function_2ce7b0(dword checksum, byte const *buffer, dword size);
+dword __stdcall zlib_output_checksum_update(dword checksum, byte const *buffer, dword size);
 
 /* The allocator of a stream that brings none. */
 // @retail 0x2ce780
@@ -141,7 +141,7 @@ long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, c
 		return -2;
 	}
 	stream->state->window_log = window_log;
-	if ((stream->state->blocks = zlib_block_decoder_create(stream, stream->state->raw ? NULL : function_2ce7b0,
+	if ((stream->state->blocks = zlib_block_decoder_create(stream, stream->state->raw ? NULL : zlib_output_checksum_update,
 		(dword)1 << window_log)) == NULL)
 	{
 		zlib_inflate_stream_free(stream);
