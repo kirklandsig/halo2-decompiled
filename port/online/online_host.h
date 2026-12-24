@@ -186,8 +186,8 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count);
      the one the system sends to far hosts from (port_net_interface_worth,
      online_host_system.h); with none, there is no address.
    - PORT_ONLINE_PORT_BASE: the port base (0 to 65535). Without it, the
-     first of the bases above whose ports nobody has, looked for each time
-     the settings are read.
+     first of the bases above whose ports nobody has. The copy holds port
+     1003 plus the base across starts of the transport.
    port_net_title gives the address (4 bytes, network order) and the base;
    it returns 0 with an address and -1 without one (the base is filled
    either way). Without PORT_ONLINE_ADDRESS it looks at the interfaces at

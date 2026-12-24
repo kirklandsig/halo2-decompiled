@@ -993,8 +993,8 @@ bool port_is_taken(void)
 	unsigned now = port_net_milliseconds();
 	if (now - port_taken_time >= port_taken_again && port_net_base_chosen())
 	{
-		/* another copy came to the ports first, between the port's look at
-		   them and the game's bind: the next look takes others */
+		/* With all bases taken the next look tries them again. A copy
+		   that already has a base keeps it for the next start. */
 		port_net_reload();
 		port_taken.family = 0;
 	}

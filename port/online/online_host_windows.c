@@ -503,7 +503,7 @@ int port_net_host_close(int s)
 	return ws_close(ws_of(s)) ? ws_failed() : 0;
 }
 
-int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
+int port_net_host_bind(int s, const struct port_net_address *address, int choosing)
 {
 	union ws_address host;
 	int length = ws_to_host(address, &host);
@@ -512,10 +512,14 @@ int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (!ws_ready())
 		return ws_down();
-	/* the port for this program alone (above); a system that refuses the
-	   request binds the socket all the same */
-	if (!ws_get_option(ws_of(s), PORT_WS_LEVEL_SOCKET, PORT_WS_REUSE_ADDRESS, (char *)&shared, &shared_length) && !shared)
-		ws_set_option(ws_of(s), PORT_WS_LEVEL_SOCKET, PORT_WS_ALONE, (const char *)&alone, (int)sizeof(alone));
+	/* The game's own bind can still go ahead if the system refuses the
+	   request. A shared port would be no claim on a base. */
+	if (choosing || (!ws_get_option(ws_of(s), PORT_WS_LEVEL_SOCKET, PORT_WS_REUSE_ADDRESS,
+		(char *)&shared, &shared_length) && !shared))
+	{
+		if (ws_set_option(ws_of(s), PORT_WS_LEVEL_SOCKET, PORT_WS_ALONE, (const char *)&alone, (int)sizeof(alone)) && choosing)
+			return ws_failed();
+	}
 	return ws_bind(ws_of(s), host.bytes, length) ? ws_failed() : 0;
 }
 
