@@ -743,11 +743,12 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_RASTER_BANDS`, `HALO2_PORT_RASTER_SHARED`, `HALO2_PORT_RASTER_FLIGHT`, `HALO2_PORT_RASTER_PIPE_TAKE`, `HALO2_PORT_RASTER_PIPE_SPIN` | numbers to measure with: bands, the pixels from which a draw is shared, draws in flight, draws taken at a time, looks before a thread sleeps |
 | `HALO2_PORT_RASTER_DELAY` | microseconds every band is held back, so that a missing wait shows |
 | `HALO2_PORT_RASTER_SETUP`, `HALO2_PORT_RASTER_BAND`, `HALO2_PORT_RASTER_CULL` | the faster setup, band walk and early cull; `check` for each |
+| `HALO2_PORT_RASTER_NAMED` | triangles made from their different corners, where the device hands such over; `0`: every corner written out |
 | `HALO2_PORT_SWIZZLED_QUEUE` | a swizzled target's copies in the queue; `check`; `open`: a test |
 | `HALO2_PORT_FRAME_FILE_QUEUE` | the frame file's copy in the queue; `check` |
 | `HALO2_PORT_PIXEL_PLAN`, `HALO2_PORT_PIXEL_CODE`, `HALO2_PORT_PIXEL_KEPT`, `HALO2_PORT_PIXEL_LEVELS` | a draw's program compiled; its combiners as machine code; texture levels kept worked out; a texture's levels found once; `check` for each |
 | `HALO2_PORT_PIXEL_WIDE` | pixels side by side; `4`: four on any processor; `check` |
-| `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_SPAN_LODS`, `HALO2_PORT_PIXEL_FLAT`, `HALO2_PORT_PIXEL_LEVEL_SLOTS`, `HALO2_PORT_PIXEL_WRAP`, `HALO2_PORT_PIXEL_BYTES`, `HALO2_PORT_PIXEL_DECODE`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_EVEN` | single faster forms of the pixel stage (`port/speed/README.md`) |
+| `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_SPAN_LODS`, `HALO2_PORT_PIXEL_FLAT`, `HALO2_PORT_PIXEL_LEVEL_SLOTS`, `HALO2_PORT_PIXEL_WRAP`, `HALO2_PORT_PIXEL_BYTES`, `HALO2_PORT_PIXEL_DECODE`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_SPREAD_TOGETHER`, `HALO2_PORT_PIXEL_KILL`, `HALO2_PORT_PIXEL_DARK` | single faster forms of the pixel stage (`port/speed/README.md`) |
 | **Finding a fault: the Vulkan backend** | |
 | `HALO2_PORT_VULKAN_HOST_WEIGHING`, `HALO2_PORT_VULKAN_HOST_BLEND` | set to anything: the card weighs, or blends, in its own way (pixels a step apart) |
 | `HALO2_PORT_VULKAN_DEPTH_READ` | the early depth test in the shaders |
