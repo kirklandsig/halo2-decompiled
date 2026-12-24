@@ -438,8 +438,8 @@ the software path has, so a texel's value is the same.
 - **Images of fours.** A filtered read needs four texels, and each fetch costs
   the same whatever it brings. So a texel of the image holds its own four bytes
   and those of its three neighbours. It works where each channel is a whole
-  number over its divisor (255, 63, 31, 15), which is checked as the image is
-  filled; other textures, volumes and depth textures have four floats a texel.
+  number over its divisor (255, 63, 31, 15). Other textures, volumes and
+  depth textures have four floats a texel.
 - **Render targets are read from their own images**, without a copy, where the
   texture is the target's whole surface. A draw that reads the target it draws
   into reads a copy made on the card.
@@ -735,6 +735,7 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_VULKAN_DIVISION` | a test: `card`: the exact quotients a card gets, also where the driver needs none; `reciprocal`: and the shaders divide as a card without a divider does, by a reciprocal that is a step off at times, as a square root is; `reciprocal-some`: only those with an alpha test |
 | `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_FOURS` | settled shapes; images of fours (which need them) |
 | `HALO2_PORT_VULKAN_TEXTURE_BYTES` | `1`: images of bytes in place of fours |
+| `HALO2_PORT_VULKAN_TEXTURE_PACK` | pack each level as bytes or fours in the pixel stage. Use `0` for the previous reader and packing loop |
 | `HALO2_PORT_VULKAN_WHOLE_BITS`, `HALO2_PORT_VULKAN_WIDE_INTEGERS`, `HALO2_PORT_VULKAN_FIRST_LANE` | whole numbers from a float's bits; 64-bit integers in shaders; a triangle's numbers from the first lane (`llvmpipe` alone) |
 | `HALO2_PORT_VULKAN_FLAT_LODS` | `1`: levels only for the stages that stay flat (unset: every stage); `check` |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE`, `HALO2_PORT_VULKAN_TEXTURE_EPOCH`, `HALO2_PORT_VULKAN_TEXTURE_HINT` | bytes compared, not hashed; once in an epoch; a texture found by a hint; `check` for the last two |
