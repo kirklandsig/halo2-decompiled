@@ -17,7 +17,9 @@
   rules against a run that keeps it and runs that do not; the two libraries it puts before the game (a steady clock that
   goes on by a night, a sound card that is taken away) against small programs; the folder it closes and the small disk it
   fills, against real folders; and its Windows way: the settings a program under Wine gets, its Wine folder, its names
-  from a map file, its status from the batch file, and the sound card as the wave library of Windows (nothing runs Wine).
+  from a map file, its status from the batch file, and the sound card as the wave library of Windows (nothing runs Wine);
+- keys.py: every key and button of the window's default map is pressed in one of its two games, each of its rules passes a
+  press that did its work and fails one that did not, and it knows from the window's own lines when a press is made.
 """
 
 import mmap
@@ -39,6 +41,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 sys.dont_write_bytecode = True
 import campaign  # noqa: E402
 import evening   # noqa: E402
+import keys      # noqa: E402
 import pads      # noqa: E402
 import trouble   # noqa: E402
 
@@ -530,7 +533,7 @@ def rules(folder):
     counts = [trouble.judge_killed(-9, -9, {"a": 1}, {"a": now}, left)[1] for now, left in (
         (1, []), (1, ["a.port-new-1"]), (2, []), (1, ["a.port-whole"]))]
     bad += check(counts == [False, False, True, True], "which save counts after a kill: the new one once its file is whole", str(counts))
-    # an unfinished file goes with a save that comes a minute later, not before
+    # an unfinished file goes with a save that comes half a minute later, not before
     left, now = folder / "left", 1000000.0
     (left / "u" / "1").mkdir(parents=True, exist_ok=True)
     waits = [trouble.left_too_young(left, now)]
@@ -776,12 +779,75 @@ def windows(folder):
         "the sound card as the wave library of Windows", listed[-200:])
 
 
+class Read:
+    """A made-up reading of keys.py's: a player at rest on the ground, with MORE as given."""
+
+    def __init__(self, **more):
+        self.tick, self.screen, self.row, self.scores, self.actions, self.across, self.up, self.kind, self.zoom = 0, None, None, 0, 0, 90.0, 0.0, 0, -1
+        self.place, self.speed, self.light, self.right, self.left, self.weapons = (0.0, 0.0, 0.0), 0.0, False, 0, -1, (7, 8, -1, -1)
+        self.grenades, self.rounds = (2, 2), [(60, 30, 0), (90, 12, 0), None, None]
+        self.__dict__.update(more)
+
+    loaded = keys.Reading.loaded
+
+
+def key_rules(folder):
+    bad = check(keys.pressed() == keys.default_map(), "every key and button of the default map is pressed in a game",
+                sorted(keys.pressed() ^ keys.default_map()))
+    both = dict(left=1)
+    # (the rule, before, meanwhile and after a press that did its work, then after ones that did not)
+    for name, rule, before, seen, after, wrong in (
+            ("W", keys.goes(1, 0), {}, {}, dict(place=(0, 1, 0)), ({}, dict(place=(0, -1, 0)), dict(place=(1, .2, 0)))),
+            ("A", keys.goes(0, 1), {}, {}, dict(place=(-1, 0, 0)), (dict(place=(1, 0, 0)),)),
+            ("the mouse to the left", keys.looks(1, 0), dict(across=179.0), {}, dict(across=-175.0), (dict(across=170.0), dict(across=179.0))),
+            ("the mouse down", keys.looks(0, -1), {}, {}, dict(up=-4.0), (dict(up=4.0), {})),
+            ("crouch", keys.acts(keys.CROUCH, "crouch"), {}, dict(actions=keys.CROUCH), {}, ()),
+            ("jump", keys.jumps, {}, dict(actions=keys.JUMP, place=(0, 0, 1.0)), {}, ()),
+            ("fire", keys.loads("right", False), {}, {}, dict(rounds=[(60, 27, 0), (90, 12, 0)]), ({}, dict(right=-1))),
+            ("load", keys.loads("right", True), dict(rounds=[(60, 27, 0)]), {}, dict(rounds=[(57, 30, 0)]), (dict(rounds=[(60, 27, 0)]),)),
+            ("fire the left hand's", keys.loads("left", False), both, {}, dict(both, rounds=[(60, 30, 0), (90, 9, 0)]), (both, {})),
+            ("fire one with a charge", keys.loads("left", False), dict(both, rounds=[None, (0, 0, 0.1)]), {}, dict(both, rounds=[None, (0, 0, 0.3)]),
+             (dict(both, rounds=[None, (0, 0, 0.1)]),)),
+            ("the other weapon", keys.changes, {}, {}, dict(right=1), ({}, dict(right=-1))),
+            ("zoom", keys.zooms, {}, {}, dict(zoom=0), ({},)),
+            ("the other kind", keys.other_kind, {}, {}, dict(kind=1), ({}, dict(kind=-1))),
+            ("throw", keys.throws, {}, {}, dict(grenades=(1, 2)), ({}, dict(grenades=(2, 1)))),
+            ("the light", keys.lights, {}, {}, dict(light=True), ({},)),
+            ("the scores", keys.scores, {}, dict(scores=8), {}, (dict(scores=8),)),
+            ("pause", keys.opens(*keys.PAUSED), {}, {}, dict(screen=evening.PAUSE), ({}, dict(screen=evening.CHOICE))),
+            ("back", keys.shuts, dict(screen=evening.PAUSE), {}, {}, (dict(screen=evening.PAUSE),)),
+            ("down", keys.row(1), dict(row=0), {}, dict(row=1), (dict(row=0), {})),
+            ("up, round the list's end", keys.row(-1), dict(row=0), {}, dict(row=4), (dict(row=1),)),
+            ("a second weapon", keys.takes_left, {}, {}, both, ({},)),
+            ("the second put down", keys.puts_down, both, {}, {}, (both,)),
+            ("the weapon on the ground", keys.swaps, {}, {}, dict(weapons=(9, 8, -1, -1)), ({}, dict(right=1, weapons=(8, 7, -1, -1))))):
+        said = rule(Read(**before), [Read(**seen)], Read(**after))
+        passed = [w for w in wrong if not rule(Read(**before), [Read()], Read(**w))]
+        missed = [] if name not in ("crouch", "jump", "the scores") else [1] if not rule(Read(**before), [Read()], Read(**after)) else []
+        bad += check(not said and not passed and not missed, "a key's rule: %s" % name, (said, passed, missed))
+    full = Read(speed=0.1)
+    bad += check(not keys.slower(full, [Read(speed=.05)], full, .1) and keys.slower(full, [Read(speed=.1)], full, .1) and
+                 keys.slower(full, [Read()], full, .1), "a key's rule: slower than at full speed")
+    form = re.search(r'"port window: (key script: %\.2f s \(line %d, read %lu\): %s%s%s)\\n"', (ROOT / "port" / "window" / "window.c").read_text())
+    said, run = lambda *words: "port window: " + form.group(1).replace("%lu", "%d") % words, Asked(folder)
+    player = keys.AtTheKeyboard(Opening(), run)
+    lines = []
+    run.lines = lambda: lines
+    player.say("+0 press a-button 0.3", "+1 tap w")
+    told, made = (run.folder / "keys.txt").read_text(), []
+    player.lines_said = 7
+    for lines in ([], [said(1.0, 6, 9, "w", " up", "")], [said(1.0, 7, 9, "w", " down", "")], [said(1.5, 7, 10, "w", " up", "")]):
+        made.append((player.made("+0 press w 0.5"), player.made("+0 wheel up")))
+    return bad + check(told == "+0 press enter 0.3\n+1 tap w\n" and made == [(False, False), (False, False), (False, True), (True, True)],
+                       "keys.py's player: a gamepad's button by its key, and a press that is made", (told, made))
+
+
 def main():
     folder = pathlib.Path(tempfile.mkdtemp(prefix="evening-test-", dir=str((ROOT / "build")) if (ROOT / "build").is_dir() else None))
     test_settings.own(folder / "root")
     try:
         bad = game_places(folder) + sound_places(folder) + gamepads(folder) + person(folder) + addresses() + saved_progress()
-        bad += closes(folder) + rules(folder) + stand_ins(folder) + folders(folder) + windows(folder)
+        bad += closes(folder) + rules(folder) + stand_ins(folder) + folders(folder) + windows(folder) + key_rules(folder)
     finally:
         shutil.rmtree(folder)
     print("%d failed" % bad)
