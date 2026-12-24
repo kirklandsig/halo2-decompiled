@@ -15,8 +15,25 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+/* Bionic's elf.h names the dynamic relocations. The embedded
+   executable also keeps the linker's static AArch64 relocations. */
+#ifndef R_AARCH64_ADR_PREL_PG_HI21
+#define R_AARCH64_ADR_PREL_PG_HI21 275
+#define R_AARCH64_ADD_ABS_LO12_NC 277
+#define R_AARCH64_LDST8_ABS_LO12_NC 278
+#define R_AARCH64_LDST16_ABS_LO12_NC 284
+#define R_AARCH64_LDST32_ABS_LO12_NC 285
+#define R_AARCH64_LDST64_ABS_LO12_NC 286
+#define R_AARCH64_LDST128_ABS_LO12_NC 299
+#define R_AARCH64_ADR_GOT_PAGE 311
+#define R_AARCH64_LD64_GOT_LO12_NC 312
+#endif
+
 #ifdef PORT_APP
 #include "app_internal.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 static int mapped;
 #endif
 
@@ -77,12 +94,29 @@ static int reserve(uintptr_t at, size_t size)
 	return 0;
 }
 
+#ifdef __ANDROID__
+extern const struct port_import
+{
+	const char *name;
+	void *address;
+} port_imports[];
+
+static void *import_address(const char *name)
+{
+	for (const struct port_import *p = port_imports; p->name; p++)
+		if (!strcmp(p->name, name))
+			return p->address;
+	return NULL;
+}
+#else
 /* RTLD_NEXT needs a caller known to the system linker. The low image
    has its own exit and pthread_create but neither is in the link map. */
 static void *lookup(void *handle, const char *name)
 {
 	return dlsym(handle == RTLD_NEXT ? RTLD_DEFAULT : handle, name);
 }
+
+#endif
 
 static void bind_name(const Elf64_Shdr *table, const Elf64_Rela *rel)
 {
@@ -95,7 +129,11 @@ static void bind_name(const Elf64_Shdr *table, const Elf64_Rela *rel)
 		fail("bad import table");
 	symbol = symbols + ELF64_R_SYM(rel->r_info);
 	name = text_at(&sections[table->sh_link], symbol->st_name);
+#ifdef __ANDROID__
+	value = import_address(name);
+#else
 	value = !strcmp(name, "dlsym") ? (void *)lookup : dlsym(RTLD_DEFAULT, name);
+#endif
 	if (!value && ELF64_ST_BIND(symbol->st_info) != STB_WEAK)
 	{
 		fprintf(stderr, "port loader: missing %s\n", name);
@@ -162,7 +200,7 @@ static void relocate(const Elf64_Shdr *section)
 		case R_AARCH64_LDST128_ABS_LO12_NC:
 			break;
 		default:
-			fprintf(stderr, "port loader: unknown relocation %u at %#lx\n", kind, rel->r_offset);
+			fprintf(stderr, "port loader: unknown relocation %u at %#lx\n", kind, (unsigned long)rel->r_offset);
 			fail("unknown relocation");
 		}
 	}
@@ -214,14 +252,23 @@ static void map_image(void)
 	if (getenv("HALO2_PORT_TEST_OCCUPY") && !reserve(base, PAGE))
 		fail("cannot occupy the first page for the test");
 #endif
+#ifdef PORT_APP
+	uintptr_t at = port_find_space(limit - base, reserve);
+	if (!at)
+	{
+		char line[3700] = "no low address range for the image";
+		port_low_map_text(line + strlen(line), sizeof(line) - strlen(line));
+		fail(line);
+	}
+	slide = at - base;
+	mapped = 1;
+#else
 	while (!reserve(base + slide, limit - base))
 	{
 		slide += 0x100000;
 		if (limit + slide > FIRST_ALLOC)
 			fail("no low address range for the image");
 	}
-#ifdef PORT_APP
-	mapped = 1;
 #endif
 	/* Only the segments become writable. Their tails start zeroed
 	   and the gaps keep the reservation's PROT_NONE. */
@@ -288,7 +335,11 @@ port_entry port_load(port_init **starts, size_t *count)
 	const Elf64_Shdr *list = prepare_image();
 	*starts = low(list->sh_addr, list->sh_size);
 	*count = list->sh_size / sizeof(port_init);
+#ifdef __ANDROID__
+	__android_log_print(ANDROID_LOG_INFO, "halo2-port", "port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
+#else
 	fprintf(stderr, "port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
+#endif
 		port_image, base + slide, limit + slide, slide, imports);
 	return low(header->e_entry, 1);
 }

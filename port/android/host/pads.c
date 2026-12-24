@@ -1,0 +1,69 @@
+/* Only game threads enter input.c. The app can keep giving snapshots
+   while the image is loading, paused or going away. */
+#include "app_internal.h"
+#include "../../runtime/host_input.h"
+#include "../../runtime/host_settings.h"
+
+static unsigned present;
+static int enabled, swap;
+
+static void read_pad(int port)
+{
+	pthread_mutex_lock(&session->input);
+	struct port_pad_slot *slot = &session->pads[port];
+	unsigned bit = 1u << port;
+	if (slot->connected)
+	{
+		struct port_pad_state pad = slot->state;
+		if (!(present & bit))
+		{
+			port_gamepad_connect(port);
+			port_gamepad_device(port);
+			present |= bit;
+		}
+		if (swap)
+		{
+			unsigned char x = pad.analog[2];
+			pad.analog[2] = pad.analog[3];
+			pad.analog[3] = x;
+		}
+		port_gamepad_set_state(port, pad.buttons, pad.analog,
+			pad.left_x, pad.left_y, pad.right_x, pad.right_y);
+	}
+	else if (present & bit)
+	{
+		port_gamepad_disconnect(port);
+		present &= ~bit;
+	}
+	pthread_mutex_unlock(&session->input);
+}
+
+static void motors(void)
+{
+	pthread_mutex_lock(&session->input);
+	for (int i = 0; i < 4; i++)
+	{
+		struct port_pad_slot *slot = &session->pads[i];
+		if (slot->connected && (present & (1u << i)))
+			port_gamepad_rumble(i, &slot->motors.left, &slot->motors.right);
+	}
+	pthread_mutex_unlock(&session->input);
+}
+
+void port_android_changes(void)
+{
+	if (enabled)
+		for (int i = 0; i < 4; i++)
+			read_pad(i);
+}
+
+void port_android_pads(void)
+{
+	if (!port_setting_off("HALO2_PORT_GAMEPADS"))
+	{
+		swap = port_setting_number("HALO2_PORT_GAMEPAD_SWAP_XY", 0) == 1;
+		port_gamepad_backend_calls(read_pad, motors);
+		enabled = 1;
+		port_android_changes();
+	}
+}

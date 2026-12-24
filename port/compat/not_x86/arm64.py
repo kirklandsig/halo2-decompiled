@@ -197,6 +197,10 @@ def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=
         steps[0][1:2] = ["-load-pass-plugin=" + bias, "-passes=default<O%s>,guest-bias" % level]
         # (its own last tidying of the control flow makes switch tables, whose loads would miss the pass)
         steps[1][1:1] = ["-mattr=+reserve-x18", "-aarch64-enable-atomic-cfg-tidy=false"]
+    # Android keeps its shadow call stack in x18. This also applies
+    # to the game's leaf functions, even though llc targets ILP32.
+    if env.get("PORT_ARM64_RESERVE_X18"):
+        steps[1].insert(1, "-mattr=+reserve-x18")
     if sections:
         steps[1][1:1] = ["-function-sections", "-data-sections"]
     data, messages = text.encode("utf-8", "surrogateescape"), ""

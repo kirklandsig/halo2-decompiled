@@ -2445,7 +2445,11 @@ static void port_window_ask(void)
 	port_window.asked = 1;
 	port_window.port = port_window.script_port = -1;
 	value = port_window_setting("HALO2_PORT_WINDOW");
+#ifdef __ANDROID__
+	port_window.wanted = !value || strcmp(value, "0") != 0;
+#else
 	port_window.wanted = value && strcmp(value, "1") == 0;
+#endif
 	port_window.scale = 1;
 	value = port_window_setting("HALO2_PORT_WINDOW_SCALE");
 	if (value && strcmp(value, "auto") == 0)
@@ -2484,7 +2488,11 @@ static void port_window_ask(void)
 			port_window.walk = part;
 	}
 	value = port_window_setting("HALO2_PORT_WINDOW_CAPTURE");
+#ifdef __ANDROID__
+	port_window.capture_on = 0;
+#else
 	port_window.capture_on = !(value && strcmp(value, "0") == 0);
+#endif
 	/* the picture: full screen at the start, the key for it, the fit, the
 	   shape */
 	value = port_window_setting("HALO2_PORT_WINDOW_FULLSCREEN");
@@ -2681,6 +2689,7 @@ static int port_window_open(unsigned width, unsigned height)
 	port_window_fit(width, height, window_width, window_height, &port_window.picture);
 	port_window.thread = port_window_this_thread();
 	port_window.backend->describe(port_window.describe, sizeof(port_window.describe));
+#ifndef __ANDROID__
 	port_window_read_map();
 	port_window_key_script_read();
 	/* the keyboard and mouse as a gamepad in the lowest free port; with a
@@ -2712,6 +2721,7 @@ static int port_window_open(unsigned width, unsigned height)
 	port_window.hook = port_window.port >= 0;
 	if (port_window.hook)
 		port_gamepad_port_calls(port_window.port, port_window_before_read);
+#endif
 	port_window.sampled = port_window_now();
 	pthread_mutex_unlock(&port_window_lock);
 	room[0] = 0;
@@ -2727,6 +2737,9 @@ static int port_window_open(unsigned width, unsigned height)
 		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh (%d Hz)", port_window.refresh_hertz);
 	else if (port_window.refresh_wait)
 		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh");
+#ifdef __ANDROID__
+	snprintf(text, sizeof(text), "%u x %u, %s", width, height, port_window.describe);
+#else
 	snprintf(text, sizeof(text), "%u x %u (scale %u%s%s), %s%s%s%s%s; keyboard and mouse map \"%s\" (%d bindings) %s",
 		window_width, window_height, port_window.scale, room,
 		port_window.fullscreen_at_start ? ", full screen next" : "", port_window.describe,
@@ -2739,6 +2752,7 @@ static int port_window_open(unsigned width, unsigned height)
 	if (port_window.script_port >= 0)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text), " (port %d left to the gamepad script)",
 			port_window.script_port);
+#endif
 	port_window_note(strdup(text));
 	if (seen)
 		port_window_state_write("open", text);

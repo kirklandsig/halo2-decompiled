@@ -7,7 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
+
 static struct port_session app = {
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	.input = PTHREAD_MUTEX_INITIALIZER, .show = port_android_show,
+#endif
 	.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER
 };
 static pthread_t monitor;
@@ -19,8 +26,31 @@ _Noreturn void port_load_failed(const char *why)
 	pthread_mutex_lock(&app.lock);
 	snprintf(app.last, sizeof(app.last), "port loader: %s", why);
 	pthread_mutex_unlock(&app.lock);
+#ifdef __ANDROID__
+	__android_log_print(ANDROID_LOG_ERROR, "halo2-port", "port loader: %s", why);
+#endif
 	longjmp(failed, 1);
 }
+
+#ifdef __ANDROID__
+/* A permanent presentation failure would otherwise leave a game playing
+   behind a black screen. End at the normal frame boundary. */
+void port_surface_error(const char *what, int code)
+{
+	pthread_mutex_lock(&app.lock);
+	char line[256];
+	size_t length = strlen(app.last);
+	snprintf(line, sizeof(line), "\nwindow: %s (%d)\n", what, code);
+	size_t keep = sizeof(app.last) - strlen(line) - 1;
+	if (length > keep)
+		memmove(app.last, app.last + length - keep, keep + 1);
+	strcat(app.last, line);
+	app.progress.result = 126;
+	app.stop = 1;
+	pthread_cond_broadcast(&app.changed);
+	pthread_mutex_unlock(&app.lock);
+}
+#endif
 
 static void clear_settings(void)
 {
@@ -84,12 +114,19 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 		started = 1;
 		result = 0;
 	}
+#ifdef __ANDROID__
+	if (result)
+		__android_log_print(ANDROID_LOG_ERROR, "halo2-port", "%s", app.last);
+#endif
 	pthread_mutex_unlock(&app.lock);
 	return result;
 bad:
 	clear_settings();
 	snprintf(app.last, sizeof(app.last), "port app: invalid settings or no room for a start");
 	app.progress = (struct port_progress){.state = PORT_ENDED, .result = 125};
+#ifdef __ANDROID__
+	__android_log_print(ANDROID_LOG_ERROR, "halo2-port", "%s", app.last);
+#endif
 	pthread_mutex_unlock(&app.lock);
 	return -1;
 }
@@ -134,6 +171,12 @@ int port_stop(void)
 		pthread_mutex_unlock(&app.lock);
 		if (pthread_join(monitor, NULL))
 			return -1;
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+		port_window(NULL);
+		pthread_mutex_lock(&app.input);
+		memset(app.pads, 0, sizeof(app.pads));
+		pthread_mutex_unlock(&app.input);
+#endif
 		started = 0;
 	}
 	return 0;
@@ -150,3 +193,32 @@ void port_last(char *text, size_t size)
 	}
 	pthread_mutex_unlock(&app.lock);
 }
+
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+void port_pad(unsigned slot, const struct port_pad_state *state)
+{
+	if (slot >= 4)
+		return;
+	pthread_mutex_lock(&app.input);
+	if (state)
+	{
+		app.pads[slot].connected = 1;
+		app.pads[slot].state = *state;
+	}
+	else
+		app.pads[slot] = (struct port_pad_slot){0};
+	pthread_mutex_unlock(&app.input);
+}
+
+struct port_motors port_rumble(unsigned slot)
+{
+	struct port_motors result = {0};
+	if (slot < 4 && port_status().state == PORT_RUNNING)
+	{
+		pthread_mutex_lock(&app.input);
+		result = app.pads[slot].motors;
+		pthread_mutex_unlock(&app.input);
+	}
+	return result;
+}
+#endif

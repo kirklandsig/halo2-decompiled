@@ -7,6 +7,16 @@
 #include <sys/types.h>
 #include <time.h>
 
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+#include "../../android/host/screen.h"
+struct port_pad_slot
+{
+	int connected;
+	struct port_pad_state state;
+	struct port_motors motors;
+};
+#endif
+
 struct port_session
 {
 	pthread_mutex_t lock;
@@ -16,6 +26,11 @@ struct port_session
 	uint64_t began, paused, wall, lost;
 	char last[4096];
 	char **settings;
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	port_show *show;
+	pthread_mutex_t input;
+	struct port_pad_slot pads[4];
+#endif
 };
 
 static inline uint64_t port_now(void)
@@ -33,11 +48,11 @@ _Noreturn void port_load_failed(const char *why);
 
 extern struct port_session *session;
 extern int finishing;
-#define PORT_HEAP_BYTES 0x20000000ul
-#define PORT_STACK_BYTES 0x10000000ul
+#include "app_space.h"
 extern uintptr_t port_app_heap;
-#define PORT_STACK_BASE (port_app_heap + PORT_HEAP_BYTES)
-void port_app_heap_start(uintptr_t base);
+extern size_t port_stack_peak;
+extern size_t port_heap_bytes;
+void port_app_no_room(const char *what);
 void *port_app_mmap(void *, size_t, int, int, int, off_t);
 int port_app_mprotect(void *, size_t, int);
 void port_request_end(int status);

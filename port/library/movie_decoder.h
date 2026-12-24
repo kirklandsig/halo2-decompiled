@@ -130,6 +130,11 @@ static int film_program_folder(char *folder, size_t size)
 {
 #ifdef _WIN32
     return port_host_program_folder(folder, size) == 0;
+#elif defined(__ANDROID__)
+	/* The process belongs to the system. Look only in the app's library namespace. */
+	(void)folder;
+	(void)size;
+	return 0;
 #else
     ssize_t length = readlink("/proc/self/exe", folder, size - 1);
     if (length <= 0 || (size_t)length >= size - 1)
@@ -183,11 +188,15 @@ static const char *film_library_load(void)
             dlclose(codec);
         found |= codec != NULL;
     }
+#ifdef __ANDROID__
+	return found ? "no film decoder in libavcodec" : "no libavcodec in the app";
+#else
     return found ? "the 32-bit libavcodec here has no decoder for the films. On Fedora install "
                    "libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
                  : "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
                    "(another number on other releases and on Debian), libavcodec-free.i686 on Fedora, "
                    "libavcodec62-32bit on openSUSE, lib32-ffmpeg from the AUR on Arch";
+#endif
 #endif
 }
 

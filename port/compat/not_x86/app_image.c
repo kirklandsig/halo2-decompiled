@@ -28,7 +28,29 @@ static int in_main;
 FILE *port_app_stderr;
 char **port_app_environ;
 
+#ifdef __ANDROID__
+#include <android/log.h>
+/* Bionic can deliver even one fprintf a field at a time. Keep the
+   unbuffered tail for readers, but give logcat a line per record. */
+static void log_text(const char *text, int size)
+{
+	static char line[3800];
+	static unsigned used;
+	for (int i = 0; i < size; i++)
+	{
+		line[used++] = text[i];
+		if (text[i] == '\n' || used == sizeof(line))
+		{
+			__android_log_print(ANDROID_LOG_INFO, "halo2-port", "%.*s", (int)used, line);
+			used = 0;
+		}
+	}
+}
+
+static int note(void *unused, const char *text, int size)
+#else
 static ssize_t note(void *unused, const char *text, size_t size)
+#endif
 {
 	(void)unused;
 	pthread_mutex_lock(&session->lock);
@@ -42,7 +64,11 @@ static ssize_t note(void *unused, const char *text, size_t size)
 	memcpy(session->last + old, text + size - add, add);
 	session->last[old + add] = 0;
 	pthread_mutex_unlock(&session->lock);
+#ifdef __ANDROID__
+	log_text(text, size);
+#else
 	fwrite(text, 1, size, stderr);
+#endif
 	return size;
 }
 
@@ -490,32 +516,27 @@ static void *game(void *unused)
 	port_app_exit(stop ? 0 : port_low_main(1, words));
 }
 
+void port_app_no_room(const char *what)
+{
+	char map[3200];
+	port_low_map_text(map, sizeof(map));
+	fprintf(port_app_stderr, "port app: no room for %s%s\n", what, map);
+}
+
 int port_image_start(struct port_session *host, port_init *starts, size_t count)
 {
 	int result = 125;
 	session = host;
 	constructors = starts;
 	constructor_count = count;
+#ifdef __ANDROID__
+	port_app_stderr = funopen(NULL, NULL, note, NULL, NULL);
+#else
 	port_app_stderr = fopencookie(NULL, "w", (cookie_io_functions_t){.write = note});
+#endif
 	if (!port_app_stderr)
 		return 125;
 	setvbuf(port_app_stderr, NULL, _IONBF, 0);
-	/* Reserve the full growth range first. Even a small mapping made
-	   by the host before dlopen may occupy the usual heap or stack. */
-	for (uintptr_t base = 0x20000000; base <= 0x50000000; base += 0x1000000)
-	{
-		if (port_app_mmap((void *)base, PORT_HEAP_BYTES + PORT_STACK_BYTES, PROT_NONE,
-			MAP_FIXED_NOREPLACE | MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) != MAP_FAILED)
-		{
-			port_app_heap_start(base);
-			break;
-		}
-	}
-	if (!port_app_heap)
-	{
-		fprintf(port_app_stderr, "port app: no room for the low heap and stacks\n");
-		goto done;
-	}
 	size_t n = 0;
 	while (host->settings[n])
 		n++;
@@ -527,11 +548,19 @@ int port_image_start(struct port_session *host, port_init *starts, size_t count)
 			goto done;
 	port_app_environ[n] = NULL;
 	result = port_run(game);
+	fprintf(port_app_stderr, "port app: heap %zu bytes, stacks peak %zu bytes with guards\n",
+		port_heap_bytes, port_stack_peak);
 	while (streams)
 		port_stream_fclose(streams);
 	port_app_files_close();
 	port_app_drives_close();
 done:
+#ifdef __ANDROID__
+	/* The low executable has no crtend. Release compiler-rt's emulated
+	   TLS key after all its workers have gone, before unmapping it. */
+	extern void __emutls_unregister_key(void);
+	__emutls_unregister_key();
+#endif
 	while (maps)
 	{
 		if (port_app_munmap(maps->start, maps->size))

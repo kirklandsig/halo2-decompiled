@@ -758,7 +758,10 @@ void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 	pthread_once(&port_input_exit_once, port_input_register_exit);
 	if (port_gamepad_script_start())
 		return;
-#ifdef _WIN32
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	extern void port_android_pads(void);
+	port_android_pads();
+#elif defined(_WIN32)
 	port_windows_gamepads_start();
 #else
 	port_evdev_start();
@@ -773,6 +776,10 @@ BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insert
 	*removals = 0;
 	if (type != &port_xdevice_gamepad)
 		return FALSE;
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	extern void port_android_changes(void);
+	port_android_changes();
+#endif
 	pthread_mutex_lock(&port_input_lock);
 	*insertions = port_gamepad_insertions;
 	*removals = port_gamepad_removals;
@@ -893,6 +900,13 @@ void WINAPI port_XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback)
 		port_gamepads[port].rumble_left = feedback->Rumble.wLeftMotorSpeed;
 		port_gamepads[port].rumble_right = feedback->Rumble.wRightMotorSpeed;
 	}
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	void (PORT_HOST_CALL *send)(void) = port_gamepad_send_rumble;
 	pthread_mutex_unlock(&port_input_lock);
+	if (send)
+		send();
+#else
+	pthread_mutex_unlock(&port_input_lock);
+#endif
 	feedback->Header.dwStatus = ERROR_SUCCESS;
 }

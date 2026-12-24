@@ -350,20 +350,30 @@ static int port_protection(DWORD protection)
    the bottom is reached, so freed places come back into use. The program's
    own image and the C library's heap after it lie below the range. NULL
    when it has no room: the caller then takes what the host gives */
+#ifdef PORT_APP
+#define PORT_VIRTUAL_START 0x10000u
+#define PORT_VIRTUAL_STEP 0x10000u
+#else
 #define PORT_VIRTUAL_START 0x10000000u
+#define PORT_VIRTUAL_STEP 0x100000u
+#endif
 #define PORT_VIRTUAL_END 0x80000000u
 
 static void *port_pages_in(size_t length, int protection, uintptr_t bottom, uintptr_t top, uintptr_t *last)
 {
 	uintptr_t from = __atomic_load_n(last, __ATOMIC_RELAXED);
 	int turn;
+#ifdef PORT_APP
+	if (length <= top - bottom)
+#else
 	if (length < top - bottom)
+#endif
 	{
 		for (turn = 0; turn < 2; turn++, from = top)
 		{
 			uintptr_t at = (from - length) & ~(uintptr_t)0xffff;
 			/* (at < from: the length may be more than is left below) */
-			for (; at >= bottom && at < from; at -= 0x100000)
+			for (; at >= bottom && at < from; at -= PORT_VIRTUAL_STEP)
 			{
 				void *result = mmap((void *)at, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
 				if (result == (void *)at)
@@ -390,7 +400,14 @@ static void *port_pages_low(size_t length, int protection)
 static void *port_pages_new(void *address, size_t length, int protection)
 {
 	void *result = address ? NULL : port_pages_low(length, protection);
-#ifdef __aarch64__
+#ifdef PORT_APP
+	if (!address && !result)
+	{
+		port_app_no_room("virtual pages below 2 GB");
+		errno = ENOMEM;
+		return NULL;
+	}
+#elif defined(__aarch64__)
 	/* A free choice by the kernel would usually be above 4 GB. Leave
 	   the fixed places to their owners on either side. */
 	if (!address && !result)
@@ -588,6 +605,13 @@ LPVOID WINAPI port_VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_ty
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return NULL;
 	}
+#ifdef PORT_APP
+	if (length > PORT_VIRTUAL_END || (uintptr_t)address > PORT_VIRTUAL_END - length)
+	{
+		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
+		return NULL;
+	}
+#endif
 	/* MEM_TOP_DOWN only asks for high addresses: no host meaning */
 	result = port_pages_new(address, length, host_protection);
 	if (!result)
@@ -709,7 +733,11 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
 	const unsigned long first = (unsigned long)start, end = first + (unsigned long)length;
 	char line[512];
 	FILE *map = fopen("/proc/self/maps", "r");
+#ifdef PORT_APP
+	snprintf(words, size, "%s", map ? "mapping no longer present" : "owner unavailable");
+#else
 	snprintf(words, size, "nothing sits there now");
+#endif
 	while (map && fgets(line, sizeof(line), map))
 	{
 		unsigned long from = 0, to = 0;
@@ -717,6 +745,11 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
 		if (sscanf(line, "%lx-%lx", &from, &to) != 2 || from >= end || to <= first)
 			continue;
 		line[strcspn(line, "\n")] = 0;
+#ifdef PORT_APP
+		if (strchr(line, '['))
+			snprintf(words, size, "%.80s sits there", strchr(line, '['));
+		else
+#endif
 		if (name)
 			snprintf(words, size, "%.80s sits there", name + 1);
 		else
@@ -904,7 +937,19 @@ __attribute__((constructor(101))) static void port_physical_reserve(int argc, ch
 		port_settings_say();
 	if (port_places_hold(0))
 	{
-		port_place_say("app: a fixed place for game or graphics memory is taken");
+		for (int i = 0; i < PORT_PLACES; i++)
+		{
+			struct port_host_place *place = &port_places[i];
+			if (!place->held)
+			{
+				char holder[PORT_PLACE_HOLDER], line[PORT_PLACE_LINE];
+				port_host_place_holder(place->start, place->length, holder, sizeof(holder));
+				snprintf(line, sizeof(line), "fixed place %p+%zx for %s (%s)",
+					place->start, place->length, place->what, holder);
+				port_app_no_room(line);
+				break;
+			}
+		}
 		port_places_end();
 	}
 #else

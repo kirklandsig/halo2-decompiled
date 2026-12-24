@@ -1,0 +1,248 @@
+package io.github.kirklandsig.halo2port;
+
+import android.app.*;
+import android.content.*;
+import android.hardware.input.InputManager;
+import android.net.Uri;
+import android.os.*;
+import android.text.format.Formatter;
+import android.view.View;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.*;
+
+public final class Main extends Activity {
+    private static final int PICK = 1, PLAY = 2;
+    private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
+    private static final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private SharedPreferences preferences;
+    private TextView status;
+    private Button choose;
+    private ProgressBar progress;
+    private Pads pads;
+    private File parent;
+    private Copy copy;
+    private boolean installed, busy;
+    private String last = "", message;
+    private long nextUpdate;
+
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setContentView(R.layout.main);
+        preferences = getPreferences(MODE_PRIVATE);
+        parent = getExternalFilesDir(null);
+        status = findViewById(R.id.status);
+        progress = findViewById(R.id.progress);
+        pads = new Pads(getSystemService(InputManager.class), this::buttons);
+        choose = findViewById(R.id.choose);
+        choose.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK));
+        findViewById(R.id.play).setOnClickListener(v -> play());
+        findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString("tree", "")), false));
+        findViewById(R.id.stop).setOnClickListener(v -> copy.stopped = true);
+        findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage(R.string.confirm).setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.delete, (dialog, which) -> delete()).show());
+        findViewById(R.id.share).setOnClickListener(v -> share());
+    }
+
+    protected void onResume() {
+        super.onResume();
+        pads.listen(false);
+        if (!busy)
+            check();
+    }
+
+    protected void onPause() {
+        pads.close();
+        super.onPause();
+    }
+
+    protected void onStop() {
+        if (copy != null)
+            copy.stopped = true;
+        super.onStop();
+    }
+
+    private void show(int id, boolean visible) {
+        findViewById(id).setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    private void buttons() {
+        boolean pad = pads.connected();
+        boolean partial = preferences.contains("tree");
+        show(R.id.pad, !pad);
+        show(R.id.play, !busy && installed);
+        findViewById(R.id.play).setEnabled(pad);
+        show(R.id.choose, !busy && parent != null);
+        choose.setText(installed ? R.string.replace : R.string.choose);
+        show(R.id.resume, !busy && partial && parent != null);
+        show(R.id.delete, !busy && parent != null && (partial || new File(parent, "game").exists()));
+        show(R.id.share, !busy);
+        show(R.id.stop, busy && copy != null);
+        show(R.id.progress, busy);
+    }
+
+    private void checking() {
+        busy = true;
+        status.setText(R.string.checking);
+        progress.setIndeterminate(true);
+        buttons();
+    }
+
+    private void check() {
+        copy = null;
+        checking();
+        worker.execute(() -> {
+            String note = getString(R.string.instructions);
+            boolean valid = false;
+            try {
+                if (parent == null) {
+                    note = getString(R.string.unavailable);
+                } else {
+                    File game = new Copy(parent).installed();
+                    if (game.exists()) {
+                        String missing = GameFiles.check(game);
+                        valid = missing == null;
+                        note = valid ? getString(R.string.ready) : missingFile(missing);
+                    }
+                }
+            } catch (IOException | RuntimeException error) {
+                note = getString(R.string.failed);
+            }
+            boolean ready = valid;
+            String text = note;
+            runOnUiThread(() -> {
+                busy = false;
+                installed = ready;
+                status.setText(message != null ? message : text);
+                buttons();
+            });
+        });
+    }
+
+    private void forget() {
+        String tree = preferences.getString("tree", null);
+        if (tree != null) {
+            preferences.edit().remove("tree").commit();
+            try {
+                getContentResolver().releasePersistableUriPermission(Uri.parse(tree), READ);
+            } catch (SecurityException revoked) {
+                // The player or the document provider already withdrew access.
+            }
+        }
+    }
+
+    private String missingFile(String path) {
+        return path.equals(GameFiles.level) ? getString(R.string.level) : getString(R.string.missing, path);
+    }
+
+    private void copy(Uri tree, boolean picked) {
+        copy = new Copy(parent);
+        checking();
+        worker.execute(() -> {
+            String note = null;
+            try {
+                GameFiles source = new Documents(getContentResolver(), tree).scan();
+                String missing = source.missing();
+                if (missing != null) {
+                    note = missingFile(missing);
+                } else {
+                    if (picked)
+                        getContentResolver().takePersistableUriPermission(tree, READ);
+                    if (!tree.toString().equals(preferences.getString("tree", null))) {
+                        forget();
+                        preferences.edit().putString("tree", tree.toString()).commit();
+                    }
+                    // The port keeps working maps and saves on internal storage.
+                    long reserve = 2L << 30;
+                    copy.run(source, tree.toString(), parent.getUsableSpace() - reserve, this::progress);
+                    forget();
+                }
+            } catch (Copy.NoRoom error) {
+                note = getString(R.string.space, Formatter.formatFileSize(this, error.shortfall));
+            } catch (IOException | RuntimeException error) {
+                note = getString(copy.stopped ? R.string.stopped : R.string.failed);
+            }
+            done(note);
+        });
+    }
+
+    private void progress(long total, long left) {
+        long now = SystemClock.uptimeMillis();
+        if (now < nextUpdate && left > 0)
+            return;
+        nextUpdate = now + 200;
+        runOnUiThread(() -> {
+            progress.setIndeterminate(false);
+            progress.setProgress((int)(1000.0 * (total - left) / total));
+            status.setText(getString(R.string.copying, Formatter.formatFileSize(this, left)));
+        });
+    }
+
+    private void delete() {
+        checking();
+        worker.execute(() -> {
+            try {
+                new Copy(parent).delete();
+                forget();
+                done(null);
+            } catch (IOException | RuntimeException error) {
+                done(getString(R.string.failed));
+            }
+        });
+    }
+
+    private void done(String note) {
+        runOnUiThread(() -> {
+            message = note;
+            check();
+        });
+    }
+
+    private void play() {
+        startActivityForResult(new Intent(this, Play.class)
+                .putExtra("game", new File(parent, "game").getPath()), PLAY);
+    }
+
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null)
+            return;
+        if (request == PICK && parent != null && data.getData() != null)
+            copy(data.getData(), true);
+        if (request == PLAY) {
+            last = data.getStringExtra("log");
+            int code = data.getIntExtra("result", -1);
+            switch (code) {
+                case 0: message = getString(R.string.ended); break;
+                case 2: message = getString(R.string.address); break;
+                case 125: message = getString(R.string.loader); break;
+                case 126: message = getString(R.string.display); break;
+                case Play.LOAD_FAILED: message = getString(R.string.native_error); break;
+                default: message = getString(R.string.error, code);
+            }
+            status.setText(message);
+        }
+    }
+
+    private void share() {
+        worker.execute(() -> {
+            String driver;
+            try {
+                Bridge.load();
+                driver = new String(Bridge.driver(), StandardCharsets.UTF_8);
+            } catch (LinkageError error) {
+                driver = getString(R.string.native_error);
+            }
+            String build = getString(R.string.app_name);
+            try {
+                build += " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
+            String report = Report.make(build, Build.MODEL, Build.VERSION.RELEASE, driver, last);
+            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report);
+            runOnUiThread(() -> startActivity(Intent.createChooser(send, getString(R.string.share))));
+        });
+    }
+}

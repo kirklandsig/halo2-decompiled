@@ -35,6 +35,7 @@ FAMILIES = {
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tag")
+    ap.add_argument("--no-sockets", action="store_true", help="omit the native online fixture that needs loopback")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--app", action="store_true", help="compare a dlopen start on both page sizes with the fixed link")
     mode.add_argument("--loader", action="store_true", help="start the PIE at both addresses")
@@ -270,6 +271,8 @@ def main():
         if args.app:
             tests = ["memory", "plain", "start", "moved"]
         for test in tests:
+            if args.no_sockets and test == "online_native":
+                continue
             name = folder + "-" + test
             try:
                 text = check(folder, test)
