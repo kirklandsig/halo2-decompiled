@@ -220,4 +220,4 @@ s_slot_handler_2 g_actor_behavior_follow_leader =
 	},
 	(t_slot_proc)actor_behavior_follow_move, slot_proc_nothing, actor_behavior_escort_face_path
 };
-static c_slot_mask_initializer initialize_mask_47df10(g_actor_behavior_follow_leader.head.mask, g_actor_behavior_follow_mask);
+static c_slot_mask_initializer actor_follow_leader_initialize_mask(g_actor_behavior_follow_leader.head.mask, g_actor_behavior_follow_mask);

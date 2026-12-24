@@ -1,7 +1,7 @@
 #ifndef HAVOK_SIMPLE_CONTACT_MANAGER_H
 #define HAVOK_SIMPLE_CONTACT_MANAGER_H
-#include "reference_base_318970.h"
-#include "listener_world_315d20.h"
+#include "havok_reference_base.h"
+#include "havok_event_listeners.h"
 #include <string.h>
 struct s_havok_contact_event_world;
 void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *, s_havok_contact_event_header *);

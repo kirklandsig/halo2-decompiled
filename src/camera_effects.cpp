@@ -474,7 +474,7 @@ void camera_effects_request_kick(long index, s_speed_bounds *bounds, s_speed_slo
 			cross3f_staged(&slot->forward, g_real_math_up3d, &slot->vector);
 			vector3f_normalize_get_length(&slot->vector);
 
-			rotate_vector_170d70(&slot->vector, &slot->forward, (real)sin(rotation), (real)cos(rotation));
+			vector3f_rotate_about_axis(&slot->vector, &slot->forward, (real)sin(rotation), (real)cos(rotation));
 			vector3f_scale(&slot->vector, scale, &slot->vector);
 			slot->flags |= 2;
 		}

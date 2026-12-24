@@ -2,7 +2,7 @@
 // Havok (third-party physics library): sending events to two more of a
 // world's listener arrays: three events that first clear the event's world,
 // and one that passes the world itself.
-#include "listener_world_315d20.h"
+#include "havok_event_listeners.h"
 
 struct s_havok_contact_event_world
 {

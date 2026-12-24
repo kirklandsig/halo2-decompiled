@@ -225,7 +225,7 @@ long weapon_find_operating_unit(long object_index)
    reads it: that keeps a later lookup of the same object from reusing this
    one, so g_object_headers's data pointer and the object are read again for each
    lookup, as in retail (the idiom of 0xe5470's e5470_object_get) */
-PRIVATE inline s_object *object_get_102100(long object_index)
+PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 {
 	s_object *object = ((s_object_header *)((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_object_headers->data))->object;
 	s_object_header *local_header = (s_object_header *)((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_object_headers->data);
@@ -297,13 +297,13 @@ bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a,
 		s_object *holder = OBJECT_HEADER(object_index)->object;
 		if ((holder->item_flags & 1) && holder->child_index != NONE)
 		{
-			s_object *child = object_get_102100(holder->child_index);
+			s_object *child = weapon_holder_get_object(holder->child_index);
 			short first = child->attachments.first;
 			long first_index = NONE;
 			if (first != NONE)
 				first_index = child->attachments.objects[first];
 
-			child = object_get_102100(holder->child_index);
+			child = weapon_holder_get_object(holder->child_index);
 			short second = child->attachments.second;
 			long second_index = NONE;
 			if (second != NONE)

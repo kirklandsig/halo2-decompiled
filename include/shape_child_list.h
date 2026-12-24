@@ -1,7 +1,7 @@
 #ifndef SHAPE_CHILD_LIST_H
 #define SHAPE_CHILD_LIST_H
 
-#include "shape_collection_2fbcc0.h"
+#include "havok_shape_collection.h"
 #include "impacts.h"
 
 struct s_vehicle_sphere_set_child;
@@ -26,7 +26,7 @@ struct s_havok_child_bounds_array
 	s_havok_child_bounds_view const &operator[](long index) const { return bounds_entries[index]; }
 };
 
-typedef s_havok_shape_collection_bounds aabb_2fc120;
+typedef s_havok_shape_collection_bounds s_havok_shape_list_bounds;
 
 // A child array can occupy the four inline entries or point to external storage.
 struct s_havok_list_shape_base : c_havok_shape_collection

@@ -1,5 +1,5 @@
-#ifndef SOLVER_ROWS_31E7B0_H
-#define SOLVER_ROWS_31E7B0_H
+#ifndef HAVOK_SOLVER_ROWS_H
+#define HAVOK_SOLVER_ROWS_H
 #include <xmmintrin.h>
 #include <stddef.h>
 

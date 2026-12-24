@@ -3,8 +3,8 @@
 // first object's support vertex towards the second's centre, and the
 // second's support vertex back towards that vertex, in the second's frame.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
-#include "stream_holder_2d8e70.h"
+#include "havok_growable_array.h"
+#include "havok_text_stream.h"
 
 // the sign bit, in four lanes
 __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
@@ -86,7 +86,7 @@ struct s_havok_transformed_triangle_corner
 };
 
 // the cross product of two vectors' first three terms
-inline __m128 cross_2ff0c0(__m128 const &a, __m128 const &b)
+inline __m128 havok_convex_seed_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
@@ -156,7 +156,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	}
 	__m128 const ab = _mm_sub_ps(corners[1].value, corners[0].value);
 	__m128 const cb = _mm_sub_ps(corners[2].value, corners[1].value);
-	__m128 normal = cross_2ff0c0(ab, cb);
+	__m128 normal = havok_convex_seed_cross3(ab, cb);
 
 	__m128 centre;
 	first->centre(&centre);
@@ -200,7 +200,7 @@ struct s_havok_tree_position
 ELEMENTS_2D91D0(s_havok_tree_leaf_offsets, long);
 
 // the position as a copy that may be changed: the caller's at first
-__forceinline s_havok_tree_position *writable_2ff210(s_havok_tree_position const *&position, s_havok_tree_position &copy)
+__forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tree_position const *&position, s_havok_tree_position &copy)
 {
 	if (position != &copy)
 	{
@@ -281,21 +281,21 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x09:
 		{
 			long const delta = p[1];
-			writable_2ff210(position, copy)->offset += delta;
+			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 2;
 			continue;
 		}
 		case 0x0a:
 		{
 			long const delta = READ_2_2FF210(p + 1);
-			writable_2ff210(position, copy)->offset += delta;
+			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 3;
 			continue;
 		}
 		case 0x0b:
 		{
 			long const start = READ_4_2FF210(p + 1);
-			writable_2ff210(position, copy)->offset = start;
+			havok_tree_get_writable_position(position, copy)->offset = start;
 			commands = p + 5;
 			continue;
 		}
@@ -353,7 +353,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			goto found;
 		}
 		value = copy.values[0];
-		writable_2ff210(position, copy)->values[0] = value;
+		havok_tree_get_writable_position(position, copy)->values[0] = value;
 	}
 found:
 	offsets->append(position->offset + offset);
@@ -414,21 +414,21 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x09:
 		{
 			long const delta = p[1];
-			writable_2ff210(position, copy)->offset += delta;
+			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 2;
 			continue;
 		}
 		case 0x0a:
 		{
 			long const delta = READ_2_2FF210(p + 1);
-			writable_2ff210(position, copy)->offset += delta;
+			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 3;
 			continue;
 		}
 		case 0x0b:
 		{
 			long const start = READ_4_2FF210(p + 1);
-			writable_2ff210(position, copy)->offset = start;
+			havok_tree_get_writable_position(position, copy)->offset = start;
 			commands = p + 5;
 			continue;
 		}
@@ -486,7 +486,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			goto found;
 		}
 		value = copy.values[0];
-		writable_2ff210(position, copy)->values[0] = value;
+		havok_tree_get_writable_position(position, copy)->values[0] = value;
 	}
 found:
 	offsets->append(position->offset + offset);

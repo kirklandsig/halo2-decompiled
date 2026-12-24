@@ -3,9 +3,9 @@
 // it already has that kind; kind 1 takes the shared object of that kind, and
 // kind 2 a new object (0x314710) built for the entity.
 #include "havok_reference.h"
-#include "kind_object_3192b0.h"
-#include "reference_counted_2d88a0.h"
-#include "constraint_helpers_314090.h"
+#include "havok_shared_deactivator.h"
+#include "havok_referenced_objects.h"
+#include "havok_joint_types.h"
 
 c_havok_shared_deactivator g_havok_shared_deactivator;
 

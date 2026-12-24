@@ -27,7 +27,7 @@ struct s_havok_tree_cast_answer
 	bool hit;
 };
 
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 struct c_shape_reference_base : c_a
 {
 	c_shape_reference_base() : c_a(1)

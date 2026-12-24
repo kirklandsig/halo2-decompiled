@@ -401,7 +401,7 @@ s_slot_handler_0 g_actor_behavior_rally_range =
 {
 	0x48, 0, 0, -2, 0, actor_behavior_rally_range_trigger
 };
-static c_slot_mask_initializer initialize_mask_47dcd4(g_actor_behavior_rally_range.mask, g_actor_behavior_rally_range_trigger_mask);
+static c_slot_mask_initializer actor_rally_range_initialize_mask(g_actor_behavior_rally_range.mask, g_actor_behavior_rally_range_trigger_mask);
 
 long g_actor_behavior_rally_threat_trigger_mask = 0xff0;
 
@@ -410,7 +410,7 @@ s_slot_handler_0 g_actor_behavior_rally_threat =
 {
 	0x49, 0, 0, -2, 0, actor_behavior_rally_threat_trigger
 };
-static c_slot_mask_initializer initialize_mask_47dce8(g_actor_behavior_rally_threat.mask, g_actor_behavior_rally_threat_trigger_mask);
+static c_slot_mask_initializer actor_rally_threat_initialize_mask(g_actor_behavior_rally_threat.mask, g_actor_behavior_rally_threat_trigger_mask);
 
 long g_actor_behavior_joint_rally_mask = 0xfff;
 
@@ -428,7 +428,7 @@ s_slot_handler_2x g_actor_behavior_joint_rally =
 	(t_slot_proc)actor_behavior_joint_rally_join, 0, 0, 0, 0, (t_slot_proc4)actor_behavior_joint_rally_invite,
 	2, 10, 1.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47dd00(g_actor_behavior_joint_rally.base.head.mask, g_actor_behavior_joint_rally_mask);
+static c_slot_mask_initializer actor_joint_rally_initialize_mask(g_actor_behavior_joint_rally.base.head.mask, g_actor_behavior_joint_rally_mask);
 
 s_slot_child g_actor_behavior_retreat_wait_child_table[4] =
 {
@@ -450,7 +450,7 @@ s_slot_handler_1 g_actor_behavior_retreat_wait =
 	},
 	actor_behavior_retreat_wait_choose, 4, g_actor_behavior_retreat_wait_child_table
 };
-static c_slot_mask_initializer initialize_mask_47dd70(g_actor_behavior_retreat_wait.head.mask, g_actor_behavior_retreat_wait_mask);
+static c_slot_mask_initializer actor_retreat_wait_initialize_mask(g_actor_behavior_retreat_wait.head.mask, g_actor_behavior_retreat_wait_mask);
 
 s_slot_handler_0 g_actor_behavior_squad_area_trigger =
 {
@@ -464,7 +464,7 @@ s_slot_handler_0 g_actor_behavior_crouch_trigger =
 {
 	0x31, 0, 0, -2, 0, actor_behavior_crouch_trigger
 };
-static c_slot_mask_initializer initialize_mask_47ddd0(g_actor_behavior_crouch_trigger.mask, g_actor_behavior_crouch_trigger_mask);
+static c_slot_mask_initializer actor_crouch_trigger_initialize_mask(g_actor_behavior_crouch_trigger.mask, g_actor_behavior_crouch_trigger_mask);
 
 struct s_actor_grenade_history
 {
@@ -532,7 +532,7 @@ s_slot_handler_0 g_actor_behavior_infantry_grenade =
 {
 	0x13, 0, 0, -2, 0, actor_behavior_infantry_grenade_trigger
 };
-static c_slot_mask_initializer initialize_mask_47ddf8(g_actor_behavior_infantry_grenade.mask, g_actor_behavior_infantry_grenade_trigger_mask);
+static c_slot_mask_initializer actor_infantry_grenade_initialize_mask(g_actor_behavior_infantry_grenade.mask, g_actor_behavior_infantry_grenade_trigger_mask);
 
 
 struct s_grenade_target_motion
@@ -601,7 +601,7 @@ s_slot_handler_0 g_actor_behavior_vehicle_grenade =
 {
 	0x14, 0, 0, -2, 0, actor_behavior_vehicle_grenade_trigger
 };
-static c_slot_mask_initializer initialize_mask_47dde4(g_actor_behavior_vehicle_grenade.mask, g_actor_behavior_vehicle_grenade_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_grenade_initialize_mask(g_actor_behavior_vehicle_grenade.mask, g_actor_behavior_vehicle_grenade_trigger_mask);
 
 
 

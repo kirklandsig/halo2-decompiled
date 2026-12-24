@@ -1294,10 +1294,10 @@ void __stdcall unit_action_reset_weapon_animations(long unit_index, bool flag)
 
 		if (TEST_FIELD_BIT(seat->flags.controls_weapon) && !TEST_FIELD_BIT(seat->flags.can_steer) && weapon_index != NONE)
 		{
-			byte *s_type_67e06b = g_tag_instances[UNIT_ACTION_UNIT_GET(weapon_index)->definition_index & 0xffff].bytes;
+			byte *s_equipped_weapon_tag = g_tag_instances[UNIT_ACTION_UNIT_GET(weapon_index)->definition_index & 0xffff].bytes;
 
-			state_name = *(long *)(s_type_67e06b + 0x288);
-			action_name = *(long *)(s_type_67e06b + 0x28c);
+			state_name = *(long *)(s_equipped_weapon_tag + 0x288);
+			action_name = *(long *)(s_equipped_weapon_tag + 0x28c);
 		}
 	}
 	unit_animation_set_weapon(unit_index, action_name, state_name, flag);
@@ -1340,14 +1340,14 @@ void __stdcall unit_action_draw_weapon(long unit_index, long unknown, bool immed
 
 		if (weapon_index != NONE)
 		{
-			byte *s_type_67e06b = g_tag_instances[UNIT_ACTION_UNIT_GET(weapon_index)->definition_index & 0xffff].bytes;
-			long state_name = *(long *)(s_type_67e06b + 0x288);
+			byte *s_equipped_weapon_tag = g_tag_instances[UNIT_ACTION_UNIT_GET(weapon_index)->definition_index & 0xffff].bytes;
+			long state_name = *(long *)(s_equipped_weapon_tag + 0x288);
 
 			if (has_other)
 				state_name = 0x400054b;
-			if (unit_animation_supports_weapon(unit_index, unknown, state_name, *(long *)(s_type_67e06b + 0x28c)) || is_vehicle)
+			if (unit_animation_supports_weapon(unit_index, unknown, state_name, *(long *)(s_equipped_weapon_tag + 0x28c)) || is_vehicle)
 			{
-				unit_animation_set_weapon(unit_index, *(long *)(s_type_67e06b + 0x28c), state_name, primary);
+				unit_animation_set_weapon(unit_index, *(long *)(s_equipped_weapon_tag + 0x28c), state_name, primary);
 			}
 			else if (unit->seat_index == NONE)
 			{
@@ -2244,9 +2244,9 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	if (weapon_index != NONE)
 	{
 		s_unit_action_unit *weapon = ((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit;
-		byte *s_type_67e06b = g_tag_instances[weapon->definition_index & 0xffff].bytes;
+		byte *s_equipped_weapon_tag = g_tag_instances[weapon->definition_index & 0xffff].bytes;
 
-		if ((TEST_FIELD_BIT((*(dword *)(s_type_67e06b + 0x12c) >> 9) & 1)) ||
+		if ((TEST_FIELD_BIT((*(dword *)(s_equipped_weapon_tag + 0x12c) >> 9) & 1)) ||
 			*((byte *)weapon + 0x20c) == 1 || *((byte *)weapon + 0x20c) == 2)
 			can_melee = false;
 	}
@@ -4350,9 +4350,9 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 
 	if (weapon_index != NONE)
 	{
-		byte *s_type_67e06b = g_tag_instances[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes;
+		byte *s_equipped_weapon_tag = g_tag_instances[((s_unit_action_header *)objects->data)[weapon_index & 0xffff].unit->definition_index & 0xffff].bytes;
 
-		if (*(long *)(s_type_67e06b + 0x2f4) != NONE)
+		if (*(long *)(s_equipped_weapon_tag + 0x2f4) != NONE)
 		{
 			s_object_marker marker;
 			point3f position;
@@ -4409,7 +4409,7 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 				s_unit_action_unit *current = UNIT_ACTION_UNIT_GET(unit_index);
 				s_unit_action_object_placement data;
 
-				object_placement_set_defaults(&data, *(long *)(s_type_67e06b + 0x2f4), NONE, NULL);
+				object_placement_set_defaults(&data, *(long *)(s_equipped_weapon_tag + 0x2f4), NONE, NULL);
 				data.position = position;
 				data.forward = forward;
 				data.up = up;

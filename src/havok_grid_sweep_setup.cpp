@@ -2,7 +2,7 @@
 // Havok (third-party physics library): starting a walk of a segment through
 // a grid, the segment taken into the grid's units; and handing back the ids
 // of a list's entries from the last, emptying the list.
-#include "contact_points_302a10.h"
+#include "havok_contact_manifold.h"
 #include "single_contact_pair.h"
 
 // a grid: its origin, with its cell size in the fourth lane
@@ -60,14 +60,14 @@ struct s_havok_grid_sweep_state
 };
 
 // a vector of four copies of a float
-inline __m128 splat_3028c0(float value)
+inline __m128 havok_grid_setup_broadcast_scale(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
 // the sum of a vector's first three terms
-inline float sum_3028c0(__m128 const &v)
+inline float havok_grid_sum_half_extents(__m128 const &v)
 {
 	float sum;
 	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v)));
@@ -112,15 +112,15 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	inverse_cell_size = 1.0f / grid->origin.m128_f32[3];
 	float const scale = grid->origin.m128_f32[3] * 1.52587890625e-05f;
 	walk.scale = scale;
-	walk.direction = _mm_mul_ps(splat_3028c0(scale), input_->direction);
+	walk.direction = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), input_->direction);
 	char const *const &cells = grid->cells;
-	walk.length = sum_3028c0(input_->direction) * 3.0f;
+	walk.length = havok_grid_sum_half_extents(input_->direction) * 3.0f;
 	s_havok_grid_sweep_segment segment;
 	__m128 const origin = grid->origin;
 	segment.start = _mm_sub_ps(input_->start, origin);
 	segment.end = _mm_sub_ps(input_->end, origin);
-	segment.start = _mm_mul_ps(splat_3028c0(scale), segment.start);
-	segment.end = _mm_mul_ps(splat_3028c0(scale), segment.end);
+	segment.start = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), segment.start);
+	segment.end = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), segment.end);
 	walk.key_base = 0;
 	walk.depth = 0;
 	walk.command_value = 0;

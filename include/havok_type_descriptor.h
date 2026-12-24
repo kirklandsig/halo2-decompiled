@@ -1,8 +1,8 @@
-#ifndef EIGHT_VALUES_2D96C0_H
-#define EIGHT_VALUES_2D96C0_H
+#ifndef HAVOK_TYPE_DESCRIPTOR_H
+#define HAVOK_TYPE_DESCRIPTOR_H
 // Havok (third-party physics library): a reference-counted object holding
 // eight values, built from a structure or from eight arguments.
-#include "kind_object_3192b0.h"
+#include "havok_shared_deactivator.h"
 
 struct s_havok_type_descriptor_block;
 void __cdecl havok_type_descriptor_free_block(s_havok_type_descriptor_block *block);

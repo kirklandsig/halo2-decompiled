@@ -1,8 +1,8 @@
-#ifndef PLACED_CHILD_2DEC70_H
-#define PLACED_CHILD_2DEC70_H
+#ifndef HAVOK_TRANSFORM_SHAPE_H
+#define HAVOK_TRANSFORM_SHAPE_H
 // Havok (third-party physics library): an object that places a child object
 // by a 3x4 transform of SSE columns, holding a reference to the child.
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 #include "havok_reference.h"
 #if GAME_BUILD // for the table's slots below
 #include "child_transform.h"

@@ -40,7 +40,7 @@ public:
 };
 
 // one more for edge `edge`'s two-bit counter, which stops at 2
-inline void count_edge_3056a0(long *counters, int edge)
+inline void havok_box_increment_edge_count(long *counters, int edge)
 {
 	long const one = 1 << (edge * 2);
 	if ((*counters & (one + one)) == 0)
@@ -59,15 +59,15 @@ static void __cdecl havok_box_count_corner_edges(int corner, long *counters, int
 	int const z = ~((unsigned int)bits >> 2) & 1;
 	if (axis != 0)
 	{
-		count_edge_3056a0(counters, y + z * 2);
+		havok_box_increment_edge_count(counters, y + z * 2);
 	}
 	if (axis != 1)
 	{
-		count_edge_3056a0(counters, x + z * 2 + 4);
+		havok_box_increment_edge_count(counters, x + z * 2 + 4);
 	}
 	if (axis != 2)
 	{
-		count_edge_3056a0(counters, x + y * 2 + 8);
+		havok_box_increment_edge_count(counters, x + y * 2 + 8);
 	}
 }
 
@@ -82,20 +82,20 @@ static void __cdecl havok_box_count_edge_contact(int edge_key, long *counters)
 	int const z = ~((unsigned int)bits >> 2) & 1;
 	if (axis == 0)
 	{
-		count_edge_3056a0(counters, y + z * 2);
+		havok_box_increment_edge_count(counters, y + z * 2);
 	}
 	else if (axis == 1)
 	{
-		count_edge_3056a0(counters, x + z * 2 + 4);
+		havok_box_increment_edge_count(counters, x + z * 2 + 4);
 	}
 	else
 	{
-		count_edge_3056a0(counters, x + y * 2 + 8);
+		havok_box_increment_edge_count(counters, x + y * 2 + 8);
 	}
 }
 
 // the axis a box's flags name: 0 for bit 4, else 1 for bit 5, else 2
-inline int axis_305790(long flags)
+inline int havok_box_manifold_face_axis(long flags)
 {
 	int const bits = flags >> 4;
 	if (bits & 1)
@@ -118,8 +118,8 @@ void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havo
 		manifold->set_done(true);
 		return;
 	}
-	int const first_axis = axis_305790(first_flags);
-	int const second_axis = axis_305790(second_flags);
+	int const first_axis = havok_box_manifold_face_axis(first_flags);
+	int const second_axis = havok_box_manifold_face_axis(second_flags);
 	long first_counters = 0;
 	long second_counters = 0;
 	for (int i = 0; i < manifold->count; i++)

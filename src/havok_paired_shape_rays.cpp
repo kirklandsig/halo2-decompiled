@@ -42,12 +42,12 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual c_havok_ray_test_result slot8(ray_2fbb70 const *a, s_havok_collection_ray_hit *b) = 0;
+	virtual c_havok_ray_test_result slot8(s_havok_shape_ray_input const *a, s_havok_collection_ray_hit *b) = 0;
 	virtual void slot9(void const *a, const c_havok_pair_ray_body *query, void *c) = 0;
 };
 
 // @retail 0x2fe1a0
-c_havok_ray_test_result c_pair_shape::cast_ray(ray_2fbb70 const *a, s_havok_collection_ray_hit *b) const
+c_havok_ray_test_result c_pair_shape::cast_ray(s_havok_shape_ray_input const *a, s_havok_collection_ray_hit *b) const
 {
 	return target->slot8(a, b);
 }

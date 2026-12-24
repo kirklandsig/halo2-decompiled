@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the deleting destructor of an object
 // given back with tag 0x2a, and an object set from a description in two
 // steps.
-#include "world_3101c0.h"
+#include "havok_world.h"
 
 // Runs the world stepper collision pass before the simulation islands are integrated.
 // @retail 0x3110d0 deleting c_havok_world

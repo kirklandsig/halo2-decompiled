@@ -1,6 +1,6 @@
 #ifndef CONTACT_THRESHOLD_LISTENER_H
 #define CONTACT_THRESHOLD_LISTENER_H
-#include "reference_base_318970.h"
+#include "havok_reference_base.h"
 #include <stddef.h>
 
 struct s_havok_contact_threshold_event;

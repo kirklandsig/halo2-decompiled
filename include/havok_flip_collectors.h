@@ -3,7 +3,7 @@
 // Havok (third-party physics library): the collectors a query reports to,
 // and the "flip" collectors that pass on what a query of two bodies taken the
 // other way round finds, seen from the original side.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <float.h>
 #include <xmmintrin.h>
 

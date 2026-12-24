@@ -2,7 +2,7 @@
 // Havok (third-party physics library): handing back each of 3 ids that is
 // held, then deleting itself.
 
-#include "triangle_agent_2f42f0.h"
+#include "havok_capsule_triangle.h"
 
 class c_havok_three_contact_owner
 {

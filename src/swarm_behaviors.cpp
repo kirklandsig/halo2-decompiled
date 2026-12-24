@@ -62,7 +62,7 @@ s_slot_handler_2 g_actor_behavior_swarm_scatter =
 	},
 	0, 0, actor_behavior_swarm_scatter_update_movement
 };
-static c_slot_mask_initializer initialize_mask_47f858(g_actor_behavior_swarm_scatter.head.mask, g_actor_behavior_swarm_scatter_mask);
+static c_slot_mask_initializer swarm_scatter_initialize_mask(g_actor_behavior_swarm_scatter.head.mask, g_actor_behavior_swarm_scatter_mask);
 
 long g_actor_behavior_swarm_attack_mask = 0x7f8;
 
@@ -76,7 +76,7 @@ s_slot_handler_2 g_actor_behavior_swarm_attack =
 	},
 	0, 0, actor_behavior_swarm_attack_update_movement
 };
-static c_slot_mask_initializer initialize_mask_47f8a8(g_actor_behavior_swarm_attack.head.mask, g_actor_behavior_swarm_attack_mask);
+static c_slot_mask_initializer swarm_attack_initialize_mask(g_actor_behavior_swarm_attack.head.mask, g_actor_behavior_swarm_attack_mask);
 
 long g_actor_behavior_swarm_hold_distance_mask = 0x7f8;
 
@@ -90,7 +90,7 @@ s_slot_handler_2 g_actor_behavior_swarm_hold_distance =
 	},
 	0, 0, actor_behavior_swarm_hold_distance_update_movement
 };
-static c_slot_mask_initializer initialize_mask_47f8f8(g_actor_behavior_swarm_hold_distance.head.mask, g_actor_behavior_swarm_hold_distance_mask);
+static c_slot_mask_initializer swarm_hold_distance_initialize_mask(g_actor_behavior_swarm_hold_distance.head.mask, g_actor_behavior_swarm_hold_distance_mask);
 
 long g_actor_behavior_swarm_claim_body_mask = 0x7f8;
 
@@ -99,7 +99,7 @@ s_slot_handler_0 g_actor_behavior_swarm_claim_body =
 {
 	0x75, 0, 0, -2, 0, actor_behavior_swarm_claim_body_trigger
 };
-static c_slot_mask_initializer initialize_mask_47f944(g_actor_behavior_swarm_claim_body.mask, g_actor_behavior_swarm_claim_body_mask);
+static c_slot_mask_initializer swarm_claim_body_initialize_mask(g_actor_behavior_swarm_claim_body.mask, g_actor_behavior_swarm_claim_body_mask);
 
 s_slot_child g_actor_behavior_swarm_children_table[6] =
 {
@@ -260,7 +260,7 @@ struct s_swarm_ally_iterator
 	long index;
 };
 
-static inline s_actor_view *member_iterator_next_256520(s_swarm_ally_iterator *iterator)
+static inline s_actor_view *swarm_ally_iterator_next(s_swarm_ally_iterator *iterator)
 {
 	s_actor_view *member = 0;
 
@@ -288,7 +288,7 @@ bool actor_has_ally_fighting_target(long actor_index, real range)
 
 		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 		iterator.index = NONE;
-		while ((member = member_iterator_next_256520(&iterator)) != 0)
+		while ((member = swarm_ally_iterator_next(&iterator)) != 0)
 		{
 			if (member != actor && !member->is_swarm && member->prop_index != NONE)
 			{

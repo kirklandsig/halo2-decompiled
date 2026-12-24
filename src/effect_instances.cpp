@@ -431,7 +431,7 @@ static inline vector3f *effect_matrix_transform_normal(transform4x3f const *matr
 	return out;
 }
 
-static inline vector3f *effect_matrix_transform_normal_179880(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
+static inline vector3f *effect_direction_to_world(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
 	real y = vector->j;
@@ -488,7 +488,7 @@ void effects_dispose_from_old_map(void)
 	g_effect_locations->valid = false;
 }
 
-PRIVATE __forceinline long data_scan_175cb0(s_record_pool *data, long index)
+PRIVATE __forceinline long effect_pool_find_used_slot(s_record_pool *data, long index)
 {
 	if (index >= 0)
 	{
@@ -507,10 +507,10 @@ PRIVATE __forceinline long data_scan_175cb0(s_record_pool *data, long index)
 	return NONE;
 }
 
-PRIVATE __forceinline s_effect_datum *data_step_175cb0(s_record_pool_iterator *iterator)
+PRIVATE __forceinline s_effect_datum *effect_pool_iterator_next(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
-	long index = data_scan_175cb0(data, iterator->index + 1);
+	long index = effect_pool_find_used_slot(data, iterator->index + 1);
 	if (index == NONE)
 		return 0;
 	s_effect_datum *result = (s_effect_datum *)(data->data + data->size * index);
@@ -532,7 +532,7 @@ void effects_delete_all(void)
 
 	for (;;)
 	{
-		iterator.current = data_step_175cb0(&iterator.cursor);
+		iterator.current = effect_pool_iterator_next(&iterator.cursor);
 		if (!iterator.current)
 			break;
 		effect_release(iterator.cursor.datum_index);
@@ -551,7 +551,7 @@ struct s_effect_owner_object_header
 	s_object *object;
 };
 
-PRIVATE __declspec(noinline) s_object *object_get_175d70(long object_index, dword type_mask)
+PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, dword type_mask)
 {
 	s_effect_owner_object_header *header = 0;
 
@@ -583,7 +583,7 @@ void effects_update_locations(void)
 		s_effect_datum *effect = (s_effect_datum *)g_effects->data + index;
 		if (effect->object_index != NONE)
 		{
-			s_effect_object *object = (s_effect_object *)object_get_175d70(effect->object_index, (dword)NONE);
+			s_effect_object *object = (s_effect_object *)effect_try_get_object(effect->object_index, (dword)NONE);
 			if (!object)
 			{
 				effect->object_index = NONE;
@@ -1288,7 +1288,7 @@ bool effect_is_on_user_unit(long effect_index, long value)
 	return result;
 }
 
-PRIVATE __forceinline byte effect_placement_allowed_17b270(s_effect_datum const *effect, short placement)
+PRIVATE __forceinline byte effect_particle_mode_is_allowed(s_effect_datum const *effect, short placement)
 {
 	if (TEST_FIELD_BIT(effect->uses_dead_biped_parts))
 		return placement != 1;
@@ -1299,7 +1299,7 @@ PRIVATE __forceinline byte effect_placement_allowed_17b270(s_effect_datum const 
 // @retail 0x17b270
 bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *values, long mode)
 {
-	bool result = effect_placement_allowed_17b270(effect, values[8]) != 0;
+	bool result = effect_particle_mode_is_allowed(effect, values[8]) != 0;
 	if (*(short *)&g_local_player_assignments->local_player_header[8] == 1)
 	{
 		if (result && (values[9] != 2 || mode == 0) && (values[9] != 1 || mode == 1))
@@ -2012,7 +2012,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(s_effe
 
 PRIVATE __forceinline bool effect_event_placement_allowed(s_effect_particle_system_definition const *definition, s_effect_datum *effect, long const *mode)
 {
-	bool result = effect_placement_allowed_17b270(effect, definition->create_in_mode) != 0;
+	bool result = effect_particle_mode_is_allowed(effect, definition->create_in_mode) != 0;
 	if (*(short *)&g_local_player_assignments->local_player_header[8] == 1)
 	{
 		if (result && (definition->location_mode != 2 || *mode == 0) && (definition->location_mode != 1 || *mode == 1))
@@ -2264,7 +2264,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 	return effect == 0;
 }
 
-static inline bool effect_object_visible_179730(s_effect_datum *effect)
+static inline bool effect_is_attached_in_sky(s_effect_datum *effect)
 {
 	return cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE;
 }
@@ -2279,7 +2279,7 @@ bool effect_hide_or_end_unseen(long effect_index)
 
 	if (effect->location.cluster_index != NONE)
 	{
-		if (effect_object_visible_179730(effect) || (g_cutscene_globals && ((byte *)g_cutscene_globals)[5]))
+		if (effect_is_attached_in_sky(effect) || (g_cutscene_globals && ((byte *)g_cutscene_globals)[5]))
 			hidden = false;
 		else if (TEST_FIELD_BIT(definition->is_deterministic))
 			hidden = !location_is_visible_to_players(&effect->location);
@@ -2322,7 +2322,7 @@ void effect_advance_single(long effect_index, real dt)
 		effect_advance_events(effect_index, dt);
 }
 
-static __forceinline s_effect_location_datum *effect_location_next_179fb0(s_effect_datum *effect, long *location_index)
+static __forceinline s_effect_location_datum *effect_next_acceleration_location(s_effect_datum *effect, long *location_index)
 {
 	s_effect_location_datum *location = 0;
 
@@ -2355,7 +2355,7 @@ void effect_apply_accelerations(s_effect_datum *effect)
 				long location_index = effect->location_indices[acceleration->location];
 				s_effect_location_datum *location;
 
-				while ((location = effect_location_next_179fb0(effect, &location_index)) != 0)
+				while ((location = effect_next_acceleration_location(effect, &location_index)) != 0)
 				{
 					point3f point;
 					vector3f direction;
@@ -2366,7 +2366,7 @@ void effect_apply_accelerations(s_effect_datum *effect)
 
 						effect_node_to_world(location->node_index, effect, &matrix);
 						matrix_transform_point(&matrix, &location->matrix.position, &point);
-						effect_matrix_transform_normal_179880(&matrix, &location->matrix.forward, &direction);
+						effect_direction_to_world(&matrix, &location->matrix.forward, &direction);
 					}
 					else
 					{
@@ -2580,7 +2580,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 	}
 }
 
-static inline vector3f *effect_matrix_transform_normal_17a380(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
+static inline vector3f *effect_part_rotate_axis(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
 	real y = vector->j;
@@ -2628,8 +2628,8 @@ void __stdcall effect_create_event_parts(s_effect_datum *effect)
 
 				effect_node_to_world(location->node_index, effect, &matrix);
 				matrix_transform_point(&matrix, &location->matrix.position, &point);
-				effect_matrix_transform_normal_17a380(&matrix, &location->matrix.forward, &forward);
-				effect_matrix_transform_normal_17a380(&matrix, &location->matrix.up, &up);
+				effect_part_rotate_axis(&matrix, &location->matrix.forward, &forward);
+				effect_part_rotate_axis(&matrix, &location->matrix.up, &up);
 			}
 			else
 			{
@@ -2728,7 +2728,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 	return next_index;
 }
 
-static inline point3f *effect_matrix_transform_point_1778d0(transform4x3f const *matrix, point3f const *point, point3f *out)
+static inline point3f *effect_danger_point_to_world(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
 	real y = point->y;
@@ -2790,7 +2790,7 @@ bool effects_any_near_player(void)
 							transform4x3f matrix;
 
 							effect_node_to_world(location->node_index, effect, &matrix);
-							effect_matrix_transform_point_1778d0(&matrix, &location->matrix.position, &point);
+							effect_danger_point_to_world(&matrix, &location->matrix.position, &point);
 						}
 						else
 						{
@@ -2821,7 +2821,7 @@ void light_beam_queue_draw(long a, long b, point3f const *position, vector3f con
 	vector3f const *second, real scale, real width, vector3f const *third);
 real curve_evaluate_transition(real x, short curve);
 
-PRIVATE inline real effect_remaining_fraction_179880(s_effect_datum const *effect)
+PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect)
 {
 	real result = 1.0f - effect->event_elapsed_time / effect->event_delay;
 	if (result < 0.0f)
@@ -2868,8 +2868,8 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 					effect_node_to_world(location->node_index, effect, &matrix);
 					(void)position.y;
 					matrix_transform_point(&matrix, &position, &position);
-					effect_matrix_transform_normal_179880(&matrix, &forward, &forward);
-					effect_matrix_transform_normal_179880(&matrix, &up, &up);
+					effect_direction_to_world(&matrix, &forward, &forward);
+					effect_direction_to_world(&matrix, &up, &up);
 				}
 				if (part->group_tag == 'lens')
 				{
@@ -2878,7 +2878,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 						if (effect->event_delay != 0.0f)
 						{
 							byte *tag = TAG_GET(byte, part->tag_index);
-							real remaining = effect_remaining_fraction_179880(effect);
+							real remaining = effect_event_fraction_remaining(effect);
 							scale *= 1.0f - curve_evaluate_transition(1.0f - remaining, *(short *)(tag + 0x3c));
 						}
 						lens_flare_queue_for_view(part->tag_index, object_is_in_first_person_view(effect->object_index), 1, effect_index & 0xffff, flare_index, &position, &forward, (color3f const *)&effect->origin, 1.0f, scale, 1.0f);
@@ -2892,7 +2892,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 						byte *tag = TAG_GET(byte, part->tag_index);
 						if (*(long *)(tag + 8) > 0 && !(**(byte **)(tag + 0xc) & 0x10))
 						{
-							real remaining = effect_remaining_fraction_179880(effect);
+							real remaining = effect_event_fraction_remaining(effect);
 							color.red *= remaining;
 							color.green *= remaining;
 							color.blue *= remaining;
@@ -2904,7 +2904,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				{
 					real remaining = 1.0f;
 					if (effect->event_delay > 0.0f)
-						remaining = effect_remaining_fraction_179880(effect);
+						remaining = effect_event_fraction_remaining(effect);
 					liquid_set_opacity_on_object(part->tag_index, effect->object_index, remaining);
 				}
 			}
@@ -3323,7 +3323,7 @@ typedef char assert_effect_preview_focus[
 
 void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible);
 
-PRIVATE __forceinline long data_datum_index_176cb0(s_record_pool *array, long index)
+PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long index)
 {
 	long datum = NONE;
 	if (index != NONE)
@@ -3352,7 +3352,7 @@ void effects_submit_for_menu(void)
 		}
 		if (screen && (screen->screen_id == 6 || screen->screen_id == 9))
 		{
-			long index = data_datum_index_176cb0(g_effects, record_pool_get_next_used_index(g_effects, 0));
+			long index = effect_pool_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 			while (index != NONE)
 			{
 				s_effect_datum *effect = DATUM(g_effects, s_effect_datum, index);
@@ -3369,7 +3369,7 @@ void effects_submit_for_menu(void)
 					particle_system_queue_tree(particle_index, false, false, true);
 					particle_index = system->next_index;
 				}
-				index = data_datum_index_176cb0(g_effects, record_pool_get_next_used_index(g_effects, index == NONE ? 0 : (index & 0xffff) + 1));
+				index = effect_pool_datum_index(g_effects, record_pool_get_next_used_index(g_effects, index == NONE ? 0 : (index & 0xffff) + 1));
 			}
 		}
 	}

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): replacing the world's listener object
 // (a new default one when none is given), and refreshing what points at it.
-#include "query_filter_30d1b0.h"
+#include "havok_default_filter.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

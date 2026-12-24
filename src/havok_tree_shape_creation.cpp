@@ -4,7 +4,7 @@
 // cleared object; and copying an object's description out, as a free
 // function.
 #include <new>
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 #include "havok_reference.h"
 
 struct c_havok_tree_reference

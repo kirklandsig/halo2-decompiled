@@ -171,7 +171,7 @@ s_slot_handler_2 g_actor_behavior_suppressive_fire =
 	},
 	0, actor_behavior_suppress_tick, actor_behavior_suppress_covering_fire_aim
 };
-static c_slot_mask_initializer initialize_mask_47e848(g_actor_behavior_suppressive_fire.head.mask, g_actor_behavior_suppress_mask);
+static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask, g_actor_behavior_suppress_mask);
 
 /* how the actor's character uses its weapon, by difficulty */
 struct s_weapon_difficulty_entry

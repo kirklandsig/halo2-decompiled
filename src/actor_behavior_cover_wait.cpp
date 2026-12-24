@@ -387,4 +387,4 @@ s_slot_handler_2 g_actor_behavior_support_ally =
 	},
 	0, 0, actor_behavior_support_ally_control
 };
-static c_slot_mask_initializer initialize_mask_47ee68(g_actor_behavior_support_ally.head.mask, g_actor_behavior_support_ally_mask);
+static c_slot_mask_initializer actor_support_ally_initialize_mask(g_actor_behavior_support_ally.head.mask, g_actor_behavior_support_ally_mask);

@@ -48,7 +48,7 @@ struct s_tag_group_entry
 #define FIRST_OBJECT_TYPE_DEFINITION (*(s_object_type_list_entry **)&g_object_type_list)
 
 #define OBJECT_TYPE_DEFINITIONS ((s_object_type_list_entry **)g_object_type_definition_table)
-#define OBJECT_TYPE_DEFINITION_1088a0(index) (OBJECT_TYPE_DEFINITIONS[((s_object_type_header *)g_object_headers->data)[(index) & 0xFFFF].object->type])
+#define OBJECT_TYPE_ENTRY_FROM_INDEX(index) (OBJECT_TYPE_DEFINITIONS[((s_object_type_header *)g_object_headers->data)[(index) & 0xFFFF].object->type])
 
 // Returns the object type whose tag group is that of the given definition, or NONE.
 // @retail 0x1088a0
@@ -106,7 +106,7 @@ void object_type_list_link(void)
 // @retail 0x108960
 void object_dispatch_structure_loaded(long object_index)
 {
-	s_object_type_list_entry *definition = OBJECT_TYPE_DEFINITION_1088a0(object_index);
+	s_object_type_list_entry *definition = OBJECT_TYPE_ENTRY_FROM_INDEX(object_index);
 	short i = 0;
 	s_object_type_list_entry **slot = &definition->handlers[0];
 	while (definition->handlers[i])
@@ -125,7 +125,7 @@ void object_dispatch_structure_loaded(long object_index)
 // @retail 0x1089d0
 void object_dispatch_structure_unloading(long object_index)
 {
-	s_object_type_list_entry *definition = OBJECT_TYPE_DEFINITION_1088a0(object_index);
+	s_object_type_list_entry *definition = OBJECT_TYPE_ENTRY_FROM_INDEX(object_index);
 	short i = 0;
 	s_object_type_list_entry **slot = &definition->handlers[0];
 	while (definition->handlers[i])

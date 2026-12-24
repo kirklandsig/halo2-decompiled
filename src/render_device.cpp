@@ -5680,7 +5680,7 @@ void __stdcall text_layout_lines(t_1f070_glyph callback, short_rectangle2d const
 void immediate_draw_resume(void);
 
 /* moves a rectangle by (dx, dy) */
-static __forceinline void offset_rectangle_1f070(short_rectangle2d *rectangle, short dx, short dy)
+static __forceinline void text_rectangle_translate(short_rectangle2d *rectangle, short dx, short dy)
 {
     rectangle->left += dx;
     rectangle->right += dx;
@@ -5705,7 +5705,7 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
     if (!bounds)
     {
         wanted_bounds = g_render_view_storage.camera.outer;
-        offset_rectangle_1f070(&wanted_bounds, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
+        text_rectangle_translate(&wanted_bounds, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
     }
     else
     {
@@ -5714,7 +5714,7 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
     if (!clip)
     {
         wanted_clip = *(short_rectangle2d const *)&g_render_view_storage.camera.top;
-        offset_rectangle_1f070(&wanted_clip, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
+        text_rectangle_translate(&wanted_clip, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
     }
     else
     {
@@ -6818,7 +6818,7 @@ bool __stdcall screen_quad_fill_vertices(void *destination, long unknown, void c
 
 dword __cdecl pack_alpha(real alpha);
 
-PRIVATE __forceinline void quad_states_52040()
+PRIVATE __forceinline void interface_quad_set_render_states()
 {
     device_state_write_cached(D3DRS_CULLMODE, 0);
     device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
@@ -6834,7 +6834,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 {
     byte const *source = (byte const *)request;
     if (g_frame_storage.mode != 0) return;
-    quad_states_52040();
+    interface_quad_set_render_states();
     render_state_set_blend_mode(*(short const *)(source + 0x94));
     {
     short width = (short)(g_frame_storage.right - g_frame_storage.left);

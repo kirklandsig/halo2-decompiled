@@ -141,13 +141,13 @@ void hud_prompt_set_text(long player_index, word const *text, long sound, long t
 void hud_prompt_set_from_string(long player_index, long string_handle, long sound, long tag_index);
 
 struct s_hud_prompt_object_header { byte unknown00[8]; byte *object; };
-static __forceinline byte *object_19188c(long index)
+static __forceinline byte *hud_prompt_get_object(long index)
 {
     return ((s_hud_prompt_object_header *)g_object_headers->data)[index & 0xffff].object;
 }
-static __forceinline byte *definition_19188c(long index)
+static __forceinline byte *hud_prompt_get_object_definition(long index)
 {
-    return g_tag_instances[*(long *)object_19188c(index) & 0xffff].bytes;
+    return g_tag_instances[*(long *)hud_prompt_get_object(index) & 0xffff].bytes;
 }
 
 // Chooses the prompt for what the player can do now: pick up, swap, enter, use or change weapon.
@@ -178,14 +178,14 @@ void hud_update_action_prompt(long user_index)
         }
         else
         {
-            long primary = unit_inventory_weapon_index(*(long *)(player + 0x2c), *(char *)(object_19188c(*(long *)(player + 0x2c)) + 0x212));
-            long secondary = unit_inventory_weapon_index(*(long *)(player + 0x2c), *(char *)(object_19188c(*(long *)(player + 0x2c)) + 0x213));
+            long primary = unit_inventory_weapon_index(*(long *)(player + 0x2c), *(char *)(hud_prompt_get_object(*(long *)(player + 0x2c)) + 0x212));
+            long secondary = unit_inventory_weapon_index(*(long *)(player + 0x2c), *(char *)(hud_prompt_get_object(*(long *)(player + 0x2c)) + 0x213));
             long message = 0;
-            byte *unit = object_19188c(unit_index);
+            byte *unit = hud_prompt_get_object(unit_index);
             bool allow_weapons = true;
             if (*(long *)(unit + 0x14) != NONE && *(short *)(unit + 0x1fc) != NONE)
             {
-                byte *seat = *(byte **)(definition_19188c(*(long *)(unit + 0x14)) + 0x1cc) + *(short *)(unit + 0x1fc) * 0xb0;
+                byte *seat = *(byte **)(hud_prompt_get_object_definition(*(long *)(unit + 0x14)) + 0x1cc) + *(short *)(unit + 0x1fc) * 0xb0;
                 dword flags = *(dword *)seat;
                 allow_weapons = !((bool)((flags >> 3) & 1) || (bool)((flags >> 2) & 1));
                 if ((bool)((flags >> 11) & 1))
@@ -229,7 +229,7 @@ void hud_update_action_prompt(long user_index)
                             weapon_get_status(weapon, (s_weapon_status *)status);
                             if (!weapon_status_is_depleted((s_weapon_rounds_status_view *)status))
                             {
-                                hud_prompt_set_from_string(user_index, *(long *)(definition_19188c(weapon) + 0xec), (weapon & 0xffff) + 0x10, *(long *)((byte *)g_hud_tag_settings + 0x434));
+                                hud_prompt_set_from_string(user_index, *(long *)(hud_prompt_get_object_definition(weapon) + 0xec), (weapon & 0xffff) + 0x10, *(long *)((byte *)g_hud_tag_settings + 0x434));
                                 return;
                             }
                         }
@@ -247,7 +247,7 @@ void hud_update_action_prompt(long user_index)
         if (player_interaction_target_has_type(candidate, 2))
         {
             long object_index = candidate->object_index;
-            hud_prompt_set_from_string(user_index, *(long *)(definition_19188c(object_index) + 0x21c),
+            hud_prompt_set_from_string(user_index, *(long *)(hud_prompt_get_object_definition(object_index) + 0x21c),
                 (object_index & 0xffff) + 0x1000, *(long *)((byte *)g_hud_tag_settings + 0x42c));
         }
         break;
@@ -257,7 +257,7 @@ void hud_update_action_prompt(long user_index)
         if (player_interaction_target_has_type(candidate, 3))
         {
             long object_index = candidate->object_index;
-            byte *definition = definition_19188c(object_index);
+            byte *definition = hud_prompt_get_object_definition(object_index);
             long seat = *(short *)((byte *)candidate + 2);
             long message = 0;
             if (seat >= 0 && seat < *(long *)(definition + 0x1c8))
@@ -277,10 +277,10 @@ void hud_update_action_prompt(long user_index)
     case 2:
         if (object_try_get(candidate->object_index, 3))
         {
-            long weapon = unit_inventory_weapon_index(candidate->object_index, *(char *)(object_19188c(candidate->object_index) + 0x212));
+            long weapon = unit_inventory_weapon_index(candidate->object_index, *(char *)(hud_prompt_get_object(candidate->object_index) + 0x212));
             if (weapon != NONE)
             {
-                long message = *(long *)(definition_19188c(weapon) + 0xf0);
+                long message = *(long *)(hud_prompt_get_object_definition(weapon) + 0xf0);
                 if (message && message != NONE)
                     hud_prompt_set_from_string(user_index, message, (candidate->object_index & 0xffff) + 0x4000, *(long *)((byte *)g_hud_tag_settings + 0x42c));
             }
@@ -292,7 +292,7 @@ void hud_update_action_prompt(long user_index)
         {
             long object_index = candidate->object_index;
             dword flags = candidate->flags;
-            byte *definition = definition_19188c(object_index);
+            byte *definition = hud_prompt_get_object_definition(object_index);
             long message;
             long sound = object_index & 0xffff;
             long tag_index = NONE;

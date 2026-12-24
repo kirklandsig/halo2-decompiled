@@ -1,5 +1,5 @@
-#ifndef STRING_HELPERS_2D8C90_H
-#define STRING_HELPERS_2D8C90_H
+#ifndef HAVOK_STRING_OPERATIONS_H
+#define HAVOK_STRING_OPERATIONS_H
 // Havok (third-party physics library): its small wrappers of the C library's
 // string and memory routines.
 #include <stdarg.h>

@@ -1,14 +1,14 @@
-#ifndef PLACED_SHAPE_312800_H
-#define PLACED_SHAPE_312800_H
+#ifndef PLACED_QUERY_SHAPE_H
+#define PLACED_QUERY_SHAPE_H
 // Havok (third-party physics library): an object over 0x30b340's that keeps
 // the objects whose bounds overlap its own (0x315a10 brings them up to date),
 // and one placed by a transform, with its bounds (built from a description,
 // 0x312800; it fills a description and is set from one, 0x3126b0, 0x312790).
 #include "contact_volume_slots.h"
-#include "world_object_30b340.h"
-#include "listened_object_315950.h"
-#include "description_312430.h"
-#include "stack_array_30d740.h"
+#include "havok_world_object.h"
+#include "observed_query_volume.h"
+#include "havok_world_object_descriptions.h"
+#include "havok_stack_arrays.h"
 
 // the smallest and largest corners of a box
 struct s_havok_query_volume_bounds
@@ -17,7 +17,7 @@ struct s_havok_query_volume_bounds
 	__m128 maximum;
 
 	// both corners zero, their last lanes very large
-	void clear_312800()
+	void havok_query_bounds_reset()
 	{
 		minimum = _mm_setzero_ps();
 		maximum = _mm_setzero_ps();

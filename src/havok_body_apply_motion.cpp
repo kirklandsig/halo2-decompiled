@@ -4,7 +4,7 @@
 // first when it sleeps in a group), its mass properties unless it is
 // keyframed, two of the motion's words and the kind of its shared object;
 // and two values of its own.
-#include "motion_description_3115a0.h"
+#include "havok_motion_description.h"
 #include "havok_components.h"
 
 // the motion with the slots this function calls

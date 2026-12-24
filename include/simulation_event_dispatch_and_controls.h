@@ -215,7 +215,7 @@ struct s_simulation_event_entity_table
 	s_simulation_event_entity data[0x400];
 };
 
-inline s_simulation_event_entity *datum_try_get_450cb8(s_simulation_event_entity_table *datums, long handle)
+inline s_simulation_event_entity *simulation_event_entity_try_get(s_simulation_event_entity_table *datums, long handle)
 {
 	return datums->data[handle & 0x3ff].handle == handle ? &datums->data[handle & 0x3ff] : 0;
 }

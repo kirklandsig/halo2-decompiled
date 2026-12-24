@@ -1,5 +1,5 @@
-#ifndef REFERENCE_COUNTED_2D88A0_H
-#define REFERENCE_COUNTED_2D88A0_H
+#ifndef HAVOK_REFERENCED_OBJECTS_H
+#define HAVOK_REFERENCED_OBJECTS_H
 // Havok (third-party physics library): the allocator interface it reaches
 // through g_havok_memory_allocator, and its reference-counted object base: a vtable, the
 // block's size and a reference count.

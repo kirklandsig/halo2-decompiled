@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Contact storage insertion and its material/notification path.
-#include "contact_manager_318c10.h"
+#include "havok_constraint_manager.h"
 
 static __forceinline s_havok_solver_contact_point *havok_constraint_append_contact_point(
 	s_havok_contact_constraint_prefix::point_array &points)

@@ -2,8 +2,8 @@
 // Havok (third-party physics library): the deleting destructor of an object
 // given back with tag 0x28, and an object with a motion filling its
 // description.
-#include "rigid_body_311ba0.h"
-#include "motion_description_3115a0.h"
+#include "havok_body_motion_entity.h"
+#include "havok_motion_description.h"
 
 // Fills a description with entity properties, pose, velocities, mass, inertia, damping and deactivation mode.
 // @retail 0x311570 deleting c_havok_rigid_body

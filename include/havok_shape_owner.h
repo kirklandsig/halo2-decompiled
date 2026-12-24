@@ -1,12 +1,12 @@
-#ifndef REFERENCE_HOLDER_30B3A0_H
-#define REFERENCE_HOLDER_30B3A0_H
+#ifndef HAVOK_SHAPE_OWNER_H
+#define HAVOK_SHAPE_OWNER_H
 // Havok (third-party physics library): an object holding a reference to a
 // shape and an array of 8-byte elements (built from a description, 0x312590;
 // destructor 0x30b3a0, deleting destructor 0x30b590).
 #include "counted_reference_objects.h"
-#include "reference_counted_2d88a0.h"
-#include "description_312430.h"
-#include "collidable_state_30b340.h"
+#include "havok_referenced_objects.h"
+#include "havok_world_object_descriptions.h"
+#include "havok_collidable_body.h"
 
 struct s_havok_world_object_property
 {

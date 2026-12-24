@@ -3,9 +3,9 @@
 // of shapes one of which is a triangle, holding the terms that solve for a
 // point's weights in the triangle's plane, either way round.
 #include <xmmintrin.h>
-#include "pair_agent_2ed170.h"
-#include "point_triangle_308d90.h"
-#include "triangle_terms_2f0e70.h"
+#include "havok_transform_agent.h"
+#include "havok_triangle_distance.h"
+#include "havok_sphere_triangle.h"
 
 // Creates the agent of a sphere and a triangle and works out the projection terms of the triangle.
 // @retail 0x2f0e70

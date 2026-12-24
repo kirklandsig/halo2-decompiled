@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): puts one object in a whole row and a
 // whole column of an 8x8 table of reference-counted objects.
-#include "dispatcher_views_2e5990.h"
-#include "agent_table_2e5d50.h"
+#include "havok_dispatcher_views.h"
+#include "havok_agent_table.h"
 
-static inline void assign_2e5a20(c_havok_referenced_object *&slot, c_havok_referenced_object *object)
+static inline void havok_contact_factory_replace_reference(c_havok_referenced_object *&slot, c_havok_referenced_object *object)
 {
 	object->reference_count++;
 	c_havok_referenced_object *old = slot;
@@ -20,13 +20,13 @@ void c_havok_contact_factory_table::set_all(c_havok_referenced_object *object, l
 {
 	for (int i = 0; i < 8; i++)
 	{
-		assign_2e5a20(entry[i][index], object);
-		assign_2e5a20(entry[index][i], object);
+		havok_contact_factory_replace_reference(entry[i][index], object);
+		havok_contact_factory_replace_reference(entry[index][i], object);
 	}
 }
 
-#include "agent_table_2e5d50.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_agent_table.h"
+#include "havok_string_operations.h"
 
 char const *__cdecl havok_shape_type_get_name(long type);
 

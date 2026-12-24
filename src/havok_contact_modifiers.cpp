@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "contact_modifiers_315340.h"
+#include "havok_contact_modifiers.h"
 #include <string.h>
 
 void *g_havok_unmodified_contact_table;

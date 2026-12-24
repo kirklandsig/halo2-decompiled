@@ -6,10 +6,10 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "sphere_motion.h"
-#include "rigid_body_311ba0.h"
-#include "motion_description_3115a0.h"
+#include "havok_body_motion_entity.h"
+#include "havok_motion_description.h"
 
-#include "motion_31ad80.h"
+#include "havok_diagonal_motion.h"
 
 #include "havok_motion_accessors.h"
 
@@ -53,7 +53,7 @@ public:
 	virtual void slot_31(c_havok_body_motion *other) {}
 
 	// destroyed through its table, known not to be null
-	void delete_311e40() { delete this; }
+	void havok_body_motion_destroy() { delete this; }
 
 	char unknown4[0x14 - 4];
 	float linear_damping;
@@ -176,7 +176,7 @@ public:
 	void havok_motion_compute_bounding_radius();
 };
 
-inline void c_havok_rigid_body::activate_if_inactive_311ba0()
+inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 {
 	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && group != 0)
 	{
@@ -199,9 +199,9 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	{
 		part = havok_body_create_motion(description->kind, &description->position, &description->rotation,
 			description->inertial_mass, &description->rotational_inertia_matrix, &description->local_center_of_mass);
-		activate_if_inactive_311ba0();
+		havok_body_activate_if_inactive();
 		part->slot_20(&description->linear_velocity);
-		activate_if_inactive_311ba0();
+		havok_body_activate_if_inactive();
 		part->slot_21(&description->angular_velocity);
 		part->linear_damping = description->linear_damping;
 		part->angular_damping = description->angular_damping;
@@ -338,7 +338,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				created->linear_damping = old->linear_damping;
 				created->angular_damping = old->angular_damping;
 				body->part = created;
-				old->delete_311e40();
+				old->havok_body_motion_destroy();
 			}
 		}
 		else
@@ -355,12 +355,12 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				created->linear_damping = underneath->linear_damping;
 				created->angular_damping = underneath->angular_damping;
 				body->part = created;
-				underneath->delete_311e40();
+				underneath->havok_body_motion_destroy();
 			}
 			c_havok_body_motion *const replacement = body->part;
 			old->slot_30(replacement);
 			old->slot_31(0);
-			old->delete_311e40();
+			old->havok_body_motion_destroy();
 		}
 	}
 	else

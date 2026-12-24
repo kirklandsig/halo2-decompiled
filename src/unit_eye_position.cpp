@@ -116,7 +116,7 @@ bool biped_is_grabbing(long unit_index)
 }
 
 /* the attachment's selected element, or NONE */
-static __forceinline short attachment_element_index_b9ef0(s_unit_eye_attachment const *attachment)
+static __forceinline short havok_component_primary_body_index(s_unit_eye_attachment const *attachment)
 {
 	if (attachment->index >= 0 && attachment->index < attachment->element_count)
 		return attachment->index;
@@ -124,7 +124,7 @@ static __forceinline short attachment_element_index_b9ef0(s_unit_eye_attachment 
 }
 
 /* the outermost parent of an object */
-static __forceinline long root_object_index_b9ef0(long object_index)
+static __forceinline long object_find_root_index(long object_index)
 {
 	long root_index = NONE;
 	long index = object_index;
@@ -141,7 +141,7 @@ static __forceinline long root_object_index_b9ef0(long object_index)
 // @retail 0xb9ef0
 point3f *object_get_center_of_mass(long object_index, point3f *result)
 {
-	long root_index = root_object_index_b9ef0(object_index);
+	long root_index = object_find_root_index(object_index);
 	long attachment_index;
 
 	s_unit_eye_object *root_object = EYE_OBJECT(root_index);
@@ -150,7 +150,7 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	if (attachment_index != NONE)
 	{
 		s_unit_eye_attachment *attachment = &((s_unit_eye_attachment *)g_havok_components->data)[attachment_index & 0xffff];
-		long element_index = attachment_element_index_b9ef0(attachment);
+		long element_index = havok_component_primary_body_index(attachment);
 
 		if (element_index != NONE)
 		{

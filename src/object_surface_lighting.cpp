@@ -1125,7 +1125,7 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     return 0.0f;
 }
 
-void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
+void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
 
 // Every pin of a colour reads its value and its bounds again at each use, as lighting_pinned does. Match-only: the locals
 // angle1, fade and luminance2 (used once), `adjusted` filled by copy_vector, the parentheses in the green and blue blend.
@@ -1175,7 +1175,7 @@ bool object_lighting_apply_parameters(long type, s_effect_color_query const *que
 		record->secondary_color.blue = (record->primary_color.blue * inverse_square) + limited_base.blue * limited_lightmap.blue * square * 2.0f;
 		record->direction2 = record->direction1;
 		lighting_negate(&record->direction2);
-		rotate_vector_146320(&record->direction2, g_real_math_up3d, (real)sin(parameters->angle2 * g_math_degrees_to_radians), (real)cos(parameters->angle2 * g_math_degrees_to_radians));
+		vector3d_apply_axis_rotation(&record->direction2, g_real_math_up3d, (real)sin(parameters->angle2 * g_math_degrees_to_radians), (real)cos(parameters->angle2 * g_math_degrees_to_radians));
 		lighting_pin_color(&adjusted, &parameters->lower0, &parameters->upper0, &record->ambient_color);
 		vector3f_negate_ab(&normal, &record->direction0);
 		if (record->direction0.k > -0.75f)
@@ -1252,7 +1252,7 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 		record->secondary_color.blue = (1.0f - square) * record->primary_color.blue + record->secondary_color.blue * square;
 		record->direction2 = record->direction1;
 		lighting_negate(&record->direction2);
-		rotate_vector_146320(&record->direction2, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * 0.01745329238474369f), (real)cos(g_object_lighting_fill_turn_degrees * 0.01745329238474369f));
+		vector3d_apply_axis_rotation(&record->direction2, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * 0.01745329238474369f), (real)cos(g_object_lighting_fill_turn_degrees * 0.01745329238474369f));
 		record->ambient_color = lightmap;
 		vector3f_negate_ab(&normal, &record->direction0);
 		record->direction0.k *= 2.0f;

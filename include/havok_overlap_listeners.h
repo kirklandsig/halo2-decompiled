@@ -1,5 +1,5 @@
-#ifndef LISTENERS_30AF20_H
-#define LISTENERS_30AF20_H
+#ifndef HAVOK_OVERLAP_LISTENERS_H
+#define HAVOK_OVERLAP_LISTENERS_H
 // Havok (third-party physics library): an object that asks its listeners about
 // an event (src/havok_overlap_admission.cpp).
 

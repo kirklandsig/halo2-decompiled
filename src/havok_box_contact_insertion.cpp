@@ -5,7 +5,7 @@
 // contact made by the kind of feature; dropped again when it faces against the
 // one before it, or when no id is handed out for it.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_box_contact_transform
 {
@@ -143,7 +143,7 @@ extern const unsigned short g_havok_box_corner_flip_table[7];
 
 /* the absolute-value mask (verified at 0x455940) */
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
-#define absolute_mask_455940 g_havok_vector_absolute_value_mask
+#define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
 struct s_havok_second_box_corner;
 struct s_havok_second_corner_key;
@@ -271,7 +271,7 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 		}
 		s_havok_box_contact_candidate feature;
 		((c_havok_second_corner_decoder const *)this)->havok_box_decode_second_corner((s_havok_second_box_corner *)&feature, (s_havok_second_corner_key const *)&corner);
-		__m128 const magnitude = _mm_and_ps(feature.first_point, *(__m128 const *)absolute_mask_455940);
+		__m128 const magnitude = _mm_and_ps(feature.first_point, *(__m128 const *)havok_vector_absolute_mask);
 		if ((_mm_movemask_ps(_mm_cmplt_ps(magnitude, first_bounds)) & 7) != 7)
 		{
 			continue;
@@ -307,7 +307,7 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 		}
 		s_havok_box_contact_candidate feature;
 		((c_havok_first_corner_decoder const *)this)->havok_box_decode_first_corner((s_havok_first_box_corner *)&feature, (s_havok_first_corner_key const *)&corner);
-		__m128 const magnitude = _mm_and_ps(feature.second_point, *(__m128 const *)absolute_mask_455940);
+		__m128 const magnitude = _mm_and_ps(feature.second_point, *(__m128 const *)havok_vector_absolute_mask);
 		if ((_mm_movemask_ps(_mm_cmplt_ps(magnitude, second_bounds)) & 7) != 7)
 		{
 			continue;

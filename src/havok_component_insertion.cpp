@@ -3,7 +3,7 @@
 #include "havok_components.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_reference.h"
-#include "constraint_helpers_314090.h"
+#include "havok_joint_types.h"
 #include <new>
 // @flags /O2 /arch:SSE /Gr
 

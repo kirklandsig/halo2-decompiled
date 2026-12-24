@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an open-addressing table of keys
 // followed by their values; an empty key slot holds 0.
 
-#include "hash_table_2d9240.h"
+#include "havok_hash_table.h"
 
 // @retail 0x2d9240
 int c_havok_hash_table::first() const

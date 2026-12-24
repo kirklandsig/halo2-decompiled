@@ -3,7 +3,7 @@
 // distance of 20 and a second distance of 5), creating the child-carrying
 // object from its own description, and copying an object's description out
 // as a free function.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 struct s_havok_shape_description
 {

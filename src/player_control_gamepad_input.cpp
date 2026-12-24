@@ -129,7 +129,7 @@ union s_player_control_angle_pair
 };
 
 /* scales one turn axis by how long its stick has been held past the threshold: the ramp is {time, maximum scale} */
-static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, real stick, real const *threshold, real const *ramp, real dt)
+static __forceinline void player_control_ramp_turn_rate(real *turn, real *hold_time, real stick, real const *threshold, real const *ramp, real dt)
 {
     if (fabs(stick) >= *threshold)
     {
@@ -212,8 +212,8 @@ void __stdcall player_control_read_gamepad(long arg_0, long arg_1, real arg_2, r
             s_player_control_angle_pair local_13;
             local_13.turn_rates[0] = player_control_sample_response_curve(*(short *)(local_0 + 0x74), *(real **)(local_0 + 0x78), local_11) * local_5.turn_rates[0];
             local_13.turn_rates[1] = player_control_sample_response_curve(*(short *)(local_0 + 0x74), *(real **)(local_0 + 0x78), local_12) * local_5.turn_rates[1];
-            turn_hold_scale_185be0(&local_13.turn_rates[0], &local_1->yaw_hold_time, local_11, (real *)(local_0 + 0x48), (real *)(local_0 + 0x4c), arg_2);
-            turn_hold_scale_185be0(&local_13.turn_rates[1], &local_1->pitch_hold_time, local_12, (real *)(local_0 + 0x48), (real *)(local_0 + 0x54), arg_2);
+            player_control_ramp_turn_rate(&local_13.turn_rates[0], &local_1->yaw_hold_time, local_11, (real *)(local_0 + 0x48), (real *)(local_0 + 0x4c), arg_2);
+            player_control_ramp_turn_rate(&local_13.turn_rates[1], &local_1->pitch_hold_time, local_12, (real *)(local_0 + 0x48), (real *)(local_0 + 0x54), arg_2);
             if (local_1->unit_index != NONE && local_1->desired_zoom_level != NONE)
             {
                 real local_15 = 1.0f / unit_zoom_level_scale(local_1->unit_index, local_1->desired_zoom_level);

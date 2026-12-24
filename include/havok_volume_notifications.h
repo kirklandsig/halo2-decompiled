@@ -1,6 +1,6 @@
-#ifndef PAIR_NOTIFICATIONS_315E70_H
-#define PAIR_NOTIFICATIONS_315E70_H
-#include "holder_30dc80.h"
+#ifndef HAVOK_VOLUME_NOTIFICATIONS_H
+#define HAVOK_VOLUME_NOTIFICATIONS_H
+#include "pair_island_recorder.h"
 
 struct s_havok_overlap_check_flag
 {

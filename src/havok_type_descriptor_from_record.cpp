@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): builds the eight-value object from a
 // structure, with its second and third values swapped.
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 
 // Describes a type by name, parent, callbacks, size and members and includes inherited entries in lookups.
 // @retail 0x2d96c0

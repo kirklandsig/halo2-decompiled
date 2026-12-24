@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok solver row construction: transform constraint axes into each body's
 // space, compute inverse effective mass, and append Jacobians and operations.
-#include "solver_rows_31e7b0.h"
+#include "havok_solver_rows.h"
 #include "havok_constraint_dependencies.h"
 #include <math.h>
 

@@ -63,7 +63,7 @@ s_slot_handler_2 g_actor_behavior_retreat =
 	},
 	(t_slot_proc)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_3a_update48
 };
-static c_slot_mask_initializer initialize_mask_47dec0(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
+static c_slot_mask_initializer actor_retreat_initialize_mask(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
 
 /* Whether the actor has arrived at its reference and is free of a waiting prop. */
 // @retail 0x1b02a0

@@ -664,7 +664,7 @@ s_slot_handler_2 g_actor_behavior_peek =
 	},
 	(t_slot_proc)actor_behavior_peek_move, actor_behavior_peek_tick, actor_behavior_peek_aim_from_cover
 };
-static c_slot_mask_initializer initialize_mask_47dbe8(g_actor_behavior_peek.head.mask, g_actor_behavior_cover_mask);
+static c_slot_mask_initializer actor_peek_initialize_mask(g_actor_behavior_peek.head.mask, g_actor_behavior_cover_mask);
 
 // retail sets mask at start-up (0x377a30) from the constant at 0x46f3c4
 s_slot_handler_2 g_actor_behavior_cover =
@@ -676,7 +676,7 @@ s_slot_handler_2 g_actor_behavior_cover =
 	},
 	(t_slot_proc)actor_behavior_cover_move, actor_behavior_cover_tick, actor_behavior_cover_face_and_take
 };
-static c_slot_mask_initializer initialize_mask_47dc38(g_actor_behavior_cover.head.mask, g_actor_behavior_cover_mask);
+static c_slot_mask_initializer actor_take_cover_initialize_mask(g_actor_behavior_cover.head.mask, g_actor_behavior_cover_mask);
 
 long g_actor_behavior_vehicle_reposition_mask = 0xbfc;
 
@@ -690,7 +690,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_reposition =
 	},
 	(t_slot_proc)actor_behavior_vehicle_reposition_move, 0, actor_behavior_vehicle_reposition_control
 };
-static c_slot_mask_initializer initialize_mask_47dc88(g_actor_behavior_vehicle_reposition.head.mask, g_actor_behavior_vehicle_reposition_mask);
+static c_slot_mask_initializer actor_vehicle_reposition_initialize_mask(g_actor_behavior_vehicle_reposition.head.mask, g_actor_behavior_vehicle_reposition_mask);
 
 
 void object_get_facing_in_world(long arg_0, vector3f *arg_1, vector3f *arg_2);

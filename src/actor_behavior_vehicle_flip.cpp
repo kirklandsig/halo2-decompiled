@@ -554,4 +554,4 @@ s_slot_handler_2x g_actor_behavior_vehicle_flip =
 	(t_slot_proc)actor_behavior_vehicle_flip_join, 0, (t_slot_release)actor_behavior_vehicle_flip_move, slot_release_nothing, actor_behavior_vehicle_flip_control, (t_slot_proc4)actor_behavior_vehicle_flip_invite,
 	1, 3, 0.2f, 0
 };
-static c_slot_mask_initializer initialize_mask_47ec48(g_actor_behavior_vehicle_flip.base.head.mask, g_actor_behavior_vehicle_flip_mask);
+static c_slot_mask_initializer actor_vehicle_flip_initialize_mask(g_actor_behavior_vehicle_flip.base.head.mask, g_actor_behavior_vehicle_flip_mask);

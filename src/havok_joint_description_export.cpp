@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-#include "joint_descriptions_312920.h"
+#include "havok_joint_descriptions.h"
 #include "havok_constraint_aggregate.h"
 
 // Mutable registration records are initially zero; neighbouring records are

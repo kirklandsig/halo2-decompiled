@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "derived_311920.h"
+#include "havok_motion_base.h"
 
 // Volatile output accesses preserve the retail order of scalar matrix and
 // padding stores; ordinary stores let the compiler clear padding early.

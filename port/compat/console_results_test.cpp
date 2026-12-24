@@ -1691,7 +1691,7 @@ static void port_direct(vector3f *out, real const *given)
 	s_observer_state *observer = (s_observer_state *)room;
 	observer->yaw = given[0];
 	observer->pitch = given[1];
-	camera_direction_23de50(observer, out);
+	camera_spectator_get_forward(observer, out);
 }
 #elif PORT_RESULT_TEST == 19
 static void port_direct(vector3f *out, real const *given)
@@ -1700,7 +1700,7 @@ static void port_direct(vector3f *out, real const *given)
 	s_camera_director_state *state = (s_camera_director_state *)room;
 	state->yaw = given[0];
 	state->pitch = given[1];
-	orbit_direction_23d790(state, out);
+	camera_director_get_forward(state, out);
 }
 #elif PORT_RESULT_TEST == 20
 /* the file's start-up reads these */

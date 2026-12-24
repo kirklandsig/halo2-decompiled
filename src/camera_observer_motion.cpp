@@ -158,27 +158,27 @@ void camera_observer_step_velocity(long player_index)
 
 vector3f *matrix4x3_rotation_between(transform4x3f const *a, transform4x3f const *b, vector3f *out);
 
-PRIVATE inline void cross_product_170c00(vector3f const *a, vector3f const *b, vector3f *result)
+PRIVATE inline void camera_basis_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - a->k * b->j;
 	result->j = a->k * b->i - a->i * b->k;
 	result->k = a->i * b->j - a->j * b->i;
 }
 
-PRIVATE inline void point_set_170c00(point3f *point, real x, real y, real z)
+PRIVATE inline void camera_basis_set_position(point3f *point, real x, real y, real z)
 {
 	point->x = x;
 	point->y = y;
 	point->z = z;
 }
 
-PRIVATE inline void placement_basis_170c00(vector3f const *forward, vector3f const *up, transform4x3f *matrix)
+PRIVATE inline void camera_observer_build_basis(vector3f const *forward, vector3f const *up, transform4x3f *matrix)
 {
 	matrix->scale = 1.0f;
 	matrix->forward = *forward;
-	cross_product_170c00(up, forward, &matrix->left);
+	camera_basis_cross_product(up, forward, &matrix->left);
 	matrix->up = *up;
-	point_set_170c00(&matrix->position, 0.0f, 0.0f, 0.0f);
+	camera_basis_set_position(&matrix->position, 0.0f, 0.0f, 0.0f);
 }
 
 __declspec(noinline) vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f const *first_up, vector3f const *second_forward, vector3f const *second_up, vector3f *out);
@@ -188,8 +188,8 @@ __declspec(noinline) vector3f *axes_get_rotation_between(vector3f const *first_f
 vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f const *first_up, vector3f const *second_forward, vector3f const *second_up, vector3f *out)
 {
 	transform4x3f first, second;
-	placement_basis_170c00(first_forward, first_up, &first);
-	placement_basis_170c00(second_forward, second_up, &second);
+	camera_observer_build_basis(first_forward, first_up, &first);
+	camera_observer_build_basis(second_forward, second_up, &second);
 	return matrix4x3_rotation_between(&first, &second, out);
 }
 
@@ -231,8 +231,8 @@ void axes_rotate_by_vector(vector3f const *rotation, vector3f *a, vector3f *b)
 		real s = (real)sin(angle);
 		real c = (real)cos(angle);
 
-		rotate_vector_170d70(a, &axis, s, c);
-		rotate_vector_170d70(b, &axis, s, c);
+		vector3f_rotate_about_axis(a, &axis, s, c);
+		vector3f_rotate_about_axis(b, &axis, s, c);
 	}
 }
 
@@ -246,7 +246,7 @@ static inline bool real_in_world_range(real value)
 	return real_is_finite(value) && value >= -50000.0f && value <= 50000.0f;
 }
 
-PRIVATE inline bool motion_near_zero_170630(real value)
+PRIVATE inline bool camera_axis_error_is_small(real value)
 {
 	return real_is_finite(value) && fabs(value) < 0.001f;
 }
@@ -317,9 +317,9 @@ void camera_observer_step_state(long player_index)
 		++time;
 	}
 	vector3f *forward = (vector3f *)(state->current + 10);
-	if (!(motion_near_zero_170630((forward->i * forward->i) + (forward->j * forward->j) + (forward->k * forward->k) - 1.0f) &&
-		motion_near_zero_170630((up->i * up->i) + (up->j * up->j) + (up->k * up->k) - 1.0f) &&
-		motion_near_zero_170630(dot3f(forward, up))))
+	if (!(camera_axis_error_is_small((forward->i * forward->i) + (forward->j * forward->j) + (forward->k * forward->k) - 1.0f) &&
+		camera_axis_error_is_small((up->i * up->i) + (up->j * up->j) + (up->k * up->k) - 1.0f) &&
+		camera_axis_error_is_small(dot3f(forward, up))))
 	{
 		vector3f left;
 		cross3f_staged(up, forward, &left);
@@ -400,7 +400,7 @@ struct s_observer_command;
 struct s_camera_command_defaults_view;
 void camera_command_set_defaults(s_camera_command_defaults_view *state);
 
-#define PLACEMENT_CLAMP_172520(value, minimum, maximum) \
+#define CAMERA_PLACEMENT_CLAMP(value, minimum, maximum) \
 	((value) = (value) < (minimum) ? (minimum) : (value) > (maximum) ? (maximum) : (value))
 
 // Repairs a camera command by limiting its parts, or resets it if that is not enough.
@@ -415,16 +415,16 @@ void camera_command_make_valid(s_observer_command *command)
 			placement->forward = *g_real_math_forward3d;
 			placement->up = *g_real_math_up3d;
 		}
-		PLACEMENT_CLAMP_172520(placement->position.x, -50000.0f, 50000.0f);
-		PLACEMENT_CLAMP_172520(placement->position.y, -50000.0f, 50000.0f);
-		PLACEMENT_CLAMP_172520(placement->position.z, -50000.0f, 50000.0f);
-		PLACEMENT_CLAMP_172520(placement->target.x, -50000.0f, 50000.0f);
-		PLACEMENT_CLAMP_172520(placement->target.y, -50000.0f, 50000.0f);
-		PLACEMENT_CLAMP_172520(placement->target.z, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->position.x, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->position.y, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->position.z, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->target.x, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->target.y, -50000.0f, 50000.0f);
+		CAMERA_PLACEMENT_CLAMP(placement->target.z, -50000.0f, 50000.0f);
 		if (!vector3f_is_finite(&placement->velocity))
 			placement->velocity = *g_real_math_zero_vector3d;
-		PLACEMENT_CLAMP_172520(placement->radius, g_camera_minimum_fov, g_camera_maximum_fov);
-		PLACEMENT_CLAMP_172520(placement->scale, 0.0f, g_camera_maximum_distance);
+		CAMERA_PLACEMENT_CLAMP(placement->radius, g_camera_minimum_fov, g_camera_maximum_fov);
+		CAMERA_PLACEMENT_CLAMP(placement->scale, 0.0f, g_camera_maximum_distance);
 		if (!camera_command_is_valid(placement))
 			camera_command_set_defaults((s_camera_command_defaults_view *)command);
 	}
@@ -439,12 +439,12 @@ struct s_short_list_table
 	short next[256];
 };
 
-PRIVATE __forceinline bool short_list_used_173b00(dword const *used, long index)
+PRIVATE __forceinline bool visibility_list_is_used(dword const *used, long index)
 {
 	return (used[index >> 5] & (1 << (index & 31))) != 0;
 }
 
-PRIVATE __forceinline void short_list_mark_used_173b00(dword *used, long index)
+PRIVATE __forceinline void visibility_list_mark_used(dword *used, long index)
 {
 	used[index >> 5] |= 1 << (index & 31);
 }
@@ -455,11 +455,11 @@ __declspec(noinline) void short_list_table_push(s_short_list_table *table, short
 // @retail 0x173b00
 void short_list_table_push(s_short_list_table *table, short list_index, short value)
 {
-	if (!short_list_used_173b00(table->used, list_index))
+	if (!visibility_list_is_used(table->used, list_index))
 	{
 		table->next[value] = NONE;
 		table->first[list_index] = value;
-		short_list_mark_used_173b00(table->used, list_index);
+		visibility_list_mark_used(table->used, list_index);
 	}
 	else
 	{
@@ -824,9 +824,9 @@ bool visibility_windows_add_cluster(long *cluster_map, s_pool_lists const *lists
 	return result;
 }
 
-PRIVATE __forceinline long list_head_index_1730a0(s_pool_lists const *lists, short index)
+PRIVATE __forceinline long visibility_cluster_get_first_window(s_pool_lists const *lists, short index)
 {
-	if (short_list_used_173b00(lists->valid, index))
+	if (visibility_list_is_used(lists->valid, index))
 		return lists->heads[index];
 	return NONE;
 }
@@ -841,7 +841,7 @@ void visibility_windows_add_all_clusters(s_pool_lists const *lists, s_pool *pool
 	for (long index = 0; index < count; ++index, ++entry)
 	{
 		long cluster_index = entry->cluster_index;
-		if (index == (short)list_head_index_1730a0(lists, (short)cluster_index))
+		if (index == (short)visibility_cluster_get_first_window(lists, (short)cluster_index))
 		{
 			if (!visibility_windows_add_cluster(cluster_map, lists, pool, cameras, group, collection, index, cluster_index))
 				break;
@@ -1290,14 +1290,14 @@ struct s_visibility_window_pool_view
 	s_window_point_storage storage;
 };
 
-#define POINT_STORAGE_172840(pool) (&((s_visibility_window_pool_view *)(pool))->storage)
+#define VISIBILITY_WINDOW_POINT_STORAGE(pool) (&((s_visibility_window_pool_view *)(pool))->storage)
 
 // Passes view windows through the open portals of each cluster; false if any table ran full.
 // @retail 0x172840
 bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_short_list_table *lists,
 	s_ring_buffer *queue, s_portal_projection_cache *cache)
 {
-	s_window_point_storage *storage = POINT_STORAGE_172840(pool);
+	s_window_point_storage *storage = VISIBILITY_WINDOW_POINT_STORAGE(pool);
 	bool result = true;
 	bool pool_full = false;
 	bool queue_full = false;
@@ -1732,9 +1732,9 @@ void __stdcall camera_observer_build_view(long user_index)
 	state->view.position.y = position.y - state->view.forward.j * distance;
 	state->view.position.z = position.z - state->view.forward.k * distance;
 	/* the same ternary clamp as camera_command_make_valid: retail keeps the value in a register and stores it once */
-	PLACEMENT_CLAMP_172520(state->view.position.x, -50000.0f, 50000.0f);
-	PLACEMENT_CLAMP_172520(state->view.position.y, -50000.0f, 50000.0f);
-	PLACEMENT_CLAMP_172520(state->view.position.z, -50000.0f, 50000.0f);
+	CAMERA_PLACEMENT_CLAMP(state->view.position.x, -50000.0f, 50000.0f);
+	CAMERA_PLACEMENT_CLAMP(state->view.position.y, -50000.0f, 50000.0f);
+	CAMERA_PLACEMENT_CLAMP(state->view.position.z, -50000.0f, 50000.0f);
 	s_location location;
 	location_find_for_position(&location, &state->view.position);
 	if (location.cluster_index != NONE)

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an object that hands back its
 // entries' ids to their owner and then destroys itself.
 
-#include "convex_pair_2ee2e0.h"
+#include "havok_convex_pair.h"
 #include <stddef.h>
 
 // The pair stores four 0x30-byte entries. Its cleanup and its contact

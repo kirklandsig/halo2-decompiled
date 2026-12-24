@@ -1,11 +1,11 @@
-#ifndef CHILD_SHAPE_2DBFC0_H
-#define CHILD_SHAPE_2DBFC0_H
+#ifndef HAVOK_SWEPT_SHAPE_H
+#define HAVOK_SWEPT_SHAPE_H
 // Havok (third-party physics library): an object around a child object with
 // a radius, which takes its radius from the child and keeps a distance and
 // its square, and a second distance with the square of how far it falls
 // short of the first.
 #include "counted_reference_objects.h"
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 #include <stddef.h>
 

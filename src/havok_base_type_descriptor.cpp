@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The shared serializable descriptor, initialized by retail 0x378aa0 using
 // 0x2d9750 (eight machine-word arguments; first is the descriptor name).
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 
 char const *g_havok_base_type_descriptor_name = "hkSerializable";
 c_havok_type_descriptor g_havok_base_type_descriptor((long)g_havok_base_type_descriptor_name, 0, 0, 0, 0, 0, 0, 0);

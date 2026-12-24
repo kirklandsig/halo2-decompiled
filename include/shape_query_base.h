@@ -33,7 +33,7 @@ public:
 	virtual long shape_kind() const = 0;
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const = 0;
 	virtual float reach(__m128 const &direction) const;
-	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const = 0;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const = 0;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const = 0;
 	static void operator delete(void *block)
 	{

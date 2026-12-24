@@ -1,5 +1,5 @@
-#ifndef BLOCK_2F9B40_H
-#define BLOCK_2F9B40_H
+#ifndef HAVOK_WELD_ENTRY_H
+#define HAVOK_WELD_ENTRY_H
 // Havok (third-party physics library): a block of vectors, words and two
 // flags.
 #include <xmmintrin.h>

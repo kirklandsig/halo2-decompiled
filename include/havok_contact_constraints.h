@@ -1,11 +1,11 @@
-#ifndef CONTACT_CONSTRAINT_315510_H
-#define CONTACT_CONSTRAINT_315510_H
+#ifndef HAVOK_CONTACT_CONSTRAINTS_H
+#define HAVOK_CONTACT_CONSTRAINTS_H
 #include "havok_constraint_aggregate.h"
 
 // Owned contact arrays use allocator tag 0x12; the capacity's sign bit means
 // that storage belongs to someone else and must not be released here.
 // Concrete array types keep their destructors inline with this compiler.
-#define CONTACT_ARRAY_315510(name, type) \
+#define HAVOK_DECLARE_CONTACT_ARRAY(name, type) \
 struct name { \
 	type *data; \
 	long size, capacity_and_flags; \
@@ -22,23 +22,23 @@ struct name { \
 // For the console's own whole program, whose unwind table (0x460a60) names
 // these types' destructors; the port frees the same arrays with either form.
 #include "contact_array_storage.h"
-typedef c_contact_id_storage contact_ids_315510;
-typedef c_contact_point_storage contact_points_315510;
+typedef c_contact_id_storage s_havok_contact_id_slots;
+typedef c_contact_point_storage s_havok_contact_point_array;
 typedef char assert_contact_point_stride[sizeof(s_havok_solver_contact_point) == 0x20 ? 1 : -1];
 #else
-CONTACT_ARRAY_315510(contact_ids_315510, unsigned char);
-CONTACT_ARRAY_315510(contact_points_315510, s_havok_solver_contact_point);
+HAVOK_DECLARE_CONTACT_ARRAY(s_havok_contact_id_slots, unsigned char);
+HAVOK_DECLARE_CONTACT_ARRAY(s_havok_contact_point_array, s_havok_solver_contact_point);
 #endif
-CONTACT_ARRAY_315510(contact_property_array, s_havok_contact_property);
-#undef CONTACT_ARRAY_315510
+HAVOK_DECLARE_CONTACT_ARRAY(contact_property_array, s_havok_contact_property);
+#undef HAVOK_DECLARE_CONTACT_ARRAY
 
 class __declspec(novtable) c_havok_contact_constraint : public c_havok_constraint
 {
 public:
 	unsigned long unknown1c;
-	contact_ids_315510 ids;
+	s_havok_contact_id_slots ids;
 	unsigned char inline_ids[8];
-	contact_points_315510 points;
+	s_havok_contact_point_array points;
 	union { float scale_a; void const *velocity; } modifier;
 	float scale_b;
 	unsigned char unknown48[8];

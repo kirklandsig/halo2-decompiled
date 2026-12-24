@@ -1,14 +1,14 @@
-#ifndef STACK_ARRAY_30D740_H
-#define STACK_ARRAY_30D740_H
+#ifndef HAVOK_STACK_ARRAYS_H
+#define HAVOK_STACK_ARRAYS_H
 // Havok (third-party physics library): arrays whose storage comes from the
 // allocator's stack area, for elements of 4, 8 and 16 bytes (their
 // constructors and destructors are in havok_stack_arrays.cpp).
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
 // a block from the top of the allocator's stack area, or from its slot 9 when
 // the area is too small
-inline void *stack_allocate_30d740(long size)
+inline void *havok_stack_array_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
 	long free = memory->stack_free;

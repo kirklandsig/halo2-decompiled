@@ -3,8 +3,8 @@
 // broad phase gives the pairs it begins, which are put in order and passed
 // on; the world takes a reference to it and tells its listeners) and
 // removing one (the same for the pairs it ends; the world lets go of it).
-#include "placed_shape_312800.h"
-#include "listener_world_315d20.h"
+#include "placed_query_shape.h"
+#include "havok_event_listeners.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 void __cdecl havok_world_notify_volume_inserted(s_havok_event_listener_groups *world, void *event);

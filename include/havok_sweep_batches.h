@@ -1,10 +1,10 @@
-#ifndef SWEEP_BATCHES_2E50D0_H
-#define SWEEP_BATCHES_2E50D0_H
+#ifndef HAVOK_SWEEP_BATCHES_H
+#define HAVOK_SWEEP_BATCHES_H
 // Havok (third-party physics library): the three-axis sweep
 // (havok_axis_sweep.h) adding and taking out many boxes at once, and the
 // pass that reports the pairs those boxes start or stop
 // (src/havok_sweep_batches.cpp, src/stubs/lane_k1.cpp).
-#include "axis_sweep_2e1090.h"
+#include "havok_axis_sweep.h"
 
 // a list of owners, each pointing at the word that holds its box's index
 struct s_havok_sweep_owner_array

@@ -2,8 +2,8 @@
 // Havok (third-party physics library): giving an open-addressing table's
 // keys and values back to the allocator.
 #include "physics_allocator.h"
-#include "reference_counted_2d88a0.h"
-#include "hash_table_2d9240.h"
+#include "havok_referenced_objects.h"
+#include "havok_hash_table.h"
 
 void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);
 

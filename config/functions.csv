@@ -11577,10 +11577,10 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002d7660,4,third:havok,speed,a16 pad,,,,src/havok_standard_streams.cpp,matched
 002d7670,40,third:havok,speed,a16 pad,,,002d76a0,src/havok_standard_streams.cpp,matched
 002d76a0,80,third:havok,speed,a16 pad,,,002d8e70,src/havok_standard_streams.cpp,matched
-002d76f0,36,third:havok,unknown,a16,,,,src/debug_writer_2d7c00.cpp,matched
-002d7720,40,third:havok,speed,a16 pad,,,00318970,src/debug_writer_2d7c00.cpp,matched
+002d76f0,36,third:havok,unknown,a16,,,,src/havok_debug_writer.cpp,matched
+002d7720,40,third:havok,speed,a16 pad,,,00318970,src/havok_debug_writer.cpp,matched
 002d7750,261,third:havok,speed,a16 pad,,,00279740 002d7880 002d9c00,src/havok_file_reader_open.cpp,matched
-002d7860,26,third:havok,speed,a16 pad,,,,src/debug_writer_2d7c00.cpp,matched
+002d7860,26,third:havok,speed,a16 pad,,,,src/havok_debug_writer.cpp,matched
 002d7880,63,third:havok,speed,a16 pad,,,00321b42,src/havok_stdio_reader.cpp,matched
 002d78c0,25,third:havok,speed,a16 pad,,,,src/havok_stdio_reader.cpp,matched
 002d78e0,12,third:havok,speed,a16 pad,,,,src/havok_stdio_reader.cpp,matched
@@ -11600,7 +11600,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002d7b90,13,third:havok,speed,a16 pad,,,00322763,src/havok_stdio_writer.cpp,matched
 002d7ba0,40,third:havok,speed,a16 pad,,,002d7bd0,src/havok_stdio_writer.cpp,matched
 002d7bd0,47,third:havok,speed,a16 pad,,,00321c71,src/havok_stdio_writer.cpp,matched
-002d7c00,155,third:havok,speed,a16 pad,,,0032137e 00331cf9,src/debug_writer_2d7c00.cpp,matched
+002d7c00,155,third:havok,speed,a16 pad,,,0032137e 00331cf9,src/havok_debug_writer.cpp,matched
 002d7ca0,295,third:havok,speed,a16 pad,,,002d91d0,src/havok_service_registration.cpp,matched
 002d7dd0,292,third:havok,speed,a16 pad,,,00279740 002d9160 002d91d0,src/havok_service_registration.cpp,matched
 002d7f00,55,third:havok,speed,a16 pad,,,002d6fe0 002d73f0 002d7460 002d74d0 002d7dd0,src/havok_library_shutdown.cpp,matched
@@ -11609,7 +11609,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002d7fb0,33,third:havok,speed,a16 pad,,,002d8f10 002d9070,src/havok_error_handler_output.cpp,matched
 002d7fe0,70,third:havok,speed,a16 pad,,,,src/havok_error_handler_output.cpp,matched
 002d8030,71,third:havok,speed,a16 pad,,,002d8080 002d81f0,src/havok_error_handler.cpp,matched
-002d8080,368,third:havok,speed,a16 pad,,,00175f40 002d8cc0 002d8e70 002d8ef0 002d8f10 002d8f60 002d90e0,src/report_display_2d8080.cpp,matched
+002d8080,368,third:havok,speed,a16 pad,,,00175f40 002d8cc0 002d8e70 002d8ef0 002d8f10 002d8f60 002d90e0,src/havok_report_dispatch.cpp,matched
 002d81f0,129,third:havok,unknown,a16,,,002d8280,src/havok_error_handler.cpp,matched
 002d8280,91,third:havok,speed,a16 pad,,,002d8ce0,src/havok_error_silence_lists.cpp,matched
 002d82e0,71,third:havok,speed,a16 pad,,,002d8080 002d81f0,src/havok_error_handler.cpp,matched

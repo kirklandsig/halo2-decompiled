@@ -3,7 +3,7 @@
 // four to a block, one lane each, copying its planes and its vertices, one
 // vector each, out to a description.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_rounded_shape_values
 {
@@ -34,7 +34,7 @@ struct s_havok_hull_export_block
 };
 
 // one lane of a vector
-inline float lane_2fd8d0(__m128 const &v, int lane)
+inline float havok_hull_extract_lane(__m128 const &v, int lane)
 {
 	__m128 shuffled;
 	switch (lane)
@@ -58,7 +58,7 @@ inline float lane_2fd8d0(__m128 const &v, int lane)
 }
 
 // copies count vectors
-inline void copy_2fd8d0(__m128 *destination, __m128 const *source, int count)
+inline void havok_hull_copy_planes(__m128 *destination, __m128 const *source, int count)
 {
 	for (int i = 0; i < count; i++)
 	{
@@ -111,12 +111,12 @@ void c_havok_hull_description_source::havok_hull_export_description(s_havok_conv
 		out->planes.capacity_and_flags = planes_wanted;
 	}
 	out->planes.size = planes_wanted;
-	copy_2fd8d0(out->planes.data, planes, planes_wanted);
+	havok_hull_copy_planes(out->planes.data, planes, planes_wanted);
 	out->vertices.resize(vertex_count);
 	for (int i = 0; i < vertex_count; i++)
 	{
 		int lane = i & 3;
-		s_havok_hull_export_point point(lane_2fd8d0(blocks[i / 4].x, lane), lane_2fd8d0(blocks[i / 4].y, lane), lane_2fd8d0(blocks[i / 4].z, lane));
+		s_havok_hull_export_point point(havok_hull_extract_lane(blocks[i / 4].x, lane), havok_hull_extract_lane(blocks[i / 4].y, lane), havok_hull_extract_lane(blocks[i / 4].z, lane));
 		out->vertices.data[i] = point.quad;
 	}
 }

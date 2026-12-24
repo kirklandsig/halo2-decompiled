@@ -1,12 +1,12 @@
-#ifndef CONVEX_PAIR_2EE2E0_H
-#define CONVEX_PAIR_2EE2E0_H
+#ifndef HAVOK_CONVEX_PAIR_H
+#define HAVOK_CONVEX_PAIR_H
 // Havok (third-party physics library): the object kept for a pair of convex
 // shapes, and the sides of a query it is given.
-#include "pair_agent_2ed170.h"
-#include "pair_query_2f4380.h"
-#include "convex_search_3048a0.h"
-#include "contact_points_302a10.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_transform_agent.h"
+#include "pair_agent_base.h"
+#include "havok_convex_search.h"
+#include "havok_contact_manifold.h"
+#include "havok_timer_marks.h"
 
 struct c_query_transform
 {
@@ -199,7 +199,7 @@ struct s_havok_convex_query_input
 };
 
 // a vector of four copies of a float
-inline __m128 splat_2ee8b0(float value)
+inline __m128 havok_convex_pair_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -231,7 +231,7 @@ struct s_havok_local_contact_point
 };
 
 // a point placed by a transform (0x2da610, inlined here)
-__forceinline __m128 transform_2ee8b0(c_query_transform const *m, __m128 const &p)
+__forceinline __m128 havok_convex_transform_point(c_query_transform const *m, __m128 const &p)
 {
 	__m128 z = _mm_add_ps(_mm_mul_ps(m->axes[2], _mm_shuffle_ps(p, p, 0xaa)), m->position);
 	__m128 y = _mm_mul_ps(m->axes[1], _mm_shuffle_ps(p, p, 0x55));
@@ -240,9 +240,9 @@ __forceinline __m128 transform_2ee8b0(c_query_transform const *m, __m128 const &
 }
 
 // a vector moved along a direction by a distance
-inline void add_scaled_2ee610(__m128 *value, float distance, __m128 const *direction)
+inline void havok_convex_offset_contact_point(__m128 *value, float distance, __m128 const *direction)
 {
-	*value = _mm_add_ps(*value, _mm_mul_ps(splat_2ee8b0(distance), *direction));
+	*value = _mm_add_ps(*value, _mm_mul_ps(havok_convex_pair_splat(distance), *direction));
 }
 
 struct s_havok_convex_contact_candidate
@@ -266,14 +266,14 @@ struct s_havok_convex_motion_input
 // and its point taken onto the second shape's surface in that shape's frame;
 // a miss may keep the separating direction for next time (0x2ee610, and
 // inlined in the pair's other queries)
-__forceinline s_havok_convex_contact_result query_kept_2ee610(c_havok_convex_pair_agent *pair, s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, s_havok_convex_contact_candidate *out)
+__forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_havok_convex_pair_agent *pair, s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, s_havok_convex_contact_candidate *out)
 {
 	s_havok_convex_motion_input const *input = (s_havok_convex_motion_input const *)input_;
 	c_havok_pair_support_shape const *first = a->shape;
 	c_havok_pair_support_shape const *second = b->shape;
 	if (pair->separation.m128_f32[3] > 0.0f)
 	{
-		timer_add_2ebc80("StTim");
+		havok_timer_try_append("StTim");
 		__m128 const moved = _mm_mul_ps(_mm_sub_ps(_mm_sub_ps(b->placement->current_position, b->placement->previous_position), _mm_sub_ps(a->placement->current_position, a->placement->previous_position)), pair->separation);
 		float along;
 		_mm_store_ss(&along, _mm_add_ss(_mm_shuffle_ps(moved, moved, 0xaa), _mm_add_ss(_mm_shuffle_ps(moved, moved, 0x55), moved)));
@@ -283,7 +283,7 @@ __forceinline s_havok_convex_contact_result query_kept_2ee610(c_havok_convex_pai
 			return s_havok_convex_contact_result(false);
 		}
 	}
-	timer_add_2ebc80("StGsk");
+	havok_timer_try_append("StGsk");
 	{
 		c_query_transform transform;
 		transform.inverse_product(&a->placement->transform, &b->placement->transform);
@@ -303,8 +303,8 @@ __forceinline s_havok_convex_contact_result query_kept_2ee610(c_havok_convex_pai
 		out->found.distance = distance;
 		if (distance < input->tolerance)
 		{
-			add_scaled_2ee610(&out->found.point, -first->radius, &out->found.normal);
-			__m128 const surface = _mm_add_ps(out->found.point, _mm_mul_ps(splat_2ee8b0(-distance), out->found.normal));
+			havok_convex_offset_contact_point(&out->found.point, -first->radius, &out->found.normal);
+			__m128 const surface = _mm_add_ps(out->found.point, _mm_mul_ps(havok_convex_pair_splat(-distance), out->found.normal));
 			s_havok_local_contact_point local;
 			local.inverse_transform(&transform, surface);
 			out->local_point = local.value;

@@ -1,6 +1,6 @@
-#ifndef SPHERE_PAIR_2EF970_H
-#define SPHERE_PAIR_2EF970_H
-#include "pair_query_2f4380.h"
+#ifndef SPHERE_PAIR_AGENT_H
+#define SPHERE_PAIR_AGENT_H
+#include "pair_agent_base.h"
 
 struct s_havok_sphere_overlap_body;
 class c_havok_sphere_overlap_collector;

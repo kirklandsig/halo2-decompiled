@@ -3,8 +3,8 @@
 // groups: a fixed member to the owner's own group, any other to a new group
 // when the owner makes one per member, else to the first group, made when
 // there is none.
-#include "growable_array_2d91d0.h"
-#include "owner_317280.h"
+#include "havok_growable_array.h"
+#include "havok_simulation_island.h"
 
 struct s_havok_indexed_island_body;
 

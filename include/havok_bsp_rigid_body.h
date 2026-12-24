@@ -1,7 +1,7 @@
 #ifndef HAVOK_BSP_RIGID_BODY_H
 #define HAVOK_BSP_RIGID_BODY_H
 #include "shape_query_base.h"
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <stddef.h>
 #include "havok_reference.h"
 struct c_shape_counted_base : c_a
@@ -50,7 +50,7 @@ public:
 	virtual void *v3();
 	virtual long shape_kind() const { return 0x14; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
-	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
 	static void *operator new(unsigned int size)

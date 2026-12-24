@@ -23,7 +23,7 @@ c_z_capsule_temp::c_z_capsule_temp(void const *first, void const *second, real r
    from the radius on, to the segment's function. */
 #include <stddef.h>
 #include "physics_part_tables.h"
-#include "sphere_2deda0.h"
+#include "havok_sphere_cast.h"
 
 /* as havok_capsule_vertex_layout.cpp has it */
 struct s_havok_capsule_vertex_layout

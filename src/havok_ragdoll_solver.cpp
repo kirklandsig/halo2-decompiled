@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "joint_builders_312e00.h"
+#include "havok_joint_solver.h"
 #include <math.h>
 
 static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)

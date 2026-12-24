@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): reporting an error message through
 // the error handler the game installs.
-#include "stream_holder_2d8e70.h"
+#include "havok_text_stream.h"
 
 // the game's error handler; its third slot reports a message
 class c_havok_error_handler_interface

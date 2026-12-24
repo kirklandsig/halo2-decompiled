@@ -2,7 +2,7 @@
 // Havok (third-party physics library): constructs a description in place, in
 // the memory it is given.
 #include <new>
-#include "rigid_body_311ba0.h"
+#include "havok_body_motion_entity.h"
 
 struct s_havok_body_description
 {

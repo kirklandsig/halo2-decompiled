@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an object placed by a transform given
 // another shape: it takes a reference to the new one and drops the old one,
 // and in a world its bounds are brought up to date.
-#include "placed_shape_312800.h"
+#include "placed_query_shape.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

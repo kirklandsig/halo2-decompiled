@@ -248,7 +248,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_board =
 	},
 	(t_slot_proc)actor_behavior_vehicle_board_move, 0, actor_behavior_50_update48
 };
-static c_slot_mask_initializer initialize_mask_47eeb8(g_actor_behavior_vehicle_board.head.mask, g_actor_behavior_vehicle_board_mask);
+static c_slot_mask_initializer actor_vehicle_board_initialize_mask(g_actor_behavior_vehicle_board.head.mask, g_actor_behavior_vehicle_board_mask);
 
 long character_movement_settings_get(long index);
 short vehicle_choose_boarding_seat(long actor_index, long object_index, short seat_index, bool vertical);

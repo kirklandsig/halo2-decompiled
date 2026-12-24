@@ -10,5 +10,5 @@ extern __declspec(align(16)) const unsigned long g_havok_motion_xyz_mask[4] = {0
 // @retail 0x319f70
 void c_havok_sphere_motion::integrate(s_havok_motion_step const *step)
 {
-	step_319f70(step);
+	havok_motion_step_with_matrix(step);
 }

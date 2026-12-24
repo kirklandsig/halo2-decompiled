@@ -7,7 +7,7 @@
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
 // three-term dot product of two vectors
-inline float dot3_2fc670(__m128 const &a, __m128 const &b)
+inline float havok_multisphere_ray_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
@@ -59,13 +59,13 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 		__m128 const end = _mm_sub_ps(segment->end, centre);
 		__m128 const start = _mm_sub_ps(segment->start, centre);
 		__m128 const direction = _mm_sub_ps(end, start);
-		float const start_distance_squared = dot3_2fc670(start, start);
-		float const b = dot3_2fc670(direction, start) * 2.0f;
+		float const start_distance_squared = havok_multisphere_ray_dot3(start, start);
+		float const b = havok_multisphere_ray_dot3(direction, start) * 2.0f;
 		if (b >= 0.0f)
 		{
 			continue;
 		}
-		float const length_squared = dot3_2fc670(direction, direction);
+		float const length_squared = havok_multisphere_ray_dot3(direction, direction);
 		float const discriminant = b * b - (start_distance_squared - spheres[i].radius * spheres[i].radius) * length_squared * 4.0f;
 		if (discriminant <= 0.0f)
 		{

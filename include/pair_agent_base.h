@@ -1,7 +1,7 @@
-#ifndef PAIR_QUERY_2F4380_H
-#define PAIR_QUERY_2F4380_H
+#ifndef PAIR_AGENT_BASE_H
+#define PAIR_AGENT_BASE_H
 #include "pair_agent_allocation.h"
-#include "reference_base_318970.h"
+#include "havok_reference_base.h"
 
 // A pair agent returns its sized allocation with tag 0x1a.
 class c_havok_pair_agent_base : public c_havok_reference_base

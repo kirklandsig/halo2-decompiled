@@ -2,7 +2,7 @@
 // Havok (third-party physics library): handing back each of 8 ids that is
 // held, then deleting itself.
 
-#include "triangle_terms_2f7b20.h"
+#include "havok_multisphere_triangle.h"
 
 class c_havok_multisphere_cleanup_owner
 {

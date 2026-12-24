@@ -1,7 +1,7 @@
-#ifndef COLLIDABLE_STATE_30B340_H
-#define COLLIDABLE_STATE_30B340_H
+#ifndef HAVOK_COLLIDABLE_BODY_H
+#define HAVOK_COLLIDABLE_BODY_H
 // Shared shape record, independently reconstructed from its retail callers.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 // the shape, a key (-1 when built) and two words
 struct s_havok_collidable_body

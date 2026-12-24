@@ -1,10 +1,10 @@
-#ifndef KEYED_LIST_2EC680_H
-#define KEYED_LIST_2EC680_H
+#ifndef HAVOK_COLLECTION_AGENT_H
+#define HAVOK_COLLECTION_AGENT_H
 // Havok (third-party physics library): a list of child objects, each kept
 // with its key, for a shape that hands out its children by key (constructor
 // 0x2ec680, refresh 0x2ec3d0).
 #include <xmmintrin.h>
-#include "child_list_2edd00.h"
+#include "havok_shape_list_agent.h"
 
 // room for a child shape the collection builds on request
 struct s_havok_collection_child_buffer
@@ -35,7 +35,7 @@ public:
 struct s_havok_keyed_child_agent
 {
 	long key;
-	child_2edd00 *child;
+	c_havok_list_child_agent *child;
 };
 
 // an array that starts out in the room for four children held inside it

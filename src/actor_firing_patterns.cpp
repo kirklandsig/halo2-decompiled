@@ -68,20 +68,20 @@ bool actor_is_firing_at_target(long actor_index)
 /* the weapon object the actor holds (actor_unit_management.cpp) */
 long actor_find_active_weapon(long actor_index);
 
-struct s_type_67e06b;
+struct s_equipped_weapon_tag;
 
 // Returns the definition of the current weapon or null if the actor has no weapon.
 // @retail 0x1fe0e0
-s_type_67e06b *actor_lookup_equipped_weapon_tag(long actor_index)
+s_equipped_weapon_tag *actor_lookup_equipped_weapon_tag(long actor_index)
 {
-	s_type_67e06b *result = 0;
+	s_equipped_weapon_tag *result = 0;
 	long weapon_index = actor_find_active_weapon(actor_index);
 
 	if (weapon_index != NONE)
 	{
 		s_moving_object *weapon = moving_object_get(weapon_index);
 
-		result = (s_type_67e06b *)g_tag_instances[weapon->tag_index & 0xffff].bytes;
+		result = (s_equipped_weapon_tag *)g_tag_instances[weapon->tag_index & 0xffff].bytes;
 	}
 	return result;
 }

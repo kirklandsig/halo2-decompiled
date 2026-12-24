@@ -1074,7 +1074,7 @@ vector3f *random_unit_vector(dword *seed, vector3f *result)
 	return result;
 }
 
-PRIVATE inline void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine)
+PRIVATE inline void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
 	/* i, j, k: 0x146320 matches with any spelling of this sum, 0x296e60 only when j is read ahead of k */
 	real dot = v->i * axis->i + v->j * axis->j + v->k * axis->k;
@@ -1104,7 +1104,7 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 		real s = (real)sin(angle);
 		real c = (real)cos(angle);
 
-		rotate_vector_146320(result, unit, s, c);
+		vector3d_apply_axis_rotation(result, unit, s, c);
 	}
 }
 

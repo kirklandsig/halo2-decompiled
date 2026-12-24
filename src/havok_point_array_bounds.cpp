@@ -9,12 +9,12 @@ struct s_havok_point_array_bounds
 	__m128 upper;
 };
 
-inline float larger_2fe730(float a, float b)
+inline float havok_point_bounds_max(float a, float b)
 {
 	return a > b ? a : b;
 }
 
-inline float smaller_2fe730(float a, float b)
+inline float havok_point_bounds_min(float a, float b)
 {
 	return a < b ? a : b;
 }
@@ -33,12 +33,12 @@ void __cdecl havok_compute_strided_point_bounds(const void *points, long count, 
 	out.upper = out.lower;
 	for (long i = 0; i < count; i++)
 	{
-		out.upper.m128_f32[0] = larger_2fe730(out.upper.m128_f32[0], point[0]);
-		out.upper.m128_f32[1] = larger_2fe730(out.upper.m128_f32[1], point[1]);
-		out.upper.m128_f32[2] = larger_2fe730(out.upper.m128_f32[2], point[2]);
-		out.lower.m128_f32[0] = smaller_2fe730(out.lower.m128_f32[0], point[0]);
-		out.lower.m128_f32[1] = smaller_2fe730(out.lower.m128_f32[1], point[1]);
-		out.lower.m128_f32[2] = smaller_2fe730(out.lower.m128_f32[2], point[2]);
+		out.upper.m128_f32[0] = havok_point_bounds_max(out.upper.m128_f32[0], point[0]);
+		out.upper.m128_f32[1] = havok_point_bounds_max(out.upper.m128_f32[1], point[1]);
+		out.upper.m128_f32[2] = havok_point_bounds_max(out.upper.m128_f32[2], point[2]);
+		out.lower.m128_f32[0] = havok_point_bounds_min(out.lower.m128_f32[0], point[0]);
+		out.lower.m128_f32[1] = havok_point_bounds_min(out.lower.m128_f32[1], point[1]);
+		out.lower.m128_f32[2] = havok_point_bounds_min(out.lower.m128_f32[2], point[2]);
 		point = (float const *)((char const *)point + stride);
 	}
 }

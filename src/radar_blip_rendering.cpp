@@ -66,7 +66,7 @@ void __stdcall render_depth_planes_apply(real x, real y);
 
 #include <stddef.h>
 typedef char assert_254200_offset[(offsetof(D3DPIXELSHADERDEF, PSAlphaInputs) == 0) ? 1 : -1];
-#define program_words_254200 (&g_render_pixel_shader_definition.PSAlphaInputs)
+#define motion_sensor_blip_shader_base (&g_render_pixel_shader_definition.PSAlphaInputs)
 
 __declspec(noinline) void motion_sensor_begin_blips(void);
 
@@ -118,15 +118,15 @@ void motion_sensor_begin_blips(void)
         D3DDevice::SetRenderState(D3DRS_ZBIAS, 0);
         vertex_shader_select_global(12);
         vertex_shader_apply(g_shader_storage.data);
-        memset((D3DPIXELSHADERDEF *)program_words_254200, 0, sizeof(g_render_pixel_shader_definition));
+        memset((D3DPIXELSHADERDEF *)motion_sensor_blip_shader_base, 0, sizeof(g_render_pixel_shader_definition));
         g_render_pixel_shader_definition.PSTextureModes = 1;
         g_render_pixel_shader_definition.PSCombinerCount = 1;
         g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x8040000;
-        combiner_program_set((D3DPIXELSHADERDEF *)program_words_254200);
+        combiner_program_set((D3DPIXELSHADERDEF *)motion_sensor_blip_shader_base);
     }
 }
 
-#undef program_words_254200
+#undef motion_sensor_blip_shader_base
 
 // Draws one blip as a textured square with its size, intensity and color.
 // @retail 0x254490

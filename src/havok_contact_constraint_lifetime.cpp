@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /GL- /GX
-#include "contact_manager_318c10.h"
-#include "owned_reference_318b90.h"
+#include "havok_constraint_manager.h"
+#include "havok_contact_factories.h"
 #include <stddef.h>
 
 typedef char contact_storage_size[sizeof(c_havok_default_contact_constraint) == 0x110 ? 1 : -1];

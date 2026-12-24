@@ -1,10 +1,10 @@
-#ifndef BOUNDED_2E9530_H
-#define BOUNDED_2E9530_H
+#ifndef HAVOK_BOUNDED_PAIR_AGENT_H
+#define HAVOK_BOUNDED_PAIR_AGENT_H
 // Havok (third-party physics library): an object holding a value, an array of
 // 12-byte elements and two vectors that start at the largest float, and a
 // kind derived from it.
 #include "pair_agent_allocation.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_sized_reference.h"
 #include <xmmintrin.h>
 
 struct s_havok_child_agent_entry

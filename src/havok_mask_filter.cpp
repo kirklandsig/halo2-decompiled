@@ -59,7 +59,7 @@ struct s_havok_shape_kind_flags
 
 // the key of a chain's part: from the first link up whose kind gives keys
 // for its parts, else 0
-__forceinline long part_key_2dfa20(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain)
+__forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain)
 {
 	s_havok_filtered_shape_chain const *link = chain->parent;
 	do
@@ -134,7 +134,7 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shap
 	}
 	else
 	{
-		a = part_key_2dfa20(kinds, chain);
+		a = havok_mask_filter_part_key(kinds, chain);
 	}
 	return test(a, b);
 }

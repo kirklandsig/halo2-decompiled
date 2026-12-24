@@ -44,7 +44,7 @@ void particle_on_death(s_particle_system_datum *system, s_particle_velocity_view
 }
 
 /* the block whose count 0x246c60 tests (+0x28) */
-typedef s_count_owner s_block_246c60;
+typedef s_count_owner s_havok_bsp_shape_source;
 
 /* the three reference-counted objects 0x246c60 builds in place: each base
    starts its count at 1, and each object ends up flagged 0x80 */
@@ -68,7 +68,7 @@ __declspec(noinline) void collision_bsp_construct_shapes(long unknown, void *blo
 // @retail 0x246c60
 void collision_bsp_construct_shapes(long unknown, void *block)
 {
-	s_block_246c60 *source = (s_block_246c60 *)block;
+	s_havok_bsp_shape_source *source = (s_havok_bsp_shape_source *)block;
 	byte *storage = (byte *)unknown;
 
 	if (source->count > 0)

@@ -3,7 +3,7 @@
 // date with its new bounds: the broad phase finds the pairs that begin and
 // end, which are put in order and passed on, and the object's array of
 // overlapping objects loses the entries that were cleared.
-#include "placed_shape_312800.h"
+#include "placed_query_shape.h"
 
 // drops the null entries from an array of pointers, the others kept in order
 // @retail 0x3158d0

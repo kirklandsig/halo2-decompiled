@@ -66,18 +66,18 @@ void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
         if (arg_2->k < 0.0f) local_12 = -local_12;
         local_9 = local_11 - local_12;
         real local_13 = local_2->max_turn_angle > 0.0f ? local_2->max_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
-        local_8 = PIN_126660(local_8, -local_13, local_13);
-        local_9 = PIN_126660(local_9, -local_13, local_13);
+        local_8 = CLAMP_TO_RANGE(local_8, -local_13, local_13);
+        local_9 = CLAMP_TO_RANGE(local_9, -local_13, local_13);
         real yaw_delta = local_8 - *(real *)((byte *)local_0 + 0x658);
         real yaw_limit = 6.2831854820251465f;
         if (local_2->max_turn_change > 0.0f) yaw_limit = local_2->max_turn_change * 0.01745329238474369f;
         if (!(0.0f > *(real *)((byte *)local_0 + 0x658) * yaw_delta))
         {
             yaw_limit *= arg_4;
-            yaw_delta = PIN_126660(yaw_delta, -yaw_limit, yaw_limit);
+            yaw_delta = CLAMP_TO_RANGE(yaw_delta, -yaw_limit, yaw_limit);
         }
         else
-            yaw_delta = PIN_126660(yaw_delta, -yaw_limit, yaw_limit);
+            yaw_delta = CLAMP_TO_RANGE(yaw_delta, -yaw_limit, yaw_limit);
         local_8 = yaw_delta + *(real *)((byte *)local_0 + 0x658);
         real pitch_delta = local_9 - *(real *)((byte *)local_0 + 0x660);
         real pitch_limit = 6.2831854820251465f;
@@ -85,20 +85,20 @@ void actor_flight_turn_toward(long arg_0, long arg_1, vector3f const *arg_2,
         if (!(0.0f > *(real *)((byte *)local_0 + 0x660) * pitch_delta))
         {
             pitch_limit *= arg_4;
-            pitch_delta = PIN_126660(pitch_delta, -pitch_limit, pitch_limit);
+            pitch_delta = CLAMP_TO_RANGE(pitch_delta, -pitch_limit, pitch_limit);
         }
         else
-            pitch_delta = PIN_126660(pitch_delta, -pitch_limit, pitch_limit);
+            pitch_delta = CLAMP_TO_RANGE(pitch_delta, -pitch_limit, pitch_limit);
         local_9 = (real)(pitch_delta + *(real *)((byte *)local_0 + 0x660));
         /* the turned facing is built in the first copy: retail keeps it in that copy's home and has two vector homes */
         local_3 = *arg_2;
         real sine = (real)sin(local_8);
         real cosine = (real)cos(local_8);
-        rotate_vector_170d70(&local_3, g_real_math_up3d, sine, cosine);
+        vector3f_rotate_about_axis(&local_3, g_real_math_up3d, sine, cosine);
         vector3f const *up = (vector3f const *)((byte *)local_1 + 0x7c);
         vector3f local_18;
         cross3f(&local_1->forward, up, &local_18);
-        rotate_vector_170d70(&local_3, &local_18, (real)sin(local_9), (real)cos(local_9));
+        vector3f_rotate_about_axis(&local_3, &local_18, (real)sin(local_9), (real)cos(local_9));
     }
     else
     {

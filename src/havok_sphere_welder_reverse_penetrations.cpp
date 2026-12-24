@@ -1,9 +1,9 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): queries between the two sides of a
 // pair passed on to the function that runs them, with the sides changed.
-#include "pair_agents_2eab70.h"
-#include "side_swap_collectors_2eb1d0.h"
-#include "child_query_2f9950.h"
+#include "havok_agent_queries.h"
+#include "havok_reversed_collectors.h"
+#include "havok_wrapped_shape_queries.h"
 
 void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector);
 
@@ -11,7 +11,7 @@ void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void co
 // @retail 0x2fac70
 void __cdecl havok_sphere_welder_reverse_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	swapped_collector_2eb1d0 swapped(collector);
+	c_havok_reversed_pair_collector swapped(collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
 	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;

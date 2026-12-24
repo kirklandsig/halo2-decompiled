@@ -4,7 +4,7 @@
 // offset points along the direction (one direction), or always (a batch);
 // the vertex's fourth lane (its id) is kept.
 #include <xmmintrin.h>
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 
 class c_havok_support_vertex_shape
 {

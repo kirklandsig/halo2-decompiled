@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // A one-byte query result returned through MSVC's hidden result pointer.
-#include "kind_object_3192b0.h"
+#include "havok_shared_deactivator.h"
 
 // @retail 0x3192a0
 s_havok_deactivation_result c_havok_shared_deactivator::query(void const *) const

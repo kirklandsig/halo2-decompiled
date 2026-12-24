@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): an object that keeps the object it
 // was made for, with one reference.
-#include "owned_reference_318b90.h"
+#include "havok_contact_factories.h"
 
 // Creates a manager with a contact constraint for the two colliding entities in its world.
 // @retail 0x319080

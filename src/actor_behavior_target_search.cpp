@@ -257,7 +257,7 @@ s_slot_handler_1 g_actor_behavior_target_search =
 	},
 	actor_behavior_search_choose, 5, g_actor_behavior_search_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e5a8(g_actor_behavior_target_search.head.mask, g_actor_behavior_search_mask);
+static c_slot_mask_initializer actor_target_search_initialize_mask(g_actor_behavior_target_search.head.mask, g_actor_behavior_search_mask);
 
 long g_actor_behavior_after_search_mask = 0x47f;
 
@@ -271,7 +271,7 @@ s_slot_handler_2 g_actor_behavior_after_search =
 	},
 	(t_slot_proc)actor_behavior_after_search_move, 0, actor_behavior_after_search_control
 };
-static c_slot_mask_initializer initialize_mask_47e5f8(g_actor_behavior_after_search.head.mask, g_actor_behavior_after_search_mask);
+static c_slot_mask_initializer actor_after_search_initialize_mask(g_actor_behavior_after_search.head.mask, g_actor_behavior_after_search_mask);
 
 // Finds a firing position and sends the actor there if it has no active movement order.
 // @retail 0x1b5f30

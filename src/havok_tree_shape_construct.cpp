@@ -3,7 +3,7 @@
 // child object and a counted handle, built from its parts or from a
 // description.
 #include "havok_tree_shape.h"
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 
 struct c_havok_tree_reference
 {

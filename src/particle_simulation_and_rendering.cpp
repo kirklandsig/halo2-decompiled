@@ -266,7 +266,7 @@ void __stdcall particle_system_destroy_tree(long particle_system_index)
 	record_pool_release(g_particle_system_pool, particle_system_index);
 }
 
-PRIVATE __forceinline long data_scan_174990(s_record_pool *data, long index)
+PRIVATE __forceinline long particle_system_find_used_slot(s_record_pool *data, long index)
 {
 	if (index >= 0)
 	{
@@ -299,7 +299,7 @@ void __stdcall particle_systems_advance_roots(real dt)
 
 	for (;;)
 	{
-		long index = data_scan_174990(iterator.cursor.data, iterator.cursor.index + 1);
+		long index = particle_system_find_used_slot(iterator.cursor.data, iterator.cursor.index + 1);
 		if (index == NONE)
 			break;
 
@@ -480,14 +480,14 @@ struct s_particle_frame;
 void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *frame, point3f *position, matrix3x3 const **rotation_result, point3f const **position_result, bool field_b4);
 void particle_evaluate_color_property(s_particle_property const *property, real const *values, color3f *color);
 real sky_get_scale(void);
-typedef void (__stdcall *particle_callback_175610)(s_particle_motion_view *, s_particle_value_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
+typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_value_cache *, point3f const *, vector3f const *, real, color4f const *, void *);
 
 
 // walks the location's emitters by index into the definition's emitter array; each emitter frame call takes the
 // location flag as a named bool and the emitter cast to its frame, and the motion vector is rotated in place through
 // a pointer to it passed as both the input and the output of 0x2477b1
 // @retail 0x175610
-void particle_location_visit_particles(s_particle_value_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, particle_callback_175610 callback, void *context)
+void particle_location_visit_particles(s_particle_value_cache *cache, s_particle_system_datum *system, s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
 {
 	s_effect_particle_system_definition *definition = system->particle_system_lookup_source_block();
 	if (system != cache->system)
@@ -580,7 +580,7 @@ struct s_particle_spawn_inputs;
 void particle_location_emit_particle(s_particle_location_emitters *location, s_particle_spawn_inputs *values, s_particle_system_datum *system,
 	point3f const *position, vector3f const *velocity);
 
-PRIVATE inline real particle_clamp_175430(real const &value, real minimum, real maximum)
+PRIVATE inline real particle_spawn_clamp_component(real const &value, real minimum, real maximum)
 {
 	return value < minimum ? minimum : value > maximum ? maximum : value;
 }
@@ -589,12 +589,12 @@ PRIVATE inline real particle_clamp_175430(real const &value, real minimum, real 
 // @retail 0x175430
 void __stdcall particle_system_emit_particle(s_particle_system_datum *system, point3f const *position, vector3f const *velocity)
 {
-	if (particle_clamp_175430(position->x, -100000.0f, 100000.0f) != position->x ||
-		particle_clamp_175430(position->y, -100000.0f, 100000.0f) != position->y ||
-		particle_clamp_175430(position->z, -100000.0f, 100000.0f) != position->z ||
-		particle_clamp_175430(velocity->i, -100.0f, 100.0f) != velocity->i ||
-		particle_clamp_175430(velocity->j, -100.0f, 100.0f) != velocity->j ||
-		particle_clamp_175430(velocity->k, -100.0f, 100.0f) != velocity->k)
+	if (particle_spawn_clamp_component(position->x, -100000.0f, 100000.0f) != position->x ||
+		particle_spawn_clamp_component(position->y, -100000.0f, 100000.0f) != position->y ||
+		particle_spawn_clamp_component(position->z, -100000.0f, 100000.0f) != position->z ||
+		particle_spawn_clamp_component(velocity->i, -100.0f, 100.0f) != velocity->i ||
+		particle_spawn_clamp_component(velocity->j, -100.0f, 100.0f) != velocity->j ||
+		particle_spawn_clamp_component(velocity->k, -100.0f, 100.0f) != velocity->k)
 		return;
 	s_record_pool *locations = g_particle_location_pool;
 	if (system->location_index == NONE)

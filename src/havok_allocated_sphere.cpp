@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): builds a radius-only object from its
 // description.
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 #if GAME_BUILD // for the table's slots below
 #include "physics_part_tables.h"
-#include "sphere_2deda0.h"
+#include "havok_sphere_cast.h"
 
 /* as havok_sphere_vertices.cpp has it */
 struct s_havok_sphere_vertex_layout

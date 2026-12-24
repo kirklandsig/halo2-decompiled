@@ -1,12 +1,12 @@
-#ifndef MANIFOLD_PAIR_2EF2F0_H
-#define MANIFOLD_PAIR_2EF2F0_H
+#ifndef HAVOK_BOX_MANIFOLD_H
+#define HAVOK_BOX_MANIFOLD_H
 // Havok (third-party physics library): the object kept for a pair of small
 // boxes, holding a manifold of up to eight contacts. Retail's table is
 // 0x412c90; slots 1, 2, 4 and 5 are the class's own (0x2ef6e0, 0x2ef4b0,
 // 0x2ef3b0 and 0x2ef220), and slots 3, 6 and 7 are the shared ones the pair
 // agents' base gives (c_shape_pair_queries). The factory is in
 // havok_box_box_queries.cpp.
-#include "pair_agent_2ed170.h"
+#include "havok_transform_agent.h"
 #include <stddef.h>
 
 struct s_havok_box_manifold_entry

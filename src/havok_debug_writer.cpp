@@ -1,12 +1,12 @@
 // @flags /O2 /GL-
 #include <stdio.h>
-#include "reference_base_318970.h"
-#include "buffered_writer_2d9e40.h"
+#include "havok_reference_base.h"
+#include "havok_buffered_writer.h"
 
 extern "C" void __stdcall OutputDebugStringA(char const *text);
 
 // @retail 0x2d7860
-void __cdecl release_stream_storage_2d7860(void *object)
+void __cdecl havok_stream_free_block(void *object)
 {
 	g_havok_block_allocator->release_block(object,
 		((c_havok_reference_base *)object)->memory_size, 0x15);
@@ -37,7 +37,7 @@ public:
 
 // @retail 0x2d7720 deleting c_havok_debug_writer
 
-#include "service_streams_2d8780.h"
+#include "havok_stream_services.h"
 
 // @retail 0x2d76f0
 c_havok_debug_writer *c_havok_file_stream_factory::open(long stream_id)

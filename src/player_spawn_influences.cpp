@@ -479,7 +479,7 @@ struct s_spawn_engine_globals_view
 };
 
 /* the engine's test of two teams (false without an engine) */
-static inline bool spawn_teams_test_23b8e0(short team, short other_team)
+static inline bool spawn_is_opposing_team(short team, short other_team)
 {
 	bool result = false;
 	c_engine_peer *engine = game_engine_get();
@@ -526,7 +526,7 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 		}
 		else
 		{
-			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_teams_test_23b8e0(player->team, other->team))
+			if (!game_engine_get() || !game_engine_is_team_variant() || !spawn_is_opposing_team(player->team, other->team))
 			{
 				s_spawn_player_state_view *state = &((s_spawn_engine_globals_view *)g_multiplayer_match_state)->players[index & 0xffff];
 
@@ -571,7 +571,7 @@ struct s_spawn_motion_settings
 };
 
 /* the point a scaled vector away from a point */
-static inline void point_along_vector_23b500(point3f const *point, vector3f const *vector, real t, point3f *result)
+static inline void spawn_influence_predict_position(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
 	result->y = vector->j * t + point->y;
@@ -632,7 +632,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 				real radius = (real)sqrt(speed_squared);
 				radius = radius < 0.f ? 0.f : radius > settings->maximum_radius ? settings->maximum_radius : radius;
 				point3f predicted;
-				point_along_vector_23b500(&object->position, &object->velocity, settings->vehicle_time, &predicted);
+				spawn_influence_predict_position(&object->position, &object->velocity, settings->vehicle_time, &predicted);
 				spawn_influence_add(list, &predicted, radius, radius * 1.2f,
 					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->upper_height,
 					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->lower_height, settings->vehicle_weight);
@@ -644,7 +644,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 			if (*(real *)(definition + 0xcc) > 0.f && *(real *)(definition + 0xd0) > 0.f)
 			{
 				point3f predicted;
-				point_along_vector_23b500(&object->position, &object->velocity, settings->projectile_time, &predicted);
+				spawn_influence_predict_position(&object->position, &object->velocity, settings->projectile_time, &predicted);
 				spawn_influence_add(list, &predicted, settings->projectile_inner, settings->projectile_outer,
 					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->upper_height,
 					((s_spawn_influence_globals *)(g_spawn_influence_definitions + 2))->lower_height, settings->projectile_weight);

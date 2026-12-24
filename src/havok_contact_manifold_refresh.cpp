@@ -5,7 +5,7 @@
 // with its distance, while it is near enough and has not slid too far;
 // otherwise its id is given back and the last contact takes its place.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
@@ -96,7 +96,7 @@ public:
 };
 
 // the sum of a vector's first three terms
-inline float sum_302eb0(__m128 const &v)
+inline float havok_manifold_sum_xyz(__m128 const &v)
 {
 	float sum;
 	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v)));
@@ -104,7 +104,7 @@ inline float sum_302eb0(__m128 const &v)
 }
 
 // a vector of four copies of a float
-inline __m128 splat_302eb0(float value)
+inline __m128 havok_manifold_broadcast_distance(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -130,10 +130,10 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_ha
 		__m128 const on_first = a_transform.apply(contact->first.point);
 		__m128 const on_second = b_transform.apply(contact->second.point);
 		__m128 const normal = contact->normal;
-		float const distance = sum_302eb0(_mm_mul_ps(_mm_sub_ps(on_first, on_second), normal));
-		__m128 const along = _mm_add_ps(on_second, _mm_mul_ps(splat_302eb0(distance), normal));
+		float const distance = havok_manifold_sum_xyz(_mm_mul_ps(_mm_sub_ps(on_first, on_second), normal));
+		__m128 const along = _mm_add_ps(on_second, _mm_mul_ps(havok_manifold_broadcast_distance(distance), normal));
 		__m128 const offset = _mm_sub_ps(on_first, along);
-		float const slid = sum_302eb0(_mm_mul_ps(offset, offset));
+		float const slid = havok_manifold_sum_xyz(_mm_mul_ps(offset, offset));
 		if (distance < input->distance && distance > minimum && slid < slide_squared)
 		{
 			__m128 const weight = _mm_set_ps1(contact->first.lanes.weight);

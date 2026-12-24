@@ -1,5 +1,5 @@
-#ifndef CHILD_QUERY_2F9950_H
-#define CHILD_QUERY_2F9950_H
+#ifndef HAVOK_WRAPPED_SHAPE_QUERIES_H
+#define HAVOK_WRAPPED_SHAPE_QUERIES_H
 // Havok (third-party physics library): one side of a query passed on as the
 // child shape of a wrapping shape, at the same key and placement, with the
 // wrapping side as its parent; and a collector of the nearest result.

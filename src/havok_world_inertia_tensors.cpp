@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "motion_31ad80.h"
+#include "havok_diagonal_motion.h"
 // Havok (third-party physics library): an object's rotated diagonal matrix,
 // R * D * R^T, and the same with the diagonal's reciprocals.
 #include <xmmintrin.h>

@@ -759,7 +759,7 @@ struct s_scenario_object_bits
 	}
 };
 
-PRIVATE __forceinline bool placement_creatable_d5640(s_scenario_object_placement const *datum, bool force)
+PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_placement const *datum, bool force)
 {
 	bool creatable = !(datum->flags & 1);
 	bool result = false;
@@ -852,7 +852,7 @@ void object_placement_spawn_missing_bsp_objects()
 
 			if (entry && entry->tag_index != NONE && object_placement_can_persist(datum->type, entry->tag_index))
 				continue;
-			if (placement_creatable_d5640(datum, false))
+			if (object_placement_is_bsp_eligible(datum, false))
 			{
 				object_create_from_scenario(datum, type, i, palette, true, true);
 				objects_collect_garbage();

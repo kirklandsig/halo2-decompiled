@@ -4,7 +4,7 @@
 
 #ifndef BUFFERED_WRITER_2D9CE0_INLINE
 #define BUFFERED_WRITER_2D9CE0_INLINE
-#include "buffered_writer_2d9e40.h"
+#include "havok_buffered_writer.h"
 
 // @retail 0x2d9ce0
 inline int c_havok_buffered_writer::flush()

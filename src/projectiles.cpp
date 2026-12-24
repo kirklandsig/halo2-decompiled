@@ -827,7 +827,7 @@ void projectile_spawn_detonation_effect(long definition_index, point3f const *po
 	effect_new_from_parameters(&parameters);
 }
 
-PRIVATE inline void projectile_effect_parameters_reset_fd0e0(s_effect_parameters *parameters)
+PRIVATE inline void projectile_impact_parameters_reset(s_effect_parameters *parameters)
 {
 	memset(parameters, 0, sizeof(*parameters));
 	parameters->tag_index = NONE;
@@ -1348,7 +1348,7 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
 		s_effect_parameters parameters;
 
 		effect_markers_from_impact(point, direction, markers, normal);
-		projectile_effect_parameters_reset_fd0e0(&parameters);
+		projectile_impact_parameters_reset(&parameters);
 		if (attached)
 		{
 			parameters.flags = 1;
@@ -1640,7 +1640,7 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		real sine = (real)sin(angle);
 		real cosine = (real)cos(angle);
 
-		rotate_vector_170d70(&axis, &to_target, sine, cosine);
+		vector3f_rotate_about_axis(&axis, &to_target, sine, cosine);
 		point_offset_along_vector(&aim_position, &axis, amount, aim_point);
 		return;
 	}
@@ -2285,13 +2285,13 @@ void projectile_advance_flight(long projectile_index, vector3f *displacement)
 					{
 						forward = projectile->forward;
 					}
-					rotate_vector_170d70(&up, &forward, projectile->rotation_sine, projectile->rotation_cosine);
+					vector3f_rotate_about_axis(&up, &forward, projectile->rotation_sine, projectile->rotation_cosine);
 				}
 				else if (TEST_FIELD_BIT(projectile->flags.rotating))
 				{
 					vector3d_rotate_about_axis(&forward, &projectile->rotation_axis, projectile->rotation_sine,
 						projectile->rotation_cosine);
-					rotate_vector_170d70(&up, &projectile->rotation_axis, projectile->rotation_sine,
+					vector3f_rotate_about_axis(&up, &projectile->rotation_axis, projectile->rotation_sine,
 						projectile->rotation_cosine);
 				}
 

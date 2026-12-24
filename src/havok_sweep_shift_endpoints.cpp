@@ -4,8 +4,8 @@
 // whole even steps per axis (and the offset those steps amount to is passed
 // back), and an endpoint pushed past either end of the range is clamped
 // there, its object noted in a list.
-#include "growable_array_2d91d0.h"
-#include "axis_sweep_2e1090.h"
+#include "havok_growable_array.h"
+#include "havok_axis_sweep.h"
 #include <xmmintrin.h>
 
 struct s_havok_shifted_endpoint
@@ -30,7 +30,7 @@ struct s_havok_sweep_box_owner
 ELEMENTS_2D91D0(s_havok_clamped_owner_array, void *);
 
 // a float to an integer in the current rounding mode
-__forceinline long round_2e1640(float value)
+__forceinline long havok_sweep_round_shift(float value)
 {
 	long result;
 	__asm
@@ -65,7 +65,7 @@ void c_havok_endpoint_shifter::havok_sweep_shift_all_endpoints(__m128 const *off
 	for (k = 0; k < 3; k++)
 	{
 		float const *axis_scale = &scale[k];
-		long const step = round_2e1640(shifted[k] * *axis_scale) & ~1;
+		long const step = havok_sweep_round_shift(shifted[k] * *axis_scale) & ~1;
 		steps[k] = step;
 		shifted[k] = (float)steps[k] / *axis_scale;
 	}

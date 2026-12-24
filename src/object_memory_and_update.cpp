@@ -29,7 +29,7 @@ struct s_object_script_flags_header
 	s_object_script_flags_view *object;
 };
 
-inline s_object_script_flags_view *object_get_0bbf40(long object_index)
+inline s_object_script_flags_view *object_get_script_flags_view(long object_index)
 {
 	return ((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
@@ -40,7 +40,7 @@ void object_set_never_fades(long object_index, bool flag)
 {
 	if (object_index != NONE)
 	{
-		dword *flags = &object_get_0bbf40(object_index)->flags;
+		dword *flags = &object_get_script_flags_view(object_index)->flags;
 		SET_FLAG(*flags, 19, flag);
 	}
 }
@@ -51,7 +51,7 @@ void object_set_uses_scripted_lighting(long object_index, bool flag)
 {
 	if (object_index != NONE)
 	{
-		dword *flags = &object_get_0bbf40(object_index)->flags;
+		dword *flags = &object_get_script_flags_view(object_index)->flags;
 		SET_FLAG(*flags, 24, flag);
 	}
 }
@@ -62,7 +62,7 @@ void object_set_in_all_clusters(long object_index, bool flag)
 {
 	if (object_index != NONE)
 	{
-		dword *flags = &object_get_0bbf40(object_index)->flags;
+		dword *flags = &object_get_script_flags_view(object_index)->flags;
 		SET_FLAG(*flags, 21, flag);
 	}
 }
@@ -115,7 +115,7 @@ void object_set_collision_exclusion(long object_index, bool flag)
 {
 	if (object_index != NONE)
 	{
-		dword *flags = &object_get_0bbf40(object_index)->flags;
+		dword *flags = &object_get_script_flags_view(object_index)->flags;
 		SET_FLAG(*flags, 20, flag);
 		object_refresh_cluster_record(object_index);
 	}
@@ -763,7 +763,7 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	s_object_memory_header_ab *header = (s_object_memory_header_ab *)g_object_headers->data + (object_index & 0xffff);
 	if ((short)size == 0)
 	{
-		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_0bbf40(object_index) + (short)block_offset);
+		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_script_flags_view(object_index) + (short)block_offset);
 		block->offset = NONE;
 		block->size = 0;
 		return true;
@@ -775,7 +775,7 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	{
 		short old_size = header->size;
 		header->size += (short)extra;
-		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_0bbf40(object_index) + (short)block_offset);
+		s_object_block_ab *block = (s_object_block_ab *)((byte *)object_get_script_flags_view(object_index) + (short)block_offset);
 		block->offset = (short)((old_size + mask) & ~mask);
 		block->size = (short)size;
 		memset((byte *)header->object + old_size, 0, extra);
@@ -1098,7 +1098,7 @@ void contrail_update(long contrail_index, bool detach, real dt);
 // @retail 0xbee60
 dword object_attachments_release(long object_index)
 {
-    s_object_script_flags_view *object = object_get_0bbf40(object_index);
+    s_object_script_flags_view *object = object_get_script_flags_view(object_index);
     long count = (dword)(long)*(short *)((byte *)object + 0x11c) / sizeof(s_object_attachment_ab);
     s_object_attachment_ab *attachments = (s_object_attachment_ab *)((byte *)object + *(short *)((byte *)object + 0x11e));
     for (long i = 0; i < count; i++)

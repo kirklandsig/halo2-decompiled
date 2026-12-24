@@ -1,10 +1,10 @@
 #ifndef HAVOK_CONSTRAINT_TYPES_H
 #define HAVOK_CONSTRAINT_TYPES_H
 #include "havok_bsp_surface_keys.h"
-#include "registry_reference_31b9e0.h"
-#include "reference_counted_2d88a0.h"
+#include "havok_named_reference.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
-#include "matrix_compare_2da7f0.h"
+#include "havok_matrix_compare.h"
 struct s_havok_solver_input;
 struct s_havok_solver_output;
 
@@ -48,10 +48,10 @@ struct s_havok_constraint_interface
 };
 // Registry virtuals share the counted reference's out-of-line teardown.
 // This interface introduces no intermediate table during destruction.
-typedef c_havok_named_reference constraint_reference_31b9e0;
+typedef c_havok_named_reference c_havok_constraint_reference;
 void __cdecl havok_constraint_free_storage(void *object);
 
-class c_havok_constraint : public constraint_reference_31b9e0, public s_havok_constraint_interface
+class c_havok_constraint : public c_havok_constraint_reference, public s_havok_constraint_interface
 {
 public:
 	void *body_a;

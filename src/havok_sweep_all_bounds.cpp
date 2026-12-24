@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a three-axis sweep of boxes
 // (havok_axis_sweep.h): the boxes of all of them into an array and the box
 // of one picked by an index the caller points to.
-#include "sweep_search_2e1090.h"
+#include "havok_sweep_search.h"
 
 // the boxes of all the elements, in order
 // @retail 0x2e1020

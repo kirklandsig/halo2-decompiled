@@ -3,10 +3,10 @@
 // over the object holding its shape, and destroyed: everything listening to
 // it is told, it lets go of the object it holds at 0x54, and its arrays are
 // freed.
-#include "reference_holder_30b3a0.h"
-#include "entity_registry_30beb0.h"
+#include "havok_shape_owner.h"
+#include "havok_entity_registry.h"
 #include "havok_bsp_surface_keys.h"
-#include "entity_listeners_315c00.h"
+#include "havok_entity_lifetime_events.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

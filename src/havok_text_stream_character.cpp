@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): writing one character to a stream.
-#include "stream_holder_2d8e70.h"
+#include "havok_text_stream.h"
 
 class c_havok_character_sink
 {

@@ -68,13 +68,13 @@ void __stdcall particle_evaluate_inputs(dword arg_0, void *arg_1, void *arg_2, v
 
 #if GAME_BUILD
 /* retail keeps the number on the float unit until it is cut to a word */
-typedef double t_random_248076;
+typedef double t_particle_random_fraction;
 PRIVATE __forceinline void particle_spawn_random_fraction(dword *arg_0, double &arg_1)
 {
 	arg_1 = (double)_random(arg_0, 0, 0) * (1.f / 65535.f);
 }
 #else
-typedef real t_random_248076;
+typedef real t_particle_random_fraction;
 PRIVATE __forceinline void particle_spawn_random_fraction(dword *arg_0, real &arg_1)
 {
 	arg_1 = random_next_real(arg_0, 0, 0);
@@ -98,7 +98,7 @@ void particle_emitter_spawn_at_point(s_particle_list_head *arg_1, s_particle_sys
 		local_1->flags |= 4;
 		local_1->collision_countdown = (_random(&g_random_seeds->seed, 0, 0) * 5) >> 16;
 		local_1->normalized_age = 0.f;
-		t_random_248076 local_9;
+		t_particle_random_fraction local_9;
 		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
 		local_1->horizontal_flip_seed = (word)real_truncate(local_9 * 65535.f);
 		particle_spawn_random_fraction(&g_random_seeds->seed, local_9);
@@ -288,7 +288,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *arg_2, s_particl
 		local_2->flags |= 4;
 		local_2->collision_countdown = random_index(&g_random_seeds->seed, 5);
 		local_2->normalized_age = 0.f;
-		t_random_248076 last_sample;
+		t_particle_random_fraction last_sample;
 		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);
 		local_2->horizontal_flip_seed = (word)real_truncate(last_sample * 65535.f);
 		particle_spawn_random_fraction(&g_random_seeds->seed, last_sample);

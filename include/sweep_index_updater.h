@@ -1,5 +1,5 @@
-#ifndef QUANTIZED_BOXES_2DFCC0_H
-#define QUANTIZED_BOXES_2DFCC0_H
+#ifndef SWEEP_INDEX_UPDATER_H
+#define SWEEP_INDEX_UPDATER_H
 
 struct s_havok_sweep_box_slots;
 

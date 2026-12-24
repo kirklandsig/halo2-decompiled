@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a stream over another stream with an
 // aligned buffer, and a stream's skip, which reads into a 512-byte scratch
 // array until the count is used up or a read returns nothing.
-#include "buffered_reader_2d9c00.h"
+#include "havok_buffered_reader.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
@@ -49,7 +49,7 @@ c_havok_buffered_reader::c_havok_buffered_reader(c_havok_stream_reader *source_,
 	buffer = (char *)g_havok_block_allocator->allocate_aligned(0x40, size_, 0x15);
 }
 
-#include "stream_reader_2d9c80.h"
+#include "havok_stream_reader.h"
 
 // @retail 0x2d9c80
 long c_havok_stream_reader::skip(long count)

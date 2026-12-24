@@ -1,6 +1,6 @@
-#ifndef SIZED_REFERENCE_A9EF0_H
-#define SIZED_REFERENCE_A9EF0_H
-#include "reference_counted_2d88a0.h"
+#ifndef HAVOK_SIZED_REFERENCE_H
+#define HAVOK_SIZED_REFERENCE_H
+#include "havok_referenced_objects.h"
 // Sized reference base shared with the existing deleting destructor at a9ef0.
 class c_sized_reference_base
 {

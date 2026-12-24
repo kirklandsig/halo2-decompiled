@@ -1,7 +1,7 @@
 #ifndef HAVOK_VOLUME_OVERLAP_LISTENERS_H
 #define HAVOK_VOLUME_OVERLAP_LISTENERS_H
-#include "world_object_30b340.h"
-#include "growable_array_2d91d0.h"
+#include "havok_world_object.h"
+#include "havok_growable_array.h"
 // Prefix needed by listener append. Avoid importing unrelated description
 // classes into the game's already-defined bounds-description translation unit.
 struct s_havok_listener_array

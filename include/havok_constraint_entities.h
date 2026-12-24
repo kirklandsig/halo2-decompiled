@@ -1,6 +1,6 @@
 #ifndef HAVOK_CONSTRAINT_ENTITIES_H
 #define HAVOK_CONSTRAINT_ENTITIES_H
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 // Existing canonical entity prefixes retained verbatim; they are different
 // pre-existing views of the same retail entity, not new complete entity types.
 class hkWorld;

@@ -1,7 +1,7 @@
-#ifndef CONTACT_MANAGER_30C3B0_H
-#define CONTACT_MANAGER_30C3B0_H
+#ifndef HAVOK_NULL_CONTACTS_H
+#define HAVOK_NULL_CONTACTS_H
 
-#include "reference_base_318970.h"
+#include "havok_reference_base.h"
 
 // The contact manager embedded at +8 by 0x30c770 has the five slots at 0x413894.
 class c_havok_null_contact_manager : public c_havok_reference_base

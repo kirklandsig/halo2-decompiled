@@ -3,7 +3,7 @@
 // reference-counted object that implements four listener interfaces.
 #ifndef QUERY_FILTER_30D1B0_INLINE
 #define QUERY_FILTER_30D1B0_INLINE
-#include "query_filter_30d1b0.h"
+#include "havok_default_filter.h"
 
 // Accepts every body pair, child shape and ray test when the world has no custom filter.
 // @retail 0x30d1b0

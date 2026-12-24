@@ -4,7 +4,7 @@
 // stretched along the path to find what it may meet, then the cast handed,
 // for each body it overlaps (the last first), to the function the world's
 // table gives for the two shapes' kinds.
-#include "placed_shape_312800.h"
+#include "placed_query_shape.h"
 
 // what the cast is given: where it ends, two values and a tolerance
 struct s_havok_volume_cast_request
@@ -51,13 +51,13 @@ struct s_havok_volume_cast_body
 	c_havok_query_volume_shape *shape;
 };
 
-typedef void (__cdecl *cast_function_30b810)(void *collidable, s_havok_volume_cast_body *other,
+typedef void (__cdecl *s_havok_volume_cast_callback)(void *collidable, s_havok_volume_cast_body *other,
 	s_havok_pair_cast_input const *input, void *collector, void *start_collector);
 
 struct s_havok_linear_cast_dispatcher
 {
 	char unknown0[0x318c];
-	cast_function_30b810 functions[1];
+	s_havok_volume_cast_callback functions[1];
 };
 
 struct s_havok_volume_cast_world

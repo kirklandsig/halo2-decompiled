@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an object with a motion set from its
 // description, and two free functions that have objects fill their
 // descriptions.
-#include "motion_description_3115a0.h"
+#include "havok_motion_description.h"
 
 // sets the object from the description: the base part, then the motion
 // @retail 0x312260

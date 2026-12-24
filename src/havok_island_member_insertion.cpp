@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an object adding entries to its lists:
 // pairs of words, members it tells about the member's shape, members it asks
 // for a description first and holds a reference to, and members it owns.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_pending_island_pair
 {

@@ -3,9 +3,9 @@
 // and three 16-bit indices that start unset (0xffff); the contacts of a
 // capsule and a segment (0x2f28f0), and of two capsules (0x2f3030), whose
 // three contacts keep their ids in that object.
-#include "bounded_2e9530.h"
-#include "growable_array_2d91d0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_bounded_pair_agent.h"
+#include "havok_growable_array.h"
+#include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
 
@@ -427,7 +427,7 @@ void *__fastcall havok_noop_constructor(void *arg_0);
 // @retail 0x2f3030
 void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results)
 {
-	timer_add_2ebc80("TtCapsCaps");
+	havok_timer_try_append("TtCapsCaps");
 	s_havok_capsule_segment_shape const *capsule = b->shape;
 	s_havok_capsule_segment_contact points[3];
 	float const tolerance = input->tolerance;
@@ -480,7 +480,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_c
 		id++;
 		point++;
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 #if GAME_BUILD
@@ -488,7 +488,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_c
 // Retail's table (0x412df0) holds, after the destructor, 0x2f4290,
 // 0x2f3920, 0x2fec10, 0x2f3030, 0x2f2870, 0x2fe820 and 0x2dae30; each entry
 // here hands the call to that function.
-#include "pair_query_2f4380.h"
+#include "pair_agent_base.h"
 
 class c_havok_capsule_capsule_overlap_view
 {

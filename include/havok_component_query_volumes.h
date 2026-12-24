@@ -59,7 +59,7 @@ public:
  byte unknown88[8];
  static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
-#include "contact_volume_30bb50.h"
+#include "havok_transform_query_volume.h"
 class c_contact_callback
 {
 public:

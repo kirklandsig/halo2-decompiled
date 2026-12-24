@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creating the object kept for a pair
 // of shapes whose second is a triangle.
-#include "triangle_agent_2f42f0.h"
+#include "havok_capsule_triangle.h"
 
 // Creates the agent of a capsule and a triangle and measures the edges and area of the triangle.
 // @retail 0x2f42f0

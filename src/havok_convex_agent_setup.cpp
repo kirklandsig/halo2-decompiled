@@ -3,7 +3,7 @@
 // shapes: the second's frame against the first's, and the pair's search
 // state started from it, with the triangle's own start when the second shape
 // is a triangle.
-#include "convex_pair_2ee2e0.h"
+#include "havok_convex_pair.h"
 
 // Retains the search state, separating direction, distance and up to four contacts for two convex shapes.
 // @retail 0x2ee2e0

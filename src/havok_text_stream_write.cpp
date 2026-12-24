@@ -2,8 +2,8 @@
 // Havok (third-party physics library): writing a string, a number or
 // formatted text to the stream beneath a stream, through a buffer on the
 // stack.
-#include "stream_holder_2d8e70.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_text_stream.h"
+#include "havok_string_operations.h"
 
 // the stream beneath: its slot 2 writes characters
 class c_havok_text_sink : public c_havok_referenced_object

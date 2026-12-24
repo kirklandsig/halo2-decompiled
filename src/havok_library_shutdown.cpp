@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 #include "havok_memory_pools.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_sized_reference.h"
 class c_havok_error_handler_interface;
 class c_havok_output_stream_source;
 void __cdecl havok_registered_services_release();

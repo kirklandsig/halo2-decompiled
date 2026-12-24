@@ -1,8 +1,8 @@
-#ifndef SERVICE_STREAMS_2D8780_H
-#define SERVICE_STREAMS_2D8780_H
-#include "reference_base_318970.h"
-#include "sized_reference_a9ef0.h"
-#include "stream_holder_2d8e70.h"
+#ifndef HAVOK_STREAM_SERVICES_H
+#define HAVOK_STREAM_SERVICES_H
+#include "havok_reference_base.h"
+#include "havok_sized_reference.h"
+#include "havok_text_stream.h"
 
 void callback_empty();
 

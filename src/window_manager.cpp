@@ -1544,7 +1544,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index);
 long saved_game_reindex_after_removal(long file_index, long removed_index);
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index);
 
-PRIVATE inline long next_controller_148b27(long index)
+PRIVATE inline long saved_game_next_controller(long index)
 {
     long result = NONE;
     if (index >= 0 && index < 3)
@@ -1572,7 +1572,7 @@ void __stdcall saved_game_delete_and_reindex(long index)
                 player_slot_set_profile(controller, &profile, updated_index);
             }
         }
-        controller = next_controller_148b27(controller);
+        controller = saved_game_next_controller(controller);
     } while (controller != NONE);
 }
 

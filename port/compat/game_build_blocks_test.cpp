@@ -159,7 +159,7 @@ s_havok_body_description::s_havok_body_description() { pairs.capacity_and_flags 
 c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *) {}
 void c_havok_pair_factory_setup::havok_world_register_contact_factories() {}
 hkEntity *hkWorld::entity_world_insert(hkEntity *entity) { return entity; }
-class_2e4ff0 *__cdecl havok_axis_sweep_create(long, long, int) { return (class_2e4ff0 *)port_other; }
+c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long, long, int) { return (c_havok_world_broadphase *)port_other; }
 
 static void port_test(void)
 {

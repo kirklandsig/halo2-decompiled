@@ -1,7 +1,7 @@
-#ifndef CONSTRAINT_BUILDERS_314220_H
-#define CONSTRAINT_BUILDERS_314220_H
-#include "constraint_helpers_314090.h"
-#include "solver_rows_31e7b0.h"
+#ifndef HAVOK_CONSTRAINT_BUILDERS_H
+#define HAVOK_CONSTRAINT_BUILDERS_H
+#include "havok_joint_types.h"
+#include "havok_solver_rows.h"
 #include "havok_components.h"
 
 struct s_havok_joint_operation_cursors { __m128 *term; unsigned char *ops; };
@@ -41,7 +41,7 @@ struct s_havok_constraint_body_view
 		return (c_query_transform const *)(motion + 0x80);
 	}
 };
-static __forceinline c_query_transform const *constraint_transform_314220(void const *body)
+static __forceinline c_query_transform const *havok_constraint_get_body_transform(void const *body)
 {
 	return ((s_havok_constraint_body_view const *)body)->transform();
 }

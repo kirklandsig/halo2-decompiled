@@ -1,19 +1,19 @@
 // stubs for Havok functions not decompiled yet
 // whose addresses matched code takes
 
-#include "agent_table_2e5d50.h"
-#include "tagged_objects_2e4ff0.h"
-#include "sweep_batches_2e50d0.h"
-#include "motion_description_3115a0.h"
-#include "pair_agents_2eab70.h"
-#include "derived_311920.h"
-#include "stream_holder_2d8e70.h"
-#include "convex_search_3048a0.h"
-#include "point_triangle_308d90.h"
-#include "string_helpers_2d8c90.h"
-#include "placed_shape_312800.h"
-#include "joined_groups_3720a0.h"
-#include "slot_table_372a40.h"
+#include "havok_agent_table.h"
+#include "havok_tagged_objects.h"
+#include "havok_sweep_batches.h"
+#include "havok_motion_description.h"
+#include "havok_agent_queries.h"
+#include "havok_motion_base.h"
+#include "havok_text_stream.h"
+#include "havok_convex_search.h"
+#include "havok_triangle_distance.h"
+#include "havok_string_operations.h"
+#include "placed_query_shape.h"
+#include "havok_island_groups.h"
+#include "havok_pair_dispatch.h"
 
 
 

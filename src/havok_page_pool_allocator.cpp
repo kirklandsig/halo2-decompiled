@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 #include "havok_memory_pools.h"
-#include "stream_holder_2d8e70.h"
+#include "havok_text_stream.h"
 
 /* frees a block too large for the pool (0x2d6fb0 jumps to 0x1edf40's int 3 in retail) */
 void __cdecl havok_pool_on_oversized_free(void *address)
@@ -78,7 +78,7 @@ void c_havok_page_pool_allocator::deallocate_aligned(void *address)
 // a block of a size class whose free list is empty: cut from the current
 // page (the rest of a small class's share going to its free list) or from a
 // fresh page; none when the pages are used up
-static __forceinline void *refill_small_22c830(c_havok_page_pool_allocator *pool, long size_class)
+static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_allocator *pool, long size_class)
 {
 	long class_size;
 	char *result;
@@ -122,7 +122,7 @@ static __forceinline void *refill_small_22c830(c_havok_page_pool_allocator *pool
 	return result;
 }
 
-static __forceinline void *refill_large_22c830(c_havok_page_pool_allocator *pool, long size_class)
+static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_allocator *pool, long size_class)
 {
 	long class_size;
 	char *result;
@@ -172,7 +172,7 @@ void *c_havok_page_pool_allocator::allocate16(long size, long memory_class)
 			free_block_counts[size_class]--;
 			return free_block;
 		}
-		return 0x200 >= size ? refill_small_22c830(this, size_class) : refill_large_22c830(this, size_class);
+		return 0x200 >= size ? havok_pool_refill_small_class(this, size_class) : havok_pool_refill_large_class(this, size_class);
 	}
 	return 0;
 }

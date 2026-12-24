@@ -1,9 +1,9 @@
-#ifndef CONTACT_MANAGER_318C10_H
-#define CONTACT_MANAGER_318C10_H
+#ifndef HAVOK_CONSTRAINT_MANAGER_H
+#define HAVOK_CONSTRAINT_MANAGER_H
 #include "havok_simple_contact_manager.h"
 #include "havok_constraint_aggregate.h"
-#include "contact_constraint_315510.h"
-#include "contact_storage_318f10.h"
+#include "havok_contact_constraints.h"
+#include "havok_contact_storage.h"
 
 class hkBool
 {

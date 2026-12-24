@@ -4437,7 +4437,7 @@ s_biped_type_definition_view g_object_type_biped =
 	{ &g_object_type_base, &g_object_type_unit, &g_object_type_biped }
 };
 
-PRIVATE inline void transform_vector_e59e0(transform4x3f const *matrix, vector3f *vector)
+PRIVATE inline void biped_animation_transform_velocity(transform4x3f const *matrix, vector3f *vector)
 {
 	real x = vector->i;
 	real y = vector->j;
@@ -4453,7 +4453,7 @@ PRIVATE inline void transform_vector_e59e0(transform4x3f const *matrix, vector3f
 	vector->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-PRIVATE inline void transform_point_e59e0(transform4x3f const *matrix, point3f *point)
+PRIVATE inline void biped_animation_transform_position(transform4x3f const *matrix, point3f *point)
 {
 	real x = point->x;
 	real y = point->y;
@@ -4481,8 +4481,8 @@ void biped_get_animation_motion(long biped_object_index, point3f *position, vect
 	object_compute_world_transform(biped_object_index, &matrix);
 	if (state->velocity_get((vector3f *)position, velocity))
 	{
-		transform_point_e59e0(&matrix, position);
-		transform_vector_e59e0(&matrix, velocity);
+		biped_animation_transform_position(&matrix, position);
+		biped_animation_transform_velocity(&matrix, velocity);
 	}
 	else
 	{

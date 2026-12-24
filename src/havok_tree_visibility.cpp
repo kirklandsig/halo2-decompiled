@@ -82,7 +82,7 @@ struct s_visibility_plane_query
 };
 
 // a vector's four lanes
-static inline void set_lanes_2dd930(__m128 &vector, float a, float b, float c, float e)
+static inline void havok_tree_pack_plane_terms(__m128 &vector, float a, float b, float c, float e)
 {
 	vector.m128_f32[0] = a;
 	vector.m128_f32[1] = b;
@@ -101,10 +101,10 @@ struct s_havok_plane_quad
 	// the four planes' terms, one plane to a lane
 	void set(s_havok_visibility_plane const *a, s_havok_visibility_plane const *b, s_havok_visibility_plane const *c, s_havok_visibility_plane const *e)
 	{
-		set_lanes_2dd930(x, a->x, b->x, c->x, e->x);
-		set_lanes_2dd930(y, a->y, b->y, c->y, e->y);
-		set_lanes_2dd930(z, a->z, b->z, c->z, e->z);
-		set_lanes_2dd930(d, a->d, b->d, c->d, e->d);
+		havok_tree_pack_plane_terms(x, a->x, b->x, c->x, e->x);
+		havok_tree_pack_plane_terms(y, a->y, b->y, c->y, e->y);
+		havok_tree_pack_plane_terms(z, a->z, b->z, c->z, e->z);
+		havok_tree_pack_plane_terms(d, a->d, b->d, c->d, e->d);
 	}
 };
 

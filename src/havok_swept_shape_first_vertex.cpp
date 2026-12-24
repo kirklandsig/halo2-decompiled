@@ -2,7 +2,7 @@
 // Havok (third-party physics library): forwards to a virtual method of
 // the object held at offset 0x30.
 
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 
 struct c_havok_first_vertex_shape
 {

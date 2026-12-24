@@ -1,5 +1,5 @@
-#ifndef MATRIX_COMPARE_2DA7F0_H
-#define MATRIX_COMPARE_2DA7F0_H
+#ifndef HAVOK_MATRIX_COMPARE_H
+#define HAVOK_MATRIX_COMPARE_H
 // Havok (third-party physics library): a yes-or-no result returned through a
 // hidden pointer, and the comparison of two 3x3 matrices of SSE columns
 // within a tolerance (0x2da7f0).

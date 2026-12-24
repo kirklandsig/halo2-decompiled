@@ -4,11 +4,11 @@
 // kind derived from it; with their creation functions (which take the value
 // as their fourth argument).
 #include "bounded_pair_queries.h"
-#include "child_refresh_2e9210.h"
-#include "agent_table_2e5d50.h"
-#include "pair_agents_2eab70.h"
-#include "side_bounds_2e9140.h"
-#include "growable_array_2d91d0.h"
+#include "havok_tree_agent_filter.h"
+#include "havok_agent_table.h"
+#include "havok_agent_queries.h"
+#include "havok_relative_bounds.h"
+#include "havok_growable_array.h"
 
 // Keeps agents for overlapping parts and updates their filters as the shape pair changes.
 // @retail 0x2e9530
@@ -114,7 +114,7 @@ struct s_havok_tree_child_source
 // a new object for a child: from the query when the filter accepts the
 // child, the empty one when it does not
 __forceinline s_havok_tree_child_agent *havok_tree_create_child_agent(void const *a, s_havok_tree_child_source *children,
-	s_havok_tree_filter_context const *context, unsigned long const *key, pair_query_2e90f0 query, long value)
+	s_havok_tree_filter_context const *context, unsigned long const *key, s_havok_pair_agent_factory query, long value)
 {
 	unsigned long const child_key = *key;
 	children->child.shape = children->container->child(child_key, &children->buffer);
@@ -230,7 +230,7 @@ __forceinline void havok_child_keys_sort(unsigned long *data, int size)
 // longer found let go and its element removed, then an element made for each
 // new key where it sorts
 __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array *elements, s_havok_overlapping_child_keys *keys, void const *a,
-	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, pair_query_2e90f0 query, long value)
+	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, s_havok_pair_agent_factory query, long value)
 {
 	{
 		s_havok_child_agent_entry *entry = elements->data;
@@ -285,7 +285,7 @@ __forceinline void havok_child_agents_refresh_in_place(s_havok_child_agent_array
 // the kept objects rebuilt into a new array in key order: an object kept for
 // each key still found, made for each new key, let go for each key gone
 __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, s_havok_overlapping_child_keys *keys, void const *a,
-	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, pair_query_2e90f0 query, long value)
+	s_havok_tree_child_source *children, s_havok_tree_filter_context const *context, s_havok_pair_agent_factory query, long value)
 {
 	s_havok_child_agent_entry *old = self->elements.data;
 	s_havok_child_agent_entry *const old_end = self->elements.data + self->elements.size;
@@ -390,7 +390,7 @@ bool g_havok_tree_agent_reuse_enabled = true;
 
 // every bit but the sign bit, in four lanes
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
-#define absolute_mask_455940 g_havok_vector_absolute_value_mask
+#define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
 struct s_havok_closeness_result
 {
@@ -401,7 +401,7 @@ struct s_havok_closeness_result
 __forceinline s_havok_closeness_result havok_corner_is_within_limit(__m128 const &kept, __m128 fresh, float limit)
 {
 	__m128 difference = _mm_sub_ps(kept, fresh);
-	difference = _mm_and_ps(difference, *(__m128 const *)absolute_mask_455940);
+	difference = _mm_and_ps(difference, *(__m128 const *)havok_vector_absolute_mask);
 	__m128 const limits = _mm_set1_ps(limit);
 	int const apart = _mm_movemask_ps(_mm_cmplt_ps(limits, difference)) & 7;
 	s_havok_closeness_result close;
@@ -414,7 +414,7 @@ __forceinline s_havok_closeness_result havok_corner_is_within_limit(__m128 const
 // times the tolerance) overlap, brought up to date in key order; left as they
 // are while the bounds moved less than half the tolerance
 // @retail 0x2e96a0
-void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(void const *a, void const *b, void const *input, pair_query_2e90f0 query)
+void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(void const *a, void const *b, void const *input, s_havok_pair_agent_factory query)
 {
 	c_havok_bounded_pair_agent *self = (c_havok_bounded_pair_agent *)this;
 	s_havok_tree_pair_side const *side_a = (s_havok_tree_pair_side const *)a;
@@ -461,7 +461,7 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(void const *
 // the objects kept for the children of the second side's tree that the
 // first side's bounds overlap, brought up to date in key order
 // @retail 0x2e9d90
-void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(void const *a, void const *b, void const *input, pair_query_2e90f0 query)
+void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(void const *a, void const *b, void const *input, s_havok_pair_agent_factory query)
 {
 	c_havok_bounded_pair_agent *self = (c_havok_bounded_pair_agent *)this;
 	s_havok_relative_bounds bounds;
@@ -516,15 +516,15 @@ void __cdecl havok_tree_query_linear_cast(void const *a, void const *b, void con
 void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_tree_agent_create_swapped;
-	handlers.handler[1] = (handler_2e5d50)havok_tree_query_penetrations_swapped;
-	handlers.handler[2] = (handler_2e5d50)havok_tree_query_closest_points_swapped;
-	handlers.handler[3] = (handler_2e5d50)havok_tree_query_linear_cast_swapped;
+	handlers.handler[0] = (s_havok_agent_callback)havok_tree_agent_create_swapped;
+	handlers.handler[1] = (s_havok_agent_callback)havok_tree_query_penetrations_swapped;
+	handlers.handler[2] = (s_havok_agent_callback)havok_tree_query_closest_points_swapped;
+	handlers.handler[3] = (s_havok_agent_callback)havok_tree_query_linear_cast_swapped;
 	table->havok_agent_table_register_pair(&handlers, 3, -1);
-	handlers.handler[0] = (handler_2e5d50)havok_tree_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_tree_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_tree_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_tree_query_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_tree_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_tree_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_tree_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_tree_query_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, -1, 3);
 }
 

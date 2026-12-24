@@ -6,7 +6,7 @@
 static __declspec(align(16)) const unsigned long reach_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a vector of four copies of a float
-inline __m128 splat_2df220(float value)
+inline __m128 havok_shape_reach_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -64,8 +64,8 @@ float c_havok_bounded_shape::havok_shape_reach_from_bounds(__m128 const &directi
 	__m128 const d = direction;
 	__m128 const lower = bounds.lower;
 	__m128 const upper = bounds.upper;
-	__m128 const center = _mm_mul_ps(splat_2df220(0.5f), _mm_add_ps(upper, lower));
-	__m128 const extent = _mm_mul_ps(splat_2df220(0.5f), _mm_sub_ps(upper, lower));
+	__m128 const center = _mm_mul_ps(havok_shape_reach_splat(0.5f), _mm_add_ps(upper, lower));
+	__m128 const extent = _mm_mul_ps(havok_shape_reach_splat(0.5f), _mm_sub_ps(upper, lower));
 	__m128 const corner = _mm_add_ps(_mm_xor_ps(extent, _mm_and_ps(d, *(__m128 const *)reach_sign_mask)), center);
 	__m128 const product = _mm_mul_ps(corner, d);
 	float result;

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the child shape's constructor from a
 // child, a value and a distance, with the default radius and a second
 // distance of 5.
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 
 // the default radius, 0.05 (src/havok_radius_description_defaults.cpp)
 extern float g_havok_default_convex_radius;

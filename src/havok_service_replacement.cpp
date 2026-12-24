@@ -3,7 +3,7 @@
 // its replacement. The allocator uses a long reference count; the other
 // services use the sized-reference header and the game's release callback.
 #include "havok_memory_pools.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_sized_reference.h"
 
 class c_havok_error_handler_interface;
 class c_havok_output_stream_source;

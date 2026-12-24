@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): destroying an object that tells its
 // listeners it is going.
-#include "listened_object_315950.h"
-#include "placed_shape_312800.h"
+#include "observed_query_volume.h"
+#include "placed_query_shape.h"
 
 // Notifies the remaining listeners in reverse order when a query volume is destroyed.
 // @retail 0x315950

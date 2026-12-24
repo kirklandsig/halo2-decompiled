@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): the object kept for a pair of shapes
 // whose first holds a number of parts: one cleared flag per part.
-#include "parts_agent_2f8ff0.h"
+#include "havok_multiray_agents.h"
 
 // Casts the rays of one shape against a convex shape and retains a contact for each ray that hits.
 // @retail 0x2f8ff0

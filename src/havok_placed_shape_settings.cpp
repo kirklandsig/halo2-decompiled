@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): an object placed by a transform
 // filling a description, and set from one.
-#include "placed_shape_312800.h"
+#include "placed_query_shape.h"
 
 // Copies the object settings, rotation and translation of a placed shape into a description.
 // @retail 0x30b5f0

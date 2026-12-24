@@ -2,7 +2,7 @@
 // Havok (third-party physics library): passing queries on to a collector
 // with the child's transform composed into the description's transform.
 #include "havok_shape_extents.h"
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 #include <stddef.h>
 
 typedef char assert_2ecc80_widths[(sizeof(void *) == 4 && sizeof(long) == 4) ? 1 : -1];

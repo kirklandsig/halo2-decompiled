@@ -1,10 +1,10 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): queries between the two sides of a
 // pair passed on to the function that runs them, with the sides changed.
-#include "triangle_agent_2f42f0.h"
-#include "pair_agents_2eab70.h"
-#include "side_swap_collectors_2eb1d0.h"
-#include "swapped_query_2ed2a0.h"
+#include "havok_capsule_triangle.h"
+#include "havok_agent_queries.h"
+#include "havok_reversed_collectors.h"
+#include "havok_reversed_cast.h"
 
 void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
@@ -14,7 +14,7 @@ void __cdecl havok_capsule_triangle_closest_points(void const *a, void const *b,
 // @retail 0x2f78b0
 void __cdecl havok_triangle_capsule_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	flipped_collector_2ed110 flipped(collector);
+	c_havok_reversed_point_collector flipped(collector);
 	havok_capsule_triangle_closest_points(b, a, input, &flipped);
 }
 
@@ -25,11 +25,11 @@ void __cdecl havok_triangle_capsule_linear_cast(void const *a, void const *b, vo
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
-	swap_query_2ed2a0(&swapped, query);
-	swapped_collector_2ed2a0 first(query->direction, collector);
+	havok_pair_reverse_cast_query(&swapped, query);
+	c_havok_reversed_cast_collector first(query->direction, collector);
 	if (second_collector)
 	{
-		swapped_collector_2ed2a0 second(query->direction, second_collector);
+		c_havok_reversed_cast_collector second(query->direction, second_collector);
 		havok_pair_linear_cast(b, a, &swapped, &first, &second);
 	}
 	else

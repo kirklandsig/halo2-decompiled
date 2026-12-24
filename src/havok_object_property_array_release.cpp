@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an array of 8-byte entries giving
 // its storage back unless the top bit of its capacity is set.
 #include "physics_allocator.h"
-#include "reference_holder_30b3a0.h"
+#include "havok_shape_owner.h"
 
 // @retail 0x30d130
 void c_havok_object_property_array::release()

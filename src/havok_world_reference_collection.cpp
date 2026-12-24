@@ -2,7 +2,7 @@
 // Havok (third-party physics library): inserting another array's pointers
 // into an array of pointers at an index, and gathering the pointers an
 // object's members list into one array.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_object_pointer_array
 {

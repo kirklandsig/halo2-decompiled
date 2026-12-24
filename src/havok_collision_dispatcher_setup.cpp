@@ -4,7 +4,7 @@
 // slot of its 8x8 table of shared objects, a mask for each of 32 types, two
 // empty arrays, and its 32x32 tables of handlers reset to their defaults
 // (0x2e5990).
-#include "dispatcher_views_2e5990.h"
+#include "havok_dispatcher_views.h"
 
 // Selects collision routines by shape pair and tracks response objects, fallback types and registrations.
 // @retail 0x2e5fd0

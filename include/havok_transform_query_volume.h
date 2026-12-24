@@ -1,10 +1,10 @@
-#ifndef CONTACT_VOLUME_30BB50_H
-#define CONTACT_VOLUME_30BB50_H
+#ifndef HAVOK_TRANSFORM_QUERY_VOLUME_H
+#define HAVOK_TRANSFORM_QUERY_VOLUME_H
 // Havok (third-party physics library): the transform contact-query volume as
 // Havok's own code sees it, a reference-counted object of 0xd0 bytes that its
 // allocator hands out with tag 0x2c, over the listened object (0x315950).
 #include "contact_volume_slots.h"
-#include "listened_object_315950.h"
+#include "observed_query_volume.h"
 
 struct c_contact_query_transform_info;
 

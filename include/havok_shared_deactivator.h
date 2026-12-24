@@ -1,11 +1,11 @@
-#ifndef KIND_OBJECT_3192B0_H
-#define KIND_OBJECT_3192B0_H
+#ifndef HAVOK_SHARED_DEACTIVATOR_H
+#define HAVOK_SHARED_DEACTIVATOR_H
 // Havok (third-party physics library): the shared object of kind 1 (vtable
 // 0x415100, its kind query in the game's 0x9c7c0) that an object set to that
 // kind takes (0x311690): built with one reference when the program starts
 // (0x3192c0), and destroyed at exit (0x3192b0).
 #include "counted_reference_objects.h"
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 // Shared teardown has no table transition before the reference-base call.
 class __declspec(novtable) c_havok_typed_reference_base : public c_reference_object

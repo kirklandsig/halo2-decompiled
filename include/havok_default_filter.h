@@ -1,7 +1,7 @@
-#ifndef QUERY_FILTER_30D1B0_H
-#define QUERY_FILTER_30D1B0_H
+#ifndef HAVOK_DEFAULT_FILTER_H
+#define HAVOK_DEFAULT_FILTER_H
 
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 class c_havok_default_collision_filter;
 

@@ -1,7 +1,7 @@
-#ifndef CONSTRAINT_HELPERS_314090_H
-#define CONSTRAINT_HELPERS_314090_H
+#ifndef HAVOK_JOINT_TYPES_H
+#define HAVOK_JOINT_TYPES_H
 #include "havok_constraint_dependencies.h"
-#include "registry_reference_31b9e0.h"
+#include "havok_named_reference.h"
 
 void __cdecl havok_deactivator_free(void *block);
 
@@ -100,11 +100,11 @@ class hkEntity;
 class c_havok_deactivation_shape;
 // The counted reference owns the shared out-of-line registry teardown.
 // These slots reuse the existing registry operations on the common prefix.
-typedef c_havok_named_reference motion_reference_314710;
+typedef c_havok_named_reference c_havok_deactivator_base;
 // Its vector fields make it 16-byte aligned, which is why the game's 0x1d1540
 // allocates 0x70 bytes for the eight-byte subclass c_havok_object_deactivator.
 // Retail table 0x414abc has the five registry slots, two motion tests, and kind.
-class c_havok_motion_deactivator : public motion_reference_314710
+class c_havok_motion_deactivator : public c_havok_deactivator_base
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x26, void, havok_deactivator_free)
@@ -122,5 +122,5 @@ public:
 	void export_description(s_havok_deactivation_settings *description) const;
 	void import_description(s_havok_deactivation_settings const *description);
 };
-#include "contact_constraint_315510.h"
+#include "havok_contact_constraints.h"
 #endif

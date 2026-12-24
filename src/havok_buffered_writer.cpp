@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a buffered writing stream's
 // constructor, and its destructor, which flushes its buffer, lets go of the stream beneath it and
 // frees the buffer when it owns it.
-#include "buffered_writer_2d9e40.h"
+#include "havok_buffered_writer.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

@@ -151,7 +151,7 @@ struct s_packed_vertex_position_node
 	byte unknown07;
 };
 
-PRIVATE __forceinline void vertex_decode_ranges_23ac30(short x, short y, short z,
+PRIVATE __forceinline void render_model_expand_vertex_coordinates(short x, short y, short z,
 	s_vertex_position_bounds const *bounds, vector3f const *range, point3f *point)
 {
 	point3f result;
@@ -161,11 +161,11 @@ PRIVATE __forceinline void vertex_decode_ranges_23ac30(short x, short y, short z
 	*point = result;
 }
 
-PRIVATE __forceinline void vertex_decode_23ac30(short x, short y, short z,
+PRIVATE __forceinline void render_model_decode_vertex_position(short x, short y, short z,
 	s_vertex_position_bounds const *bounds, point3f *point)
 {
 	vector3f range = { bounds->x1 - bounds->x0, bounds->y1 - bounds->y0, bounds->z1 - bounds->z0 };
-	vertex_decode_ranges_23ac30(x, y, z, bounds, &range, point);
+	render_model_expand_vertex_coordinates(x, y, z, bounds, &range, point);
 }
 
 /* reads one vertex position (and its node, for the formats that store one) from a
@@ -187,7 +187,7 @@ void render_model_read_vertex_position(s_mesh_vertex_source const *source, long 
 	case 2:
 		{
 			s_packed_vertex_position const *vertices = (s_packed_vertex_position const *)(buffer->data + buffer->offset);
-			vertex_decode_23ac30(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
+			render_model_decode_vertex_position(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
 			if (node) *node = 0;
 		}
 		break;
@@ -201,7 +201,7 @@ void render_model_read_vertex_position(s_mesh_vertex_source const *source, long 
 	case 4:
 		{
 			s_packed_vertex_position_node const *vertices = (s_packed_vertex_position_node const *)(buffer->data + buffer->offset);
-			vertex_decode_23ac30(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
+			render_model_decode_vertex_position(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
 			if (node) *node = vertices[index].node;
 		}
 		break;

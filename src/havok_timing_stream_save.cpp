@@ -2,9 +2,9 @@
 // Havok (third-party physics library): the timing stream saved: the label of
 // every mark is kept once (0x2d89d0), and the stream itself is then copied
 // whole, between a header and an end label, after the kept strings.
-#include "growable_array_2d91d0.h"
-#include "scratch_2d88a0.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_growable_array.h"
+#include "havok_timing_buffer.h"
+#include "havok_string_operations.h"
 
 struct s_havok_kept_label
 {

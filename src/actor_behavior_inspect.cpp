@@ -211,7 +211,7 @@ s_slot_handler_2 g_actor_behavior_inspect =
 	},
 	(t_slot_proc)actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
 };
-static c_slot_mask_initializer initialize_mask_47e908(g_actor_behavior_inspect.head.mask, g_actor_behavior_inspect_mask);
+static c_slot_mask_initializer actor_inspect_initialize_mask(g_actor_behavior_inspect.head.mask, g_actor_behavior_inspect_mask);
 
 void *actor_get_character_crouch_settings(long actor_index);
 bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *point,

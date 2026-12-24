@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a query of a shape holding a tree of
 // parts against the child of a wrapping shape, into the caller's collector.
-#include "child_query_2f9950.h"
-#include "bounded_2e9530.h"
-#include "child_refresh_2e9210.h"
+#include "havok_wrapped_shape_queries.h"
+#include "havok_bounded_pair_agent.h"
+#include "havok_tree_agent_filter.h"
 
 // Finds closest points against the child of the second shape and forwards them to the collector.
 // @retail 0x2fabf0

@@ -1,9 +1,9 @@
-#ifndef PAIR_AGENT_2ED170_H
-#define PAIR_AGENT_2ED170_H
+#ifndef HAVOK_TRANSFORM_AGENT_H
+#define HAVOK_TRANSFORM_AGENT_H
 // Havok (third-party physics library): an object created for a pair of
 // shapes, which moves the first's placement into world space and keeps what
 // the handler a table picks by the two shapes' types returns.
-#include "pair_query_2f4380.h"
+#include "pair_agent_base.h"
 #include "havok_shape_extents.h"
 
 class c_havok_transform_type_view
@@ -57,12 +57,12 @@ struct s_havok_transform_agent_side
 	}
 };
 
-typedef long (__cdecl *handler_2ed170)(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, void *dispatcher, long arg_3);
+typedef long (__cdecl *s_havok_transform_child_factory)(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, void *dispatcher, long arg_3);
 
 struct s_havok_transform_factory_table
 {
 	char field_0[0x18c];
-	handler_2ed170 handlers[1][32];
+	s_havok_transform_child_factory handlers[1][32];
 };
 
 // The pair keeps the allocator's size and the factory argument at +8.
@@ -97,7 +97,7 @@ public:
 		s_havok_transform_factory_table *table = *dispatcher;
 		long first = inner_shape->type();
 		long second = (*other)->type();
-		handler_2ed170 handler = table->handlers[first][second];
+		s_havok_transform_child_factory handler = table->handlers[first][second];
 		result = handler(&child, other, dispatcher, arg_3);
 	}
 };

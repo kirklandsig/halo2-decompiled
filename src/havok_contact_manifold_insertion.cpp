@@ -5,10 +5,10 @@
 // the point farthest from that; the one left over is handed back to its owner
 // and replaced by the last. And adding a contact point to the kept ones.
 #include <xmmintrin.h>
-#include "contact_points_302a10.h"
+#include "havok_contact_manifold.h"
 
 // the squared length of a vector's first three terms
-inline float length_squared_302a10(__m128 v)
+inline float havok_manifold_length_squared(__m128 v)
 {
 	__m128 squares = _mm_mul_ps(v, v);
 	float result;
@@ -17,7 +17,7 @@ inline float length_squared_302a10(__m128 v)
 }
 
 // the cross product of two vectors' first three terms
-inline __m128 cross_302a10(__m128 const &a, __m128 const &b)
+inline __m128 havok_manifold_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
@@ -42,7 +42,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	{
 		if (!used[i] && i != best)
 		{
-			float distance = length_squared_302a10(_mm_sub_ps(first->position, points[i]->position));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(first->position, points[i]->position));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -59,7 +59,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	{
 		if (!used[i])
 		{
-			float distance = length_squared_302a10(_mm_sub_ps(second->position, points[i]->position));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(second->position, points[i]->position));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -77,7 +77,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	{
 		if (!used[i])
 		{
-			float distance = length_squared_302a10(cross_302a10(_mm_sub_ps(third->position, points[i]->position), edge));
+			float distance = havok_manifold_length_squared(havok_manifold_cross3(_mm_sub_ps(third->position, points[i]->position), edge));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -93,7 +93,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	{
 		if (!used[i])
 		{
-			float distance = length_squared_302a10(_mm_sub_ps(fourth->position, points[i]->position));
+			float distance = havok_manifold_length_squared(_mm_sub_ps(fourth->position, points[i]->position));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -185,10 +185,10 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 	int i;
 	for (i = 0; i < *count; i++)
 	{
-		float const distance = length_squared_302a10(_mm_sub_ps(points[i].position, candidate->position));
+		float const distance = havok_manifold_length_squared(_mm_sub_ps(points[i].position, candidate->position));
 		if (distance < nearest)
 		{
-			if (length_squared_302a10(_mm_sub_ps(points[i].normal_and_distance, candidate->normal)) < 0.1f * 0.1f)
+			if (havok_manifold_length_squared(_mm_sub_ps(points[i].normal_and_distance, candidate->normal)) < 0.1f * 0.1f)
 			{
 				nearest = distance;
 				found = i;

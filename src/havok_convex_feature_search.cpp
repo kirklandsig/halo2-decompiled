@@ -6,7 +6,7 @@
 
 static const signed char g_havok_triangle_corner_cycle[5] = {2, 0, 1, 2, 0};
 
-inline float dot3_303110(__m128 const &a, __m128 const &b)
+inline float havok_tetrahedron_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 product = _mm_mul_ps(a, b);
 	__m128 sum = _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
@@ -34,10 +34,10 @@ static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m
 			__m128 const query = _mm_sub_ps(*point, base);
 			__m128 const apex = _mm_sub_ps(vertices[3], base);
 			float projection[2][2];
-			projection[0][0] = dot3_303110(query, edgeNext);
-			projection[1][0] = dot3_303110(query, edgePrevious);
-			projection[0][1] = dot3_303110(apex, edgeNext);
-			projection[1][1] = dot3_303110(apex, edgePrevious);
+			projection[0][0] = havok_tetrahedron_dot3(query, edgeNext);
+			projection[1][0] = havok_tetrahedron_dot3(query, edgePrevious);
+			projection[0][1] = havok_tetrahedron_dot3(apex, edgeNext);
+			projection[1][1] = havok_tetrahedron_dot3(apex, edgePrevious);
 			if (projection[0][0] * projection[1][1] < projection[1][0] * projection[0][1])
 				scores[previous] = -1.0f;
 			else
@@ -50,7 +50,7 @@ static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m
 	return -1;
 }
 
-inline __m128 cross_303540(__m128 const &a, __m128 const &b)
+inline __m128 havok_tetrahedron_cross3(__m128 const &a, __m128 const &b)
 {
 	__m128 const b_yzx = _mm_shuffle_ps(b, b, 0xc9);
 	__m128 const b_zxy = _mm_shuffle_ps(b, b, 0xd2);
@@ -75,9 +75,9 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 	__m128 const db = _mm_sub_ps(d, b);
 	__m128 const dc = _mm_sub_ps(d, c);
 	__m128 normals[3];
-	normals[0] = cross_303540(cb, db);
-	normals[1] = cross_303540(ac, dc);
-	normals[2] = cross_303540(ba, da);
+	normals[0] = havok_tetrahedron_cross3(cb, db);
+	normals[1] = havok_tetrahedron_cross3(ac, dc);
+	normals[2] = havok_tetrahedron_cross3(ba, da);
 	__m128 const delta = _mm_sub_ps(*point, vertices[3]);
 	__m128 const sign = _mm_set_ss(orientation);
 	__m128 const query = _mm_mul_ps(_mm_shuffle_ps(sign, sign, 0), delta);
@@ -98,7 +98,7 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 	float distances[3];
 	for (int i = 0; i < 3; i++)
 	{
-		float const length = dot3_303110(normals[i], normals[i]);
+		float const length = havok_tetrahedron_dot3(normals[i], normals[i]);
 		if (length != 0.0f) distances[i] = scores.m128_f32[i] / length;
 		else distances[i] = FLT_MAX;
 	}

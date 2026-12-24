@@ -631,7 +631,7 @@ struct s_item_collision_bsp
 	s_item_collision_instance *instances;
 };
 
-static __forceinline void item_support_plane_10cf80(s_item &item, plane3f &plane)
+static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 {
 	short instance_index = item.item.rest.surface.instance_index;
 	if (instance_index == NONE)
@@ -675,7 +675,7 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 			if (item_marker_get(item_index, 0xc0000c1, &marker))
 			{
 				plane3f plane;
-				item_support_plane_10cf80(*item, plane);
+				item_get_support_plane(*item, plane);
 				real distance = plane_distance_to_point(&plane, &marker.matrix.position);
 				point3f position;
 				point_offset_along_vector(&marker.matrix.position, &plane.n, 0.05f - distance, &position);
@@ -1184,8 +1184,8 @@ void __stdcall item_update_motion(long object_index)
 			{
 				transform4x3f matrix = marker.matrix;
 
-				rotate_vector_170d70(&matrix.forward, &item->item.spin.axis, item->item.spin.sine, item->item.spin.cosine);
-				rotate_vector_170d70(&matrix.up, &item->item.spin.axis, item->item.spin.sine, item->item.spin.cosine);
+				vector3f_rotate_about_axis(&matrix.forward, &item->item.spin.axis, item->item.spin.sine, item->item.spin.cosine);
+				vector3f_rotate_about_axis(&matrix.up, &item->item.spin.axis, item->item.spin.sine, item->item.spin.cosine);
 				item_cross_product(&matrix.up, &matrix.forward, &matrix.left);
 				item_cross_product(&matrix.left, &matrix.up, &matrix.forward);
 				vector3f_normalize_get_length(&matrix.forward);
@@ -1195,8 +1195,8 @@ void __stdcall item_update_motion(long object_index)
 			}
 			else
 			{
-				rotate_vector_170d70(&item->object.axes.forward, &item->item.spin.axis, item->item.spin.sine, item->item.spin.cosine);
-				rotate_vector_170d70(&item->object.axes.up, &item->item.spin.axis, item->item.spin.sine, item->item.spin.cosine);
+				vector3f_rotate_about_axis(&item->object.axes.forward, &item->item.spin.axis, item->item.spin.sine, item->item.spin.cosine);
+				vector3f_rotate_about_axis(&item->object.axes.up, &item->item.spin.axis, item->item.spin.sine, item->item.spin.cosine);
 			}
 			vector3f side;
 			vector3f_normalize_get_length(&item->object.axes.up);

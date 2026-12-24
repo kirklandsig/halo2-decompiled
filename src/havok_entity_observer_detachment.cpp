@@ -2,7 +2,7 @@
 // Havok (third-party physics library): removing a listener from an entity's
 // listener array; its entry is cleared (the array squeezes out cleared
 // entries later), or the entry before the array when it is not there.
-#include "description_312430.h"
+#include "havok_world_object_descriptions.h"
 
 class c_havok_entity_observer;
 

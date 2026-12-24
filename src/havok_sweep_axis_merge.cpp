@@ -2,7 +2,7 @@
 // Havok (third-party physics library): merges two sorted runs of one axis's
 // interval endpoints back into place, telling each object where its
 // endpoints now sit.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 // an array of longs whose storage comes from the allocator's stack area
 // (src/havok_axis_sweep.cpp)
@@ -44,7 +44,7 @@ struct s_havok_axis_endpoint
 static const long g_havok_sweep_endpoint_offsets[6] = {8, 10, 0, 4, 2, 6};
 
 // the endpoint at out, recorded in its object as sitting at its index
-inline void record_endpoint_2e2190(s_havok_axis_endpoint const *out, s_havok_axis_endpoint const *endpoints, char *objects, long axis)
+inline void havok_sweep_record_endpoint_slot(s_havok_axis_endpoint const *out, s_havok_axis_endpoint const *endpoints, char *objects, long axis)
 {
 	long const index = out - endpoints;
 	long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (out->value & 1)];
@@ -111,7 +111,7 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long 
 			while (first < first_end)
 			{
 				*out = *first;
-				record_endpoint_2e2190(out, endpoints, objects, axis);
+				havok_sweep_record_endpoint_slot(out, endpoints, objects, axis);
 				first++;
 				out++;
 			}
@@ -120,14 +120,14 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long 
 		while (first->value < second->value && first < first_end)
 		{
 			*out = *first;
-			record_endpoint_2e2190(out, endpoints, objects, axis);
+			havok_sweep_record_endpoint_slot(out, endpoints, objects, axis);
 			first++;
 			out++;
 		}
 		while (first->value >= second->value && second < second_end)
 		{
 			*out = *second;
-			record_endpoint_2e2190(out, endpoints, objects, axis);
+			havok_sweep_record_endpoint_slot(out, endpoints, objects, axis);
 			second++;
 			out++;
 		}
@@ -135,7 +135,7 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long 
 	while (second < second_end)
 	{
 		*out = *second;
-		record_endpoint_2e2190(out, endpoints, objects, axis);
+		havok_sweep_record_endpoint_slot(out, endpoints, objects, axis);
 		second++;
 		out++;
 	}

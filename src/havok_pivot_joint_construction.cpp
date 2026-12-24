@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL- /GX
-#include "constraint_helpers_314090.h"
+#include "havok_joint_types.h"
 
 // Result-array elements initialize themselves before the description fields.
 // @retail 0x314270

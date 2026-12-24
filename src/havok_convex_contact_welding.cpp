@@ -5,14 +5,14 @@
 // contacts behind it; each part's kept points are then brought up to date.
 #include "stack_array_storage.h"
 #include "welded_contact_entries.h"
-#include "pair_agents_2eab70.h"
-#include "child_query_2f9950.h"
-#include "reference_counted_2d88a0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_agent_queries.h"
+#include "havok_wrapped_shape_queries.h"
+#include "havok_referenced_objects.h"
+#include "havok_timer_marks.h"
 #include <xmmintrin.h>
 
 // a mark in the timing stream, when there is room for it
-__forceinline void timer_add_2fa2f0(char const *label)
+__forceinline void havok_welder_mark_time(char const *label)
 {
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
 	bool const room = (char *)mark < g_havok_timing_buffer_limit;
@@ -268,7 +268,7 @@ void __cdecl havok_contact_manifold_insert(void const *a, void const *b, void co
 void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *a, s_havok_manifold_body const *b, s_havok_manifold_refresh_input const *input, float minimum,
 	s_havok_manifold_contact *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids);
 
-inline void swap_2fa2f0(s_havok_weld_candidate &first, s_havok_weld_candidate &second)
+inline void havok_weld_swap_candidates(s_havok_weld_candidate &first, s_havok_weld_candidate &second)
 {
 	s_havok_weld_candidate const held = first;
 	first = second;
@@ -279,7 +279,7 @@ inline void swap_2fa2f0(s_havok_weld_candidate &first, s_havok_weld_candidate &s
 // @retail 0x2fa2f0
 void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void const *a_, void const *b_, void const *input_, void *collector)
 {
-	timer_add_2fa2f0("TtConvexWelder");
+	havok_welder_mark_time("TtConvexWelder");
 	s_havok_weld_body const *a = (s_havok_weld_body const *)a_;
 	s_havok_weld_body const *b = (s_havok_weld_body const *)b_;
 	s_havok_weld_input const *input = (s_havok_weld_input const *)input_;
@@ -353,7 +353,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 				closest = j;
 			}
 		}
-		swap_2fa2f0(welded.data[closest], *first);
+		havok_weld_swap_candidates(welded.data[closest], *first);
 		s_havok_weld_surface const *surface = &welded.data[i].surface;
 		if (welded.data[i].found)
 		{
@@ -402,5 +402,5 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 			minimum, (s_havok_manifold_contact *)agent->points, &agent->count,
 			(s_havok_world_contact_list **)collector, (c_havok_contact_id_owner *)agents->owner);
 	}
-	timer_add_2fa2f0("Et");
+	havok_welder_mark_time("Et");
 }

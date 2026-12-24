@@ -238,13 +238,13 @@ struct s_combat_blend_values
 
 /* doubles the firing rate of enemies of team 1 in a campaign game */
 
-struct s_type_67e06b;
+struct s_equipped_weapon_tag;
 struct s_combat_delay;
 struct s_combat_wait_range;
 
 long actor_unit_offhand_weapon(long actor_index);
 void *actor_get_current_grenade_settings(long actor_index);
-s_type_67e06b *actor_lookup_equipped_weapon_tag(long actor_index);
+s_equipped_weapon_tag *actor_lookup_equipped_weapon_tag(long actor_index);
 void actor_set_weapon_lowered(long actor_index, bool enabled);
 bool actor_can_fire(long actor_index);
 void actor_get_aim_origin(long actor_index, point3f *position);

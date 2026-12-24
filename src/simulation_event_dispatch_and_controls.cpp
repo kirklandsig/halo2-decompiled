@@ -233,14 +233,14 @@ void c_simulation_event_dispatcher::v3(s_simulation_event_header *a1)
 		long handle = a1->handles[0];
 		if (handle != NONE)
 		{
-			s_simulation_event_entity *datum = datum_try_get_450cb8(datums, handle);
+			s_simulation_event_entity *datum = simulation_event_entity_try_get(datums, handle);
 			if (datum != 0)
 				datum->counter--;
 		}
 		handle = a1->handles[1];
 		if (handle != NONE)
 		{
-			s_simulation_event_entity *datum = datum_try_get_450cb8(datums, handle);
+			s_simulation_event_entity *datum = simulation_event_entity_try_get(datums, handle);
 			if (datum != 0)
 				datum->counter--;
 		}

@@ -1,6 +1,6 @@
-#ifndef FORCE_MOTION_31ACD0_H
-#define FORCE_MOTION_31ACD0_H
-#include "motion_step_319f70.h"
+#ifndef HAVOK_MOTION_FORCE_VIEW_H
+#define HAVOK_MOTION_FORCE_VIEW_H
+#include "havok_motion_integration.h"
 
 // Layout read by the force callbacks and the swept-pose interpolation.
 // This is an accessed prefix, not a complete callable virtual interface.

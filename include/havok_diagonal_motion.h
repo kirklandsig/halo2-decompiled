@@ -1,8 +1,8 @@
-#ifndef MOTION_31AD80_H
-#define MOTION_31AD80_H
+#ifndef HAVOK_DIAGONAL_MOTION_H
+#define HAVOK_DIAGONAL_MOTION_H
 // The two diagonal-inertia motions share the saved velocities, forces and
 // inertia operations. They consume different solver results.
-#include "motion_step_319f70.h"
+#include "havok_motion_integration.h"
 #include "motion_dispatch.h"
 #include <stddef.h>
 
@@ -36,7 +36,7 @@ typedef char assert_diagonal_solver_stride[(sizeof(s_havok_solver_motion_result)
 
 // Retail 0x4152b0. The saved velocities start at 0xc0 and the three
 // diagonal inertia factors start at 0xe0.
-class c_havok_diagonal_inertia_motion : public class_3114d0
+class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
 public:
 	c_havok_diagonal_inertia_motion(void const *position, void const *orientation);

@@ -1,9 +1,9 @@
-#ifndef DISPATCHER_VIEWS_2E5990_H
-#define DISPATCHER_VIEWS_2E5990_H
-#include "agent_table_2e5d50.h"
-#include "reference_counted_2d88a0.h"
+#ifndef HAVOK_DISPATCHER_VIEWS_H
+#define HAVOK_DISPATCHER_VIEWS_H
+#include "havok_agent_table.h"
+#include "havok_referenced_objects.h"
 
-typedef void (__cdecl *handler_2e5990)(void);
+typedef void (__cdecl *s_havok_dispatch_query_callback)(void);
 
 struct s_havok_agent_priority_cell
 {
@@ -17,9 +17,9 @@ struct s_havok_agent_reset_view
     void *default_entry;
     char unknown_c[0x18c - 0xc];
     void *entry[32][32];
-    handler_2e5990 first[32][32];
-    handler_2e5990 second[32][32];
-    handler_2e5990 third[32][32];
+    s_havok_dispatch_query_callback first[32][32];
+    s_havok_dispatch_query_callback second[32][32];
+    s_havok_dispatch_query_callback third[32][32];
     s_havok_agent_priority_cell cell[32][32];
 
     void reset();

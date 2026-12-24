@@ -1,6 +1,6 @@
-#ifndef RIGID_BODY_311BA0_H
-#define RIGID_BODY_311BA0_H
-#include "tagged_objects_2e4ff0.h"
+#ifndef HAVOK_BODY_MOTION_ENTITY_H
+#define HAVOK_BODY_MOTION_ENTITY_H
+#include "havok_tagged_objects.h"
 
 class c_havok_body_motion;
 class c_havok_body_motion_type;
@@ -29,7 +29,7 @@ public:
 	char unknown54[0xa0 - 0x54];
 
 	// 0x30bc60 called when 0x30bc40 says false and field_44 is set
-	void activate_if_inactive_311ba0();
+	void havok_body_activate_if_inactive();
 };
 
 #endif

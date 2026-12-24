@@ -2,7 +2,7 @@
 #define SPHERE_MOTION_H
 #include "motion_dispatch.h"
 #include <stddef.h>
-#include "motion_step_319f70.h"
+#include "havok_motion_integration.h"
 
 // Four cleared vectors follow the motion state. Forces accumulate in the
 // first two, and the integration step saves both velocities in the last two.
@@ -55,8 +55,8 @@ public:
 
 protected:
 	MOTION_STEP_319F70
-	__forceinline void step_319f70(s_havok_motion_step const *step) { step_319f70(&step->delta_time); }
-	__forceinline void step_2db7a0(s_havok_motion_step const *step) { step_2db7a0(&step->delta_time); }
+	__forceinline void havok_motion_step_with_matrix(s_havok_motion_step const *step) { havok_motion_step_with_matrix(&step->delta_time); }
+	__forceinline void havok_motion_step_with_quaternion(s_havok_motion_step const *step) { havok_motion_step_with_quaternion(&step->delta_time); }
 	void havok_sphere_motion_replay_velocities(float duration, float fraction);
 	void add(__m128 const &vector);
 };

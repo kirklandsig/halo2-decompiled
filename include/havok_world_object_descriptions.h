@@ -1,11 +1,11 @@
-#ifndef DESCRIPTION_312430_H
-#define DESCRIPTION_312430_H
+#ifndef HAVOK_WORLD_OBJECT_DESCRIPTIONS_H
+#define HAVOK_WORLD_OBJECT_DESCRIPTIONS_H
 // Havok (third-party physics library): an object holding a reference and an
 // array of 8-byte elements (the layout of 0x30b3a0's object) copies its
 // settings into a description and back (0x312430, 0x3124c0); its derived
 // objects add their own fields after the base ones.
-#include "growable_array_2d91d0.h"
-#include "matrix_compare_2da7f0.h"
+#include "havok_growable_array.h"
+#include "havok_matrix_compare.h"
 #include <string.h>
 
 struct s_havok_description_property

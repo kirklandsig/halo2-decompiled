@@ -128,7 +128,7 @@ struct s_camera_unit_command
 	real input_timer;
 };
 
-PRIVATE __forceinline void camera_rotate_23bd70(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
+PRIVATE __forceinline void camera_direction_to_world(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
 {
 	real x = direction->i;
 	real y = direction->j;
@@ -138,7 +138,7 @@ PRIVATE __forceinline void camera_rotate_23bd70(transform4x3f const *matrix, vec
 	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-PRIVATE __forceinline void camera_unrotate_23bd70(transform4x3f const *matrix, vector3f *direction)
+PRIVATE __forceinline void camera_direction_to_vehicle(transform4x3f const *matrix, vector3f *direction)
 {
 	real x = direction->i;
 	real y = direction->j;
@@ -188,10 +188,10 @@ void camera_build_first_person_command(long unit_index, vector3f const *forward,
 					transform4x3f matrix;
 					object_get_world_position(parent_index, &position);
 					matrix4x3_from_position_and_axes(&matrix, &position, (vector3f *)((byte *)parent + 0x70), (vector3f *)((byte *)parent + 0x7c));
-					camera_unrotate_23bd70(&matrix, &command->forward);
+					camera_direction_to_vehicle(&matrix, &command->forward);
 					vector3f_get_up_for_forward(&command->forward, &command->up);
-					camera_rotate_23bd70(&matrix, &command->forward, &command->forward);
-					camera_rotate_23bd70(&matrix, &command->up, &command->up);
+					camera_direction_to_world(&matrix, &command->forward, &command->forward);
+					camera_direction_to_world(&matrix, &command->up, &command->up);
 				}
 			}
 		}
@@ -263,7 +263,7 @@ void point3d_interpolate_cubic(point3f *out, point3f const *p0, point3f const *p
 	point3f const *p3, real start, real step, real time);
 
 /* the forward vector (1, 0, 0) rotated by a key's unit quaternion */
-PRIVATE __forceinline void camera_key_direction_23c300(quaternionf q, vector3f *out)
+PRIVATE __forceinline void camera_key_get_forward(quaternionf q, vector3f *out)
 {
 	vector3f v;
 	v.i = 1.f;
@@ -279,7 +279,7 @@ PRIVATE __forceinline void camera_key_direction_23c300(quaternionf q, vector3f *
 	out->k = v.k * m + cz * (q.w * 2.f) + d * q.k;
 }
 
-PRIVATE __forceinline void camera_direction_curve_23c300(vector3f *out, vector3f const *p0, vector3f const *p1,
+PRIVATE __forceinline void camera_track_interpolate_direction(vector3f *out, vector3f const *p0, vector3f const *p1,
 	vector3f const *p2, vector3f const *p3, real start, real step, real time)
 {
 	for (long i = 0; i < 3; i++)
@@ -299,7 +299,7 @@ PRIVATE __forceinline void camera_direction_curve_23c300(vector3f *out, vector3f
 	}
 }
 
-PRIVATE __forceinline long camera_track_count_23c300(s_camera_track_definition const *track)
+PRIVATE __forceinline long camera_track_get_key_count(s_camera_track_definition const *track)
 {
 	long count = track->count;
 	long const &kept = count;
@@ -307,7 +307,7 @@ PRIVATE __forceinline long camera_track_count_23c300(s_camera_track_definition c
 }
 
 /* the tag index of a camera's track: the clamped track's, NONE when there is none */
-PRIVATE __forceinline s_view_path_tag *camera_track_reference_23c300(s_camera_track_list const *camera, long track)
+PRIVATE __forceinline s_view_path_tag *camera_track_get_reference(s_camera_track_list const *camera, long track)
 {
 	s_view_path_tag *reference = NULL;
 	if (camera->count)
@@ -322,12 +322,12 @@ PRIVATE __forceinline s_view_path_tag *camera_track_reference_23c300(s_camera_tr
 // @retail 0x23c300
 void camera_track_sample(s_camera_track_list const *camera, real time, point3f *position, vector3f *direction, bool alternate)
 {
-	s_view_path_tag *reference = camera_track_reference_23c300(camera, alternate ? 1 : 0);
+	s_view_path_tag *reference = camera_track_get_reference(camera, alternate ? 1 : 0);
 	long tag_index;
 	if (!reference || (tag_index = reference->index) == NONE)
 		tag_index = (*(s_view_path_tag **)((byte *)g_globals_tag + 0xec))->index;
 	s_camera_track_definition *definition = (s_camera_track_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-	if (definition && camera_track_count_23c300(definition) >= 4 && definition->count >= 4)
+	if (definition && camera_track_get_key_count(definition) >= 4 && definition->count >= 4)
 	{
 		short frame = (short)(time * (definition->count - 1));
 		short first = frame;
@@ -338,8 +338,8 @@ void camera_track_sample(s_camera_track_list const *camera, real time, point3f *
 		{
 			vector3f directions[4];
 			for (long i = 0; i < 4; i++)
-				camera_key_direction_23c300(definition->keys[first + i].rotation, &directions[i]);
-			camera_direction_curve_23c300(direction, &directions[0], &directions[1], &directions[2], &directions[3],
+				camera_key_get_forward(definition->keys[first + i].rotation, &directions[i]);
+			camera_track_interpolate_direction(direction, &directions[0], &directions[1], &directions[2], &directions[3],
 				first * step, step, time);
 		}
 		if (position)

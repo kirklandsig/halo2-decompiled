@@ -1,5 +1,5 @@
-#ifndef CHILD_REFRESH_2E9210_H
-#define CHILD_REFRESH_2E9210_H
+#ifndef HAVOK_TREE_AGENT_FILTER_H
+#define HAVOK_TREE_AGENT_FILTER_H
 // Havok (third-party physics library): what the object holding an array of
 // 12-byte elements (0x2e9530) works with when it brings the objects it keeps
 // for a shape's children up to date (0x2e9210): the shape is a wrapper whose
@@ -70,12 +70,12 @@ struct s_havok_tree_child_body
 
 struct s_havok_tree_filter_context;
 
-typedef long (__cdecl *handler_2e9210)(s_havok_tree_type_view **other, s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long arg_3);
+typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **other, s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long arg_3);
 
 struct s_havok_tree_agent_dispatcher
 {
 	char unknown0[0x18c];
-	handler_2e9210 handlers[1][32];
+	s_havok_tree_child_factory handlers[1][32];
 };
 
 struct s_havok_tree_filter_result

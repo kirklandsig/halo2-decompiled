@@ -1,12 +1,12 @@
-#ifndef PARTS_AGENT_2F8FF0_H
-#define PARTS_AGENT_2F8FF0_H
+#ifndef HAVOK_MULTIRAY_AGENTS_H
+#define HAVOK_MULTIRAY_AGENTS_H
 // Havok (third-party physics library): the object kept for a pair of shapes
 // whose first holds a number of parts (constructor 0x2f8ff0).
 #include "pair_agent_allocation.h"
-#include "sized_reference_a9ef0.h"
-#include "pair_agent_2ed170.h"
-#include "growable_array_2d91d0.h"
-#include "pair_agents_2eab70.h"
+#include "havok_sized_reference.h"
+#include "havok_transform_agent.h"
+#include "havok_growable_array.h"
+#include "havok_agent_queries.h"
 #include "pair_symmetry.h"
 #include <stddef.h>
 

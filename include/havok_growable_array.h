@@ -1,9 +1,9 @@
-#ifndef GROWABLE_ARRAY_2D91D0_H
-#define GROWABLE_ARRAY_2D91D0_H
+#ifndef HAVOK_GROWABLE_ARRAY_H
+#define HAVOK_GROWABLE_ARRAY_H
 // Havok (third-party physics library): its growable arrays (data, size, and a
 // capacity whose top bit says the array does not own its storage), and the
 // helpers that reallocate them.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 struct s_havok_growable_array
 {

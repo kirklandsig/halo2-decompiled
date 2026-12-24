@@ -3,13 +3,13 @@
 // comparing two transforms within a tolerance; and an object placed by a
 // transform filling a description, and moved to a new transform (its bounds
 // brought up to date).
-#include "placed_shape_312800.h"
-#include "reference_holder_30b3a0.h"
+#include "placed_query_shape.h"
+#include "havok_shape_owner.h"
 #include "havok_components.h"
 
 // every bit but the sign bit, in four lanes
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
-#define absolute_mask_455940 g_havok_vector_absolute_value_mask
+#define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
 // Builds a collidable from object settings and releases its shape reference on destruction.
 // @retail 0x312590
@@ -29,7 +29,7 @@ s_havok_matrix_comparison_result s_havok_query_transform::equal_within(s_havok_q
 {
 	return s_havok_matrix_comparison_result(rotation.equal_within(other.rotation, tolerance).value &&
 		(_mm_movemask_ps(_mm_cmplt_ps(_mm_set1_ps(tolerance), _mm_and_ps(_mm_sub_ps(translation, other.translation),
-		*(__m128 const *)absolute_mask_455940))) & 7) == 0);
+		*(__m128 const *)havok_vector_absolute_mask))) & 7) == 0);
 }
 
 // Copies the query shape properties, rotation and translation into a description.

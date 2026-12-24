@@ -4,10 +4,10 @@
 // sorted into the groups their joins connect, and every group after the
 // first moves to a new island with its bodies, the actions and joins that
 // reach it and the linked pairs that touch it.
-#include "growable_array_2d91d0.h"
-#include "stack_array_30d740.h"
-#include "joined_groups_3720a0.h"
-#include "owner_317280.h"
+#include "havok_growable_array.h"
+#include "havok_stack_arrays.h"
+#include "havok_island_groups.h"
+#include "havok_simulation_island.h"
 
 // an array of 4-byte values whose storage comes from the allocator's stack
 // area (its constructor and destructor are in havok_axis_sweep.cpp)
@@ -216,7 +216,7 @@ public:
 	s_havok_island_pointer_array islands;
 
 	void havok_world_split_disconnected_islands();
-	void split_island_30e720(c_havok_split_island *island);
+	void havok_world_split_island(c_havok_split_island *island);
 };
 
 

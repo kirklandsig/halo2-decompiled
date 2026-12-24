@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): sending events, stamped with the
 // world, to the listeners of one of a world's listener arrays.
-#include "listener_world_315d20.h"
+#include "havok_event_listeners.h"
 
 // Identifies the receiving entity and tells its listeners about a new contact point.
 // @retail 0x315d20

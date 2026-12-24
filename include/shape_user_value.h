@@ -1,5 +1,5 @@
-#ifndef WORD_HOLDER_2DF1F0_H
-#define WORD_HOLDER_2DF1F0_H
+#ifndef SHAPE_USER_VALUE_H
+#define SHAPE_USER_VALUE_H
 // Havok (third-party physics library): a base holding one word at offset 8,
 // read out by havok_shape_get_user_value (src/havok_shape_user_value.cpp).
 

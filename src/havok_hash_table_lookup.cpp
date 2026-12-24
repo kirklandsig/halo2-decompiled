@@ -2,7 +2,7 @@
 // Havok (third-party physics library): finding a key's slot in an
 // open-addressing table (mask + 1 when it is absent), and emptying a slot.
 
-#include "hash_table_2d9240.h"
+#include "havok_hash_table.h"
 
 // @retail 0x2d9370
 unsigned long c_havok_hash_table::find(unsigned long key) const

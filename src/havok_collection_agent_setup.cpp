@@ -3,7 +3,7 @@
 // objects for a shape that hands out its children by key: one object per
 // child the filter accepts and the handler a table picks by the two shapes'
 // types makes, kept with the child's key.
-#include "keyed_list_2ec680.h"
+#include "havok_collection_agent.h"
 #include <stddef.h>
 
 // the collection operation 0x2ebc50: every child's object let go, then the
@@ -54,8 +54,8 @@ c_havok_collection_agent::c_havok_collection_agent(s_havok_list_parent_body cons
 			s_havok_list_agent_dispatcher *table = context->dispatcher;
 			long first = ((c_havok_child_dispatch_shape *)child.key)->type();
 			long second = (*other)->type();
-			handler_2edd00 handler = table->handlers[first][second];
-			child_2edd00 *made = handler(&child, other, context, arg_3);
+			s_havok_list_agent_factory handler = table->handlers[first][second];
+			c_havok_list_child_agent *made = handler(&child, other, context, arg_3);
 			if (made)
 			{
 				s_havok_keyed_child_agent &slot = children.next_slot();

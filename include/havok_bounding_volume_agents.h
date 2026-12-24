@@ -4,7 +4,7 @@
 // volume (shape type 0x11). It keeps an agent for the bounding volume and,
 // while that volume overlaps the other side, one for the shape inside it.
 #include "havok_wrapper_agents.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_timer_marks.h"
 
 // a shape inside a bounding volume: the volume at +0xc, the shape at +0x10
 struct s_havok_bounding_volume_shape

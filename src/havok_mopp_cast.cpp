@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a second copy of 0x2eb290's query: the
 // two sides swapped for the tree query, into a collector of the nearest
 // result; and a cast of a box through a grid.
-#include "timer_mark_2ebc80.h"
+#include "havok_timer_marks.h"
 #include <xmmintrin.h>
 #include "havok_flip_collectors.h"
 
@@ -146,7 +146,7 @@ inline __m128 havok_vector_splat(float value)
 // @retail 0x2eb670
 void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
-	timer_add_2ebc80("TtMopp");
+	havok_timer_try_append("TtMopp");
 	s_havok_mopp_cast_side const *const first = (s_havok_mopp_cast_side const *)a;
 	s_havok_mopp_cast_side const *const second = (s_havok_mopp_cast_side const *)b;
 	s_havok_mopp_cast_input const *const cast = (s_havok_mopp_cast_input const *)input;
@@ -166,5 +166,5 @@ void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void con
 	walk.cast = cast;
 	c_havok_grid_sweep_walker walker;
 	walker.havok_grid_sweep_box(&walk, (long)collector, (long)second_collector);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

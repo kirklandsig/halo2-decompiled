@@ -1,7 +1,7 @@
-#ifndef PAIR_RECORDER_30DAD0_H
-#define PAIR_RECORDER_30DAD0_H
+#ifndef HAVOK_PAIR_RECORDER_H
+#define HAVOK_PAIR_RECORDER_H
 // Shared layout of the existing pair/group recording operations.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_removed_collision_pair
 {

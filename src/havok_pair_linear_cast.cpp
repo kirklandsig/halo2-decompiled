@@ -6,8 +6,8 @@
 // moved that far and the closest points found again, until they are within
 // the tolerance, the moves run out, or the shapes separate.
 #include <xmmintrin.h>
-#include "pair_agents_2eab70.h"
-#include "closest_hit_301a00.h"
+#include "havok_agent_queries.h"
+#include "havok_closest_hit_collector.h"
 
 // six vectors copied one at a time (0x2e7d80): where a body sits
 struct s_havok_placement_vectors
@@ -130,13 +130,13 @@ public:
 struct s_havok_cast_distance_query;
 struct s_havok_cast_dispatch_table;
 
-typedef void (__cdecl *closest_handler_2fe830)(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector);
+typedef void (__cdecl *s_havok_cast_proximity_callback)(s_havok_linear_cast_body const *a, s_havok_linear_cast_body const *b, s_havok_cast_distance_query const *header, c_havok_cast_nearest_collector *collector);
 
 // the dispatcher's table of handlers that find two shapes' closest points
 struct s_havok_cast_dispatch_table
 {
 	char unknown0[0x218c];
-	closest_handler_2fe830 handlers[1][32];
+	s_havok_cast_proximity_callback handlers[1][32];
 };
 
 // how close counts as touching, and how many moves to try
@@ -166,7 +166,7 @@ struct s_havok_linear_cast_input
 };
 
 // the dot product of two vectors' first three terms
-inline float dot3_2fe830(__m128 const &a, __m128 const &b)
+inline float havok_pair_cast_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
@@ -188,7 +188,7 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 	header.tolerance += input->extra_tolerance;
 	long const first_type = a->shape->type();
 	long const second_type = b->shape->type();
-	closest_handler_2fe830 const handler = input->header.table->handlers[first_type][second_type];
+	s_havok_cast_proximity_callback const handler = input->header.table->handlers[first_type][second_type];
 	handler(a, b, &header, &closest);
 	if (!closest.has_hit)
 	{
@@ -202,7 +202,7 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 	{
 		second_collector->add_hit(&result);
 	}
-	float const approach = dot3_2fe830(closest.hit.normal, input->direction);
+	float const approach = havok_pair_cast_dot3(closest.hit.normal, input->direction);
 	float const end_distance = closest.hit.distance() + approach;
 	if (end_distance > 0.0f)
 	{
@@ -248,7 +248,7 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 			{
 				return;
 			}
-			float const moved_approach = dot3_2fe830(moved_closest.hit.normal, input->direction);
+			float const moved_approach = havok_pair_cast_dot3(moved_closest.hit.normal, input->direction);
 			if (moved_approach >= 0.0f)
 			{
 				return;
@@ -313,7 +313,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *a_, void 
 	{
 		second_collector->add_hit(&result);
 	}
-	float const approach = dot3_2fe830(closest.hit.normal, input->direction);
+	float const approach = havok_pair_cast_dot3(closest.hit.normal, input->direction);
 	float const end_distance = closest.hit.distance() + approach;
 	if (end_distance > 0.0f)
 	{
@@ -355,7 +355,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *a_, void 
 			__m128 const single = _mm_set_ss(result.hit.distance());
 			moved.rows[5] = _mm_add_ps(translation, _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
 			query->get_closest(&moved_a, b, &header, &moved_closest);
-			float const moved_approach = dot3_2fe830(moved_closest.hit.normal, input->direction);
+			float const moved_approach = havok_pair_cast_dot3(moved_closest.hit.normal, input->direction);
 			if (moved_approach >= 0.0f)
 			{
 				return;

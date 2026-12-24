@@ -2,7 +2,7 @@
 // Havok (third-party physics library): adding and taking away usage
 // figures.
 
-#include "owner_317280.h"
+#include "havok_simulation_island.h"
 
 inline long havok_island_usage_maximum(long a, long b)
 {

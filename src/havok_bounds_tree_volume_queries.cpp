@@ -4,8 +4,8 @@
 // collecting the nodes a set of planes holds (0x2dc220) or a sphere touches
 // (0x2dce60).
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
-#include "stream_holder_2d8e70.h"
+#include "havok_growable_array.h"
+#include "havok_text_stream.h"
 
 // what reports a stream's errors: its second slot gives the stream to write
 // the message to, which also ends the report (src/havok_convex_search_initialization.cpp)

@@ -4,7 +4,7 @@
 #include "havok_reference.h"
 #include "havok_components.h"
 #include "havok_bsp_surface_keys.h"
-#include "constraint_helpers_314090.h"
+#include "havok_joint_types.h"
 
 struct s_havok_deactivator_allocation
 {

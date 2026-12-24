@@ -3,8 +3,8 @@
 // their lists; one of them, while it is not collecting, hands the entry to its
 // listeners and to the handler of the entry's owner instead.
 #include "contact_threshold_listener.h"
-#include "growable_array_2d91d0.h"
-#include "listener_world_315d20.h"
+#include "havok_growable_array.h"
+#include "havok_event_listeners.h"
 
 class hkBool
 {

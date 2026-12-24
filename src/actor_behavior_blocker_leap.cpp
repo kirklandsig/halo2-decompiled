@@ -204,7 +204,7 @@ s_slot_handler_2 g_actor_behavior_blocker_leap =
 	},
 	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
 };
-static c_slot_mask_initializer initialize_mask_47ed58(g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);
+static c_slot_mask_initializer actor_blocker_leap_initialize_mask(g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);
 
 bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f const *target, bool force);
 

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): keeping the closest hit (its
 // distance in the first vector's w).
-#include "closest_hit_301a00.h"
+#include "havok_closest_hit_collector.h"
 
 // @retail 0x301a00
 void c_havok_closest_hit_collector::add_hit(const s_havok_closest_hit *candidate)

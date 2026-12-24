@@ -2,7 +2,7 @@
 // Havok (third-party physics library): returns the address of a static
 // object in .data.
 #include "descriptor_callbacks.h"
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 
 extern descriptor_callback const g_havok_swept_shape_callback_table[6];
 struct s_havok_rounded_shape_type;

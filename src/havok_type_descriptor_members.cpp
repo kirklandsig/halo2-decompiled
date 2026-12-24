@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): two lists that continue a parent's
 // lists: indices below the parent's count go to the parent.
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 
 // @retail 0x2d95e0
 long c_havok_type_descriptor::item_at(int index)

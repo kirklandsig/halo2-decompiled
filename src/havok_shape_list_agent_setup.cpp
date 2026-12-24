@@ -3,7 +3,7 @@
 // objects for a shape holding children: one object per child, made by the
 // handler a table picks by the two shapes' types when the filter accepts the
 // child, else the shared empty object.
-#include "child_list_2edd00.h"
+#include "havok_shape_list_agent.h"
 
 struct s_havok_empty_agent_storage;
 s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
@@ -27,19 +27,19 @@ c_havok_shape_list_agent::c_havok_shape_list_agent(s_havok_list_parent_body cons
 			s_havok_list_agent_dispatcher *table = context->dispatcher;
 			long first = ((c_havok_child_dispatch_shape *)child.key)->type();
 			long second = (*other)->type();
-			handler_2edd00 handler = table->handlers[first][second];
-			child_2edd00 **slot = &children.data[i];
+			s_havok_list_agent_factory handler = table->handlers[first][second];
+			c_havok_list_child_agent **slot = &children.data[i];
 			*slot = handler(&child, other, context, arg_3);
 		}
 		else
 		{
-			child_2edd00 **slot = &children.data[i];
-			*slot = (child_2edd00 *)havok_get_empty_pair_agent();
+			c_havok_list_child_agent **slot = &children.data[i];
+			*slot = (c_havok_list_child_agent *)havok_get_empty_pair_agent();
 		}
 	}
 }
 
-#include "buffered_writer_2d9e40.h"
+#include "havok_buffered_writer.h"
 class c_havok_shape_list_cleanup_view
 {
 public:

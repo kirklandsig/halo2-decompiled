@@ -43,7 +43,7 @@ struct s_clump_readiness_iterator
 	long index;
 };
 
-static inline s_actor_view *member_iterator_next_256150(s_clump_readiness_iterator *iterator);
+static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator);
 
 // Rates the behavior: 3 when over 60 percent of the same kind of actors in the group are in one behavior.
 // @retail 0x256070
@@ -60,7 +60,7 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 		s_actor_view *member;
 		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 		iterator.index = NONE;
-		while ((member = member_iterator_next_256150(&iterator)) != 0)
+		while ((member = actor_group_pause_next_member(&iterator)) != 0)
 		{
 			if (member->behavior_class == actor->behavior_class)
 			{
@@ -80,7 +80,7 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 }
 
 /* walks the actors of the group at 0x502420 (0x256150) */
-static inline s_actor_view *member_iterator_next_256150(s_clump_readiness_iterator *iterator)
+static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator)
 {
 	s_actor_view *member = 0;
 
@@ -109,7 +109,7 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 	s_actor_view *member;
 	iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
 	iterator.index = NONE;
-	while ((member = member_iterator_next_256150(&iterator)) != 0)
+	while ((member = actor_group_pause_next_member(&iterator)) != 0)
 	{
 		if (member != actor)
 		{

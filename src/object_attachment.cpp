@@ -743,7 +743,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 void __stdcall object_remove_from_clusters(long object_index);
 void __stdcall object_add_to_clusters(long object_index, long unknown);
 
-static __forceinline transform4x3f const *object_node_matrix_bdef0(byte const *object)
+static __forceinline transform4x3f const *object_attachment_node_transforms(byte const *object)
 {
     return (transform4x3f const *)(object + *(short const *)(object + 0x116));
 }
@@ -763,7 +763,7 @@ bool __stdcall object_update_bounding_sphere(long object_index)
     }
     if (!from_physics)
     {
-        transform4x3f const *matrix = object_node_matrix_bdef0((byte const *)OBJECT_GET(object_index));
+        transform4x3f const *matrix = object_attachment_node_transforms((byte const *)OBJECT_GET(object_index));
         point3f center;
         real_point3d_set(&center, definition->bounding_offset.x,
             definition->bounding_offset.y, definition->bounding_offset.z);
@@ -1585,7 +1585,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long index, short n
         object_make_inactive(index);
         if ((bool)((*(dword *)(object + 4) >> 8) & 1)) object_remove_from_clusters(index);
         if ((bool)((*(word *)(object + 0xc0) >> 6) & 1) && !((1 << header->type) & 0x80)) object_physics_remove_from_world(index);
-        transform4x3f const *parent_matrices = object_node_matrix_bdef0((byte const *)OBJECT_GET(parent_index));
+        transform4x3f const *parent_matrices = object_attachment_node_transforms((byte const *)OBJECT_GET(parent_index));
         *(long *)(object + 0x14) = parent_index;
         short node_index = node;
         object[0x18] = (byte)node_index;

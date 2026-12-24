@@ -5,10 +5,10 @@
 // line from the nearest point of the box, when it is within the tolerance;
 // inside, it is along the axis whose face is nearest. The contact keeps an
 // id the owner hands out once; a miss hands the id back.
-#include "timer_mark_2ebc80.h"
-#include "growable_array_2d91d0.h"
-#include "pair_agents_2eab70.h"
-#include "sphere_box_2f1ea0.h"
+#include "havok_timer_marks.h"
+#include "havok_growable_array.h"
+#include "havok_agent_queries.h"
+#include "sphere_box_contact.h"
 
 // a contact: where the two sides touch, and its id
 struct s_havok_sphere_box_kept_contact
@@ -37,10 +37,10 @@ public:
 // @retail 0x2f1b80
 void c_havok_sphere_box_update::havok_sphere_box_agent_update(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtSphereBox");
+	havok_timer_try_append("TtSphereBox");
 	s_havok_sphere_box_results *results = (s_havok_sphere_box_results *)collector;
 	s_havok_sphere_box_kept_contact *contact = &results->contacts->next_slot();
-	if (sphere_box_contact_2f1ea0(a, b, input, contact->where))
+	if (havok_sphere_box_compute_contact(a, b, input, contact->where))
 	{
 		if (id == 0xffff)
 		{
@@ -66,5 +66,5 @@ void c_havok_sphere_box_update::havok_sphere_box_agent_update(void const *a, voi
 			id = 0xffff;
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

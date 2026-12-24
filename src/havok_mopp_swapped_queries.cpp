@@ -2,9 +2,9 @@
 // Havok (third-party physics library): queries between the two sides of a
 // pair passed on to the function that runs them, with the sides changed.
 #include "bounded_pair_queries.h"
-#include "pair_agents_2eab70.h"
-#include "side_swap_collectors_2eb1d0.h"
-#include "swapped_query_2ed2a0.h"
+#include "havok_agent_queries.h"
+#include "havok_reversed_collectors.h"
+#include "havok_reversed_cast.h"
 
 void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
@@ -15,11 +15,11 @@ void __cdecl havok_mopp_query_linear_cast_swapped(void const *a, void const *b, 
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
-	swap_query_2ed2a0(&swapped, query);
-	swapped_collector_2ed2a0 first(query->direction, collector);
+	havok_pair_reverse_cast_query(&swapped, query);
+	c_havok_reversed_cast_collector first(query->direction, collector);
 	if (second_collector)
 	{
-		swapped_collector_2ed2a0 second(query->direction, second_collector);
+		c_havok_reversed_cast_collector second(query->direction, second_collector);
 		havok_mopp_query_linear_cast(b, a, &swapped, &first, &second);
 	}
 	else
@@ -32,7 +32,7 @@ void __cdecl havok_mopp_query_linear_cast_swapped(void const *a, void const *b, 
 // @retail 0x2eb8d0
 void c_havok_mopp_pair_agent_swapped::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	swapped_collector_2eb1d0 swapped(collector);
+	c_havok_reversed_pair_collector swapped(collector);
 	havok_tree_agent_penetrations(b, a, input, &swapped);
 }
 
@@ -40,7 +40,7 @@ void c_havok_mopp_pair_agent_swapped::get_penetrations(void const *a, void const
 // @retail 0x2eb930
 void c_havok_mopp_pair_agent_swapped::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	flipped_collector_2ed110 flipped(collector);
+	c_havok_reversed_point_collector flipped(collector);
 	havok_tree_agent_closest_points(b, a, input, &flipped);
 }
 
@@ -65,11 +65,11 @@ void c_havok_mopp_pair_agent_swapped::linear_cast(void const *a, void const *b, 
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
-	swap_query_2ed2a0(&swapped, query);
-	swapped_collector_2ed2a0 first(query->direction, collector);
+	havok_pair_reverse_cast_query(&swapped, query);
+	c_havok_reversed_cast_collector first(query->direction, collector);
 	if (second_collector)
 	{
-		swapped_collector_2ed2a0 second(query->direction, second_collector);
+		c_havok_reversed_cast_collector second(query->direction, second_collector);
 		havok_tree_agent_linear_cast(b, a, &swapped, &first, &second);
 	}
 	else

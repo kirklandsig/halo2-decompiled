@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 #include "havok_components.h"
-#include "overlap_callback_2784c0.h"
+#include "boundary_overlap_listener.h"
 
 struct s_havok_boundary_collidable
 {

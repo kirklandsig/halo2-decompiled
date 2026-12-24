@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): removing an entity from the world
 // together with the constraints that hold it, which are passed back.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 class c_havok_indexed_island_entity;
 

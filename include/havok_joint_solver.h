@@ -1,7 +1,7 @@
-#ifndef JOINT_BUILDERS_312E00_H
-#define JOINT_BUILDERS_312E00_H
+#ifndef HAVOK_JOINT_SOLVER_H
+#define HAVOK_JOINT_SOLVER_H
 #include "havok_constraint_types.h"
-#include "solver_rows_31e7b0.h"
+#include "havok_solver_rows.h"
 
 struct s_havok_joint_operation_cursors { __m128 *term; unsigned char *ops; };
 struct s_havok_joint_solver_pair { long body_a, body_b; };

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): an entity in a world: waking its
 // island, queueing it for the world, and dropping one of its listeners.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 class c_havok_body_group
 {

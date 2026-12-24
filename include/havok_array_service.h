@@ -1,8 +1,8 @@
-#ifndef ARRAY_OWNER_2DC150_H
-#define ARRAY_OWNER_2DC150_H
+#ifndef HAVOK_ARRAY_SERVICE_H
+#define HAVOK_ARRAY_SERVICE_H
 // Havok (third-party physics library): one of the services the library
 // creates at start-up (havok_service_registration.cpp registers it).
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 // an array of 8-byte elements, empty and not owning its storage at first;
 // its storage goes back to the allocator unless the array does not own it

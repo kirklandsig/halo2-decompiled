@@ -1,5 +1,5 @@
-#ifndef SPHERE_BOX_2F1EA0_H
-#define SPHERE_BOX_2F1EA0_H
+#ifndef SPHERE_BOX_CONTACT_H
+#define SPHERE_BOX_CONTACT_H
 // Havok (third-party physics library): the contact between a sphere and a
 // box: the sphere's centre is carried into the box's frame; outside the box,
 // the contact is along the line from the nearest point of the box, when it is
@@ -69,7 +69,7 @@ struct s_havok_sphere_box_contact
 };
 
 // a direction turned by a transform
-__forceinline __m128 rotate_2f2130(c_query_transform const *transform, __m128 const &d)
+__forceinline __m128 havok_sphere_box_rotate_normal(c_query_transform const *transform, __m128 const &d)
 {
 	__m128 z = _mm_mul_ps(transform->axes[2], _mm_shuffle_ps(d, d, 0xaa));
 	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(d, d, 0x55));
@@ -79,7 +79,7 @@ __forceinline __m128 rotate_2f2130(c_query_transform const *transform, __m128 co
 
 // one over the square root of the low term, refined by a Newton step, in
 // all four terms
-__forceinline __m128 inverse_sqrt_2f2130(__m128 const &value)
+__forceinline __m128 havok_sphere_box_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
@@ -88,7 +88,7 @@ __forceinline __m128 inverse_sqrt_2f2130(__m128 const &value)
 }
 
 // a vector of four copies of a float
-inline __m128 splat_2f2130(float value)
+inline __m128 havok_sphere_box_broadcast_scalar(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -96,7 +96,7 @@ inline __m128 splat_2f2130(float value)
 
 // the contact of sphere `a` with box `b`; false when they are farther apart
 // than the input's tolerance
-__forceinline bool sphere_box_contact_2f1ea0(void const *a_, void const *b_, void const *input_, s_havok_sphere_box_contact &contact)
+__forceinline bool havok_sphere_box_compute_contact(void const *a_, void const *b_, void const *input_, s_havok_sphere_box_contact &contact)
 {
 	s_havok_sphere_box_body const *a = (s_havok_sphere_box_body const *)a_;
 	s_havok_sphere_box_body const *b = (s_havok_sphere_box_body const *)b_;
@@ -115,7 +115,7 @@ __forceinline bool sphere_box_contact_2f1ea0(void const *a_, void const *b_, voi
 		float const radius = box->radius + sphere->radius;
 		__m128 const squares = _mm_mul_ps(outside, outside);
 		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
-		__m128 const inverse = inverse_sqrt_2f2130(length_squared);
+		__m128 const inverse = havok_sphere_box_inverse_sqrt(length_squared);
 		float length;
 		_mm_store_ss(&length, _mm_mul_ss(length_squared, inverse));
 		separation = length - radius;
@@ -128,7 +128,7 @@ __forceinline bool sphere_box_contact_2f1ea0(void const *a_, void const *b_, voi
 		// at the centre and turned out of that frame
 		__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 		__m128 const direction = _mm_xor_ps(_mm_mul_ps(inverse, outside), sign);
-		contact.normal = rotate_2f2130(&b->motion->transform, _mm_xor_ps(direction, *(__m128 const *)g_havok_negate_mask));
+		contact.normal = havok_sphere_box_rotate_normal(&b->motion->transform, _mm_xor_ps(direction, *(__m128 const *)g_havok_negate_mask));
 	}
 	else
 	{
@@ -170,7 +170,7 @@ __forceinline bool sphere_box_contact_2f1ea0(void const *a_, void const *b_, voi
 		}
 		separation = depth - box->radius - sphere->radius;
 	}
-	contact.point = _mm_add_ps(*centre, _mm_mul_ps(splat_2f2130(-separation - sphere->radius), contact.normal));
+	contact.point = _mm_add_ps(*centre, _mm_mul_ps(havok_sphere_box_broadcast_scalar(-separation - sphere->radius), contact.normal));
 	contact.point.m128_f32[3] = separation;
 	return true;
 }

@@ -151,7 +151,7 @@ s_slot_handler_1 g_actor_behavior_standby =
 	},
 	actor_behavior_choose_prioritized, 5, g_actor_behavior_standby_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e030(g_actor_behavior_standby.head.mask, g_actor_behavior_standby_mask);
+static c_slot_mask_initializer actor_standby_initialize_mask(g_actor_behavior_standby.head.mask, g_actor_behavior_standby_mask);
 
 bool squad_has_firing_position(long actor_index, s_reference reference, bool unknown);
 bool firing_position_is_in_history(long actor_index, s_reference reference);

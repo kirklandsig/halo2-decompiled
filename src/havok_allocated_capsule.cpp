@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): builds a radius-carrying object with
 // two points, each with the radius in its fourth lane.
-#include "shape_2de750.h"
+#include "havok_shape_base.h"
 
 class c_havok_allocated_capsule : public c_havok_rounded_shape_base
 {
@@ -60,7 +60,7 @@ c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_s
    the same layout from the user value on, to the segment's function. */
 #include <stddef.h>
 #include "physics_part_tables.h"
-#include "sphere_2deda0.h"
+#include "havok_sphere_cast.h"
 
 /* as havok_capsule_vertex_layout.cpp has it */
 struct s_havok_capsule_vertex_layout

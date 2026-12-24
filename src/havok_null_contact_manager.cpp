@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): returns a 16-bit zero and ignores
 // its four arguments.
-#include "contact_manager_30c3b0.h"
+#include "havok_null_contacts.h"
 
 // Returns contact ID zero without storing the proposed contact.
 // @retail 0x30c3a0

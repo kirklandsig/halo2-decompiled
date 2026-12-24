@@ -4,8 +4,8 @@
 // at the end of each axis, sorted and merged into place) and taking many out
 // at once (the element array compacted and each axis renumbered).
 #include "sweep_short_storage.h"
-#include "sweep_batches_2e50d0.h"
-#include "sweep_search_2e1090.h"
+#include "havok_sweep_batches.h"
+#include "havok_sweep_search.h"
 
 // the indices of the endpoints to remove (src/havok_sweep_axis_merge.cpp)
 struct s_havok_removed_slots
@@ -37,7 +37,7 @@ public:
 
 // `count` more elements of `element_size` bytes, the array grown to at least
 // twice its room when full: where the new ones start
-__forceinline void *grow_by_2e50d0(void *array, long count, long element_size)
+__forceinline void *havok_sweep_batch_grow_array(void *array, long count, long element_size)
 {
 	s_havok_growable_array *header = (s_havok_growable_array *)array;
 	long const old_size = header->size;
@@ -66,20 +66,20 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 	}
 	int const first_index = elements.size;
 	int const count = owners->size;
-	grow_by_2e50d0(&elements, count, sizeof(s_havok_sweep_box));
+	havok_sweep_batch_grow_array(&elements, count, sizeof(s_havok_sweep_box));
 	{
 		int old_sizes[3];
 		old_sizes[0] = axes[0].size;
 		old_sizes[1] = axes[1].size;
 		old_sizes[2] = axes[2].size;
 		s_havok_sweep_endpoint *room[3];
-		room[0] = (s_havok_sweep_endpoint *)grow_by_2e50d0(&axes[0], count * 2, sizeof(s_havok_sweep_endpoint));
-		room[1] = (s_havok_sweep_endpoint *)grow_by_2e50d0(&axes[1], count * 2, sizeof(s_havok_sweep_endpoint));
-		room[2] = (s_havok_sweep_endpoint *)grow_by_2e50d0(&axes[2], count * 2, sizeof(s_havok_sweep_endpoint));
+		room[0] = (s_havok_sweep_endpoint *)havok_sweep_batch_grow_array(&axes[0], count * 2, sizeof(s_havok_sweep_endpoint));
+		room[1] = (s_havok_sweep_endpoint *)havok_sweep_batch_grow_array(&axes[1], count * 2, sizeof(s_havok_sweep_endpoint));
+		room[2] = (s_havok_sweep_endpoint *)havok_sweep_batch_grow_array(&axes[2], count * 2, sizeof(s_havok_sweep_endpoint));
 		for (int i = 0; i < count; i++)
 		{
 			s_havok_bounds16 box;
-			quantize_box_2e1090(this, bounds->data[i], box);
+			havok_sweep_quantize_box(this, bounds->data[i], box);
 			int const index = first_index + i;
 			s_havok_sweep_box &element = elements.data[index];
 			long *owner = owners->data[i];
@@ -101,7 +101,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 		s_havok_sweep_box *data = elements.data;
 		for (int a = 0; a < 3; a++)
 		{
-			sort_2e0250((s_havok_sort_entry *)room[a], count * 2);
+			havok_sweep_sort_batch_endpoints((s_havok_sort_entry *)room[a], count * 2);
 		}
 		for (int a = 0; a < 3; a++)
 		{

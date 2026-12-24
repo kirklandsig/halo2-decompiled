@@ -1,5 +1,5 @@
-#ifndef LISTENER_WORLD_315D20_H
-#define LISTENER_WORLD_315D20_H
+#ifndef HAVOK_EVENT_LISTENERS_H
+#define HAVOK_EVENT_LISTENERS_H
 // Havok (third-party physics library): an object holding four arrays of
 // listeners. Each event goes to every listener of one array, last first;
 // listeners may remove themselves while it does (leaving a null entry), and

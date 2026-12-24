@@ -1,5 +1,5 @@
 // Create the registered workspace and its inline storage for the solver.
-#include "solver_workspace_3724b0.h"
+#include "havok_solver_workspace.h"
 
 struct s_havok_fixed_solver_workspace : s_havok_solver_workspace
 {

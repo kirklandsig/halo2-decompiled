@@ -1,6 +1,6 @@
 #include "base_definitions.h"
 #include "globals.h"
-#include "shape_collection_2fbcc0.h"
+#include "havok_shape_collection.h"
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
 #include <new>

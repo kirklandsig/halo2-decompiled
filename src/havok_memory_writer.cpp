@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): a stream over a caller's memory
 // block, optionally zeroed, keeping its last byte back when asked.
-#include "buffered_writer_2d9e40.h"
+#include "havok_buffered_writer.h"
 
 void __cdecl havok_memory_fill_bytes(void *buffer, int value, unsigned long size);
 

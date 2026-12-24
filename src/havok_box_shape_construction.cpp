@@ -29,7 +29,7 @@ void c_havok_allocated_box::get_bounds(void const *transform, float tolerance, s
 	((c_box_shape const *)this)->c_box_shape::get_bounds(transform, tolerance, (s_havok_convex_shape_bounds *)out);
 }
 
-c_havok_ray_test_result c_havok_allocated_box::cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *out) const
+c_havok_ray_test_result c_havok_allocated_box::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const
 {
 	c_havok_ray_test_result result;
 	result.value = ((c_box_shape const *)this)->c_box_shape::cast_ray(

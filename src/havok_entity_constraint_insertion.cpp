@@ -3,8 +3,8 @@
 // owner's flag at +0x12c set, then put back as it was; and adding a member
 // with the constraints that come with it, noting the pairs of members that
 // the member's constraints and actions now tie together.
-#include "growable_array_2d91d0.h"
-#include "stack_array_30d740.h"
+#include "havok_growable_array.h"
+#include "havok_stack_arrays.h"
 
 struct s_havok_world_entity;
 class c_havok_constraint_owner;

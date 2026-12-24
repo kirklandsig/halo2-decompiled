@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an owner letting go of its listening
 // object (taken out of the listener array when it was added, then deleted),
 // and dropping every reference an object's list holds to one object.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

@@ -1,25 +1,25 @@
-#ifndef TAGGED_OBJECTS_2E4FF0_H
-#define TAGGED_OBJECTS_2E4FF0_H
+#ifndef HAVOK_TAGGED_OBJECTS_H
+#define HAVOK_TAGGED_OBJECTS_H
 // Havok (third-party physics library): objects whose destructors are not
 // written yet, each giving its block back to the allocator with its own tag
 // when deleted (the size of the block is the word at +4).
-#include "entity_registry_30beb0.h"
-#include "reference_counted_2d88a0.h"
+#include "havok_entity_registry.h"
+#include "havok_referenced_objects.h"
 #include "counted_reference_objects.h"
 
-#include "axis_sweep_2e1090.h"
+#include "havok_axis_sweep.h"
 
 struct s_havok_entity_allocation_header;
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 
 // The short array owned by a grid entry gives its block back when destroyed.
-struct shorts_2e4ff0
+struct s_havok_sweep_grid_indices
 {
 	short *data;
 	long size;
 	unsigned long capacity;
-	shorts_2e4ff0();
-	~shorts_2e4ff0()
+	s_havok_sweep_grid_indices();
+	~s_havok_sweep_grid_indices()
 	{
 		if ((capacity & 0x80000000) == 0)
 		{
@@ -31,16 +31,16 @@ struct shorts_2e4ff0
 	}
 };
 
-inline shorts_2e4ff0::shorts_2e4ff0() : data(0), size(0), capacity(0x80000000) {}
+inline s_havok_sweep_grid_indices::s_havok_sweep_grid_indices() : data(0), size(0), capacity(0x80000000) {}
 
 // an entry of the object's block: two 2-byte values and an array of them
 struct s_havok_sweep_grid_entry
 {
 	long boundary_endpoint;
-	shorts_2e4ff0 values;
+	s_havok_sweep_grid_indices values;
 };
 
-typedef c_havok_axis_sweep class_2e4ff0;
+typedef c_havok_axis_sweep c_havok_world_broadphase;
 typedef char assert_sweep_size[(sizeof(c_havok_axis_sweep) == 0x80) ? 1 : -1];
 
 struct s_havok_body_description;
@@ -57,6 +57,6 @@ public:
 
 // an object of 0xe0 bytes made from a source (0x2fdcf0 builds it)
 struct c_shape_arrays;
-typedef c_shape_arrays class_2fdcf0;
+typedef c_shape_arrays s_havok_convex_hull_shape;
 
 #endif

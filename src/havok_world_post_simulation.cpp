@@ -3,13 +3,13 @@
 // the last, about an event, squeezing out the cleared entries, and then
 // telling the listener kept at +0xc0.
 
-struct event_318700;
+struct s_havok_post_simulation_event;
 
 class c_havok_post_simulation_listener
 {
 public:
 	virtual void slot_0() {}
-	virtual void notify(struct s_havok_saved_motion_slot *source, event_318700 *event) {}
+	virtual void notify(struct s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event) {}
 };
 
 struct s_havok_post_simulation_listeners
@@ -37,7 +37,7 @@ struct s_havok_saved_motion_slot
 
 // Notifies world listeners after simulation, removes cleared entries and calls the final listener.
 // @retail 0x318700
-void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, event_318700 *event)
+void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event)
 {
 	int i;
 	for (i = source->listeners.size - 1; i >= 0; i--)

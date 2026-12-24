@@ -7,21 +7,21 @@
 // with, the fixed body every other body can be joined to, and the stepping
 // values.
 #include "havok_default_filter_construction.cpp"
-#include "world_3101c0.h"
-#include "owner_317280.h"
+#include "havok_world.h"
+#include "havok_simulation_island.h"
 #include "world_pair_filter.h"
-#include "stream_holder_2d8e70.h"
-#include "tagged_objects_2e4ff0.h"
-#include "owned_reference_318b90.h"
-#include "motion_description_3115a0.h"
-#include "slot_table_372a40.h"
-#include "pair_notifications_315e70.h"
+#include "havok_text_stream.h"
+#include "havok_tagged_objects.h"
+#include "havok_contact_factories.h"
+#include "havok_motion_description.h"
+#include "havok_pair_dispatch.h"
+#include "havok_volume_notifications.h"
 #include "havok_reference.h"
 #include "havok_components.h"
 #include <xmmintrin.h>
 #include <new>
 
-class_2e4ff0 *__cdecl havok_axis_sweep_create(long arg_0, long arg_1, int count);
+c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long arg_0, long arg_1, int count);
 struct s_havok_empty_agent_storage;
 s_havok_empty_agent_storage *__cdecl havok_get_empty_pair_agent();
 
@@ -37,11 +37,11 @@ public:
 extern c_havok_error_handler_interface *g_havok_error_handler;
 
 // the dispatcher of pair queries (0x2e5fd0)
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 
 struct s_havok_entity_allocation_header;
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
-typedef s_havok_collision_dispatcher dispatcher_2e5fd0;
+typedef s_havok_collision_dispatcher s_havok_world_collision_dispatcher;
 
 // the world's settings for the bodies it steps (0x30c770)
 class c_havok_pair_factory_setup
@@ -91,7 +91,7 @@ public:
 	}
 
 // The world's pair notification handler for its special matrix entries.
-typedef c_havok_volume_pair_notifier empty_entry_3101c0;
+typedef c_havok_volume_pair_notifier c_havok_world_volume_listener;
 
 // the parts of the solver settings that answer queries
 // the values the solver steps with
@@ -191,14 +191,14 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	pair_capacity = description.pair_capacity;
 	update_pair_capacity = pair_capacity / 2;
 	slots = new c_havok_pair_dispatch_table();
-	empty_entry = new empty_entry_3101c0();
-	slots->store_slot_372a40(10, empty_entry);
-	slots->store_slot_372a40(17, empty_entry);
-	slots->store_slot_372a40(18, empty_entry);
+	empty_entry = new c_havok_world_volume_listener();
+	slots->havok_broadphase_set_pair_listener(10, empty_entry);
+	slots->havok_broadphase_set_pair_listener(17, empty_entry);
+	slots->havok_broadphase_set_pair_listener(18, empty_entry);
 	c_havok_contact_constraint_factory *empty = new c_havok_contact_constraint_factory(this);
-	dispatcher = new dispatcher_2e5fd0(havok_get_empty_pair_agent, (c_havok_referenced_object *)empty);
+	dispatcher = new s_havok_world_collision_dispatcher(havok_get_empty_pair_agent, (c_havok_referenced_object *)empty);
 	havok_reference_remove((c_havok_reference_counted *)empty);
-	settings_owner = new settings_owner_3101c0();
+	settings_owner = new c_havok_world_default_filter();
 	settings = new s_havok_collision_query_settings();
 	settings->dispatcher = dispatcher;
 	settings->tolerance = description.contact_margin;
@@ -246,7 +246,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	}
 	penetration_increment = (penetration_limit = description.penetration_limit) * description.penetration_step_ratio;
 	minimum_time_fraction = description.minimum_search_step_time;
-	pair_filter = new last_object_3101c0();
+	pair_filter = new c_havok_immovable_body_filter();
 	final_post_simulation_listener = 0;
 	is_locked = state_3101c0_clear;
 	is_detecting_collisions = state_3101c0_clear;

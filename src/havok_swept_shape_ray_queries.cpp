@@ -2,7 +2,7 @@
 // Havok (third-party physics library): two queries passed on to the object
 // held at +0x30.
 
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 
 class c_havok_ray_target_shape;
 

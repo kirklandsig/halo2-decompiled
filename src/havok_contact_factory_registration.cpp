@@ -2,8 +2,8 @@
 // Havok (third-party physics library): three objects made for an object and
 // put, as kinds 1, 2 and 3, in every row and column of its table; the table
 // keeps its own references to them.
-#include "owned_reference_318b90.h"
-#include "contact_manager_30c3b0.h"
+#include "havok_contact_factories.h"
+#include "havok_null_contacts.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 
@@ -22,11 +22,11 @@ public:
 	void set_all(c_havok_referenced_object *object, long index);
 };
 
-typedef c_havok_null_contact_factory third_30c770;
+typedef c_havok_null_contact_factory c_havok_null_response_factory;
 
 // drops a reference, deleting the object with the last one; objects that
 // came with the cache file are never deleted, their count goes back to 1
-inline void release_30c770(c_havok_referenced_object *object)
+inline void havok_contact_factory_release(c_havok_referenced_object *object)
 {
 	object->reference_count--;
 	if (object->reference_count == 0)
@@ -59,12 +59,12 @@ void c_havok_pair_factory_setup::havok_world_register_contact_factories()
 {
 	c_havok_referenced_object *first = (c_havok_referenced_object *)new c_havok_contact_constraint_factory(this);
 	c_havok_referenced_object *second = (c_havok_referenced_object *)new c_havok_simple_contact_factory(this);
-	third_30c770 *third = new third_30c770;
+	c_havok_null_response_factory *third = new c_havok_null_response_factory;
 	c_havok_contact_factory_table *kinds = table;
 	kinds->set_all(first, 1);
 	kinds->set_all(second, 2);
 	kinds->set_all(third, 3);
-	release_30c770(first);
-	release_30c770(second);
-	release_30c770(third);
+	havok_contact_factory_release(first);
+	havok_contact_factory_release(second);
+	havok_contact_factory_release(third);
 }

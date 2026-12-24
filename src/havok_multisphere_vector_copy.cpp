@@ -2,8 +2,8 @@
 // Havok (third-party physics library): copies an object's word and its
 // vectors out, appending the vectors to an array.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
-#include "word_holder_2df1f0.h"
+#include "havok_growable_array.h"
+#include "shape_user_value.h"
 
 ELEMENTS_2D91D0_ALIGNED(s_havok_sphere_vector_array, __m128);
 

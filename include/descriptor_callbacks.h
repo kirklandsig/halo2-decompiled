@@ -1,7 +1,7 @@
 #ifndef DESCRIPTOR_CALLBACKS_H
 #define DESCRIPTOR_CALLBACKS_H
 
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 
 // These startup registrations supply the operations of a retail descriptor.
 struct registered_descriptor

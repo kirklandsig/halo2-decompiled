@@ -1,10 +1,10 @@
-#ifndef ENTITY_LISTENERS_315C00_H
-#define ENTITY_LISTENERS_315C00_H
+#ifndef HAVOK_ENTITY_LIFETIME_EVENTS_H
+#define HAVOK_ENTITY_LIFETIME_EVENTS_H
 // Havok (third-party physics library): telling everything that listens to an
 // entity that it is being destroyed (0x315c00) or removed (0x315c90): the
 // entity's own listeners, last first, then the objects of two of its arrays,
 // which listen through their second base.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 class c_havok_entity_listener_view;
 

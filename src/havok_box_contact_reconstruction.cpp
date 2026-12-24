@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a box placed by a transform: the
 // absolute difference of two of its axes' rows scaled by each other's half
 // extent, and one of its corners from a feature key.
-#include "box_corners_413610.h"
+#include "havok_box_corners.h"
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
@@ -19,7 +19,7 @@ __declspec(align(16)) const float g_havok_box_corner_signs[8][4] = {
 };
 
 // a vector of four copies of a float
-inline __m128 splat_305b30(float value)
+inline __m128 havok_box_broadcast_half_extent(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -61,9 +61,9 @@ void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, 
 {
 	s_havok_box_vector row;
 	row.set(axes[0].m128_f32[i], axes[1].m128_f32[i], axes[2].m128_f32[i]);
-	__m128 const scaled_i = _mm_mul_ps(splat_305b30(half_extents[j]), row.value);
+	__m128 const scaled_i = _mm_mul_ps(havok_box_broadcast_half_extent(half_extents[j]), row.value);
 	row.set(axes[0].m128_f32[j], axes[1].m128_f32[j], axes[2].m128_f32[j]);
-	__m128 const scaled_j = _mm_mul_ps(splat_305b30(half_extents[i]), row.value);
+	__m128 const scaled_j = _mm_mul_ps(havok_box_broadcast_half_extent(half_extents[i]), row.value);
 	*out = _mm_sub_ps(scaled_i, scaled_j);
 	*out = _mm_and_ps(_mm_sub_ps(scaled_i, scaled_j), *(__m128 const *)absolute_value_mask);
 }
@@ -194,7 +194,7 @@ void c_havok_first_face_contact::havok_box_first_face_contact(s_havok_first_face
 
 // Havok (third-party physics library): a corner of one box from a feature
 // key, in its own frame and taken into the frame of the other box.
-#include "box_corners_413610.h"
+#include "havok_box_corners.h"
 #include <xmmintrin.h>
 
 // a box's corner key: an id, then a word whose low byte's high nibble picks
@@ -326,9 +326,9 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 // it still lies within the bounds; otherwise its id goes back to the owner
 // and it leaves the manifold.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
-static __declspec(align(16)) const unsigned long absolute_mask_455940[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
 struct s_havok_box_manifold_entry
 {
@@ -447,7 +447,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 		{
 			s_havok_reconstructed_box_feature feature;
 			((c_havok_second_corner_decoder const *)this)->havok_box_decode_second_corner((s_havok_second_box_corner *)&feature, (s_havok_second_corner_key const *)entry);
-			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature.first_point, *(__m128 const *)absolute_mask_455940), first_bounds)) & 7) != 7)
+			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature.first_point, *(__m128 const *)havok_vector_absolute_mask), first_bounds)) & 7) != 7)
 			{
 				goto drop;
 			}
@@ -462,7 +462,7 @@ void c_havok_box_contact_validator::havok_box_refresh_saved_contacts(c_havok_box
 		{
 			s_havok_reconstructed_box_feature feature;
 			((c_havok_first_corner_decoder const *)this)->havok_box_decode_first_corner((s_havok_first_box_corner *)&feature, (s_havok_first_corner_key const *)entry);
-			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature.second_point, *(__m128 const *)absolute_mask_455940), second_bounds)) & 7) != 7)
+			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature.second_point, *(__m128 const *)havok_vector_absolute_mask), second_bounds)) & 7) != 7)
 			{
 				goto drop;
 			}

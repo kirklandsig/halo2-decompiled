@@ -1,6 +1,6 @@
-#ifndef SOLVER_DISPATCH_31C940_H
-#define SOLVER_DISPATCH_31C940_H
-#include "solver_rows_31e7b0.h"
+#ifndef HAVOK_SOLVER_DISPATCH_H
+#define HAVOK_SOLVER_DISPATCH_H
+#include "havok_solver_rows.h"
 #include "solver_validation_31c540.h"
 
 struct s_havok_solver_step

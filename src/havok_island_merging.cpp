@@ -4,8 +4,8 @@
 // the two islands' lists of pairs (sorted by the ids of their two bodies)
 // merged with the pairs both held kept once, and the second island taken out
 // of the world's active list and deleted.
-#include "growable_array_2d91d0.h"
-#include "stack_array_30d740.h"
+#include "havok_growable_array.h"
+#include "havok_stack_arrays.h"
 
 // a body of a pair, as the pair lists sort it
 struct s_havok_pair_body_id

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a body's description as it is built:
 // at the origin, not turning or moving, a mass of one with the unit matrix
 // and no offset, and its default values.
-#include "motion_description_3115a0.h"
+#include "havok_motion_description.h"
 
 // the rotation that turns nothing
 inline void havok_body_set_identity_rotation(__m128 &rotation)

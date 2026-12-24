@@ -3,8 +3,8 @@
 // through two interfaces, and detaches both from the world when the world
 // lets it go or when it is destroyed; through one of them it slows bodies
 // down on contacts the game asks it to.
-#include "reference_counted_2d88a0.h"
-#include "overlap_callback_2784c0.h"
+#include "havok_referenced_objects.h"
+#include "boundary_overlap_listener.h"
 #include "havok_components.h"
 #include <math.h>
 #include <xmmintrin.h>

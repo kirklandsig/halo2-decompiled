@@ -4,7 +4,7 @@
 // points of their segments, in the world, against the sum of their radii. The
 // queries are marked in the timing stream.
 // Both contact entry points share the segment-distance and fallback-normal path.
-#include "timer_mark_2ebc80.h"
+#include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
 
@@ -136,7 +136,7 @@ inline __m128 havok_capsule_capsule_splat(float value)
 // or square to the first segment when neither will do
 __forceinline void havok_capsule_capsule_report_contact(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtCapsCaps");
+	havok_timer_try_append("TtCapsCaps");
 	s_havok_capsule_capsule_body const *side_a = (s_havok_capsule_capsule_body const *)a;
 	s_havok_capsule_capsule_body const *side_b = (s_havok_capsule_capsule_body const *)b;
 	s_havok_capsule_capsule_shape const *capsule_a = side_a->shape;
@@ -251,7 +251,7 @@ normalize:
 		head.contact.point.m128_f32[3] = distance - radius;
 		contacts->add_contact(&head.contact);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 class c_havok_capsule_capsule_closest_view
@@ -285,7 +285,7 @@ struct s_havok_capsule_capsule_world_ends
 // @retail 0x2f40e0
 void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtCapsCaps");
+	havok_timer_try_append("TtCapsCaps");
 	s_havok_capsule_capsule_body const *side_a = (s_havok_capsule_capsule_body const *)a;
 	s_havok_capsule_capsule_body const *side_b = (s_havok_capsule_capsule_body const *)b;
 	s_havok_capsule_capsule_shape const *capsule_a = side_a->shape;
@@ -322,5 +322,5 @@ void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, vo
 	{
 		((c_havok_capsule_capsule_overlap_collector *)collector)->add_pair(a, b);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

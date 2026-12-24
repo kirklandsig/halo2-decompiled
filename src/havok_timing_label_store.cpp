@@ -3,8 +3,8 @@
 // string already kept is left alone; otherwise it is recorded, and copied,
 // with its length rounded up to whole words, after a three-word header in a
 // growable block of bytes.
-#include "growable_array_2d91d0.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_growable_array.h"
+#include "havok_string_operations.h"
 
 struct s_havok_kept_label
 {

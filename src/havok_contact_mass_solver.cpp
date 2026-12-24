@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "contact_modifiers_315340.h"
+#include "havok_contact_modifiers.h"
 
 // Save both bodies' inverse masses, build using the requested scales, and
 // restore immediately as well as recording the corresponding solver callbacks.

@@ -3,9 +3,9 @@
 // the world's dispatcher while an object collects what it hands back: its
 // list of 16-byte entries is copied through as the dispatcher goes, into a
 // stack array that then becomes the new list.
-#include "stack_array_30d740.h"
-#include "timer_mark_2ebc80.h"
-#include "growable_array_2d91d0.h"
+#include "havok_stack_arrays.h"
+#include "havok_timer_marks.h"
+#include "havok_growable_array.h"
 
 // orders each pair by the second words of its two objects, then the pairs
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
@@ -180,7 +180,7 @@ __forceinline void havok_broad_phase_add_timer(char const *label)
 {
 	bool const room = g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit;
 	if (room)
-		timer_append_2ebc80(label);
+		havok_timer_append_unchecked(label);
 }
 
 // a box around a member's shape
@@ -258,9 +258,9 @@ void c_havok_island_narrow_phase::havok_broad_phase_sweep_island(void const *ste
 	s_havok_stack_pair_array removed(world->pair_capacity);
 	long const count = member_count;
 	long const extent_bytes = (count * sizeof(s_havok_axis_sweep_box) + 15) & ~15;
-	s_havok_axis_sweep_box *bounds = (s_havok_axis_sweep_box *)stack_allocate_30d740(extent_bytes);
+	s_havok_axis_sweep_box *bounds = (s_havok_axis_sweep_box *)havok_stack_array_allocate(extent_bytes);
 	long const handles_size = (count * sizeof(s_havok_broad_phase_key *) + 15) & ~15;
-	s_havok_broad_phase_key **handles = (s_havok_broad_phase_key **)stack_allocate_30d740(handles_size);
+	s_havok_broad_phase_key **handles = (s_havok_broad_phase_key **)havok_stack_array_allocate(handles_size);
 	s_havok_broad_phase_tolerance const *world_tolerance = world->tolerance;
 	float const tolerance = world_tolerance->distance * 0.5f;
 	havok_broad_phase_add_timer("StCalcAabbs");

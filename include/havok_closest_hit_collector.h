@@ -1,5 +1,5 @@
-#ifndef CLOSEST_HIT_301A00_H
-#define CLOSEST_HIT_301A00_H
+#ifndef HAVOK_CLOSEST_HIT_COLLECTOR_H
+#define HAVOK_CLOSEST_HIT_COLLECTOR_H
 #include <xmmintrin.h>
 
 struct s_havok_closest_hit

@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creates an object of 0x260 bytes from
 // its description, with a fixed size argument of 0x4f4c.
-#include "world_3101c0.h"
+#include "havok_world.h"
 
 typedef char assert_world_size[sizeof(c_havok_world) == 0x260 ? 1 : -1];
 

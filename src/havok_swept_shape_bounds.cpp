@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a shape wrapper's bounding box: the
 // wrapped shape's box, swept by its body's velocity over a time step.
 #include <xmmintrin.h>
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 
 class c_havok_bounded_child_shape
 {

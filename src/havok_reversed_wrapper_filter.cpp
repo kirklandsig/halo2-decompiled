@@ -2,8 +2,8 @@
 // Havok (third-party physics library): bringing the objects kept for a
 // doubly wrapped collection's children up to date (0x2e9210), through a
 // description of the inner wrapper.
-#include "bounded_2e9530.h"
-#include "child_refresh_2e9210.h"
+#include "havok_bounded_pair_agent.h"
+#include "havok_tree_agent_filter.h"
 
 // Refreshes the child agents for the first wrapped shape with the two bodies in reverse order.
 // @retail 0x2f9e40

@@ -2,11 +2,11 @@
 // Havok (third-party physics library): the implicit destructor of a reference-counted
 // object holding an array of pointers, which frees the array's storage
 // unless the top bit of its capacity says it does not own it.
-#include "parts_agent_2f8ff0.h"
-#include "reference_counted_2d88a0.h"
-#include "pair_agents_2eab70.h"
-#include "side_swap_collectors_2eb1d0.h"
-#include "swapped_query_2ed2a0.h"
+#include "havok_multiray_agents.h"
+#include "havok_referenced_objects.h"
+#include "havok_agent_queries.h"
+#include "havok_reversed_collectors.h"
+#include "havok_reversed_cast.h"
 
 // Casts the pair with its two sides swapped and turns the direction and the results around.
 // @retail 0x2f9380 destructor c_havok_multiray_convex_agent
@@ -21,11 +21,11 @@ void c_havok_pair_cast_agent::havok_convex_multiray_agent_cast(void const *a, vo
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
-	swap_query_2ed2a0(&swapped, query);
-	swapped_collector_2ed2a0 first(query->direction, collector);
+	havok_pair_reverse_cast_query(&swapped, query);
+	c_havok_reversed_cast_collector first(query->direction, collector);
 	if (second_collector)
 	{
-		swapped_collector_2ed2a0 second(query->direction, second_collector);
+		c_havok_reversed_cast_collector second(query->direction, second_collector);
 		havok_pair_agent_linear_cast(b, a, &swapped, &first, &second);
 	}
 	else

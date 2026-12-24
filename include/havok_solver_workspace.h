@@ -1,8 +1,8 @@
 // The solver uses a reference-counted view of a block of working memory.
-#ifndef SOLVER_WORKSPACE_3724B0_H
-#define SOLVER_WORKSPACE_3724B0_H
+#ifndef HAVOK_SOLVER_WORKSPACE_H
+#define HAVOK_SOLVER_WORKSPACE_H
 
-#include "reference_base_318970.h"
+#include "havok_reference_base.h"
 
 struct s_havok_solver_workspace : c_havok_reference_base
 {

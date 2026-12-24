@@ -1,9 +1,9 @@
-#ifndef WORLD_OBJECT_30B340_H
-#define WORLD_OBJECT_30B340_H
+#ifndef HAVOK_WORLD_OBJECT_H
+#define HAVOK_WORLD_OBJECT_H
 // Havok (third-party physics library): a reference-counted object that keeps
 // a reference to the object it is given and a list whose owner it is
 // (constructor 0x30b340).
-#include "reference_holder_30b3a0.h"
+#include "havok_shape_owner.h"
 
 struct s_havok_world_object_properties
 {

@@ -4,12 +4,12 @@
 // frame, give the keys of the parts they overlap, and every part a filter
 // accepts is passed with the first shape to the query function for the two
 // kinds. Each phase is marked in the timing stream.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include "physics_allocator.h"
-#include "child_query_2f9950.h"
-#include "timer_mark_2ebc80.h"
-#include "pair_agents_2eab70.h"
-#include "side_bounds_2e9140.h"
+#include "havok_wrapped_shape_queries.h"
+#include "havok_timer_marks.h"
+#include "havok_agent_queries.h"
+#include "havok_relative_bounds.h"
 #include <xmmintrin.h>
 
 __forceinline void havok_timer_add_mark(char const *label)
@@ -239,9 +239,9 @@ inline s_havok_part_agent_entry *havok_nearest_agents_end(s_havok_nearest_agent_
 // @retail 0x2ea830
 void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
-	timer_add_2ebc80("LtBvTree");
+	havok_timer_try_append("LtBvTree");
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
-	timer_add_2ebc80("StNarrowPhase");
+	havok_timer_try_append("StNarrowPhase");
 	s_havok_part_agent_entry const *entry = entries;
 	s_havok_part_agent_entry const *const end = havok_nearest_agents_end(*(s_havok_nearest_agent_array *)&entries);
 	s_havok_child_query_body const *container_body = (s_havok_child_query_body const *)b;
@@ -257,7 +257,7 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a,
 		static_cast<s_havok_child_shape_key &>(part) = geometry;
 		entry->agent->slot_2(a, &part, input, collector);
 	}
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }
 // Finds closest points between a tree shape and another shape without a kept agent.
 // @retail 0x2ea940

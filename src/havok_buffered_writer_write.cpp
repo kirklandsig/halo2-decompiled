@@ -4,7 +4,7 @@
 
 void __cdecl havok_memory_copy_bytes(void *destination, void const *source, long count);
 
-#include "buffered_writer_2d9e40.h"
+#include "havok_buffered_writer.h"
 
 // @retail 0x2d9d30
 int c_havok_buffered_writer::write(void const *data, int count)

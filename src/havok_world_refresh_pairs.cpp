@@ -3,7 +3,7 @@
 // pairs: each member of each group, in both lists of groups, has its pairs
 // ended and begun again and its group marked, then every added object has its
 // overlaps brought up to date.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 class c_havok_indexed_island_entity;
 class c_havok_overlap_query_volume;

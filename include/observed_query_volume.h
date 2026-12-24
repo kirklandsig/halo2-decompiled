@@ -1,10 +1,10 @@
-#ifndef LISTENED_OBJECT_315950_H
-#define LISTENED_OBJECT_315950_H
+#ifndef OBSERVED_QUERY_VOLUME_H
+#define OBSERVED_QUERY_VOLUME_H
 // Havok (third-party physics library): an object over 0x30b3a0's with an
 // array of words and an array of listeners; destroying it tells each listener
 // still registered, from the last to the first (destructor 0x315950,
 // deleting destructor 0x30b450).
-#include "reference_holder_30b3a0.h"
+#include "havok_shape_owner.h"
 
 class c_havok_volume_destruction_listener
 {
@@ -13,7 +13,7 @@ public:
 };
 
 // arrays of 4-byte elements that give their blocks back when destroyed
-#define WORDS_315950(name, type) \
+#define HAVOK_VOLUME_ARRAY(name, type) \
 	struct name \
 	{ \
 		type *data; \
@@ -30,8 +30,8 @@ public:
 		} \
 	}
 
-WORDS_315950(havok_volume_words, long);
-WORDS_315950(havok_volume_listeners, c_havok_volume_destruction_listener *);
+HAVOK_VOLUME_ARRAY(havok_volume_words, long);
+HAVOK_VOLUME_ARRAY(havok_volume_listeners, c_havok_volume_destruction_listener *);
 
 class c_havok_observed_query_volume : public c_havok_world_shape_owner
 {

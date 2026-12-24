@@ -2,9 +2,9 @@
 // Assemble solver workspace, export motions, build rows, solve and import.
 #include "havok_motion_accessors.h"
 #include "havok_constraint_types.h"
-#include "solver_rows_31e7b0.h"
+#include "havok_solver_rows.h"
 #include <string.h>
-#include "stack_array_30d740.h"
+#include "havok_stack_arrays.h"
 
 struct s_havok_solver_step;
 struct s_havok_solver_velocity_accumulator;

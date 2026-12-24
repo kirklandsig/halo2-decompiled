@@ -319,7 +319,7 @@ s_slot_handler_1 g_actor_behavior_rally_group =
 	},
 	actor_behavior_rally_choose, 1, g_actor_behavior_rally_child_table
 };
-static c_slot_mask_initializer initialize_mask_47d980(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);
+static c_slot_mask_initializer actor_rally_group_initialize_mask(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);
 
 long g_actor_behavior_dive_trigger_mask = 0x7fe;
 
@@ -329,7 +329,7 @@ s_slot_handler_0 g_actor_behavior_dive_trigger =
 	0x2f, 0, 0, -2, 0, actor_behavior_dive_trigger
 };
 
-static c_slot_mask_initializer initialize_mask_47d9cc(g_actor_behavior_dive_trigger.mask, g_actor_behavior_dive_trigger_mask);
+static c_slot_mask_initializer actor_dive_trigger_initialize_mask(g_actor_behavior_dive_trigger.mask, g_actor_behavior_dive_trigger_mask);
 
 long g_actor_behavior_avoid_threat_mask = 0x7fe;
 
@@ -343,7 +343,7 @@ s_slot_handler_2 g_actor_behavior_avoid_threat =
 	},
 	(t_slot_proc)actor_behavior_avoid_threat_move, 0, actor_behavior_avoid_threat_control
 };
-static c_slot_mask_initializer initialize_mask_47d9e0(g_actor_behavior_avoid_threat.head.mask, g_actor_behavior_avoid_threat_mask);
+static c_slot_mask_initializer actor_avoid_threat_initialize_mask(g_actor_behavior_avoid_threat.head.mask, g_actor_behavior_avoid_threat_mask);
 
 long g_actor_behavior_driver_evasion_mask = 0xbfe;
 
@@ -357,7 +357,7 @@ s_slot_handler_2 g_actor_behavior_driver_evasion =
 	},
 	(t_slot_proc)slot_start_true, 0, actor_behavior_driver_evasion_control
 };
-static c_slot_mask_initializer initialize_mask_47da30(g_actor_behavior_driver_evasion.head.mask, g_actor_behavior_driver_evasion_mask);
+static c_slot_mask_initializer actor_driver_evasion_initialize_mask(g_actor_behavior_driver_evasion.head.mask, g_actor_behavior_driver_evasion_mask);
 
 #include "props.h"
 #include "path_sector_traces.h"
@@ -483,7 +483,7 @@ s_slot_handler_0 g_actor_behavior_evade_trigger =
 {
     0x2e, 0, 0, -2, 0, actor_behavior_evade_trigger
 };
-static c_slot_mask_initializer initialize_mask_47de0c(g_actor_behavior_evade_trigger.mask, g_actor_behavior_evade_trigger_mask);
+static c_slot_mask_initializer actor_evade_trigger_initialize_mask(g_actor_behavior_evade_trigger.mask, g_actor_behavior_evade_trigger_mask);
 
 
 struct s_actor_dive_animation

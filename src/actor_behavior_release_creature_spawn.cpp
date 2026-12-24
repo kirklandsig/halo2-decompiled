@@ -46,7 +46,7 @@ void swarm_creatures_set_object_flag(long perception_index, bool flag);
 void object_wake_with_parents(long object_index);
 real distance_sq3f(point3f const *a, point3f const *b);
 
-static inline byte *perception_iterator_next_256bd0(s_swarm_iterator *iterator)
+static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator)
 {
 	byte *entry = NULL;
 	if (g_ai_shared_state->active)
@@ -116,7 +116,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 					s_swarm_iterator iterator;
 					swarm_iterator_new(&iterator);
 					byte *entry;
-					while ((entry = perception_iterator_next_256bd0(&iterator)) != NULL)
+					while ((entry = actor_creature_release_next_swarm(&iterator)) != NULL)
 					{
 						vector3f delta;
 						vector3d_from_points3d((point3f const *)(entry + 8), &position, &delta);

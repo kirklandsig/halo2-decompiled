@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 #include "havok_constraint_aggregate.h"
-#include "contact_constraint_315510.h"
+#include "havok_contact_constraints.h"
 
 // @retail 0x31bc60
 s_havok_constraint_aggregate::s_havok_constraint_aggregate()

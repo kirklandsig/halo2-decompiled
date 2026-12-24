@@ -254,7 +254,7 @@ void c_ui_item_list::v13()
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-static __forceinline void draw_element_24bda2(s_sprite_element *element, long left, long top,
+static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *element, long left, long top,
 	short x, short y, real scale, real opacity, short_rectangle2d const *screen)
 {
 	real offset_x, offset_y;
@@ -313,7 +313,7 @@ void c_ui_item_list::v4(long a)
 		s_sprite_element *element = &tag->sprite->main;
 		if (tag->sprite)
 		{
-			draw_element_24bda2(element, placement->main_x + bounds.b, placement->main_y + bounds.c, x, y, scale, opacity,
+			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.b, placement->main_y + bounds.c, x, y, scale, opacity,
 				(short_rectangle2d const *)a);
 		}
 	}
@@ -327,7 +327,7 @@ void c_ui_item_list::v4(long a)
 		s_sprite_element *element = &tag->sprite->second;
 		if (element)
 		{
-			draw_element_24bda2(element, placement->second_x + bounds.b, placement->second_y + bounds.c, x, y, scale, opacity,
+			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.b, placement->second_y + bounds.c, x, y, scale, opacity,
 				(short_rectangle2d const *)a);
 		}
 	}

@@ -7,7 +7,7 @@
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // a value in all four terms
-inline __m128 splat_306b90(float value)
+inline __m128 havok_box_face_broadcast_side(float value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
@@ -20,7 +20,7 @@ struct s_havok_relative_box_transform
 };
 
 // a point placed by a transform
-inline __m128 transform_point_306b90(s_havok_relative_box_transform const *transform, __m128 const *point)
+inline __m128 havok_box_face_transform_point(s_havok_relative_box_transform const *transform, __m128 const *point)
 {
 	__m128 const p = *point;
 	__m128 const z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
@@ -41,7 +41,7 @@ struct s_havok_box_face_candidate
 	unsigned short axis;
 };
 
-inline __m128 spread_306d00(__m128 const single)
+inline __m128 havok_box_face_splat_first(__m128 const single)
 {
 	return _mm_shuffle_ps(single, single, 0);
 }
@@ -85,14 +85,14 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	float const side_value = face->side;
 	__m128 const zero = _mm_set_ss(0.0f);
 	__m128 const tiny = _mm_set_ss(1e-5f);
-	__m128 const positive = _mm_cmpgt_ps(second_frame_center_offset, spread_306d00(zero));
+	__m128 const positive = _mm_cmpgt_ps(second_frame_center_offset, havok_box_face_splat_first(zero));
 	__m128 const negative_tiny = {-1e-5f, -1e-5f, -1e-5f, 0.0f};
-	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, spread_306d00(tiny)), _mm_andnot_ps(positive, negative_tiny));
-	__m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(splat_306b90(side_value), nudge));
+	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(tiny)), _mm_andnot_ps(positive, negative_tiny));
+	__m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(havok_box_face_broadcast_side(side_value), nudge));
 	__m128 &kept = signs;
 	kept = _mm_and_ps(kept, *(__m128 const *)g_havok_vector_sign_mask);
 	normal = _mm_xor_ps(normal, signs);
-	face->first_frame_normal = transform_point_306b90(&transform, &face->second_frame_normal);
+	face->first_frame_normal = havok_box_face_transform_point(&transform, &face->second_frame_normal);
 }
 
 // Selects the corner of the first box facing a given face of the second and locates it in both frames.
@@ -113,11 +113,11 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	}
 	__m128 const zero = _mm_set_ss(0.0f);
 	__m128 const tiny = _mm_set_ss(-1e-5f);
-	__m128 const positive = _mm_cmpgt_ps(first_frame_center_offset, spread_306d00(zero));
+	__m128 const positive = _mm_cmpgt_ps(first_frame_center_offset, havok_box_face_splat_first(zero));
 	__m128 const scale = _mm_set_ss(-face->side);
 	__m128 const positive_tiny = {1e-5f, 1e-5f, 1e-5f, 0.0f};
-	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, spread_306d00(tiny)), _mm_andnot_ps(positive, positive_tiny));
-	__m128 push = _mm_mul_ps(spread_306d00(scale), nudge);
+	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(tiny)), _mm_andnot_ps(positive, positive_tiny));
+	__m128 push = _mm_mul_ps(havok_box_face_splat_first(scale), nudge);
 	__m128 &push_kept = push;
 	__m128 const signs = _mm_and_ps(_mm_add_ps(axis_direction, push_kept), *(__m128 const *)g_havok_vector_sign_mask);
 	__m128 const normal = _mm_xor_ps(face->first_frame_normal, signs);

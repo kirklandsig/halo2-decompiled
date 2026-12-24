@@ -1,5 +1,5 @@
-#ifndef REGISTRY_REFERENCE_31B9E0_H
-#define REGISTRY_REFERENCE_31B9E0_H
+#ifndef HAVOK_NAMED_REFERENCE_H
+#define HAVOK_NAMED_REFERENCE_H
 #include "counted_reference_objects.h"
 #include "reference_name_registry.h"
 

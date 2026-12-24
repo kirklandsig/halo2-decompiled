@@ -2,7 +2,7 @@
 // Havok (third-party physics library): returns the address of the member
 // at offset 8; its three arguments are unused.
 
-#include "contact_manager_30c3b0.h"
+#include "havok_null_contacts.h"
 
 // Returns the same embedded null contact manager for every body pair.
 // @retail 0x30c720

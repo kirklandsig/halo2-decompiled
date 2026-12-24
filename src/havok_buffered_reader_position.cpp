@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "buffered_reader_2d9c00.h"
+#include "havok_buffered_reader.h"
 
 // @retail 0x2d9a20
 s_havok_stream_status c_havok_buffered_reader::status()

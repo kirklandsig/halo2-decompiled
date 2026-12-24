@@ -4,7 +4,7 @@
 // side's triangle is kept alone; otherwise the closest pair of edges is
 // found and each triangle loses the corner off its closest edge.
 #include <xmmintrin.h>
-#include "point_triangle_308d90.h"
+#include "havok_triangle_distance.h"
 
 // the corner before each corner of a triangle, then the one after (from +2)
 

@@ -1,6 +1,6 @@
-#ifndef CONTACT_MODIFIERS_315340_H
-#define CONTACT_MODIFIERS_315340_H
-#include "constraint_builders_314220.h"
+#ifndef HAVOK_CONTACT_MODIFIERS_H
+#define HAVOK_CONTACT_MODIFIERS_H
+#include "havok_constraint_builders.h"
 
 extern void *g_havok_unmodified_contact_table;
 extern void *g_havok_mass_scaled_contact_table;

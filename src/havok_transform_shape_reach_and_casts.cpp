@@ -6,7 +6,7 @@
 
 // a point taken into the transform's frame: the position subtracted, then the
 // transposed axes applied
-static __forceinline __m128 inverse_transform_2de9e0(s_havok_child_transform const &transform, __m128 const &point)
+static __forceinline __m128 havok_child_inverse_transform_point(s_havok_child_transform const &transform, __m128 const &point)
 {
 	__m128 offset = _mm_sub_ps(point, transform.columns[3]);
 	__m128 c0 = transform.columns[0];
@@ -135,8 +135,8 @@ c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_hav
 	s_havok_child_ray local;
 	local.filter_key = ray->filter_key;
 	local.filter = ray->filter;
-	local.from = inverse_transform_2de9e0(transform, ray->from);
-	local.to = inverse_transform_2de9e0(transform, ray->to);
+	local.from = havok_child_inverse_transform_point(transform, ray->from);
+	local.to = havok_child_inverse_transform_point(transform, ray->to);
 	c_havok_child_ray_result result;
 	((c_havok_child_shape_queries *)child)->slot_8(&result, &local, hit);
 	if (result.value)
@@ -156,9 +156,9 @@ void c_child_transform::havok_transform_shape_collect_hits(s_havok_child_ray con
 {
 	s_havok_child_ray local;
 	local.filter_key = ray->filter_key;
-	local.from = inverse_transform_2de9e0(transform, ray->from);
+	local.from = havok_child_inverse_transform_point(transform, ray->from);
 	local.filter = ray->filter;
-	local.to = inverse_transform_2de9e0(transform, ray->to);
+	local.to = havok_child_inverse_transform_point(transform, ray->to);
 	s_havok_shape_placement placement;
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;

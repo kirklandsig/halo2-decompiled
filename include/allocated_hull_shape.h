@@ -3,7 +3,7 @@
 
 #include "allocated_shape_queries.h"
 #include "convex_hull_shape.h"
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 void __cdecl havok_shape_block_free(void *block);
 
@@ -141,7 +141,7 @@ struct c_shape_arrays : c_allocated_convex_shape
 	virtual void *v3();
 	virtual long shape_kind() const { return 8; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
-	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
 	virtual s_havok_hull_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;

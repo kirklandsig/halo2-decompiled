@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a deleting destructor.
-#include "reference_base_318970.h"
+#include "havok_reference_base.h"
 
-#include "service_streams_2d8780.h"
+#include "havok_stream_services.h"
 
 // Creates the service that is called once the other services are in place.
 // @retail 0x2da270 deleting c_havok_startup_hook

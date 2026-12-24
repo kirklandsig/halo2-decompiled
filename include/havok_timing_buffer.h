@@ -1,8 +1,8 @@
-#ifndef SCRATCH_2D88A0_H
-#define SCRATCH_2D88A0_H
+#ifndef HAVOK_TIMING_BUFFER_H
+#define HAVOK_TIMING_BUFFER_H
 // Havok (third-party physics library): a scratch buffer shared through four
 // globals, owned by a reference-counted object.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 extern char *g_havok_timing_buffer_start; // start
 extern char *g_havok_timing_buffer_cursor; // cursor

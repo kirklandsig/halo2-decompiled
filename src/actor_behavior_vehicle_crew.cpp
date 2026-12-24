@@ -388,7 +388,7 @@ s_slot_handler_0 g_actor_behavior_vehicle_exit =
 {
 	0x5b, 0, 0, -2, 0, actor_behavior_vehicle_exit_trigger
 };
-static c_slot_mask_initializer initialize_mask_47ea3c(g_actor_behavior_vehicle_exit.mask, g_actor_behavior_vehicle_exit_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_exit_initialize_mask(g_actor_behavior_vehicle_exit.mask, g_actor_behavior_vehicle_exit_trigger_mask);
 
 long g_actor_behavior_vehicle_escape_trigger_mask = 0x1bfe;
 
@@ -397,7 +397,7 @@ s_slot_handler_0 g_actor_behavior_vehicle_escape =
 {
 	0x5c, 0, 0, -2, 0, actor_behavior_vehicle_escape_trigger
 };
-static c_slot_mask_initializer initialize_mask_47ea50(g_actor_behavior_vehicle_escape.mask, g_actor_behavior_vehicle_escape_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_escape_initialize_mask(g_actor_behavior_vehicle_escape.mask, g_actor_behavior_vehicle_escape_trigger_mask);
 
 s_slot_handler_2 g_actor_behavior_vehicle_halt =
 {
@@ -431,7 +431,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_combat =
 	},
 	(t_slot_proc)actor_behavior_vehicle_combat_move, actor_behavior_vehicle_combat_tick, actor_behavior_vehicle_combat_control
 };
-static c_slot_mask_initializer initialize_mask_47eb08(g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);
+static c_slot_mask_initializer actor_vehicle_combat_initialize_mask(g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);
 
 s_ai_player *ai_player_get(long player_index);
 short ai_player_index_get(long player_index);

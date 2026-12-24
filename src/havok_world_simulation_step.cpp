@@ -3,8 +3,8 @@
 // waiting to be removed: each one still in an island is removed, and the list
 // drops its reference to each; and the collision and integration parts of a
 // world's step.
-#include "growable_array_2d91d0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_growable_array.h"
+#include "havok_timer_marks.h"
 
 class hkBool
 {
@@ -222,8 +222,8 @@ public:
 };
 
 struct s_havok_saved_motion_slot;
-struct event_318700;
-void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, event_318700 *event);
+struct s_havok_post_simulation_event;
+void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event);
 void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *first, void *second);
 void callback_empty();
 
@@ -286,7 +286,7 @@ public:
 // @retail 0x30fcb0
 void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *description_)
 {
-	timer_add_2ebc80("LtSimulate");
+	havok_timer_try_append("LtSimulate");
 	{
 		state.description = *description_;
 		s_havok_step_collision_input &base = state;
@@ -311,11 +311,11 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 		islands[i]->havok_island_detect_collisions(step, &input);
 		if (island_listener != 0)
 		{
-			timer_add_2ebc80("TtIslandPostCollideCb");
+			havok_timer_try_append("TtIslandPostCollideCb");
 			collision_pass_running = false;
 			havok_island_notify_post_collision((s_havok_island_event_world *)this, islands[i], (void *)description_);
 			collision_pass_running = true;
-			timer_add_2ebc80("Et");
+			havok_timer_try_append("Et");
 		}
 	}
 	collision_pass_running = false;
@@ -336,9 +336,9 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 	{
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
 	}
-	timer_add_2ebc80("StPostCollideCB");
+	havok_timer_try_append("StPostCollideCB");
 	havok_world_notify_post_collision((s_havok_post_collision_world *)this, (void *)description_);
-	timer_add_2ebc80("lt");
+	havok_timer_try_append("lt");
 }
 
 // runs the integration part of a world's step: the step's terms set from the
@@ -349,7 +349,7 @@ void c_havok_world_stepper::function_30fcb0(s_havok_step_timing const *descripti
 // @retail 0x30fef0
 void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing const *description_)
 {
-	timer_add_2ebc80("LtSimulate");
+	havok_timer_try_append("LtSimulate");
 	description = *description_;
 	terms.scale_by(description_);
 	callback_empty();
@@ -377,9 +377,9 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 		}
 		if (integrate_listener != 0)
 		{
-			timer_add_2ebc80("TtPostIntegrateCb");
+			havok_timer_try_append("TtPostIntegrateCb");
 			havok_island_notify_post_integration((s_havok_island_event_world *)this, island, (void *)description_);
-			timer_add_2ebc80("Et");
+			havok_timer_try_append("Et");
 		}
 	}
 	if (uses_separate_islands)
@@ -413,8 +413,8 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 		}
 	}
 	released_count = 0;
-	timer_add_2ebc80("lt");
-	timer_add_2ebc80("TtPostSimulateCb");
-	havok_world_notify_post_simulation((s_havok_saved_motion_slot *)this, (event_318700 *)description_);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("lt");
+	havok_timer_try_append("TtPostSimulateCb");
+	havok_world_notify_post_simulation((s_havok_saved_motion_slot *)this, (s_havok_post_simulation_event *)description_);
+	havok_timer_try_append("Et");
 }

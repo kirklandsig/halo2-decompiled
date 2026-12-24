@@ -348,7 +348,7 @@ s_slot_handler_0 g_actor_behavior_aggression =
 {
 	0x42, 0, 0, -2, 0, actor_behavior_aggression_trigger
 };
-static c_slot_mask_initializer initialize_mask_47f7f0(g_actor_behavior_aggression.mask, g_actor_behavior_aggression_mask);
+static c_slot_mask_initializer actor_aggression_initialize_mask(g_actor_behavior_aggression.mask, g_actor_behavior_aggression_mask);
 
 s_slot_handler_0 g_actor_behavior_lone_aggression =
 {
@@ -372,7 +372,7 @@ s_slot_handler_2 g_actor_behavior_melee =
 	},
 	(t_slot_proc)actor_behavior_melee_move, 0, actor_behavior_melee_face_target
 };
-static c_slot_mask_initializer initialize_mask_47daa8(g_actor_behavior_melee.head.mask, g_actor_behavior_melee_mask);
+static c_slot_mask_initializer actor_melee_initialize_mask(g_actor_behavior_melee.head.mask, g_actor_behavior_melee_mask);
 
 long g_actor_behavior_leap_melee_mask = 0x7c0;
 
@@ -386,7 +386,7 @@ s_slot_handler_2 g_actor_behavior_leap_melee =
 	},
 	(t_slot_proc)actor_behavior_leap_melee_move, actor_behavior_leap_melee_tick, actor_behavior_leap_melee_control
 };
-static c_slot_mask_initializer initialize_mask_47daf8(g_actor_behavior_leap_melee.head.mask, g_actor_behavior_leap_melee_mask);
+static c_slot_mask_initializer actor_leap_melee_initialize_mask(g_actor_behavior_leap_melee.head.mask, g_actor_behavior_leap_melee_mask);
 
 struct s_actor_melee_slot
 {

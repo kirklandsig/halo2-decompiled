@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): sending events to the listeners of
 // each of a world's four listener arrays.
-#include "listener_world_315d20.h"
+#include "havok_event_listeners.h"
 
 // Tells world listeners that an action has joined the world and removes cleared listeners.
 // @retail 0x318010

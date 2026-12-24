@@ -1,6 +1,6 @@
 #ifndef HAVOK_CONSTRAINT_AGGREGATE_H
 #define HAVOK_CONSTRAINT_AGGREGATE_H
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 #include <xmmintrin.h>
 #include "havok_bsp_surface_keys.h"
 #include "havok_entity_listeners.h"

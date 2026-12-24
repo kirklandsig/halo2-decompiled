@@ -1,8 +1,8 @@
 #ifndef WELDED_CONTACT_ENTRIES_H
 #define WELDED_CONTACT_ENTRIES_H
 
-#include "block_2f9b40.h"
-#include "growable_array_2d91d0.h"
+#include "havok_weld_entry.h"
+#include "havok_growable_array.h"
 
 struct s_havok_weld_candidate;
 ELEMENTS_2D91D0_ALIGNED(s_havok_welds, s_havok_weld_entry_block);

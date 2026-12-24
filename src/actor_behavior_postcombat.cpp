@@ -505,7 +505,7 @@ s_slot_handler_2 g_actor_behavior_enemy_body =
 	},
 	(t_slot_proc)actor_behavior_body_visit_move, 0, actor_behavior_enemy_body_control
 };
-static c_slot_mask_initializer initialize_mask_47e210(g_actor_behavior_enemy_body.head.mask, g_actor_behavior_enemy_body_mask);
+static c_slot_mask_initializer actor_enemy_body_initialize_mask(g_actor_behavior_enemy_body.head.mask, g_actor_behavior_enemy_body_mask);
 
 long g_actor_behavior_ally_body_mask = 0x7fe;
 
@@ -519,7 +519,7 @@ s_slot_handler_2 g_actor_behavior_ally_body =
 	},
 	(t_slot_proc)actor_behavior_body_visit_move, 0, actor_behavior_64_update48
 };
-static c_slot_mask_initializer initialize_mask_47e260(g_actor_behavior_ally_body.head.mask, g_actor_behavior_ally_body_mask);
+static c_slot_mask_initializer actor_ally_body_initialize_mask(g_actor_behavior_ally_body.head.mask, g_actor_behavior_ally_body_mask);
 
 s_slot_handler_2 g_actor_behavior_regroup =
 {
@@ -550,7 +550,7 @@ s_slot_handler_1 g_actor_behavior_postcombat =
 	},
 	actor_behavior_postcombat_choose_initial, 2, g_actor_behavior_postcombat_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e300(g_actor_behavior_postcombat.head.mask, g_actor_behavior_postcombat_mask);
+static c_slot_mask_initializer actor_postcombat_initialize_mask(g_actor_behavior_postcombat.head.mask, g_actor_behavior_postcombat_mask);
 
 /* the children of slot group 0x63 */
 s_slot_child g_actor_behavior_postcombat_allies_child_table[3] =
@@ -570,7 +570,7 @@ s_slot_handler_1 g_actor_behavior_postcombat_allies =
 	},
 	actor_behavior_postcombat_choose, 3, g_actor_behavior_postcombat_allies_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e350(g_actor_behavior_postcombat_allies.head.mask, g_actor_behavior_postcombat_mask);
+static c_slot_mask_initializer actor_postcombat_allies_initialize_mask(g_actor_behavior_postcombat_allies.head.mask, g_actor_behavior_postcombat_mask);
 
 long g_actor_behavior_inspect_trigger_mask = 0x7fc;
 
@@ -579,7 +579,7 @@ s_slot_handler_0 g_actor_behavior_inspect_trigger =
 {
 	0x1c, 0, 0, -2, 0, actor_behavior_inspect_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e39c(g_actor_behavior_inspect_trigger.mask, g_actor_behavior_inspect_trigger_mask);
+static c_slot_mask_initializer actor_inspect_trigger_initialize_mask(g_actor_behavior_inspect_trigger.mask, g_actor_behavior_inspect_trigger_mask);
 
 long g_actor_behavior_grenade_probe_trigger_mask = 0x7f0;
 
@@ -588,7 +588,7 @@ s_slot_handler_0 g_actor_behavior_grenade_probe =
 {
 	0x1f, 0, 0, -2, 0, actor_behavior_grenade_probe_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e3b0(g_actor_behavior_grenade_probe.mask, g_actor_behavior_grenade_probe_trigger_mask);
+static c_slot_mask_initializer actor_grenade_probe_initialize_mask(g_actor_behavior_grenade_probe.mask, g_actor_behavior_grenade_probe_trigger_mask);
 
 long character_movement_settings_get(long index);
 void actor_update_path_location(long actor_index);

@@ -54,7 +54,7 @@ void havok_component_rigid_body_add(hkRigidBody *arg_0, s_havok_component *arg_1
 void havok_component_select_main_body(s_havok_component *arg_0, s_physics_model_owner *arg_1);
 
 /* the object's section lists, not all of them */
-static inline void object_section_lists_1d5940(s_section_lists *lists, long object_index)
+static inline void havok_component_list_active_sections(s_section_lists *lists, long object_index)
 {
  physics_model_build_node_section_lists(lists, object_index, false);
 }
@@ -75,7 +75,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *arg_0, bool a
   arg_1 = true;
  if (object_model_bind_transforms((s_physics_node_matrices *)&local_3, arg_0->object_index))
  {
-  object_section_lists_1d5940((s_section_lists *)&local_6, arg_0->object_index);
+  havok_component_list_active_sections((s_section_lists *)&local_6, arg_0->object_index);
   s_havok_model_body_tables *local_8 = (s_havok_model_body_tables *)local_3.physics_model;
   memset(local_2, 0, sizeof(local_2));
   for (long local_9 = 0; local_9 < local_8->rigid_body_count; ++local_9)

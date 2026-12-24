@@ -692,7 +692,7 @@ bool weapon_is_starting_staged_reload(long weapon_index, short magazine_index)
 	return weapon->magazines[magazine_index].state == 2;
 }
 
-static inline s_weapon *weapon_get_102e10(long weapon_index)
+static inline s_weapon *weapon_get_unchecked(long weapon_index)
 {
 	long index = weapon_index & 0xffff;
 	s_weapon_header *headers = (s_weapon_header *)g_object_headers->data;
@@ -703,14 +703,14 @@ static inline s_weapon *weapon_get_102e10(long weapon_index)
 // @retail 0x102e10
 void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 {
-	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	s_weapon_trigger_definition *trigger_settings = &definition->triggers[trigger_index];
 
 	if (trigger_settings->charging_time > 0.0f)
 	{
 		long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_settings->charging_time);
-		weapon = weapon_get_102e10(weapon_index);
+		weapon = weapon_get_unchecked(weapon_index);
 		weapon->triggers[trigger_index].state = 4;
 		weapon->triggers[trigger_index].timer = (short)ticks;
 	}
@@ -722,10 +722,10 @@ void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 			s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
 			barrel->is_fire_requested = true;
 		}
-		weapon = weapon_get_102e10(weapon_index);
+		weapon = weapon_get_unchecked(weapon_index);
 		weapon->triggers[trigger_index].state = 0;
 		weapon->triggers[trigger_index].timer = 0;
-		s_weapon_trigger *trigger = &weapon_get_102e10(weapon_index)->triggers[trigger_index];
+		s_weapon_trigger *trigger = &weapon_get_unchecked(weapon_index)->triggers[trigger_index];
 		trigger->has_detected_press = false;
 		trigger->has_detected_hold = false;
 	}
@@ -915,7 +915,7 @@ void weapon_animation_clear(long weapon_index)
    two weapons (0x101f20 and 0xcd660, inlined) */
 static inline long weapon_inventory_unit_get(long weapon_index)
 {
-	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	long result = NONE;
 
 	if (TEST_FIELD_BIT(weapon->in_inventory) && weapon->unit_index != NONE)
@@ -963,7 +963,7 @@ static __forceinline void weapon_magazine_rounds_unloaded(s_weapon *weapon, long
 long weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weapon_only)
 {
 	long rounds = 0;
-	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	long magazine_offset = magazine_index * sizeof(s_weapon_magazine);
 	bool infinite = weapon_has_infinite_ammunition(weapon_index);
 	{
@@ -989,7 +989,7 @@ long weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weap
 
 			if (other_index != NONE && other_index != weapon_index)
 			{
-				s_weapon *other = weapon_get_102e10(other_index);
+				s_weapon *other = weapon_get_unchecked(other_index);
 				if (other->definition_index == weapon->definition_index)
 				{
 					weapon_magazine_rounds_unloaded(other, magazine_index, infinite, rounds);
@@ -1934,7 +1934,7 @@ static inline bool unit_dual_wielding(long unit_index)
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 {
 	bool result = false;
-	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	s_weapon *weapon = weapon_get_unchecked(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	long i;
 
@@ -3396,7 +3396,7 @@ PRIVATE __forceinline void weapon_trigger_barrel(long weapon_index, short barrel
 // @retail 0xfdfb0
 bool __stdcall weapon_tick(long weapon_index)
 {
-    s_weapon *weapon = weapon_get_102e10(weapon_index);
+    s_weapon *weapon = weapon_get_unchecked(weapon_index);
     s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
     bool dual = weapon_is_dual_wielded(weapon_index);
     long unit_index = weapon_get_owner_unit_index(weapon_index);
@@ -4072,8 +4072,8 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
             real upper = WEAPON_REAL_AT(barrel_definition, 0x44) * 0.01745329238474369f;
             real angle = random_real_between(&seed, NULL, 0, lower, upper);
             real turn = random_real_between(&seed, NULL, 0, 0.0f, 6.2831854820251465f);
-            rotate_vector_170d70(&axis, &direction, (real)sin(turn), (real)cos(turn));
-            rotate_vector_170d70(&direction, &axis, (real)sin(angle), (real)cos(angle));
+            vector3f_rotate_about_axis(&axis, &direction, (real)sin(turn), (real)cos(turn));
+            vector3f_rotate_about_axis(&direction, &axis, (real)sin(angle), (real)cos(angle));
         }
         long projectile_index;
         short projectile_count;

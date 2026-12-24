@@ -6691,7 +6691,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 #endif
 
 		predicted = local_current_direction;
-		rotate_vector_170d70(&predicted, &axis, (real)sin(angle), (real)cos(angle));
+		vector3f_rotate_about_axis(&predicted, &axis, (real)sin(angle), (real)cos(angle));
 		vector2f predicted_angles;
 		vector3f_get_yaw_and_pitch(&predicted_angles, &predicted);
 #if GAME_BUILD

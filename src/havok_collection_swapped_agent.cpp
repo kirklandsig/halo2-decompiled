@@ -2,10 +2,10 @@
 // Havok (third-party physics library): destroys an object holding a value and
 // an array of 8-byte elements, releasing the storage unless the array does
 // not own it.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
-#include "keyed_list_2ec680.h"
-#include "agent_table_2e5d50.h"
+#include "havok_collection_agent.h"
+#include "havok_agent_table.h"
 #if GAME_BUILD // for the three slots below
 #include "havok_flip_collectors.h"
 #endif
@@ -248,14 +248,14 @@ void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side co
 void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_collection_agent_create_swapped;
-	handlers.handler[1] = (handler_2e5d50)havok_collection_query_penetrations_swapped;
-	handlers.handler[2] = (handler_2e5d50)havok_collection_query_closest_points_swapped;
-	handlers.handler[3] = (handler_2e5d50)havok_collection_query_linear_cast_swapped;
+	handlers.handler[0] = (s_havok_agent_callback)havok_collection_agent_create_swapped;
+	handlers.handler[1] = (s_havok_agent_callback)havok_collection_query_penetrations_swapped;
+	handlers.handler[2] = (s_havok_agent_callback)havok_collection_query_closest_points_swapped;
+	handlers.handler[3] = (s_havok_agent_callback)havok_collection_query_linear_cast_swapped;
 	table->havok_agent_table_register_pair(&handlers, -1, 2);
-	handlers.handler[0] = (handler_2e5d50)havok_collection_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_collection_query_penetrations;
-	handlers.handler[2] = (handler_2e5d50)havok_collection_query_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_collection_query_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_collection_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_collection_query_penetrations;
+	handlers.handler[2] = (s_havok_agent_callback)havok_collection_query_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_collection_query_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 2, -1);
 }

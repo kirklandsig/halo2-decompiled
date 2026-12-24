@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): makes a new object for a pair of
 // shapes given the other way round, whose second holds a number of parts.
-#include "parts_agent_2f8ff0.h"
-#include "agent_table_2e5d50.h"
+#include "havok_multiray_agents.h"
+#include "havok_agent_table.h"
 
 // Creates the agent of a convex shape and a multiray shape, in that order.
 // @retail 0x2f9660
@@ -29,14 +29,14 @@ void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *in
 void __cdecl havok_multiray_convex_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_convex_multiray_agent_create;
-	handlers.handler[1] = (handler_2e5d50)callback_empty;
-	handlers.handler[2] = (handler_2e5d50)havok_convex_multiray_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_convex_multiray_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_convex_multiray_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)callback_empty;
+	handlers.handler[2] = (s_havok_agent_callback)havok_convex_multiray_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_convex_multiray_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 1, 12);
-	handlers.handler[0] = (handler_2e5d50)havok_multiray_convex_agent_create;
-	handlers.handler[1] = (handler_2e5d50)callback_empty;
-	handlers.handler[2] = (handler_2e5d50)havok_multiray_convex_closest_points;
-	handlers.handler[3] = (handler_2e5d50)havok_pair_linear_cast;
+	handlers.handler[0] = (s_havok_agent_callback)havok_multiray_convex_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)callback_empty;
+	handlers.handler[2] = (s_havok_agent_callback)havok_multiray_convex_closest_points;
+	handlers.handler[3] = (s_havok_agent_callback)havok_pair_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 12, 1);
 }

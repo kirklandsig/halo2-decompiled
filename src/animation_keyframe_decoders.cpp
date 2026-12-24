@@ -24,8 +24,8 @@ char __stdcall function_28d170(
 	return 0;
 }
 
-typedef char (__stdcall *t_function_28d170)(long, long, long, long);
-t_function_28d170 g_codec_noop = function_28d170;
+typedef char (__stdcall *t_animation_codec_callback)(long, long, long, long);
+t_animation_codec_callback g_codec_noop = function_28d170;
 
 /* byte keyframe codecs: the rotation of the node at the whole frame,
    blended between the keys around it */

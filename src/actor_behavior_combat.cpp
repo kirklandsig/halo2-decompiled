@@ -454,7 +454,7 @@ s_slot_handler_1 g_actor_behavior_combat =
 	},
 	actor_behavior_combat_choose, 27, g_actor_behavior_combat_child_table
 };
-static c_slot_mask_initializer initialize_mask_47de20(g_actor_behavior_combat.head.mask, g_actor_behavior_combat_mask);
+static c_slot_mask_initializer actor_combat_initialize_mask(g_actor_behavior_combat.head.mask, g_actor_behavior_combat_mask);
 
 long g_actor_behavior_ranged_attack_mask = 0x17f8;
 
@@ -468,7 +468,7 @@ s_slot_handler_2 g_actor_behavior_ranged_attack =
 	},
 	(t_slot_proc)actor_behavior_ranged_attack_move, actor_behavior_ranged_attack_tick, actor_behavior_ranged_attack_control
 };
-static c_slot_mask_initializer initialize_mask_47de70(g_actor_behavior_ranged_attack.head.mask, g_actor_behavior_ranged_attack_mask);
+static c_slot_mask_initializer actor_ranged_attack_initialize_mask(g_actor_behavior_ranged_attack.head.mask, g_actor_behavior_ranged_attack_mask);
 
 struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;

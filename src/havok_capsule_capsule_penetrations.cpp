@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): queries between the two sides of a
 // pair passed on to the function that runs them, with the sides changed.
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 
 void __cdecl havok_capsule_capsule_penetrations(void const *a, void const *b, void const *input, void *collector);
 

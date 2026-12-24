@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): copying an object's settings into a
 // description and back.
-#include "description_312430.h"
+#include "havok_world_object_descriptions.h"
 #include "havok_components.h"
 
 ELEMENTS_2D91D0(s_havok_entity_property_array, s_havok_entity_property);

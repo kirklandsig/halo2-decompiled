@@ -287,4 +287,4 @@ s_slot_handler_2x g_actor_behavior_cover_regroup =
 	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_release_true, slot_release_nothing, actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_invite,
 	2, 3, 4.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47eda8(g_actor_behavior_cover_regroup.base.head.mask, g_actor_behavior_cover_regroup_mask);
+static c_slot_mask_initializer actor_cover_regroup_initialize_mask(g_actor_behavior_cover_regroup.base.head.mask, g_actor_behavior_cover_regroup_mask);

@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): a pair that tells both sides about
 // each other, and calls passed on to a listener.
-#include "reference_counted_2d88a0.h"
-#include "agent_table_2e5d50.h"
+#include "havok_referenced_objects.h"
+#include "havok_agent_table.h"
 
 class c_havok_phantom_overlap_listener
 {
@@ -241,8 +241,8 @@ static void __cdecl havok_phantom_ignore_linear_cast(void)
 void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (handler_2e5d50)havok_phantom_agent_create;
-	handlers.handler[1] = (handler_2e5d50)havok_phantom_query_penetrations;
+	handlers.handler[0] = (s_havok_agent_callback)havok_phantom_agent_create;
+	handlers.handler[1] = (s_havok_agent_callback)havok_phantom_query_penetrations;
 	handlers.handler[2] = havok_phantom_ignore_closest_points;
 	handlers.handler[3] = havok_phantom_ignore_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 22, -1);

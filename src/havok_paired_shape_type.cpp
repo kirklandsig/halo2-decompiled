@@ -4,7 +4,7 @@
 #include "descriptor_callbacks.h"
 #include "paired_shape.h"
 #include "shape_bounds_projection.h"
-#include "word_holder_2df1f0.h"
+#include "shape_user_value.h"
 
 extern descriptor_callback const g_havok_paired_shape_callback_table[6];
 struct s_havok_shape_base_type;

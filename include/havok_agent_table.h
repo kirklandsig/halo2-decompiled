@@ -1,11 +1,11 @@
-#ifndef AGENT_TABLE_2E5D50_H
-#define AGENT_TABLE_2E5D50_H
+#ifndef HAVOK_AGENT_TABLE_H
+#define HAVOK_AGENT_TABLE_H
 // Havok (third-party physics library): the table of handlers for pairs of
 // shape types (0x2e5990 resets it). Registering a set of four handlers for a
 // pair drops any earlier registration of the same pair, records the new one
 // (with the flag 0x2e5a10 sets) and then installs it (0x2e5a90).
-#include "growable_array_2d91d0.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_growable_array.h"
+#include "havok_sized_reference.h"
 #include "physics_allocator.h"
 
 struct s_havok_agent_override_check
@@ -15,12 +15,12 @@ struct s_havok_agent_override_check
  s_havok_agent_override_check(s_havok_agent_override_check const &other) : checks_overrides(other.checks_overrides) {}
 };
 
-typedef void (__cdecl *handler_2e5d50)(void);
+typedef void (__cdecl *s_havok_agent_callback)(void);
 
 // the four handlers registered together for a pair of shape types
 struct s_havok_agent_callbacks
 {
-	handler_2e5d50 handler[4];
+	s_havok_agent_callback handler[4];
 };
 
 struct s_havok_agent_registration
@@ -111,7 +111,7 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 		c_sized_reference_base *response_objects[8][8];
 	};
 	unsigned long type_mask[32];
-	handler_2e5d50 handler_tables[4][32][32];
+	s_havok_agent_callback handler_tables[4][32][32];
 	s_havok_agent_pair_record pair_records[32][32];
 	unsigned char has_installed_agents;
 	unsigned char checks_overrides;

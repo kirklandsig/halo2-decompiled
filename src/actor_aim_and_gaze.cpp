@@ -480,7 +480,7 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 	return 0.f;
 }
 
-void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
+void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/game_time_and_random.cpp */
 
 /* collision_trace_line fills 0x5c bytes, all of them in the shared result type
    (include/actor_shared_records.h); this file reads them through this
@@ -509,8 +509,8 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 		real yaw = random_real_between(seed, __FILE__, __LINE__, yaw_lower, yaw_upper);
 		real pitch = random_real_between(seed, __FILE__, __LINE__, pitch_lower, pitch_upper);
 		vector3f candidate = *forward;
-		rotate_vector_146320(&candidate, &pitch_axis, (real)sin(pitch), (real)cos(pitch));
-		rotate_vector_146320(&candidate, g_real_math_up3d, (real)sin(yaw), (real)cos(yaw));
+		vector3d_apply_axis_rotation(&candidate, &pitch_axis, (real)sin(pitch), (real)cos(pitch));
+		vector3d_apply_axis_rotation(&candidate, g_real_math_up3d, (real)sin(yaw), (real)cos(yaw));
 		if (test_collision)
 		{
 			s_collision_trace_buffer collision;
@@ -970,7 +970,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 						directions[i] = *facing;
 						real fraction = 1.f;
 						real angle = (real)i * 0.785398185f;
-						rotate_vector_146320(&directions[i], g_real_math_up3d, (real)sin(angle), (real)cos(angle));
+						vector3d_apply_axis_rotation(&directions[i], g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 						path_trace_sectors(actor->location.sector_index, NULL, &trace, pathfinding,
 							origin, NONE, &directions[i], 5.f, 0);
 						blocked = *(byte *)&trace.blocked != 0;

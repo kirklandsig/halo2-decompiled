@@ -1,5 +1,5 @@
-#ifndef JOINT_DESCRIPTIONS_312920_H
-#define JOINT_DESCRIPTIONS_312920_H
+#ifndef HAVOK_JOINT_DESCRIPTIONS_H
+#define HAVOK_JOINT_DESCRIPTIONS_H
 #include "havok_constraint_types.h"
 
 // The game's joint snapshots have the same description layouts as the

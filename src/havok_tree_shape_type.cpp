@@ -7,7 +7,7 @@
 #include <string.h>
 #include "tag_shape_tree.h"
 #include "shape_bounds_projection.h"
-#include "shape_collection_2fbcc0.h"
+#include "havok_shape_collection.h"
 
 extern descriptor_callback const g_havok_tree_shape_callback_table[6];
 struct s_havok_shape_reference_type;

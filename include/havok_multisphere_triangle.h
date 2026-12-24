@@ -1,6 +1,6 @@
-#ifndef TRIANGLE_TERMS_2F7B20_H
-#define TRIANGLE_TERMS_2F7B20_H
-#include "pair_agents_2eab70.h"
+#ifndef HAVOK_MULTISPHERE_TRIANGLE_H
+#define HAVOK_MULTISPHERE_TRIANGLE_H
+#include "havok_agent_queries.h"
 #include "shape_pair_queries.h"
 #include <stddef.h>
 #include <xmmintrin.h>

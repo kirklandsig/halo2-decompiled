@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-#include "joined_groups_3720a0.h"
+#include "havok_island_groups.h"
 
 inline void havok_island_indices_reserve(s_havok_growable_array *array, long count)
 {

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): setting a value through its
 // reciprocal.
 
-#include "motion_31ad80.h"
+#include "havok_diagonal_motion.h"
 
 // @retail 0x31aaa0
 void c_havok_diagonal_inertia_motion::set_mass(float value)

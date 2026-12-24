@@ -1,5 +1,5 @@
-#ifndef TIMER_MARK_2EBC80_H
-#define TIMER_MARK_2EBC80_H
+#ifndef HAVOK_TIMER_MARKS_H
+#define HAVOK_TIMER_MARKS_H
 // Havok (third-party physics library): marks added to a timing stream that
 // shares the scratch buffer's cursor and limit (include/havok_timing_buffer.h).
 
@@ -14,7 +14,7 @@ struct s_havok_timer_mark
 	long field_8;
 };
 
-__forceinline void timer_append_2ebc80(char const *label)
+__forceinline void havok_timer_append_unchecked(char const *label)
 {
  s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
  mark->label = label;
@@ -27,9 +27,9 @@ __forceinline void timer_append_2ebc80(char const *label)
  mark->time = time;
  g_havok_timing_buffer_cursor = (char *)(mark + 1);
 }
-__forceinline void timer_add_2ebc80(char const *label)
+__forceinline void havok_timer_try_append(char const *label)
 {
  if (g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit)
-  timer_append_2ebc80(label);
+  havok_timer_append_unchecked(label);
 }
 #endif

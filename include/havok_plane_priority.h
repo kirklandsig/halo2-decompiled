@@ -1,5 +1,5 @@
-#ifndef SEARCH_FLAG_3037A0_H
-#define SEARCH_FLAG_3037A0_H
+#ifndef HAVOK_PLANE_PRIORITY_H
+#define HAVOK_PLANE_PRIORITY_H
 // Havok: the flag 0x3037a0 takes for whether the triangle's own plane is
 // tested first. Retail passes it as a small object built at the call (its
 // callers construct it in place), not as a plain bool.

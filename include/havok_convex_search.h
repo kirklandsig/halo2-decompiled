@@ -1,5 +1,5 @@
-#ifndef CONVEX_SEARCH_3048A0_H
-#define CONVEX_SEARCH_3048A0_H
+#ifndef HAVOK_CONVEX_SEARCH_H
+#define HAVOK_CONVEX_SEARCH_H
 // Havok (third-party physics library): the search for the closest points of
 // two convex shapes, run from a pair's search state, with its working state
 // kept on the caller's stack.

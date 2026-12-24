@@ -1,11 +1,11 @@
-#ifndef ERROR_HANDLER_2D8030_H
-#define ERROR_HANDLER_2D8030_H
+#ifndef HAVOK_DEFAULT_ERROR_HANDLER_H
+#define HAVOK_DEFAULT_ERROR_HANDLER_H
 // Havok (third-party physics library): the bookkeeping of its default error
 // handler (vtable 0x411da4): counts of reports per source location, and the
 // report ids switched off.
-#include "growable_array_2d91d0.h"
-#include "sized_reference_a9ef0.h"
-#include "stream_holder_2d8e70.h"
+#include "havok_growable_array.h"
+#include "havok_sized_reference.h"
+#include "havok_text_stream.h"
 
 // compares two strings ignoring the case of ASCII letters: <0, 0 or >0
 int __cdecl havok_string_compare_ignore_case(char const *left, char const *right);
@@ -100,9 +100,9 @@ public:
 	s_havok_silenced_report_ids silenced;
 
 	// reports at three levels, unless silenced
-	virtual void report_2d8030(char const *title, long id, char const *message, char const *file, long line);
+	virtual void havok_error_handler_report_level2(char const *title, long id, char const *message, char const *file, long line);
 	virtual void havok_error_handler_report_error(char const *title, long id, char const *message, char const *file, long line);
-	virtual void report_2d8330(char const *title, long id, char const *message, char const *file, long line);
+	virtual void havok_error_handler_report_level3(char const *title, long id, char const *message, char const *file, long line);
 	// switches report `id` on or off
 	virtual void set_enabled(long id, bool enabled);
 	virtual s_havok_boolean_flag havok_error_handler_is_report_enabled(long id);

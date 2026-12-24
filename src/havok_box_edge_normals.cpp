@@ -6,7 +6,7 @@
 
 /* the sign mask retail keeps once at 0x4124a0 (defined in src/havok_triangle_distance_queries.cpp) */
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-#define sign_mask_306e70 g_havok_vector_sign_mask
+#define havok_box_normal_sign_mask g_havok_vector_sign_mask
 
 struct s_havok_edge_axis_pair
 {
@@ -43,7 +43,7 @@ void c_havok_box_edge_normals::havok_box_orient_edge_normal(s_havok_edge_axis_pa
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	if (dot < 0.0f)
 	{
-		normal = _mm_xor_ps(normal, *(__m128 const *)sign_mask_306e70);
+		normal = _mm_xor_ps(normal, *(__m128 const *)havok_box_normal_sign_mask);
 	}
 	__m128 row0 = axes[0];
 	__m128 row1 = axes[1];

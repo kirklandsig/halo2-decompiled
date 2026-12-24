@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a query between the two sides of a
 // pair run with the sides the other way round.
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 
 // Passes on a filter update when the transform shape is the second one.
 // @retail 0x2ed4c0

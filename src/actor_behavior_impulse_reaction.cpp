@@ -111,4 +111,4 @@ s_slot_handler_2 g_actor_behavior_impulse_reaction =
 	},
 	0, actor_behavior_impulse_tick, actor_behavior_impulse_shake_set_pose
 };
-static c_slot_mask_initializer initialize_mask_47e7f8(g_actor_behavior_impulse_reaction.head.mask, g_actor_behavior_impulse_mask);
+static c_slot_mask_initializer actor_impulse_reaction_initialize_mask(g_actor_behavior_impulse_reaction.head.mask, g_actor_behavior_impulse_mask);

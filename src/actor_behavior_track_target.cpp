@@ -102,7 +102,7 @@ s_slot_handler_2 g_actor_behavior_track_target ={
 	},
 	(t_slot_proc)actor_behavior_tracking_move, 0, actor_behavior_tracking_trail_aim
 };
-static c_slot_mask_initializer initialize_mask_47e080(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
+static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
 
 short __stdcall ai_rate_line_of_sight(short type, point3f const *origin, point3f const *point, short team,
 	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *arg_9);

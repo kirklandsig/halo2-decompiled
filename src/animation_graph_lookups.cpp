@@ -975,7 +975,7 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 	return false;
 }
 
-static inline void cross_product3d_1dd290(vector3f const *a, vector3f const *b, vector3f *result)
+static inline void animation_mirror_cross_product(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - a->k * b->j;
 	result->j = a->k * b->i - a->i * b->k;
@@ -1024,7 +1024,7 @@ void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matr
 				up.j = 0.0f - up.j;
 				vector3f const *mirrored_forward = &forward;
 				matrix.forward = forward;
-				cross_product3d_1dd290(&up, mirrored_forward, &matrix.left);
+				animation_mirror_cross_product(&up, mirrored_forward, &matrix.left);
 				matrix.up = up;
 				matrix.position = position;
 			}
@@ -1043,7 +1043,7 @@ void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matr
 }
 
 /* the animation at (item, index) of a weapon type's set, or none */
-static inline c_animation_in_graph animation_find_in_type_1dc790(s_graph_weapon_type *weapon_type_entry, long set,
+static inline c_animation_in_graph animation_weapon_set_find_clip(s_graph_weapon_type *weapon_type_entry, long set,
 	long item_index, long animation_index)
 {
 	c_animation_in_graph animation_id;
@@ -1083,7 +1083,7 @@ c_animation_in_graph s_graph_tag::animation_find(long mode, long weapon_class, l
 		bool found = false;
 		while (!found && weapon_type_entry)
 		{
-			result = animation_find_in_type_1dc790(weapon_type_entry, set, item_index, animation_index);
+			result = animation_weapon_set_find_clip(weapon_type_entry, set, item_index, animation_index);
 			if (result.index != NONE)
 			{
 				found = true;

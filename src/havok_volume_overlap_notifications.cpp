@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): telling every listener, from the
 // last, about an event.
-#include "description_312430.h"
+#include "havok_world_object_descriptions.h"
 #include <xmmintrin.h>
 
 class c_havok_volume_overlap_list;

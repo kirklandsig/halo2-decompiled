@@ -1,11 +1,11 @@
-#ifndef CONTACT_QUERY_BOUNDS_30B480_H
-#define CONTACT_QUERY_BOUNDS_30B480_H
+#ifndef HAVOK_BOUNDS_VOLUME_H
+#define HAVOK_BOUNDS_VOLUME_H
 // Havok (third-party physics library): the axis-aligned box volume that
 // contact queries add to the world, and what it is built from.
 #include "contact_volume_slots.h"
-#include "listened_object_315950.h"
-#include "growable_array_2d91d0.h"
-#include "listeners_30af20.h"
+#include "observed_query_volume.h"
+#include "havok_growable_array.h"
+#include "havok_overlap_listeners.h"
 #include <xmmintrin.h>
 
 
@@ -17,8 +17,8 @@ struct c_contact_query_bounds_info
 	__m128 upper;
 };
 
-struct value_30b2a0;
-ELEMENTS_2D91D0(s_havok_overlaps, value_30b2a0 *);
+struct s_havok_bounds_volume_body;
+ELEMENTS_2D91D0(s_havok_overlaps, s_havok_bounds_volume_body *);
 
 struct c_query_body_list : public s_havok_overlaps
 {
@@ -27,7 +27,7 @@ struct c_query_body_list : public s_havok_overlaps
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			value_30b2a0 **block = data;
+			s_havok_bounds_volume_body **block = data;
 			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(*block), 0x12);
 		}
 	}
@@ -46,8 +46,8 @@ public:
 	virtual void v4(unsigned long) {}
 	virtual long kind() { return 0; }
 	virtual void get_bounds(__m128 *out) const;
-	virtual void add_body(void *body, bool check) { havok_bounds_volume_add_body((value_30b2a0 *)body, check); }
-	void havok_bounds_volume_add_body(value_30b2a0 *value, bool check);
+	virtual void add_body(void *body, bool check) { havok_bounds_volume_add_body((s_havok_bounds_volume_body *)body, check); }
+	void havok_bounds_volume_add_body(s_havok_bounds_volume_body *value, bool check);
 	virtual void remove_body(void *body);
 	virtual void slot_9() {}
 

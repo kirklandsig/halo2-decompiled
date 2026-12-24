@@ -2,12 +2,12 @@
 // Havok (third-party physics library): creation functions for small objects
 // holding a value (their fourth argument) and a 16-bit index that starts at
 // -1.
-#include "reference_counted_2d88a0.h"
-#include "timer_mark_2ebc80.h"
+#include "havok_referenced_objects.h"
+#include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
 
-#include "sphere_pair_2ef970.h"
+#include "sphere_pair_agent.h"
 
 // Creates the agent that keeps the contact of two spheres, with no contact id yet.
 // @retail 0x2ef970
@@ -116,24 +116,24 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 // @retail 0x2ef9a0
 void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
 {
-	timer_add_2ebc80("TtSphereSphere");
+	havok_timer_try_append("TtSphereSphere");
 	s_havok_sphere_contact_point contact(a, b);
 	if (havok_sphere_sphere_get_contact(a, b, input, contact))
 	{
 		collector->add_contact(&contact);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // Passes the contact of two spheres within the tolerance to the collector.
 // @retail 0x2efb10
 void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
 {
-	timer_add_2ebc80("TtSphereSphere");
+	havok_timer_try_append("TtSphereSphere");
 	s_havok_sphere_contact_point contact(a, b);
 	if (havok_sphere_sphere_get_contact(a, b, input, contact))
 	{
 		collector->add_contact(&contact);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

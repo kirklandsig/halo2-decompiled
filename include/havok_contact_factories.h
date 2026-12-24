@@ -1,10 +1,10 @@
-#ifndef OWNED_REFERENCE_318B90_H
-#define OWNED_REFERENCE_318B90_H
+#ifndef HAVOK_CONTACT_FACTORIES_H
+#define HAVOK_CONTACT_FACTORIES_H
 // Havok (third-party physics library): two reference-counted objects (vtables
 // 0x415060 and 0x41506c) that keep the object they were made for; their
 // blocks come from the allocator with tag 0x1d, and their deleting destructor
 // is the one 0x30c3b0 shares.
-#include "reference_base_318970.h"
+#include "havok_reference_base.h"
 
 class c_havok_simple_contact_manager;
 class c_havok_contact_constraint_manager;

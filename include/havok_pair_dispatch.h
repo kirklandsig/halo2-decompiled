@@ -1,9 +1,9 @@
-#ifndef SLOT_TABLE_372A40_H
-#define SLOT_TABLE_372A40_H
+#ifndef HAVOK_PAIR_DISPATCH_H
+#define HAVOK_PAIR_DISPATCH_H
 // Havok (third-party physics library): a table of 64 slots that all start out
 // pointing at the empty object it keeps after them (0x372a40 builds it); its
 // blocks come from the allocator with tag 0x22.
-#include "holder_30dc80.h"
+#include "pair_island_recorder.h"
 
 void __cdecl havok_pair_dispatch_table_free(void *block);
 
@@ -36,12 +36,12 @@ public:
 
 	c_havok_pair_dispatch_table();
 	~c_havok_pair_dispatch_table();
-	void store_slot_372a40(int index, void *value)
+	void havok_broadphase_set_pair_listener(int index, void *value)
 	{
 		slots[index >> 3][index & 7] = value;
 	}
 };
 
 typedef char assert_slot_table_allocation[sizeof(c_havok_pair_dispatch_table) == 0x104 ? 1 : -1];
-typedef c_havok_pair_dispatch_table helper_3728b0;
+typedef c_havok_pair_dispatch_table c_havok_pair_listener_table;
 #endif

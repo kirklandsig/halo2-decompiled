@@ -331,7 +331,7 @@ void game_engine_add_player_statistic(long player_index, long counter, s_statbor
 	long field, long delta, bool by_team)
 {
 	long index = player_index & 0xffff;
-	((s_object_values *)statistics)->values[index][field] = (short)PIN_126660(((s_object_values *)statistics)->values[index][field] + (short)delta, -30000, 30000);
+	((s_object_values *)statistics)->values[index][field] = (short)CLAMP_TO_RANGE(((s_object_values *)statistics)->values[index][field] + (short)delta, -30000, 30000);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 	if (counter != NONE) game_results_set_statistic(index, NONE, counter, ((s_object_values *)statistics)->values[index][field]);

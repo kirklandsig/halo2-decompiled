@@ -1,5 +1,5 @@
-#ifndef AXIS_SWEEP_2E1090_H
-#define AXIS_SWEEP_2E1090_H
+#ifndef HAVOK_AXIS_SWEEP_H
+#define HAVOK_AXIS_SWEEP_H
 // Havok (third-party physics library): a three-axis sweep of boxes. Each
 // box's corners are quantized to 16 bits; each axis keeps the boxes'
 // endpoints sorted, and each box records where its endpoints sit. An
@@ -7,8 +7,8 @@
 // (src/havok_sweep_all_bounds.cpp, src/havok_sweep_box_membership.cpp, which also removes a box)
 #include <xmmintrin.h>
 #include <stddef.h>
-#include "growable_array_2d91d0.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_growable_array.h"
+#include "havok_sized_reference.h"
 
 void __cdecl havok_axis_sweep_free(void *block);
 
@@ -168,12 +168,12 @@ extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[4];
 extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[4];
 extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4];
 
-inline void toggle_bit_2e1090(long *bits, long id)
+inline void havok_sweep_toggle_bit(long *bits, long id)
 {
 	bits[id >> 5] ^= 1 << (id & 31);
 }
 
-inline void clear_bit_2e1090(long *bits, long id)
+inline void havok_sweep_clear_bit(long *bits, long id)
 {
 	bits[id >> 5] &= ~(1 << (id & 31));
 }

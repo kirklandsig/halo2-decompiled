@@ -1103,7 +1103,7 @@ struct s_bitmap_tag_reference
 };
 
 /* a tag's definition from its group and index (the group is not checked here) */
-static inline void *tag_get_16eb20(dword group_tag, long tag_index)
+static inline void *bitmap_request_get_tag(dword group_tag, long tag_index)
 {
 	return g_tag_instances[tag_index & 0xffff].bytes;
 }
@@ -1126,7 +1126,7 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 
 		if (entry->bitmap_tag_index != NONE)
 		{
-			s_bitmap_tag_request_view *group = (s_bitmap_tag_request_view *)tag_get_16eb20(entry->group_tag, entry->bitmap_tag_index);
+			s_bitmap_tag_request_view *group = (s_bitmap_tag_request_view *)bitmap_request_get_tag(entry->group_tag, entry->bitmap_tag_index);
 			long bitmap_index;
 
 			for (bitmap_index = 0; bitmap_index < group->bitmap_count; bitmap_index++)
@@ -1318,7 +1318,7 @@ void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 extern transform4x3f *g_real_math_identity_matrix4x3;
 
-PRIVATE inline void transform_vector_16f570(transform4x3f const *matrix, vector3f *vector)
+PRIVATE inline void camera_observer_transform_vector(transform4x3f const *matrix, vector3f *vector)
 {
 	real x = vector->i;
 	real y = vector->j;
@@ -1334,7 +1334,7 @@ PRIVATE inline void transform_vector_16f570(transform4x3f const *matrix, vector3
 	vector->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-PRIVATE inline void transform_point_16f570(transform4x3f const *matrix, point3f *point)
+PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix, point3f *point)
 {
 	real x = point->x;
 	real y = point->y;
@@ -1392,15 +1392,15 @@ void __stdcall camera_observer_accept_command(long user_index)
 					matrix = *g_real_math_identity_matrix4x3;
 				if (previous)
 					matrix4x3_concatenate(&matrix, (transform4x3f *)(state + 0x14c), &matrix);
-				transform_point_16f570(&matrix, (point3f *)(state + 0x10c));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x134));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x140));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x180));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x1a8));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x1b4));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x1dc));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x320));
-				transform_vector_16f570(&matrix, (vector3f *)(state + 0x348));
+				camera_observer_transform_point(&matrix, (point3f *)(state + 0x10c));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x134));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x140));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x180));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x1a8));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x1b4));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x1dc));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x320));
+				camera_observer_transform_vector(&matrix, (vector3f *)(state + 0x348));
 			}
 			command = *(s_observer_command **)(state + 4);
 			*(bool *)(state + 0xb6) = (bool)((command->flags >> 6) & 1);
@@ -1567,7 +1567,7 @@ static inline bool local_user_exists(long user_index)
 }
 
 /* the location of a point, as 0x11bed0 computes it */
-static inline void location_from_point_16f280(s_location *location, point3f *point)
+static inline void camera_observer_find_location(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)
 	{
@@ -1612,7 +1612,7 @@ void __stdcall camera_observer_update_all(real dt)
 			camera_observer_apply_effects(user_index);
 			s_location location;
 
-			location_from_point_16f280(&location, (point3f *)((byte *)observer + 0xb8));
+			camera_observer_find_location(&location, (point3f *)((byte *)observer + 0xb8));
 			cluster_index = location.cluster_index;
 			if (!g_cutscene_globals || !((s_cutscene_playing_flags *)g_cutscene_globals)->active)
 			{

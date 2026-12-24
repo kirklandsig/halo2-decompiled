@@ -1,5 +1,5 @@
-#ifndef ENTITY_REGISTRY_30BEB0_H
-#define ENTITY_REGISTRY_30BEB0_H
+#ifndef HAVOK_ENTITY_REGISTRY_H
+#define HAVOK_ENTITY_REGISTRY_H
 
 // Shared registry slots following the entity deleting destructor.
 #define ENTITY_REGISTRY_30BEB0 \

@@ -1,5 +1,5 @@
-#ifndef HASH_TABLE_2D9240_H
-#define HASH_TABLE_2D9240_H
+#ifndef HAVOK_HASH_TABLE_H
+#define HAVOK_HASH_TABLE_H
 // Havok (third-party physics library): an open-addressing table of keys
 // followed by their values; an empty key slot holds 0.
 

@@ -6,7 +6,7 @@
 // moved by a tiny random offset when the hull fails.
 #include <math.h>
 #include <xmmintrin.h>
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -232,23 +232,23 @@ public:
 };
 
 // the sum of a vector's first three terms, in the first
-__forceinline __m128 sum_309b50(__m128 const &v)
+__forceinline __m128 havok_penetration_sum_xyz(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
 // three-term dot product of two vectors
-__forceinline float dot3_309b50(__m128 const &a, __m128 const &b)
+__forceinline float havok_penetration_dot3(__m128 const &a, __m128 const &b)
 {
 	float result;
-	_mm_store_ss(&result, sum_309b50(_mm_mul_ps(a, b)));
+	_mm_store_ss(&result, havok_penetration_sum_xyz(_mm_mul_ps(a, b)));
 	return result;
 }
 
 // a vector scaled to unit length
-__forceinline __m128 normalized_309b50(__m128 const &v)
+__forceinline __m128 havok_penetration_normalize(__m128 const &v)
 {
-	__m128 const sum = sum_309b50(_mm_mul_ps(v, v));
+	__m128 const sum = havok_penetration_sum_xyz(_mm_mul_ps(v, v));
 	__m128 const inverse = _mm_rsqrt_ss(sum);
 	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
 	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
@@ -257,19 +257,19 @@ __forceinline __m128 normalized_309b50(__m128 const &v)
 
 // the cross product of two vectors' first three terms
 // one point less another
-__forceinline __m128 edge_309b50(__m128 const &from, __m128 const &to)
+__forceinline __m128 havok_penetration_edge_vector(__m128 const &from, __m128 const &to)
 {
 	return _mm_sub_ps(from, to);
 }
 
 // one vector copied over another
-__forceinline __m128 &copy_309b50(__m128 &to, __m128 const &from)
+__forceinline __m128 &havok_penetration_copy_point(__m128 &to, __m128 const &from)
 {
 	to = from;
 	return to;
 }
 
-__forceinline __m128 cross_309b50(__m128 const &a, __m128 const &b)
+__forceinline __m128 havok_penetration_cross3(__m128 const &a, __m128 const &b)
 {
 	__m128 b_yzx = _mm_shuffle_ps(b, b, 0xc9);
 	__m128 a_zxy = _mm_shuffle_ps(a, a, 0xd2);
@@ -280,7 +280,7 @@ __forceinline __m128 cross_309b50(__m128 const &a, __m128 const &b)
 }
 
 // the point of the simplex's first three first-shape points with these weights
-__forceinline __m128 weighted_309b50(__m128 const *points, float const *weights)
+__forceinline __m128 havok_penetration_blend_hull_face(__m128 const *points, float const *weights)
 {
 	__m128 const w0 = _mm_set_ps1(weights[0]);
 	__m128 const second = _mm_mul_ps(_mm_set_ps1(weights[1]), points[1]);
@@ -288,7 +288,7 @@ __forceinline __m128 weighted_309b50(__m128 const *points, float const *weights)
 }
 
 // the same point from weights spread after all three are read
-__forceinline __m128 spread_weighted_309b50(__m128 const *points, float const *weights)
+__forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, float const *weights)
 {
 	__m128 const w0 = _mm_set_ss(weights[0]);
 	__m128 const w1 = _mm_set_ss(weights[1]);
@@ -322,7 +322,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 		{
 			__m128 const &only = differences[0];
 			float length_squared;
-			_mm_store_ss(&length_squared, sum_309b50(_mm_mul_ps(only, only)));
+			_mm_store_ss(&length_squared, havok_penetration_sum_xyz(_mm_mul_ps(only, only)));
 			if (length_squared <= 0.001f * 0.001f)
 			{
 				if (grown >= 0)
@@ -340,7 +340,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 		{
 			__m128 const along = _mm_sub_ps(differences[0], differences[1]);
 			float length_squared;
-			_mm_store_ss(&length_squared, sum_309b50(_mm_mul_ps(along, along)));
+			_mm_store_ss(&length_squared, havok_penetration_sum_xyz(_mm_mul_ps(along, along)));
 			if (length_squared <= 0.001f * 0.001f)
 			{
 				if (grown >= 2)
@@ -358,9 +358,9 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 		{
 			__m128 const a = _mm_sub_ps(differences[0], differences[1]);
 			__m128 const b = _mm_sub_ps(differences[1], differences[2]);
-			normal = cross_309b50(a, b);
+			normal = havok_penetration_cross3(a, b);
 			float length_squared;
-			_mm_store_ss(&length_squared, sum_309b50(_mm_mul_ps(normal, normal)));
+			_mm_store_ss(&length_squared, havok_penetration_sum_xyz(_mm_mul_ps(normal, normal)));
 			if (!(length_squared != 0.0f))
 			{
 				if (grown >= 2)
@@ -389,12 +389,12 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 					result->direction.m128_f32[smallest] = 0.0f;
 					result->direction.m128_f32[across] = along.m128_f32[other];
 					result->direction.m128_f32[other] = -along.m128_f32[across];
-					result->direction = normalized_309b50(result->direction);
+					result->direction = havok_penetration_normalize(result->direction);
 					__m128 const magnitude = _mm_and_ps(differences[0], *(__m128 const *)g_havok_vector_absolute_value_mask);
 					float second_size;
 					float first_size;
-					_mm_store_ss(&second_size, sum_309b50(magnitude));
-					_mm_store_ss(&first_size, sum_309b50(magnitude));
+					_mm_store_ss(&second_size, havok_penetration_sum_xyz(magnitude));
+					_mm_store_ss(&first_size, havok_penetration_sum_xyz(magnitude));
 					float const share = second_size / (first_size + second_size + 1.192092896e-07f);
 					__m128 const share4 = _mm_set_ps1(share);
 					result->point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, share4), simplex->points[0]), _mm_mul_ps(share4, simplex->points[1]));
@@ -410,12 +410,12 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 			if (scored.distance < 0.001f)
 			{
 				// the triangle's plane is the direction
-				normal = normalized_309b50(normal);
+				normal = havok_penetration_normalize(normal);
 				result->distance = 0.0f;
 				result->direction = normal;
 				float weights[3];
 				havok_triangle_get_barycentric_weights(&g_havok_zero_vector, &differences[0], &differences[1], &differences[2], weights);
-				result->point = spread_weighted_309b50(simplex->points, weights);
+				result->point = havok_penetration_blend_triangle(simplex->points, weights);
 				result->weight = 0.5f;
 			finished:
 				return 0;
@@ -428,15 +428,15 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 		case 4:
 	tetrahedron:
 		{
-			__m128 const a = edge_309b50(differences[0], differences[1]);
-			__m128 const b = edge_309b50(differences[1], differences[2]);
+			__m128 const a = havok_penetration_edge_vector(differences[0], differences[1]);
+			__m128 const b = havok_penetration_edge_vector(differences[1], differences[2]);
 			__m128 const a_yzx = _mm_shuffle_ps(a, a, 0xc9);
 			__m128 const b_zxy = _mm_shuffle_ps(b, b, 0xd2);
 			__m128 const a_zxy = _mm_shuffle_ps(a, a, 0xd2);
 			__m128 const b_yzx = _mm_shuffle_ps(b, b, 0xc9);
 			__m128 const second = _mm_mul_ps(a_zxy, b_yzx);
 			normal = _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
-			float const height = dot3_309b50(_mm_sub_ps(differences[3], differences[0]), normal);
+			float const height = havok_penetration_dot3(_mm_sub_ps(differences[3], differences[0]), normal);
 			if ((float)fabs(height) <= 0.001f)
 			{
 				if (grown < 3)
@@ -541,9 +541,9 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 				float weights[3];
 				for (int step = 0; ; )
 				{
-					copy_309b50(differences[0], *face->edges[0].vertex);
-					copy_309b50(differences[1], *face->edges[1].vertex);
-					copy_309b50(differences[2], *face->edges[2].vertex);
+					havok_penetration_copy_point(differences[0], *face->edges[0].vertex);
+					havok_penetration_copy_point(differences[1], *face->edges[1].vertex);
+					havok_penetration_copy_point(differences[2], *face->edges[2].vertex);
 					havok_triangle_get_barycentric_weights(&g_havok_zero_vector, &differences[0], &differences[1], &differences[2], weights);
 					if (!(weights[0] < 0.0f) && !(weights[1] < 0.0f) && !(weights[2] < 0.0f))
 					{
@@ -556,16 +556,16 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long arg_0
 					}
 				}
 				long index = (s_havok_penetration_hull_vertex const *)face->edges[0].vertex - hull.vertices;
-				copy_309b50(simplex->points[0], firsts.data[index]);
-				copy_309b50(simplex->points[4], seconds.data[index]);
+				havok_penetration_copy_point(simplex->points[0], firsts.data[index]);
+				havok_penetration_copy_point(simplex->points[4], seconds.data[index]);
 				index = (s_havok_penetration_hull_vertex const *)face->edges[1].vertex - hull.vertices;
-				copy_309b50(simplex->points[1], firsts.data[index]);
-				copy_309b50(simplex->points[5], seconds.data[index]);
+				havok_penetration_copy_point(simplex->points[1], firsts.data[index]);
+				havok_penetration_copy_point(simplex->points[5], seconds.data[index]);
 				index = (s_havok_penetration_hull_vertex const *)face->edges[2].vertex - hull.vertices;
-				copy_309b50(simplex->points[2], firsts.data[index]);
-				copy_309b50(simplex->points[6], seconds.data[index]);
+				havok_penetration_copy_point(simplex->points[2], firsts.data[index]);
+				havok_penetration_copy_point(simplex->points[6], seconds.data[index]);
 				simplex->count = 3;
-				result->point = weighted_309b50(simplex->points, weights);
+				result->point = havok_penetration_blend_hull_face(simplex->points, weights);
 				result->distance = -face->distance;
 				result->direction = _mm_xor_ps(face->normal, *(__m128 const *)g_havok_vector_sign_mask);
 			}

@@ -1,5 +1,5 @@
-#ifndef TRIANGLE_TERMS_2F0E70_H
-#define TRIANGLE_TERMS_2F0E70_H
+#ifndef HAVOK_SPHERE_TRIANGLE_H
+#define HAVOK_SPHERE_TRIANGLE_H
 // Havok (third-party physics library): the object kept for a pair of shapes
 // one of which is a triangle, holding the contact id its owner hands out and
 // the terms that solve for a point's weights in the triangle's plane, either

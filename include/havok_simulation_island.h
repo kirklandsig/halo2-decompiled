@@ -1,12 +1,12 @@
-#ifndef OWNER_317280_H
-#define OWNER_317280_H
+#ifndef HAVOK_SIMULATION_ISLAND_H
+#define HAVOK_SIMULATION_ISLAND_H
 // Havok (third-party physics library): an object built on two interfaces that
 // owns seven arrays (of 4-, 16- and 8-byte elements), keeps usage figures and
 // an ordered list of entities. Retail's tables are 0x414fd0 (the first
 // interface: the destructor and the five virtuals below, in this order) and
 // 0x414fc4 (the second interface, at +0x1c). Its constructor (0x3171a0) is
 // in havok_simulation_island_init.cpp.
-#include "holder_30dc80.h"
+#include "pair_island_recorder.h"
 #include <stddef.h>
 
 class c_havok_indexed_island_entity;
@@ -31,14 +31,14 @@ struct s_havok_constraint_storage_requirements
 };
 
 // storage given back to the allocator
-inline void release_317280(void *data, long size)
+inline void havok_island_free_array(void *data, long size)
 {
 	g_havok_block_allocator->release_block(data, size, 0x12);
 }
 
 // an array whose capacity's top bit says it does not own its storage; it
 // starts empty
-#define OWNED_ARRAY_317280(name, T) \
+#define HAVOK_ISLAND_ARRAY(name, T) \
 	struct name \
 	{ \
 		T *data; \
@@ -49,7 +49,7 @@ inline void release_317280(void *data, long size)
 		{ \
 			if ((capacity_and_flags & 0x80000000) == 0) \
 			{ \
-				release_317280(data, (capacity_and_flags & 0x7fffffff) * sizeof(T)); \
+				havok_island_free_array(data, (capacity_and_flags & 0x7fffffff) * sizeof(T)); \
 			} \
 		} \
 	};
@@ -65,9 +65,9 @@ struct s_havok_island_agent_entry
 	float terms[4];
 };
 
-OWNED_ARRAY_317280(havok_island_actions, long)
-OWNED_ARRAY_317280(havok_island_agents, s_havok_island_agent_entry)
-OWNED_ARRAY_317280(island_overlap_pairs, s_havok_island_overlap_pair)
+HAVOK_ISLAND_ARRAY(havok_island_actions, long)
+HAVOK_ISLAND_ARRAY(havok_island_agents, s_havok_island_agent_entry)
+HAVOK_ISLAND_ARRAY(island_overlap_pairs, s_havok_island_overlap_pair)
 
 // an array of four-byte values whose storage starts as one value inside the
 // object
@@ -89,7 +89,7 @@ struct s_havok_island_body_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			release_317280(data, (capacity_and_flags & 0x7fffffff) * sizeof(long));
+			havok_island_free_array(data, (capacity_and_flags & 0x7fffffff) * sizeof(long));
 		}
 	}
 };
@@ -114,7 +114,7 @@ struct s_havok_ordered_island_constraints
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			release_317280(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_indexed_island_entity *));
+			havok_island_free_array(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_indexed_island_entity *));
 		}
 	}
 

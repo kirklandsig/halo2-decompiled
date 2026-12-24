@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): an object built from a position and a
 // rotation, its transform made from them and everything else cleared.
-#include "derived_311920.h"
+#include "havok_motion_base.h"
 
 // @retail 0x3114d0 abstract
 c_motion_dispatch::c_motion_dispatch(void const *a, void const *b)

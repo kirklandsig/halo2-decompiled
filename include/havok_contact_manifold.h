@@ -1,5 +1,5 @@
-#ifndef CONTACT_POINTS_302A10_H
-#define CONTACT_POINTS_302A10_H
+#ifndef HAVOK_CONTACT_MANIFOLD_H
+#define HAVOK_CONTACT_MANIFOLD_H
 // Havok (third-party physics library): a pair's kept contact points, at most
 // four, each a point in the first body's frame, a point in the second's with
 // the contact's id in its fourth term, and the normal; and the owner that

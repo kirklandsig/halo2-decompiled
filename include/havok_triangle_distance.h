@@ -1,5 +1,5 @@
-#ifndef POINT_TRIANGLE_308D90_H
-#define POINT_TRIANGLE_308D90_H
+#ifndef HAVOK_TRIANGLE_DISTANCE_H
+#define HAVOK_TRIANGLE_DISTANCE_H
 // Havok (third-party physics library): the closest point of a triangle to a
 // point, from the triangle's corners and the terms that solve for a point's
 // weights in its plane (0x308910).

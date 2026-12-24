@@ -2,7 +2,7 @@
 // Havok (third-party physics library): appends an entry of two vectors and the
 // outermost owners of two linked objects to an array.
 #include <xmmintrin.h>
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_collidable_link
 {
@@ -30,7 +30,7 @@ struct s_havok_stored_contact
 	long second_shape_key;
 };
 
-static inline s_havok_collidable_link *outermost_2df020(s_havok_collidable_link *link)
+static inline s_havok_collidable_link *havok_contact_get_root_collidable(s_havok_collidable_link *link)
 {
 	while (link->parent != 0)
 	{
@@ -57,8 +57,8 @@ void c_havok_contact_array_writer::havok_contact_array_append(s_havok_found_cont
 	s_havok_stored_contact &entry = entries.next_slot();
 	entry.position = source->position;
 	entry.normal = source->normal;
-	entry.first_root_body = outermost_2df020(source->first_body);
+	entry.first_root_body = havok_contact_get_root_collidable(source->first_body);
 	entry.first_shape_key = source->first_body->shape_key;
-	entry.second_root_body = outermost_2df020(source->second_body);
+	entry.second_root_body = havok_contact_get_root_collidable(source->second_body);
 	entry.second_shape_key = source->second_body->shape_key;
 }

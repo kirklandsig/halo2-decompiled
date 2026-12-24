@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): three objects that each add a word to
 // one of their lists.
-#include "growable_array_2d91d0.h"
-#include "description_312430.h"
+#include "havok_growable_array.h"
+#include "havok_world_object_descriptions.h"
 
 #include "havok_constraint_entities.h"
 

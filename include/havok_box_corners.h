@@ -1,5 +1,5 @@
-#ifndef BOX_CORNERS_413610_H
-#define BOX_CORNERS_413610_H
+#ifndef HAVOK_BOX_CORNERS_H
+#define HAVOK_BOX_CORNERS_H
 // Havok (third-party physics library): the signs of the eight corners of a
 // box, four floats each (defined in src/havok_box_contact_reconstruction.cpp).
 

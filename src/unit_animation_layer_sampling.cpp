@@ -101,7 +101,7 @@ void animation_merge_node_flags(s_anim_data *data, byte *dest);
 
 struct s_animation_node_mark_view : s_animation_data
 {
-	__forceinline void write_10ec00(byte *out)
+	__forceinline void unit_animation_merge_node_flags(byte *out)
 	{
 		animation_merge_node_flags((s_anim_data *)this, out);
 	}
@@ -139,7 +139,7 @@ void unit_animation_channel_blend_sample(long object_index, s_animation_state *s
 			{
 				s_animation_node_mark_view data;
 				animation_graph_get_codec_input(&data, graph_tag_get(channel.graph_tag_index), channel.animation_id);
-				data.write_10ec00(dest);
+				data.unit_animation_merge_node_flags(dest);
 			}
 		}
 	}
@@ -166,7 +166,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 			channel.sample((void const *)unused, vibration->frame, node_mask, node_count, transforms, 0, object_index);
 			s_animation_node_mark_view data;
 			c_animation_channel_data_get(&channel, &data);
-			data.write_10ec00(dest);
+			data.unit_animation_merge_node_flags(dest);
 		}
 		animation_id = vibration->weighted_animation;
 		if (animation_id.index != NONE && state->channel_play(&channel, animation_id, 0))
@@ -191,7 +191,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 			{
 				s_animation_node_mark_view data;
 				c_animation_channel_data_get(&channel, &data);
-				data.write_10ec00(dest);
+				data.unit_animation_merge_node_flags(dest);
 			}
 		}
 	}
@@ -213,7 +213,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 			playing->sample((void const *)unused, weight, node_mask, node_count, transforms, 0, object_index);
 			s_animation_node_mark_view data;
 			c_animation_channel_data_get(playing, &data);
-			data.write_10ec00(dest);
+			data.unit_animation_merge_node_flags(dest);
 		}
 	}
 }

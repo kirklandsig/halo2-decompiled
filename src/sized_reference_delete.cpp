@@ -5,6 +5,6 @@
    the base in src/simulation_object_correction_choice.cpp. (src/simulation_object_motion.cpp holds other
    functions.) */
 
-#include "sized_reference_a9ef0.h"
+#include "havok_sized_reference.h"
 
 // @retail 0xa9ef0 deleting c_sized_reference_base

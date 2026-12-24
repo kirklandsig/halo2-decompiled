@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): destroys an object built on the
 // reference object and two interfaces, and frees it when asked.
-#include "query_filter_30d1b0.h"
+#include "havok_default_filter.h"
 #include "pair_filter_class.h"
 
 class c_havok_collision_filter_bases;
@@ -31,7 +31,7 @@ c_havok_default_collision_filter *c_havok_ray_child_filter::havok_default_filter
 }
 
 #if GAME_BUILD
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 /* The four slots havok_default_filter.h declares for the whole game (retail's table 0x4138dc): the shared functions of
    every reference-counted object, and the filter's own descriptor, which start-up (0x379690) builds. Nothing in the
    game asks a descriptor to create a filter, so its operations are left out. */

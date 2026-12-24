@@ -301,7 +301,7 @@ PRIVATE __forceinline bool point2f_normalize_succeeds(point2f *arg_0)
 	return normalize2d(arg_0) > 0.0f;
 }
 
-PRIVATE __forceinline void vector2d_from_points2d_1c0a30(point2f const *a, point2f const *b, point2f *out)
+PRIVATE __forceinline void actor_vehicle_melee_offset2d(point2f const *a, point2f const *b, point2f *out)
 {
 	out->x = b->x - a->x;
 	out->y = b->y - a->y;
@@ -327,7 +327,7 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 			point2f direction;
 			point2f facing;
 
-			vector2d_from_points2d_1c0a30((point2f const *)&actor->position, &prop->position, &direction);
+			actor_vehicle_melee_offset2d((point2f const *)&actor->position, &prop->position, &direction);
 			if (point2f_normalize_succeeds(&direction))
 			{
 				facing = *(point2f *)&actor->forward;

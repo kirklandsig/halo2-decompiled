@@ -1,10 +1,10 @@
-#ifndef CHILD_LIST_2EDD00_H
-#define CHILD_LIST_2EDD00_H
+#ifndef HAVOK_SHAPE_LIST_AGENT_H
+#define HAVOK_SHAPE_LIST_AGENT_H
 // Havok (third-party physics library): a list of child objects for a shape
 // holding children (constructor 0x2edd00) and the types it reads.
 #include "pair_agent_allocation.h"
-#include "growable_array_2d91d0.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_growable_array.h"
+#include "havok_sized_reference.h"
 
 struct s_havok_list_child_entry
 {
@@ -57,15 +57,15 @@ struct c_havok_child_dispatch_shape
 	virtual long type() { return 0; }
 };
 
-class child_2edd00;
+class c_havok_list_child_agent;
 struct s_havok_list_agent_context;
 
-typedef child_2edd00 *(__cdecl *handler_2edd00)(s_havok_list_child_body const *child, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3);
+typedef c_havok_list_child_agent *(__cdecl *s_havok_list_agent_factory)(s_havok_list_child_body const *child, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3);
 
 struct s_havok_list_agent_dispatcher
 {
 	char unknown0[0x18c];
-	handler_2edd00 handlers[1][32];
+	s_havok_list_agent_factory handlers[1][32];
 };
 
 struct s_havok_list_filter_result
@@ -88,8 +88,8 @@ struct s_havok_list_agent_context
 // an array that starts out in the room for four children held inside it
 struct s_havok_list_child_agents
 {
-	ELEMENTS_2D91D0_MEMBERS(child_2edd00 *)
-	child_2edd00 *embedded[4];
+	ELEMENTS_2D91D0_MEMBERS(c_havok_list_child_agent *)
+	c_havok_list_child_agent *embedded[4];
 
 	s_havok_list_child_agents()
 	{
@@ -101,7 +101,7 @@ struct s_havok_list_child_agents
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(child_2edd00 *), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_list_child_agent *), 0x12);
 		}
 	}
 };

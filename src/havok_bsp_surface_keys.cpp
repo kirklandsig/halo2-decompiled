@@ -3,7 +3,7 @@
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
 #include "havok_bsp_rigid_body.h"
-#include "word_holder_2df1f0.h"
+#include "shape_user_value.h"
 #include "shape_contact_listener.h"
 
 // @flags /O2 /Gr

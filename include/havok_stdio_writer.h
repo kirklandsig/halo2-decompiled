@@ -1,12 +1,12 @@
-#ifndef STDIO_WRITER_2D7AA0_H
-#define STDIO_WRITER_2D7AA0_H
+#ifndef HAVOK_STDIO_WRITER_H
+#define HAVOK_STDIO_WRITER_H
 #include <stdio.h>
-#include "buffered_writer_2d9e40.h"
+#include "havok_buffered_writer.h"
 // Seven slots in retail table 0x411d88, in order.
 class c_havok_stdio_writer : public c_havok_stream_writer
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, havok_stream_free_block)
 	FILE *file;
 	c_havok_writer_ownership_flag owns_file;
 	c_havok_stdio_writer(const char *name);
@@ -19,6 +19,6 @@ public:
 	virtual long seek(long offset, long origin);
 	virtual long tell();
 };
-#include "service_streams_2d8780.h"
-typedef c_havok_file_stream_factory stdio_stream_factory_2d79c0;
+#include "havok_stream_services.h"
+typedef c_havok_file_stream_factory c_havok_stdio_factory;
 #endif

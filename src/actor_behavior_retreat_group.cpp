@@ -192,7 +192,7 @@ s_slot_handler_1 g_actor_behavior_retreat_group =
 	},
 	actor_behavior_retreat_group_choose, 4, g_actor_behavior_retreat_group_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e4f8(g_actor_behavior_retreat_group.head.mask, g_actor_behavior_retreat_group_mask);
+static c_slot_mask_initializer actor_retreat_group_initialize_mask(g_actor_behavior_retreat_group.head.mask, g_actor_behavior_retreat_group_mask);
 
 s_slot_handler_0 g_actor_behavior_request_support =
 {

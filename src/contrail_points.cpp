@@ -231,7 +231,7 @@ void contrails_pools_make_invalid(void)
 	g_contrails->valid = false;
 }
 
-PRIVATE __forceinline long data_scan_17b8c0(s_record_pool *data, long index)
+PRIVATE __forceinline long contrail_pool_find_used_slot(s_record_pool *data, long index)
 {
 	if (index >= 0)
 	{
@@ -250,10 +250,10 @@ PRIVATE __forceinline long data_scan_17b8c0(s_record_pool *data, long index)
 	return NONE;
 }
 
-PRIVATE __forceinline s_contrail_datum *data_step_17b8c0(s_record_pool_iterator *iterator)
+PRIVATE __forceinline s_contrail_datum *contrail_iterator_next(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
-	long index = data_scan_17b8c0(data, iterator->index + 1);
+	long index = contrail_pool_find_used_slot(data, iterator->index + 1);
 	if (index == NONE)
 		return 0;
 	s_contrail_datum *result = (s_contrail_datum *)(data->data + data->size * index);
@@ -275,7 +275,7 @@ void contrails_delete_all(void)
 
 	for (;;)
 	{
-		iterator.current = data_step_17b8c0(&iterator.cursor);
+		iterator.current = contrail_iterator_next(&iterator.cursor);
 		if (!iterator.current)
 			break;
 
@@ -557,7 +557,7 @@ short contrail_count_due_points(long contrail_index, real dt)
 	return count;
 }
 
-static inline real contrail_scale_if_17c0e0(word flags, word mask, real scale, real value)
+static inline real contrail_scale_if_enabled(word flags, word mask, real scale, real value)
 {
 	if (flags & mask)
 		value = scale * value;
@@ -580,8 +580,8 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force)
 		if (marker_count > 0)
 		{
 			real speed = contrail_random_value_scaled(definition->flags, contrail->scale, definition->velocity_lower, definition->velocity_upper, 1);
-			real cone_angle = contrail_scale_if_17c0e0(definition->flags, 8, contrail->scale, definition->cone_angle);
-			real inherited_velocity = contrail_scale_if_17c0e0(definition->flags, 0x10, contrail->scale, definition->inherited_velocity);
+			real cone_angle = contrail_scale_if_enabled(definition->flags, 8, contrail->scale, definition->cone_angle);
+			real inherited_velocity = contrail_scale_if_enabled(definition->flags, 0x10, contrail->scale, definition->inherited_velocity);
 
 			for (short i = 0; i < marker_count; i++)
 			{

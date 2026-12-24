@@ -3,8 +3,8 @@
 // queueing it for removal while the world is locked; and first moving the
 // constraints and actions that tie it only to fixed entities from its island
 // to the world.
-#include "growable_array_2d91d0.h"
-#include "stack_array_30d740.h"
+#include "havok_growable_array.h"
+#include "havok_stack_arrays.h"
 
 class c_havok_indexed_island_entity;
 class c_havok_constraint_transfer_owner;

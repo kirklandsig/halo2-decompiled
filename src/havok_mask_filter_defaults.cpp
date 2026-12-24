@@ -3,7 +3,7 @@
 // (0x31bc70), a cleared word, and 128 bytes copied from a default table whose
 // first word is -1.
 #include <new>
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 void *__fastcall havok_noop_constructor(void *arg_0);
 

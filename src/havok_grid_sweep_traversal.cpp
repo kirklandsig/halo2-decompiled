@@ -4,7 +4,7 @@
 // how far the swept shape reaches, and handing each leaf reached to the
 // collision function the pair's types choose.
 #include <xmmintrin.h>
-#include "stream_holder_2d8e70.h"
+#include "havok_text_stream.h"
 
 // what reports a stream's errors: its second slot gives the stream to write
 // the message to, which also ends the report (src/havok_convex_search_initialization.cpp)
@@ -103,7 +103,7 @@ struct s_havok_sweep_leaf_body
 	s_havok_sweep_target_body const *body;
 };
 
-typedef void (__cdecl *collide_301a60)(void const *swept, s_havok_sweep_leaf_body const *leaf, s_havok_sweep_dispatch *dispatcher,
+typedef void (__cdecl *s_havok_grid_leaf_cast)(void const *swept, s_havok_sweep_leaf_body const *leaf, s_havok_sweep_dispatch *dispatcher,
 	void *collector, long arg);
 
 // the table of collision functions, by the two shapes' types (32 to a row)
@@ -185,7 +185,7 @@ public:
 #define READ_4_301A60(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
 // a big-endian number of three bytes, each byte named
-__forceinline long read_3_301a60(unsigned char const *p)
+__forceinline long havok_grid_read_be24(unsigned char const *p)
 {
 	long const high = p[0];
 	long const middle = p[1];
@@ -194,7 +194,7 @@ __forceinline long read_3_301a60(unsigned char const *p)
 }
 
 // the position as a copy that may be changed: the caller's at first
-__forceinline s_havok_grid_sweep_state *writable_301a60(s_havok_grid_sweep_state *&position, s_havok_grid_sweep_state &copy)
+__forceinline s_havok_grid_sweep_state *havok_sweep_get_writable_state(s_havok_grid_sweep_state *&position, s_havok_grid_sweep_state &copy)
 {
 	if (position != &copy)
 	{
@@ -205,27 +205,27 @@ __forceinline s_havok_grid_sweep_state *writable_301a60(s_havok_grid_sweep_state
 }
 
 // a vector of four copies of a float
-__forceinline __m128 splat_301a60(float const &value)
+__forceinline __m128 havok_grid_traversal_splat(float const &value)
 {
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
 
 // the point a fraction of the way from one point to another
-__forceinline __m128 lerp_301a60(__m128 from, __m128 to, float fraction)
+__forceinline __m128 havok_grid_sweep_lerp(__m128 from, __m128 to, float fraction)
 {
-	__m128 const t = splat_301a60(fraction);
+	__m128 const t = havok_grid_traversal_splat(fraction);
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, t), from), _mm_mul_ps(t, to));
 }
 
 // a vector less another, in place
-__forceinline void subtract_301a60(__m128 &value, __m128 const &other)
+__forceinline void havok_grid_subtract_offset(__m128 &value, __m128 const &other)
 {
 	value = _mm_sub_ps(value, other);
 }
 
 // a vector times a number, in place
-__forceinline void scale_301a60(__m128 &value, float factor)
+__forceinline void havok_grid_scale_endpoint(__m128 &value, float factor)
 {
 	__m128 const single = _mm_set_ss(factor);
 	value = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), value);
@@ -401,19 +401,19 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 					// the first child first, with the segment cut where it leaves it
 					if (high_b * high_a < 0.0f)
 					{
-						other.end = lerp_301a60(start, end, high_a / (high_a - high_b));
+						other.end = havok_grid_sweep_lerp(start, end, high_a / (high_a - high_b));
 					}
 					havok_grid_walk_sweep_cells(walk, (char const *)(commands - second_offset + first_offset), &other);
 					if (low_b * low_a < 0.0f)
 					{
-						((s_havok_grid_sweep_segment *)segment)->start = lerp_301a60(segment->start, segment->end, low_a / (low_a - low_b));
+						((s_havok_grid_sweep_segment *)segment)->start = havok_grid_sweep_lerp(segment->start, segment->end, low_a / (low_a - low_b));
 					}
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
-						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(lerp_301a60(input->start, input->end, fraction), grid->origin);
-						scale_301a60(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
-						subtract_301a60(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
+						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
+						havok_grid_scale_endpoint(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
+						havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
 						if (axis < 3 && segment->end.m128_f32[axis] < second_start)
 						{
 							return;
@@ -425,19 +425,19 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 					// the second child first, with the segment cut where it leaves it
 					if (low_b * low_a < 0.0f)
 					{
-						other.end = lerp_301a60(start, end, low_a / (low_a - low_b));
+						other.end = havok_grid_sweep_lerp(start, end, low_a / (low_a - low_b));
 					}
 					havok_grid_walk_sweep_cells(walk, (char const *)commands, &other);
 					if (high_b * high_a < 0.0f)
 					{
-						((s_havok_grid_sweep_segment *)segment)->start = lerp_301a60(segment->start, segment->end, high_a / (high_a - high_b));
+						((s_havok_grid_sweep_segment *)segment)->start = havok_grid_sweep_lerp(segment->start, segment->end, high_a / (high_a - high_b));
 					}
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
-						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(lerp_301a60(input->start, input->end, fraction), grid->origin);
-						scale_301a60(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
-						subtract_301a60(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
+						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
+						havok_grid_scale_endpoint(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
+						havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
 						if (axis < 3 && segment->end.m128_f32[axis] > first_end)
 						{
 							return;
@@ -453,9 +453,9 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		{
 			axis = op - 0x29;
 			unsigned char const *const first = commands + 1;
-			float const from_low = ((float)read_3_301a60(first) * cell_scale()) * walk->scale - walk->offset.value.m128_f32[axis];
+			float const from_low = ((float)havok_grid_read_be24(first) * cell_scale()) * walk->scale - walk->offset.value.m128_f32[axis];
 			low = from_low - walk->reach.value.m128_f32[axis];
-			high = ((float)read_3_301a60(commands + 4) * inverse_cell_size) * walk->scale - walk->offset.value.m128_f32[axis] + walk->reach.value.m128_f32[axis];
+			high = ((float)havok_grid_read_be24(commands + 4) * inverse_cell_size) * walk->scale - walk->offset.value.m128_f32[axis] + walk->reach.value.m128_f32[axis];
 			commands += 7;
 			goto bounds;
 		}
@@ -503,13 +503,13 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 				float const high_b = b - high;
 				if (high_a * high_b < 0.0f)
 				{
-					(&((s_havok_grid_sweep_segment *)segment)->start)[1 - flip] = lerp_301a60(start, end, high_a / (high_a - high_b));
+					(&((s_havok_grid_sweep_segment *)segment)->start)[1 - flip] = havok_grid_sweep_lerp(start, end, high_a / (high_a - high_b));
 				}
 				float const low_a = a - low;
 				float const low_b = b - low;
 				if (low_a * low_b < 0.0f)
 				{
-					(&((s_havok_grid_sweep_segment *)segment)->start)[flip] = lerp_301a60(start, end, low_a / (low_a - low_b));
+					(&((s_havok_grid_sweep_segment *)segment)->start)[flip] = havok_grid_sweep_lerp(start, end, low_a / (low_a - low_b));
 				}
 			}
 			continue;
@@ -533,9 +533,9 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			corner.m128_f32[2] = (float)commands[3];
 			corner.m128_f32[3] = 0.0f;
 			float const factor = (float)(1 << code);
-			__m128 const factor4 = splat_301a60(factor);
-			subtract_301a60(((s_havok_grid_sweep_segment *)segment)->start, corner);
-			subtract_301a60(((s_havok_grid_sweep_segment *)segment)->end, corner);
+			__m128 const factor4 = havok_grid_traversal_splat(factor);
+			havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->start, corner);
+			havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->end, corner);
 			((s_havok_grid_sweep_segment *)segment)->start = _mm_mul_ps(segment->start, factor4);
 			((s_havok_grid_sweep_segment *)segment)->end = _mm_mul_ps(segment->end, factor4);
 			copy.offset.value = _mm_mul_ps(_mm_add_ps(walk->offset.value, corner), factor4);
@@ -552,21 +552,21 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		case 0x09:
 		{
 			long const delta = commands[1];
-			writable_301a60(walk, copy)->key_base += delta;
+			havok_sweep_get_writable_state(walk, copy)->key_base += delta;
 			commands += 2;
 			continue;
 		}
 		case 0x0a:
 		{
 			long const delta = READ_2_301A60(commands + 1);
-			writable_301a60(walk, copy)->key_base += delta;
+			havok_sweep_get_writable_state(walk, copy)->key_base += delta;
 			commands += 3;
 			continue;
 		}
 		case 0x0b:
 		{
 			long const start = READ_4_301A60(commands + 1);
-			writable_301a60(walk, copy)->key_base = start;
+			havok_sweep_get_writable_state(walk, copy)->key_base = start;
 			commands += 5;
 			continue;
 		}
@@ -597,7 +597,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			commands += 5;
 		record_value:
 			value = copy.values[0];
-			writable_301a60(walk, copy)->values[0] = value;
+			havok_sweep_get_writable_state(walk, copy)->values[0] = value;
 			continue;
 		case 0x50:
 			key = commands[1];
@@ -649,7 +649,7 @@ reached:
 		info.key = key;
 		long const type = leaf->leaf_kind();
 		s_havok_sweep_dispatch *dispatcher = input->dispatcher;
-		((collide_301a60 *)(dispatcher->table + 0x318c))[swept_type * 32 + type](input->swept, &info, dispatcher,
+		((s_havok_grid_leaf_cast *)(dispatcher->table + 0x318c))[swept_type * 32 + type](input->swept, &info, dispatcher,
 			collector, start_collector);
 		fraction = collector->fraction;
 	}

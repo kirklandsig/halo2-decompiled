@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /GL-
 #include "havok_motion_accessors.h"
 #include "havok_components.h"
-#include "motion_step_319f70.h"
+#include "havok_motion_integration.h"
 #include <float.h>
 #include <string.h>
 
@@ -113,14 +113,14 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 // returns the solver-output cursor. Expand the computations, not a wrapper.
 #define LANE_A_INTEGRATE_COMPUTATIONS \
 	previous_centre_and_sweep = world_centre_and_fraction; \
-	as_vector_319f70(world_centre_and_fraction).add_mul(broadcast_319f70(step->delta_time), world_linear_velocity); \
-	as_vector_319f70(previous_centre_and_sweep)(3) = MOTION_UNROUNDED field_c * step->delta_time * as_vector_319f70(world_angular_velocity).xyz_length(); \
+	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step->delta_time), world_linear_velocity); \
+	havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED field_c * step->delta_time * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 	{ \
 		c_havok_rotation_quaternion omega, product; \
-		as_vector_319f70(omega.vector).set_mul(broadcast_319f70(0.5f), world_angular_velocity); \
+		havok_motion_as_vector(omega.vector).set_mul(havok_motion_broadcast_scalar(0.5f), world_angular_velocity); \
 		omega.vector = _mm_and_ps(omega.vector, *(__m128 const *)g_havok_motion_xyz_mask); \
 		product.havok_quaternion_multiply(omega, *(c_havok_rotation_quaternion const *)&rotation); \
-		rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(step->delta_time), product.vector)); \
+		rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(step->delta_time), product.vector)); \
 		((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize(); \
 	} \
 	transform_rotation.havok_rotation_from_quaternion(&rotation); \
@@ -129,7 +129,7 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 		rotated.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass); \
 		transform_translation = _mm_sub_ps(world_centre_and_fraction, rotated.v); \
 	} \
-	as_vector_319f70(world_centre_and_fraction)(3) = 1.0f;
+	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
 // @retail 0x3195d0
 void c_havok_keyframed_motion::integrate(s_havok_motion_step const *step)
 {

@@ -3,7 +3,7 @@
 // fan of new faces from an apex over a loop of horizon edges, and the four
 // faces of the starting tetrahedron.
 #include <xmmintrin.h>
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 
 struct s_havok_hull_half_edge;
 struct s_havok_penetration_hull_face;

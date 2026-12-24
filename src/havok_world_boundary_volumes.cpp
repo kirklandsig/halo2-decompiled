@@ -1,7 +1,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
-#include "overlap_callback_2784c0.h"
+#include "boundary_overlap_listener.h"
 // @flags /O2 /arch:SSE /Gr
 
 class c_contact_query_allocator
@@ -75,7 +75,7 @@ c_havok_overlap_listener::c_havok_overlap_listener(c_havok_boundary_world_view *
 {
     reference_count++;
     world = arg_0;
-    arg_0->havok_world_add_destruction_listener((c_2784c2 *)this);
+    arg_0->havok_world_add_destruction_listener((c_havok_world_destruction_listener *)this);
     c_contact_query_bounds_info local_0;
     real *local_1 = (real *)world;
     local_0.lower.set(local_1[0x220 / 4], -100000000.0f, -100000000.0f);

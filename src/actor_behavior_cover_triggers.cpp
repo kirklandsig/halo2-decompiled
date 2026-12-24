@@ -495,7 +495,7 @@ s_slot_handler_2 g_actor_behavior_search_area =
 	},
 	0, 0, actor_behavior_search_area_control
 };
-static c_slot_mask_initializer initialize_mask_47e6b8(g_actor_behavior_search_area.head.mask, g_actor_behavior_search_area_mask);
+static c_slot_mask_initializer actor_search_area_initialize_mask(g_actor_behavior_search_area.head.mask, g_actor_behavior_search_area_mask);
 
 s_slot_handler_0 g_actor_behavior_cover_outmatched =
 {
@@ -514,7 +514,7 @@ s_slot_handler_0 g_actor_behavior_cover_melee =
 {
 	0x32, 0, 0, -2, 0, actor_behavior_cover_melee_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e72c(g_actor_behavior_cover_melee.mask, g_actor_behavior_cover_melee_trigger_mask);
+static c_slot_mask_initializer actor_cover_melee_initialize_mask(g_actor_behavior_cover_melee.mask, g_actor_behavior_cover_melee_trigger_mask);
 
 s_slot_handler_0 g_actor_behavior_cover_proximity =
 {
@@ -528,7 +528,7 @@ s_slot_handler_0 g_actor_behavior_cover_vehicle =
 {
 	0x55, 0, 0, -2, 0, actor_behavior_cover_vehicle_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e754(g_actor_behavior_cover_vehicle.mask, g_actor_behavior_cover_vehicle_trigger_mask);
+static c_slot_mask_initializer actor_cover_vehicle_initialize_mask(g_actor_behavior_cover_vehicle.mask, g_actor_behavior_cover_vehicle_trigger_mask);
 
 long g_actor_behavior_cover_pressure_trigger_mask = 0x7e0;
 
@@ -537,7 +537,7 @@ s_slot_handler_0 g_actor_behavior_cover_pressure =
 {
 	0x30, 0, 0, -2, 0, actor_behavior_cover_pressure_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e768(g_actor_behavior_cover_pressure.mask, g_actor_behavior_cover_pressure_trigger_mask);
+static c_slot_mask_initializer actor_cover_pressure_initialize_mask(g_actor_behavior_cover_pressure.mask, g_actor_behavior_cover_pressure_trigger_mask);
 
 s_slot_handler_0 g_actor_behavior_cover_passenger =
 {
@@ -551,7 +551,7 @@ s_slot_handler_0 g_actor_behavior_cover_rear =
 {
 	0x56, 0, 0, -2, 0, actor_behavior_cover_rear_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e790(g_actor_behavior_cover_rear.mask, g_actor_behavior_cover_rear_trigger_mask);
+static c_slot_mask_initializer actor_cover_rear_initialize_mask(g_actor_behavior_cover_rear.mask, g_actor_behavior_cover_rear_trigger_mask);
 
 /* the children of slot group 0x2a */
 s_slot_child g_actor_behavior_cover_group_child_table[8] =
@@ -578,7 +578,7 @@ s_slot_handler_1 g_actor_behavior_cover_group =
 	},
 	actor_behavior_cover_group_choose, 8, g_actor_behavior_cover_group_child_table
 };
-static c_slot_mask_initializer initialize_mask_47e7a8(g_actor_behavior_cover_group.head.mask, g_actor_behavior_cover_group_mask);
+static c_slot_mask_initializer actor_cover_group_initialize_mask(g_actor_behavior_cover_group.head.mask, g_actor_behavior_cover_group_mask);
 
 // Selects melee against a close target on foot after a delay scaled by difficulty.
 // @retail 0x1b7000

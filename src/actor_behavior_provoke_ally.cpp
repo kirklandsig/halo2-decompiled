@@ -80,7 +80,7 @@ s_slot_handler_2x g_actor_behavior_provoke_ally =
 	(t_slot_proc)actor_behavior_provoke_ally_create_joint, actor_behavior_provoke_ally_leave_joint, (t_slot_release)actor_behavior_provoke_ally_update_joint, 0, actor_behavior_provoke_ally_face_partner, (t_slot_proc4)actor_behavior_provoke_ally_invite_partner,
 	2, 2, 1.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47faa8(g_actor_behavior_provoke_ally.base.head.mask, g_actor_behavior_provoke_ally_mask);
+static c_slot_mask_initializer actor_provoke_ally_initialize_mask(g_actor_behavior_provoke_ally.base.head.mask, g_actor_behavior_provoke_ally_mask);
 
 PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long arg_0)
 {
@@ -182,7 +182,7 @@ struct s_joint_partner_iterator
 	long next;
 };
 
-static __forceinline s_actor_view *actor_iterator_next_257870(s_joint_partner_iterator *iterator)
+static __forceinline s_actor_view *actor_provoke_next_member(s_joint_partner_iterator *iterator)
 {
 	s_actor_view *result = NULL;
 	long index = iterator->next;
@@ -214,7 +214,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 			s_actor_view *other;
 
 			iterator.next = clump->first_actor_index;
-			while ((other = actor_iterator_next_257870(&iterator)) != NULL)
+			while ((other = actor_provoke_next_member(&iterator)) != NULL)
 			{
 				if (other != actor && other->behavior_class == 0)
 				{

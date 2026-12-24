@@ -1,11 +1,11 @@
-#ifndef MOTION_DESCRIPTION_3115A0_H
-#define MOTION_DESCRIPTION_3115A0_H
+#ifndef HAVOK_MOTION_DESCRIPTION_H
+#define HAVOK_MOTION_DESCRIPTION_H
 // Havok (third-party physics library): an object built on 0x30bd90's that
 // also keeps a motion (its position, rotation and velocities as vectors, an
 // inverse mass in the last lane of one, two counters and the motion's kind
 // through its own table) copies all of it into a description (0x3115a0) and
 // back (0x312260).
-#include "description_312430.h"
+#include "havok_world_object_descriptions.h"
 #include <xmmintrin.h>
 
 // the table and the plain fields come first, so that the table does not

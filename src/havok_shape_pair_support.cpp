@@ -6,7 +6,7 @@
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-#define sign_mask_309300 g_havok_vector_sign_mask
+#define havok_support_direction_sign_mask g_havok_vector_sign_mask
 
 class c_havok_support_shape
 {
@@ -52,7 +52,7 @@ public:
 void c_havok_pair_support_query::havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const
 {
 	first->support(direction, &out->first);
-	__m128 const d = _mm_xor_ps(*direction, *(__m128 const *)sign_mask_309300);
+	__m128 const d = _mm_xor_ps(*direction, *(__m128 const *)havok_support_direction_sign_mask);
 	__m128 row0 = axes[0];
 	__m128 row1 = axes[1];
 	__m128 row2 = axes[2];

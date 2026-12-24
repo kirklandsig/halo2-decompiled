@@ -1,5 +1,5 @@
-#ifndef SHAPE_COLLECTION_2FBCC0_H
-#define SHAPE_COLLECTION_2FBCC0_H
+#ifndef HAVOK_SHAPE_COLLECTION_H
+#define HAVOK_SHAPE_COLLECTION_H
 
 #include "collision_instance_markers.h"
 #include <xmmintrin.h>
@@ -21,7 +21,7 @@ public:
 	char value;
 };
 
-typedef s_havok_collection_ray_input ray_2fbb70;
+typedef s_havok_collection_ray_input s_havok_shape_ray_input;
 
 // The children of a collection expose the same two ray queries at slots 8 and 9.
 class c_havok_shape_ray_query
@@ -39,7 +39,7 @@ public:
 		bounds(transform, tolerance, out);
 	}
 	virtual float reach(__m128 const *direction) const = 0;
-	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const = 0;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const = 0;
 };
 
 class c_havok_collection_child_shape : public c_havok_shape_ray_query
@@ -55,7 +55,7 @@ public:
 	virtual long slot_5() const { return 2; }
 	virtual void get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual float havok_collection_get_maximum_projection(__m128 const *direction) const;
-	virtual c_havok_ray_test_result havok_collection_cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const;
+	virtual c_havok_ray_test_result havok_collection_cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
 	virtual void havok_collection_collect_ray_hits(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body, void *collector) const;
 	virtual long child_count();
 	virtual long first_key() const = 0;

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a reference-counted object's
 // constructor: it takes a reference to the object it is given, and points
 // its list's owner at itself.
-#include "world_object_30b340.h"
+#include "havok_world_object.h"
 
 // Retains a shape, initializes its broadphase type and links the property list back to the object.
 // @retail 0x30b340

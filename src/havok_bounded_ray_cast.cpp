@@ -86,7 +86,7 @@ public:
 
 // a point taken into a transform's frame: the position subtracted, then the
 // transposed axes applied
-static __forceinline __m128 inverse_transform_30b130(s_havok_ray_body_transform const &transform, __m128 const &point)
+static __forceinline __m128 havok_ray_endpoint_to_local(s_havok_ray_body_transform const &transform, __m128 const &point)
 {
 	__m128 c0 = transform.axes[0];
 	__m128 c1 = transform.axes[1];
@@ -125,8 +125,8 @@ void c_bounded_query_world::cast_ray(s_bounded_ray const *ray, c_query_callback 
 		if (shape != 0)
 		{
 			s_havok_ray_body_transform const &transform = (*body)->motion->transform;
-			local.from = inverse_transform_30b130(transform, ray->from);
-			local.to = inverse_transform_30b130(transform, ray->to);
+			local.from = havok_ray_endpoint_to_local(transform, ray->from);
+			local.to = havok_ray_endpoint_to_local(transform, ray->to);
 			shape->cast_ray(&local, *body, callback);
 		}
 	}

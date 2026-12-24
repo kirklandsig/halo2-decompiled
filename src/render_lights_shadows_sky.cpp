@@ -1718,7 +1718,7 @@ void tag_function_get_color(s_tag_data const *curve, real input, color3f *color)
 bool texture_stage_set_bitmap(long tag, short stage, short fallback, byte flags);
 void __stdcall sprite_draw(point3f const *point, real width, real height, real cosine, real sine, dword color);
 
-PRIVATE inline real clamp_2e9e0(real value)
+PRIVATE inline real lens_flare_clamp_size_factor(real value)
 {
     real result = value;
     if (value < 0.0f) result = 0.0f;
@@ -1833,7 +1833,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
                 if (entry->flags & 1) angle += camera_angle;
                 if (entry->flags & 4)
                 {
-                    size *= clamp_2e9e0((visibility + 1.0f) * 0.5f);
+                    size *= lens_flare_clamp_size_factor((visibility + 1.0f) * 0.5f);
                 }
                 if (entry->flags & 2) size *= forward;
                 point3f point;
@@ -2210,16 +2210,16 @@ void vector3d_approach_direction_and_length(vector3f *current, vector3f const *t
         cross3f(&first, &second, &axis);
         vector3f_normalize_get_length(&axis);
         vector3d_rotate_about_axis(&first, &axis, (real)sin(angle), (real)cos(angle));
-        approach_126660(&a, b - a, step);
+        sound_apply_limited_delta(&a, b - a, step);
         vector3f_scale(&first, a, current);
     }
     else
     {
-        approach_126660(&current->i, target->i - current->i, step);
+        sound_apply_limited_delta(&current->i, target->i - current->i, step);
         real delta_j = target->j - current->j;
-        approach_126660(&current->j, delta_j, step);
+        sound_apply_limited_delta(&current->j, delta_j, step);
         real delta_k = target->k - current->k;
-        approach_126660(&current->k, delta_k, step);
+        sound_apply_limited_delta(&current->k, delta_k, step);
     }
 }
 
@@ -3072,7 +3072,7 @@ struct s_display_setup
 extern s_display_setup g_render_display_setup;
 #define g_render_screen_bounds (g_render_display_setup.rects)
 
-PRIVATE __forceinline real clamp_4a1e0(real value, real lower, real upper)
+PRIVATE __forceinline real light_clamp_value(real value, real lower, real upper)
 {
     return value < lower ? lower : value > upper ? upper : value;
 }
@@ -3487,7 +3487,7 @@ extern long g_render_cache_view_index;
 long __stdcall object_cached_state_acquire(long object_index);
 
 // The level byte cached for the current view: the read counterpart of object_render_state_set_detail_level.
-PRIVATE inline signed char cached_level_4c450(long object_index)
+PRIVATE inline signed char object_get_cached_detail_level(long object_index)
 {
     signed char result = -1;
     if (g_render_cache_view_index >= 0 && g_render_cache_view_index < 4)
@@ -3548,7 +3548,7 @@ long object_choose_detail_level(long object_index, real distance, real const *de
         }
         ++level;
     }
-    signed char previous = cached_level_4c450(object_index);
+    signed char previous = object_get_cached_detail_level(object_index);
     long previous_level = previous;
     if (previous_level != -1)
     {
@@ -3908,7 +3908,7 @@ void light_render(long tag, s_view_camera *camera, long resource, s_view_source 
     g_render_view_storage.flags = 0;
 }
 
-PRIVATE __forceinline bool fog_pass_enabled_41cc0()
+PRIVATE __forceinline bool transparent_fog_pass_is_enabled()
 {
     if (g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early)
     {
@@ -3925,7 +3925,7 @@ void __stdcall transparent_objects_render(void *payload)
     byte const *levels = (byte const *)payload;
     long level_count = levels[0];
     dword mask = 0x40000;
-    if (fog_pass_enabled_41cc0()) mask = 0xc0000;
+    if (transparent_fog_pass_is_enabled()) mask = 0xc0000;
     s_record_sources &group = g_render_source_storage.groups[0];
     g_transparent_objects_rendering = 1;
     group.saved_flags = group.flags;
@@ -3942,7 +3942,7 @@ void __stdcall transparent_objects_render(void *payload)
     draw_configured_pass_r18(2);
     draw_configured_pass_r18(16);
     draw_configured_pass_r18(18);
-    if (fog_pass_enabled_41cc0()) draw_configured_pass_r18(19);
+    if (transparent_fog_pass_is_enabled()) draw_configured_pass_r18(19);
     draw_configured_pass_r18(15);
     group.first = 0;
     g_transparent_objects_rendering = 0;
@@ -4116,7 +4116,7 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 void __stdcall screen_transition_draw_bitmap(long tag, long bitmap, real const *source, real const *destination, long mask, color3f const *color, real strength, bool blend, bool inverse, bool alternate_target, bool screen_target, bool simple, bool preserve_alpha);
 void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitmap, real first_alpha, real first_angle, real first_scale, long second_bitmap, real second_alpha, real second_angle, real second_scale, bool screen_target);
 void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha);
-PRIVATE __forceinline real filter_transition_time_289e0()
+PRIVATE __forceinline real screen_transition_get_game_time()
 {
     real result;
     if (g_game_time_globals && g_game_time_globals->active)
@@ -4172,7 +4172,7 @@ bool screen_transition_render()
         }
         else if (g_screen_transition_state.output.value > 0.0f)
         {
-            real elapsed = filter_transition_time_289e0() - g_screen_transition_state.start.value;
+            real elapsed = screen_transition_get_game_time() - g_screen_transition_state.start.value;
             if (elapsed < 0.0f) elapsed = 0.0f;
             else elapsed = game_time_get_seconds() - g_screen_transition_state.start.value;
             real ratio = elapsed / g_screen_transition_state.output.value;
@@ -4181,7 +4181,7 @@ bool screen_transition_render()
             else fraction = ratio;
         }
         g_filter_buffer_storage.state.progress = screen_transition_smooth_progress(fraction);
-        if (g_filter_buffer_storage.state.progress > 0.15000000596046448f && g_screen_transition_state.elapsed.value == 0.0f) g_screen_transition_state.elapsed.value = filter_transition_time_289e0();
+        if (g_filter_buffer_storage.state.progress > 0.15000000596046448f && g_screen_transition_state.elapsed.value == 0.0f) g_screen_transition_state.elapsed.value = screen_transition_get_game_time();
         real slide_x = (1.0f - g_filter_buffer_storage.state.progress) * 640.0f;
         real fade_raw = 1.0f - g_filter_buffer_storage.state.progress * g_filter_buffer_storage.state.progress;
         real fade;
@@ -4210,7 +4210,7 @@ bool screen_transition_render()
             real started = g_screen_transition_state.elapsed.value;
             if (started != 0.0f)
             {
-                phase = filter_transition_time_289e0() - started < 0.0f ? 0.0f : filter_transition_time_289e0() - started;
+                phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
                 real period = (started - g_screen_transition_state.start.value) * 1.100000023841858f + (real)i * 0.5f;
                 if (period > 0.0f)
                 {
@@ -4294,7 +4294,7 @@ void shadow_map_blur();
 void light_pass_end();
 
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
-#define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
+#define object_shadow_absolute_value(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
 
 /* the light frame a shadow is drawn from (0x47fd18, 0x88 bytes) */
@@ -4386,8 +4386,8 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
                         g_shadow_light.position = g_shadow_light.endpoint = object->center;
                         g_shadow_light.forward = *direction;
                         vector3f_normalize_get_length(&g_shadow_light.forward);
-                        real largest = ABSOLUTE_32350(g_shadow_light.forward.i) > ABSOLUTE_32350(g_shadow_light.forward.j)
-                            ? ABSOLUTE_32350(g_shadow_light.forward.i) : ABSOLUTE_32350(g_shadow_light.forward.j);
+                        real largest = object_shadow_absolute_value(g_shadow_light.forward.i) > object_shadow_absolute_value(g_shadow_light.forward.j)
+                            ? object_shadow_absolute_value(g_shadow_light.forward.i) : object_shadow_absolute_value(g_shadow_light.forward.j);
                         real diameter = axial * 2.0f;
                         real far_distance = (diameter + largest) + axial;
                         real near_distance = (diameter + largest);

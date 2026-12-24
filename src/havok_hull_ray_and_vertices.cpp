@@ -45,7 +45,7 @@ public:
 };
 
 // a point's signed distance from a plane (normal and offset)
-inline float plane_distance_2fd5c0(__m128 const &plane, __m128 const &offset, __m128 const &point)
+inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset, __m128 const &point)
 {
 	__m128 const product = _mm_mul_ps(plane, point);
 	float result;
@@ -65,8 +65,8 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 	{
 		__m128 const plane = planes[index];
 		__m128 const offset = _mm_shuffle_ps(plane, plane, 0xff);
-		float const from_distance = plane_distance_2fd5c0(plane, offset, ray->from);
-		float const to_distance = plane_distance_2fd5c0(plane, offset, ray->to);
+		float const from_distance = havok_hull_plane_distance(plane, offset, ray->from);
+		float const to_distance = havok_hull_plane_distance(plane, offset, ray->to);
 		if (from_distance >= 0.0f)
 		{
 			if (to_distance >= 0.0f)
@@ -108,7 +108,7 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 }
 
 // a vector set from four floats
-inline void set_2fd730(__m128 &vector, float x, float y, float z, float w)
+inline void havok_hull_set_vertex(__m128 &vector, float x, float y, float z, float w)
 {
 	float *terms = (float *)&vector;
 	terms[0] = x;
@@ -138,29 +138,29 @@ __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 	int index = vertex_count - 1;
 	for (; index >= 3; index -= 4)
 	{
-		set_2fd730(vertex, block->x[0], block->y[0], block->z[0], radius);
+		havok_hull_set_vertex(vertex, block->x[0], block->y[0], block->z[0], radius);
 		(next++)->copy(vertex);
-		set_2fd730(vertex, block->x[1], block->y[1], block->z[1], radius);
+		havok_hull_set_vertex(vertex, block->x[1], block->y[1], block->z[1], radius);
 		(next++)->copy(vertex);
-		set_2fd730(vertex, block->x[2], block->y[2], block->z[2], radius);
+		havok_hull_set_vertex(vertex, block->x[2], block->y[2], block->z[2], radius);
 		(next++)->copy(vertex);
-		set_2fd730(vertex, block->x[3], block->y[3], block->z[3], radius);
+		havok_hull_set_vertex(vertex, block->x[3], block->y[3], block->z[3], radius);
 		(next++)->copy(vertex);
 		block++;
 	}
 	if (index >= 0)
 	{
-		set_2fd730(vertex, block->x[0], block->y[0], block->z[0], radius);
+		havok_hull_set_vertex(vertex, block->x[0], block->y[0], block->z[0], radius);
 		(next++)->copy(vertex);
 	}
 	if (index >= 1)
 	{
-		set_2fd730(vertex, block->x[1], block->y[1], block->z[1], radius);
+		havok_hull_set_vertex(vertex, block->x[1], block->y[1], block->z[1], radius);
 		(next++)->copy(vertex);
 	}
 	if (index >= 2)
 	{
-		set_2fd730(vertex, block->x[2], block->y[2], block->z[2], radius);
+		havok_hull_set_vertex(vertex, block->x[2], block->y[2], block->z[2], radius);
 		next->copy(vertex);
 	}
 	return out;

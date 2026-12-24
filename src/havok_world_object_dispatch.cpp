@@ -2,8 +2,8 @@
 // Havok (third-party physics library): adding an object to the world by its
 // class: an entity, a phantom, an action, a constraint, or the last kind,
 // passed on with a yes.
-#include "world_3101c0.h"
-#include "eight_values_2d96c0.h"
+#include "havok_world.h"
+#include "havok_type_descriptor.h"
 
 // whether a class (one of the static class objects) is in an object's chain
 // of classes (src/havok_type_ancestry.cpp)

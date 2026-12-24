@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "contact_volume_30bb50.h"
+#include "havok_transform_query_volume.h"
 // Havok (third-party physics library): passing an object paired with each
 // entry of its list, from the last, to the dispatcher's second or first
 // handler for the two kinds.
@@ -22,14 +22,14 @@ struct s_havok_volume_query_body
 
 struct s_havok_volume_query_input;
 
-typedef void (__cdecl *handler_30b940)(s_havok_volume_query_body const *first, s_havok_volume_query_body const *second,
+typedef void (__cdecl *s_havok_volume_query_callback)(s_havok_volume_query_body const *first, s_havok_volume_query_body const *second,
 	s_havok_volume_query_input const *input, long arg_3);
 
 struct s_havok_volume_query_dispatcher
 {
 	char unknown0[0x118c];
-	handler_30b940 first[32][32];
-	handler_30b940 second[32][32];
+	s_havok_volume_query_callback first[32][32];
+	s_havok_volume_query_callback second[32][32];
 };
 
 struct s_havok_volume_query_input

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok: release the kept child agents before deleting their parent.
-#include "bounded_2e9530.h"
-#include "child_refresh_2e9210.h"
+#include "havok_bounded_pair_agent.h"
+#include "havok_tree_agent_filter.h"
 
 inline s_havok_child_agent_entry *end_of(s_havok_child_agent_array &array) { return array.data + array.size; }
 

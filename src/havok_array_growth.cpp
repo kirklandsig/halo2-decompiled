@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): reallocating its growable arrays.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 // Moves an array into a new block with room for the given number of elements.
 // @retail 0x2d9160

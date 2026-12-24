@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): the child shape's constructor from
 // its description.
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 
 // Wraps a child shape and extends its bounds along the motion of the owning body.
 // @retail 0x2dbf10

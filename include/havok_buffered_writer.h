@@ -1,7 +1,7 @@
 // Buffered output to another stream or to caller-owned memory.
-#ifndef BUFFERED_WRITER_2D9E40_H
-#define BUFFERED_WRITER_2D9E40_H
-#include "sized_reference_a9ef0.h"
+#ifndef HAVOK_BUFFERED_WRITER_H
+#define HAVOK_BUFFERED_WRITER_H
+#include "havok_sized_reference.h"
 struct s_havok_stream_status
 {
 	bool value;
@@ -14,7 +14,7 @@ public:
 	c_havok_writer_ownership_flag(bool value_) : value(value_) {}
 	operator bool() const { return value != 0; }
 };
-void __cdecl release_stream_storage_2d7860(void *block);
+void __cdecl havok_stream_free_block(void *block);
 
 class c_havok_stream_writer : public c_sized_reference_base
 {
@@ -29,7 +29,7 @@ public:
 class c_havok_buffered_writer : public c_havok_stream_writer
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, havok_stream_free_block)
 	c_havok_stream_writer *stream;
 	char *buffer;
 	int size;

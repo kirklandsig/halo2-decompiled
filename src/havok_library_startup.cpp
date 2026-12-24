@@ -1,8 +1,8 @@
 // @flags /O2 /GL- /GX
-#include "service_streams_2d8780.h"
-#include "error_handler_2d8030.h"
-#include "buffered_reader_2d9c00.h"
-#include "stdio_writer_2d7aa0.h"
+#include "havok_stream_services.h"
+#include "havok_default_error_handler.h"
+#include "havok_buffered_reader.h"
+#include "havok_stdio_writer.h"
 #include "havok_memory_pools.h"
 
 static __forceinline void initialize_service_array(s_havok_growable_array *array)

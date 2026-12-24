@@ -90,7 +90,7 @@ void c_shape_arrays::get_bounds(void const *transform, float tolerance, s_havok_
 	((c_shape_array_members const *)this)->c_shape_array_members::get_bounds((__m128 const *)transform, tolerance, (__m128 *)out);
 }
 
-c_havok_ray_test_result c_shape_arrays::cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const
+c_havok_ray_test_result c_shape_arrays::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
 	c_havok_ray_test_result result;
 	result.value = ((c_shape_array_members const *)this)->c_shape_array_members::cast_ray((s_havok_hull_ray const *)ray, (s_havok_hull_ray_hit *)hit).value;

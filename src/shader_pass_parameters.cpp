@@ -954,7 +954,7 @@ void shader_load_fixed_pixel_colors(byte *state, word const *range)
 
 dword __cdecl pack_color4f(color4f const *color);
 
-static inline void unit_clamp_176a0(real &value)
+static inline void shader_clamp_color_channel(real &value)
 {
     if (0.0f > value)
         value = 0.0f;
@@ -977,10 +977,10 @@ void shader_load_animated_pixel_colors(byte *state, s_packed_shader_range const 
             byte const *parameter = *(byte **)(definition + 0x40) + index * 20;
             real values[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
             shader_animated_parameter_evaluate((long)state, parameter, entry[2] & 7, (entry[2] >> 3) & 7, values);
-            unit_clamp_176a0(values[0]);
-            unit_clamp_176a0(values[1]);
-            unit_clamp_176a0(values[2]);
-            unit_clamp_176a0(values[3]);
+            shader_clamp_color_channel(values[0]);
+            shader_clamp_color_channel(values[1]);
+            shader_clamp_color_channel(values[2]);
+            shader_clamp_color_channel(values[3]);
             color4f color;
             color.red = values[0];
             color.green = values[1];

@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): inserting an interval's two endpoints
 // into a sorted list of endpoints, returning where each one went.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 struct s_havok_sweep_endpoint
 {

@@ -1,8 +1,8 @@
-#ifndef STREAM_HOLDER_2D8E70_H
-#define STREAM_HOLDER_2D8E70_H
+#ifndef HAVOK_TEXT_STREAM_H
+#define HAVOK_TEXT_STREAM_H
 // Havok (third-party physics library): a stream over another stream, holding
 // a reference to the stream beneath it. Its constructor preserves the allocation header.
-#include "sized_reference_a9ef0.h"
+#include "havok_sized_reference.h"
 
 // The stream destructor at 0x2d8e70 restores the sized reference table, 0x452c30.
 class c_havok_text_stream_base : public c_sized_reference_base

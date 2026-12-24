@@ -10,7 +10,7 @@
 #include <new>
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
-#include "child_shape_2dbfc0.h"
+#include "havok_swept_shape.h"
 #include "tag_shape_tree.h"
 #include "physics_part_tables.h"
 

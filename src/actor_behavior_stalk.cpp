@@ -198,7 +198,7 @@ bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long in
 	return result;
 }
 
-PRIVATE __forceinline s_actor_view *actor_step_1b83b0(long *index, long *current)
+PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *current)
 {
     if (*index == NONE)
         return NULL;
@@ -223,7 +223,7 @@ short __stdcall actor_behavior_stalk_invite(long actor_index, long leader_index,
 
 		long other_index;
 		s_actor_view *other;
-		while ((other = actor_step_1b83b0(&index, &other_index)) != NULL)
+		while ((other = actor_stalk_next_member(&index, &other_index)) != NULL)
 		{
 			if (actor != other && joint_add_candidate(leader_index, other_index, 3, 1.0f))
 				count++;
@@ -249,7 +249,7 @@ s_slot_handler_2x g_actor_behavior_stalk =
 	(t_slot_proc)actor_behavior_stalk_join, 0, (t_slot_release)actor_behavior_stalk_move, actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_invite,
 	1, 10, 1.0f, 0
 };
-static c_slot_mask_initializer initialize_mask_47e898(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
+static c_slot_mask_initializer actor_stalk_initialize_mask(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
 
 
 void joint_remove_participant(s_joint_behavior_state *behavior);

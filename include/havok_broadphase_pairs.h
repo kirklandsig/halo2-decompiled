@@ -1,9 +1,9 @@
-#ifndef PHYSICS_PAIRS_3728C0_H
-#define PHYSICS_PAIRS_3728C0_H
-#include "placed_shape_312800.h"
-#include "holder_30dc80.h"
-#include "slot_table_372a40.h"
-#include "matrix_compare_2da7f0.h"
+#ifndef HAVOK_BROADPHASE_PAIRS_H
+#define HAVOK_BROADPHASE_PAIRS_H
+#include "placed_query_shape.h"
+#include "pair_island_recorder.h"
+#include "havok_pair_dispatch.h"
+#include "havok_matrix_compare.h"
 
 // A pair points at handles inside their owners. Their unsigned keys order
 // the pairs; their kinds select one of the dispatcher's 8-by-8 handlers.

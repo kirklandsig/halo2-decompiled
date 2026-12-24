@@ -305,7 +305,7 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 }
 
 /* whether the current game engine plays with teams */
-static inline bool teams_enabled_19e1c0()
+static inline bool game_engine_event_is_teamplay()
 {
 	bool result = false;
 
@@ -370,7 +370,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (count < 0)
 			count = remaining;
 	}
-	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && teams_enabled_19e1c0())
+	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && game_engine_event_is_teamplay())
 	{
 		long best_score;
 		long team;

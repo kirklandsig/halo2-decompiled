@@ -2,7 +2,7 @@
 // Havok (third-party physics library): giving a reference-counted object's
 // block back to the allocator, with the size the object keeps at +4.
 #include "physics_allocator.h"
-#include "pair_query_2f4380.h"
+#include "pair_agent_base.h"
 
 struct s_havok_pair_agent_block
 {

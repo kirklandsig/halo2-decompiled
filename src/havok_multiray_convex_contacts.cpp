@@ -4,8 +4,8 @@
 // into the convex shape's frame and cast against it, and each hit becomes a
 // contact point; a ray that hits keeps the point the contact manager gave it
 // the first time, and a ray that misses gives its point back.
-#include "timer_mark_2ebc80.h"
-#include "pair_agents_2eab70.h"
+#include "havok_timer_marks.h"
+#include "havok_agent_queries.h"
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
@@ -144,7 +144,7 @@ inline __m128 havok_multiray_update_place_point(c_query_transform const *transfo
 // @retail 0x2f90a0
 void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const *a_, void const *b_, void const *input, void *collector)
 {
-	timer_add_2ebc80("TtmultiRay-cvx");
+	havok_timer_try_append("TtmultiRay-cvx");
 	s_havok_multiray_update_body const *a = (s_havok_multiray_update_body const *)a_;
 	s_havok_multiray_update_body const *b = (s_havok_multiray_update_body const *)b_;
 	s_havok_multiray_update_shape const *rays = (s_havok_multiray_update_shape const *)a->shape;
@@ -200,5 +200,5 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 		}
 		each++;
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

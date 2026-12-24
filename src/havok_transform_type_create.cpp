@@ -2,7 +2,7 @@
 // Havok (third-party physics library): creates an object that places a
 // child, and builds an object with an identity transform in place.
 #include <new>
-#include "placed_child_2dec70.h"
+#include "havok_transform_shape.h"
 
 // Creates a shape that places a child, from its description.
 // @retail 0x2df4c0

@@ -565,7 +565,7 @@ void prop_search_finish(long prop_ref_index, short type, long actor_index)
 
 #pragma inline_depth(255)
 
-static __forceinline s_prop_datum *prop_ref_next_25d510(s_iterator *iterator)
+static __forceinline s_prop_datum *actor_prop_iterator_advance(s_iterator *iterator)
 {
 	s_prop_datum *datum = NULL;
 	long index = iterator->next;
@@ -586,7 +586,7 @@ void actor_end_prop_searches(long actor_index)
 	iterator.next = actor_get(actor_index)->first_prop_index;
 	s_prop_datum *datum;
 
-	while ((datum = prop_ref_next_25d510(&iterator)) != NULL)
+	while ((datum = actor_prop_iterator_advance(&iterator)) != NULL)
 	{
 		if (datum->state >= 3)
 		{
@@ -607,7 +607,7 @@ void actor_forget_remembered_props(long actor_index)
 	iterator.next = actor_get(actor_index)->first_prop_index;
 	s_prop_datum *datum;
 
-	while ((datum = prop_ref_next_25d510(&iterator)) != NULL)
+	while ((datum = actor_prop_iterator_advance(&iterator)) != NULL)
 	{
 		if (datum->state >= 3)
 		{
@@ -761,7 +761,7 @@ short actor_forget_tracked_props(long actor_index)
 	iterator.next = actor_get(actor_index)->first_prop_index;
 	s_prop_datum *datum;
 
-	while ((datum = prop_ref_next_25d510(&iterator)) != NULL)
+	while ((datum = actor_prop_iterator_advance(&iterator)) != NULL)
 	{
 		if (datum->tracking_index != NONE)
 		{
@@ -1452,7 +1452,7 @@ void __stdcall actor_on_finding_ally_body(long arg_0, long arg_1)
 	s_iterator local_3;
 	actor_prop_iterator_begin(arg_0, &local_3);
 	s_prop_datum *local_4;
-	while ((local_4 = prop_ref_next_25d510(&local_3)) != NULL)
+	while ((local_4 = actor_prop_iterator_advance(&local_3)) != NULL)
 	{
 		if (local_4->type == 1)
 		{
@@ -1496,7 +1496,7 @@ long pathfinding_get_current_block(void);
 long __stdcall path_find_sector_below(point3f const *arg_0, s_path_node_position *arg_1, long arg_2);
 
 /* out = vector * scale */
-PRIVATE inline void vector_scale_25b6b0(vector3f const *vector, real scale, vector3f *out)
+PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real scale, vector3f *out)
 {
 	out->i = vector->i * scale;
 	out->j = vector->j * scale;
@@ -1550,7 +1550,7 @@ void actor_on_projectile_noticed(long arg_0, long arg_1)
 						}
 						if (local_7 && local_3->parent_index == NONE)
 						{
-							vector_scale_25b6b0(&local_3->velocity, -1.f, &local_7->search_direction);
+							actor_projectile_scale_velocity(&local_3->velocity, -1.f, &local_7->search_direction);
 							local_7->search_direction.k = 0.f;
 							vector3f_normalize_get_length(&local_7->search_direction);
 						}

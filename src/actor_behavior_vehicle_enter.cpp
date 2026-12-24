@@ -634,7 +634,7 @@ struct s_vehicle_reach_view
 };
 
 /* random_real_between's distance_sq3f (0x24550), inlined */
-static inline real distance_squared3d_1ba990(point3f const *a, point3f const *b)
+static inline real actor_vehicle_reach_distance_squared(point3f const *a, point3f const *b)
 {
 	vector3f v;
 	v.i = b->x - a->x;
@@ -672,7 +672,7 @@ bool actor_vehicle_is_in_reach(long actor_index, long unit_index, bool force, re
 		point3f position;
 
 		object_get_world_position(unit_index, &position);
-		if (distance_squared3d_1ba990(&actor->position, &position) < radius * radius)
+		if (actor_vehicle_reach_distance_squared(&actor->position, &position) < radius * radius)
 		{
 			result = true;
 			if (!use_near_radius && length_sq3f(&unit->velocity) > 0.25f)
@@ -1009,7 +1009,7 @@ s_slot_handler_0 g_actor_behavior_vehicle_crouch =
 {
 	0x5e, 0, 0, -2, 0, actor_behavior_vehicle_crouch_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e97c(g_actor_behavior_vehicle_crouch.mask, g_actor_behavior_vehicle_crouch_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_crouch_initialize_mask(g_actor_behavior_vehicle_crouch.mask, g_actor_behavior_vehicle_crouch_trigger_mask);
 
 long g_actor_behavior_vehicle_entry_trigger_mask = 0x7fe;
 
@@ -1018,14 +1018,14 @@ s_slot_handler_0 g_actor_behavior_player_vehicle =
 {
 	0x4d, 0, 0, -2, 0, actor_behavior_player_vehicle_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e990(g_actor_behavior_player_vehicle.mask, g_actor_behavior_vehicle_entry_trigger_mask);
+static c_slot_mask_initializer actor_player_vehicle_initialize_mask(g_actor_behavior_player_vehicle.mask, g_actor_behavior_vehicle_entry_trigger_mask);
 
 // retail sets mask at start-up (0x377d10) from the constant at 0x46fb90
 s_slot_handler_0 g_actor_behavior_vehicle_reentry =
 {
 	0x4e, 0, 0, -2, 0, actor_behavior_vehicle_reentry_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e9a4(g_actor_behavior_vehicle_reentry.mask, g_actor_behavior_vehicle_entry_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_reentry_initialize_mask(g_actor_behavior_vehicle_reentry.mask, g_actor_behavior_vehicle_entry_trigger_mask);
 
 long g_actor_behavior_vehicle_seek_trigger_mask = 0x7fe;
 
@@ -1034,7 +1034,7 @@ s_slot_handler_0 g_actor_behavior_vehicle_seek =
 {
 	0x4f, 0, 0, -2, 0, actor_behavior_vehicle_seek_trigger
 };
-static c_slot_mask_initializer initialize_mask_47e9b8(g_actor_behavior_vehicle_seek.mask, g_actor_behavior_vehicle_seek_trigger_mask);
+static c_slot_mask_initializer actor_vehicle_seek_initialize_mask(g_actor_behavior_vehicle_seek.mask, g_actor_behavior_vehicle_seek_trigger_mask);
 
 long g_actor_behavior_vehicle_enter_mask = 0x1ffe;
 
@@ -1052,7 +1052,7 @@ s_slot_handler_2x_6c g_actor_behavior_vehicle_enter =
 	(t_slot_proc)actor_behavior_vehicle_enter_join, (t_slot_release)actor_behavior_vehicle_enter_leave, (t_slot_release)actor_behavior_vehicle_enter_move, slot_release_nothing, actor_behavior_vehicle_enter_control, (t_slot_proc4)actor_behavior_vehicle_enter_invite,
 	1, 10, 1.5f
 };
-static c_slot_mask_initializer initialize_mask_47e9d0(g_actor_behavior_vehicle_enter.base.head.mask, g_actor_behavior_vehicle_enter_mask);
+static c_slot_mask_initializer actor_vehicle_enter_initialize_mask(g_actor_behavior_vehicle_enter.base.head.mask, g_actor_behavior_vehicle_enter_mask);
 
 /* slot type 0x4c's evaluate: fails when the element or its target is gone or ten seconds
    have passed; an actor in a vehicle finishes, unless the element has more than one member

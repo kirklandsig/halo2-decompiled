@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the constructor of an object built
 // on two interfaces, holding switches, a value passed in and seven empty
 // arrays (two of them with room for one value inline).
-#include "owner_317280.h"
+#include "havok_simulation_island.h"
 
 // Owns body, action, constraint and pair lists and tracks their usage and changes.
 // @retail 0x3171a0

@@ -3,7 +3,7 @@
 // between the active and inactive lists, keeping each island's index in its
 // list, adding referenced entries to the pending lists, and flushing the
 // pending lists, dropping their references.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 #include "world_pair_filter.h"
 
 class hkBool
@@ -28,7 +28,7 @@ public:
 
 // drops a reference, deleting the object with the last one; objects that
 // came with the cache file are never deleted, their count goes back to 1
-static __forceinline void drop_reference_30cc20(void *pointer)
+static __forceinline void havok_world_release_queued_reference(void *pointer)
 {
 	c_havok_referenced_object *object = (c_havok_referenced_object *)pointer;
 	object->reference_count--;
@@ -170,7 +170,7 @@ void c_havok_component_removal_view::havok_world_flush_constraint_removals()
 		{
 			havok_world_remove_constraint(contact);
 		}
-		drop_reference_30cc20(collected.data[i]);
+		havok_world_release_queued_reference(collected.data[i]);
 	}
 	collected.size = 0;
 }
@@ -186,7 +186,7 @@ void hkWorld::havok_world_flush_deactivation_requests()
 		{
 			world_island_discard(island);
 		}
-		drop_reference_30cc20(pending_islands.data[i]);
+		havok_world_release_queued_reference(pending_islands.data[i]);
 	}
 	pending_islands.size = 0;
 }

@@ -708,7 +708,7 @@ PRIVATE inline real control_pitch_pin(real value, real minimum, real maximum)
 	return minimum > value ? minimum : (value > maximum ? maximum : value);
 }
 
-PRIVATE inline void seat_direction_from_yaw_187510(vector3f *direction, real yaw, real pitch)
+PRIVATE inline void player_control_angles_to_direction(vector3f *direction, real yaw, real pitch)
 {
 	direction->i = (real)(cos(yaw) * cos(pitch));
 	direction->j = (real)(sin(yaw) * cos(pitch));
@@ -716,7 +716,7 @@ PRIVATE inline void seat_direction_from_yaw_187510(vector3f *direction, real yaw
 }
 
 /* moves the value toward the target by at most one step */
-PRIVATE inline void seat_pitch_approach_187510(real target, real *value)
+PRIVATE inline void player_control_ease_pitch_limit(real target, real *value)
 {
 	*value += control_pitch_pin(target - *value, -0.012271847f, 0.012271847f);
 }
@@ -775,7 +775,7 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 			if (camera.seat_index != NONE && unit->up.k > 0.2f)
 			{
 				vector3f direction;
-				seat_direction_from_yaw_187510(&direction, entry->facing.yaw, 0.0f);
+				player_control_angles_to_direction(&direction, entry->facing.yaw, 0.0f);
 				real angle = 1.5707964f - vector3f_angle_between(&direction, &unit->up);
 				minimum -= angle;
 				maximum -= angle;
@@ -800,8 +800,8 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 			}
 		}
 	}
-	seat_pitch_approach_187510(minimum, &entry->minimum_pitch);
-	seat_pitch_approach_187510(maximum, &entry->maximum_pitch);
+	player_control_ease_pitch_limit(minimum, &entry->minimum_pitch);
+	player_control_ease_pitch_limit(maximum, &entry->maximum_pitch);
 	entry->facing.pitch += pitch_delta;
 	entry->facing.pitch = entry->minimum_pitch > entry->facing.pitch ? entry->minimum_pitch :
 		(entry->facing.pitch > entry->maximum_pitch ? entry->maximum_pitch : entry->facing.pitch);

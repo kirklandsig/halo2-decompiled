@@ -164,7 +164,7 @@ void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_featu
 }
 
 // which of three edges a value names: 0, 1, or 2 for anything else
-inline int edge_307720(int value)
+inline int havok_box_neighbor_flip_axis(int value)
 {
 	if (value == 0)
 	{
@@ -188,8 +188,8 @@ void c_havok_box_contact_generator::havok_box_test_neighboring_edges(c_havok_box
 	key.id = 0;
 	key.corner_or_edge = (unsigned short)(((~_mm_movemask_ps(second) & 7) << 4) + second_axis);
 	havok_box_try_edge_contact(table, &key, distance);
-	unsigned short const first_flip = (unsigned short)(1 << (edge_307720(first_edge) + 4));
-	int const second_bit = edge_307720(second_edge);
+	unsigned short const first_flip = (unsigned short)(1 << (havok_box_neighbor_flip_axis(first_edge) + 4));
+	int const second_bit = havok_box_neighbor_flip_axis(second_edge);
 	key.index ^= first_flip;
 	havok_box_try_edge_contact(table, &key, distance);
 	key.corner_or_edge ^= (unsigned short)(1 << (second_bit + 4));

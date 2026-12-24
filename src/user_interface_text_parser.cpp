@@ -914,7 +914,7 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 	parse_copy(buffer, character);
 }
 
-PRIVATE __forceinline long selected_button_22dcbc(s_button_layout const *layout, char index)
+PRIVATE __forceinline long parse_button_resolve_binding(s_button_layout const *layout, char index)
 {
 	if (index != NONE)
 		return layout->buttons[index];
@@ -1002,7 +1002,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 			character[1] = 0;
 			layout = ((s_button_layout *)g_input_gamepad_globals)[input_user];
 			character[0] = '?';
-			button = selected_button_22dcbc(&layout, index);
+			button = parse_button_resolve_binding(&layout, index);
 			switch (button)
 			{
 			case 0:

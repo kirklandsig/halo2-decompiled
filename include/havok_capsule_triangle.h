@@ -1,13 +1,13 @@
-#ifndef TRIANGLE_AGENT_2F42F0_H
-#define TRIANGLE_AGENT_2F42F0_H
+#ifndef HAVOK_CAPSULE_TRIANGLE_H
+#define HAVOK_CAPSULE_TRIANGLE_H
 // Havok (third-party physics library): the object kept for a pair of shapes
 // one of which is a triangle: the triangle's edge and area measures, and
 // three indices that start out unset.
-#include "pair_agents_2eab70.h"
+#include "havok_agent_queries.h"
 #include "shape_pair_queries.h"
 #include <stddef.h>
 #include <xmmintrin.h>
-#include "pair_agent_2ed170.h"
+#include "havok_transform_agent.h"
 
 struct s_havok_triangle_measures
 {

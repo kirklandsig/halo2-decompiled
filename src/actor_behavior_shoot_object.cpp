@@ -189,7 +189,7 @@ s_slot_handler_2 g_actor_behavior_shoot_obstacle =
 	},
 	(t_slot_proc)actor_behavior_shoot_obstacle_move, slot_proc_nothing, actor_behavior_shoot_obstacle_control
 };
-static c_slot_mask_initializer initialize_mask_47ecb8(g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
+static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
 
 long g_actor_behavior_shoot_blocker_mask = 0x1ff8;
 
@@ -203,4 +203,4 @@ s_slot_handler_2 g_actor_behavior_shoot_blocker =
 	},
 	(t_slot_proc)slot_start_true, slot_proc_nothing, actor_behavior_shoot_blocker_control
 };
-static c_slot_mask_initializer initialize_mask_47ed08(g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);
+static c_slot_mask_initializer actor_shoot_blocker_initialize_mask(g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);

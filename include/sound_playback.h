@@ -127,12 +127,12 @@ struct s_sound_playback
 };
 
 /* clamps value to [lower, upper], testing the lower bound first */
-#define PIN_126660(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
+#define CLAMP_TO_RANGE(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
 /* adds delta to value, kept within [-maximum, maximum] */
-static inline void approach_126660(real *value, real delta, real maximum)
+static inline void sound_apply_limited_delta(real *value, real delta, real maximum)
 {
-	*value += PIN_126660(delta, 0.0f - maximum, maximum);
+	*value += CLAMP_TO_RANGE(delta, 0.0f - maximum, maximum);
 }
 
 // The low half of the index selects the playback record.

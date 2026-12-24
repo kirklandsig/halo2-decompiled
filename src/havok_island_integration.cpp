@@ -3,7 +3,7 @@
 // listeners are told first; then each island, last first, is integrated and
 // told of the step, between two timing marks, unless the work is handed to
 // 0x31c100.
-#include "timer_mark_2ebc80.h"
+#include "havok_timer_marks.h"
 
 // the step as the islands see it
 struct s_havok_island_step_input
@@ -90,14 +90,14 @@ void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input
 	}
 	if (joint_count == 0)
 	{
-		timer_add_2ebc80("TtIntegrate");
+		havok_timer_try_append("TtIntegrate");
 		for (int i = island_count - 1; i >= 0; i--)
 		{
 			c_havok_integrated_motion *integrated = islands[i]->integrated;
 			integrated->slot_2(step->step_timing, world->gravity);
 			integrated->slot_1(step->step_timing);
 		}
-		timer_add_2ebc80("Et");
+		havok_timer_try_append("Et");
 	}
 	else
 	{

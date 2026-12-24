@@ -2,7 +2,7 @@
 // Havok (third-party physics library): clearing a pair of vectors.
 #include "shape_contact_listener.h"
 #include "shape_bounds_projection.h"
-#include "pair_query_2f4380.h"
+#include "pair_agent_base.h"
 
 // @retail 0x2fdfb0
 void c_shape_contact_listener::get_bounds(s_havok_bounds_transform const &transform, float tolerance, __m128 *out) const

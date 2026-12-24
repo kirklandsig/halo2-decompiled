@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-#include "contact_volume_30bb50.h"
+#include "havok_transform_query_volume.h"
 // Havok (third-party physics library): adds an item to an object's list,
 // unless the item is empty, a listener objects or (when asked to check) it is
 // there already.
-#include "growable_array_2d91d0.h"
-#include "listeners_30af20.h"
+#include "havok_growable_array.h"
+#include "havok_overlap_listeners.h"
 
 struct s_havok_entering_volume_body
 {

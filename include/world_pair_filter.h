@@ -1,7 +1,7 @@
 #ifndef WORLD_PAIR_FILTER_H
 #define WORLD_PAIR_FILTER_H
 
-#include "reference_base_318970.h"
+#include "havok_reference_base.h"
 
 struct s_havok_pair_filter_result;
 struct s_havok_pair_filter_collidable;

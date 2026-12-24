@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): registering the four handlers for a
 // pair of shape types in the handler table.
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 
 // drops any earlier registration of the pair, records this one and installs it
 // @retail 0x2e5d50

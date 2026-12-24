@@ -1,5 +1,5 @@
-#ifndef SPHERE_2DEDA0_H
-#define SPHERE_2DEDA0_H
+#ifndef HAVOK_SPHERE_CAST_H
+#define HAVOK_SPHERE_CAST_H
 #include <stddef.h>
 #include <xmmintrin.h>
 

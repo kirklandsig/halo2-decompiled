@@ -18,8 +18,8 @@ static __forceinline long real_to_long(real value);
 #include "map_tags_and_load_progress.h"
 #include "normalize3d.h"
 #include "vector_products.h"
-#include "constraint_helpers_314090.h"
-#include "joint_descriptions_312920.h"
+#include "havok_joint_types.h"
+#include "havok_joint_descriptions.h"
 
 void __cdecl havok_array_double_capacity(void *array, long element_size);
 
@@ -1545,7 +1545,7 @@ PRIVATE inline void component_property_replace(hkEntity *entity, dword key, s_ha
 }
 
 /* the size of the loaded cache file, 0 when none is loaded */
-PRIVATE inline long cache_file_size_1d01c0()
+PRIVATE inline long havok_component_cache_file_size()
 {
  if (cache_file_globals.loaded)
   return cache_file_globals.header.tag_memory_size;
@@ -1562,7 +1562,7 @@ PRIVATE inline void component_body_release(c_havok_reference_counted *body)
  if (body->reference_count == 0)
  {
   long value = (long)body;
-  if ((value < (long)0x80061000 ? (long)0x80061000 : value > (long)0x80061000 + cache_file_size_1d01c0() ? (long)0x80061000 + cache_file_size_1d01c0() : value) == value)
+  if ((value < (long)0x80061000 ? (long)0x80061000 : value > (long)0x80061000 + havok_component_cache_file_size() ? (long)0x80061000 + havok_component_cache_file_size() : value) == value)
    body->reference_count = 1;
   else
    delete body;
@@ -1570,7 +1570,7 @@ PRIVATE inline void component_body_release(c_havok_reference_counted *body)
 }
 
 /* frees an hkArray's storage unless the array does not own it */
-PRIVATE inline void nodes_free_1d01c0(s_havok_array *array)
+PRIVATE inline void havok_component_free_body_nodes(s_havok_array *array)
 {
  if (!(array->capacity_and_flags & 0x80000000))
   g_havok_memory_allocator->allocate((long)array->data, array->capacity_and_flags & 0x7fffffff, 0x12);
@@ -1594,7 +1594,7 @@ void __stdcall havok_component_release_bodies(s_havok_component *component)
   component_property_replace((hkEntity *)body, HAVOK_PROPERTY_2002, NONE);
   component_body_release((c_havok_reference_counted *)body);
   entry->rigid_body = NULL;
-  nodes_free_1d01c0((s_havok_array *)&entry->nodes);
+  havok_component_free_body_nodes((s_havok_array *)&entry->nodes);
  }
  component->flags = 0;
  component->maximum_body_level = false;
@@ -2175,7 +2175,7 @@ extern s_record_pool *g_impacts;
 void impact_release(long impact_index, s_impact *impact);
 
 /* moves the last element into the removed one's place */
-static inline void array_remove_at_1d06c0(s_havok_array48 *array, long index)
+static inline void havok_component_contact_swap_remove(s_havok_array48 *array, long index)
 {
     array->size--;
     array->data[index] = array->data[array->size];
@@ -2198,7 +2198,7 @@ void __stdcall havok_contact_remove_by_index(s_havok_component *component, long 
         impact_release(impact_index, (s_impact *)(g_impacts->data + (impact_index & 0xffff) * 0xa0));
         contact->impact_index = NONE;
     }
-    array_remove_at_1d06c0(&component->contacts, removed_index);
+    havok_component_contact_swap_remove(&component->contacts, removed_index);
     if (update_surface)
         havok_body_update_surface_velocity(&component->rigid_bodies.data[contact_index], contact_index, component);
 }

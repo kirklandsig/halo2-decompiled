@@ -1,7 +1,7 @@
 #include "base_definitions.h"
 #include "havok_components.h"
 // @flags /O2 /Gr
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher *arg_0);
 void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *arg_0);
 void __cdecl havok_bounding_volume_agent_register(s_havok_collision_dispatcher *arg_0);

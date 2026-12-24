@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-#include "motion_31ad80.h"
-#include "force_motion_31acd0.h"
+#include "havok_diagonal_motion.h"
+#include "havok_motion_force_view.h"
 #include <stddef.h>
 
 typedef char force_motion_size[sizeof(c_havok_motion_force_view) == 0x110 ? 1 : -1];
@@ -17,7 +17,7 @@ void c_havok_motion_force_view::add_force_at(__m128 const &value, __m128 const &
 		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xc9), _mm_shuffle_ps(applied, applied, 0xd2)),
 		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xd2), _mm_shuffle_ps(applied, applied, 0xc9)));
 	torque = _mm_add_ps(torque, moment);
-	as_vector_319f70(torque)(3) = 1.0f;
+	havok_motion_as_vector(torque)(3) = 1.0f;
 }
 
 // Rewind the stored sweep fraction, then advance to the requested fraction.
@@ -28,17 +28,17 @@ void c_havok_motion_force_view::add_force_at(__m128 const &value, __m128 const &
 void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_time)
 {
 	{
-		double step = -delta_time * as_vector_319f70(world_centre_and_fraction)(3);
+		double step = -delta_time * havok_motion_as_vector(world_centre_and_fraction)(3);
 		previous_centre_and_sweep = world_centre_and_fraction;
-		as_vector_319f70(world_centre_and_fraction).add_mul(broadcast_319f70(step), saved_linear);
-		as_vector_319f70(previous_centre_and_sweep)(3) = as_vector_319f70(saved_angular).xyz_length() * field_c * step;
+		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step), saved_linear);
+		havok_motion_as_vector(previous_centre_and_sweep)(3) = havok_motion_as_vector(saved_angular).xyz_length() * field_c * step;
 		{
 			c_havok_rotation_quaternion spin;
-			as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), saved_angular);
+			havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);
 			spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask);
 			c_havok_rotation_quaternion change;
 			change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
-			rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(step), change.vector));
+			rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(step), change.vector));
 			((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
 		}
 		transform_rotation.havok_rotation_from_quaternion(&rotation);
@@ -48,19 +48,19 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 		}
 	}
-	as_vector_319f70(world_centre_and_fraction)(3) = 1.0f;
+	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
 	{
 		double step = fraction * delta_time;
 		previous_centre_and_sweep = world_centre_and_fraction;
-		as_vector_319f70(world_centre_and_fraction).add_mul(broadcast_319f70(step), saved_linear);
-		as_vector_319f70(previous_centre_and_sweep)(3) = as_vector_319f70(saved_angular).xyz_length() * field_c * step;
+		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step), saved_linear);
+		havok_motion_as_vector(previous_centre_and_sweep)(3) = havok_motion_as_vector(saved_angular).xyz_length() * field_c * step;
 		{
 			c_havok_rotation_quaternion spin;
-			as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), saved_angular);
+			havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);
 			spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask);
 			c_havok_rotation_quaternion change;
 			change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
-			rotation = _mm_add_ps(rotation, _mm_mul_ps(broadcast_319f70(step), change.vector));
+			rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(step), change.vector));
 			((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
 		}
 		transform_rotation.havok_rotation_from_quaternion(&rotation);
@@ -70,7 +70,7 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 		}
 	}
-	as_vector_319f70(world_centre_and_fraction)(3) = fraction;
+	havok_motion_as_vector(world_centre_and_fraction)(3) = fraction;
 }
 
 void c_havok_diagonal_inertia_motion::push_at(__m128 const &value, __m128 const &point)

@@ -1,8 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
 #include "base_definitions.h"
 #include "globals.h"
-#include "overlap_callback_2784c0.h"
-#include "sized_reference_a9ef0.h"
+#include "boundary_overlap_listener.h"
+#include "havok_sized_reference.h"
 #include "havok_components.h"
 #include "object_list.h"
 #include "slot_handler.h"

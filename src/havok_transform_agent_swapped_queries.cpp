@@ -1,16 +1,16 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): queries between the two sides of a
 // pair passed on to the function that runs them, with the sides changed.
-#include "pair_agents_2eab70.h"
-#include "side_swap_collectors_2eb1d0.h"
-#include "swapped_query_2ed2a0.h"
+#include "havok_agent_queries.h"
+#include "havok_reversed_collectors.h"
+#include "havok_reversed_cast.h"
 
 
 // the query with the two sides the other way round, its pairs passed on swapped back
 // @retail 0x2ed3a0
 void c_havok_transform_overlap_view::havok_transform_agent_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
 {
-	swapped_collector_2eb1d0 swapped(collector);
+	c_havok_reversed_pair_collector swapped(collector);
 	havok_transform_agent_penetrations(b, a, input, &swapped);
 }
 
@@ -18,6 +18,6 @@ void c_havok_transform_overlap_view::havok_transform_agent_penetrations_swapped(
 // @retail 0x2ed400
 void c_havok_transform_distance_view::havok_transform_agent_closest_points_swapped(void const *a, void const *b, void const *input, void *collector)
 {
-	flipped_collector_2ed110 flipped(collector);
+	c_havok_reversed_point_collector flipped(collector);
 	havok_transform_agent_closest_points(b, a, input, &flipped);
 }

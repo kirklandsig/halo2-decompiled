@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "motion_31ad80.h"
+#include "havok_diagonal_motion.h"
 // Havok (third-party physics library): impulses on a body: one at a point,
 // changing both velocities, and a turning one, changing the angular velocity
 // through the inverse inertia held in the body's frame.

@@ -4,9 +4,9 @@
 // than the sum of their radii and a tolerance, a contact point halfway
 // between their surfaces along the line of centres, its normal and distance,
 // kept under an id the owner hands out once; otherwise the id is handed back.
-#include "sphere_pair_2ef970.h"
-#include "timer_mark_2ebc80.h"
-#include "growable_array_2d91d0.h"
+#include "sphere_pair_agent.h"
+#include "havok_timer_marks.h"
+#include "havok_growable_array.h"
 #include <xmmintrin.h>
 #include <math.h>
 
@@ -65,7 +65,7 @@ struct s_havok_sphere_update_results
 // @retail 0x2efe60
 void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body const *a, s_havok_sphere_update_body const *b, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *results)
 {
-	timer_add_2ebc80("TtSphereSphere");
+	havok_timer_try_append("TtSphereSphere");
 	s_havok_sphere_update_shape const *a_shape = a->shape;
 	s_havok_sphere_update_shape const *b_shape = b->shape;
 	__m128 const &a_position = a->motion->position;
@@ -116,5 +116,5 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body cons
 			id = 0xffff;
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

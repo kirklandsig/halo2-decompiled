@@ -762,7 +762,7 @@ void __stdcall firing_position_weight_alignment(
 	}
 }
 
-static inline real range_score_25eb70(s_firing_position_search_context const *context, s_firing_position_candidate const *position)
+static inline real firing_position_travel_bonus(s_firing_position_search_context const *context, s_firing_position_candidate const *position)
 {
 	real value = 0.f;
 	if (context->range08 > position->approach_length)
@@ -788,7 +788,7 @@ void __stdcall firing_position_score_reposition_distance(
 
 		if (position->is_valid)
 		{
-			position->score += range_score_25eb70(context, position);
+			position->score += firing_position_travel_bonus(context, position);
 
 			if (context->has_point)
 			{
@@ -1746,7 +1746,7 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 	point3f const *target, bool parented)
 {
 	short type;
-	if (clusters_visible_11c010(origin_cluster, target_cluster))
+	if (structure_cluster_is_potentially_visible(origin_cluster, target_cluster))
 	{
 		s_firing_position_sight_hit collision;
 		collision.material_type = NONE;

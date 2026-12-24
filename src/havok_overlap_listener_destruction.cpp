@@ -4,7 +4,7 @@
    0x480118 with the size in its first word) and a second interface base
    at +8 (vtable 0x45a77c) */
 
-#include "overlap_callback_2784c0.h"
+#include "boundary_overlap_listener.h"
 
 // @retail 0x2789b0 deleting c_havok_overlap_listener
 // @retail 0x278b30 adjustor c_havok_overlap_listener 8

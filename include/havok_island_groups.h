@@ -1,9 +1,9 @@
-#ifndef JOINED_GROUPS_3720A0_H
-#define JOINED_GROUPS_3720A0_H
+#ifndef HAVOK_ISLAND_GROUPS_H
+#define HAVOK_ISLAND_GROUPS_H
 // Havok (third-party physics library): sorting an island's bodies into the
 // groups that joins connect, through a parent table (a root holds minus its
 // group's size), and the list of groups that comes out.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 // an empty function; retail's linker folded the grouping's destructor into it
 void callback_empty();

@@ -9,7 +9,7 @@
 // function earlier in the same file.
 #include <math.h>
 #include <xmmintrin.h>
-#include "search_flag_3037a0.h"
+#include "havok_plane_priority.h"
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -27,7 +27,7 @@ int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128
 
 
 // the cross product of two vectors' first three terms
-inline __m128 cross_303360(__m128 const &a, __m128 const &b)
+inline __m128 havok_convex_triangle_cross3(__m128 const &a, __m128 const &b)
 {
 	__m128 b_yzx = _mm_shuffle_ps(b, b, 0xc9);
 	__m128 b_zxy = _mm_shuffle_ps(b, b, 0xd2);
@@ -37,14 +37,14 @@ inline __m128 cross_303360(__m128 const &a, __m128 const &b)
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
 
-inline void swap_vectors_303360(__m128 &x, __m128 &y)
+inline void havok_convex_swap_vectors(__m128 &x, __m128 &y)
 {
 	__m128 t = x;
 	x = y;
 	y = t;
 }
 
-inline void swap_floats_303360(float &x, float &y)
+inline void havok_triangle_swap_edge_dots(float &x, float &y)
 {
 	float t = x;
 	x = y;
@@ -76,13 +76,13 @@ struct s_havok_triangle_with_sources
 };
 
 // the sum of a vector's first three terms
-inline __m128 sum_3037a0(__m128 const &v)
+inline __m128 havok_segment_triangle_sum_xyz(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
 // the point a fraction of the way between two points
-inline __m128 between_3037a0(__m128 const &from, __m128 const &to, __m128 const &fraction)
+inline __m128 havok_convex_segment_lerp(__m128 const &from, __m128 const &to, __m128 const &fraction)
 {
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, fraction), from), _mm_mul_ps(fraction, to));
 }
@@ -119,11 +119,11 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 	__m128 cb = _mm_sub_ps(c, b);
 	__m128 ac = _mm_sub_ps(a, c);
 	__m128 ba = _mm_sub_ps(b, a);
-	__m128 n = cross_303360(cb, ac);
+	__m128 n = havok_convex_triangle_cross3(cb, ac);
 	__m128 p = *point;
-	__m128 across_cb = cross_303360(_mm_sub_ps(p, b), cb);
-	__m128 across_ac = cross_303360(_mm_sub_ps(p, triangle->vertices[2]), ac);
-	__m128 across_ba = cross_303360(_mm_sub_ps(p, triangle->vertices[0]), ba);
+	__m128 across_cb = havok_convex_triangle_cross3(_mm_sub_ps(p, b), cb);
+	__m128 across_ac = havok_convex_triangle_cross3(_mm_sub_ps(p, triangle->vertices[2]), ac);
+	__m128 across_ba = havok_convex_triangle_cross3(_mm_sub_ps(p, triangle->vertices[0]), ba);
 
 	// the three cross products' dot products with the normal
 	__m128 low = _mm_shuffle_ps(across_cb, across_ac, 0x44);
@@ -148,9 +148,9 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 			if (_mm_movemask_ps(sum) & 1)
 			{
 				normal = _mm_xor_ps(n, *(__m128 const *)g_havok_vector_sign_mask);
-				swap_vectors_303360(triangle->vertices[0], triangle->vertices[1]);
-				swap_vectors_303360(triangle->first_source, triangle->second_source);
-				swap_floats_303360(edge_dot[0], edge_dot[1]);
+				havok_convex_swap_vectors(triangle->vertices[0], triangle->vertices[1]);
+				havok_convex_swap_vectors(triangle->first_source, triangle->second_source);
+				havok_triangle_swap_edge_dots(edge_dot[0], edge_dot[1]);
 			}
 		}
 	}
@@ -167,16 +167,16 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	{
 		__m128 const second_edge = _mm_sub_ps(triangle->corners[1], triangle->corners[2]);
 		__m128 const first_edge = _mm_sub_ps(triangle->corners[0], triangle->corners[2]);
-		__m128 const plane = cross_303360(second_edge, first_edge);
+		__m128 const plane = havok_convex_triangle_cross3(second_edge, first_edge);
 		__m128 const start = segment->ends[0];
-		__m128 const start_height = sum_3037a0(_mm_mul_ps(plane, _mm_sub_ps(start, triangle->corners[0])));
+		__m128 const start_height = havok_segment_triangle_sum_xyz(_mm_mul_ps(plane, _mm_sub_ps(start, triangle->corners[0])));
 		__m128 const end = segment->ends[1];
-		__m128 const end_height = sum_3037a0(_mm_mul_ps(plane, _mm_sub_ps(end, triangle->corners[0])));
+		__m128 const end_height = havok_segment_triangle_sum_xyz(_mm_mul_ps(plane, _mm_sub_ps(end, triangle->corners[0])));
 		if ((_mm_movemask_ps(end_height) ^ _mm_movemask_ps(start_height)) & 1)
 		{
 			__m128 fraction = _mm_div_ss(start_height, _mm_sub_ss(start_height, end_height));
 			fraction = _mm_shuffle_ps(fraction, fraction, 0);
-			__m128 crossing = between_3037a0(start, end, fraction);
+			__m128 crossing = havok_convex_segment_lerp(start, end, fraction);
 			if (havok_convex_test_triangle_edges(&crossing, (s_havok_oriented_triangle *)triangle, 0) == 7)
 			{
 				return 1;
@@ -190,8 +190,8 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 			_mm_store_ss(&end_value, end_height);
 			if (fabs(start_value) > fabs(end_value))
 			{
-				swap_vectors_303360(segment->ends[0], segment->ends[1]);
-				swap_vectors_303360(segment->sources[0], segment->sources[1]);
+				havok_convex_swap_vectors(segment->ends[0], segment->ends[1]);
+				havok_convex_swap_vectors(segment->sources[0], segment->sources[1]);
 			}
 			if (havok_convex_test_triangle_edges(&segment->ends[0], (s_havok_oriented_triangle *)triangle, 1) == 7)
 			{
@@ -216,14 +216,14 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	__m128 const old_dots = edge_dots;
 	__m128 const corner = triangle->corners[0];
 	__m128 const end = segment->ends[1];
-	__m128 const end_height = sum_3037a0(_mm_mul_ps(normal, _mm_sub_ps(end, corner)));
+	__m128 const end_height = havok_segment_triangle_sum_xyz(_mm_mul_ps(normal, _mm_sub_ps(end, corner)));
 	__m128 const start = segment->ends[0];
-	__m128 const start_height = sum_3037a0(_mm_mul_ps(normal, _mm_sub_ps(start, corner)));
+	__m128 const start_height = havok_segment_triangle_sum_xyz(_mm_mul_ps(normal, _mm_sub_ps(start, corner)));
 	if (_mm_movemask_ps(_mm_mul_ss(start_height, end_height)) & 1)
 	{
 		__m128 fraction = _mm_div_ss(start_height, _mm_sub_ss(start_height, end_height));
 		fraction = _mm_shuffle_ps(fraction, fraction, 0);
-		__m128 crossing = between_3037a0(start, end, fraction);
+		__m128 crossing = havok_convex_segment_lerp(start, end, fraction);
 		if (havok_convex_test_triangle_edges(&crossing, (s_havok_oriented_triangle *)triangle, 0) == 7)
 		{
 			return 1;

@@ -28,7 +28,7 @@ crc.cpp
 cseries_memory.cpp
 damage.cpp
 data_iterator.cpp
-debug_writer_2d7c00.cpp
+havok_debug_writer.cpp
 devices.cpp
 dialog_callbacks.cpp
 display_text.cpp
@@ -135,8 +135,8 @@ profile_mode_screen.cpp
 projectiles.cpp
 replication_entity_table.cpp
 replication_sender_reset.cpp
-report_display_2d8080.cpp
-report_outputs_2d8080.cpp
+havok_report_dispatch.cpp
+havok_report_output_stubs.cpp
 s3tc.cpp
 saved_game_storage.cpp
 scenario_fog_clusters.cpp

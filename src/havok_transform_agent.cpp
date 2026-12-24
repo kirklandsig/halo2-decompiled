@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creating the object kept for a pair
 // of shapes.
-#include "pair_agent_2ed170.h"
+#include "havok_transform_agent.h"
 
 // Creates the agent for a transform shape against another shape.
 // @retail 0x2ed170
@@ -10,7 +10,7 @@ c_havok_transform_agent *__cdecl havok_transform_agent_create(s_havok_transform_
 	return new c_havok_transform_agent(description, other, dispatcher, arg_3);
 }
 
-#include "buffered_writer_2d9e40.h"
+#include "havok_buffered_writer.h"
 
 struct s_havok_transform_query_side;
 class c_havok_transform_overlap_view

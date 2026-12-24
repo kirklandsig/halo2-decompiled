@@ -1,7 +1,7 @@
 #ifndef SPHERE_CAPSULE_PAIR_H
 #define SPHERE_CAPSULE_PAIR_H
 #include "single_contact_pair.h"
-#include "pair_collector_2f09b0.h"
+#include "havok_pair_collector.h"
 #include <stddef.h>
 
 struct s_havok_swapped_contact_collector;
@@ -14,11 +14,11 @@ public:
 	explicit c_havok_sphere_capsule_agent(long value) : c_single_contact_pair(value), index(-1) {}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
-		havok_sphere_capsule_agent_penetrations((s_havok_sphere_capsule_body const *)a, (s_havok_sphere_capsule_body const *)b, input, (collector_2f09b0 *)collector);
+		havok_sphere_capsule_agent_penetrations((s_havok_sphere_capsule_body const *)a, (s_havok_sphere_capsule_body const *)b, input, (c_havok_capsule_overlap_collector *)collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
-	void havok_sphere_capsule_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, collector_2f09b0 *collector);
+	void havok_sphere_capsule_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector);
 	void havok_sphere_capsule_query_contact(void const *a, void const *b, void const *input, void *collector)
 	{
 		c_havok_sphere_capsule_agent::get_closest_points(a, b, input, collector);
@@ -35,11 +35,11 @@ public:
 	explicit c_havok_capsule_sphere_agent(long value) : c_havok_sphere_capsule_agent(value) {}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
-		havok_capsule_sphere_agent_penetrations((s_havok_sphere_capsule_body const *)a, (s_havok_sphere_capsule_body const *)b, input, (collector_2f09b0 *)collector);
+		havok_capsule_sphere_agent_penetrations((s_havok_sphere_capsule_body const *)a, (s_havok_sphere_capsule_body const *)b, input, (c_havok_capsule_overlap_collector *)collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
-	void havok_capsule_sphere_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, collector_2f09b0 *collector);
+	void havok_capsule_sphere_agent_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector);
 };
 
 typedef char assert_sphere_capsule_pair_id[(offsetof(c_havok_sphere_capsule_agent, id) == offsetof(c_havok_single_contact_view, id)) ? 1 : -1];

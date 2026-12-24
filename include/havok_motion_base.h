@@ -1,9 +1,9 @@
-#ifndef DERIVED_311920_H
-#define DERIVED_311920_H
+#ifndef HAVOK_MOTION_BASE_H
+#define HAVOK_MOTION_BASE_H
 // Havok (third-party physics library): an object built on another (0x311890
 // builds that), adding only its own table (0x311920).
-#include "reference_base_318970.h"
-#include "description_312430.h"
+#include "havok_reference_base.h"
+#include "havok_world_object_descriptions.h"
 
 struct s_havok_motion_allocation;
 void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
@@ -186,7 +186,7 @@ public:
 	virtual void snapshot_into(c_motion_dispatch *out) const;
 };
 
-typedef c_motion_dispatch class_3114d0;
+typedef c_motion_dispatch c_havok_motion_dispatch_base;
 typedef char assert_motion_state_size[(sizeof(c_motion_dispatch) == 0xc0) ? 1 : -1];
 
 #endif

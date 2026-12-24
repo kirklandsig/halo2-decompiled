@@ -1,7 +1,7 @@
-#ifndef STDIO_READER_2D7880_H
-#define STDIO_READER_2D7880_H
+#ifndef HAVOK_STDIO_READER_H
+#define HAVOK_STDIO_READER_H
 #include <stdio.h>
-#include "stream_reader_2d9c80.h"
+#include "havok_stream_reader.h"
 class c_havok_marked_reader : public c_havok_stream_reader
 {
 public:
@@ -12,7 +12,7 @@ public:
 class c_havok_stdio_reader : public c_havok_marked_reader
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, havok_stream_free_block)
 	FILE *file;
 	s_havok_stream_status is_ok;
 	c_havok_stdio_reader(const char *name);

@@ -2,8 +2,8 @@
 // Havok (third-party physics library): a container of parts: its bounding
 // box and its furthest reach along a direction, gathered over its parts,
 // each bracketed by two marks in the timing stream.
-#include "timer_mark_2ebc80.h"
-#include "shape_collection_2fbcc0.h"
+#include "havok_timer_marks.h"
+#include "havok_shape_collection.h"
 
 // one side of a query: a shape, the key of the part concerned, a value
 // passed on to parts, and the side it is a part of
@@ -20,7 +20,7 @@ struct s_havok_collection_ray_body
 // @retail 0x2fbcc0
 void c_havok_shape_collection::get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
-	timer_add_2ebc80("TthkShapeCollection::getAabb");
+	havok_timer_try_append("TthkShapeCollection::getAabb");
 	__declspec(align(16)) char buffer[0x100];
 	s_havok_shape_collection_bounds bounds;
 	out->lower = _mm_setzero_ps();
@@ -38,14 +38,14 @@ void c_havok_shape_collection::get_bounds(__m128 const *transform, float toleran
 		}
 		while (key != -1);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // the largest reach of any part
 // @retail 0x2fbdc0
 float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 const *direction) const
 {
-	timer_add_2ebc80("TthkShapeCollection::getMaximumProjection");
+	havok_timer_try_append("TthkShapeCollection::getMaximumProjection");
 	__declspec(align(16)) char buffer[0x100];
 	float best = -3.40282347e+38f;
 	for (long key = first_key(); key != -1; key = next_key(key))
@@ -53,7 +53,7 @@ float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 c
 		float const reach = part(key, buffer)->reach(direction);
 		best = best > reach ? best : reach;
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 	return best;
 }
 
@@ -62,7 +62,7 @@ float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 c
 // @retail 0x2fbe90
 void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collection_ray_input const *ray, s_havok_collection_ray_body const *body, void *collector) const
 {
-	timer_add_2ebc80("TthkShapeCollection::castRay");
+	havok_timer_try_append("TthkShapeCollection::castRay");
 	__declspec(align(16)) char buffer[0x100];
 	s_havok_collection_ray_body part_body;
 	if (ray->filter == 0)
@@ -92,5 +92,5 @@ void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collect
 			}
 		}
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

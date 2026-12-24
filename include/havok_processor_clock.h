@@ -1,9 +1,9 @@
-#ifndef HAVOK_SERVICES_2DA2A0_H
-#define HAVOK_SERVICES_2DA2A0_H
+#ifndef HAVOK_PROCESSOR_CLOCK_H
+#define HAVOK_PROCESSOR_CLOCK_H
 // Havok (third-party physics library): two of the services the library
 // creates at start-up (havok_service_registration.cpp registers them).
-#include "service_streams_2d8780.h"
-#include "array_owner_2dc150.h"
+#include "havok_stream_services.h"
+#include "havok_array_service.h"
 
 // the clock: the processor's time stamp counter, and how fast it counts.
 // Retail's table is 0x412248: the deleting destructor (0x2da270, the same code

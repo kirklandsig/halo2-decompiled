@@ -1964,14 +1964,14 @@ void sound_system_update_time(void)
 			{
 				real step = SOUND_SYSTEM->elapsed_time / (0.001f > SOUND_SYSTEM->master_fade_times.j ? 0.001f : SOUND_SYSTEM->master_fade_times.j);
 
-				approach_126660(&SOUND_SYSTEM->master_fade, 0.0f - SOUND_SYSTEM->master_fade, step);
+				sound_apply_limited_delta(&SOUND_SYSTEM->master_fade, 0.0f - SOUND_SYSTEM->master_fade, step);
 			}
 		}
 		else if (!main_has_pending_request())
 		{
 			real step = SOUND_SYSTEM->elapsed_time / (0.001f > SOUND_SYSTEM->master_fade_times.k ? 0.001f : SOUND_SYSTEM->master_fade_times.k);
 
-			approach_126660(&SOUND_SYSTEM->master_fade, 1.0f - SOUND_SYSTEM->master_fade, step);
+			sound_apply_limited_delta(&SOUND_SYSTEM->master_fade, 1.0f - SOUND_SYSTEM->master_fade, step);
 			SOUND_SYSTEM->master_fade_delay = NONE;
 		}
 	}
@@ -2045,7 +2045,7 @@ static inline void approach_angle(real *angle, real target, real maximum)
 {
 	real delta = target - *angle;
 
-	approach_126660(angle, delta, maximum);
+	sound_apply_limited_delta(angle, delta, maximum);
 }
 
 /* moves the sound system's two environments toward the two requested:
@@ -2097,9 +2097,9 @@ void sound_environments_update(s_sound_environment const *requests)
 					approach_angle(&environment->lower_azimuth, request->lower_azimuth, maximum);
 					approach_angle(&environment->upper_azimuth, request->upper_azimuth, maximum);
 				}
-				approach_126660(&environment->vertical_scale, request->vertical_scale - environment->vertical_scale, step);
-				approach_126660(&environment->horizontal_scale, request->horizontal_scale - environment->horizontal_scale, step);
-				approach_126660(&environment->fade, 1.0f - environment->fade, step);
+				sound_apply_limited_delta(&environment->vertical_scale, request->vertical_scale - environment->vertical_scale, step);
+				sound_apply_limited_delta(&environment->horizontal_scale, request->horizontal_scale - environment->horizontal_scale, step);
+				sound_apply_limited_delta(&environment->fade, 1.0f - environment->fade, step);
 				environment->transition_time = request->transition_time;
 				environment->index = request->index;
 				used[slot >> 5] |= 1 << (slot & 31);
@@ -2117,7 +2117,7 @@ void sound_environments_update(s_sound_environment const *requests)
 			real transition_time = environment->transition_time > 0.001f ? environment->transition_time : 0.001f;
 			real step = sound_system->elapsed_time / transition_time;
 
-			approach_126660(&environment->fade, 0.0f - environment->fade, step);
+			sound_apply_limited_delta(&environment->fade, 0.0f - environment->fade, step);
 		}
 	} while (++i < 2);
 }

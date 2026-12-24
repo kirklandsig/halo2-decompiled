@@ -501,7 +501,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_ram =
 	},
 	(t_slot_proc)actor_behavior_vehicle_ram_move, 0, actor_behavior_vehicle_ram_control
 };
-static c_slot_mask_initializer initialize_mask_47db48(g_actor_behavior_vehicle_ram.head.mask, g_actor_behavior_vehicle_ram_mask);
+static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavior_vehicle_ram.head.mask, g_actor_behavior_vehicle_ram_mask);
 
 long g_actor_behavior_vehicle_charge_mask = 0xbc0;
 
@@ -515,4 +515,4 @@ s_slot_handler_2 g_ai_driver_pursuit_slot =
 	},
 	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_driver_aim_during_pursuit
 };
-static c_slot_mask_initializer initialize_mask_47db98(g_ai_driver_pursuit_slot.head.mask, g_actor_behavior_vehicle_charge_mask);
+static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_ai_driver_pursuit_slot.head.mask, g_actor_behavior_vehicle_charge_mask);

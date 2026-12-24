@@ -2,8 +2,8 @@
 // Havok (third-party physics library): a description that adds a byte and a
 // word; and an entity's being destroyed or removed, sent to everything that
 // listens to it.
-#include "description_312430.h"
-#include "entity_listeners_315c00.h"
+#include "havok_world_object_descriptions.h"
+#include "havok_entity_lifetime_events.h"
 
 // Extends the world object description with a material kind and a contact notification delay.
 // @retail 0x315be0

@@ -1,9 +1,9 @@
-#ifndef SHAPE_2DE750_H
-#define SHAPE_2DE750_H
+#ifndef HAVOK_SHAPE_BASE_H
+#define HAVOK_SHAPE_BASE_H
 // Havok (third-party physics library): reference-counted objects with a user
 // value at +8: a radius-carrying kind (vtable 0x455388) and two of its
 // derived kinds, and a kind that places a child object by a transform.
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
 // the start of every kind's description

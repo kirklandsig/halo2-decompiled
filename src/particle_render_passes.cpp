@@ -15,7 +15,7 @@ struct s_draw_sprite_seed;
 struct s_draw_value_cache;
 struct s_draw_sprite_context;
 
-typedef void (__stdcall *particle_callback_175610)(s_particle_motion_view *, s_particle_value_cache *,
+typedef void (__stdcall *t_particle_draw_callback)(s_particle_motion_view *, s_particle_value_cache *,
 	point3f const *, vector3f const *, real, color4f const *, void *);
 
 struct s_interface_function_context
@@ -52,7 +52,7 @@ real __stdcall particle_system_get_shader_input(s_particle_system_datum const *,
 bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass);
 void __stdcall particle_evaluate_inputs(dword, void *, void *, void const *, real *);
 void particle_location_visit_particles(s_particle_value_cache *, s_particle_system_datum *, s_particle_location_datum *,
-	particle_callback_175610, void *);
+	t_particle_draw_callback, void *);
 void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *, s_particle_value_cache *,
 	point3f *, point3f *, real, color4f const *, s_draw_sprite_context *);
 
@@ -118,7 +118,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *arg_0, long a
 			local_1.mask |= local_11;
 			particle_location_visit_particles((s_particle_value_cache *)&local_1,
 				(s_particle_system_datum *)arg_1, (s_particle_location_datum *)arg_2,
-				(particle_callback_175610)particle_on_sprite_draw, &local_0);
+				(t_particle_draw_callback)particle_on_sprite_draw, &local_0);
 			}
 		local_7:
 			g_particle_sprite_pass_active = false;
@@ -238,6 +238,6 @@ void __stdcall particle_render_model_pass(s_interface_definition *arg_0, long ar
 		local_1.mask |= local_16;
 		particle_location_visit_particles((s_particle_value_cache *)&local_1,
 			(s_particle_system_datum *)arg_1, (s_particle_location_datum *)arg_2,
-			(particle_callback_175610)particle_on_model_draw, &local_0);
+			(t_particle_draw_callback)particle_on_model_draw, &local_0);
 	}
 }

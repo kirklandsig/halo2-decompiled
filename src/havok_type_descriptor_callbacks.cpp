@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): copying an object's values out, and
 // building the eight-value object from a structure.
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 
 struct s_havok_type_description
 {

@@ -1589,7 +1589,7 @@ __forceinline void animation_apply_decoded_component(long arg_0, long arg_1, s_a
    sampler's own variables (the node index, the bit-flags cursor and the node
    count are named by the caller), with the decoded orientation applied in
    each arm of the interpolation test */
-#define FUNCTION_288572(blend_method, node_kind, destination_mask, interpolate, component, node_index, bit_flags, node_count, inheritance) \
+#define ANIMATION_SAMPLE_NODE_COMPONENT(blend_method, node_kind, destination_mask, interpolate, component, node_index, bit_flags, node_count, inheritance) \
 { \
 	bool in_place = blend_method == 0 || blend_method == 4; \
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms; \
@@ -1705,13 +1705,13 @@ __forceinline void animation_sample_transform_channels(long arg_0, long arg_1, b
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	FUNCTION_288572(arg_0, arg_1, arg_2, arg_3, 0, local_0, local_1, local_2, g_sampling_settings.inheritance);
+	ANIMATION_SAMPLE_NODE_COMPONENT(arg_0, arg_1, arg_2, arg_3, 0, local_0, local_1, local_2, g_sampling_settings.inheritance);
 	if (arg_1 == 2 && local_2 > 1)
 	{
 		local_2 = 1;
 	}
-	FUNCTION_288572(arg_0, arg_1, arg_2, arg_3, 1, local_0, local_1, local_2, g_sampling_settings.inheritance);
-	FUNCTION_288572(arg_0, arg_1, arg_2, arg_3, 2, local_0, local_1, local_2, g_sampling_settings.inheritance);
+	ANIMATION_SAMPLE_NODE_COMPONENT(arg_0, arg_1, arg_2, arg_3, 1, local_0, local_1, local_2, g_sampling_settings.inheritance);
+	ANIMATION_SAMPLE_NODE_COMPONENT(arg_0, arg_1, arg_2, arg_3, 2, local_0, local_1, local_2, g_sampling_settings.inheritance);
 }
 
 /* compute_orientations with a node index for each component pass */

@@ -2,8 +2,8 @@
 // Havok (third-party physics library): taking an entity out of an island's
 // unordered list (the last one takes its index), and out of an ordered list
 // (dropping the list's reference), telling the island in each case.
-#include "reference_counted_2d88a0.h"
-#include "owner_317280.h"
+#include "havok_referenced_objects.h"
+#include "havok_simulation_island.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

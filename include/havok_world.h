@@ -1,7 +1,7 @@
-#ifndef WORLD_3101C0_H
-#define WORLD_3101C0_H
+#ifndef HAVOK_WORLD_H
+#define HAVOK_WORLD_H
 
-#include "reference_counted_2d88a0.h"
+#include "havok_referenced_objects.h"
 #include "havok_components.h"
 #include "havok_bsp_surface_keys.h"
 
@@ -11,16 +11,16 @@ void __cdecl havok_world_free_storage(s_havok_world_allocation *block);
 class c_havok_rigid_body;
 class c_havok_simulation_island;
 class c_havok_axis_sweep;
-typedef c_havok_axis_sweep class_2e4ff0;
+typedef c_havok_axis_sweep c_havok_world_broadphase;
 struct s_havok_collision_dispatcher;
 class c_havok_pair_dispatch_table;
 class c_havok_volume_pair_notifier;
 class c_havok_collection_collision_filter;
 class c_havok_default_collision_filter;
-typedef c_havok_collection_collision_filter settings_part_b_3101c0;
-typedef c_havok_default_collision_filter settings_owner_3101c0;
+typedef c_havok_collection_collision_filter c_havok_world_collection_filter;
+typedef c_havok_default_collision_filter c_havok_world_default_filter;
 class c_havok_world_pair_filter;
-typedef c_havok_world_pair_filter last_object_3101c0;
+typedef c_havok_world_pair_filter c_havok_immovable_body_filter;
 class c_havok_collision_group_filter;
 struct s_havok_world_option;
 struct s_havok_world_settings;
@@ -67,7 +67,7 @@ ARRAY_310A70(s_havok_references, c_havok_referenced_object *)
 struct s_havok_collision_input_fields
 {
 	void *dispatcher;
-	settings_part_b_3101c0 *owner;
+	c_havok_world_collection_filter *owner;
 	long tolerance;
 	union { s_havok_collision_step_settings *values; void *block; };
 };
@@ -84,7 +84,7 @@ struct s_havok_collision_query_settings : s_havok_collision_input_fields
 	}
 };
 
-typedef s_havok_collision_query_settings settings_310a70;
+typedef s_havok_collision_query_settings s_havok_world_query_settings;
 
 struct s_havok_solver_step_parameters
 {
@@ -128,10 +128,10 @@ public:
 	s_havok_pointers array_a8;
 	s_havok_pointers array_b4;
 	long final_post_simulation_listener;
-	union { class_2e4ff0 *axis_sweep; c_havok_referenced_object *counted_c4; };
+	union { c_havok_world_broadphase *axis_sweep; c_havok_referenced_object *counted_c4; };
 	union { s_havok_collision_dispatcher *dispatcher; c_havok_referenced_object *counted_c8; };
 	s_havok_collision_query_settings *settings;
-	union { settings_owner_3101c0 *settings_owner; c_havok_referenced_object *counted_d0; };
+	union { c_havok_world_default_filter *settings_owner; c_havok_referenced_object *counted_d0; };
 	char unknownd4[0xe0 - 0xd4];
 	__m128 gravity;
 	s_havok_references waiting;
@@ -169,7 +169,7 @@ public:
 	float penetration_limit;
 	float penetration_increment;
 	long minimum_time_fraction;
-	union { last_object_3101c0 *pair_filter; c_havok_referenced_object *counted_250; };
+	union { c_havok_immovable_body_filter *pair_filter; c_havok_referenced_object *counted_250; };
 	union { long contact_search_state; c_havok_world_resource_destructor *owned_254; };
 
 	REFERENCED_NEW_WITH_RELEASE(0x2a, s_havok_world_allocation, havok_world_free_storage)

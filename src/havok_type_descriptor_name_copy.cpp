@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): copies an object's text into a buffer
 // of a given size, and gives the text's length.
-#include "eight_values_2d96c0.h"
-#include "string_helpers_2d8c90.h"
+#include "havok_type_descriptor.h"
+#include "havok_string_operations.h"
 
 // Copies the name of the type into a buffer and returns the length of the name.
 // @retail 0x2d95a0

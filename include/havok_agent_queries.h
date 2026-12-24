@@ -1,5 +1,5 @@
-#ifndef PAIR_AGENTS_2EAB70_H
-#define PAIR_AGENTS_2EAB70_H
+#ifndef HAVOK_AGENT_QUERIES_H
+#define HAVOK_AGENT_QUERIES_H
 // Havok (third-party physics library): objects that run a query between two
 // sides of a pair (each side a shape, a key, a placement and a parent side)
 // through a method, and their methods that run the same query with the two
@@ -30,20 +30,20 @@ public:
 
 // runs a query between two sides through the dispatcher's function for
 // their kinds
-typedef c_havok_part_agent *(__cdecl *pair_query_2e90f0)(void const *a, void const *b, void const *input, void *collector);
+typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *a, void const *b, void const *input, void *collector);
 c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *collector);
 
 // bring the agent list up to date with the parts the sides overlap
 class c_havok_tree_overlap_updater
 {
 public:
-	void havok_tree_agent_update_overlaps(void const *a, void const *b, void const *input, pair_query_2e90f0 query);
+	void havok_tree_agent_update_overlaps(void const *a, void const *b, void const *input, s_havok_pair_agent_factory query);
 };
 
 class c_havok_tree_swept_updater
 {
 public:
-	void havok_tree_agent_update_swept_overlaps(void const *a, void const *b, void const *input, pair_query_2e90f0 query);
+	void havok_tree_agent_update_swept_overlaps(void const *a, void const *b, void const *input, s_havok_pair_agent_factory query);
 };
 
 class c_havok_tree_penetration_query
@@ -262,7 +262,7 @@ public:
 	void havok_reversed_convex_welder_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
-#include "pair_query_2f4380.h"
+#include "pair_agent_base.h"
 
 
 #endif

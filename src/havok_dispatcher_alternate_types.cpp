@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "dispatcher_views_2e5990.h"
+#include "havok_dispatcher_views.h"
 
 // Rebuild registered handlers before changing the alternate-type graph,
 // remove duplicate edges, propagate the mask, then append the new edge.

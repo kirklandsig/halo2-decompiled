@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Contact-id indirection and collection. This is only the accessed storage
 // prefix, not a reconstructed virtual interface or complete object layout.
-#include "contact_manager_318c10.h"
+#include "havok_constraint_manager.h"
 // @retail 0x318f10
 s_havok_stored_contact_point *c_havok_contact_constraint_manager::point(unsigned short id)
 {

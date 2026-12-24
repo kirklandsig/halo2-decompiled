@@ -13,7 +13,7 @@ char *__cdecl havok_string_allocate_copy(const char *string)
 	return copy;
 }
 
-#include "string_block_2d8e50.h"
+#include "havok_string_block.h"
 
 // @retail 0x2d8e50
 void c_havok_string_block::release()

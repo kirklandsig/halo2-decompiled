@@ -2,10 +2,10 @@
 // Havok (third-party physics library): a query of a sphere against a
 // triangle: the sphere's centre taken into the triangle's frame, and the pair
 // passed on when the closest point of the triangle lies within their radii.
-#include "pair_agents_2eab70.h"
-#include "point_triangle_308d90.h"
-#include "timer_mark_2ebc80.h"
-#include "triangle_terms_2f0e70.h"
+#include "havok_agent_queries.h"
+#include "havok_triangle_distance.h"
+#include "havok_timer_marks.h"
+#include "havok_sphere_triangle.h"
 
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
@@ -53,7 +53,7 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *a_, void const 
 {
 	s_havok_sphere_triangle_overlap_body const *a = (s_havok_sphere_triangle_overlap_body const *)a_;
 	s_havok_sphere_triangle_overlap_body const *b = (s_havok_sphere_triangle_overlap_body const *)b_;
-	timer_add_2ebc80("TtSphereTriangle");
+	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_overlap_shape const *sphere = a->shape;
 	s_havok_sphere_triangle_overlap_shape const *triangle = b->shape;
 	s_havok_sphere_triangle_overlap_transform const *frame = &b->placement->transform;
@@ -73,7 +73,7 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *a_, void const 
 	{
 		((c_havok_sphere_triangle_overlap_collector *)collector)->slot_1(a, b);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }
 
 // the same query with the terms for the triangle's plane worked out first
@@ -83,7 +83,7 @@ void __cdecl havok_sphere_triangle_penetrations(void const *a_, void const *b_, 
 	float terms[4];
 	s_havok_sphere_triangle_overlap_body const *a = (s_havok_sphere_triangle_overlap_body const *)a_;
 	s_havok_sphere_triangle_overlap_body const *b = (s_havok_sphere_triangle_overlap_body const *)b_;
-	timer_add_2ebc80("TtSphereTriangle");
+	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_overlap_shape const *sphere = a->shape;
 	s_havok_sphere_triangle_overlap_shape const *triangle = b->shape;
 	havok_triangle_prepare_barycentric_terms(triangle->corners, terms);
@@ -104,5 +104,5 @@ void __cdecl havok_sphere_triangle_penetrations(void const *a_, void const *b_, 
 	{
 		((c_havok_sphere_triangle_overlap_collector *)collector)->slot_1(a, b);
 	}
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 }

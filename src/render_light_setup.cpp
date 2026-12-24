@@ -469,7 +469,7 @@ struct s_visibility_lists_flags_view
 
 /* sets or clears flags 13 and 12 of the second list's entries of the first group, then of the second
    group when it differs (every entry for NONE), and/or of every entry of the first and third lists */
-static __forceinline void index_state_flags_update_31660(s_visibility_lists_flags_view *state, long first_group,
+static __forceinline void light_update_visibility_flags(s_visibility_lists_flags_view *state, long first_group,
     long second_group, bool update_second, bool update_first_and_third, bool set13, bool set12)
 {
     if (update_second)
@@ -525,9 +525,9 @@ void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_vi
     s_render_entry_110 *entry = &((s_render_entry_110 *)g_lights->data)[index & 0xffff];
     dword const *definition = (dword const *)g_tag_instances[tag & 0xffff].bytes;
     if (*definition & 0x10000)
-        index_state_flags_update_31660(state, NONE, NONE, false, true, false, true);
+        light_update_visibility_flags(state, NONE, NONE, false, true, false, true);
     if (*definition & 0x20000)
-        index_state_flags_update_31660(state, NONE, NONE, true, false, false, true);
+        light_update_visibility_flags(state, NONE, NONE, true, false, false, true);
     if (*definition & 0x3800)
     {
         byte flag11 = (byte)~(*definition >> 11);
@@ -535,7 +535,7 @@ void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_vi
         byte flag12_source = (byte)~(*definition >> 12);
         byte flag12 = (flag11 | flag13_source) & 1;
         byte flag13 = (flag12_source | flag13_source) & 1;
-        index_state_flags_update_31660(state, first_group, second_group, true, false, flag13 != 0, flag12 != 0);
+        light_update_visibility_flags(state, first_group, second_group, true, false, flag13 != 0, flag12 != 0);
     }
     if (state->first->count > 0 && (*definition & 4) && state->first->count > 1)
     {

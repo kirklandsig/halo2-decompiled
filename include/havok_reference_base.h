@@ -1,10 +1,10 @@
-#ifndef REFERENCE_BASE_318970_H
-#define REFERENCE_BASE_318970_H
+#ifndef HAVOK_REFERENCE_BASE_H
+#define HAVOK_REFERENCE_BASE_H
 // Havok (third-party physics library): the reference-counted object base
 // (vtable 0x452c30, the size of its block and a reference count) with its
 // destructor out of line (0x318970), as the destructors of the classes
 // derived from it call it.
-#include "sized_reference_a9ef0.h"
+#include "havok_sized_reference.h"
 
 // At 0x318970 teardown restores 0x452c30. Its slot at 0xa9ef0 releases
 // a block of the recorded size with allocator tag 0x10.

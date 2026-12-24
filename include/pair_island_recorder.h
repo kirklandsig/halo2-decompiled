@@ -1,10 +1,10 @@
-#ifndef HOLDER_30DC80_H
-#define HOLDER_30DC80_H
+#ifndef PAIR_ISLAND_RECORDER_H
+#define PAIR_ISLAND_RECORDER_H
 // Havok (third-party physics library): a handler the dispatcher tells of the
 // pairs it runs, which notes the groups those pairs reach in an array with
 // room for four on the object itself.
-#include "reference_counted_2d88a0.h"
-#include "pair_recorder_30dad0.h"
+#include "havok_referenced_objects.h"
+#include "havok_pair_recorder.h"
 
 // the handler's interface: a table only (its destructor is 0x30c0e0's)
 class c_havok_broadphase_pair_listener

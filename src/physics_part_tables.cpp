@@ -11,7 +11,7 @@
 #include "globals.h"
 #include "physics_part_tables.h"
 #include "convex_shape_queries.h"
-#include "sphere_2deda0.h"
+#include "havok_sphere_cast.h"
 #include <new>
 
 /* the destructors are never called: the objects live in tag data */

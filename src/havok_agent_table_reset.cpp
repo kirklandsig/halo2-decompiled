@@ -3,7 +3,7 @@
 // its defaults. The three default handlers are empty functions; retail's
 // linker folded them (with the game's own empty functions) into 0x175f40.
 
-#include "dispatcher_views_2e5990.h"
+#include "havok_dispatcher_views.h"
 
 static void __cdecl default_handler_a(void)
 {
@@ -35,7 +35,7 @@ void s_havok_agent_reset_view::reset()
 
 // Sets the flag at offset 0x4d8d from its one-byte argument (passed by value
 // through a copy constructor, as the game code that calls it declares it).
-#include "agent_table_2e5d50.h"
+#include "havok_agent_table.h"
 
 // Turns on or off the check that a new agent does not replace a more specialized one.
 // @retail 0x2e5a10

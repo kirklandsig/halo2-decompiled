@@ -2,8 +2,8 @@
 #include "havok_components.h"
 #include "globals.h"
 #include "havok_reference.h"
-#include "constraint_helpers_314090.h"
-#include "joint_descriptions_312920.h"
+#include "havok_joint_types.h"
+#include "havok_joint_descriptions.h"
 #include <math.h>
 // @flags /O2 /arch:SSE /Gr
 

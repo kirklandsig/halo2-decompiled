@@ -2,8 +2,8 @@
 #define REFERENCE_NAME_REGISTRY_H
 
 #include "havok_bsp_surface_keys.h"
-#include "hash_table_2d9240.h"
-#include "sized_reference_a9ef0.h"
+#include "havok_hash_table.h"
+#include "havok_sized_reference.h"
 
 // Distinct registry member table: retail's EH cleanup uses its implicit
 // forwarding destructor at 0x2d70f0, rather than the base destructor directly.

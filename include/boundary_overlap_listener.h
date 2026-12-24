@@ -1,5 +1,5 @@
-#ifndef OVERLAP_CALLBACK_2784C0_H
-#define OVERLAP_CALLBACK_2784C0_H
+#ifndef BOUNDARY_OVERLAP_LISTENER_H
+#define BOUNDARY_OVERLAP_LISTENER_H
 
 #include "globals.h"
 #include "havok_reference.h"
@@ -16,7 +16,7 @@ public:
 	virtual void slot4(void *context) = 0;
 };
 
-typedef c_havok_world_removal_listener c_2784c2;
+typedef c_havok_world_removal_listener c_havok_world_destruction_listener;
 
 class c_havok_overlap_callbacks
 {

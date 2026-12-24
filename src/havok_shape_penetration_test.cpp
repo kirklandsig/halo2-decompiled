@@ -2,7 +2,7 @@
 // Havok (third-party physics library): running a penetration query between
 // two shapes, timed.
 #include <xmmintrin.h>
-#include "timer_mark_2ebc80.h"
+#include "havok_timer_marks.h"
 
 struct s_havok_penetration_transform
 {
@@ -26,7 +26,7 @@ public:
 // @retail 0x30a6b0
 long __cdecl havok_shapes_compute_penetration(long arg_0, long arg_1, s_havok_penetration_transform const *transform, long arg_3, long arg_4, long arg_5)
 {
-	timer_add_2ebc80("TtPenetration");
+	havok_timer_try_append("TtPenetration");
 	c_havok_convex_penetration_query query;
 	query.transform.rows[0] = transform->rows[0];
 	query.transform.rows[1] = transform->rows[1];
@@ -38,6 +38,6 @@ long __cdecl havok_shapes_compute_penetration(long arg_0, long arg_1, s_havok_pe
 	query.attempts = 0;
 	query.differences = arg_4;
 	long const result = query.havok_convex_query_penetration(arg_5);
-	timer_add_2ebc80("Et");
+	havok_timer_try_append("Et");
 	return result;
 }

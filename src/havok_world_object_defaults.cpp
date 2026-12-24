@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a description built with no owner, an
 // empty array that owns nothing and its flag set.
-#include "description_312430.h"
+#include "havok_world_object_descriptions.h"
 
 // Describes the shape, broadphase type, collision filter and properties of a world object.
 // @retail 0x315b50

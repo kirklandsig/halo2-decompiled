@@ -5,8 +5,8 @@
 // about each child still accepted, and the object of each child no longer
 // accepted let go and replaced by the empty one. Then sorting keys, and the
 // array of 12-byte elements whose storage comes from the stack area.
-#include "bounded_2e9530.h"
-#include "child_refresh_2e9210.h"
+#include "havok_bounded_pair_agent.h"
+#include "havok_tree_agent_filter.h"
 
 // Creates, updates or releases each child agent according to the current collision filter.
 // @retail 0x2e9210
@@ -31,7 +31,7 @@ void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_typ
 				s_havok_tree_agent_dispatcher *table = context->dispatcher;
 				long first = (*other)->type();
 				long second = ((s_havok_tree_type_view *)child.key)->type();
-				handler_2e9210 handler = table->handlers[first][second];
+				s_havok_tree_child_factory handler = table->handlers[first][second];
 				s_havok_child_agent_entry *destination = &elements.data[i];
 				destination->agent = handler(other, &child, context, arg_3);
 			}

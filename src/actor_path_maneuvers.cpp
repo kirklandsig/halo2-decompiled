@@ -1003,7 +1003,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
     if (next_direction && radius * 2.0f > distance)
     {
         real minimum = *(real *)(settings + 0x58);
-        real angle = arccosine_clamped((real)PIN_126660(desired->j * next_direction->j +
+        real angle = arccosine_clamped((real)CLAMP_TO_RANGE(desired->j * next_direction->j +
             desired->i * next_direction->i, -1.0, 1.0)) * 0.31830987334251404f;
         real fraction = 1.0f - (angle > 1.0f ? 1.0f : angle);
         real scale = (1.0f - minimum) * fraction * fraction + minimum;

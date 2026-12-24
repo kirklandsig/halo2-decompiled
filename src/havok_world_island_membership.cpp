@@ -3,7 +3,7 @@
 // island, dropping the island when it is left empty, and flushing the pending
 // list; and a world taking in an object that joins entities together, which
 // merges the islands of the entities it joins.
-#include "growable_array_2d91d0.h"
+#include "havok_growable_array.h"
 
 bool __cdecl havok_object_is_cache_resident(long value);
 

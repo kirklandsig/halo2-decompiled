@@ -1408,7 +1408,7 @@ void looping_sounds_update(bool update)
 					if (!(fabs(sound_class->gain_change_rate) < 0.0001f))
 					{
 						real step = ((s_looping_sound_system *)g_sound_system_globals)->elapsed_time * sound_class->gain_change_rate;
-						approach_126660(&track->gain, sound->source.scale - track->gain, step);
+						sound_apply_limited_delta(&track->gain, sound->source.scale - track->gain, step);
 					}
 					else
 						track->gain = sound->source.scale;

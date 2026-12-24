@@ -1,7 +1,7 @@
 #ifndef COUNTED_SHAPE_COLLECTION_H
 #define COUNTED_SHAPE_COLLECTION_H
 
-#include "shape_collection_2fbcc0.h"
+#include "havok_shape_collection.h"
 
 struct c_vertex_shape;
 struct transform4x3f;

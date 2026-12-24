@@ -1,6 +1,6 @@
-#ifndef STREAM_READER_2D9C80_H
-#define STREAM_READER_2D9C80_H
-#include "buffered_writer_2d9e40.h"
+#ifndef HAVOK_STREAM_READER_H
+#define HAVOK_STREAM_READER_H
+#include "havok_buffered_writer.h"
 // The ten-slot reader interface, including the existing default skip method.
 class c_havok_reader_mark_support
 {

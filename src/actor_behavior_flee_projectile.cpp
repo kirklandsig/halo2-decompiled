@@ -198,7 +198,7 @@ void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, 
 	actor->has_direct_movement = true;
 }
 
-struct s_2556c0
+struct s_actor_obstacle_edge_view
 {
 	byte field_0[4];
 	word field_4;

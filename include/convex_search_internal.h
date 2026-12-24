@@ -2,13 +2,13 @@
 #define CONVEX_SEARCH_INTERNAL_H
 // Private views of existing feature helpers; their implementations stay
 // in havok_convex_triangle_tests.cpp and havok_convex_feature_reduction.cpp.
-#include "convex_pair_2ee2e0.h"
+#include "havok_convex_pair.h"
 #include <math.h>
 #include <string.h>
 struct s_havok_oriented_triangle;
 struct s_havok_search_segment;
 struct s_havok_triangle_with_sources;
-#include "search_flag_3037a0.h"
+#include "havok_plane_priority.h"
 class c_havok_convex_feature_reducer
 {
 public:

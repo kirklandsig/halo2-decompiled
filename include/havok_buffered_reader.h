@@ -1,13 +1,13 @@
-#ifndef BUFFERED_READER_2D9C00_H
-#define BUFFERED_READER_2D9C00_H
-#include "stream_reader_2d9c80.h"
+#ifndef HAVOK_BUFFERED_READER_H
+#define HAVOK_BUFFERED_READER_H
+#include "havok_stream_reader.h"
 
 // Shared declaration of the existing 36-byte buffered reader. Its method
 // bodies remain in havok_buffered_reader_lifetime.cpp; no second constructor implementation.
 class c_havok_buffered_reader : public c_havok_stream_reader
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, havok_stream_free_block)
 	c_havok_stream_reader *source;
 	char *buffer;
 	int position;
@@ -29,6 +29,6 @@ public:
 	int havok_buffered_reader_refill();
 };
 
-#include "service_streams_2d8780.h"
-typedef c_havok_file_stream_factory reader_factory_2d7750;
+#include "havok_stream_services.h"
+typedef c_havok_file_stream_factory c_havok_file_reader_factory;
 #endif

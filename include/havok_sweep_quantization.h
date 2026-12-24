@@ -1,5 +1,5 @@
-#ifndef SWEEP_QUANTIZE_2E1090_H
-#define SWEEP_QUANTIZE_2E1090_H
+#ifndef HAVOK_SWEEP_QUANTIZATION_H
+#define HAVOK_SWEEP_QUANTIZATION_H
 // Havok (third-party physics library): the three-axis sweep's shared inline
 // pieces (havok_axis_sweep.h): quantizing a corner or a box to 16-bit words,
 // clearing a bit array in 16-byte blocks, flipping and clearing a box's bit,
@@ -7,7 +7,7 @@
 // src/havok_sweep_all_bounds.cpp, src/havok_sweep_box_membership.cpp, src/unknown_2e3370.cpp,
 // src/havok_sweep_casts.cpp, src/havok_sweep_move_boxes.cpp, src/havok_sweep_batches.cpp)
 #include <xmmintrin.h>
-#include "axis_sweep_2e1090.h"
+#include "havok_axis_sweep.h"
 
 // a corner quantized to four 16-bit words
 union s_havok_quantized_corner
@@ -26,7 +26,7 @@ struct __declspec(align(16)) s_havok_bounds16
 
 // a corner moved by `offset`, scaled, clamped between `floor` and `ceiling`
 // and quantized: the float's integer part, above the bias, in 16-bit words
-__forceinline void quantize_corner_2e1090(__m128 const &corner, __m128 const &offset, __m128 const &scale,
+__forceinline void havok_sweep_quantize_corner(__m128 const &corner, __m128 const &offset, __m128 const &scale,
 	__m128 const &floor, __m128 const &ceiling, s_havok_quantized_corner &out)
 {
 	__m128 const &bias = *(__m128 const *)g_havok_sweep_quantization_bias;
@@ -48,13 +48,13 @@ __forceinline void quantize_corner_2e1090(__m128 const &corner, __m128 const &of
 
 // both corners of a box, the lower one rounded down to an even word and the
 // upper one up to an odd word
-__forceinline void quantize_box_2e1090(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
+__forceinline void havok_sweep_quantize_box(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
 	s_havok_quantized_corner upper;
-	quantize_corner_2e1090(box.lower, sweep->lower_offset, sweep->scale,
+	havok_sweep_quantize_corner(box.lower, sweep->lower_offset, sweep->scale,
 		*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_box_ceiling, lower);
-	quantize_corner_2e1090(box.upper, sweep->upper_offset, sweep->scale,
+	havok_sweep_quantize_corner(box.upper, sweep->upper_offset, sweep->scale,
 		*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_box_ceiling, upper);
 	out.low[0] = lower.words[0] & 0xfffe;
 	out.low[1] = lower.words[1] & 0xfffe;
@@ -65,7 +65,7 @@ __forceinline void quantize_box_2e1090(c_havok_axis_sweep const *sweep, s_havok_
 }
 
 // zeroes `bytes` bytes (and up to 16 more) in 16-byte blocks
-__forceinline void clear_blocks_2e1090(void *block, long bytes)
+__forceinline void havok_sweep_clear_flag_blocks(void *block, long bytes)
 {
 	long blocks = bytes >> 4;
 	__m128 const zero = _mm_setzero_ps();
@@ -78,7 +78,7 @@ __forceinline void clear_blocks_2e1090(void *block, long bytes)
 }
 
 // flips box `id`'s bit
-__forceinline void flip_bit_2e1090(long *bits, int id)
+__forceinline void havok_sweep_toggle_box_bit(long *bits, int id)
 {
 	int const word = id >> 5;
 	int const bit = 1 << (id & 31);
@@ -86,7 +86,7 @@ __forceinline void flip_bit_2e1090(long *bits, int id)
 }
 
 // clears box `id`'s bit
-__forceinline void drop_bit_2e1090(long *bits, int id)
+__forceinline void havok_sweep_clear_box_bit(long *bits, int id)
 {
 	int const word = id >> 5;
 	int const bit = 1 << (id & 31);
@@ -95,7 +95,7 @@ __forceinline void drop_bit_2e1090(long *bits, int id)
 
 // sets `apart` non-zero when the boxes are apart on y or z: either difference
 // of a box's upper words and the other's lower words goes negative
-__forceinline void apart_yz_2e1090(s_havok_sweep_box const &box, s_havok_sweep_box const &other, unsigned long &apart)
+__forceinline void havok_sweep_has_yz_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other, unsigned long &apart)
 {
 	unsigned long const other_lower = ((unsigned long const *)other.slots)[0];
 	unsigned long const box_lower = ((unsigned long const *)box.slots)[0];
@@ -108,10 +108,10 @@ __forceinline void apart_yz_2e1090(s_havok_sweep_box const &box, s_havok_sweep_b
 }
 
 // non-zero when the boxes are apart on y or z
-__forceinline unsigned long apart_yz_2e1090(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
+__forceinline unsigned long havok_sweep_has_yz_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	unsigned long apart;
-	apart_yz_2e1090(box, other, apart);
+	havok_sweep_has_yz_gap(box, other, apart);
 	return apart;
 }
 

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a constructor that clears its only
 // field, the address of a static object, and a setter and getter of the
 // field at offset 8.
-#include "eight_values_2d96c0.h"
+#include "havok_type_descriptor.h"
 
 struct s_havok_shape_description
 {
