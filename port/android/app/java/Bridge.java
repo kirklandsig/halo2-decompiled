@@ -12,6 +12,7 @@ final class Bridge {
     }
 
     private static native int launch(byte[] game, byte[] saves);
+    static native boolean film(boolean tap);
     static native int pause();
     static native int resume();
     static native int stop();

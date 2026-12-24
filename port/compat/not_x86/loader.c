@@ -101,8 +101,18 @@ extern const struct port_import
 	void *address;
 } port_imports[];
 
+/* Bionic chooses a library namespace by the return address of dlopen.
+   Keep that address in libgame.so. The low image is unknown to Bionic. */
+__attribute__((disable_tail_calls))
+static void *app_dlopen(const char *name, int flags)
+{
+	return dlopen(name, flags);
+}
+
 static void *import_address(const char *name)
 {
+	if (!strcmp(name, "dlopen"))
+		return app_dlopen;
 	for (const struct port_import *p = port_imports; p->name; p++)
 		if (!strcmp(p->name, name))
 			return p->address;

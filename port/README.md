@@ -33,6 +33,7 @@ work](#first-steps-for-work) and all that follows it.
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
+| [Android](android/README.md) | 64-bit ARM, touch or gamepads. Build with `--decoder` for music and films. Still to try on a phone |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
 | The game's films | play with sound when `bink` is beside `maps` and the decoder is available. Linux uses the system's decoder. On Windows include it when building the folder (below). Otherwise the game skips the films |
 

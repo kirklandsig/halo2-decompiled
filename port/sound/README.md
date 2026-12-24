@@ -440,16 +440,17 @@ the port's own.
 
 ## The game's music
 
-The menus' music, and some of the levels', is packed in a form that needs a decoder.
-`music.c` reads the container, and the system's own decoder makes the sound, so the
-port carries none:
+The menus and some levels use WMA v2 (format tag `0x161`).
+`music.c` reads the ASF container and hands blocks to the decoder.
 
+- Android uses the [app's optional libavcodec](../android/README.md#music-and-films)
+  through `music_linux.c`. The films use the same library.
 - Linux: the 32-bit libavcodec, versions 58 to 63 (`music_linux.c`).
 - Windows: `wmadmod.dll`, which every Windows since Vista has but the N editions
   (`music_windows.c`). There it comes with the Media Feature Pack (Settings,
   Optional features).
 
-Without one, a line says what to install, and each piece lasts its own length in
+Without a decoder, the port reports it and each piece lasts its own length in
 silence. The Linux packages, by the distributions' lists of December 2026:
 
 | System | Package |

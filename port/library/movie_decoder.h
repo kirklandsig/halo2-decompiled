@@ -5,11 +5,10 @@
    after them is set by the library's own setting names. A part of movie.c
    and included by it alone (see film_file.h for why).
 
-   The two files are looked for beside the program first, by their full
-   path, and then in the system, and nowhere else: on Linux the system is
-   what the loader finds by the plain name; on Windows it is the system's
-   own folder, by its full path, so neither the folder the program was
-   started from nor the search path is ever asked. */
+   Android looks only in the app. The desktop player tries both files
+   beside the program first, by full path. Then Linux asks the loader
+   for the plain name. Windows uses the full path to its system folder
+   to keep the current directory and the search path out of the lookup. */
 #ifndef PORT_LIBRARY_MOVIE_DECODER_H
 #define PORT_LIBRARY_MOVIE_DECODER_H
 
@@ -73,6 +72,8 @@ static const struct film_pair { const char *codec, *tools; } film_pairs[] = {
 #ifdef _WIN32
     {"avcodec-63.dll", "avutil-61.dll"}, {"avcodec-62.dll", "avutil-60.dll"}, {"avcodec-61.dll", "avutil-59.dll"},
     {"avcodec-60.dll", "avutil-58.dll"}, {"avcodec-59.dll", "avutil-57.dll"}, {"avcodec-58.dll", "avutil-56.dll"},
+#elif defined(__ANDROID__)
+    {"libavcodec.so", "libavutil.so"},
 #else
     {"libavcodec.so.63", "libavutil.so.61"}, {"libavcodec.so.62", "libavutil.so.60"},
     {"libavcodec.so.61", "libavutil.so.59"}, {"libavcodec.so.60", "libavutil.so.58"},
@@ -131,10 +132,9 @@ static int film_program_folder(char *folder, size_t size)
 #ifdef _WIN32
     return port_host_program_folder(folder, size) == 0;
 #elif defined(__ANDROID__)
-	/* The process belongs to the system. Look only in the app's library namespace. */
-	(void)folder;
-	(void)size;
-	return 0;
+    (void)folder;
+    (void)size;
+    return 0;
 #else
     ssize_t length = readlink("/proc/self/exe", folder, size - 1);
     if (length <= 0 || (size_t)length >= size - 1)
@@ -189,7 +189,7 @@ static const char *film_library_load(void)
         found |= codec != NULL;
     }
 #ifdef __ANDROID__
-	return found ? "no film decoder in libavcodec" : "no libavcodec in the app";
+    return found ? "no film decoder in libavcodec" : "no libavcodec in the app";
 #else
     return found ? "the 32-bit libavcodec here has no decoder for the films. On Fedora install "
                    "libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"

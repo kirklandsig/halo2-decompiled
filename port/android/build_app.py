@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--jdk", type=Path, default=os.getenv("JAVA_HOME"))
     parser.add_argument("--ndk", type=Path, default=os.getenv("NDK"))
     parser.add_argument("--library", type=Path, default=ROOT / "build/port/arm64-android/libgame.so")
+    parser.add_argument("--decoder", type=Path, metavar="FOLDER", help="output of film_decoder_build.sh android")
     parser.add_argument("--key", type=Path, help="your own keystore, for a package that others install")
     parser.add_argument("--password", type=Path, help="file with the keystore's password (else apksigner asks for it)")
     args = parser.parse_args()
@@ -43,6 +44,19 @@ def main():
     game = args.library.resolve()
     link.check(cc, game)
     digest = hashlib.sha256(game.read_bytes())
+    decoder = []
+    if args.decoder:
+        util = args.decoder / "libavutil.so"
+        codec = args.decoder / "libavcodec.so"
+        decoder = [util, codec, args.decoder / "film-decoder.txt", args.decoder / "film-decoder-licence.txt"]
+        for file in decoder:
+            if not file.is_file() or not file.stat().st_size:
+                parser.error("missing or empty decoder file: %s" % file)
+            digest.update(file.read_bytes())
+        link.check(cc, util)
+        link.check(cc, codec, {util.name: util})
+    else:
+        print("No decoder supplied. Music and films are left out.", flush=True)
     for source in sorted(APP.rglob("*")):
         if source.is_file() and "test" not in source.relative_to(APP).parts:
             digest.update(source.read_bytes())
@@ -61,7 +75,7 @@ def main():
         run(cc, "--target=aarch64-linux-android30", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
             "-shared", "-Wl,-z,defs,-z,max-page-size=16384", "-I", HERE.parent / "compat/not_x86",
             APP / "bridge.c", APP / "driver.c", game, "-landroid", "-lvulkan", "-o", bridge)
-        link.check(cc, bridge, game)
+        link.check(cc, bridge, {"libgame.so": game})
         resources = temp / "resources.zip"
         base = temp / "base.apk"
         run(tools / "aapt2", "compile", "--dir", APP / "res", "-o", resources)
@@ -77,6 +91,9 @@ def main():
             package.write(temp / "classes.dex", "classes.dex")
             package.write(game, "lib/arm64-v8a/libgame.so")
             package.write(bridge, "lib/arm64-v8a/libbridge.so")
+            for file in decoder:
+                folder = "lib/arm64-v8a/" if file.suffix == ".so" else "assets/"
+                package.write(file, folder + file.name)
         aligned = temp / "aligned.apk"
         run(tools / "zipalign", "-P", "16", "4", base, aligned)
         key = args.key.resolve() if args.key else out / "test.p12"

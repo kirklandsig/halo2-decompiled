@@ -1,12 +1,8 @@
 #!/bin/sh
-# Builds the small decoder the game's films need, from FFmpeg's own source:
-# the films' picture decoder, their two sound decoders and what those need,
-# as two 32-bit shared libraries that go beside the program.  Windows has no
-# decoder for these films, so its ZIP carries the two files this makes; the
-# Linux form is the same recipe, for a machine whose system has no decoder
-# and for trying the recipe where no Windows compiler is installed.
+# The films' picture and sound decoders, plus WMA v2 for Android.
+# For Android set NDK to the root of the NDK for Linux.
 #
-#   film_decoder_build.sh windows|linux SOURCE.tar.xz WORK OUT [--jobs N]
+#   film_decoder_build.sh windows|linux|android SOURCE.tar.xz WORK OUT [--jobs N]
 #
 # SOURCE.tar.xz is FFmpeg's release archive, as downloaded and checked by
 # whoever runs this; WORK is a folder that is new or empty (the source is
@@ -22,7 +18,7 @@ set -eu
 say() { printf '%s\n' "$*" >&2; }
 stop() { say "film_decoder_build: $*"; exit 1; }
 
-[ $# -ge 4 ] || stop "usage: film_decoder_build.sh windows|linux SOURCE.tar.xz WORK OUT [--jobs N]"
+[ $# -ge 4 ] || stop "usage: film_decoder_build.sh windows|linux|android SOURCE.tar.xz WORK OUT [--jobs N]"
 target=$1
 archive=$2
 work=$3
@@ -46,7 +42,14 @@ case $target in
         prefix=
         tools="gcc ar nm strip"
         ;;
-    *) stop "the first argument is windows or linux" ;;
+    android)
+        [ -n "${NDK:-}" ] || stop "set NDK to the Android NDK directory"
+        bin=$(cd "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" && pwd)
+        PATH=$bin:$PATH
+        cc=aarch64-linux-android30-clang
+        tools="$cc llvm-ar llvm-nm llvm-ranlib llvm-strip llvm-readelf"
+        ;;
+    *) stop "the first argument is windows, linux or android" ;;
 esac
 
 missing=
@@ -56,9 +59,12 @@ done
 [ -z "$missing" ] || stop "these programs are not installed:$missing"
 [ -f "$archive" ] || stop "the source archive is not there: $archive"
 
-# The hand-written assembly needs nasm; without it the C forms are built,
+# The x86 assembly needs nasm; without it the C forms are built,
 # which are slower and give the same pictures and sound.
-if command -v nasm >/dev/null 2>&1; then
+if [ "$target" = android ]; then
+    assembly=
+    assembly_note="with AArch64 assembly"
+elif command -v nasm >/dev/null 2>&1; then
     assembly=
     assembly_note="with nasm's assembly"
 else
@@ -80,7 +86,7 @@ tar -xJf "$archive" -C "$work/source" --strip-components=1
 [ -x "$work/source/configure" ] || stop "the archive holds no configure script"
 [ -f "$work/source/COPYING.LGPLv2.1" ] || stop "the archive holds no LGPL text"
 
-# Everything is switched off, then only the three decoders are switched on.
+# Everything is switched off, then only the decoders the game needs are switched on.
 # No program, no document, no network, no reader or writer of files, no
 # other library of FFmpeg's than its codecs and its utilities, nothing
 # found on the build machine by itself, and no GPL or nonfree switch. The
@@ -125,13 +131,28 @@ case $target in
             --cc="gcc -m32" \
             --enable-pthreads
         ;;
+    android)
+        # FFmpeg's Android target uses libNAME.so for both the installed
+        # file and its SONAME. The APK loader needs both without numbers.
+        set -- "$@" \
+            --arch=aarch64 \
+            --target-os=android \
+            --enable-cross-compile \
+            --cc="$cc" \
+            --cross-prefix=llvm- \
+            --pkg-config=false \
+            --disable-iconv \
+            --enable-pic \
+            --extra-ldflags=-Wl,-z,text,-z,max-page-size=16384 \
+            --enable-decoder=wmav2
+        ;;
 esac
 
 (
     cd "$work/build"
-    "$work/source/configure" "$@" > configure.out 2>&1 || {
+    ../source/configure "$@" > configure.out 2>&1 || {
         tail -n 20 configure.out >&2
-        stop "the configure step failed (its log: $work/build/configure.log)"
+        stop "the configure step failed (its log: $work/build/ffbuild/config.log)"
     }
 )
 licence=$(sed -n 's/^License: //p' "$work/build/configure.out")
@@ -146,8 +167,7 @@ make -C "$work/build" install DESTDIR="$work/install" > "$work/build/install.out
     stop "the install step failed (its output: $work/build/install.out)"
 }
 
-# The numbers in the two names are the libraries' own; the program looks
-# for the files under exactly these names.
+# On the desktop the file names include each library's major version.
 number() {
     sed -n "s/^#define $2  *\\([0-9][0-9]*\\).*/\\1/p" "$work/source/$1" | head -n 1
 }
@@ -174,6 +194,23 @@ case $target in
             done
         done
         ;;
+    android)
+        first=libavcodec.so
+        second=libavutil.so
+        for file in "$first" "$second"; do
+            dynamic=$(llvm-readelf -d "$installed/lib/$file")
+            soname=$(echo "$dynamic" | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p')
+            [ "$soname" = "$file" ] || stop "$file has SONAME $soname"
+            needs=$(echo "$dynamic" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+            for need in $needs; do
+                case $need in
+                    libc.so|libm.so|libdl.so|"$second") ;;
+                    *) stop "$file asks for $need, which is not part of the app" ;;
+                esac
+            done
+        done
+        cp "$installed/lib/$first" "$installed/lib/$second" "$out/"
+        ;;
     linux)
         first=libavcodec.so.$codec
         second=libavutil.so.$util
@@ -188,7 +225,11 @@ for file in "$first" "$second"; do
 done
 cp "$work/source/COPYING.LGPLv2.1" "$out/film-decoder-licence.txt"
 {
-    echo "$first and $second decode the game's films."
+    if [ "$target" = android ]; then
+        echo "$first and $second decode the game's films and music."
+    else
+        echo "$first and $second decode the game's films."
+    fi
     echo "They are part of FFmpeg, built unchanged from its release archive"
     echo "$(basename "$archive") (SHA-256 $(sha256sum "$archive" | sed 's/ .*//')),"
     echo "$assembly_note, and are under the GNU Lesser General Public Licence,"

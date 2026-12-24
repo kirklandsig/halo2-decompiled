@@ -1,7 +1,7 @@
 <!-- Caller contracts and test evidence for the native library code. -->
 # Native library calls
 
-The 32-bit host supplies the film player, the compressed blocks used by the game, and the allocator over the network page heap. Each public entry uses the spelling and calling convention emitted by a game caller. The native definitions are C99.
+The host supplies the film player, the compressed blocks used by the game, and the allocator over the network page heap. Each public entry uses the spelling and calling convention emitted by a game caller. The native definitions are C99.
 
 ## Movies
 
@@ -37,16 +37,19 @@ The playback unit references all ten numeric calls. Lifecycle cleanup also calls
 
 **The file.** The reader checks every number of the header and of the list of pictures against the file's length before anything is decoded: the signature and revision, the count of pictures, the size, the rate, the count of tracks, and that each picture's place lies after the one before. A file whose end is missing is played as far as it is whole, and one line says so when it ends; a picture or a sound packet whose own sizes do not fit its frame ends the film there. Either way the game sees the film reach its last picture and goes on. The file is opened through the port's file layer, so the game's own name for it works, and is read in place.
 
-**The decoder's files.** They are looked for once in a run, first beside the program and then in the system, and nowhere else:
+**The decoder's files.** The player looks once per run.
 
 | System | Files | Where |
 | --- | --- | --- |
+| Android | `libavcodec.so` and `libavutil.so` | by name in the app's library namespace |
 | Linux | `libavcodec.so.N` and `libavutil.so.M` | the program's own folder, by full path; then the system loader's own search for the first name |
 | Windows | `avcodec-N.dll` and `avutil-M.dll` | the program's own folder, by full path; then the Windows system folder, by full path |
 
 N and M are tried as the pairs 63 and 61, 62 and 60, 61 and 59, 60 and 58, 59 and 57, 58 and 56, the newest first. By full path the second file is loaded first, so the first finds it loaded and searches for nothing. A pair counts only if it has every call the player uses and the three decoders the films need (the picture's and both of the sound's); a system's reduced library without them is passed over and the line on standard error names the package to install. Only the fields at the start of the library's records are declared, in the player's own words, as `port/sound` does for the music's decoder.
 
 **The Windows decoder.** Windows has no decoder for these films, so the two files have to come with the program. `sh port/library/film_decoder_build.sh windows SOURCE.tar.xz WORK OUT` builds them from FFmpeg's release archive: everything switched off, then the three decoders switched on, no program, no network, no reader of files, shared libraries only, and no GPL or nonfree switch (the script stops unless the source's own configure step reports "LGPL version 2.1 or later"). It makes `avcodec-62.dll` and `avutil-60.dll` from FFmpeg 8.1, checks that they ask for nothing but each other and Windows' own files, and puts the licence text and a note of the source and the configure line beside them, which have to travel with the two files. It needs `gcc-mingw-w64-i686` (with `binutils-mingw-w64-i686` and `mingw-w64-i686-dev`, which that package brings), `make`, `tar` and `xz-utils`; `nasm` is optional and only adds the hand-written assembly. The same script with `linux` in the place of `windows` builds the same two libraries for 32-bit Linux with `gcc -m32` (`gcc-multilib`), for a system that has no decoder. `port/window/demo.py --windows-folder DIR --film-decoder OUT` puts the four files of OUT beside the Windows program. Built here without nasm, the Linux pair gave the same pictures and the same sound, byte for byte, as Ubuntu's libavcodec 60 on one of the game's films, at the same speed, and the Windows program under Wine loaded the Windows pair from its own folder and played the film after the start with it.
+
+**The Android decoder.** The [Android build](../android/README.md#music-and-films) uses the same recipe with the NDK and adds WMA v2 for music. The library's records, pointers and allocations stay native, including the planes of a decoded picture. Addresses in records shared with the game take four bytes.
 
 **The buttons.** The game ends a film at any of ten buttons that is down at one of its reads, whoever pressed it and however soon after the start. A press that was over before the film opened, or while a film hid a map being copied, is not among them: the console's game read no gamepad then, and the port's runtime, which keeps a quick press for the next read, forgets those as the player tells it that a film begins (`port_gamepad_film`). A button that is still held then ends the film, as it does on the console.
 

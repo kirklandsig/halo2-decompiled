@@ -21,7 +21,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private Pads pads;
     private Surface surface;
     private boolean attached;
-    private boolean audible, playing, leaving;
+    private boolean audible, playing, leaving, filmTouch;
     private boolean started, attempted; // control thread only
     private final Runnable poll = this::tick;
 
@@ -156,8 +156,15 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             end();
             return;
         }
-        pads.rumble();
+        pads.poll();
         ui.postDelayed(poll, 50);
+    }
+
+    // A film takes the whole gesture, even with a controller connected.
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+            filmTouch = playing && Bridge.film(true);
+        return filmTouch || super.dispatchTouchEvent(event);
     }
 
     public boolean dispatchKeyEvent(KeyEvent event) {

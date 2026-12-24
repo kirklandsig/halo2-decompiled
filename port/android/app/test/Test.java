@@ -147,7 +147,7 @@ public class Test {
 
         Bridge.load();
         assert Bridge.start("/game/🎮", "/saves") == 0;
-        assert !Bridge.ended();
+        assert !Bridge.ended() && Bridge.film(true);
         Bridge.pad(2, pad.snapshot());
         assert Bridge.rumble(2) == 65535;
         Bridge.pad(2, null);
@@ -160,7 +160,7 @@ public class Test {
         assert !Report.tail(log, 0).contains("low map");
         String report = Report.make("build", "phone", "17", "driver", log);
         assert !report.contains("Private") && report.contains("driver") && report.contains("phone");
-        System.out.println("PASS JNI UTF-8, lifecycle, pad bytes, motors, report privacy and low map");
+        System.out.println("PASS JNI UTF-8, lifecycle, film tap, pad bytes, motors, report privacy and low map");
     }
 
     public static void main(String[] args) throws IOException {

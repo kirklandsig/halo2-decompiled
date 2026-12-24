@@ -30,6 +30,7 @@ struct port_session
 	port_show *show;
 	pthread_mutex_t input;
 	struct port_pad_slot pads[4];
+	int film, tap;
 #endif
 };
 

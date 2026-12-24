@@ -117,8 +117,8 @@ ARM takes them from the port's tables, and a PC only with `HALO2_PORT_RECIPROCAL
 In the emulator the game starts, draws its title, takes a new profile through the
 name keyboard, shows the main menu, plays the opening of the campaign's first level
 to its end, and goes on into the room where the player is asked to look up. Nobody
-has played it from there. The main menu's picture is the PC's. Films are left out, since a program for ARM
-finds no libavcodec there.
+has played it from there. The main menu's picture is the PC's. That run had no ARM libavcodec for
+films. The [Android build](../../android/README.md#music-and-films) can include one.
 
 | | In `qemu-arm` on a busy x86 PC with 56 processors (load 110 to 200) |
 | --- | --- |
@@ -246,7 +246,10 @@ passes on, including the environment. `low_memory.c` serves the tests and the fu
 **Volatile values** keep their order by a plain access and a fence. The processor's own
 instructions for that stop at an address that is not a multiple of the value's size, and
 the game has such ones. The emulator shows nothing of the order of memory, on either kind
-of ARM.
+of ARM, and QEMU 8.2 breaks one rule: a read can pass the strict write before it
+(`stlr`, then `ldar`). A thread can then miss its call, and one start of the game in five
+stood still. A real processor keeps that order. The tests give each emulator that runs the
+game's threads one processor of the PC, where the order holds.
 
 ### Where the two meet
 

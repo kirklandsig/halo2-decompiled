@@ -17,6 +17,7 @@ int port_start(const struct port_setting_pair *files, size_t count)
 }
 
 struct port_progress port_status(void) { return status; }
+int port_film(int tap) { assert(tap == 1); return status.state == PORT_RUNNING; }
 int port_pause(void) { assert(status.state == PORT_RUNNING); status.state = PORT_PAUSED; return 0; }
 int port_resume(void) { assert(status.state == PORT_PAUSED); status.state = PORT_RUNNING; return 0; }
 int port_stop(void)

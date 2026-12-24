@@ -42,7 +42,8 @@ def main():
                 print(line)
         return lines
 
-    _, cc, flags, qemu = load("answers", HERE + "/same_answers.py").KINDS["arm64-32"]
+    answers = load("answers", HERE + "/same_answers.py")
+    _, cc, flags, qemu = answers.KINDS["arm64-32"]
     for name, sources in (
         ("sound", [HOST + "sound_test.c", HOST + "audio_test.c", "port/sound/android/aaudio.c",
                    "port/sound/output.c", "port/sound/host_output.c"]),
@@ -58,10 +59,10 @@ def main():
         return
 
     exports = subprocess.check_output([tools / "bin/llvm-nm", "-D", "--defined-only", base / "libgame.so"], text=True)
-    calls = ("start", "status", "pause", "resume", "stop", "last", "window", "pad", "rumble")
+    calls = ("start", "status", "pause", "resume", "stop", "last", "window", "pad", "rumble", "film")
     if {line.split()[-1] for line in exports.splitlines()} != {"port_" + name for name in calls}:
         sys.exit("unexpected exports\n" + exports)
-    print("PASS nine app exports")
+    print("PASS ten app exports")
 
     # This is the exact embedded image from libgame.so, including its
     # import table. Only the outer program and its service stand-ins differ.
@@ -77,7 +78,8 @@ def main():
             (root / "d").mkdir()
             frame = out / ("bionic-%d.bmp" % size)
             frame.unlink(missing_ok=True)
-            lines = run(frame.stem, ["qemu-aarch64", "-p", str(size), program, root, root / "d", frame])
+            lines = run(frame.stem, answers.one_processor() +
+                        ["qemu-aarch64", "-p", str(size), program, root, root / "d", frame])
             if "Bionic page size %d\n" % size not in lines or "there is no mainmenu.map " not in lines:
                 sys.exit("missing page size or disc diagnostic")
             if frame.read_bytes() != (linux / ("link-" + name + ".bmp")).read_bytes():

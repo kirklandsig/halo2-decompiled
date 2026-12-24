@@ -55,7 +55,9 @@ def main():
     linked = [Path(line) for line in (base / "objects.rsp").read_text().splitlines()]
     out.mkdir(exist_ok=True)
     probe = load("probe", "port/probe.py")
-    target, cc, flags, start = load("answers", HERE + "/same_answers.py").KINDS["arm64-32"]
+    answers = load("answers", HERE + "/same_answers.py")
+    target, cc, flags, start = answers.KINDS["arm64-32"]
+    start = answers.one_processor() + start
     settings = argparse.Namespace(compiler="clang", target=target, std="gnu++11", cc="cdecl", compat="port/compat",
                                   platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
     library = load("library", "port/library/test.py")
